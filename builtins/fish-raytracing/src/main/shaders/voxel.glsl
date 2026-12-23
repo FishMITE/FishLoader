@@ -6,7 +6,7 @@ struct VoxelPage {
     uint shapes[1024];
 #endif
 };
-#ifdef TRACE_COMPUTE
+#if defined(TRACE_COMPUTE) || defined(TRACE_COMPOSITE)
 #define GRID_SET 1
 #else
 #define GRID_SET 3

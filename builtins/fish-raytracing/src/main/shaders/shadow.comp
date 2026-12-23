@@ -38,7 +38,12 @@ float diskShadow(vec3 origin, vec3 axis, uint seed) {
     }
     // Sunlight.at already fades the sun near the horizon. Normalize over the
     // remaining visible samples so a fully covered disk stays fully shadowed.
+#ifdef CINEMATIC
+    // Store occlusion independent of solar energy. The lighting pass applies irradiance.
+    return blocked / max(visibleDisk, 1.0);
+#else
     return min(grid.sun.w, .6) * blocked / max(visibleDisk, 1.0);
+#endif
 }
 
 // Pick the closest matching world point around the reprojected pixel. A coplanar
@@ -84,12 +89,12 @@ void main() {
         ivec2 p = tile * 2 + ivec2(index & 1, index >> 1);
         if (any(greaterThanEqual(p, size))) continue;
         s = texelFetch(surfaces, p, 0);
-        if (s.w != 0.0) {
+        if (s.w > 0.0) {
             selected = p;
             break;
         }
     }
-    if (s.w == 0.0) {
+    if (s.w <= 0.0) {
         imageStore(result, tile, uvec4(0));
         return;
     }
@@ -110,7 +115,11 @@ void main() {
         if (hit >= 0.0 && hit < shadowRange) value.x = min(grid.sun.w, .6) * rangeWeight(hit);
     }
     if ((tag & 1024u) != 0u) value.y = torchShadow(s.xyz, axis);
+#ifdef CINEMATIC
+    value *= 1.0 - smoothstep(30.0, 42.0, length(s.xyz - grid.offset.xyz));
+#else
     value *= rangeWeight(length(s.xyz - grid.offset.xyz));
+#endif
 #ifdef GI
     bool indirect = (tag & bounceBit) != 0u;
     vec3 incoming = indirect ? diffuseBounce(tile, selected, s.xyz, axis, seed, camera.frame.x) : vec3(0);

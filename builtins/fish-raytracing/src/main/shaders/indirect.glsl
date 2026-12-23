@@ -57,7 +57,7 @@ vec3 diffuseBounce(ivec2 tile, ivec2 selected, vec3 origin, vec3 axis, uint seed
     vec3 direction = bounceDirection(axis, seed, frame);
 #endif
     ivec4 material;
-#ifdef QUALITY
+#if defined(QUALITY) && !defined(CINEMATIC)
     // Reuse an upward diffuse sample to estimate the visible sky. Require both
     // skylight in the original lightmap and a known, unobstructed path.
     bool testSky = grid.sun.w > 0.0 && direction.y > 0.0
@@ -83,5 +83,10 @@ vec3 diffuseBounce(ivec2 tile, ivec2 selected, vec3 origin, vec3 axis, uint seed
     vec3 albedo = voxelAlbedo(material, hit, direction);
     float fade = (1.0 - smoothstep(3.0, 6.0, t))
                * (1.0 - smoothstep(12.0, 16.0, length(origin - grid.offset.xyz)));
+#ifdef CINEMATIC
+    // Linear reflectance. Skylight is integrated once in the HDR pass.
+    return fade * light * pow(albedo, vec3(2.2));
+#else
     return .75 * fade * light * albedo;
+#endif
 }

@@ -40,20 +40,31 @@ public final class ShaderCompiler {
             for (int i = 3; i < args.length; i++) {
                 String name = args[i];
                 boolean batch = name.endsWith("-batch.vert");
-                boolean gbuffer = name.endsWith("/legacy-gbuffer.frag");
+                boolean cinematic = name.contains("-cinematic.");
+                boolean gbuffer = name.contains("/legacy-gbuffer");
                 boolean compute = name.endsWith(".comp");
-                boolean quality = name.contains("-quality.");
-                boolean gi = name.contains("/shadow-gi") || name.endsWith("/shadow-quality.comp");
+                boolean quality = cinematic || name.contains("-quality.");
+                boolean gi = name.contains("/shadow-gi") || name.endsWith("/shadow-quality.comp") || name.endsWith("/shadow-cinematic.comp");
                 boolean water = name.contains("/legacy-water");
                 boolean detailed = water || gbuffer || compute || name.endsWith("/legacy-lighting.frag");
                 boolean grid = detailed || name.contains("/legacy-grid");
-                String input = compute ? "shadow.comp" : name
+                String input = name.contains("/shadow") ? "shadow.comp" : name
+                        .replace("-cinematic.", ".")
                         .replace("-quality.", ".")
                         .replaceAll("legacy-water(-metal|-khr|-position)?", "legacy").replace("legacy-gbuffer", "legacy").replace("legacy-lighting", "legacy").replace("legacy-grid", "legacy")
                         .replace("legacy-batch.vert", "legacy.vert");
                 String filename = Path.of(input).getFileName().toString();
-                Path path = compute || filename.startsWith("composite.") || filename.equals("bounce.frag") ? module.resolve(filename) : source.resolve(input);
+                Path path = Files.isRegularFile(module.resolve(filename)) ? module.resolve(filename) : source.resolve(input);
                 String text = read(path).replace("// HISTORY_SOURCE", history).replace("// NATIVE_SOURCE", nativeSource);
+                if (cinematic && water)
+                    text = text.replace("#version 460", "#version 460\n#define HDR_WATER")
+                            .replace("// WATER_ATMOSPHERE", read(module.resolve("atmosphere.glsl")));
+                if (filename.equals("tonemap.frag") || (cinematic && water))
+                    text = text.replace("// FILMIC", read(module.resolve("filmic.glsl")));
+                if (filename.equals("relight.frag"))
+                    text = text.replace("// VOXEL_SOURCE", voxel).replace("// ATMOSPHERE", read(module.resolve("atmosphere.glsl")));
+                if (cinematic) text = text.replace("#version 460", "#version 460\n#define CINEMATIC")
+                        .replace("// RECEIVER", gbuffer ? read(module.resolve("receiver.glsl")) : "");
                 if (quality) text = text.replace("#version 460", "#version 460\n#define QUALITY");
                 if (name.endsWith("/legacy-water-position.frag")) text = text.replace("#version 460", "#version 460\n#define WATER_POSITION");
                 if (name.contains("-metal.")) text = text.replace("#version 460",

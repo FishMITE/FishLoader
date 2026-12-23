@@ -47,7 +47,9 @@ record SectionReader(World world, WaterMaterials materials) implements VoxelWind
     private void detail(SectionKey key, ExtendedBlockStorage section, Block block, VoxelPage target,
                         int x, int y, int z) {
         int meta = section.getExtBlockMetadata(x, y, z);
-        if (block == Block.torchWood) {
+        if (RayTracingSession.CINEMATIC && block == Block.snow) {
+            target.shape(x, y, z, VoxelShape.SNOW + (meta & 7));
+        } else if (block == Block.torchWood) {
             target.torch(x, y, z, meta, Block.lightValue[block.blockID]);
         } else if (block instanceof BlockSlab) {
             target.shape(x, y, z, BlockSlab.isTop(meta) ? VoxelShape.UPPER : VoxelShape.LOWER);

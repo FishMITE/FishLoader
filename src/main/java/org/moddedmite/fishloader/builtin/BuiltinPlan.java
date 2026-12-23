@@ -45,9 +45,10 @@ public final class BuiltinPlan {
         String mode = System.getProperty("fish.rt.mode", "off").strip();
         boolean rayTracingRequested = vulkanRequested && ("debug".equalsIgnoreCase(mode) || "grid".equalsIgnoreCase(mode)
                 || "voxel".equalsIgnoreCase(mode) || "auto".equalsIgnoreCase(mode) || "lighting".equalsIgnoreCase(mode)
-                || "quality".equalsIgnoreCase(mode) || nativeMode(mode) || "compute".equalsIgnoreCase(mode) || "water".equalsIgnoreCase(mode) || "gi".equalsIgnoreCase(mode));
+                || "quality".equalsIgnoreCase(mode) || "cinematic".equalsIgnoreCase(mode)
+                || nativeMode(mode) || "compute".equalsIgnoreCase(mode) || "water".equalsIgnoreCase(mode) || "gi".equalsIgnoreCase(mode));
         if (vulkanRequested && !rayTracingRequested && !"off".equalsIgnoreCase(mode))
-            System.err.println("FishLoader: unsupported fish.rt.mode=" + mode + ", using off (expected off, debug, grid, voxel, lighting, compute, water, gi, quality, native, native-water, native-gi or auto)");
+            System.err.println("FishLoader: unsupported fish.rt.mode=" + mode + ", using off (expected off, debug, grid, voxel, lighting, compute, water, gi, quality, cinematic, native, native-water, native-gi or auto)");
         var states = new TreeMap<String, String>();
         for (var mod : catalog.modules()) {
             String state;

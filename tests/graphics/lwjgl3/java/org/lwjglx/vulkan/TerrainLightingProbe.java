@@ -74,11 +74,12 @@ public final class TerrainLightingProbe {
             checkGrid(renderer, chunk);
             checkShadows(renderer, chunk);
             checkSunPath(renderer, chunk);
+            if ("cinematic".equals(MODE)) checkCinematic(renderer, chunk, other);
             if (COMPUTE) checkHistory(renderer, chunk);
             if (QUALITY) checkQuality(renderer, chunk);
             checkDetails(renderer, chunk);
             if (COMPUTE) checkSplitPass(renderer, chunk, other);
-            if (WATER) checkWater(renderer, chunk);
+            if (WATER || "cinematic".equals(MODE)) checkWater(renderer, chunk);
             if (GI) checkBounce(renderer, chunk);
             if (renderer.staticUploads() != 2) throw new AssertionError("Re-uploaded a display list");
             System.out.println("Terrain lighting pixels passed on " + renderer.adapter()
@@ -299,6 +300,57 @@ public final class TerrainLightingProbe {
         return capture.pixels()[offset + (capture.bgra() ? 2 - rgb : rgb)] & 255;
     }
 
+    private static void checkCinematic(VulkanRenderer renderer, int chunk, int other) {
+        int[] red = new int[11], blue = new int[11];
+        for (int i = 0; i < red.length; i++) {
+            if (i == 7) Display.setDisplayMode(new DisplayMode(351, 181));
+            LegacyGL.glActiveTexture(GL_TEXTURE1);
+            LegacyGL.glMatrixMode(GL_TEXTURE);
+            LegacyGL.glLoadIdentity();
+            LegacyGL.glTranslatef((i == 6 ? 14.5f : .5f) / 16, (i == 5 || i == 6 ? .5f : 15.5f) / 16, 0);
+            LegacyGL.glMatrixMode(GL_MODELVIEW);
+            LegacyGL.glActiveTexture(GL_TEXTURE0);
+            LegacyGL.glLoadIdentity();
+            LegacyGL.glRotatef(90, 1, 0, 0);
+            try (var scope = Display.beginTerrainLighting()) {
+                var grid = scope.voxels(8.5, 15.5, 8.5, true);
+                grid.compute(i != 1 && i != 2 && i != 10);
+                grid.reflections(new float[64]);
+                float angle = i == 3 ? 1.26f : i == 5 || i == 6 ? 3.14f : 0;
+                if (i >= 4 && i <= 6) grid.sun(0, 1, 0, 0);
+                else grid.sun((float) -Math.sin(angle), (float) Math.cos(angle), 0, .6f);
+                grid.atmosphere(angle, i == 4 ? 1 : 0, 1, false);
+                grid.details(new float[16], new float[16]);
+                grid.put(0, 0, 0, detail(8, 14, 8, 0));
+                grid.put(0, 1, 0, i == 1 ? detail(8, 1, 8, 8) : new int[1152]);
+                if (i != 8) {
+                    LegacyGL.glTranslatef(0, -.5f, 0);
+                    LegacyGL.glRotatef(-90, 1, 0, 0);
+                    LegacyGL.glCallList(chunk);
+                }
+            }
+            draw(other, 6); // Later draws must not be tone mapped.
+            if (i == 9) draw(other, 4); // Must fail depth against the opaque quad.
+            var image = renderer.captureFrame();
+            if (!renderer.traced() || renderer.reusedHistory() != (i == 10)) throw new AssertionError("Cinematic state " + i);
+            checkColor(image, 800 + i, 6, 0xffffff);
+            red[i] = channel(image, 0);
+            blue[i] = channel(image, 2);
+        }
+        System.out.println("Cinematic red " + java.util.Arrays.toString(red)
+                + " blue " + java.util.Arrays.toString(blue));
+        if (red[0] < red[1] + 30 || blue[1] <= red[1] || Math.abs(red[0] - red[2]) > 4
+                || red[3] <= blue[3] || red[4] >= red[0] || red[5] > 35 || red[6] < blue[6] + 20
+                || Math.abs(red[7] - red[0]) > 4 || blue[8] <= red[8] || Math.abs(red[9] - red[7]) > 4)
+            throw new AssertionError("Cinematic daylight, snow, sky, rain, torch, resize or depth regression");
+        LegacyGL.glActiveTexture(GL_TEXTURE1);
+        LegacyGL.glMatrixMode(GL_TEXTURE);
+        LegacyGL.glLoadIdentity();
+        LegacyGL.glTranslatef(8.5f / 16, 15.5f / 16, 0);
+        LegacyGL.glMatrixMode(GL_MODELVIEW);
+        LegacyGL.glActiveTexture(GL_TEXTURE0);
+    }
+
     private static void checkQuality(VulkanRenderer renderer, int chunk) {
         // The receiver spans two adjacent cubes. The sun disk is half occluded at X=9,
         // completely clear at 8.5 and completely blocked at 9.5.
@@ -416,6 +468,8 @@ public final class TerrainLightingProbe {
         var post = new Box(.375, .625, 0, 1, .375, .625);
         return switch (code) {
             case 0 -> new Box(0, 1, 0, 1, 0, 1).blocks(x, y);
+            case 8 -> new Box(0, 1, 0, .125, 0, 1).blocks(x, y);
+            case 15 -> new Box(0, 1, 0, 1, 0, 1).blocks(x, y);
             case 32 -> lower.blocks(x, y);
             case 48 -> new Box(0, 1, .5, 1, 0, 1).blocks(x, y);
             case 42 -> lower.blocks(x, y) || new Box(.5, 1, .5, 1, 0, 1).blocks(x, y);
@@ -442,6 +496,8 @@ public final class TerrainLightingProbe {
         record Sample(int shape, float x, float y, boolean blocked) {}
         Sample[] cases = {
                 new Sample(0, 8.5f, 8.5f, true),
+                new Sample(8, 8.5f, 8.05f, true), new Sample(8, 8.5f, 8.2f, false),
+                new Sample(15, 8.5f, 8.8f, true),
                 new Sample(32, 8.25f, 8.25f, true), new Sample(32, 8.25f, 8.75f, false),
                 new Sample(48, 8.25f, 8.25f, false), new Sample(48, 8.25f, 8.75f, true),
                 new Sample(42, 8.25f, 8.75f, false), new Sample(42, 8.75f, 8.75f, true),
@@ -627,7 +683,13 @@ public final class TerrainLightingProbe {
                 default -> 0xffffff;
             };
             var water = renderer.captureFrame();
-            if (i < 13) checkColor(water, 500 + i, 4, expected);
+            if ("cinematic".equals(MODE) && renderer.traced() != (i != 7))
+                throw new AssertionError("Unexpected cinematic water state " + i);
+            if ("cinematic".equals(MODE) && LegacyGL.scene().vk.supportsHdrWater
+                    && (i == 1 || i == 10 || i == 12)) {
+                if (channel(water, 2) <= channel(water, 0) + 8 || channel(water, 1) < 180)
+                    throw new AssertionError("Missing atmospheric sky reflection " + i);
+            } else if (i < 13) checkColor(water, 500 + i, 4, expected);
             else {
                 int g = channel(water, 1);
                 minWave = Math.min(minWave, g);

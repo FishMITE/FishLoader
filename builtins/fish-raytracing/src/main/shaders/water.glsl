@@ -52,7 +52,14 @@ vec3 reflectWater(vec3 base, vec3 light, vec3 position, vec2 uv) {
     ivec4 material;
     float t = surfaceHit(ivec2(gl_FragCoord.xy), origin, direction, shadowRange, 0.0, material);
     if (t < 0.0) return base;
+#ifdef HDR_WATER
+    vec4 env = draw.environment;
+    vec3 sky = skyDome(direction, celestial(env.x), env.y, env.z, env.w);
+    sky = filmic(sky * imageLoad(exposure, ivec2(0)).r, draw.settings.y > 0.0)
+            * smoothstep(.03, .94, lightCoord.y);
+#else
     vec3 sky = grid.palette[15].rgb * smoothstep(.03, .94, lightCoord.y);
+#endif
     vec3 radiance = sky;
     if (t < shadowRange) {
         vec3 albedo = voxelAlbedo(material, origin + direction * t, direction);

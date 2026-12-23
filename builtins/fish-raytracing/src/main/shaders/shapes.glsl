@@ -36,6 +36,8 @@ float hitShape(int code, vec3 p, vec3 d, float start, float end) {
         vec2 uv = faceUV(p + d * start, d);
         return textureLod(baseTexture, mix(rect.xy, rect.zw, uv), 0.0).a > 0.1 ? start : end;
     }
+    if (code >= 8 && code < 16)
+        return boxHit(p, d, start, end, vec3(0), vec3(1, float(code - 7) * .125, 1));
     int mask = code & 15;
     if (code >= 32) {
         float y = code >= 48 ? 0.5 : 0.0;

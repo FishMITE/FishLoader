@@ -19,7 +19,8 @@ final class Swapchain implements AutoCloseable {
     private final java.util.Map<LegacyScene.Style, GraphicsPipeline> gridPipelines = new java.util.HashMap<>();
     private final java.util.Map<LegacyScene.Style, GraphicsPipeline> gbufferPipelines = new java.util.HashMap<>();
     private final java.util.Map<LegacyScene.Style, GraphicsPipeline> waterPipelines = new java.util.HashMap<>();
-    private boolean waterDisabled;
+    private final java.util.Map<LegacyScene.Style, GraphicsPipeline> hdrWaterPipelines = new java.util.HashMap<>();
+    private boolean waterDisabled, hdrWaterDisabled;
     private ComputePipeline compute;
     private boolean computeDisabled;
     private int firstTerrain, afterTerrain, idleFrames;
@@ -164,6 +165,7 @@ final class Swapchain implements AutoCloseable {
     private GraphicsPipeline select(LegacyScene scene, LegacyScene.Style style, Variant variant) {
         var cache = switch (variant) {
             case WATER -> waterPipelines;
+            case WATER_HDR -> hdrWaterPipelines;
             case GBUFFER -> gbufferPipelines;
             case DETAILED -> detailPipelines;
             case GRID -> gridPipelines;
@@ -173,7 +175,7 @@ final class Swapchain implements AutoCloseable {
         if (pipeline != null) return pipeline;
         pipeline = new GraphicsPipeline(vk);
         try {
-            pipeline.create(format, style, scene.textures, variant, 0);
+            pipeline.create(format, style, scene.textures, variant, variant == Variant.WATER_HDR ? compute.targets.layout : 0);
         } catch (Throwable failure) {
             pipeline.close();
             throw failure;
@@ -182,15 +184,34 @@ final class Swapchain implements AutoCloseable {
         return pipeline;
     }
 
+    private GraphicsPipeline waterPipeline(Frame frame, LegacyScene scene, LegacyScene.Style style) {
+        if (nativeWater) return compute.reflection(frame, style);
+        if (traced && vk.supportsHdrWater && !hdrWaterDisabled) {
+            try {
+                var pipeline = select(scene, style, Variant.WATER_HDR);
+                pipeline.bindAtmosphere(frame.cmd, compute.targets.set(), scene.grid.environment);
+                return pipeline;
+            } catch (IllegalStateException | java.io.UncheckedIOException failure) {
+                if (failure instanceof VulkanContext.DeviceLost) throw failure;
+                hdrWaterDisabled = true;
+                System.err.println("FishLoader using basic water reflections: " + failure.getMessage());
+            }
+        }
+        return select(scene, style, Variant.WATER);
+    }
+
     // Preflight every required pipeline before changing attachment count. A split pass
     // or a second atlas uses the direct fragment path, never a partial composite.
     private boolean prepareCompute(LegacyScene scene, long grid) {
         if (grid == 0 || computeDisabled || !scene.grid.compute) return false;
+        if (VulkanContext.CINEMATIC && (!scene.grid.reflections || !scene.grid.clip.isFinite()
+                || Math.abs(scene.grid.clip.determinant()) < 1e-12f)) return false;
         firstTerrain = afterTerrain = -1;
         long atlas = 0;
         for (int d = 0; d < scene.draws.size(); d++) {
             var draw = scene.draws.get(d);
             if (draw.terrainPass() != scene.gridPass) continue;
+            if (VulkanContext.CINEMATIC && draw.clip() != null) return false;
             var viewport = draw.view();
             if (viewport != null && (viewport.x() != 0 || viewport.y() != 0
                     || viewport.width() != width || viewport.height() != height)) return false;
@@ -201,7 +222,13 @@ final class Swapchain implements AutoCloseable {
                     || scene.transfers.containsKey(d)) return false;
             afterTerrain = d + 1;
         }
-        if (firstTerrain < 0) return false;
+        if (firstTerrain < 0) {
+            if (scene.skyIndex < 0) return false;
+            var viewport = scene.skyView;
+            if (viewport != null && (viewport.x() != 0 || viewport.y() != 0
+                    || viewport.width() != width || viewport.height() != height)) return false;
+            firstTerrain = afterTerrain = scene.skyIndex;
+        }
         try {
             for (int d = firstTerrain; d < afterTerrain; d++)
                 select(scene, scene.draws.get(d).style(), Variant.GBUFFER);
@@ -275,10 +302,23 @@ final class Swapchain implements AutoCloseable {
                     boolean finishTerrain = deferred && d == afterTerrain;
                     if (d == 0 || transfers != null || startTerrain || finishTerrain) {
                         if (d != 0) endColor(frame.cmd, image);
+                        if (startTerrain && finishTerrain) {
+                            if (transfers != null) {
+                                for (var transfer : transfers) transfer.record(frame.cmd, image, width, height);
+                                transfers = null;
+                            }
+                            // Empty terrain scope (e.g. looking straight up). Clear the G-buffer
+                            // at the recorded boundary so that we can draw the sky without touching UI.
+                            frame.depth.begin(vk, frame.cmd, width, height, d != 0);
+                            GraphicsPipeline.begin(frame.cmd, view, width, height, scene.clear, d != 0, frame.depth.view, compute.targets);
+                            endColor(frame.cmd, image);
+                            startTerrain = false;
+                        }
                         if (finishTerrain) {
                             boolean reflect = !waterDisabled && compute.water() != null
                                     && compute.water().prepare(frame, scene, d, grid, format);
-                            compute.trace(frame, current, layer == null, scene.grid, scene.draws.get(firstTerrain).descriptor(),
+                            long atlas = firstTerrain == afterTerrain ? scene.skyAtlas : scene.draws.get(firstTerrain).descriptor();
+                            compute.trace(frame, current, layer == null, scene.grid, atlas,
                                     grid, view, width, height, reflect);
                             endColor(frame.cmd, image);
                             traced = true;
@@ -289,8 +329,8 @@ final class Swapchain implements AutoCloseable {
                         }
                         if (transfers != null)
                             for (var transfer : transfers) transfer.record(frame.cmd, image, width, height);
-                        frame.depth.begin(vk, frame.cmd, width, height, d != 0);
-                        GraphicsPipeline.begin(frame.cmd, view, width, height, scene.clear, d != 0, frame.depth.view,
+                        frame.depth.begin(vk, frame.cmd, width, height, d != 0 || finishTerrain);
+                        GraphicsPipeline.begin(frame.cmd, view, width, height, scene.clear, d != 0 || finishTerrain, frame.depth.view,
                                 startTerrain ? compute.targets : null);
                     }
                     if (d != 0 && scene.depthClears.get(d)) GraphicsPipeline.clearDepth(frame.cmd, width, height);
@@ -300,9 +340,9 @@ final class Swapchain implements AutoCloseable {
                     long gridSet = water || draw.terrainPass() == scene.gridPass ? grid : 0;
                     GraphicsPipeline selected;
                     try {
-                        selected = water && nativeWater ? compute.reflection(frame, draw.style())
+                        selected = water && gridSet != 0 ? waterPipeline(frame, scene, draw.style())
                                 : select(scene, draw.style(), gridSet == 0 ? Variant.BASE
-                                : water ? Variant.WATER : deferred ? Variant.GBUFFER : scene.grid.detailed ? Variant.DETAILED : Variant.GRID);
+                                : deferred ? Variant.GBUFFER : scene.grid.detailed ? Variant.DETAILED : Variant.GRID);
                     } catch (IllegalStateException | java.io.UncheckedIOException failure) {
                         if (gridSet == 0 || failure instanceof VulkanContext.DeviceLost) throw failure;
                         if (water) {
@@ -386,6 +426,7 @@ final class Swapchain implements AutoCloseable {
         }
         for (var frame : frames) frame.destroy(vk);
         pipelines.values().forEach(GraphicsPipeline::close);
+        hdrWaterPipelines.values().forEach(GraphicsPipeline::close);
         waterPipelines.values().forEach(GraphicsPipeline::close);
         detailPipelines.values().forEach(GraphicsPipeline::close);
         if (compute != null) compute.close();

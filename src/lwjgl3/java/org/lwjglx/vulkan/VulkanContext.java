@@ -28,7 +28,7 @@ final class VulkanContext implements AutoCloseable {
     private volatile boolean validationError;
     private boolean loaded;
     boolean nativeRays;
-    boolean metalObjects, supportsMetal, supportsBatch, supportsGrid, supportsCompute;
+    boolean metalObjects, supportsMetal, supportsBatch, supportsGrid, supportsCompute, supportsHdrWater;
     int maxBatch, vertexAlignment;
     private static final String MODE = System.getProperty("fish.rt.mode", "").strip();
     static final boolean NATIVE_WATER = "native-water".equalsIgnoreCase(MODE) || "native-gi".equalsIgnoreCase(MODE);
@@ -36,7 +36,8 @@ final class VulkanContext implements AutoCloseable {
             && Boolean.getBoolean("fish.rt.nativeActive");
     private static final List<String> RAY_EXTENSIONS = List.of("VK_KHR_acceleration_structure",
             "VK_KHR_deferred_host_operations", "VK_KHR_ray_query");
-    static final boolean QUALITY = "quality".equalsIgnoreCase(MODE);
+    static final boolean CINEMATIC = "cinematic".equalsIgnoreCase(MODE);
+    static final boolean QUALITY = CINEMATIC || "quality".equalsIgnoreCase(MODE);
     static final boolean GI = QUALITY || "gi".equalsIgnoreCase(MODE) || "native-gi".equalsIgnoreCase(MODE);
     static final boolean BATCH = Boolean.getBoolean("fish.vulkan.terrainBatch");
     static final boolean MAC = org.lwjgl.system.Platform.get() == org.lwjgl.system.Platform.MACOSX;
@@ -209,8 +210,10 @@ final class VulkanContext implements AutoCloseable {
                     && Integer.toUnsignedLong(properties.limits().maxDrawIndirectCount()) > 1;
             supportsCompute = (NATIVE || GI || "compute".equalsIgnoreCase(MODE) || "water".equalsIgnoreCase(MODE))
                     && supportsGrid && core.independentBlend() && limits.maxColorAttachments() >= 4
-                    && limits.maxPerStageDescriptorStorageImages() >= 2 && limits.maxDescriptorSetStorageImages() >= 2
+                    && limits.maxPerStageDescriptorStorageImages() >= (CINEMATIC ? 3 : 2)
+                    && limits.maxDescriptorSetStorageImages() >= (CINEMATIC ? 3 : 2)
                     && (families.get(draw).queueFlags() & VK_QUEUE_COMPUTE_BIT) != 0;
+            supportsHdrWater = CINEMATIC && supportsCompute && limits.maxBoundDescriptorSets() >= 5;
             var requested = VkPhysicalDeviceFeatures.calloc(stack).independentBlend(supportsCompute);
             if (supportsCompute) info.pEnabledFeatures(requested);
             if (BATCH && supportsBatch) {

@@ -66,6 +66,7 @@ final class TerrainLightingData {
     long revision;
     final Matrix4f clip = new Matrix4f();
     final Matrix4f inverse = new Matrix4f();
+    final Vector4f environment = new Vector4f();
     final Vector4f sun = new Vector4f();
     double x, y, z;
 
@@ -109,6 +110,7 @@ final class TerrainLightingData {
         instances = null;
         solidInstances = 0;
         compute = reset = reflections = false;
+        environment.zero();
         sun.set(0, 0, 0, -1);
         if (detailed) Arrays.fill(detail, 0);
         this.x = x;

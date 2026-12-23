@@ -25,7 +25,7 @@ public abstract class EntityRendererMixin {
         }
         if (pass != 0 || !Display.isVulkan() || view.worldObj == null || !view.worldObj.isRemote)
             return original.call(global, view, pass, partialTick);
-        if (RayTracingSession.SHADOWS && !RayTracingSession.supportsLighting(view.worldObj))
+        if (RayTracingSession.SHADOWS && !RayTracingSession.supportsLighting(view))
             return original.call(global, view, pass, partialTick);
         var sun = RayTracingSession.SHADOWS ? RayTracingSession.sunlight(view.worldObj, (float) partialTick) : null;
         if (RayTracingSession.SHADOWS && sun == null && !RayTracingSession.DETAILED)

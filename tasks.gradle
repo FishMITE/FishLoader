@@ -68,6 +68,7 @@ def voxelShaders = project(':builtins:fish-raytracing').fileTree('src/main/shade
 }
 shaderPaths.addAll(['legacy-grid.vert', 'legacy-grid-batch.vert', 'legacy-grid.frag', 'legacy-lighting.frag',
                     'legacy-gbuffer.frag', 'legacy-water.frag', 'shadow.comp', 'shadow-gi.comp', 'shadow-metal.comp', 'shadow-khr.comp',
+                    'shadow-cinematic.comp', 'legacy-water-cinematic.frag', 'legacy-gbuffer-cinematic.frag', 'relight.frag', 'exposure.comp', 'tonemap.frag',
                     'shadow-quality.comp', 'legacy-water-quality.frag', 'composite-quality.frag',
                     'shadow-gi-metal.comp', 'shadow-gi-khr.comp', 'legacy-water-metal.frag', 'legacy-water-khr.frag',
                     'legacy-water-position.frag', 'composite.vert', 'composite.frag',
@@ -423,8 +424,8 @@ tasks.register('smokeJavaCompatibility', JavaExec) {
             systemProperty 'probe.chunkBudgetUs', micros
             systemProperty 'probe.chunkTail', providers.gradleProperty('chunkTail').isPresent()
         }
-        if (!(route in ['static', 'travel', 'turn', 'player', 'shadow', 'lighting', 'torches', 'water', 'gi']))
-            throw new GradleException('profileRoute must be static, travel, turn, player, shadow, lighting, torches, water or gi')
+        if (!(route in ['static', 'travel', 'turn', 'player', 'shadow', 'lighting', 'torches', 'water', 'gi', 'landscape']))
+            throw new GradleException('profileRoute must be static, travel, turn, player, shadow, lighting, torches, water, gi or landscape')
         systemProperty 'probe.route', route
         systemProperty 'probe.meshCoverage', providers.gradleProperty('meshCoverage').isPresent()
         if (providers.gradleProperty('profileJfr').isPresent()) {

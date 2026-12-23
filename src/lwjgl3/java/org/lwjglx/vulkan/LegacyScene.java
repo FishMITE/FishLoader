@@ -159,6 +159,9 @@ final class LegacyScene implements AutoCloseable {
     TerrainLightingData grid;
     static final int WATER_PASS = -1;
     int gridPass;
+    int skyIndex = -1;
+    long skyAtlas;
+    View skyView;
     private boolean gridDisabled;
 
     void disableGrid(String reason) {
@@ -169,6 +172,7 @@ final class LegacyScene implements AutoCloseable {
 
     private final class TerrainScope implements TerrainLightingScope, TerrainLightingScope.Voxels {
         final TerrainScope previous = terrain;
+        final int start = draws.size();
         int pass = previous == null ? ++nextTerrainPass : 0;
 
         @Override public Voxels voxels(double x, double y, double z, boolean detailed) {
@@ -213,6 +217,13 @@ final class LegacyScene implements AutoCloseable {
             grid.sun.set(x, y, z, 0).normalize().w = strength;
         }
 
+        @Override public void atmosphere(float angle, float rain, float moon, boolean clouds) {
+            requireActive();
+            if (!grid.compute || !Float.isFinite(angle + rain + moon))
+                throw new IllegalArgumentException("Invalid atmospheric parameters");
+            grid.environment.set(angle, rain, moon, clouds ? 1 : 0);
+        }
+
         @Override public boolean wantsGeometry() {
             requireActive();
             return vk.nativeRays && grid.detailed;
@@ -245,6 +256,12 @@ final class LegacyScene implements AutoCloseable {
         }
 
         @Override public void close() {
+            if (VulkanContext.CINEMATIC && terrain == this && pass > 0 && gridPass == pass
+                    && start == draws.size() && !enabled.contains(GL_SCISSOR_TEST)) {
+                skyView = view;
+                skyIndex = start;
+                skyAtlas = textures.descriptor(0);
+            }
             if (terrain == this) terrain = previous;
         }
     }
@@ -257,6 +274,7 @@ final class LegacyScene implements AutoCloseable {
     void finishFrame() {
         terrain = null;
         nextTerrainPass = 0;
+        skyIndex = -1;
         if (gridPass == 0 && grid != null) grid.clearGeometry();
         gridPass = 0;
         draws.clear();

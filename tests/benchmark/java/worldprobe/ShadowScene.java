@@ -7,14 +7,34 @@ import net.minecraft.WorldClient;
 
 /** Client-only geometry in the benchmark's disposable world. Keep the camera fixed between captures. */
 public final class ShadowScene {
+    private static final boolean LANDSCAPE = "landscape".equals(System.getProperty("probe.route"));
+    // A single player-relative route through an unmodified save. Dawn, midday, evening, sunset, night.
+    private record Shot(long time, int height, int yaw, int pitch) {}
+    private static final Shot[] LANDSCAPES = {
+            new Shot(500, 9, -68, 2), new Shot(6000, 10, 12, 14),
+            new Shot(9900, 9, 172, 12), new Shot(11750, 11, 83, 4),
+            new Shot(18000, 6, -27, 6)
+    };
+    private static Shot shot;
     private static final boolean GI = "gi".equals(System.getProperty("probe.route"));
     private static final boolean WATER = "water".equals(System.getProperty("probe.route"));
     private static final boolean TORCHES = "torches".equals(System.getProperty("probe.route"));
     private static final boolean LIGHTING = TORCHES || "lighting".equals(System.getProperty("probe.route"));
-    public static final boolean ENABLED = GI || WATER || LIGHTING || "shadow".equals(System.getProperty("probe.route"));
+    public static final boolean ENABLED = LANDSCAPE || GI || WATER || LIGHTING || "shadow".equals(System.getProperty("probe.route"));
     private static int x, y, z;
 
     public static void frame(WorldClient world, EntityLivingBase view, int frame) {
+        if (LANDSCAPE) {
+            shot = LANDSCAPES[frame < 240 ? 0 : frame < 330 ? 1 : frame < 420 ? 2 : frame < 490 ? 3 : frame < 550 ? 4 : 0];
+            if (frame == 100) {
+                x = (int) Math.floor(view.posX);
+                y = (int) Math.floor(view.posY);
+                z = (int) Math.floor(view.posZ);
+                System.out.println("Landscape anchor " + x + " " + y + " " + z);
+            }
+            world.setTotalWorldTime(shot.time);
+            return;
+        }
         long time = 1500;
         if (frame >= 420 && frame < 490) time = 10500;
         if (frame >= 490 && frame < 550) time = 18000;
@@ -127,6 +147,11 @@ public final class ShadowScene {
             view.posZ = view.prevPosZ = view.lastTickPosZ = z + .5;
             view.rotationYaw = view.prevRotationYaw = 0;
             view.rotationPitch = view.prevRotationPitch = WATER ? 10 : GI ? 18 : 25;
+            if (LANDSCAPE) {
+                view.posY = view.prevPosY = view.lastTickPosY = y + shot.height;
+                view.rotationYaw = view.prevRotationYaw = shot.yaw;
+                view.rotationPitch = view.prevRotationPitch = shot.pitch;
+            }
             renderer.updateCameraAndRender(0); // Hold the sun angle fixed across runs.
         } finally {
             view.posX = savedX; view.prevPosX = prevX; view.lastTickPosX = lastX;

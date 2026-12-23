@@ -15,6 +15,7 @@ final class GraphicsPipeline implements AutoCloseable {
     private final VkDevice device;
     private long layout, pipeline;
     private final boolean batch;
+    private boolean hdrWater, srgb;
 
     GraphicsPipeline(VulkanContext vk) { this.device = vk.device; this.batch = vk.maxBatch > 1; }
 
@@ -52,14 +53,17 @@ final class GraphicsPipeline implements AutoCloseable {
         };
     }
 
-    enum Variant { BASE, GRID, DETAILED, WATER, WATER_POSITION, WATER_NATIVE, GBUFFER, COMPOSITE, BOUNCE }
+    enum Variant { BASE, GRID, DETAILED, WATER, WATER_POSITION, WATER_NATIVE, WATER_HDR, GBUFFER, COMPOSITE, BOUNCE, RELIGHT, TONEMAP }
 
     void create(int format, LegacyScene.Style style, LegacyTextures textures, Variant variant, long targetsLayout) {
         boolean additive = variant == Variant.BOUNCE;
-        boolean composite = additive || variant == Variant.COMPOSITE;
+        boolean fullscreen = variant == Variant.RELIGHT || variant == Variant.TONEMAP;
+        boolean composite = fullscreen || additive || variant == Variant.COMPOSITE;
         boolean deferred = variant == Variant.GBUFFER;
         boolean position = variant == Variant.WATER_POSITION;
-        boolean reflection = variant == Variant.WATER_NATIVE;
+        hdrWater = variant == Variant.WATER_HDR;
+        srgb = format == VK_FORMAT_B8G8R8A8_SRGB || format == VK_FORMAT_R8G8B8A8_SRGB;
+        boolean reflection = variant == Variant.WATER_NATIVE || hdrWater;
         boolean grid = deferred || position || reflection || variant == Variant.WATER || variant == Variant.GRID || variant == Variant.DETAILED;
         long start = FrameMetrics.ENABLED ? System.nanoTime() : 0;
         long vert = 0, frag = 0;
@@ -67,13 +71,16 @@ final class GraphicsPipeline implements AutoCloseable {
             String name = composite ? "composite" : style == null ? "triangle" : grid ? "legacy-grid" : "legacy";
             vert = shader(device, name + (style != null && batch ? "-batch.vert.spv" : ".vert.spv"));
             frag = shader(device, switch (variant) {
+                case RELIGHT -> "relight.frag.spv";
+                case TONEMAP -> "tonemap.frag.spv";
                 case BOUNCE -> "bounce.frag.spv";
                 case COMPOSITE -> VulkanContext.QUALITY ? "composite-quality.frag.spv" : "composite.frag.spv";
                 case WATER -> VulkanContext.QUALITY ? "legacy-water-quality.frag.spv" : "legacy-water.frag.spv";
                 case WATER_POSITION -> "legacy-water-position.frag.spv";
+                case WATER_HDR -> "legacy-water-cinematic.frag.spv";
                 case WATER_NATIVE -> VulkanContext.MAC ? "legacy-water-metal.frag.spv" : "legacy-water-khr.frag.spv";
                 case DETAILED -> "legacy-lighting.frag.spv";
-                case GBUFFER -> "legacy-gbuffer.frag.spv";
+                case GBUFFER -> VulkanContext.CINEMATIC ? "legacy-gbuffer-cinematic.frag.spv" : "legacy-gbuffer.frag.spv";
                 default -> name + ".frag.spv";
             });
             var stages = VkPipelineShaderStageCreateInfo.calloc(2, stack);
@@ -87,13 +94,22 @@ final class GraphicsPipeline implements AutoCloseable {
             for (int i = 0; i < blend.capacity(); i++) blend.get(i).colorWriteMask(15);
             if (composite) {
                 layoutInfo.pSetLayouts(stack.longs(textures.layout, textures.stateLayout, targetsLayout));
-                blend.get(0).colorWriteMask(7).blendEnable(true).srcColorBlendFactor(VK_BLEND_FACTOR_ONE)
-                        .dstColorBlendFactor(VK_BLEND_FACTOR_ONE).colorBlendOp(additive ? VK_BLEND_OP_ADD : VK_BLEND_OP_REVERSE_SUBTRACT);
+                if (fullscreen) {
+                    var constants = VkPushConstantRange.calloc(1, stack);
+                    constants.get(0).stageFlags(VK_SHADER_STAGE_FRAGMENT_BIT).size(PUSH_SIZE);
+                    layoutInfo.pPushConstantRanges(constants);
+                    if (variant == Variant.TONEMAP)
+                        blend.get(0).colorWriteMask(7).blendEnable(true).srcColorBlendFactor(VK_BLEND_FACTOR_SRC_ALPHA)
+                                .dstColorBlendFactor(VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA);
+                } else {
+                    blend.get(0).colorWriteMask(7).blendEnable(true).srcColorBlendFactor(VK_BLEND_FACTOR_ONE)
+                            .dstColorBlendFactor(VK_BLEND_FACTOR_ONE).colorBlendOp(additive ? VK_BLEND_OP_ADD : VK_BLEND_OP_REVERSE_SUBTRACT);
+                }
             }
             var input = VkPipelineVertexInputStateCreateInfo.calloc(stack).sType$Default();
             if (style != null) {
                 var constants = VkPushConstantRange.calloc(1, stack);
-                constants.get(0).stageFlags(STAGES).size(PUSH_SIZE);
+                constants.get(0).stageFlags(STAGES).size(hdrWater ? 128 : PUSH_SIZE);
                 layoutInfo.pPushConstantRanges(constants).pSetLayouts(reflection
                         ? stack.longs(textures.layout, textures.layout, textures.stateLayout, textures.stateLayout, targetsLayout)
                         : grid
@@ -198,9 +214,27 @@ final class GraphicsPipeline implements AutoCloseable {
         }
     }
 
+    void bindAtmosphere(VkCommandBuffer cmd, long set, org.joml.Vector4f environment) {
+        try (var stack = MemoryStack.stackPush()) {
+            var parameters = stack.calloc(32);
+            environment.get(0, parameters);
+            parameters.putFloat(20, srgb ? 1 : 0);
+            vkCmdPushConstants(cmd, layout, STAGES, PUSH_SIZE, parameters);
+        }
+        bindReflection(cmd, set);
+    }
+
     void bindReflection(VkCommandBuffer cmd, long set) {
         try (var stack = MemoryStack.stackPush()) {
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 4, stack.longs(set), null);
+        }
+    }
+
+    void fullscreen(VkCommandBuffer cmd, int width, int height, long grid, long set, java.nio.ByteBuffer constants) {
+        try (var stack = MemoryStack.stackPush()) {
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 1, stack.longs(grid, set), null);
+            vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, constants);
+            draw(cmd, width, height, null, 0, 0, 0, 0, 0, 0, 1);
         }
     }
 

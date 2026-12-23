@@ -1,6 +1,6 @@
 # FishLoader 光线追踪设计
 
-**阶段 G 已在 R196 接入柔和太阳阴影、天空环境光、动态水面反射和时域降噪。** `quality` 在 `gi` 基础上使用 Vulkan 体素求交，无需 Metal 动态库或 KHR 扩展。
+**R196 新增 `cinematic` 实验档，支持地形重照明、HDR 合成、昼夜天空和自动曝光。** 旧档 `quality` 保留阶段 G 的柔和太阳阴影、天空环境光、动态水面反射和时域降噪。 `quality` 在 `gi` 基础上使用 Vulkan 体素求交，无需 Metal 动态库或 KHR 扩展。
 
 选 `native` 只测试太阳阴影，`native-water` 增加静水反射，`native-gi` 再增加一次反弹。对应的 Vulkan 体素模式依次是 `compute`、`water`、`gi`。光追默认关闭。M2 Pro 实测 Vulkan 体素路径更快，`auto` 保留原策略。Windows KHR 路径已编译，Windows 和 R195 仍待实机验证。
 
@@ -9,16 +9,16 @@
 在仓库根目录使用 Java 25 运行。macOS 使用以下命令。
 
 ```sh
-sh gradlew -Dfish.renderer=vulkan -Dfish.rt.mode=quality runClient
+sh gradlew -Dfish.renderer=vulkan -Dfish.rt.mode=cinematic runClient
 ```
 
 Windows 命令如下。
 
 ```powershell
-.\gradlew.bat "-Dfish.renderer=vulkan" "-Dfish.rt.mode=quality" runClient
+.\gradlew.bat "-Dfish.renderer=vulkan" "-Dfish.rt.mode=cinematic" runClient
 ```
 
-把 `quality` 换成 `gi`，可以对照硬阴影和水平镜面反射。单独对比太阳阴影时将模式设为 `native` 或 `compute`。对比静水和间接光时，分别用 `native-water` 和 `native-gi`。macOS 的三种原生模式都需要 Xcode 命令行工具，Gradle 会编译桥接动态库。日志中的 `FishLoader native sun active via`（仅阴影）或 `FishLoader native terrain active via`（反射或 GI）后跟 `Metal` 或 `KHR Ray Query`，表示本次运行已实际派发。单独的 `compute shadows` 日志只能确认计算管线已建立。
+把 `cinematic` 换成 `quality` 可对照原有画质档。把 `quality` 换成 `gi`，可以对照硬阴影和水平镜面反射。单独对比太阳阴影时将模式设为 `native` 或 `compute`。对比静水和间接光时，分别用 `native-water` 和 `native-gi`。macOS 的三种原生模式都需要 Xcode 命令行工具，Gradle 会编译桥接动态库。日志中的 `FishLoader native sun active via`（仅阴影）或 `FishLoader native terrain active via`（反射或 GI）后跟 `Metal` 或 `KHR Ray Query`，表示本次运行已实际派发。单独的 `compute shadows` 日志只能确认计算管线已建立。
 
 在灰色石地上搭一堵砖墙，早晚让阳光照亮墙面，或在墙边放一根火把。观察贴墙地面是否略微偏暖，再拆掉砖墙。用 `-Dfish.rt.mode=water` 重启可以对照关闭 GI 的画面。
 
@@ -30,8 +30,8 @@ Windows 命令如下。
 
 切换到 `grid` 会按着色器实际读到的体素调制地形颜色。完整遮挡方块按奇偶交替显示青色和绿色，每个区段局部 x、y 或 z 为 0 的方块显示蓝色。橙色表示所在体素已知且不遮挡，常见于雪层和树叶。未知页和窗口外保持原色。天空、手、菜单和 HUD 应保持原色。退出并移除 `fish.rt.mode` 或将它改为 `off` 后重启即可恢复。这个开关只影响本次进程。
 
-- `quality`、`native-gi`、`native-water`、`gi`、`water`、`native`、`compute`、`lighting`、`voxel`、`auto`、`grid` 和阶段 A 的纯青色标记 `debug` 仅在请求 `vulkan` 或 `auto` 的客户端启用。即使 `auto` 在启动后回退 OpenGL，也不会标记地形。可以用 `-Dfish.debug.disableModIds=fish-raytracing` 单独禁用。
-- [EntityRendererMixin](src/main/java/org/moddedmite/fishloader/builtin/raytracing/game/mixin/EntityRendererMixin.java) 在第 0 遍地形准备光照，`quality`、`water`、`gi` 及对应原生模式额外标记第 1 遍透明地形的颜色绘制。通过 [TerrainLightingScope](../../src/lwjgl3/java/org/lwjglx/graphics/TerrainLightingScope.java) 标记回放范围，复用原有颜色调制参数，保持原 alpha 和绘制顺序。`debug` 只使用原有管线。体素调试和太阳阴影共用独立缓冲和着色器变体。只有三种原生模式会尝试启用平台求交能力。
+- `cinematic`、`quality`、`native-gi`、`native-water`、`gi`、`water`、`native`、`compute`、`lighting`、`voxel`、`auto`、`grid` 和阶段 A 的纯青色标记 `debug` 仅在请求 `vulkan` 或 `auto` 的客户端启用。即使 `auto` 在启动后回退 OpenGL，也不会标记地形。可以用 `-Dfish.debug.disableModIds=fish-raytracing` 单独禁用。
+- [EntityRendererMixin](src/main/java/org/moddedmite/fishloader/builtin/raytracing/game/mixin/EntityRendererMixin.java) 在第 0 遍地形准备光照，`cinematic`、`quality`、`water`、`gi` 及对应原生模式额外标记第 1 遍透明地形的颜色绘制。通过 [TerrainLightingScope](../../src/lwjgl3/java/org/lwjglx/graphics/TerrainLightingScope.java) 标记回放范围，复用原有颜色调制参数，保持原 alpha 和绘制顺序。`debug` 只使用原有管线。体素调试和太阳阴影共用独立缓冲和着色器变体。只有三种原生模式会尝试启用平台求交能力。
 - `sh gradlew :builtins:fish-raytracing:test` 检查负坐标、位序、窗口移动和传送、预算、脏页合并、读写竞争、空闲校验、天体方向、射线与方块求交参考值及渐隐。
 - `sh gradlew probeTerrainLighting` 会短暂打开窗口，在真实 GPU 上检查三帧九列绘制范围，再用 12 帧验证大负坐标处的区段边界、两帧槽轮换、占用与清空、卸载和同槽标签冲突。另外 21 帧检查跨区段射线、遮挡切换、轴向和斜向光线、非标准光照贴图、火把和边缘渐隐。另用 17 帧形状与透明度测试和 8 帧点光源测试，含独立 CPU 射线求交对照。测试直接调用渲染接口，无需游戏存档。加 `-Dfish.vulkan.terrainBatch=true` 检查合批，或加 `-Dfish.renderer=opengl` 检查无作用域路径。模块开关及注入由 `launchTest` 独立验证。
 - 当前覆盖 R196 内置区块显示列表。第三方独立 VBO、额外相机和自定义渲染管线需要单独适配。R195 与 Windows 的真实窗口待验证。
@@ -289,7 +289,7 @@ vec3 shaded = L - skyPart * clamp(shadowWeight, 0.0, 0.6);
 
 ## 7. 运行模式和失败处理
 
-沿用 `fish.renderer` 决定基础渲染器。支持 `off`、`debug`、`grid`、`voxel`、`lighting`、`compute`、`native`、`native-water`、`native-gi`、`water`、`gi`、`quality` 和 `auto`。Gradle 已向客户端与地形基准转发 `fish.rt.mode` 和 `fish.debug.disableModIds`。
+沿用 `fish.renderer` 决定基础渲染器。支持 `off`、`debug`、`grid`、`voxel`、`lighting`、`compute`、`native`、`native-water`、`native-gi`、`water`、`gi`、`quality`、`cinematic` 和 `auto`。Gradle 已向客户端与地形基准转发 `fish.rt.mode` 和 `fish.debug.disableModIds`。
 
 | 请求或情况 | 执行结果 |
 |---|---|
@@ -306,6 +306,7 @@ vec3 shaded = L - skyPart * clamp(shadowWeight, 0.0, 0.6);
 | `native-gi` | 在 `native-water` 基础上为漫反射的第一段射线启用原生求交。二次命中点到光源的可见性仍用体素求交 |
 | `water` | 在 `compute` 基础上为静水顶面增加一条反射射线。水面管线创建失败时保留原版水面 |
 | `gi` | 在 `water` 基础上追踪一次漫反射。计算路径不可用时跳过 GI，保留片元阴影与可用的反射 |
+| `cinematic` | 地形独立光照、HDR、天空和自动曝光。使用 Vulkan 体素求交 |
 | `quality` | 在 `gi` 基础上启用太阳圆盘采样、天空光、波动反射和更严格的历史筛选。只走 Vulkan 体素路径 |
 | 后续 `query`、`metal`、`pipeline` | 仅显式请求或该设备已通过验证时尝试。初始化失败优先回到体素，再回原版 |
 | 参数未知、必要注入点缺失或布局版本不符 | 提示请求值和实际模式，关闭效果。关键注入覆盖率由构建测试把关 |
@@ -462,6 +463,38 @@ R196，Apple M2 Pro，Vulkan 1.4.350，Java 25，1920 × 1080，地形合批，�
 清晨石柱截图中，在上侧阴影边缘的 X=910 和 X=1270 各取 16 像素宽的竖条，用 RGB 均值从明处到暗处变化的 10% 至 90% 估算过渡带宽度。近端和远端在 `gi` 下约为 2.4 和 2.3 像素，在 `quality` 下约为 5.4 和 9.8 像素。阶段 E 的砖墙石地区域平均 RGB 从 (128.7, 126.0, 125.3) 变为 (131.9, 130.2, 131.8)。
 
 每组为单轮固定机位的地形采样，限帧会压低整帧时间差异。测试路线固定世界时间，水波随时间变化由单独的像素探针检查。快速转向、连续跨区段移动、Windows 和 R195 待实机复核。
+
+### 阶段 H0–H2 地形重照明与天空
+
+`cinematic` 是独立的实验档。使用原有方块纹理即可运行。启动日志出现 `+ cinematic HDR` 表示管线创建成功。遇到不兼容的绘制范围或设备限制时，可能退回片元光照。水面共享曝光需要设备支持至少五组描述符，否则保留基础反射。
+
+- **H0 同机位对照**　[ShadowScene](../../tests/benchmark/java/worldprobe/ShadowScene.java) 的 `landscape` 路线读取存档副本中玩家的位置，依次固定五组高度、朝向和时间（500、6000、9900、11750、18000 ticks）。不放置测试方块。每个模式需使用同一份源存档。动画、实体与区块加载时序可能有差异。
+- **H1 独立光照**　[receiver.glsl](src/main/shaders/receiver.glsl) 保存位置、法线、近似移除面明暗系数后的带色纹理、天空光和方块光等级、雾可见度。保留顶点 AO。半分辨率追踪阴影和一次漫反射，[relight.frag](src/main/shaders/relight.frag) 在全分辨率合成线性光照到 RGBA16F。雪层按八种厚度参与求交。阴影接收从 30 格淡出到 42 格，单条太阳射线最长 24 格，间接光接收范围为 16 格。未知区段仍可能漏光。
+- **H2 天空与曝光**　[atmosphere.glsl](src/main/shaders/atmosphere.glsl) 让太阳、日间天空、远景雾和水面反射共享天体方向、雨量和近似散射。夜间保留游戏星空与特殊月亮。云使用二维噪声层。[exposure.comp](src/main/shaders/exposure.comp) 在 GPU 上采样 32 × 32 个位置，以对数平均亮度调节曝光，变亮和变暗采用不同时间常数。[tonemap.frag](src/main/shaders/tonemap.frag) 输出到常规显示缓冲。HDR 仅用于内部计算。
+- **边界**　重照明覆盖主世界不透明地形及镂空纹理。夜视、失明、闪电、水下、岩浆内及红蓝立体模式沿用游戏照明。实体、手持物和界面沿用原有绘制。火把亮度来自方块光等级，可对最多四根木火把求遮挡。尚未覆盖通用发光材质、多次反弹、体积云、水下折射或实体光追。
+
+#### R196 同机位复现
+
+```sh
+sh gradlew -PworldFixture=/path/to/save -PprofileRoute=landscape -PprofileDistance=1 \
+  -PprofileWorld=capped -PprofileFrames=300 -Phidpi=true -PprofileResolution=960x540 \
+  -Dfish.vulkan.terrainBatch=true -Dfish.rt.mode=cinematic benchmarkVulkanTerrain
+sh gradlew -Dfish.rt.mode=cinematic -Dfish.vulkan.terrainBatch=true probeTerrainLighting
+```
+
+本机源存档为 `build/world/rt-stage-a/MITE/saves/1.6.4/WorldProbe`，机位基准为 (-67, 77, 261)。分别用 `off`、`quality` 和 `cinematic` 运行基准，原始图在 `build/reports/vulkan/benchmarkVulkanTerrain-landscape-*/screenshots`。换用 `water` 和 `gi` 路线可检查平台上的反射、砖墙和夜间火把。像素测试另检查遮挡更新、天色、降雨、夜间方块光、纯天空、历史复用、窗口重建和后续绘制的深度与颜色。
+
+Apple M2 Pro，Java 25，MoltenVK 1.4.350，直接呈现，实际 1920 × 1080，视距参数 1，合批开，限 120 FPS。每组单次运行，预热 600 帧，采样 300 帧。雪林五个机位在预热时截图，计时只覆盖恢复后的清晨机位。GPU 与帧时间单位为毫秒。
+
+| 路线 | 模式 | GPU P50 | GPU P95 | 帧时间 P95 | 1% 低帧 FPS |
+|---|---|---:|---:|---:|---:|
+| 雪林清晨 | off | 2.875 | 3.768 | 11.890 | 74.12 |
+| 雪林清晨 | quality | 5.231 | 6.873 | 12.254 | 74.15 |
+| 雪林清晨 | cinematic | 5.156 | 6.897 | 12.287 | 71.19 |
+| turn | cinematic | 5.867 | 6.921 | 13.370 | 44.08 |
+| travel | cinematic | 5.367 | 7.121 | 14.608 | 54.88 |
+
+雪林清晨的 VMA 采样分配峰值比 `quality` 多约 16 MiB。两档 GPU 时间接近，单轮短测不足以判断速度优劣。移动和转身的低帧仍需优化，运动中的拖影需要单独检查。Windows 与 R195 尚未实机验证。
 
 ### Windows
 

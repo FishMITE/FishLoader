@@ -2,6 +2,7 @@ package org.moddedmite.fishloader.builtin.raytracing.game;
 
 import net.minecraft.Block;
 import net.minecraft.EntityLivingBase;
+import net.minecraft.Material;
 import net.minecraft.Minecraft;
 import net.minecraft.Potion;
 import net.minecraft.World;
@@ -15,7 +16,8 @@ import java.lang.ref.WeakReference;
 
 public final class RayTracingSession {
     private static final String MODE = System.getProperty("fish.rt.mode", "").strip();
-    public static final boolean WATER = "water".equalsIgnoreCase(MODE) || "gi".equalsIgnoreCase(MODE) || "quality".equalsIgnoreCase(MODE)
+    static final boolean CINEMATIC = "cinematic".equalsIgnoreCase(MODE);
+    public static final boolean WATER = CINEMATIC || "water".equalsIgnoreCase(MODE) || "gi".equalsIgnoreCase(MODE) || "quality".equalsIgnoreCase(MODE)
             || "native-water".equalsIgnoreCase(MODE) || "native-gi".equalsIgnoreCase(MODE);
     public static final boolean COMPUTE = WATER || "native".equalsIgnoreCase(MODE) || "compute".equalsIgnoreCase(MODE);
     public static final boolean DETAILED = COMPUTE || "lighting".equalsIgnoreCase(MODE);
@@ -56,15 +58,18 @@ public final class RayTracingSession {
         }
     }
 
-    public static boolean supportsLighting(World world) {
+    public static boolean supportsLighting(EntityLivingBase view) {
+        World world = view.worldObj;
         var client = Minecraft.getMinecraft();
         return client.theWorld == world && world.isOverworld() && !world.provider.hasNoSky
                 && world.lastLightningBolt <= 0 && !Minecraft.night_vision_override && client.thePlayer != null
-                && !client.thePlayer.isPotionActive(Potion.nightVision);
+                && !client.thePlayer.isPotionActive(Potion.nightVision)
+                && (!CINEMATIC || (!view.isInsideOfMaterial(Material.water) && !view.isInsideOfMaterial(Material.lava)
+                && !view.isPotionActive(Potion.blindness) && !client.gameSettings.anaglyph));
     }
 
     public static Sunlight sunlight(World world, float partialTick) {
-        if (!world.isDaytime()) return null;
+        if (!CINEMATIC && !world.isDaytime()) return null;
         return Sunlight.at(world.getCelestialAngleRadians(partialTick), world.getRainStrength(partialTick));
     }
 
@@ -112,6 +117,11 @@ public final class RayTracingSession {
         boolean reset = session == null || !session.world.refersTo(world) || session.sessionId != target.sessionId()
                 || session.dimension != world.getDimensionId();
         if (COMPUTE) target.compute(reset);
+        if (CINEMATIC) {
+            float tick = (float) partialTick;
+            target.atmosphere(world.getCelestialAngleRadians(tick), world.getRainStrength(tick),
+                    world.getCurrentMoonPhaseFactor(), y < 128 && Minecraft.getMinecraft().gameSettings.shouldRenderClouds());
+        }
         if (reset) {
             current = session = new RayTracingSession(world, target.sessionId(), target.wantsGeometry());
         }

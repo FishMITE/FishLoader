@@ -25,13 +25,13 @@ class MixinTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"grid", "voxel", "lighting", "compute", "water", "gi", "quality", "native", "native-water", "native-gi", "auto"})
+    @ValueSource(strings = {"grid", "voxel", "lighting", "compute", "water", "gi", "quality", "cinematic", "native", "native-water", "native-gi", "auto"})
     void activatesVoxelGrid(String mode) throws Exception {
         verify("rt-" + mode, "client", "", "vulkan", mode, true);
     }
 
     @ParameterizedTest
-    @CsvSource({"vulkan,debug,fish-raytracing", "vulkan,unknown,''", "opengl,debug,''", "opengl,voxel,''", "opengl,water,''", "opengl,gi,''", "auto,auto,fish-raytracing"})
+    @CsvSource({"vulkan,debug,fish-raytracing", "vulkan,unknown,''", "opengl,debug,''", "opengl,voxel,''", "opengl,water,''", "opengl,gi,''", "opengl,cinematic,''", "auto,auto,fish-raytracing"})
     void skipsTerrainLighting(String renderer, String mode, String disabled) throws Exception {
         verify("rt-" + renderer + "-" + mode, "client", disabled, renderer, mode, false);
     }

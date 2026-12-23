@@ -27,6 +27,9 @@ public interface TerrainLightingScope extends AutoCloseable {
         /** Request the half-resolution path for this view. Invalidate history on world replacement. */
         void compute(boolean reset);
 
+        /** Time of day in radians, rain opacity, lunar brightness and cloud preference. */
+        void atmosphere(float angle, float rain, float moon, boolean clouds);
+
         /** Four atlas rectangles and four section-relative flame positions with light levels. */
         void details(float[] leafUV, float[] lights);
 

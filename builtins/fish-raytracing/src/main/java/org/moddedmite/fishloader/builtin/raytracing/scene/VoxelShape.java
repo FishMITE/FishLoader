@@ -4,6 +4,7 @@ package org.moddedmite.fishloader.builtin.raytracing.scene;
 public final class VoxelShape {
     public static final int LEAVES = 1;  // + species 0..3
     public static final int WATER = 5; // receiver only, no occupancy bit
+    public static final int SNOW = 8; // + depth in eighths minus one
     public static final int CUBE = 64; // + atlas palette index
     public static final int FENCE = 16;  // + rails toward -X,+X,-Z,+Z
     public static final int LOWER = 32, UPPER = 48; // + four occupied quarters on the other half
