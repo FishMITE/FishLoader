@@ -30,6 +30,8 @@ record SectionReader(World world, WaterMaterials materials) implements VoxelWind
                     if (id == 0) continue;
                     Block block = BlockClassifier.registered(id);
                     if (block == null) continue;
+                    if (RayTracingSession.SPATIAL && id < Block.lightValue.length && Block.lightValue[id] > 0)
+                        EmissiveRegistry.record(target, block, x, y, z, section.getExtBlockMetadata(x, y, z));
                     if (RayTracingSession.DETAILED && block instanceof BlockLeaves) {
                         target.shape(x, y, z, VoxelShape.LEAVES + (section.getExtBlockMetadata(x, y, z) & 3));
                     } else if (block.isAlwaysSolidOpaqueStandardFormCube()) {

@@ -8,6 +8,9 @@ vec3 waveNormal(vec3 position, float phase, float distance) {
     vec2 slope = vec2(.55, .83) * (.012 * waves.x)
                + vec2(-.92, .40) * (.008 * waves.y)
                + vec2(.84, -.55) * (.005 * waves.z);
+#ifdef HDR_WATER
+    if ((int(draw.settings.x) & 1) != 0) slope += surfaceRipples(p, phase);
+#endif
     slope *= 1.0 - smoothstep(12.0, shadowRange, distance);
     return normalize(vec3(slope.x, 1, slope.y));
 }
@@ -67,6 +70,11 @@ vec3 reflectWater(vec3 base, vec3 light, vec3 position, vec2 uv) {
     }
     // Schlick-style grazing weight adjusted for the original translucent blend.
     float weight = .10 + .80 * pow(clamp(1.0 - direction.y, 0.0, 1.0), 5.0);
-    return mix(base, radiance, weight * rangeWeight(distance));
+    vec3 original = mix(base, radiance, weight * rangeWeight(distance));
+#ifdef HDR_WATER
+    if ((int(draw.settings.x) & 1) != 0)
+        return transmitWater(original, base, radiance, position, direction, distance);
+#endif
+    return original;
 }
 #endif

@@ -6,13 +6,26 @@ layout(set=0, binding=0) uniform sampler2D baseTexture;
 layout(push_constant) uniform Camera {
     mat4 previousClip;
     vec4 sectionDelta;
-    ivec4 frame; // sequence, valid history
+    ivec4 frame; // sequence, valid history, reservoirs, probe mode
+#ifdef CINEMATIC
+    ivec2 extent;
+    int fastProbes;
+    vec4 environment;
+#endif
 } camera;
+// RESOLUTION
 // VOXEL_SOURCE
 // SHADOW_SOURCE
 // HISTORY_SOURCE
+// EMISSION
+// LOCAL_HISTORY
 // NATIVE_SOURCE
+// CACHE_SOURCE
+// MATERIAL_SOURCE
+// LOCAL_LIGHTS
+ivec2 receiverPixel(ivec2 p);
 // GI_SOURCE
+// NEAR_OCCLUSION
 
 #ifdef QUALITY
 // Two opposing samples on a sun disk with angular radius ~1.55 degrees.
@@ -33,8 +46,12 @@ float diskShadow(vec3 origin, vec3 axis, uint seed) {
         vec3 ray = normalize(sun + float(side) * spread);
         if (ray.y <= 0.0 || dot(ray, axis) <= 0.0) continue;
         visibleDisk += 1.0;
+#ifdef CINEMATIC
+        blocked += 1.0 - solarVisibility(origin, ray, false);
+#else
         float t = traceVoxel(origin, ray, shadowRange);
         if (t >= 0.0 && t < shadowRange) blocked += rangeWeight(t);
+#endif
     }
     // Sunlight.at already fades the sun near the horizon. Normalize over the
     // remaining visible samples so a fully covered disk stays fully shadowed.
@@ -48,10 +65,11 @@ float diskShadow(vec3 origin, vec3 axis, uint seed) {
 
 // Pick the closest matching world point around the reprojected pixel. A coplanar
 // sample on the other side of a thin occluder can otherwise trail the camera.
-uvec4 nearestHistory(vec2 pixel, vec3 position, vec3 axis, uint tag) {
+uvec4 nearestHistory(vec2 pixel, vec3 position, vec3 axis, uint tag, out ivec2 source) {
     // On a stationary camera the four subpixel samples should accumulate in
     // their own tile. Following a neighboring tile every frame diffuses edges.
-    uvec4 center = imageLoad(previous, ivec2(pixel * .5));
+    source = ivec2(pixel * .5);
+    uvec4 center = imageLoad(previous, source);
     if ((center.w & 4095u) == tag) {
         vec3 delta = historyPoint(center, tag) - position;
         if (abs(dot(delta, axis)) < .003 && dot(delta, delta) < .04 * .04) return center;
@@ -69,16 +87,106 @@ uvec4 nearestHistory(vec2 pixel, vec3 position, vec3 axis, uint tag) {
         if (abs(dot(delta, axis)) < .003 && d2 < limit) {
             limit = d2;
             best = data;
+            source = p;
         }
     }
     return best;
 }
 #endif
 
+#ifdef CINEMATIC
+bool windJump() {
+    float change = abs(grid.palette[15].w - (grid.palette[35].w - 1.0));
+    return grid.palette[35].y > 0.0 && min(change, abs(1.0 - change)) > .005;
+}
+
+// Reproject the blade's height-dependent wind displacement as well as the camera.
+// Only visibility is accumulated. Color, alpha coverage and depth stay current.
+float bladeHistory(vec4 s, ivec2 pixel, ivec2 size, float current, inout uint samples) {
+    vec3 point = s.xyz;
+    if (grid.palette[35].y > 0.0) {
+        if (windJump()) return current;
+        float scale = 2.0 * bladeSway * fract(s.w);
+        vec3 rest = point;
+        rest.xz -= scale * breeze(point);
+        point.xz = rest.xz + scale * breezeAt(rest, grid.palette[35].w - 1.0);
+    }
+    point += camera.sectionDelta.xyz;
+    vec4 clip = camera.previousClip * vec4(point, 1);
+    if (clip.w <= 0.0 || any(greaterThan(abs(clip.xyz), vec3(clip.w)))) return current;
+    vec2 prev = (vec2(.5, -.5) * clip.xy / clip.w + .5) * vec2(size);
+    vec2 samplePos = (vec2(mapPixel(pixel, size, textureSize(surfaces, 0))) + .5)
+            * (vec2(size) / vec2(textureSize(surfaces, 0)));
+    vec2 motion = prev - samplePos;
+    if (any(greaterThanEqual(prev, vec2(size))) || dot(motion, motion) > 64.0) return current;
+    uvec4 old = imageLoad(previous, ivec2(prev) / 2);
+    if ((old.w & 4095u) != bladeTag) return current;
+    vec3 delta = uintBitsToFloat(old.xyz) - point;
+    float d2 = dot(delta, delta);
+    if (d2 > .04 * .04) return current;
+    float prior = weights(old.w).x;
+    if (abs(prior - current) > .55) return current;
+    float confidence = (1.0 - smoothstep(.0001, .0016, d2))
+            * (1.0 - smoothstep(4.0, 64.0, dot(motion, motion)));
+    if (confidence < .05) return current;
+    samples = min(4u, (old.w >> 28) + 1u);
+    return mix(current, prior, confidence * (1.0 - 1.0 / float(samples)));
+}
+
+// The high two bits classify the center ray. Do not blend through a
+// sky/geometry transition, even when the reflecting face is unchanged.
+vec3 reflectionSample(vec3 p, vec3 r, vec3 axis, float skyLevel, out uint kind) {
+    kind = 1u;
+    if (dot(axis, r) <= 0.0) return vec3(0);
+    bool clearPath;
+    vec3 scene = reflectedLight(p, r, shadowRange, clearPath);
+    if (clearPath && r.y > 0.0 && skyLevel > 0.0) {
+        kind = 3u;
+        scene = pow(max(grid.palette[15].rgb, vec3(0)), vec3(2.2)) * skyLevel * skyLevel;
+    } else if (any(greaterThan(scene, vec3(0)))) kind = 2u;
+    return scene;
+}
+
+float reflectionWeight(ivec2 source, uint kind, vec3 current, vec3 delta, vec2 motion, out vec3 prior) {
+    prior = current;
+    float d2 = dot(delta, delta);
+    float pixels = dot(motion, motion);
+    if (reflectionStride() == 0 || kind == 0u || d2 > .0025 || pixels >= 64.0) return 0.0;
+    source.y += ((camera.frame.x ^ 1) & 1) * reflectionStride();
+    uint word = imageLoad(specular, source).r;
+    if ((word >> 30) != kind) return 0.0;
+    vec3 old = unpackSpecular(word);
+    vec3 diff = abs(current - old);
+    float change = max(diff.r, max(diff.g, diff.b));
+    float scale = max(current.r, max(current.g, current.b));
+    // Reject abrupt changes such as an extinguished lamp. Limit the
+    // remaining history to a narrow range around the current observation.
+    float confidence = 1.0 - smoothstep(.18, 1.0, change / (.06 + scale));
+    float limit = .015 + .30 * scale;
+    prior = clamp(old, current - limit, current + limit);
+    // A static receiver already samples a stable footprint. Drop most of
+    // the previous contribution as soon as the projected camera stops.
+    float weight = mix(.08, .40, smoothstep(.01, .64, pixels));
+    return weight * confidence * (1.0 - smoothstep(4.0, 64.0, pixels)) * (1.0 - smoothstep(.0004, .0025, d2));
+}
+#endif
+
+ivec2 receiverPixel(ivec2 p) {
+#ifdef CINEMATIC
+    return mapPixel(p, camera.extent, textureSize(surfaces, 0));
+#else
+    return p;
+#endif
+}
+
 void main() {
     ivec2 tile = ivec2(gl_GlobalInvocationID.xy);
     if (any(greaterThanEqual(tile, imageSize(result)))) return;
+#ifdef CINEMATIC
+    ivec2 size = camera.extent;
+#else
     ivec2 size = textureSize(surfaces, 0);
+#endif
     // Scramble a four-frame stratified cycle. Never read past an odd viewport edge.
     uint seed = uint(tile.x) * 73856093u ^ uint(tile.y) * 19349663u;
     seed ^= seed >> 13;
@@ -88,20 +196,91 @@ void main() {
         int index = (int(seed) + camera.frame.x + i) & 3;
         ivec2 p = tile * 2 + ivec2(index & 1, index >> 1);
         if (any(greaterThanEqual(p, size))) continue;
-        s = texelFetch(surfaces, p, 0);
+        s = texelFetch(surfaces, receiverPixel(p), 0);
         if (s.w > 0.0) {
             selected = p;
             break;
         }
     }
+#ifdef CINEMATIC
+    // Keep a stable sample where rotating across the tile swaps a blade or
+    // leaf for the background. Ordinary surfaces retain stratified coverage.
+    if (grid.palette[35].w > 0.0 && s.w > 0.0) {
+        ivec2 anchor = tile * 2 + ivec2(int(seed & 1u), int((seed >> 1) & 1u));
+        if (all(lessThan(anchor, size)) && any(notEqual(anchor, selected))) {
+            vec4 fixedPoint = texelFetch(surfaces, receiverPixel(anchor), 0);
+            if (fixedPoint.w > 0.0 && (vegetation(uint(fixedPoint.w)) || vegetation(uint(s.w)))) {
+                s = fixedPoint;
+                selected = anchor;
+            }
+        }
+    }
+#endif
     if (s.w <= 0.0) {
+#ifdef CINEMATIC
+        storeSpecular(tile, vec3(0), 0u);
+        if (camera.frame.z != 0) cache.reservoirs[reservoirIndex(tile, camera.frame.x)] = uvec2(0);
+#endif
         imageStore(result, tile, uvec4(0));
         return;
     }
     uint tag = uint(s.w);
     vec3 axis = surfaceAxis(tag);
+#ifdef CINEMATIC
+    // Anchor the glossy sample within
+    // the tile, but keep rotating coverage at silhouettes and material seams.
+    int id = materialIndex(tag);
+    bool shadeMaterial = grid.palette[31].x > 0.0 && id != 0 && (tag & radianceBits) != 0u;
+    vec3 shadingNormal = axis;
+    bool anchorSample = shadeMaterial && (roughness(id) < .5 || fract(s.w) > 0.0);
+#ifdef SPLIT_DENOISE
+    // Do not cycle between different shadow sides on the same face.
+    anchorSample = anchorSample || (skyTransport() && (tag & 1024u) != 0u);
+#endif
+    if (anchorSample) {
+        ivec2 anchor = tile * 2 + ivec2(int(seed & 1u), int((seed >> 1) & 1u));
+        if (all(lessThan(anchor, size)) && any(notEqual(anchor, selected))) {
+            vec4 other = texelFetch(surfaces, receiverPixel(anchor), 0);
+            if (floor(other.w) == float(tag) && abs(dot(other.xyz - s.xyz, axis)) < .003) {
+                s = other;
+                selected = anchor;
+            }
+        }
+    }
+    if (shadeMaterial) {
+        SurfaceMaterial m = surfaceMaterial(s.w, axis, pow(texelFetch(sky, receiverPixel(selected), 0).rgb, vec3(2.2)),
+                length(s.xyz - grid.offset.xyz));
+        receiverF0 = m.f0;
+        receiverRoughness = m.rough;
+        shadingNormal = m.normal;
+    }
+#endif
     vec2 value = vec2(0);
 #ifdef QUALITY
+#ifdef CINEMATIC
+    if (tag == bladeTag || ((tag & 512u) != 0u && id >= 33 && id <= 36 && dot(axis, grid.sun.xyz) < 0.0)) {
+        vec3 origin = s.xyz;
+        vec3 ray = grid.sun.xyz;
+        if (tag != bladeTag) {
+            // Start beyond the leaf's own cutout. A ray can exit through a side face.
+            vec3 start = s.xyz - axis * (2.0 * bias);
+            vec3 edge = floor(start) + step(vec3(0), ray);
+            vec3 t = mix(abs(edge - start) / max(abs(ray), vec3(1e-7)), vec3(1e20), equal(ray, vec3(0)));
+            origin = start + ray * (min(t.x, min(t.y, t.z)) + .0001);
+        }
+        value.x = 1.0 - solarVisibility(origin, ray, true);
+        if (tag == bladeTag) {
+            uint samples = 1u;
+            if (grid.palette[35].w > 0.0 && camera.frame.y != 0 && cleanSection(s.xyz))
+                value.x = bladeHistory(s, selected, size, value.x, samples);
+            uint mask = uint(round(255.0 * value.x)) << 12;
+            imageStore(result, tile, uvec4(floatBitsToUint(s.xyz), tag | mask | (samples << 28)));
+            storeSpecular(tile, vec3(0), 0u);
+            if (camera.frame.z != 0) cache.reservoirs[reservoirIndex(tile, camera.frame.x)] = uvec2(0);
+            return;
+        }
+    } else
+#endif
     if ((tag & 512u) != 0u && grid.section.w != 0) value.x = diskShadow(s.xyz, axis, seed);
     else
 #endif
@@ -114,18 +293,102 @@ void main() {
         float hit = surfaceHit(tile, s.xyz, grid.sun.xyz, shadowRange, candidate, material);
         if (hit >= 0.0 && hit < shadowRange) value.x = min(grid.sun.w, .6) * rangeWeight(hit);
     }
-    if ((tag & 1024u) != 0u) value.y = torchShadow(s.xyz, axis);
 #ifdef CINEMATIC
-    value *= 1.0 - smoothstep(30.0, 42.0, length(s.xyz - grid.offset.xyz));
+    float localFade = 1.0 - smoothstep(30.0, 42.0, length(s.xyz - grid.offset.xyz));
+    value.x *= localFade;
 #else
+    if ((tag & 1024u) != 0u) value.y = torchShadow(s.xyz, axis);
     value *= rangeWeight(length(s.xyz - grid.offset.xyz));
 #endif
 #ifdef GI
-    bool indirect = (tag & bounceBit) != 0u;
-    vec3 incoming = indirect ? diffuseBounce(tile, selected, s.xyz, axis, seed, camera.frame.x) : vec3(0);
+    bool storeLight = (tag & bounceBit) != 0u;
+    vec3 incoming = vec3(0);
+    bool cached = false;
+#ifdef CINEMATIC
+    // Try every site for sky transport, alternate workgroups otherwise. Stale,
+    // blocked and cold probes fall back to a fresh ray on this frame.
+    int phase = int(gl_WorkGroupID.x + gl_WorkGroupID.y) + camera.frame.x + (camera.frame.x >> 2);
+    if (storeLight && camera.frame.w != 0 && (skyTransport() || (phase & 1) == 0)) {
+        float skyAtSite;
+        cached = cachedBounce(s.xyz, axis, tag, seed, incoming, skyAtSite);
+        if (cached) skySample = skyAtSite;
+    }
+#endif
+    if (storeLight && !cached) incoming = diffuseBounce(tile, selected, s.xyz, axis, seed, camera.frame.x);
+#endif
+    bool reuse = camera.frame.y != 0;
+#ifdef CINEMATIC
+    if (!skyTransport()) incoming *= 1.65;
+    else if (storeLight && skySample > 0.0) {
+        float level = texelFetch(sky, receiverPixel(selected), 0).a;
+        float fade = 1.0 - smoothstep(12.0, 16.0, length(s.xyz - grid.offset.xyz));
+        incoming += skyEnergyAt(skySample) * smoothstep(0.0, .35, level) * fade;
+    }
+#ifdef NEAR_AO
+    // Probe radiance is smooth across a face. Restore short-range visibility
+    // here, before adding any directly visible emitter or specular energy.
+    float contact = 1.0;
+    if (usedNearSite && skyTransport()) {
+        contact = nearVisibility(s.xyz, axis, id);
+        incoming *= contact;
+    }
+#endif
+    vec3 localDiffuse = vec3(0);
+    if ((tag & 1024u) != 0u) {
+        if (grid.offset.w < 0.0) {
+            float offset = float(seed & 65535u) / 65536.0;
+#ifdef SPLIT_DENOISE
+            // Distribute adjacent receivers across the unit interval, then
+            // rotate the whole pattern through the sequence each frame.
+            if (camera.frame.z == 0)
+                offset = fract(52.9829189 * fract(dot(vec2(tile), vec2(.06711056, .00583715))));
+#endif
+            float sampleU = fract(offset + float(camera.frame.x) * .61803399);
+            localDiffuse = localFade * localIrradiance(s.xyz, axis, shadingNormal, tag, sampleU, value.y);
+            value.y *= localFade;
+        } else value.y = torchShadow(s.xyz, axis) * localFade;
+    }
+#ifdef SPLIT_DENOISE
+    if (!skyTransport()) incoming += localDiffuse;
+#else
+    incoming += localDiffuse;
+#endif
+    vec3 glossy = localSpecular * localFade;
+    uint reflectionKind = shadeMaterial ? 1u : 0u;
+    if (shadeMaterial && receiverRoughness < .5 && storeLight) {
+        vec3 v = normalize(grid.offset.xyz + grid.inverseView[3].xyz - s.xyz);
+        vec3 r = reflect(-v, shadingNormal);
+        if (dot(axis, r) > 0.0 && dot(shadingNormal, v) > 0.0) {
+            float skyLevel = texelFetch(sky, receiverPixel(selected), 0).a;
+            vec3 scene = reflectionSample(s.xyz, r, axis, skyLevel, reflectionKind);
+            // A symmetric pair approximates the widening lobe. Rotate only
+            // across tiles, never across frames, to avoid shimmer at rest.
+            if (grid.palette[31].w > 0.0 && receiverRoughness > .15) {
+                vec3 u = normalize(cross(abs(r.y) > .9 ? vec3(1,0,0) : vec3(0,1,0), r));
+                float angle = float(seed & 1023u) * (3.14159265 / 1024.0);
+                vec3 spread = (u * cos(angle) + cross(r, u) * sin(angle)) *
+                        (.38 * receiverRoughness * receiverRoughness);
+                uint unused;
+                vec3 pair = reflectionSample(s.xyz, normalize(r + spread), axis, skyLevel, unused);
+                pair += reflectionSample(s.xyz, normalize(r - spread), axis, skyLevel, unused);
+                scene = mix(scene, .5 * pair, .65 * smoothstep(.15, .30, receiverRoughness));
+            }
+            glossy += fresnel(receiverF0, dot(shadingNormal, v)) * (1.0 - receiverRoughness) * scene
+                    * (1.0 - smoothstep(12.0, 16.0, length(s.xyz - grid.offset.xyz)));
+        }
+    }
+    storeLight = (tag & radianceBits) != 0u;
+    if (camera.frame.z != 0) cache.reservoirs[reservoirIndex(tile, camera.frame.x)] = newReservoir;
+    uint rejected = rejectedHistory(s.xyz);
+    reuse = reuse && (rejected & 1u) == 0u;
+    bool leafHistory = grid.palette[35].w > 0.0 && id >= 33 && id <= 36;
+    if (leafHistory && windJump()) reuse = false;
+#endif
+#ifdef CINEMATIC
+    float reflectedHistory = 0.0;
 #endif
     uint count = 1u;
-    if (camera.frame.y != 0) {
+    if (reuse) {
         vec3 oldPosition = s.xyz + camera.sectionDelta.xyz;
         vec4 clip = camera.previousClip * vec4(oldPosition - bias * axis, 1);
         if (clip.w > 0.0 && all(lessThanEqual(abs(clip.xyz), vec3(clip.w)))) {
@@ -133,32 +396,108 @@ void main() {
             ivec2 q = ivec2(uv * vec2(size)) / 2;
             if (all(lessThan(q, imageSize(previous)))) {
 #ifdef QUALITY
-                uvec4 old = nearestHistory(uv * vec2(size), oldPosition, axis, tag);
+                ivec2 source;
+                uvec4 old = nearestHistory(uv * vec2(size), oldPosition, axis, tag, source);
 #else
                 uvec4 old = imageLoad(previous, q);
+#endif
+#ifdef CINEMATIC
+                // Avoid carrying a backlit canopy across a fast turn or a camera cut.
+                vec2 samplePos = (vec2(receiverPixel(selected)) + .5) * (vec2(size) / vec2(textureSize(surfaces, 0)));
+                vec2 displacement = uv * vec2(size) - samplePos;
+                float motion2 = dot(displacement, displacement);
+                if (leafHistory && motion2 > 64.0) old = uvec4(0);
 #endif
                 if (matches(old, oldPosition, axis, tag)) {
                     count = min(15u, (old.w >> 28) + 1u);
 #ifdef QUALITY
                     vec2 prior = weights(old.w);
                     float samples = grid.section.w != 0 ? 12.0 : 4.0;
+#ifdef CINEMATIC
+                    // A fixed backlight ray has no disk noise to average. For
+                    // front faces shorten the disk filter while the view moves.
+                    if (leafHistory) {
+                        if (dot(axis, grid.sun.xyz) < 0.0) samples = 1.0;
+                        else if (motion2 > .25 || abs(prior.x - value.x) > .55) samples = 2.0;
+                    }
+#endif
                     value = mix(prior, value, 1.0 / min(vec2(samples, 4.0), vec2(count)));
 #else
                     value = mix(weights(old.w), value, 1.0 / float(min(4u, count)));
 #endif
 #ifdef GI
-                    if (indirect) incoming = mix(radiance(old), incoming, 1.0 / float(count));
+                    if (storeLight) {
+                        float history = float(count);
+#ifdef CINEMATIC
+                        // Prefer converged probe energy to the initial one-ray
+                        // fallback. Keep averaging stochastic coarse-grid choices.
+#ifdef NEAR_AO
+                        if (usedNearSite && skyTransport() && grid.palette[31].y > 2.0 && (tag & 1024u) == 0u)
+                            history = min(history, 3.0);
+#endif
+#endif
+                        incoming = mix(radiance(old), incoming, 1.0 / history);
+                    }
+#ifdef CINEMATIC
+#ifdef SPLIT_DENOISE
+                    if (skyTransport() && (tag & 1024u) != 0u)
+                        localDiffuse = temporalLocal(source, localDiffuse, historyPoint(old, tag) - oldPosition, motion2);
+#endif
+                    if (rejected == 0u && shadeMaterial && any(greaterThan(glossy, vec3(0)))) {
+                        vec3 priorGlossy;
+                        reflectedHistory = reflectionWeight(source, reflectionKind, glossy,
+                                historyPoint(old, tag) - oldPosition, displacement, priorGlossy);
+                        glossy = mix(glossy, priorGlossy, reflectedHistory);
+                    }
+#endif
 #endif
                 }
             }
         }
     }
+#ifdef CINEMATIC
+    storeSpecular(tile, glossy, reflectionKind);
+#ifdef SPLIT_DENOISE
+    // The filter only reads local history for a matching local-light tag.
+    if (skyTransport() && (tag & 1024u) != 0u)
+        storeLocal(tile, camera.sectionDelta.w == 0.0 ? localDiffuse : vec3(0));
+#endif
+    // Pixel probe view, bypass color accumulation so stale samples cannot pass the test.
+#ifdef SPLIT_DENOISE
+    if (camera.sectionDelta.w == 4.0) {
+        incoming = vec3(localAge > 0u, (localFlags & noisyLight) != 0u, (localFlags & primaryVisible) != 0u);
+    } else
+#endif
+#ifdef SUBCELL_PROBES
+    if (camera.sectionDelta.w == 5.0) {
+        incoming = vec3(usedNearSite, oddProbePhase, false);
+    } else
+#endif
+    if (camera.sectionDelta.w == 3.0) {
+        incoming = vec3(0);
+#ifdef NEAR_PROBES
+        incoming = vec3(usedNearSite, cached && !usedNearSite, false);
+#ifdef NEAR_AO
+        incoming.b = 1.0 - contact;
+#endif
+#else
+        incoming.g = float(cached);
+#endif
+    } else if (camera.sectionDelta.w > 1.0) {
+        incoming = vec3(reflectedHistory > 0.0 ? 2.0 : 0.0, 0, 0);
+    } else if (camera.sectionDelta.w > 0.0) {
+        incoming = vec3((reusedTaps & 1u) != 0u, (reusedTaps & 2u) != 0u, cached);
+    }
+#endif
     uvec2 packedWeights = uvec2(round(value * 255.0));
     uint data = tag | (packedWeights.x << 12) | (packedWeights.y << 20) | (count << 28);
     uvec3 point = floatBitsToUint(s.xyz);
 #ifdef GI
-    if (indirect) {
+    if (storeLight) {
         point = uvec3(round((s.xyz + 64.0) * 8192.0));
+#ifdef CINEMATIC
+        incoming = sqrt(max(incoming, vec3(0))) * .25;
+#endif
         point |= uvec3(round(clamp(incoming, 0.0, 1.0) * 4095.0)) << 20;
     }
 #endif

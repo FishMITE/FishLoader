@@ -1,0 +1,129 @@
+#version 460
+#define TRACE_COMPUTE
+#define VOXEL_FRAGMENT
+#define PROBE_UPDATE
+layout(local_size_x=4, local_size_y=4, local_size_z=4) in;
+layout(set=0, binding=0) uniform sampler2D baseTexture;
+layout(push_constant) uniform Camera {
+    mat4 previousClip;
+    vec4 sectionDelta;
+    ivec4 frame;
+    ivec2 extent;
+    int fastProbes;
+    int adaptiveProbes;
+    vec4 environment;
+} camera;
+// VOXEL_SOURCE
+// SHADOW_SOURCE
+// HISTORY_SOURCE
+// NATIVE_SOURCE
+// CACHE_SOURCE
+// MATERIAL_SOURCE
+// EMISSION
+// LOCAL_LIGHTS
+// GI_SOURCE
+
+#ifdef NEAR_PROBES
+bool hasCubeFace(ivec3 block) {
+    if (occupancy(block) != 1) return false;
+    int bounds;
+    int slot = pageSlot(block >> 4, bounds);
+    ivec3 q = block & 15;
+    int shape = shapeCode(slot, q.x + 16 * (q.z + 16 * q.y));
+    return shape == 0 || shape >= 64;
+}
+#endif
+
+// A coarse site has fewer neighbors to average over than a half-block site.
+// Use two directions per long-path batch to reduce blotches on distant walls.
+vec4 sampleProbe(vec3 p, vec3 axis, uint seed, int face, int batches, int start) {
+    int rays = face >= 6 ? 4 : deepBounce() ? 2 : 1;
+    vec4 sum = vec4(0);
+    for (int i = 0; i < rays * batches; i++) {
+        int phase = ((start + i / rays) & 255) * rays + (i % rays);
+        skySample = 0.0;
+        vec3 light = diffuseBounce(ivec2(0), ivec2(0), p, axis, seed, phase);
+        sum += vec4(light, skySample);
+    }
+    return sum / float(rays * batches);
+}
+
+void main() {
+    int face = int(gl_GlobalInvocationID.z) / 16;
+    vec3 axis = surfaceAxis(uint(face % 6 + 1));
+    int spacing = face < 6 ? 2 : 1;
+    ivec3 cell = ivec3(gl_GlobalInvocationID.xyz & 15u) - 8 + ivec3(floor(grid.offset.xyz / float(spacing)));
+    ivec3 key = grid.section.xyz * (16 / spacing) + cell;
+    int slot = probeSlot(key, face);
+    vec3 p = vec3(cell * spacing) + .5;
+#ifdef NEAR_PROBES
+    if (face >= 6) {
+        p = nearOrigin(cell, axis);
+#ifdef SUBCELL_PROBES
+        int quadrant = face / 6 - 1;
+        p += (.5 * float(quadrant & 1) - .25) * abs(axis.yzx)
+           + (.5 * float(quadrant >> 1) - .25) * abs(axis.zxy);
+#endif
+        if (distance(p, grid.offset.xyz) > 8.5 || !hasCubeFace(cell - ivec3(axis))) {
+            cache.sites[slot].key = ivec4(key, 0);
+            return;
+        }
+    }
+#endif
+    if (distance(p, grid.offset.xyz) > 17.0 || occupancy(cell * spacing) != 0) {
+        cache.sites[slot].key = ivec4(key, 0);
+        return;
+    }
+    int state = 0;
+    vec4 prior = vec4(0);
+    if (camera.frame.w == 2 && camera.frame.y != 0 && cleanSection(p)) {
+        Probe old = cache.sites[slot];
+        if (old.key.w > 0 && all(equal(key, old.key.xyz))) {
+            state = old.key.w;
+            prior = old.light;
+        }
+    }
+    int age = state & batchMask;
+    int start = camera.frame.x;
+#ifdef SUBCELL_PROBES
+    const float quiet = .015, busy = .055;
+    bool adaptive = face >= 6 && camera.adaptiveProbes != 0;
+    float deviation = float(state >> 16) / 2048.0;
+    if (adaptive && age >= 32) {
+        // Stagger quadrants within each workgroup-sized region. Never skip
+        // validation, cold batches or an entire surface for four frames.
+        int mask = deviation < quiet ? 3 : deviation < busy ? 1 : 0;
+        ivec3 region = key >> 2;
+        int lane = face / 6 + region.x + region.y + region.z;
+        if (((camera.frame.x + lane) & mask) != 0) return;
+        // Decouple the direction sequence from the update stride.
+        start = (state >> 8) & 255;
+    }
+#endif
+    int batches = camera.fastProbes != 0 && age < 32 ? 4 : 1;
+    // Fast warm-up covers 32 consecutive batches, ending at the current phase.
+    if (batches == 4) start -= 3 * ((32 - age) / 4);
+    int history = face < 6 && deepBounce() ? 64 : 32;
+#ifdef NEAR_AO
+    if (face >= 6) history = 64;
+#endif
+#ifdef SUBCELL_PROBES
+    // Average more batches where lighting varies most between samples.
+    if (adaptive) history += int(64.0 * smoothstep(quiet, busy, deviation));
+#endif
+    int count = min(history, age + batches);
+    vec4 value = sampleProbe(p, axis, uint(slot) * 0x9e3779b9u, face, batches, start);
+    float weight = float(batches) / float(count);
+    state = count;
+#ifdef SUBCELL_PROBES
+    if (adaptive) {
+        // Measure sky visibility separately from colored reflected radiance.
+        vec4 delta = abs(value - prior);
+        float error = max(importance(delta.rgb), .35 * delta.w);
+        deviation = age == 0 ? 0.0 : mix(deviation, error, max(.125, weight));
+        int next = start + batches;
+        state |= ((next & 255) << 8) | (int(round(min(4095.0, deviation * 2048.0))) << 16);
+    }
+#endif
+    cache.sites[slot] = Probe(ivec4(key, state), mix(prior, value, weight));
+}

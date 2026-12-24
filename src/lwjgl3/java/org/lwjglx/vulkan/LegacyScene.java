@@ -49,6 +49,7 @@ final class LegacyScene implements AutoCloseable {
         long indexOffset;
         TerrainPages.Page page;
         int offset, reserved;
+        long deferredFrame = -1;
 
         Mesh(UploadBuffer vertices, UploadBuffer indices, int count, long indexOffset, boolean normals) {
             this.mode = GL_TRIANGLES;
@@ -76,6 +77,23 @@ final class LegacyScene implements AutoCloseable {
         // WorldRenderer compiles invisible chunks and occlusion boxes. Allocate only on first replay.
         void prepare(LegacyScene scene) {
             if (!compiled || fixed != null) return;
+            // Over budget, draw from the frame's reusable dynamic buffer. A second
+            // replay in this frame must not change the storage of an earlier draw.
+            if (chunk && scene.budgetUploads) {
+                // A sudden camera cut can reveal tens of MiB. Bound temporary
+                // copies too, then promote the rest immediately to avoid a backlog.
+                if (deferredFrame == scene.frameNumber || (deferredFrame < 0 && scene.promotedBytes >= (2 << 20)
+                        && scene.temporaryBytes + dynamic.length <= (512 << 10))) {
+                    deferredFrame = scene.frameNumber;
+                    scene.temporaryBytes += dynamic.length;
+                    if (FrameMetrics.ENABLED) {
+                        FrameMetrics.deferredChunkDraws++;
+                        FrameMetrics.deferredChunkBytes += dynamic.length;
+                    }
+                    return;
+                }
+                scene.promotedBytes += dynamic.length;
+            }
             long start = FrameMetrics.DETAIL && chunk ? System.nanoTime() : 0;
             if (scene.pages == null || !chunk || mode != GL_QUADS || !colored || !light
                     || !scene.pages.upload(scene.vk, this)) {
@@ -108,6 +126,8 @@ final class LegacyScene implements AutoCloseable {
     final LegacyTextures textures;
     final VulkanContext vk;
     final TerrainPages pages;
+    private final boolean budgetUploads = VulkanContext.CINEMATIC && Boolean.getBoolean("fish.vulkan.terrainBudget");
+    private long frameNumber, promotedBytes, temporaryBytes;
     private final int stride;
     final WorldState world = new WorldState();
     final BitSet depthClears = new BitSet();
@@ -192,9 +212,9 @@ final class LegacyScene implements AutoCloseable {
             return null;
         }
 
-        @Override public void reflections(float[] palette) {
+        @Override public void reflections(float[] palette, int[] maps) {
             requireActive();
-            grid.reflections(palette);
+            grid.reflections(palette, maps);
         }
 
         @Override public void water() {
@@ -243,6 +263,14 @@ final class LegacyScene implements AutoCloseable {
             grid.compute = true;
             grid.reset = reset;
             projection.mul(model, grid.clip);
+            // Only project refracted points with a perspective camera.
+            grid.projectionX = projection.m23() == -1 ? projection.m00() : 0;
+            grid.projectionY = projection.m23() == -1 ? projection.m11() : 0;
+        }
+
+        @Override public void emitters(int[] cells) {
+            requireActive();
+            grid.emitters(cells);
         }
 
         @Override public void details(float[] leafUV, float[] lights) {
@@ -273,6 +301,8 @@ final class LegacyScene implements AutoCloseable {
 
     void finishFrame() {
         terrain = null;
+        frameNumber++;
+        promotedBytes = temporaryBytes = 0;
         nextTerrainPass = 0;
         skyIndex = -1;
         if (gridPass == 0 && grid != null) grid.clearGeometry();

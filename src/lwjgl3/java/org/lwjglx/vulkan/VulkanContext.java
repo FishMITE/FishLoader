@@ -28,6 +28,7 @@ final class VulkanContext implements AutoCloseable {
     private volatile boolean validationError;
     private boolean loaded;
     boolean nativeRays;
+    long maxStorageBufferRange;
     boolean metalObjects, supportsMetal, supportsBatch, supportsGrid, supportsCompute, supportsHdrWater;
     int maxBatch, vertexAlignment;
     private static final String MODE = System.getProperty("fish.rt.mode", "").strip();
@@ -202,16 +203,17 @@ final class VulkanContext implements AutoCloseable {
                     .pQueueCreateInfos(queues);
             var core = availableFeatures.features();
             var limits = properties.limits();
+            maxStorageBufferRange = Integer.toUnsignedLong(limits.maxStorageBufferRange());
             supportsGrid = limits.maxBoundDescriptorSets() >= 4 && limits.maxPerStageDescriptorStorageBuffers() >= 2
                     && limits.maxDescriptorSetStorageBuffers() >= 2
-                    && Integer.toUnsignedLong(limits.maxStorageBufferRange()) >= TerrainLightingData.BYTES;
+                    && maxStorageBufferRange >= TerrainLightingData.BYTES;
             supportsBatch = core.multiDrawIndirect() && core.drawIndirectFirstInstance()
                     && properties.limits().nonCoherentAtomSize() <= (8 << 20)
                     && Integer.toUnsignedLong(properties.limits().maxDrawIndirectCount()) > 1;
             supportsCompute = (NATIVE || GI || "compute".equalsIgnoreCase(MODE) || "water".equalsIgnoreCase(MODE))
                     && supportsGrid && core.independentBlend() && limits.maxColorAttachments() >= 4
-                    && limits.maxPerStageDescriptorStorageImages() >= (CINEMATIC ? 3 : 2)
-                    && limits.maxDescriptorSetStorageImages() >= (CINEMATIC ? 3 : 2)
+                    && limits.maxPerStageDescriptorStorageImages() >= (CINEMATIC ? 4 : 2)
+                    && limits.maxDescriptorSetStorageImages() >= (CINEMATIC ? 4 : 2)
                     && (families.get(draw).queueFlags() & VK_QUEUE_COMPUTE_BIT) != 0;
             supportsHdrWater = CINEMATIC && supportsCompute && limits.maxBoundDescriptorSets() >= 5;
             var requested = VkPhysicalDeviceFeatures.calloc(stack).independentBlend(supportsCompute);

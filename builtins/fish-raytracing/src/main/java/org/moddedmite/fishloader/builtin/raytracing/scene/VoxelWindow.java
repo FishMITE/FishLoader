@@ -17,15 +17,21 @@ public final class VoxelWindow {
     private final DirtySections dirty = new DirtySections();
     private final VoxelPage scratch;
     private final TorchLights lights;
+    private final LightGrid emitters;
     private SectionKey center;
     private int audit;
 
     public VoxelWindow() { this(false); }
 
-    public VoxelWindow(boolean detailed) {
+    public VoxelWindow(boolean detailed) { this(detailed, false); }
+
+    public VoxelWindow(boolean detailed, boolean spatial) {
+        emitters = spatial ? new LightGrid() : null;
         scratch = new VoxelPage(detailed);
         lights = detailed ? new TorchLights() : null;
     }
+
+    public int[] lightGrid() { return emitters.build(keys, center); }
 
     public float[] lights(double x, double y, double z) {
         return lights.select(keys, center, x, y, z);
@@ -65,6 +71,7 @@ public final class VoxelWindow {
         for (int i = invalid.nextSetBit(0); i >= 0; i = invalid.nextSetBit(i + 1)) {
             var key = keys[i];
             if (lights != null) lights.publish(i, null);
+            if (emitters != null) emitters.publish(i, null);
             sink.put(key.x(), key.y(), key.z(), null);
         }
         invalid.clear();
@@ -74,7 +81,10 @@ public final class VoxelWindow {
     public int update(SectionKey next, Reader reader, Sink sink, int limit, long nanos) {
         move(next);
         synchronized (this) {
-            invalidate(sink);
+            // Publish each budgeted refresh directly. A transient null before
+            // an identical page would discard the entire neighborhood history.
+            // Slots not refreshed (including raced reads) retire below before
+            // the caller can submit this snapshot.
             if (dirty.size() == 0) dirty.mark(audit++ & 511, false);
         }
         long start = System.nanoTime();
@@ -95,6 +105,7 @@ public final class VoxelWindow {
                 if (revision == revisions[slot]) {
                     invalid.clear(slot);
                     if (lights != null) lights.publish(slot, valid ? scratch : null);
+                    if (emitters != null) emitters.publish(slot, valid ? scratch : null);
                     sink.put(key.x(), key.y(), key.z(), valid ? scratch.words : null);
                 }
             }

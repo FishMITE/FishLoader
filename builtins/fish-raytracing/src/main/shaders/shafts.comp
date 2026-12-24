@@ -1,0 +1,55 @@
+#version 460
+#define TRACE_COMPUTE
+#define VOXEL_FRAGMENT
+layout(local_size_x=8, local_size_y=8) in;
+layout(set=0, binding=0) uniform sampler2D baseTexture;
+layout(set=2, binding=0) uniform sampler2D surfaces;
+layout(set=2, binding=6, r32f) writeonly uniform image2D visibility;
+layout(push_constant) uniform Frame { mat4 inverseClip; vec4 environment; vec4 settings; ivec2 extent; } frame;
+// RESOLUTION
+// VOXEL_SOURCE
+// SHADOW_SOURCE
+// SHAFT_SOURCE
+
+void main() {
+    ivec2 tile = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = frame.extent;
+    if (any(greaterThanEqual(tile * shaftTile, size))) return;
+    ivec2 pixel = min(tile * shaftTile + shaftTile / 2, size - 1);
+    vec4 surface = texelFetch(surfaces, mapPixel(pixel, size, textureSize(surfaces, 0)), 0);
+    vec3 eye = grid.inverseView[3].xyz;
+    vec3 origin = grid.offset.xyz + eye;
+    vec3 ray = surface.xyz - origin;
+    float receiver = surface.w == 0.0 ? shaftRange : length(ray);
+    if (surface.w == 0.0) {
+        vec2 ndc = (vec2(pixel) + .5) / vec2(size) * 2.0 - 1.0;
+        vec4 point = frame.inverseClip * vec4(ndc.x, -ndc.y, 0, 1);
+        ray = point.xyz - eye * point.w;
+    }
+    ray /= max(.00001, length(ray));
+    // Adjacent columns stagger their steps. No frame-dependent noise or history.
+    float phase = .125 + .25 * float((tile.x & 1) + 2 * (tile.y & 1));
+    uint mask = 0u;
+    for (int i = 0; i < shaftSteps; ++i) {
+        float t = (float(i) + phase) * shaftStep;
+        vec3 samplePoint = origin + ray * t;
+        // Water is translucent and absent from the opaque G-buffer. Stop the air
+        // column here, even if the sea floor is the nearest opaque receiver.
+        ivec3 block = ivec3(floor(samplePoint));
+        int bounds;
+        int slot = pageSlot(block >> 4, bounds);
+        if (slot < 0) break;
+        ivec3 cell = block & 15;
+        if (t < receiver && shapeCode(slot, cell.x + 16 * (cell.z + 16 * cell.y)) == 5) {
+            // Open water has its own atmospheric pass. Flag this column to
+            // attenuate the remaining near-air contribution during composition.
+            imageStore(visibility, tile + ivec2(1, 0), vec4(-float(mask)));
+            return;
+        }
+        // Keep the 24-bit mask. Represent partial leaf transmission with one
+        // of the four staggered phases, rotating the chosen phase along depth.
+        float light = solarVisibility(samplePoint, grid.sun.xyz, true);
+        if (light > fract(phase + .25 * float(i))) mask |= 1u << i;
+    }
+    imageStore(visibility, tile + ivec2(1, 0), vec4(float(mask)));
+}

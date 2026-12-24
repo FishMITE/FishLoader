@@ -29,9 +29,13 @@ layout(location = 3) out vec4 localEnergy;
 layout(set=4, binding=6, r32f) readonly uniform image2D exposure;
 // WATER_ATMOSPHERE
 // FILMIC
+// WATER_OPTICS
 #endif
 // WATER_SOURCE
 layout(location = 8) in vec3 gridPosition;
+#if defined(CINEMATIC) && defined(GBUFFER)
+layout(location = 9) in float blade;
+#endif
 // RECEIVER
 #endif
 #ifdef WATER_POSITION
@@ -46,7 +50,20 @@ void main() {
 #ifdef GBUFFER
     surface = skyEnergy = localEnergy = vec4(0);
 #endif
-    vec4 base = (flatShading > 0 ? flatTint : tint) * textureProj(baseTexture, texCoord);
+    vec3 sampleCoord = texCoord;
+#if defined(CINEMATIC) && defined(GBUFFER)
+    if (grid.palette[35].y > 0.0) {
+        vec2 uv = texCoord.xy / texCoord.z;
+        for (int i = 0; i < 4; i++) {
+            vec4 rect = grid.leaves[i];
+            if (!insideSprite(uv, rect)) continue;
+            vec2 local = (uv - rect.xy) / (rect.zw - rect.xy);
+            sampleCoord.xy = mix(rect.xy, rect.zw, flutter(local, gridPosition)) * texCoord.z;
+            break;
+        }
+    }
+#endif
+    vec4 base = (flatShading > 0 ? flatTint : tint) * textureProj(baseTexture, sampleCoord);
     vec4 light = texture(lightmap, lightCoord);
 #if defined(VOXEL_GRID) && !defined(WATER) && !defined(CINEMATIC)
     vec3 blockLight = texture(lightmap, vec2(lightCoord.x, 0.5 / 16.0)).rgb;

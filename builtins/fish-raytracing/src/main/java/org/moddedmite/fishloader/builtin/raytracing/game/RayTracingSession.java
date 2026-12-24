@@ -16,7 +16,8 @@ import java.lang.ref.WeakReference;
 
 public final class RayTracingSession {
     private static final String MODE = System.getProperty("fish.rt.mode", "").strip();
-    static final boolean CINEMATIC = "cinematic".equalsIgnoreCase(MODE);
+    public static final boolean CINEMATIC = "cinematic".equalsIgnoreCase(MODE);
+    static final boolean SPATIAL = CINEMATIC && !"false".equalsIgnoreCase(System.getProperty("fish.rt.spatialLights"));
     public static final boolean WATER = CINEMATIC || "water".equalsIgnoreCase(MODE) || "gi".equalsIgnoreCase(MODE) || "quality".equalsIgnoreCase(MODE)
             || "native-water".equalsIgnoreCase(MODE) || "native-gi".equalsIgnoreCase(MODE);
     public static final boolean COMPUTE = WATER || "native".equalsIgnoreCase(MODE) || "compute".equalsIgnoreCase(MODE);
@@ -28,7 +29,7 @@ public final class RayTracingSession {
     private final WeakReference<World> world;
     private final int dimension;
     private final long sessionId;
-    private final VoxelWindow window = new VoxelWindow(DETAILED);
+    private final VoxelWindow window = new VoxelWindow(DETAILED, SPATIAL);
     private final WaterMaterials materials = WATER ? new WaterMaterials() : null;
     private final SectionSurface surfaces;
     private float[][] positions;
@@ -135,11 +136,12 @@ public final class RayTracingSession {
                 session.leafUV[i * 4 + 3] = icon == null ? 0 : icon.getMaxV();
             }
             target.details(session.leafUV, session.window.lights(x, y, z));
+            if (SPATIAL) target.emitters(session.window.lightGrid());
             if (WATER) {
                 var palette = session.materials.update(world.getSkyColor(view, (float) partialTick));
                 // Forty seconds per loop. Reduce the tick count before converting to float.
                 palette[63] = (float) ((Math.floorMod(world.getTotalWorldTime(), 800L) + partialTick) / 800.0);
-                target.reflections(palette);
+                target.reflections(palette, session.materials.maps);
             }
         }
     }

@@ -9,12 +9,14 @@ public final class FrameMetrics {
     public static final boolean DETAIL = ENABLED && !Boolean.getBoolean("fish.profile.minimal");
     public static long started, firstPresent, frame, chunkBytes, chunkUploads, pipelineNanos, pipelines;
     public static long allocatedBytes, allocations, liveChunks;
+    public static BiConsumer<Long, long[]> lightingResult = (id, stages) -> {};
     public static BiConsumer<Long, Long> gpuResult = (id, nanos) -> {};
 
     // A game loop normally presents the previous camera pass before building the next one.
     // GPU timestamps are keyed by submission, including submissions made for readback.
     public static long drawCommands, batchedDraws;
-    public static long terrainCalls, terrainYields;
+    public static long terrainCalls, terrainYields, deferredChunkDraws, deferredChunkBytes;
+    public static int lightingWidth, lightingHeight;
     public static long shadowDispatches, shadowHistoryFrames, nativeSunDispatches, nativeWaterFrames, nativeBounceFrames;
     public static String presenter = "direct";
     public static long sceneStart, dropped;

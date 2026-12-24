@@ -1,7 +1,7 @@
 // Traverse at section scale first. Within one section, test occupied cells:
 // its label and bounds have already been checked by the outer DDA.
 float traceSection(int slot, ivec3 section, vec3 origin, vec3 direction, ivec3 stride,
-                   vec3 delta, float start, float end, out ivec4 material) {
+                   vec3 delta, float start, float end, out ivec4 material, inout float throughput) {
     material = ivec4(0);
     vec3 local = origin - vec3(section * 16);
     vec3 entry = local + direction * start;
@@ -19,7 +19,14 @@ float traceSection(int slot, ivec3 section, vec3 origin, vec3 direction, ivec3 s
 #ifdef DETAILED
             float stop = min(end, min(next.x, min(next.y, next.z)));
             int code = shapeCode(slot, bit);
-            float hit = hitShape(code, local - vec3(cell), direction, t, stop);
+            float hit = hitShape(code, origin, local - vec3(cell), direction, t, stop);
+#ifdef CINEMATIC
+            // Continue within the same traversal. The next covered leaf or solid still blocks.
+            if (hit < stop && throughput == 1.0 && code >= 1 && code <= 4) {
+                throughput = .24;
+                hit = stop;
+            }
+#endif
             if (hit < stop) {
                 material = ivec4(section * 16 + cell, code);
                 return hit;
@@ -39,7 +46,7 @@ float traceSection(int slot, ivec3 section, vec3 origin, vec3 direction, ivec3 s
 }
 
 // Unit direction. -1 is unknown, limit is clear, [0,limit) is the first hit.
-float traceVoxel(vec3 origin, vec3 direction, float limit, out ivec4 material) {
+float traverse(vec3 origin, vec3 direction, float limit, out ivec4 material, inout float throughput) {
     material = ivec4(0);
     ivec3 section = ivec3(floor(origin / 16.0));
     ivec3 stride = ivec3(sign(direction));
@@ -59,7 +66,7 @@ float traceVoxel(vec3 origin, vec3 direction, float limit, out ivec4 material) {
             int top = (bounds >> bandShift) & 15;
             if (top == 15) top = 16;
             if (direction.y < 0.0 || direction.z != 0.0 || (top > 0 && origin.y + direction.y * t < float(section.y * 16 + top) + 0.0001)) {
-                float hit = traceSection(slot, section, origin, direction, stride, delta, t, end, material);
+                float hit = traceSection(slot, section, origin, direction, stride, delta, t, end, material, throughput);
                 if (hit < end) return hit;
             }
         }
@@ -71,6 +78,11 @@ float traceVoxel(vec3 origin, vec3 direction, float limit, out ivec4 material) {
         t = end;
     }
     return -1.0;
+}
+
+float traceVoxel(vec3 origin, vec3 direction, float limit, out ivec4 material) {
+    float opaque = 0.0;
+    return traverse(origin, direction, limit, material, opaque);
 }
 
 float traceVoxel(vec3 origin, vec3 direction, float limit) {

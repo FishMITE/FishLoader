@@ -15,6 +15,13 @@ vec3 beam(vec3 sun, float rain) {
             * smoothstep(-.035, .105, sun.y) * (1.0 - rain);
 }
 
+vec3 diffuseSky(vec3 sun, float rain, float moon) {
+    float day = smoothstep(-.13, .48, sun.y);
+    vec3 ambient = mix(vec3(.021, .032, .055) * (.6 + moon), vec3(.205, .287, .43), day);
+    ambient += vec3(.085, .056, .082) * smoothstep(-.14, .04, sun.y) * (1.0 - day);
+    return mix(ambient, vec3(.20, .23, .27) * (day + .025), rain);
+}
+
 vec3 scatteredSky(vec3 direction, vec3 sun, float rain, float moon) {
     float mu = dot(direction, sun);
     float day = smoothstep(-.16, .22, sun.y);

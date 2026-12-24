@@ -5,6 +5,19 @@ float rangeWeight(float distance) {
     return 1.0 - smoothstep(shadowRange - 4.0, shadowRange, distance);
 }
 
+#ifdef CINEMATIC
+// A partial transmission needs known sky behind the canopy. Keep the existing
+// missing-page fallback for regular shadows only.
+float solarVisibility(vec3 origin, vec3 ray, bool strict) {
+    ivec4 material;
+    float throughput = grid.palette[35].x;
+    float hit = traverse(origin, ray, shadowRange, material, throughput);
+    if (throughput == 0.0) throughput = 1.0;
+    if (hit < 0.0) return strict || throughput < 1.0 ? 0.0 : 1.0;
+    return throughput * (strict ? float(hit >= shadowRange) : 1.0 - rangeWeight(hit));
+}
+#endif
+
 #ifdef DETAILED
 // Use the existing lightmap as the energy budget. Missing pages and unblocked
 // flames keep their share. Fade at the edge of a flame's range.

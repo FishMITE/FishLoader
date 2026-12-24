@@ -1,0 +1,114 @@
+#version 460
+#define CINEMATIC
+#define FILTER_DIFFUSE
+layout(local_size_x=8, local_size_y=8) in;
+// HISTORY_SOURCE
+#ifdef SPLIT_DENOISE
+// EMISSION
+// LOCAL_HISTORY
+#endif
+
+// Trace has finished with the old history. Use it as scratch for display,
+// leaving the new history unfiltered for reprojection on the next frame.
+layout(set=2, binding=3, rgba32ui) writeonly uniform uimage2D filtered;
+shared uvec4 taps[24][24];
+
+#ifdef SPLIT_DENOISE
+shared uint localTaps[10][10];
+
+// Keep exact samples and hard primary shadows. Smooth the sampled light
+// sum over a smaller area than the diffuse bounce, rejecting bright edges.
+vec3 filterLocal(ivec2 center, uint tag, vec3 p, vec3 n) {
+    uint word = localTaps[center.y - 7][center.x - 7];
+    bool scalar = scalarLight(word);
+    vec3 rgb = scalar ? vec3(localIntensity(word)) : localRGB(word);
+    if ((word & noisyLight) == 0u) return rgb;
+    vec3 sum = rgb;
+    float total = 1.0;
+    float peak = max(rgb.r, max(rgb.g, rgb.b));
+    // Same-kind samples all have the same tint. Smooth residual visibility
+    // noise more strongly, still respecting the primary shadow boundary.
+    float spread = scalar ? 1.5 : (word & (7u << 27)) == 0u ? .95 : .55;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+        if (i == 0 && j == 0) continue;
+        ivec2 q = center + ivec2(i, j);
+        uvec4 h = taps[q.y][q.x];
+        uint other = localTaps[q.y - 7][q.x - 7];
+        if ((h.w & 4095u) != tag || ((other ^ word) & lightClass) != 0u) continue;
+        vec3 d = historyPoint(h, tag) - p;
+        float d2 = dot(d, d);
+        if (abs(dot(n, d)) >= .003 || d2 >= .0064) continue;
+        if (scalar != scalarLight(other) || (scalar && ((other ^ word) & kindMask) != 0u)) continue;
+        vec3 value = scalar ? vec3(localIntensity(other)) : localRGB(other);
+        vec3 diff = abs(value - rgb);
+        float limit = .055 + spread * max(peak, max(value.r, max(value.g, value.b)));
+        float w = (1.0 - smoothstep(.0, limit, max(diff.r, max(diff.g, diff.b)))) / (1.0 + 500.0 * d2);
+        sum += value * w;
+        total += w;
+    }
+    return scalar ? localTint(word) * (sum.x / total) : sum / total;
+}
+#endif
+
+void main() {
+    ivec2 size = imageSize(result);
+    ivec2 tile = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 local = ivec2(gl_LocalInvocationID.xy);
+    ivec2 start = tile - local - 8;
+    for (int y = 0; y < 24; y += 8) for (int x = 0; x < 24; x += 8) {
+        ivec2 q = local + ivec2(x, y);
+        ivec2 p = start + q;
+        uvec4 sampleData = any(greaterThanEqual(uvec2(p), uvec2(size))) ? uvec4(0) : imageLoad(result, p);
+        taps[q.y][q.x] = sampleData;
+#ifdef SPLIT_DENOISE
+        ivec2 tap = q - 7;
+        if (all(lessThan(uvec2(tap), uvec2(10))))
+            localTaps[tap.y][tap.x] = (sampleData.w & 1024u) != 0u
+                    ? imageLoad(specular, localAddress(p, camera.frame.x)).r : 0u;
+#endif
+    }
+    barrier();
+    if (any(greaterThanEqual(tile, size))) return;
+    ivec2 center = local + 8;
+    uvec4 h = taps[center.y][center.x];
+    uint tag = h.w & 4095u;
+#ifdef SPLIT_DENOISE
+    const uint coverage = 0u;
+    if ((tag & radianceBits) == 0u) {
+#else
+    const uint coverage = 255u << 20;
+    // Preserve direct local shadows on receivers covered by an emitter.
+    if ((tag & bounceBit) == 0u || (h.w & coverage) != 0u) {
+#endif
+        imageStore(filtered, tile, h);
+        return;
+    }
+    vec3 p = historyPoint(h, tag);
+    vec3 n = surfaceAxis(tag);
+    vec3 sum = vec3(0);
+    float total = 0.0;
+    if ((tag & bounceBit) != 0u) {
+        // Under lamps use a compact kernel once the bounce has accumulated.
+        int radius = 6;
+#ifdef SPLIT_DENOISE
+        if ((tag & 1024u) != 0u) radius = (h.w >> 28) >= 8u ? 2 : 4;
+#endif
+        for (int j = -radius; j <= radius; j += 2) for (int i = -radius; i <= radius; i += 2) {
+            uvec4 sampleData = taps[center.y + j][center.x + i];
+            if ((sampleData.w & (coverage | 4095u)) != tag) continue;
+            vec3 d = historyPoint(sampleData, tag) - p;
+            float d2 = dot(d, d);
+            if (abs(dot(n, d)) >= .003 || d2 >= .16) continue;
+            float w = 1.0 / (1.0 + .025 * float(i*i + j*j) + 40.0 * d2);
+            sum += w * radiance(sampleData);
+            total += w;
+        }
+    }
+    vec3 combined = sum / max(total, 1.0);
+#ifdef SPLIT_DENOISE
+    if ((tag & 1024u) != 0u) combined += filterLocal(center, tag, p, n);
+#endif
+    uvec3 code = uvec3(round(sqrt(clamp(combined, 0.0, 16.0)) * (4095.0 / 4.0)));
+    h.xyz = (h.xyz & 0xfffffu) | (code << 20);
+    imageStore(filtered, tile, h);
+}

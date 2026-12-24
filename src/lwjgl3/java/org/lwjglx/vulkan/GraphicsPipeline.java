@@ -1,6 +1,7 @@
 package org.lwjglx.vulkan;
 
 import org.lwjgl.system.MemoryStack;
+import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.vulkan.*;
 import org.lwjglx.graphics.FrameMetrics;
 
@@ -16,6 +17,9 @@ final class GraphicsPipeline implements AutoCloseable {
     private long layout, pipeline;
     private final boolean batch;
     private boolean hdrWater, srgb;
+    static final boolean WATER_OPTICS = VulkanContext.CINEMATIC && !"false".equalsIgnoreCase(System.getProperty("fish.rt.waterOptics"));
+    static final boolean REFRACTION = WATER_OPTICS && !"false".equalsIgnoreCase(System.getProperty("fish.rt.refraction"));
+    static final boolean CAUSTICS = WATER_OPTICS && !"false".equalsIgnoreCase(System.getProperty("fish.rt.caustics"));
 
     GraphicsPipeline(VulkanContext vk) { this.device = vk.device; this.batch = vk.maxBatch > 1; }
 
@@ -24,11 +28,16 @@ final class GraphicsPipeline implements AutoCloseable {
              var stack = MemoryStack.stackPush()) {
             if (stream == null) throw new IllegalStateException("Missing shader " + name);
             byte[] bytes = stream.readAllBytes();
-            var info = VkShaderModuleCreateInfo.calloc(stack).sType$Default()
-                    .pCode(stack.malloc(4, bytes.length).put(bytes).flip());
-            var out = stack.mallocLong(1);
-            check(vkCreateShaderModule(device, info, null, out), "Create shader " + name);
-            return out.get(0);
+            // Compiled shaders can exceed the entire LWJGL thread-local scratch stack.
+            var code = MemoryUtil.memAlloc(bytes.length);
+            try {
+                var info = VkShaderModuleCreateInfo.calloc(stack).sType$Default().pCode(code.put(bytes).flip());
+                var out = stack.mallocLong(1);
+                check(vkCreateShaderModule(device, info, null, out), "Create shader " + name);
+                return out.get(0);
+            } finally {
+                MemoryUtil.memFree(code);
+            }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -56,6 +65,7 @@ final class GraphicsPipeline implements AutoCloseable {
     enum Variant { BASE, GRID, DETAILED, WATER, WATER_POSITION, WATER_NATIVE, WATER_HDR, GBUFFER, COMPOSITE, BOUNCE, RELIGHT, TONEMAP }
 
     void create(int format, LegacyScene.Style style, LegacyTextures textures, Variant variant, long targetsLayout) {
+        boolean temporal = variant == Variant.TONEMAP && TerrainTargets.TAA;
         boolean additive = variant == Variant.BOUNCE;
         boolean fullscreen = variant == Variant.RELIGHT || variant == Variant.TONEMAP;
         boolean composite = fullscreen || additive || variant == Variant.COMPOSITE;
@@ -69,10 +79,14 @@ final class GraphicsPipeline implements AutoCloseable {
         long vert = 0, frag = 0;
         try (var stack = MemoryStack.stackPush()) {
             String name = composite ? "composite" : style == null ? "triangle" : grid ? "legacy-grid" : "legacy";
-            vert = shader(device, name + (style != null && batch ? "-batch.vert.spv" : ".vert.spv"));
+            String vertex = deferred && VulkanContext.CINEMATIC ? "legacy-gbuffer" : name;
+            if (style != null && batch) vertex += "-batch";
+            if (deferred && VulkanContext.CINEMATIC) vertex += "-cinematic";
+            vert = shader(device, vertex + ".vert.spv");
             frag = shader(device, switch (variant) {
                 case RELIGHT -> "relight.frag.spv";
-                case TONEMAP -> "tonemap.frag.spv";
+                case TONEMAP -> "tonemap" + (temporal ? "-taa" : "")
+                        + (TerrainTargets.SCALE < 1 ? "-scaled" : "") + ".frag.spv";
                 case BOUNCE -> "bounce.frag.spv";
                 case COMPOSITE -> VulkanContext.QUALITY ? "composite-quality.frag.spv" : "composite.frag.spv";
                 case WATER -> VulkanContext.QUALITY ? "legacy-water-quality.frag.spv" : "legacy-water.frag.spv";
@@ -90,13 +104,14 @@ final class GraphicsPipeline implements AutoCloseable {
 
             var out = stack.mallocLong(1);
             var layoutInfo = VkPipelineLayoutCreateInfo.calloc(stack).sType$Default();
-            var blend = VkPipelineColorBlendAttachmentState.calloc(deferred ? 4 : 1, stack);
+            var blend = VkPipelineColorBlendAttachmentState.calloc(deferred ? 4 : temporal ? 2 : 1, stack);
             for (int i = 0; i < blend.capacity(); i++) blend.get(i).colorWriteMask(15);
             if (composite) {
                 layoutInfo.pSetLayouts(stack.longs(textures.layout, textures.stateLayout, targetsLayout));
                 if (fullscreen) {
                     var constants = VkPushConstantRange.calloc(1, stack);
-                    constants.get(0).stageFlags(VK_SHADER_STAGE_FRAGMENT_BIT).size(PUSH_SIZE);
+                    constants.get(0).stageFlags(VK_SHADER_STAGE_FRAGMENT_BIT).size(
+                            variant == Variant.RELIGHT ? ComputePipeline.LIGHT_PUSH_SIZE : temporal ? 112 : PUSH_SIZE);
                     layoutInfo.pPushConstantRanges(constants);
                     if (variant == Variant.TONEMAP)
                         blend.get(0).colorWriteMask(7).blendEnable(true).srcColorBlendFactor(VK_BLEND_FACTOR_SRC_ALPHA)
@@ -145,7 +160,8 @@ final class GraphicsPipeline implements AutoCloseable {
                     .pNext(VkPipelineRenderingCreateInfo.calloc(stack).sType$Default()
                             .depthAttachmentFormat(style == null || position ? VK_FORMAT_UNDEFINED : DepthTarget.FORMAT)
                             .pColorAttachmentFormats(deferred ? stack.ints(format, TerrainTargets.GEOMETRY,
-                                    TerrainTargets.ENERGY, TerrainTargets.ENERGY) : stack.ints(format)))
+                                    TerrainTargets.ENERGY, TerrainTargets.ENERGY)
+                                    : temporal ? stack.ints(format, TerrainTargets.HDR) : stack.ints(format)))
                     .pVertexInputState(input)
                     .pInputAssemblyState(VkPipelineInputAssemblyStateCreateInfo.calloc(stack).sType$Default()
                             .primitiveRestartEnable(style != null && (style.topology() == VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP
@@ -184,8 +200,16 @@ final class GraphicsPipeline implements AutoCloseable {
 
     static void begin(VkCommandBuffer cmd, long view, int width, int height, org.joml.Vector4f clear, boolean load,
                       long depthView, TerrainTargets targets) {
+        begin(cmd, view, width, height, clear, load, depthView, targets, 0);
+    }
+
+    static void begin(VkCommandBuffer cmd, long view, int width, int height, org.joml.Vector4f clear, boolean load,
+                      long depthView, TerrainTargets targets, long history) {
         try (var stack = MemoryStack.stackPush()) {
-            var color = VkRenderingAttachmentInfo.calloc(targets == null ? 1 : 4, stack);
+            var color = VkRenderingAttachmentInfo.calloc(targets != null ? 4 : history != 0 ? 2 : 1, stack);
+            if (history != 0)
+                color.get(1).sType$Default().imageView(history).imageLayout(VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
+                        .loadOp(VK_ATTACHMENT_LOAD_OP_DONT_CARE).storeOp(VK_ATTACHMENT_STORE_OP_STORE);
             if (targets != null) targets.attach(cmd, color);
             color.get(0).sType$Default().imageView(view).imageLayout(VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
                     .loadOp(load ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_CLEAR).storeOp(VK_ATTACHMENT_STORE_OP_STORE)
@@ -214,11 +238,13 @@ final class GraphicsPipeline implements AutoCloseable {
         }
     }
 
-    void bindAtmosphere(VkCommandBuffer cmd, long set, org.joml.Vector4f environment) {
+    void bindAtmosphere(VkCommandBuffer cmd, long set, TerrainLightingData grid, int lightingPhase) {
         try (var stack = MemoryStack.stackPush()) {
             var parameters = stack.calloc(32);
-            environment.get(0, parameters);
-            parameters.putFloat(20, srgb ? 1 : 0);
+            grid.environment.get(0, parameters);
+            int flags = (WATER_OPTICS ? 1 : 0) | (REFRACTION ? 2 : 0) | (CAUSTICS ? 4 : 0) | (lightingPhase << 4);
+            parameters.putFloat(16, flags).putFloat(20, srgb ? 1 : 0)
+                    .putFloat(24, grid.projectionX).putFloat(28, grid.projectionY);
             vkCmdPushConstants(cmd, layout, STAGES, PUSH_SIZE, parameters);
         }
         bindReflection(cmd, set);
@@ -247,6 +273,11 @@ final class GraphicsPipeline implements AutoCloseable {
 
     void draw(VkCommandBuffer cmd, int width, int height, LegacyScene.Draw draw, long buffer, long offset,
               long indices, long stateSet, long gridSet, long commands, int count) {
+        draw(cmd, width, height, draw, buffer, offset, indices, stateSet, gridSet, commands, count, 0, 0);
+    }
+
+    void draw(VkCommandBuffer cmd, int width, int height, LegacyScene.Draw draw, long buffer, long offset,
+              long indices, long stateSet, long gridSet, long commands, int count, float jitterX, float jitterY) {
         try (var stack = MemoryStack.stackPush()) {
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
             var viewport = VkViewport.calloc(1, stack);
@@ -256,6 +287,8 @@ final class GraphicsPipeline implements AutoCloseable {
                 if (v.width() <= 0 || v.height() <= 0) return;
                 viewport.get(0).x(v.x()).y(height - v.y() - v.height()).width(v.width()).height(v.height());
             }
+            if (jitterX != 0 || jitterY != 0)
+                viewport.get(0).x(viewport.get(0).x() + jitterX).y(viewport.get(0).y() + jitterY);
             vkCmdSetViewport(cmd, 0, viewport);
             var scissor = VkRect2D.calloc(1, stack);
             if (draw != null && draw.clip() != null) {

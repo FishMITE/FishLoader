@@ -10,6 +10,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Minecraft.class)
 public abstract class MinecraftMixin {
+    @Inject(method = "refreshResources()V", at = @At("RETURN"))
+    private void fish$reloadMaterials(CallbackInfo ci) {
+        if (RayTracingSession.CINEMATIC) RayTracingSession.reset();
+    }
+
     @Inject(method = "loadWorld(Lnet/minecraft/WorldClient;Ljava/lang/String;)V", at = @At("HEAD"))
     private void fish$reset(WorldClient world, String message, CallbackInfo ci) {
         RayTracingSession.reset();

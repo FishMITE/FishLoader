@@ -28,12 +28,15 @@ vec2 faceUV(vec3 point, vec3 direction) {
                                    : (direction.z > 0.0 ? 1.0 - face.x : face.x), 1.0 - face.y);
 }
 
-float hitShape(int code, vec3 p, vec3 d, float start, float end) {
+float hitShape(int code, vec3 origin, vec3 p, vec3 d, float start, float end) {
     if (code == 0 || code >= 64) return start;
     if (code <= 4) {
         vec4 rect = grid.leaves[code - 1];
         if (any(lessThanEqual(rect.zw, rect.xy))) return end;
         vec2 uv = faceUV(p + d * start, d);
+#ifdef CINEMATIC
+        if (grid.palette[35].y > 0.0) uv = flutter(uv, origin + d * start);
+#endif
         return textureLod(baseTexture, mix(rect.xy, rect.zw, uv), 0.0).a > 0.1 ? start : end;
     }
     if (code >= 8 && code < 16)

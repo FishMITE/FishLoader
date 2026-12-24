@@ -17,6 +17,9 @@ layout(location = 7) flat out float flatShading;
 #ifdef VOXEL_GRID
 // VOXEL_SOURCE
 layout(location = 8) out vec3 gridPosition;
+#ifdef CINEMATIC
+layout(location = 9) out float blade;
+#endif
 #endif
 
 struct State {
@@ -49,8 +52,26 @@ void main() {
     mat4 transform = draw.mvp;
 #endif
     vec4 vertex = vec4(position, 1);
+    vec4 st = s.textureMatrix * (s.coords.w > 0 ? vertex : vec4(uv, 0, 1));
 #ifdef VOXEL_GRID
     gridPosition = (grid.inverseView * (s.model * vertex)).xyz + grid.offset.xyz;
+#endif
+#ifdef CINEMATIC
+    blade = -1.0;
+    if (grid.palette[35].x > 0.0) {
+        vec2 sprite = st.xy / st.w;
+        for (int i = 32; i <= 34; i++) {
+            vec4 rect = grid.palette[i];
+            if (!insideSprite(sprite, rect)) continue;
+            blade = (rect.w - sprite.y) / (rect.w - rect.y);
+            if (grid.palette[35].y > 0.0 && blade > 0.0) {
+                vec2 sway = bladeSway * blade * breeze(gridPosition);
+                vertex.xz += sway;
+                gridPosition.xz += sway;
+            }
+            break;
+        }
+    }
 #endif
     vec4 clip = transform * vertex;
     bool outline = draw.pixel.x > 0;
@@ -61,7 +82,6 @@ void main() {
         clip.xy += perpendicular * draw.pixel * clip.w * ((gl_VertexIndex & 1) == 0 ? -1 : 1);
     }
     gl_Position = vec4(clip.x, -clip.y, (clip.z + clip.w) * 0.5, clip.w);
-    vec4 st = s.textureMatrix * (s.coords.w > 0 ? vertex : vec4(uv, 0, 1));
     texCoord = outline ? vec3(0, 0, 1) : st.xyw;
     lightCoord = (s.coords.z > 0 ? vec2(brightness) : s.coords.xy) * s.lightTransform.xy + s.lightTransform.zw;
     tint = clamp(color * draw.modulation, 0, 1);

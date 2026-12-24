@@ -14,17 +14,29 @@ struct VoxelPage {
 layout(set = GRID_SET, binding = 0, std430) readonly buffer TerrainGrid {
     mat4 inverseView;
     ivec4 section;
-    vec4 offset; // eye offset within section, then number of solid instances before unknown boxes
+    vec4 offset; // eye offset within section, then solid instance count, or -1 for spatial lighting
     vec4 sun;
 #ifdef DETAILED
     vec4 leaves[4];
     vec4 lights[4];
 #endif
     VoxelPage pages[512];
-#if defined(WATER) || defined(GI)
+#ifdef CINEMATIC
+    vec4 palette[36]; // 15 sky + clock, 31 materials, 32..34 grass sprites, 35 vegetation flags
+#elif defined(WATER) || defined(GI)
     vec4 palette[16];
 #endif
+#ifdef CINEMATIC
+    uint rejectHistory[512];
+    uint emitters[49152];
+    uint materialMaps[]; // optional 32x32 slices, slot 0 holds presence flags
+#endif
 } grid;
+
+#ifdef CINEMATIC
+bool skyTransport() { return grid.section.w == 2; }
+// FOLIAGE_SOURCE
+#endif
 
 #ifdef VOXEL_FRAGMENT
 int pageSlot(ivec3 delta, out int bounds) {

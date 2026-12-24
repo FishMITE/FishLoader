@@ -1,3 +1,6 @@
+import org.lwjgl.system.MemoryStack;
+import org.lwjgl.system.MemoryUtil;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -29,28 +32,32 @@ public final class ShaderCompiler {
                 }
                 return;
             }
-            String voxel = read(module.resolve("voxel.glsl"));
+            String voxel = read(module.resolve("voxel.glsl"))
+                    .replace("// FOLIAGE_SOURCE", read(module.resolve("foliage.glsl")));
             String shadows = read(module.resolve("dda.glsl")) + "\n" + read(module.resolve("sun_shadow.glsl"));
             String shapes = read(module.resolve("shapes.glsl")) + "\n";
             String albedo = read(module.resolve("albedo.glsl")) + "\n";
             String nativeSource = read(module.resolve("native.glsl")) + "\n";
             String reflections = nativeSource + albedo + read(module.resolve("water.glsl"));
             String indirect = albedo + read(module.resolve("indirect.glsl"));
+            String transport = read(module.resolve("atmosphere.glsl")) + "\n" + read(module.resolve("skylight.glsl")) + "\n";
             String history = read(module.resolve("history.glsl"));
+            String emission = read(module.resolve("emission.glsl"));
             for (int i = 3; i < args.length; i++) {
                 String name = args[i];
-                boolean batch = name.endsWith("-batch.vert");
+                boolean batch = name.replace("-cinematic.", ".").endsWith("-batch.vert");
                 boolean cinematic = name.contains("-cinematic.");
                 boolean gbuffer = name.contains("/legacy-gbuffer");
                 boolean compute = name.endsWith(".comp");
                 boolean quality = cinematic || name.contains("-quality.");
-                boolean gi = name.contains("/shadow-gi") || name.endsWith("/shadow-quality.comp") || name.endsWith("/shadow-cinematic.comp");
+                boolean gi = name.contains("/shadow-gi") || name.endsWith("/shadow-quality.comp") || (cinematic && compute);
                 boolean water = name.contains("/legacy-water");
                 boolean detailed = water || gbuffer || compute || name.endsWith("/legacy-lighting.frag");
                 boolean grid = detailed || name.contains("/legacy-grid");
                 String input = name.contains("/shadow") ? "shadow.comp" : name
-                        .replace("-cinematic.", ".")
-                        .replace("-quality.", ".")
+                        .replace("-subcell-cinematic.", ".").replace("-ao-cinematic.", ".").replace("-near-cinematic.", ".").replace("-cinematic.", ".")
+                        .replace("-quality.", ".").replace("diffuse_filter-split.", "diffuse_filter.")
+                        .replace("-scaled.frag", ".frag").replace("tonemap-taa.frag", "tonemap.frag")
                         .replaceAll("legacy-water(-metal|-khr|-position)?", "legacy").replace("legacy-gbuffer", "legacy").replace("legacy-lighting", "legacy").replace("legacy-grid", "legacy")
                         .replace("legacy-batch.vert", "legacy.vert");
                 String filename = Path.of(input).getFileName().toString();
@@ -58,13 +65,39 @@ public final class ShaderCompiler {
                 String text = read(path).replace("// HISTORY_SOURCE", history).replace("// NATIVE_SOURCE", nativeSource);
                 if (cinematic && water)
                     text = text.replace("#version 460", "#version 460\n#define HDR_WATER")
-                            .replace("// WATER_ATMOSPHERE", read(module.resolve("atmosphere.glsl")));
+                            .replace("// WATER_ATMOSPHERE", read(module.resolve("atmosphere.glsl")))
+                            .replace("// WATER_OPTICS", read(module.resolve("water_optics.glsl")));
+                if (name.endsWith("-scaled.frag"))
+                    text = text.replace("#version 460", "#version 460\n#define SCALED")
+                            .replace("// UPSCALE", read(module.resolve("upscale.glsl")));
+                if (name.contains("/tonemap-taa"))
+                    text = text.replace("#version 460", "#version 460\n#define TEMPORAL\n#define CINEMATIC\n#define DETAILED\n#define TRACE_COMPOSITE")
+                            .replace("// TEMPORAL_SOURCE", voxel + "\n" + read(module.resolve("temporal.glsl")));
                 if (filename.equals("tonemap.frag") || (cinematic && water))
                     text = text.replace("// FILMIC", read(module.resolve("filmic.glsl")));
+                if (filename.equals("relight.frag") || filename.equals("shafts.comp"))
+                    text = text.replace("// SHAFT_SOURCE", read(module.resolve("shafts.glsl")));
                 if (filename.equals("relight.frag"))
                     text = text.replace("// VOXEL_SOURCE", voxel).replace("// ATMOSPHERE", read(module.resolve("atmosphere.glsl")));
                 if (cinematic) text = text.replace("#version 460", "#version 460\n#define CINEMATIC")
                         .replace("// RECEIVER", gbuffer ? read(module.resolve("receiver.glsl")) : "");
+                if (name.contains("/shadow-split-") || name.endsWith("/diffuse_filter-split.comp"))
+                    text = text.replace("#version 460", "#version 460\n#define SPLIT_DENOISE")
+                            .replace("// LOCAL_HISTORY", read(module.resolve("local_history.glsl")));
+                boolean subcell = name.endsWith("-subcell-cinematic.comp");
+                if (subcell) text = text.replace("#version 460", "#version 460\n#define SUBCELL_PROBES");
+                if (subcell || name.endsWith("-ao-cinematic.comp"))
+                    text = text.replace("#version 460", "#version 460\n#define NEAR_AO")
+                            .replace("// NEAR_OCCLUSION", read(module.resolve("near_occlusion.glsl")));
+                if (subcell || name.endsWith("-near-cinematic.comp") || name.endsWith("-ao-cinematic.comp"))
+                    text = text.replace("#version 460", "#version 460\n#define NEAR_PROBES");
+                if (cinematic && gi) text = text.replace("// CACHE_SOURCE", read(module.resolve("cache.glsl")));
+                if (cinematic && (gbuffer || gi))
+                    text = text.replace("// LOCAL_LIGHTS", read(module.resolve("direct.glsl")))
+                            .replace("// RESERVOIR_SOURCE", read(module.resolve("reservoir.glsl")));
+                text = text.replace("// EMISSION", emission);
+                if ((cinematic && gi) || filename.equals("relight.frag"))
+                    text = text.replace("// MATERIAL_SOURCE", read(module.resolve("material.glsl")));
                 if (quality) text = text.replace("#version 460", "#version 460\n#define QUALITY");
                 if (name.endsWith("/legacy-water-position.frag")) text = text.replace("#version 460", "#version 460\n#define WATER_POSITION");
                 if (name.contains("-metal.")) text = text.replace("#version 460",
@@ -72,13 +105,15 @@ public final class ShaderCompiler {
                 if (name.contains("-khr.")) text = text.replace("#version 460",
                         "#version 460\n#extension GL_EXT_ray_query : require\n#define NATIVE_KHR");
                 if (gi) text = text.replace("#version 460", "#version 460\n#define GI")
-                        .replace("// GI_SOURCE", indirect);
+                        .replace("// GI_SOURCE", cinematic ? transport + indirect : indirect);
                 if (water) text = text.replace("#version 460", "#version 460\n#define WATER")
                         .replace("// WATER_SOURCE", reflections);
                 if (gbuffer) text = text.replace("#version 460", "#version 460\n#define GBUFFER");
                 if (detailed) text = text.replace("#version 460", "#version 460\n#define DETAILED");
                 if (grid) text = text.replace("#version 460", "#version 460\n#define VOXEL_GRID")
                         .replace("// VOXEL_SOURCE", voxel).replace("// SHADOW_SOURCE", detailed ? shapes + shadows : shadows);
+                if (text.contains("// RESOLUTION"))
+                    text = text.replace("// RESOLUTION", read(module.resolve("resolution.glsl")));
                 if (batch) text = text.replace("#version 460", "#version 460\n#define TERRAIN_BATCH");
                 int stage = compute ? shaderc_compute_shader : name.endsWith(".vert") ? shaderc_vertex_shader : shaderc_fragment_shader;
                 compile(compiler, options, text, stage, name, output);
@@ -91,7 +126,14 @@ public final class ShaderCompiler {
 
     private static void compile(long compiler, long options, String text, int stage, String name, Path output)
             throws java.io.IOException {
-        long result = shaderc_compile_into_spv(compiler, text, stage, name, "main", options);
+        // Expanded cinematic shaders can exceed LWJGL's thread stack.
+        long result;
+        var source = MemoryUtil.memUTF8(text, false);
+        try (var stack = MemoryStack.stackPush()) {
+            result = shaderc_compile_into_spv(compiler, source, stage, stack.UTF8(name), stack.UTF8("main"), options);
+        } finally {
+            MemoryUtil.memFree(source);
+        }
         if (result == 0) throw new IllegalStateException("No output for " + name);
         try {
             if (shaderc_result_get_compilation_status(result) != shaderc_compilation_status_success)

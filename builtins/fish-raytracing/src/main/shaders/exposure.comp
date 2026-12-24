@@ -8,6 +8,11 @@ shared float logSum[128];
 
 void main() {
     uint id = gl_LocalInvocationIndex;
+    // A negative timestep selects unit exposure for the lighting sequence probe.
+    if (frame.settings.x < 0.0) {
+        if (id == 0) imageStore(exposure, ivec2(0), vec4(1.0));
+        return;
+    }
     float sum = 0;
     for (uint i = id; i < 1024; i += 128) {
         vec2 uv = (vec2(i % 32, i / 32) + .5) / 32.0;
@@ -25,7 +30,13 @@ void main() {
     if (frame.settings.x > 0) {
         float old = imageLoad(exposure, ivec2(0)).r;
         float speed = target < old ? 4.0 : 1.5;
-        target = mix(old, target, 1.0 - exp(-frame.settings.x * speed));
+        float blend = 1.0 - exp(-frame.settings.x * speed);
+        if ((int(frame.settings.w) & 4) != 0) {
+            // Interpolate in stops. Brief bright windows should not blank a dark room.
+            float stops = log2(target / old) * blend;
+            float dt = min(frame.settings.x, .1);
+            target = old * exp2(clamp(stops, -3.5 * dt, 1.8 * dt));
+        } else target = mix(old, target, blend);
     }
     imageStore(exposure, ivec2(0), vec4(target));
 }

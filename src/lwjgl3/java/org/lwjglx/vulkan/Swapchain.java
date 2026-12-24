@@ -189,7 +189,7 @@ final class Swapchain implements AutoCloseable {
         if (traced && vk.supportsHdrWater && !hdrWaterDisabled) {
             try {
                 var pipeline = select(scene, style, Variant.WATER_HDR);
-                pipeline.bindAtmosphere(frame.cmd, compute.targets.set(), scene.grid.environment);
+                pipeline.bindAtmosphere(frame.cmd, compute.targets.set(), scene.grid, compute.lightingPhase);
                 return pipeline;
             } catch (IllegalStateException | java.io.UncheckedIOException failure) {
                 if (failure instanceof VulkanContext.DeviceLost) throw failure;
@@ -242,6 +242,7 @@ final class Swapchain implements AutoCloseable {
                     throw failure;
                 }
             }
+            if (TerrainTargets.TAA) compute.prepareTemporal(scene.grid, width, height);
             return true;
         } catch (IllegalStateException | java.io.UncheckedIOException failure) {
             if (failure instanceof VulkanContext.DeviceLost) throw failure;
@@ -321,6 +322,7 @@ final class Swapchain implements AutoCloseable {
                             compute.trace(frame, current, layer == null, scene.grid, atlas,
                                     grid, view, width, height, reflect);
                             endColor(frame.cmd, image);
+                            if (VulkanContext.CINEMATIC) frame.lightingMarker();
                             traced = true;
                             tracedNative = compute.usedNative;
                             nativeWater = tracedNative && reflect;
@@ -358,9 +360,11 @@ final class Swapchain implements AutoCloseable {
                     var mesh = draw.mesh();
                     boolean dynamic = mesh.dynamic != null;
                     int count = scene.pages == null ? 1 : frame.geometry.group(d);
+                    boolean jitter = TerrainTargets.TAA && deferred && draw.terrainPass() == scene.gridPass;
                     selected.draw(frame.cmd, width, height, draw, dynamic ? frame.geometry.dynamic() : mesh.fixed.buffer,
                             dynamic ? offset : count > 1 ? 0 : mesh.offset, frame.geometry.indices(), frame.geometry.stateSet, gridSet,
-                            count > 1 ? frame.geometry.commands() : 0, count);
+                            count > 1 ? frame.geometry.commands() : 0, count,
+                            jitter ? compute.jitterX : 0, jitter ? compute.jitterY : 0);
                     d += count - 1;
                     if (dynamic) offset += mesh.dynamic.length;
                 }
@@ -376,6 +380,8 @@ final class Swapchain implements AutoCloseable {
                 idleFrames = 0;
                 if (FrameMetrics.ENABLED) {
                     FrameMetrics.shadowDispatches++;
+                    FrameMetrics.lightingWidth = compute.targets.lightWidth;
+                    FrameMetrics.lightingHeight = compute.targets.lightHeight;
                     if (tracedNative && scene.grid.sun.w > 0) FrameMetrics.nativeSunDispatches++;
                     if (nativeWater) FrameMetrics.nativeWaterFrames++;
                     if (nativeBounce) FrameMetrics.nativeBounceFrames++;

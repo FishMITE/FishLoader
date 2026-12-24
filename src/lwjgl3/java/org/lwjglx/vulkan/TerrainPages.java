@@ -12,6 +12,9 @@ final class TerrainPages {
 
     final class Page {
         final UploadBuffer buffer;
+        // A failed first-fit scan gives a safe upper bound until a release
+        // merges spans. Avoid rescanning fragmented full pages for every mesh.
+        private int largest = SIZE;
         final TreeMap<Integer, Integer> free = new TreeMap<>();
 
         Page(VulkanContext vk) {
@@ -20,13 +23,22 @@ final class TerrainPages {
         }
 
         int reserve(int bytes) {
-            var region = free.firstEntry();
-            while (region != null && region.getValue() < bytes) region = free.higherEntry(region.getKey());
-            if (region == null) return -1;
-            int offset = region.getKey();
-            int remaining = free.remove(offset) - bytes;
-            if (remaining > 0) free.put(offset + bytes, remaining);
-            return offset;
+            if (bytes > largest) return -1;
+            int max = 0;
+            for (var it = free.entrySet().iterator(); it.hasNext();) {
+                var region = it.next();
+                int available = region.getValue();
+                if (available < bytes) {
+                    max = Math.max(max, available);
+                    continue;
+                }
+                int offset = region.getKey();
+                it.remove();
+                if (available > bytes) free.put(offset + bytes, available - bytes);
+                return offset;
+            }
+            largest = max;
+            return -1;
         }
 
         void release(int offset, int bytes) {
@@ -40,7 +52,10 @@ final class TerrainPages {
             if (bytes == SIZE) {
                 pages.remove(this);
                 buffer.close();
-            } else free.put(offset, bytes);
+            } else {
+                largest = Math.max(largest, bytes);
+                free.put(offset, bytes);
+            }
         }
     }
 

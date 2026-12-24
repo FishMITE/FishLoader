@@ -68,6 +68,27 @@ class VoxelWindowTest {
         assertNull(pages.get(CENTER));
     }
 
+    @Test void refreshedPagesPublishOnceAndUnfinishedNeighborsRetire() {
+        window.update(CENTER, solid, sink, 512, Long.MAX_VALUE);
+        var writes = new java.util.ArrayList<SectionKey>();
+        VoxelWindow.Sink recording = (x, y, z, words) -> {
+            writes.add(new SectionKey(x, y, z));
+            sink.put(x, y, z, words);
+        };
+        window.changed(0, 0, 1 << 4, true);
+        window.changed(1, 0, 1 << 4, false);
+        window.update(CENTER, solid, recording, 1, Long.MAX_VALUE);
+        assertEquals(java.util.List.of(CENTER, new SectionKey(1, 4, 0)), writes);
+        assertNotNull(pages.get(CENTER));
+        assertNull(pages.get(new SectionKey(1, 4, 0)));
+        window.changed(0, 0, 1 << 4, true);
+        window.update(CENTER, (key, page) -> {
+            window.changed(0, 0, 1 << 4, true);
+            return solid.read(key, page);
+        }, sink, 1, Long.MAX_VALUE);
+        assertNull(pages.get(CENTER));
+    }
+
     @Test void notificationDuringReadRejectsStaleSnapshot() {
         var first = new AtomicBoolean(true);
         window.update(CENTER, (key, page) -> {

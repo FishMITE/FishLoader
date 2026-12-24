@@ -21,6 +21,14 @@ final class Frame {
     long fence;
     private long pool, queries;
     private long submitted = -1;
+    private static final int QUERIES = 7;
+    private int markers;
+
+    // Only read the sequential markers actually emitted by a cinematic frame.
+    void lightingMarker() {
+        if (queries != 0 && FrameMetrics.DETAIL)
+            vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, queries, 2 + markers++);
+    }
 
     long prepareLighting(LegacyScene scene) {
         if (scene.gridPass == 0) {
@@ -64,7 +72,7 @@ final class Frame {
             fence = out.get(0);
             if (FrameMetrics.ENABLED && vk.timestampMask != 0) {
                 var timestamps = VkQueryPoolCreateInfo.calloc(stack).sType$Default()
-                        .queryType(VK_QUERY_TYPE_TIMESTAMP).queryCount(2);
+                        .queryType(VK_QUERY_TYPE_TIMESTAMP).queryCount(QUERIES);
                 check(vkCreateQueryPool(vk.device, timestamps, null, out), "Create timestamp pool");
                 queries = out.get(0);
             }
@@ -75,11 +83,17 @@ final class Frame {
         check(vkWaitForFences(vk.device, fence, true, -1L), "Wait for frame");
         if (submitted >= 0) {
             try (var stack = MemoryStack.stackPush()) {
-                var times = stack.mallocLong(2);
-                check(vkGetQueryPoolResults(vk.device, queries, 0, 2, times, Long.BYTES, VK_QUERY_RESULT_64_BIT),
+                var times = stack.mallocLong(2 + markers);
+                check(vkGetQueryPoolResults(vk.device, queries, 0, 2 + markers, times, Long.BYTES, VK_QUERY_RESULT_64_BIT),
                         "Read completed timestamps");
                 long ticks = (times.get(1) - times.get(0)) & vk.timestampMask;
                 FrameMetrics.gpuResult.accept(submitted, Math.round(ticks * vk.timestampPeriod));
+                if (markers == QUERIES - 2) {
+                    long[] stages = new long[markers - 1];
+                    for (int i = 0; i < stages.length; i++)
+                        stages[i] = Math.round(((times.get(i + 3) - times.get(i + 2)) & vk.timestampMask) * vk.timestampPeriod);
+                    FrameMetrics.lightingResult.accept(submitted, stages);
+                }
                 submitted = -1;
             }
         }
@@ -93,7 +107,8 @@ final class Frame {
             var begin = VkCommandBufferBeginInfo.calloc(stack).sType$Default().flags(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT);
             check(vkBeginCommandBuffer(cmd, begin), "Begin frame");
             if (queries != 0) {
-                vkCmdResetQueryPool(cmd, queries, 0, 2);
+                markers = 0;
+                vkCmdResetQueryPool(cmd, queries, 0, QUERIES);
                 vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, queries, 0);
             }
             transition(cmd, image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,

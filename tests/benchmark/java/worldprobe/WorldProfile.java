@@ -32,6 +32,7 @@ public final class WorldProfile {
     private static final List<Sample> trace = new ArrayList<>();
     private static final Map<Long, Long> latency = new HashMap<>();
     private static long loopStart;
+    private static final Map<Long, long[]> lighting = new HashMap<>();
     private static final Map<Long, Long> gpu = new HashMap<>();
 
     public static long tickStart, tickNanos, cameraStart, cameraNanos, chunkNanos;
@@ -46,7 +47,7 @@ public final class WorldProfile {
             + "records,replays,upload_ns,uploads,upload_bytes,fence_ns,acquire_ns,geometry_ns,record_ns,submit_ns,"
             + "present_ns,draws,vertex_snapshot_ns,vertex_bytes,texture_bytes,publication,draw_commands,batched_draws,"
             + "far_calls,eligible_calls,far_ns,eligible_ns,inspect_ns,interrupted,route_tick,"
-            + "budget_ns,yielded,oldest_pending_ns,stopped,loop_to_publish_ns,dropped\n";
+            + "budget_ns,yielded,oldest_pending_ns,stopped,loop_to_publish_ns,dropped,trace_gpu_ns,relight_gpu_ns,meter_gpu_ns,tonemap_gpu_ns\n";
 
     private static final class Sample {
         final long frame = FrameMetrics.frame, submission = FrameMetrics.submission;
@@ -89,11 +90,15 @@ public final class WorldProfile {
             csv.append(',').append(interrupted ? 1 : 0).append(',').append(pathTick)
                     .append(',').append(budget).append(',').append(yielded ? 1 : 0)
                     .append(',').append(oldest).append(',').append(stopped ? 1 : 0)
-                    .append(',').append(latency.getOrDefault(submission, -1L)).append(',').append(dropped).append('\n');
+                    .append(',').append(latency.getOrDefault(submission, -1L)).append(',').append(dropped);
+            long[] stages = lighting.get(submission);
+            for (int i = 0; i < 4; i++) csv.append(',').append(stages == null ? -1 : stages[i]);
+            csv.append('\n');
         }
     }
 
     static {
+        FrameMetrics.lightingResult = lighting::put;
         FrameMetrics.publicationResult = latency::put;
         FrameMetrics.gpuResult = (id, nanos) -> gpu.put(id, nanos);
     }
@@ -222,7 +227,7 @@ public final class WorldProfile {
         return true;
     }
 
-    private static void line(String format, Object... args) {
+    static void line(String format, Object... args) {
         report.append(String.format(Locale.ROOT, format, args)).append('\n');
     }
 
@@ -290,6 +295,16 @@ public final class WorldProfile {
             double slow = Arrays.stream(times, FRAMES - (int)Math.ceil(FRAMES * .01), FRAMES).average().orElseThrow();
             line("Run %d %s wall %s CPU %s GPU %s 1%% low %.2f FPS", i + 1, batch.getFirst().mode(),
                     percentiles(batch, s -> s.wall), percentiles(batch, s -> s.cpu), percentiles(batch, Sample::gpuTime), 1e9 / slow);
+            if (!lighting.isEmpty()) {
+                String[] names = {"trace", "relight", "meter", "tonemap"};
+                for (int j = 0; j < names.length; j++) {
+                    int index = j;
+                    line("Cinematic %s GPU %s", names[j], percentiles(batch, s -> {
+                        var stages = lighting.get(s.submission);
+                        return stages == null ? -1 : stages[index];
+                    }));
+                }
+            }
             line("Loop to publish %s, drops %d", percentiles(batch, s -> latency.getOrDefault(s.submission, -1L)), batch.getLast().dropped - batch.getFirst().dropped);
             line("Sync %s, chunk updates %s, >16.67 ms %.2f%%, >33.33 ms %.2f%%",
                     percentiles(batch, s -> s.sync), FrameMetrics.DETAIL ? percentiles(batch, s -> s.chunks) : "n/a",
@@ -311,16 +326,24 @@ public final class WorldProfile {
             }
         }
         if (MeshTrial.ENABLED) line("%s", MeshTrial.finish());
+        if (FrameMetrics.shadowDispatches > 0 && "cinematic".equalsIgnoreCase(System.getProperty("fish.rt.mode")))
+            line("Cinematic HDR %dx%d, ray tiles %dx%d, TAA %s, temporal upscale requested %s", FrameMetrics.lightingWidth, FrameMetrics.lightingHeight,
+                    (FrameMetrics.lightingWidth + 1) / 2, (FrameMetrics.lightingHeight + 1) / 2, Boolean.getBoolean("fish.rt.taa"),
+                    Boolean.getBoolean("fish.rt.temporalUpscale"));
         if (FrameMetrics.shadowDispatches > 0)
             line("Shadow dispatches %d, history eligible %d, native sun %d, native water %d, native GI %d", FrameMetrics.shadowDispatches,
                     FrameMetrics.shadowHistoryFrames, FrameMetrics.nativeSunDispatches,
                     FrameMetrics.nativeWaterFrames, FrameMetrics.nativeBounceFrames);
+        if (FrameMetrics.deferredChunkDraws > 0)
+            line("Dynamic chunk draws over static upload budget %d (%,d bytes)", FrameMetrics.deferredChunkDraws, FrameMetrics.deferredChunkBytes);
         line("Production terrain calls %d, yields %d", FrameMetrics.terrainCalls, FrameMetrics.terrainYields);
         if (Display.isVulkan() && Boolean.getBoolean("fish.vulkan.terrainBudget")
                 && FrameMetrics.terrainCalls == 0) throw new AssertionError("Terrain budget did not run");
         line("Peak sampled heap %,d bytes", peakHeap);
         if (peakVma > 0) line("Peak sampled VMA %,d bytes, chunk mesh uploads %d (%,d bytes), pipelines %d (%.2f ms)",
                 peakVma, FrameMetrics.chunkUploads, FrameMetrics.chunkBytes, FrameMetrics.pipelines, FrameMetrics.pipelineNanos / 1e6);
+        if (Boolean.getBoolean("probe.groveFrames")) GroveSequence.writeFrames();
+        if (Boolean.getBoolean("probe.recoveryFrames")) LightSequence.writeFrames();
         System.out.print(report);
         write("frames.csv", samples);
         write("trace.csv", trace);

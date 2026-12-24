@@ -33,8 +33,14 @@ public interface TerrainLightingScope extends AutoCloseable {
         /** Four atlas rectangles and four section-relative flame positions with light levels. */
         void details(float[] leafUV, float[] lights);
 
-        /** Still-water UV, fourteen cube UVs, then sky RGB and wave phase (sixteen vec4s). */
-        void reflections(float[] palette);
+        /** Immutable 16³ ring of eight-block light cells, twelve packed candidates per cell. */
+        void emitters(int[] cells);
+
+        /** Still-water UV, fourteen cube UVs, then sky RGB and wave phase. Cinematic may append 16 material and 4 vegetation vec4s. */
+        default void reflections(float[] palette) { reflections(palette, null); }
+
+        /** Optional immutable 32 x 32 x 32 array, slot zero contains per-material flags. */
+        void reflections(float[] palette, int[] maps);
 
         /** 128 occupancy words in x,z,y order, plus 1024 packed shape words in detailed mode. Null invalidates. */
         void put(int sx, int sy, int sz, int[] words);

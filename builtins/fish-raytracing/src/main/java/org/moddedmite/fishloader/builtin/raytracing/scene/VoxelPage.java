@@ -7,6 +7,33 @@ public final class VoxelPage {
     final int[] words;
     int[] torches = new int[8];
     int count;
+    int[] emitters = new int[8];
+    int emitterCount;
+    private final int[] lavaSamples = new int[64];
+
+    public void emit(int x, int y, int z, int mount, int level, int kind) {
+        if (level <= 0) return;
+        if (kind == LightGrid.LAVA) {
+            // A connected pool must not evict every small lamp. Keep one sample per 4³ cell.
+            int cell = (x >> 2) | (z >> 2) << 2 | (y >> 2) << 4;
+            int index = lavaSamples[cell] - 1;
+            if (index >= 0) {
+                int old = emitters[index];
+                int ox = old & 15, oy = old >> 8 & 15, oz = old >> 4 & 15;
+                if (y > oy || (y == oy && centerDistance(x, z) < centerDistance(ox, oz)))
+                    emitters[index] = (old & ~4095) | x | z << 4 | y << 8;
+                return;
+            }
+            lavaSamples[cell] = emitterCount + 1;
+        }
+        if (emitterCount == emitters.length) emitters = Arrays.copyOf(emitters, emitterCount * 2);
+        emitters[emitterCount++] = x | z << 4 | y << 8 | (mount & 7) << 12
+                | Math.min(level, 15) << 15 | kind << 19;
+    }
+
+    private static int centerDistance(int x, int z) {
+        return Math.abs(2 * (x & 3) - 3) + Math.abs(2 * (z & 3) - 3);
+    }
 
     VoxelPage() { this(false); }
 
@@ -35,7 +62,8 @@ public final class VoxelPage {
     }
 
     void clear() {
-        count = 0;
+        count = emitterCount = 0;
+        Arrays.fill(lavaSamples, 0);
         Arrays.fill(words, 0);
     }
 

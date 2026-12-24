@@ -13,6 +13,7 @@ final class TerrainLightingBuffer implements AutoCloseable {
     final long descriptor;
     final int size;
     private long sessionId;
+    private int[] lastCells, lastMaps;
 
     TerrainLightingBuffer(LegacyScene scene) {
         textures = scene.textures;
@@ -36,6 +37,25 @@ final class TerrainLightingBuffer implements AutoCloseable {
         if (source.reflections) {
             buffer.data.asFloatBuffer().put(source.bytes / 4, source.palette, 0, source.palette.length);
             buffer.flush(source.bytes, PALETTE_BYTES);
+            if (source.reject != null) {
+                int offset = source.bytes + PALETTE_BYTES;
+                source.prepareHistory();
+                var words = buffer.data.asIntBuffer();
+                words.put(offset / 4, source.reject, 0, SLOTS);
+                buffer.flush(offset, SLOTS * 4);
+                offset += SLOTS * 4;
+                if (source.emitters != null && source.emitters != lastCells) {
+                    words.put(offset / 4, source.emitters, 0, LIGHT_WORDS);
+                    buffer.flush(offset, LIGHT_WORDS * 4);
+                    lastCells = source.emitters;
+                }
+                if (source.maps != null && source.maps != lastMaps) {
+                    offset += LIGHT_WORDS * 4;
+                    words.put(offset / 4, source.maps, 0, MAP_WORDS);
+                    buffer.flush(offset, MAP_WORDS * 4);
+                    lastMaps = source.maps;
+                }
+            }
         }
         var target = buffer.data.asIntBuffer();
         for (int slot = 0; slot < SLOTS;) {
