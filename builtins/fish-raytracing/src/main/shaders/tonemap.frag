@@ -60,6 +60,12 @@ void main() {
 #else
     vec4 sampleHDR = nearbyHDR(p);
 #endif
+#ifndef TEMPORAL
+    if ((int(frame.settings.w)&128)!=0) {
+        color = vec4(sampleHDR.rgb,abs(sampleHDR.a));
+        return;
+    }
+#endif
     bool soften = sampleHDR.a < 0.0;
 #ifdef SCALED
     soften = soften && (lightingPhase() == 0 || directSample);

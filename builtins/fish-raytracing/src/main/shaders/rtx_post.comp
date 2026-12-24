@@ -1,0 +1,74 @@
+#version 460
+layout(local_size_x=8,local_size_y=8) in;
+layout(set=0,binding=0,rgba16f) uniform image2D hdr;
+layout(set=0,binding=1,rgba16f) uniform image2D halfRes;
+layout(set=0,binding=2,rgba16f) uniform image2D quarterRes;
+layout(set=0,binding=3,rgba16f) uniform image2D eighthRes;
+layout(set=0,binding=4,rgba16f) uniform image2D sixteenthRes;
+layout(set=0,binding=5,r32f) readonly uniform image2D exposure;
+layout(set=0,binding=6,std430) readonly buffer Look { vec4 lut[]; };
+layout(push_constant) uniform Settings { int level; int flags; float ev; };
+const vec3 luma = vec3(.2126,.7152,.0722);
+
+vec3 tap(int n,ivec2 p) {
+    ivec2 size = (imageSize(hdr)+(1<<n)-1)>>n;
+    p = clamp(p,ivec2(0),size-1);
+    if (n==0) return imageLoad(hdr,p).rgb;
+    if (n==1) return imageLoad(halfRes,p).rgb;
+    if (n==2) return imageLoad(quarterRes,p).rgb;
+    if (n==3) return imageLoad(eighthRes,p).rgb;
+    return imageLoad(sixteenthRes,p).rgb;
+}
+vec3 up(int n,ivec2 p) {
+    vec2 uv = (vec2(p)+.5)/float(1<<n)-.5;
+    ivec2 q = ivec2(floor(uv));
+    vec2 f = fract(uv);
+    return mix(mix(tap(n,q),tap(n,q+ivec2(1,0)),f.x),
+               mix(tap(n,q+ivec2(0,1)),tap(n,q+1),f.x),f.y);
+}
+vec3 plane(int i,vec2 t) {
+    return mix(mix(lut[i].rgb,lut[i+1].rgb,t.x),mix(lut[i+17].rgb,lut[i+18].rgb,t.x),t.y);
+}
+vec3 grade(vec3 x) {
+    vec3 pos = clamp(x,0,1)*16;
+    ivec3 p = min(ivec3(pos),ivec3(15));
+    vec3 t = pos-vec3(p);
+    int i = p.x+17*p.y+289*p.z;
+    return mix(plane(i,t.xy),plane(i+289,t.xy),t.z);
+}
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    float scale = imageLoad(exposure,ivec2(0)).r*exp2(ev);
+    if (level<=4) {
+        if (any(greaterThanEqual(p,(imageSize(hdr)+(1<<level)-1)>>level))) return;
+        vec3 sum = vec3(0);
+        for (int i=0;i<4;i++) {
+            vec3 c = tap(level-1,p*2+ivec2(i&1,i>>1));
+            if (level==1) {
+                c = clamp(c*scale,0,12);
+                float y = dot(c,luma);
+                c *= smoothstep(.55,1.55,y)*max(0.0,1.0-.55/max(.001,y));
+            }
+            sum += .25*c;
+        }
+        if (level==1) imageStore(halfRes,p,vec4(sum,1));
+        if (level==2) imageStore(quarterRes,p,vec4(sum,1));
+        if (level==3) imageStore(eighthRes,p,vec4(sum,1));
+        if (level==4) imageStore(sixteenthRes,p,vec4(sum,1));
+        return;
+    }
+    if (any(greaterThanEqual(p,imageSize(hdr)))) return;
+    vec4 source = imageLoad(hdr,p);
+    vec3 x = clamp(source.rgb*scale,0,256);
+    if ((flags&2)!=0) x += .085*(.34*up(1,p)+.29*up(2,p)+.22*up(3,p)+.15*up(4,p));
+    // Preserve hue at the shoulder by mixing channel and luminance compression.
+    float y = dot(x,luma);
+    vec3 rgb = (x*(2.48*x+.18))/(x*(2.43*x+.85)+.18);
+    rgb = mix(rgb,x*((2.48*y+.18)/(y*(2.43*y+.85)+.18)),.22);
+    if ((flags&1)!=0) rgb = grade(rgb);
+    else rgb = clamp(rgb,0,1);
+    if ((flags&8)!=0) rgb += 3.92*(1.0-exp(-max(x-1.0,0.0)*.16));
+    if ((flags&4)==0) rgb = mix(12.92*rgb,1.055*pow(rgb,vec3(1.0/2.4))-.055,greaterThan(rgb,vec3(.0031308)));
+    imageStore(hdr,p,vec4(rgb,source.a));
+}

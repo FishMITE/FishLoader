@@ -13,14 +13,15 @@ import static org.lwjglx.vulkan.VulkanContext.check;
 final class Readback implements AutoCloseable {
     private long allocator, buffer, allocation, mapped;
     private int width, height, size;
-    private boolean bgra;
+    private boolean bgra, fp16;
     VulkanRenderer.Capture result;
 
     void record(VulkanContext vk, VkCommandBuffer cmd, long image, int width, int height, int format) {
         this.width = width;
         this.height = height;
         this.bgra = format == VK_FORMAT_B8G8R8A8_UNORM || format == VK_FORMAT_B8G8R8A8_SRGB;
-        size = Math.multiplyExact(Math.multiplyExact(width, height), 4);
+        fp16 = format == TerrainTargets.HDR;
+        size = Math.multiplyExact(Math.multiplyExact(width, height), fp16 ? 8 : 4);
         allocator = vk.allocator;
         try (var stack = MemoryStack.stackPush()) {
             var info = VkBufferCreateInfo.calloc(stack).sType$Default().size(size).usage(VK_BUFFER_USAGE_TRANSFER_DST_BIT);
@@ -50,8 +51,13 @@ final class Readback implements AutoCloseable {
 
     void copy() {
         vmaInvalidateAllocation(allocator, allocation, 0, size);
-        byte[] bytes = new byte[size];
-        MemoryUtil.memByteBuffer(mapped, size).get(bytes);
+        byte[] bytes = new byte[fp16 ? size/2 : size];
+        var src = MemoryUtil.memByteBuffer(mapped, size);
+        if (fp16) {
+            // F2 is an SDR PNG. Clamp extended display values at paper white.
+            for (int i=0;i<bytes.length;i++)
+                bytes[i] = (byte)Math.clamp(Math.round(Float.float16ToFloat(src.getShort())*255),0,255);
+        } else src.get(bytes);
         result = new VulkanRenderer.Capture(width, height, bgra, bytes);
     }
 

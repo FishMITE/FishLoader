@@ -8,6 +8,10 @@ record LocalLightingScene(WorldClient world, int x, int y, int z) {
     static void frame(WorldClient world, String route, int x, int y, int z, int frame) {
         if (frame != 100 && frame != 240 && frame != 330 && frame != 420 && frame != 490 && frame != 550) return;
         var scene = new LocalLightingScene(world, x, y, z);
+        if (route.equals("rainyard")) {
+            scene.rainyard(frame);
+            return;
+        }
         if (route.equals("alcove")) {
             scene.alcove(frame);
             return;
@@ -32,6 +36,27 @@ record LocalLightingScene(WorldClient world, int x, int y, int z) {
         for (int dy = y0; dy <= y1; dy++)
             for (int dz = z0; dz <= z1; dz++)
                 for (int dx = x0; dx <= x1; dx++) put(dx, dy, dz, block);
+    }
+
+    // Camera (0.5,3.2,2.5) looks down +Z. A single bank of lamps behind
+    // the screen makes leakage visible, with matching covered/open paving.
+    private void rainyard(int frame) {
+        if (frame == 100) {
+            fill(-7,0,0,7,0,18,Block.stone);
+            fill(-1,0,0,1,0,18,Block.cobblestone);
+            fill(-6,1,17,6,6,17,Block.brick);
+            for (int side : new int[]{-1,1}) {
+                fill(side*6,1,2,side*6,6,16,Block.brick);
+                fill(side*5,1,6,side*5,4,6,Block.wood);
+            }
+            fill(-5,5,3,-2,5,8,Block.planks);
+            fill(2,5,3,5,5,8,Block.glass);
+            fill(-1,3,12,1,3,12,Block.glowStone);
+        }
+        if (frame == 330 || frame == 420 || frame == 490 || frame == 550)
+            fill(-5,1,9,5,6,9,frame == 420 ? Block.stone : frame == 490 ? null : Block.glass);
+        System.out.println("Rainyard frame=" + frame + " rain=" + ShadowScene.rain(frame)
+                + " screen=" + (frame == 420 ? "stone" : frame == 330 || frame == 550 ? "glass" : "open"));
     }
 
     // Keep the camera inside a sealed shell. Only the skylight, wall colors
@@ -79,7 +104,7 @@ record LocalLightingScene(WorldClient world, int x, int y, int z) {
 
     private void build(String route) {
         boolean street = route.equals("street"), mine = route.equals("mine");
-        Block wall = route.equals("cabin") ? Block.planks : mine ? Block.stone : Block.brick;
+        Block wall = route.equals("actors") ? Block.stone : route.equals("cabin") ? Block.planks : mine ? Block.stone : Block.brick;
         fill(-7, 0, 0, 7, 0, 18, street ? Block.cobblestone : mine ? Block.stone : Block.planks);
         if (!street) {
             fill(-6, 1, 0, 6, 6, 0, wall);
@@ -111,6 +136,7 @@ record LocalLightingScene(WorldClient world, int x, int y, int z) {
                 fill(i - 3, 0, 3, i - 3, 0, 16, strips[i]);
                 fill(i - 3, 1, 14, i - 3, 2, 14, strips[i]);
             }
+            if (Boolean.getBoolean("probe.rtxGlass")) fill(-3, 1, 9, 3, 4, 9, Block.glass);
             fill(-4, 1, 16, -2, 4, 16, Block.blockLapis);
             fill(2, 1, 16, 4, 4, 16, Block.brick);
             for (int dx : new int[]{-4, 4}) {

@@ -16,7 +16,9 @@ import java.lang.ref.WeakReference;
 
 public final class RayTracingSession {
     private static final String MODE = System.getProperty("fish.rt.mode", "").strip();
-    public static final boolean CINEMATIC = "cinematic".equalsIgnoreCase(MODE);
+    public static final boolean RTX = "rtx".equalsIgnoreCase(MODE) && System.getProperty("os.name", "").startsWith("Windows");
+    public static final boolean CINEMATIC = RTX || "cinematic".equalsIgnoreCase(MODE);
+    private static final boolean WEATHER = !RTX || !"false".equalsIgnoreCase(System.getProperty("fish.rtx.weather"));
     static final boolean SPATIAL = CINEMATIC && !"false".equalsIgnoreCase(System.getProperty("fish.rt.spatialLights"));
     public static final boolean WATER = CINEMATIC || "water".equalsIgnoreCase(MODE) || "gi".equalsIgnoreCase(MODE) || "quality".equalsIgnoreCase(MODE)
             || "native-water".equalsIgnoreCase(MODE) || "native-gi".equalsIgnoreCase(MODE);
@@ -32,6 +34,7 @@ public final class RayTracingSession {
     private final VoxelWindow window = new VoxelWindow(DETAILED, SPATIAL);
     private final WaterMaterials materials = WATER ? new WaterMaterials() : null;
     private final SectionSurface surfaces;
+    private final DynamicLightTracker movingLights = RTX ? new DynamicLightTracker() : null;
     private float[][] positions;
     private int[] translations;
     private int solids;
@@ -120,12 +123,13 @@ public final class RayTracingSession {
         if (COMPUTE) target.compute(reset);
         if (CINEMATIC) {
             float tick = (float) partialTick;
-            target.atmosphere(world.getCelestialAngleRadians(tick), world.getRainStrength(tick),
+            target.atmosphere(world.getCelestialAngleRadians(tick), WEATHER ? world.getRainStrength(tick) : 0f,
                     world.getCurrentMoonPhaseFactor(), y < 128 && Minecraft.getMinecraft().gameSettings.shouldRenderClouds());
         }
         if (reset) {
             current = session = new RayTracingSession(world, target.sessionId(), target.wantsGeometry());
         }
+        if (RTX) session.movingLights.collect(view, partialTick, x, y, z);
         session.update(target, world, SectionKey.at(x, y, z), sun != null);
         if (DETAILED) {
             for (int i = 0; i < 4; i++) {

@@ -2,6 +2,7 @@
   "required": false,
   "minVersion": "0.8",
   "package": "org.moddedmite.fishloader.builtin.raytracing.game.mixin",
-  "client": ["EntityRendererMixin", "ChunkProviderClientMixin", "ChunkMixin", "MinecraftMixin"],
+  "client": ["EntityRendererMixin", "ChunkProviderClientMixin", "ChunkMixin", "MinecraftMixin", "WorldRendererMixin",
+             "RenderGlobalMixin", "RenderMixin", "ItemRendererMixin"],
   "injectors": {"defaultRequire": 0}
 }

@@ -10,6 +10,7 @@ import java.util.List;
 final class RayStructures implements AutoCloseable {
     interface Resource {
         long handle();
+        default long storageBytes() { return 0; }
         default void completed() {}
         void release();
     }
@@ -23,6 +24,7 @@ final class RayStructures implements AutoCloseable {
     private final Generation[] slots = new Generation[2];
     private final IdentityHashMap<float[], Resource> bottoms = new IdentityHashMap<>();
     private final Backend backend;
+    private long bottomBytes;
     private int created, reused, retired, topCreated, topReused, peak, empty;
 
     RayStructures(Backend backend) { this.backend = backend; }
@@ -50,6 +52,7 @@ final class RayStructures implements AutoCloseable {
                 if (resource == null) {
                     resource = backend.bottom(cmd, xyz);
                     bottoms.put(xyz, resource);
+                    bottomBytes += resource.storageBytes();
                     created++;
                 } else reused++;
                 handles[i] = resource.handle();
@@ -65,6 +68,7 @@ final class RayStructures implements AutoCloseable {
                 for (var part : current.parts) keep.put(part.xyz(), true);
             bottoms.entrySet().removeIf(entry -> {
                 if (keep.containsKey(entry.getKey())) return false;
+                bottomBytes -= entry.getValue().storageBytes();
                 entry.getValue().release();
                 retired++;
                 return true;
@@ -77,6 +81,15 @@ final class RayStructures implements AutoCloseable {
     record Stats(int created, int reused, int retired, int peak, int topCreated, int topReused, int empty) {}
 
     Stats stats() { return new Stats(created, reused, retired, peak, topCreated, topReused, empty); }
+    long storageBytes() {
+        long bytes = bottomBytes;
+        if (slots[0] != null) bytes += slots[0].top.storageBytes();
+        if (slots[1] != null && slots[1] != slots[0]) bytes += slots[1].top.storageBytes();
+        return bytes;
+    }
+
+    boolean resident(float[] positions) { return bottoms.containsKey(positions); }
+
     int live() { return bottoms.size(); }
 
     @Override public void close() {
@@ -84,5 +97,6 @@ final class RayStructures implements AutoCloseable {
         if (slots[1] != null && slots[1] != slots[0]) slots[1].top.release();
         for (var resource : bottoms.values()) resource.release();
         bottoms.clear();
+        bottomBytes = 0;
     }
 }

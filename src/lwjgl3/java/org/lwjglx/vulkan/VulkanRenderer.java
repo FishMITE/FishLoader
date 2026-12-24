@@ -27,10 +27,39 @@ public final class VulkanRenderer implements Renderer {
         if (VulkanContext.LAYER) publishCompleted();
         scene.beginChunkList(id, type);
     }
+    public void rtxSection(int list, int x, int y, int z, boolean empty, boolean translucent) {
+        if (scene != null && scene.rtx != null) scene.rtxSection(list, x, y, z, empty, translucent);
+    }
+
+    public void rtxModel(long key, int kind, int material) {
+        if (scene == null || scene.actors == null || scene.gridPass == 0) return;
+        scene.actors.scope(key, kind, material);
+    }
+
+    public void rtxLight(double x, double y, double z, int kind, float intensity, boolean held) {
+        if (scene != null && scene.actors != null && scene.gridPass != 0)
+            scene.actors.light(scene.grid, x, y, z, kind, intensity, held);
+    }
+
     public void releaseChunks() { scene.releaseChunks(); }
 
     public TerrainLightingScope beginTerrainLighting() {
         return isCurrent() && scene != null ? scene.beginTerrainLighting() : null;
+    }
+
+    public String rtxStatus() {
+        if (!VulkanContext.RTX) return "";
+        return FrameMetrics.rtxBackend + " / " + vk.reconstruction.generation();
+    }
+
+    public String rtxMemory() {
+        if (!VulkanContext.RTX) return "";
+        try (var stack = MemoryStack.stackPush()) {
+            var stats = org.lwjgl.util.vma.VmaTotalStatistics.calloc(stack);
+            org.lwjgl.util.vma.Vma.vmaCalculateStatistics(vk.allocator, stats);
+            return (stats.total().statistics().allocationBytes() >> 20) + " MiB / AS "
+                    + (FrameMetrics.rtxAs >> 20) + " MiB";
+        }
     }
 
     public boolean terrainBatchAvailable() { return vk.supportsBatch; }

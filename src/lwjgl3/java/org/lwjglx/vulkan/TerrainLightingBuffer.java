@@ -51,8 +51,8 @@ final class TerrainLightingBuffer implements AutoCloseable {
                 }
                 if (source.maps != null && source.maps != lastMaps) {
                     offset += LIGHT_WORDS * 4;
-                    words.put(offset / 4, source.maps, 0, MAP_WORDS);
-                    buffer.flush(offset, MAP_WORDS * 4);
+                    words.put(offset / 4, source.maps, 0, source.maps.length);
+                    buffer.flush(offset, source.maps.length * 4);
                     lastMaps = source.maps;
                 }
             }

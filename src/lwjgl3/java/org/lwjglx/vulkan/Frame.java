@@ -10,6 +10,7 @@ import static org.lwjglx.vulkan.VulkanContext.check;
 
 /** Resources reused together after the graphics submission fence signals. */
 final class Frame {
+    final ColorTarget hudless = new ColorTarget();
     final ColorTarget color = new ColorTarget();
     final DepthTarget depth = new DepthTarget();
     final FrameGeometry geometry = new FrameGeometry();
@@ -23,6 +24,17 @@ final class Frame {
     private long submitted = -1;
     private static final int QUERIES = 7;
     private int markers;
+    private static final boolean PROFILE_AS = VulkanContext.RTX && Boolean.getBoolean("fish.rtx.dynamicStats");
+    private long structureQueries;
+    private boolean timedStructures, acquiredConsumed;
+    private int structureFrames;
+
+    void markStructures(boolean begin) {
+        if (structureQueries == 0) return;
+        vkCmdWriteTimestamp2(cmd, begin ? VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT : VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT,
+                structureQueries, begin ? 0 : 1);
+        timedStructures = !begin;
+    }
 
     // Only read the sequential markers actually emitted by a cinematic frame.
     void lightingMarker() {
@@ -70,6 +82,12 @@ final class Frame {
             var info = VkFenceCreateInfo.calloc(stack).sType$Default().flags(VK_FENCE_CREATE_SIGNALED_BIT);
             check(vkCreateFence(vk.device, info, null, out), "Create frame fence");
             fence = out.get(0);
+            if (PROFILE_AS && vk.timestampMask != 0) {
+                var buildTimestamps = VkQueryPoolCreateInfo.calloc(stack).sType$Default()
+                        .queryType(VK_QUERY_TYPE_TIMESTAMP).queryCount(2);
+                check(vkCreateQueryPool(vk.device, buildTimestamps, null, out), "Create RTX build timestamps");
+                structureQueries = out.get(0);
+            }
             if (FrameMetrics.ENABLED && vk.timestampMask != 0) {
                 var timestamps = VkQueryPoolCreateInfo.calloc(stack).sType$Default()
                         .queryType(VK_QUERY_TYPE_TIMESTAMP).queryCount(QUERIES);
@@ -81,6 +99,16 @@ final class Frame {
 
     void waitForCompletion(VulkanContext vk) {
         check(vkWaitForFences(vk.device, fence, true, -1L), "Wait for frame");
+        if (timedStructures) {
+            timedStructures = false;
+            if (structureFrames++ % 60 == 0) try (var stack = MemoryStack.stackPush()) {
+                var times = stack.mallocLong(2);
+                check(vkGetQueryPoolResults(vk.device, structureQueries, 0, 2, times, Long.BYTES, VK_QUERY_RESULT_64_BIT),
+                        "Read RTX build timestamps");
+                long ticks = (times.get(1)-times.get(0)) & vk.timestampMask;
+                System.out.println("FishLoader RTX asGpuIntervalUs=" + Math.round(ticks*vk.timestampPeriod/1000.0));
+            }
+        }
         if (submitted >= 0) {
             try (var stack = MemoryStack.stackPush()) {
                 var times = stack.mallocLong(2 + markers);
@@ -103,9 +131,11 @@ final class Frame {
         try (var stack = MemoryStack.stackPush()) {
             cmd = first;
             externalWait = 0;
+            acquiredConsumed = false;
             check(vkResetCommandPool(vk.device, pool, 0), "Reset command pool");
             var begin = VkCommandBufferBeginInfo.calloc(stack).sType$Default().flags(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT);
             check(vkBeginCommandBuffer(cmd, begin), "Begin frame");
+            if (structureQueries != 0) vkCmdResetQueryPool(cmd,structureQueries,0,2);
             if (queries != 0) {
                 markers = 0;
                 vkCmdResetQueryPool(cmd, queries, 0, QUERIES);
@@ -163,6 +193,30 @@ final class Frame {
     // Only wait on the Metal signal once dispatch succeeds. Otherwise the regular DDA waits on the prefix.
     void metalSubmitted() { externalValue++; }
 
+    // Photo readbacks only. Split long exposures into bounded submissions
+    // without advancing the world or re-recording the G-buffer and TLAS.
+    void flushPhoto(VulkanContext vk) {
+        try (var stack = MemoryStack.stackPush()) {
+            check(vkEndCommandBuffer(cmd), "End photo batch");
+            var commands = VkCommandBufferSubmitInfo.calloc(1, stack);
+            commands.get(0).sType$Default().commandBuffer(cmd);
+            var info = VkSubmitInfo2.calloc(1, stack);
+            info.get(0).sType$Default().pCommandBufferInfos(commands);
+            if (!acquiredConsumed) {
+                var wait = VkSemaphoreSubmitInfo.calloc(1, stack);
+                wait.get(0).sType$Default().semaphore(acquired).stageMask(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
+                info.get(0).pWaitSemaphoreInfos(wait);
+            }
+            check(vkResetFences(vk.device, fence), "Reset photo fence");
+            check(vkQueueSubmit2(vk.graphics, info, fence), "Submit photo batch");
+            acquiredConsumed = true;
+            check(vkWaitForFences(vk.device, fence, true, -1L), "Wait for photo batch");
+            check(vkResetCommandPool(vk.device, pool, 0), "Recycle photo commands");
+            check(vkBeginCommandBuffer(cmd, VkCommandBufferBeginInfo.calloc(stack).sType$Default()
+                    .flags(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT)), "Continue photo");
+        }
+    }
+
     void submit(VulkanContext vk, long image, long ready, boolean copied, boolean offscreen) {
         try (var stack = MemoryStack.stackPush()) {
             if (ready != 0 && offscreen) {
@@ -178,7 +232,7 @@ final class Frame {
             commands.get(0).sType$Default().commandBuffer(cmd);
             var submit = VkSubmitInfo2.calloc(1, stack);
             submit.get(0).sType$Default().pCommandBufferInfos(commands);
-            if (ready != 0 || externalWait != 0) {
+            if ((ready != 0 && !acquiredConsumed) || externalWait != 0) {
                 var wait = VkSemaphoreSubmitInfo.calloc(1, stack);
                 if (externalWait != 0) wait.get(0).sType$Default().semaphore(externalWait).value(externalValue)
                         .stageMask(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
@@ -204,10 +258,12 @@ final class Frame {
     }
 
     void destroy(VulkanContext vk) {
+        hudless.close(vk);
         color.close(vk);
         depth.close(vk);
         geometry.close();
         if (lighting != null) lighting.close();
+        if (structureQueries != 0) vkDestroyQueryPool(vk.device, structureQueries, null);
         if (queries != 0) vkDestroyQueryPool(vk.device, queries, null);
         if (pool != 0) vkDestroyCommandPool(vk.device, pool, null);
         if (acquired != 0) vkDestroySemaphore(vk.device, acquired, null);

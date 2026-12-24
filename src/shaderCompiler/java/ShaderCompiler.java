@@ -59,10 +59,12 @@ public final class ShaderCompiler {
                         .replace("-quality.", ".").replace("diffuse_filter-split.", "diffuse_filter.")
                         .replace("-scaled.frag", ".frag").replace("tonemap-taa.frag", "tonemap.frag")
                         .replaceAll("legacy-water(-metal|-khr|-position)?", "legacy").replace("legacy-gbuffer", "legacy").replace("legacy-lighting", "legacy").replace("legacy-grid", "legacy")
-                        .replace("legacy-batch.vert", "legacy.vert");
+                        .replace("rtx-sdk.comp", "rtx.comp").replace("legacy-batch.vert", "legacy.vert");
                 String filename = Path.of(input).getFileName().toString();
                 Path path = Files.isRegularFile(module.resolve(filename)) ? module.resolve(filename) : source.resolve(input);
                 String text = read(path).replace("// HISTORY_SOURCE", history).replace("// NATIVE_SOURCE", nativeSource);
+                if (name.endsWith("/rtx-sdk.comp"))
+                    text = text.replace("#version 460", "#version 460\n#define RTX_SDK");
                 if (cinematic && water)
                     text = text.replace("#version 460", "#version 460\n#define HDR_WATER")
                             .replace("// WATER_ATMOSPHERE", read(module.resolve("atmosphere.glsl")))
@@ -77,7 +79,17 @@ public final class ShaderCompiler {
                     text = text.replace("// FILMIC", read(module.resolve("filmic.glsl")));
                 if (filename.equals("relight.frag") || filename.equals("shafts.comp"))
                     text = text.replace("// SHAFT_SOURCE", read(module.resolve("shafts.glsl")));
-                if (filename.equals("relight.frag"))
+                if (filename.equals("rtx.comp"))
+                    text = text.replace("// RTX_DYNAMIC", read(module.resolve("rtx_dynamic.glsl")))
+                            .replace("// RTX_MATERIAL", read(module.resolve("rtx_material.glsl")))
+                            .replace("// RTX_REUSE", read(module.resolve("rtx_reuse.glsl")))
+                            .replace("// RTX_VISIBILITY", read(module.resolve("rtx_visibility.glsl")))
+                            .replace("// RTX_WEATHER", read(module.resolve("rtx_weather.glsl")))
+                            .replace("// RTX_MOTION", read(module.resolve("rtx_motion.glsl")))
+                            .replace("// RTX_DIRECT", read(module.resolve("rtx_direct.glsl")))
+                            .replace("// RTX_AIR", read(module.resolve("rtx_air.glsl")))
+                            .replace("// RTX_WATER", read(module.resolve("rtx_water.glsl")));
+                if (filename.equals("relight.frag") || filename.equals("rtx.comp"))
                     text = text.replace("// VOXEL_SOURCE", voxel).replace("// ATMOSPHERE", read(module.resolve("atmosphere.glsl")));
                 if (cinematic) text = text.replace("#version 460", "#version 460\n#define CINEMATIC")
                         .replace("// RECEIVER", gbuffer ? read(module.resolve("receiver.glsl")) : "");
@@ -96,7 +108,7 @@ public final class ShaderCompiler {
                     text = text.replace("// LOCAL_LIGHTS", read(module.resolve("direct.glsl")))
                             .replace("// RESERVOIR_SOURCE", read(module.resolve("reservoir.glsl")));
                 text = text.replace("// EMISSION", emission);
-                if ((cinematic && gi) || filename.equals("relight.frag"))
+                if ((cinematic && gi) || filename.equals("relight.frag") || filename.equals("rtx.comp"))
                     text = text.replace("// MATERIAL_SOURCE", read(module.resolve("material.glsl")));
                 if (quality) text = text.replace("#version 460", "#version 460\n#define QUALITY");
                 if (name.endsWith("/legacy-water-position.frag")) text = text.replace("#version 460", "#version 460\n#define WATER_POSITION");

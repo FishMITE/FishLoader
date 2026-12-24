@@ -76,6 +76,14 @@ void main() {
 #endif
     fragment = base * light;
 #ifdef WATER
+#ifdef HDR_WATER
+    // Only suppress still water already resolved in RTX. Keep ice, flowing
+    // sprites and the separate fancy-graphics depth prepass intact.
+    vec2 waterUV = texCoord.xy / texCoord.z;
+    vec4 still = grid.palette[0];
+    if ((int(draw.settings.x) & 8) != 0 && all(greaterThan(still.zw, still.xy))
+            && all(greaterThanEqual(waterUV, still.xy)) && all(lessThanEqual(waterUV, still.zw))) discard;
+#endif
     fragment.rgb = reflectWater(fragment.rgb, light.rgb, gridPosition, texCoord.xy / texCoord.z);
 #endif
 #if defined(CINEMATIC) && defined(GBUFFER)

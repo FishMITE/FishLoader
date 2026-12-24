@@ -1,0 +1,31 @@
+#version 460
+layout(local_size_x=8,local_size_y=8) in;
+layout(set=3,binding=2,rgba32f) readonly uniform image2D raw;
+layout(set=3,binding=3,rgba16f) writeonly uniform image2D hdr;
+layout(set=3,binding=7,rgba16f) readonly uniform image2D result;
+layout(set=3,binding=11,rgba16f) readonly uniform image2D albedo;
+layout(set=3,binding=14,r32f) readonly uniform image2D viewZ;
+layout(set=3,binding=9,rgba16f) readonly uniform image2D motion;
+layout(set=3,binding=12,rgba16f) readonly uniform image2D specResult;
+layout(push_constant) uniform Mode { int mode; };
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(p,imageSize(hdr)))) return;
+    ivec2 q = ivec2((vec2(p)+.5)*imageSize(raw)/imageSize(hdr));
+    vec4 base = imageLoad(raw,q);
+    vec3 rgb = base.rgb;
+    if (mode == 1) rgb = imageLoad(result,p).rgb;
+    if (mode == 2 && imageLoad(viewZ,q).r < 1e5 && base.a >= 0)
+        rgb = imageLoad(result,p).rgb * max(imageLoad(albedo,q).rgb,vec3(.06));
+    if (mode == 3 && imageLoad(viewZ,q).r < 1e5)
+        rgb = imageLoad(result,p).rgb * max(imageLoad(albedo,q).rgb,vec3(.06)) + imageLoad(specResult,p).rgb;
+    if (mode != 0) {
+        vec2 trust = imageLoad(motion,q).zw;
+        // Newly exposed pixels and refractive surfaces can contain stale highlights.
+        // Retain most of the upscaled result even on a cut to avoid a nearest-neighbor flash.
+        float weight = (1.0-trust.x)*mix(.28,.48,trust.y);
+        rgb = mix(rgb,base.rgb,weight);
+    }
+    if (any(isnan(rgb)) || any(isinf(rgb))) rgb = base.rgb;
+    imageStore(hdr,p,vec4(clamp(rgb,0,65000),abs(base.a)));
+}

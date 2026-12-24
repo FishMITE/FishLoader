@@ -33,7 +33,7 @@ final class TerrainLightingData {
     static final int PALETTE_BYTES = (VulkanContext.CINEMATIC ? 36 : 16) * 16;
     static final boolean FOLIAGE = VulkanContext.CINEMATIC && !"false".equalsIgnoreCase(System.getProperty("fish.rt.foliage"));
     static final boolean FOLIAGE_AA = FOLIAGE && !"false".equalsIgnoreCase(System.getProperty("fish.rt.foliageAA"));
-    static final boolean WIND = FOLIAGE && !"false".equalsIgnoreCase(System.getProperty("fish.rt.wind"));
+    static final boolean WIND = FOLIAGE && !VulkanContext.RTX && !"false".equalsIgnoreCase(System.getProperty("fish.rt.wind"));
     static final boolean CONTACTS = FOLIAGE && !"false".equalsIgnoreCase(System.getProperty("fish.rt.contactShadows"));
     static final boolean MATERIALS = VulkanContext.CINEMATIC && !"false".equalsIgnoreCase(System.getProperty("fish.rt.materials"));
     static final boolean REFLECTION_HISTORY = MATERIALS && !"false".equalsIgnoreCase(System.getProperty("fish.rt.reflectionHistory"));
@@ -46,9 +46,10 @@ final class TerrainLightingData {
     static final boolean MATERIAL_MAPS = MATERIALS && !"false".equalsIgnoreCase(System.getProperty("fish.rt.materialMaps"));
     static final boolean ROUGH_REFLECTIONS = MATERIALS && Boolean.getBoolean("fish.rt.roughReflections");
     static final int MAP_WORDS = 32 * 32 * 32;
+    static final int MAX_MAP_WORDS = VulkanContext.RTX ? MAP_WORDS * 51 : MAP_WORDS;
     static final int LIGHT_WORDS = 4096 * 12;
     private static final int EXTRA = VulkanContext.CINEMATIC ? (LIGHT_WORDS + SLOTS) * 4 : 0;
-    static final int BYTES = HEADER + 128 + SLOTS * (STRIDE + 1024) * 4 + PALETTE_BYTES + EXTRA + (MATERIAL_MAPS ? MAP_WORDS * 4 : 0);
+    static final int BYTES = HEADER + 128 + SLOTS * (STRIDE + 1024) * 4 + PALETTE_BYTES + EXTRA + (MATERIAL_MAPS ? MAX_MAP_WORDS * 4 : 0);
     final boolean detailed;
     final int headerSize, stride, bytes;
     private final float[] detail;
@@ -81,6 +82,7 @@ final class TerrainLightingData {
     boolean compute, reset, reflections;
     boolean inspectReuse, inspectChannels, inspectProbes, inspectProbePhase, inspectReflection, inspectBlades, inspectTemporal;
     float[] palette;
+    final Vector4f glass = new Vector4f();
     long revision, environmentRevision;
     int[] emitters, maps;
     final int[] reject = VulkanContext.CINEMATIC ? new int[SLOTS] : null;
@@ -151,12 +153,14 @@ final class TerrainLightingData {
 
     int bufferSize() {
         int extra = palette != null || (VulkanContext.GI && detailed) ? PALETTE_BYTES + EXTRA : 0;
-        return bytes + extra + (maps == null ? 0 : MAP_WORDS * 4);
+        return bytes + extra + (maps == null ? 0 : maps.length * 4);
     }
 
     boolean skyTransport() {
         return SKY_TRANSPORT && emitters != null && reflections && VulkanContext.GI;
     }
+
+    boolean hasSpatialEmitters() { return emitters != null && hasLights; }
 
     boolean indirect() {
         // The first light follows four leaf UV rectangles. Its W component is zero for an empty list.
@@ -166,14 +170,23 @@ final class TerrainLightingData {
 
     void reflections(float[] colors, int[] materialMaps) {
         if (!MATERIAL_MAPS) materialMaps = null;
-        if (materialMaps != null && materialMaps.length != MAP_WORDS)
+        if (materialMaps != null && materialMaps.length != MAP_WORDS
+                && !(VulkanContext.RTX && (materialMaps.length == 3 * MAP_WORDS
+                || materialMaps.length == 15 * MAP_WORDS || materialMaps.length == MAX_MAP_WORDS)))
             throw new IllegalArgumentException("Unexpected material map size");
-        if (!compute || (colors.length != 64 && colors.length != PALETTE_BYTES / 4
+        boolean rtxPalette = VulkanContext.RTX && colors.length == 148;
+        if (!compute || (!rtxPalette && colors.length != 64 && colors.length != PALETTE_BYTES / 4
                 && !(VulkanContext.CINEMATIC && colors.length == 128)))
             throw new IllegalArgumentException("Unexpected reflection palette size");
         if (palette == null) palette = new float[PALETTE_BYTES / 4];
         boolean extended = colors.length >= 128;
         boolean atlasChanged = extended && !Arrays.equals(colors, 64, 124, palette, 64, 124);
+        if (VulkanContext.RTX) {
+            float u = rtxPalette ? colors[144] : 0, v = rtxPalette ? colors[145] : 0;
+            float u1 = rtxPalette ? colors[146] : 0, v1 = rtxPalette ? colors[147] : 0;
+            atlasChanged |= !glass.equals(u, v, u1, v1);
+            glass.set(u, v, u1, v1);
+        }
         if (!extended && palette.length > 64) {
             for (int i = 64; i < 124; i++) atlasChanged |= palette[i] != 0;
             if (atlasChanged) Arrays.fill(palette, 64, 124, 0);
@@ -194,11 +207,11 @@ final class TerrainLightingData {
             environmentRevision++;
         }
         maps = materialMaps;
-        System.arraycopy(colors, 0, palette, 0, colors.length);
+        System.arraycopy(colors, 0, palette, 0, Math.min(colors.length, palette.length));
         if (VulkanContext.CINEMATIC) {
             palette[124] = MATERIALS ? 1 : 0;
             palette[125] = DEEP_BOUNCE ? 3 : THIRD_BOUNCE ? 2 : SECOND_BOUNCE ? 1 : 0; // extra diffuse segments per probe ray
-            palette[126] = maps == null ? 0 : 1;
+            palette[126] = maps == null ? 0 : maps.length / MAP_WORDS;
             palette[127] = ROUGH_REFLECTIONS ? 1 : 0;
             palette[140] = FOLIAGE ? 1 : 0;
             palette[141] = WIND ? 1 : 0;

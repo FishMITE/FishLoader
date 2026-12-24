@@ -5,6 +5,7 @@ layout(set=2, binding=5) uniform sampler2D hdr;
 layout(set=2, binding=6, r32f) uniform image2D exposure;
 layout(push_constant) uniform Frame { mat4 inverseClip; vec4 environment; vec4 settings; } frame;
 shared float logSum[128];
+shared uint histogram[128];
 
 void main() {
     uint id = gl_LocalInvocationIndex;
@@ -13,11 +14,20 @@ void main() {
         if (id == 0) imageStore(exposure, ivec2(0), vec4(1.0));
         return;
     }
+    bool meter = (int(frame.settings.w)&128)!=0;
+    if (meter) {
+        histogram[id] = 0;
+        barrier();
+    }
     float sum = 0;
     for (uint i = id; i < 1024; i += 128) {
         vec2 uv = (vec2(i % 32, i / 32) + .5) / 32.0;
         vec3 rgb = textureLod(hdr, uv, 0).rgb;
-        sum += log2(clamp(dot(rgb, vec3(.2126, .7152, .0722)), .012, 3.0));
+        float luminance = dot(rgb, vec3(.2126, .7152, .0722));
+        if (meter) {
+            uint bin = uint(clamp((log2(max(luminance,.00024414))+12.0)*8.0,0,127));
+            atomicAdd(histogram[bin],1);
+        } else sum += log2(clamp(luminance,.012,3.0));
     }
     logSum[id] = sum;
     barrier();
@@ -27,6 +37,17 @@ void main() {
     }
     if (id != 0) return;
     float target = clamp(.40 * exp2(-.48 * logSum[0] / 1024.0), .48, 1.5);
+    if (meter) {
+        // Keep the central 85 percent. Discard the darkest tenth and brightest twentieth.
+        int prefix = 0;
+        float total = 0.0;
+        for (int i=0; i<128; i++) {
+            int end = prefix + int(histogram[i]);
+            total += float(max(0,min(end,973)-max(prefix,102)))*((float(i)+.5)/8.0-12.0);
+            prefix = end;
+        }
+        target = clamp(.40*exp2(-.48*total/871.0),.42,1.85);
+    }
     if (frame.settings.x > 0) {
         float old = imageLoad(exposure, ivec2(0)).r;
         float speed = target < old ? 4.0 : 1.5;

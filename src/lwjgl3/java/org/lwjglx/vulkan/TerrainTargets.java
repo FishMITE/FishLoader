@@ -18,7 +18,7 @@ final class TerrainTargets implements AutoCloseable {
     private final VulkanContext vk;
     private final ColorTarget[] images = {new ColorTarget(), new ColorTarget(), new ColorTarget(),
             new ColorTarget(), new ColorTarget(), new ColorTarget(), new ColorTarget(), new ColorTarget()};
-    static final float SCALE = VulkanContext.CINEMATIC ? scale(System.getProperty("fish.rt.renderScale", "1")) : 1;
+    static final float SCALE = VulkanContext.CINEMATIC && !VulkanContext.RTX ? scale(System.getProperty("fish.rt.renderScale", "1")) : 1;
     int lightWidth, lightHeight;
 
     static float scale(String value) {
@@ -30,7 +30,7 @@ final class TerrainTargets implements AutoCloseable {
         return 1;
     }
 
-    static final boolean TAA = VulkanContext.CINEMATIC && Boolean.getBoolean("fish.rt.taa");
+    static final boolean TAA = VulkanContext.CINEMATIC && !VulkanContext.RTX && Boolean.getBoolean("fish.rt.taa");
     static final boolean TEMPORAL_UPSCALE = TAA && SCALE < 1 && Boolean.getBoolean("fish.rt.temporalUpscale");
     // Read one resolved color/depth texture and write the other in the tone map pass.
     private final ColorTarget[] temporal = {new ColorTarget(), new ColorTarget()};
@@ -60,6 +60,8 @@ final class TerrainTargets implements AutoCloseable {
         }
     }
 
+    boolean rtxStorage;
+
     void create(int outputWidth, int outputHeight, int format) {
         // Raster coverage, depth and temporal history stay on the swapchain grid.
         lightWidth = Math.round(outputWidth * SCALE);
@@ -81,6 +83,12 @@ final class TerrainTargets implements AutoCloseable {
             require(VK_FORMAT_R32_UINT, VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT);
         }
         try (var stack = MemoryStack.stackPush()) {
+            if (VulkanContext.RTX && vk.nativeRays) {
+                var properties = VkFormatProperties.malloc(stack);
+                vkGetPhysicalDeviceFormatProperties(vk.physical, HDR, properties);
+                rtxStorage = (properties.optimalTilingFeatures() & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT) != 0;
+                if (!rtxStorage) System.err.println("FishLoader RTX requires HDR storage images, using Cinematic");
+            }
             int count = size + (VulkanContext.CINEMATIC ? 1 : 0) + (TAA ? 1 : 0);
             var bindings = VkDescriptorSetLayoutBinding.calloc(count, stack);
             if (VulkanContext.CINEMATIC) {
@@ -107,7 +115,8 @@ final class TerrainTargets implements AutoCloseable {
                 images[i].create(vk, w, h,
                         i == 5 ? HDR : i == 6 ? VK_FORMAT_R32_SFLOAT : i == 7 ? VK_FORMAT_R32_UINT
                                 : i == 0 ? GEOMETRY : full ? ENERGY : HISTORY,
-                        full ? VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT : VK_IMAGE_USAGE_STORAGE_BIT,
+                        full ? VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT
+                                | (i == 5 && rtxStorage ? VK_IMAGE_USAGE_STORAGE_BIT : 0) : VK_IMAGE_USAGE_STORAGE_BIT,
                         i == 0 && vk.nativeRays && VulkanContext.MAC ? MetalRayScene.exportTexture(stack) : 0);
                 bindings.get(i).binding(i).descriptorCount(1).descriptorType(full ? SAMPLED : STORAGE)
                         .stageFlags(VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT);
@@ -169,6 +178,26 @@ final class TerrainTargets implements AutoCloseable {
                 VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT,
                 VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
         return temporal[next].view;
+    }
+
+    long exposureView() { return images[6].view; }
+
+    void editRtx(VkCommandBuffer cmd) {
+        Frame.transition(cmd, images[5].image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
+                READERS, VK_ACCESS_2_SHADER_READ_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT);
+    }
+
+    long hdrView() { return images[5].view; }
+
+    void beginRtx(VkCommandBuffer cmd) {
+        Frame.transition(cmd, images[5].image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL,
+                READERS, VK_ACCESS_2_SHADER_READ_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT);
+    }
+
+    void endRtx(VkCommandBuffer cmd) {
+        Frame.transition(cmd, images[5].image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT, READERS, VK_ACCESS_2_SHADER_READ_BIT);
     }
 
     long beginHdr(VkCommandBuffer cmd) {

@@ -81,6 +81,10 @@ fish-raytracing	org.moddedmite.fishloader.builtin.raytracing.game.mixin.EntityRe
 fish-raytracing	org.moddedmite.fishloader.builtin.raytracing.game.mixin.ChunkProviderClientMixin	net.minecraft.ChunkProviderClient	applied
 fish-raytracing	org.moddedmite.fishloader.builtin.raytracing.game.mixin.ChunkMixin	net.minecraft.Chunk	applied
 fish-raytracing	org.moddedmite.fishloader.builtin.raytracing.game.mixin.MinecraftMixin	net.minecraft.Minecraft	applied
+fish-raytracing	org.moddedmite.fishloader.builtin.raytracing.game.mixin.WorldRendererMixin	net.minecraft.WorldRenderer	applied
+fish-raytracing	org.moddedmite.fishloader.builtin.raytracing.game.mixin.RenderGlobalMixin	net.minecraft.RenderGlobal	applied
+fish-raytracing	org.moddedmite.fishloader.builtin.raytracing.game.mixin.RenderMixin	net.minecraft.Render	applied
+fish-raytracing	org.moddedmite.fishloader.builtin.raytracing.game.mixin.ItemRendererMixin	net.minecraft.ItemRenderer	applied
 fish-legacy	net.xiaoyu233.fml.reload.transform.StringTranslateAccessor	net.minecraft.StringTranslate	accessor
 fish-legacy	net.xiaoyu233.fml.reload.transform.util.CraftingManagerInvoker	net.minecraft.CraftingManager	accessor
 fish-legacy	org.moddedmite.fishloader.builtin.legacy.game.mixin.util.ItemStackMixin	net.minecraft.ItemStack	applied

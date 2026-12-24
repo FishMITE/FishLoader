@@ -47,4 +47,16 @@ public abstract class EntityRendererMixin {
             }
         } else original.call(global, pass, partialTick);
     }
+
+    @WrapOperation(method = "renderHand(FI)V", expect = 1, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/ItemRenderer;renderItemInFirstPerson(F)V"))
+    private void fish$hand(net.minecraft.ItemRenderer renderer, float tick, Operation<Void> original) {
+        if (!RayTracingSession.RTX || !Display.isVulkan()) {
+            original.call(renderer,tick);
+            return;
+        }
+        Display.rtxModel(0,2,0);
+        try { original.call(renderer,tick); }
+        finally { Display.rtxModel(0,0,0); }
+    }
 }

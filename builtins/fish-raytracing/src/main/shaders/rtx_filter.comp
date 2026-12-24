@@ -1,0 +1,112 @@
+#version 460
+#define TRACE_COMPUTE
+#define CINEMATIC
+layout(local_size_x=8, local_size_y=8) in;
+layout(set=2, binding=0) uniform sampler2D positions;
+layout(set=2, binding=1) uniform sampler2D baseColor;
+layout(set=2, binding=2) uniform sampler2D attributes;
+layout(set=3, binding=2, rgba32f) readonly uniform image2D average;
+layout(set=3, binding=3, rgba16f) writeonly uniform image2D hdr;
+layout(set=3, binding=4, rgba32ui) readonly uniform uimage2D previous;
+layout(set=3, binding=5, rgba32ui) writeonly uniform uimage2D current;
+layout(push_constant) uniform Resolve {
+    mat4 previousClip;
+    vec3 previousEye;
+    int temporal;
+    int samples;
+    int adaptive;
+    int moving;
+} frame;
+// VOXEL_SOURCE
+
+// Both targets are linear. A filtered texel never feeds the progressive mean.
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy), size = imageSize(hdr);
+    if (any(greaterThanEqual(p, size))) return;
+    vec4 raw = imageLoad(average, p);
+    vec4 surface = texelFetch(positions, p, 0);
+    vec3 point = surface.xyz;
+    float depth = distance(point, grid.offset.xyz + grid.inverseView[3].xyz);
+    vec3 base = texelFetch(baseColor, p, 0).rgb;
+    vec2 face = texelFetch(attributes, p, 0).zw;
+    bool stable = surface.w > 0.0 && !vegetation(uint(max(0.0, surface.w))) && raw.a >= .999;
+    vec3 result = raw.rgb;
+    float confidence = 1.0;
+    bool adaptive = frame.adaptive != 0;
+    ivec3 section = (grid.section.xyz + ivec3(floor(point / 16.0))) & 7;
+    int slot = section.x + 8 * (section.z + 8 * section.y);
+    if (stable && frame.samples < 24) {
+        vec3 total = raw.rgb, lo = raw.rgb, hi = raw.rgb;
+        float weight = 1.0;
+        int radius = adaptive && frame.samples <= 4 ? 2 : 1;
+        int width = 2*radius+1;
+        for (int i = 0; i < width*width; ++i) {
+            ivec2 delta = ivec2(i % width, i / width) - radius;
+            if (all(equal(delta,ivec2(0)))) continue;
+            ivec2 q = clamp(p + delta, ivec2(0), size-1);
+            vec4 neighbor = texelFetch(positions, q, 0);
+            if (int(neighbor.w) != int(surface.w) || distance(point, neighbor.xyz) > .015 + .006 * depth) continue;
+            vec3 albedo = texelFetch(baseColor, q, 0).rgb;
+            vec4 tap = imageLoad(average, q);
+            if (tap.a < .999 || distance(face, texelFetch(attributes, q, 0).zw) > .025) continue;
+            float w = exp(-14.0 * distance(base, albedo)) * ((i & 1) == 1 ? .85 : .55);
+            if (adaptive) {
+                // Filter illumination across similar texels, preserving the
+                // center's diffuse texture. Bound the gain on dark texels.
+                w = exp(-10.0*distance(base,albedo)-.31*dot(vec2(delta),vec2(delta)));
+                tap.rgb *= clamp((base*base+.035)/(albedo*albedo+.035),.55,1.8);
+            }
+            if (w < .08) continue;
+            lo = min(lo, tap.rgb);
+            hi = max(hi, tap.rgb);
+            total += w * tap.rgb;
+            weight += w;
+        }
+        result = mix(total / weight, raw.rgb, smoothstep(2.0, 24.0, float(frame.samples)));
+        vec4 clip = frame.previousClip * vec4(point, 1);
+        if (frame.temporal != 0 && grid.rejectHistory[slot] == 0u && clip.w > 0.0 && all(lessThan(abs(clip.xy), vec2(clip.w)))) {
+            vec2 prev = (vec2(.5,-.5) * clip.xy / clip.w + .5) * vec2(size);
+            ivec2 q = ivec2(prev);
+            if (all(lessThan(q, size)) && distance(prev, vec2(p)+.5) < 64.0) {
+                // Texel centers are at half-integers. Validate each footprint
+                // tap independently so a disocclusion cannot borrow the wall.
+                vec2 f = fract(prev-.5);
+                vec3 sum = vec3(0);
+                float valid = 0.0, age = 0.0;
+                float expected = distance(point, frame.previousEye);
+                for (int i=0; i<(adaptive ? 4 : 1); ++i) {
+                    ivec2 delta = ivec2(i&1,i>>1);
+                    ivec2 coord = adaptive ? ivec2(floor(prev-.5))+delta : q;
+                    if (any(lessThan(coord,ivec2(0))) || any(greaterThanEqual(coord,size))) continue;
+                    uvec4 h = imageLoad(previous, coord);
+                    vec2 bd = unpackHalf2x16(h.y);
+                    vec4 guide = unpackUnorm4x8(h.z);
+                    if (abs(bd.y-expected) >= .018+.004*expected || h.w != uint(surface.w)
+                            || distance(guide.rgb,base) >= .095) continue;
+                    vec2 weights = mix(1.0-f,f,vec2(delta));
+                    float w = adaptive ? weights.x*weights.y : 1.0;
+                    sum += vec3(unpackHalf2x16(h.x), bd.x)*w;
+                    valid += w;
+                    age += round(guide.a*255.0)*w;
+                }
+                if (valid > .05) {
+                    vec3 pad = .012 + .22 * (hi - lo);
+                    vec3 history = clamp(sum/valid,lo-pad,hi+pad);
+                    confidence = min(age+1.0,12.0);
+                    float reuse = adaptive ? min(.89,1.0-1.0/confidence) : .78;
+                    if (frame.moving != 0) {
+                        // Retain history on stationary terrain around moving models,
+                        // but react quickly to the moving penumbra or a switched light.
+                        float change = length(history-result)/(.025+length(result)+length(history));
+                        reuse *= mix(.68,.06,smoothstep(.08,.38,change));
+                        confidence = min(confidence,3.0);
+                    }
+                    result = mix(result,history,reuse);
+                }
+            }
+        }
+    }
+    imageStore(current, p, stable ? uvec4(packHalf2x16(result.rg), packHalf2x16(vec2(result.b,depth)),
+            packUnorm4x8(vec4(base,confidence/255.0)), uint(surface.w)) : uvec4(0));
+    imageStore(hdr, p, vec4(result, abs(raw.a)));
+}

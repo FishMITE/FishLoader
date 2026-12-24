@@ -19,7 +19,7 @@ final class GraphicsPipeline implements AutoCloseable {
     private boolean hdrWater, srgb;
     static final boolean WATER_OPTICS = VulkanContext.CINEMATIC && !"false".equalsIgnoreCase(System.getProperty("fish.rt.waterOptics"));
     static final boolean REFRACTION = WATER_OPTICS && !"false".equalsIgnoreCase(System.getProperty("fish.rt.refraction"));
-    static final boolean CAUSTICS = WATER_OPTICS && !"false".equalsIgnoreCase(System.getProperty("fish.rt.caustics"));
+    static final boolean CAUSTICS = WATER_OPTICS && !VulkanContext.RTX && !"false".equalsIgnoreCase(System.getProperty("fish.rt.caustics"));
 
     GraphicsPipeline(VulkanContext vk) { this.device = vk.device; this.batch = vk.maxBatch > 1; }
 
@@ -62,7 +62,7 @@ final class GraphicsPipeline implements AutoCloseable {
         };
     }
 
-    enum Variant { BASE, GRID, DETAILED, WATER, WATER_POSITION, WATER_NATIVE, WATER_HDR, GBUFFER, COMPOSITE, BOUNCE, RELIGHT, TONEMAP }
+    enum Variant { BASE, GRID, DETAILED, WATER, WATER_POSITION, WATER_NATIVE, WATER_HDR, GBUFFER, COMPOSITE, BOUNCE, RELIGHT, TONEMAP, HDR10 }
 
     void create(int format, LegacyScene.Style style, LegacyTextures textures, Variant variant, long targetsLayout) {
         boolean temporal = variant == Variant.TONEMAP && TerrainTargets.TAA;
@@ -78,12 +78,13 @@ final class GraphicsPipeline implements AutoCloseable {
         long start = FrameMetrics.ENABLED ? System.nanoTime() : 0;
         long vert = 0, frag = 0;
         try (var stack = MemoryStack.stackPush()) {
-            String name = composite ? "composite" : style == null ? "triangle" : grid ? "legacy-grid" : "legacy";
+            String name = composite || variant == Variant.HDR10 ? "composite" : style == null ? "triangle" : grid ? "legacy-grid" : "legacy";
             String vertex = deferred && VulkanContext.CINEMATIC ? "legacy-gbuffer" : name;
             if (style != null && batch) vertex += "-batch";
             if (deferred && VulkanContext.CINEMATIC) vertex += "-cinematic";
             vert = shader(device, vertex + ".vert.spv");
             frag = shader(device, switch (variant) {
+                case HDR10 -> "hdr10.frag.spv";
                 case RELIGHT -> "relight.frag.spv";
                 case TONEMAP -> "tonemap" + (temporal ? "-taa" : "")
                         + (TerrainTargets.SCALE < 1 ? "-scaled" : "") + ".frag.spv";
@@ -106,6 +107,7 @@ final class GraphicsPipeline implements AutoCloseable {
             var layoutInfo = VkPipelineLayoutCreateInfo.calloc(stack).sType$Default();
             var blend = VkPipelineColorBlendAttachmentState.calloc(deferred ? 4 : temporal ? 2 : 1, stack);
             for (int i = 0; i < blend.capacity(); i++) blend.get(i).colorWriteMask(15);
+            if (variant == Variant.HDR10) layoutInfo.pSetLayouts(stack.longs(targetsLayout));
             if (composite) {
                 layoutInfo.pSetLayouts(stack.longs(textures.layout, textures.stateLayout, targetsLayout));
                 if (fullscreen) {
@@ -238,11 +240,12 @@ final class GraphicsPipeline implements AutoCloseable {
         }
     }
 
-    void bindAtmosphere(VkCommandBuffer cmd, long set, TerrainLightingData grid, int lightingPhase) {
+    void bindAtmosphere(VkCommandBuffer cmd, long set, TerrainLightingData grid, int lightingPhase, boolean tracedWater) {
         try (var stack = MemoryStack.stackPush()) {
             var parameters = stack.calloc(32);
             grid.environment.get(0, parameters);
-            int flags = (WATER_OPTICS ? 1 : 0) | (REFRACTION ? 2 : 0) | (CAUSTICS ? 4 : 0) | (lightingPhase << 4);
+            int flags = (WATER_OPTICS ? 1 : 0) | (REFRACTION ? 2 : 0) | (CAUSTICS ? 4 : 0)
+                    | (tracedWater ? 8 : 0) | (lightingPhase << 4);
             parameters.putFloat(16, flags).putFloat(20, srgb ? 1 : 0)
                     .putFloat(24, grid.projectionX).putFloat(28, grid.projectionY);
             vkCmdPushConstants(cmd, layout, STAGES, PUSH_SIZE, parameters);
@@ -253,6 +256,13 @@ final class GraphicsPipeline implements AutoCloseable {
     void bindReflection(VkCommandBuffer cmd, long set) {
         try (var stack = MemoryStack.stackPush()) {
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 4, stack.longs(set), null);
+        }
+    }
+
+    void encode(VkCommandBuffer cmd, int width, int height, long set) {
+        try (var stack = MemoryStack.stackPush()) {
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, stack.longs(set), null);
+            draw(cmd, width, height, null, 0, 0, 0, 0, 0, 0, 1);
         }
     }
 

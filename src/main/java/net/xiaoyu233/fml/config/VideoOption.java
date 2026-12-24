@@ -76,6 +76,8 @@ public enum VideoOption {
     }
 
     public static void initialize() {
+        // Register restart-only settings before migration can load the registry.
+        boolean windows = RtxOption.WINDOWS;
         migrateFrameLimit();
         // No second editor for settings owned by the video screen.
         VIDEO.reload();
@@ -90,6 +92,7 @@ public enum VideoOption {
         if (!rtModeLocked() && vulkanRequested && !"off".equals(mode)) {
             System.setProperty(RT_MODE_PROPERTY, mode);
         }
+        if (windows && vulkanRequested && "rtx".equals(mode)) RtxOption.publish();
         if (vulkanRequested && "cinematic".equals(mode)) {
             if (!rtScaleLocked()) {
                 int scale = rtScaleRequested();
@@ -236,7 +239,13 @@ public enum VideoOption {
     }
 
     public static void save(Set<VideoOption> enabled, int cap, String rtMode, int rtScale) throws IOException {
+        save(enabled,cap,rtMode,rtScale,null);
+    }
+
+    public static void save(Set<VideoOption> enabled, int cap, String rtMode, int rtScale,
+                            java.util.Map<RtxOption,String> rtx) throws IOException {
         var edits = new LinkedHashMap<ConfigEntry<?>, com.google.gson.JsonElement>();
+        if (rtx != null) RtxOption.edits(rtx,edits);
         for (VideoOption option : values()) {
             if (!option.locked() && enabled.contains(option) != option.setting.savedValue())
                 edits.put(option.setting.entry, new JsonPrimitive(enabled.contains(option)));

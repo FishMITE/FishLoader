@@ -55,7 +55,11 @@ vec3 terrainLight(vec3 light, vec3 blockLight, vec3 skyLight, vec3 position) {
     vec3 sky = max(light - blockLight, vec3(0));
     float radius = length(relative);
     if (radius >= shadowRange) return light;
-    bool solar = grid.sun.w > 0.0 && dot(normal, grid.sun.xyz) > 0.0 && any(greaterThan(sky, vec3(0)));
+    // Use the same face axis for eligibility and ray origin. Derivative
+    // noise can flip the sign across rows on walls parallel to the sun.
+    vec3 axis = round(normal);
+    if (dot(axis, normal) < 0.9999 || dot(axis, axis) != 1.0) return light;
+    bool solar = grid.sun.w > 0.0 && dot(axis, grid.sun.xyz) > 0.0 && any(greaterThan(sky, vec3(0)));
 #ifdef DETAILED
     vec3 localLight = max(light - skyLight, vec3(0));
     bool torches = grid.lights[0].w > 0.0 && any(greaterThan(localLight, vec3(0)));
@@ -70,8 +74,6 @@ vec3 terrainLight(vec3 light, vec3 blockLight, vec3 skyLight, vec3 position) {
 #endif
 
     // Snap the receiver plane before offsetting the ray.
-    vec3 axis = round(normal);
-    if (dot(axis, normal) < 0.9999 || dot(axis, axis) != 1.0) return light;
     float plane = dot(position, axis);
 #ifdef DETAILED
     float correction = round(plane * 16.0) / 16.0 - plane;

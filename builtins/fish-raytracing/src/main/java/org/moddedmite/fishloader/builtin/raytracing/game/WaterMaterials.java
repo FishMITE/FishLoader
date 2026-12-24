@@ -27,7 +27,7 @@ final class WaterMaterials {
     private final int[] codes = new int[Block.blocksList.length];
     private final int count = RayTracingSession.CINEMATIC
             && !"false".equalsIgnoreCase(System.getProperty("fish.rt.materials")) ? BLOCKS.length : 15;
-    private final float[] palette = new float[RayTracingSession.CINEMATIC ? 144 : 64];
+    private final float[] palette = new float[RayTracingSession.RTX ? 148 : RayTracingSession.CINEMATIC ? 144 : 64];
 
     final int[] maps;
 
@@ -37,7 +37,9 @@ final class WaterMaterials {
     }
 
     private int[] loadMaps() {
-        var maps = new MaterialMaps();
+        boolean pbr = RayTracingSession.RTX && !"false".equalsIgnoreCase(System.getProperty("fish.rtx.pbr"));
+        var maps = new MaterialMaps(pbr, Integer.getInteger("fish.rtx.materialResolution",64));
+        int speculars = 0, emissives = 0;
         int normals = 0, surfaces = 0, derived = 0;
         for (int i = 1; i < count; i++) {
             if (BLOCKS[i] == null) continue;
@@ -50,10 +52,17 @@ final class WaterMaterials {
             if (normal != null) normals++;
             if (orm != null) surfaces++;
             if (color != null) derived++;
-            maps.add(i, color, normal, orm);
+            if (pbr) {
+                var specular = orm == null ? sprite(name, "_s") : null;
+                var emissive = sprite(name, "_e");
+                if (specular != null) speculars++;
+                if (emissive != null) emissives++;
+                maps.addPbr(i, color, normal, orm, specular, emissive);
+            } else maps.add(i, color, normal, orm);
         }
-        System.out.println("FishLoader material maps normal=" + normals + " orm=" + surfaces + " derived=" + derived);
-        return normals + surfaces + derived == 0 ? null : maps.words();
+        System.out.println("FishLoader material maps normal=" + normals + " orm=" + surfaces + " derived=" + derived
+                + (pbr ? " specular=" + speculars + " emissive=" + emissives + " resolution=" + maps.resolution() : ""));
+        return normals + surfaces + derived + speculars + emissives == 0 ? null : maps.words();
     }
 
     // R196 discards optional packs when rebuilding its resource manager.
@@ -105,6 +114,14 @@ final class WaterMaterials {
                 palette[offset + 2] = icon == null ? 0 : icon.getMaxU();
                 palette[offset + 3] = icon == null ? 0 : icon.getMaxV();
             }
+        }
+        // The RTX-only suffix is passed separately from the shared grid ABI.
+        if (RayTracingSession.RTX) {
+            var glass = Block.glass.getIcon(2, 0);
+            palette[144] = glass == null ? 0 : glass.getMinU();
+            palette[145] = glass == null ? 0 : glass.getMinV();
+            palette[146] = glass == null ? 0 : glass.getMaxU();
+            palette[147] = glass == null ? 0 : glass.getMaxV();
         }
         palette[60] = (float) sky.xCoord;
         palette[61] = (float) sky.yCoord;

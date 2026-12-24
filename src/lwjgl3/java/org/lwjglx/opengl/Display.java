@@ -224,6 +224,16 @@ public final class Display {
         return renderer instanceof org.lwjglx.vulkan.VulkanRenderer vk && vk.metalAvailable();
     }
 
+    public static String rtxStatus() {
+        return renderer instanceof org.lwjglx.vulkan.VulkanRenderer vk ? vk.rtxStatus() : "";
+    }
+
+    public static String rtxMemory() {
+        return renderer instanceof org.lwjglx.vulkan.VulkanRenderer vk ? vk.rtxMemory() : "";
+    }
+
+    public static String rtxQueue() { return FrameMetrics.rtxPending + " / " + FrameMetrics.rtxTrimmed; }
+
     public static String presenter() {
         return isVulkan() ? FrameMetrics.presenter : "OpenGL";
     }
@@ -240,6 +250,20 @@ public final class Display {
     public static void beginChunkList(int id, int type) {
         if (renderer instanceof org.lwjglx.vulkan.VulkanRenderer vk) vk.beginChunkList(id, type);
         else org.lwjgl.opengl.GL11.glNewList(id, type);
+    }
+
+    /** Render-thread scope. 1 = actor, 2 = hand, 3 = legacy blob shadow, 0 = pop. */
+    public static void rtxModel(long key, int kind, int material) {
+        if (renderer instanceof org.lwjglx.vulkan.VulkanRenderer vk) vk.rtxModel(key, kind, material);
+    }
+
+    public static void rtxLight(double x, double y, double z, int kind, float intensity, boolean held) {
+        if (renderer instanceof org.lwjglx.vulkan.VulkanRenderer vk) vk.rtxLight(x, y, z, kind, intensity, held);
+    }
+
+    /** A null/empty pass removes any geometry for a recycled WorldRenderer. */
+    public static void rtxSection(int list, int x, int y, int z, boolean empty, boolean translucent) {
+        if (renderer instanceof org.lwjglx.vulkan.VulkanRenderer vk) vk.rtxSection(list, x, y, z, empty, translucent);
     }
 
     public static void releaseChunks() {

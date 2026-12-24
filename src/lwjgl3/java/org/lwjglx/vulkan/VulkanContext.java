@@ -28,16 +28,19 @@ final class VulkanContext implements AutoCloseable {
     private volatile boolean validationError;
     private boolean loaded;
     boolean nativeRays;
+    boolean hdr10, hdrMetadata, colorSpaces;
     long maxStorageBufferRange;
     boolean metalObjects, supportsMetal, supportsBatch, supportsGrid, supportsCompute, supportsHdrWater;
     int maxBatch, vertexAlignment;
     private static final String MODE = System.getProperty("fish.rt.mode", "").strip();
     static final boolean NATIVE_WATER = "native-water".equalsIgnoreCase(MODE) || "native-gi".equalsIgnoreCase(MODE);
-    private static final boolean NATIVE = ("native".equalsIgnoreCase(MODE) || NATIVE_WATER)
+    static final boolean RTX = "rtx".equalsIgnoreCase(MODE)
+            && org.lwjgl.system.Platform.get() == org.lwjgl.system.Platform.WINDOWS;
+    private static final boolean NATIVE = (RTX || "native".equalsIgnoreCase(MODE) || NATIVE_WATER)
             && Boolean.getBoolean("fish.rt.nativeActive");
     private static final List<String> RAY_EXTENSIONS = List.of("VK_KHR_acceleration_structure",
             "VK_KHR_deferred_host_operations", "VK_KHR_ray_query");
-    static final boolean CINEMATIC = "cinematic".equalsIgnoreCase(MODE);
+    static final boolean CINEMATIC = RTX || "cinematic".equalsIgnoreCase(MODE);
     static final boolean QUALITY = CINEMATIC || "quality".equalsIgnoreCase(MODE);
     static final boolean GI = QUALITY || "gi".equalsIgnoreCase(MODE) || "native-gi".equalsIgnoreCase(MODE);
     static final boolean BATCH = Boolean.getBoolean("fish.vulkan.terrainBatch");
@@ -66,7 +69,10 @@ final class VulkanContext implements AutoCloseable {
         return VK_API_VERSION_MAJOR(api) + "." + VK_API_VERSION_MINOR(api) + "." + VK_API_VERSION_PATCH(api);
     }
 
+    final RtxReconstruction reconstruction = new RtxReconstruction();
+
     void load() {
+        reconstruction.load();
         // LWJGL extracts MoltenVK from the classifier JAR. SDL must use that very same library.
         var library = (SharedLibrary) VK.getFunctionProvider();
         if (!SDL_Vulkan_LoadLibrary(library.getPath()))
@@ -82,11 +88,16 @@ final class VulkanContext implements AutoCloseable {
         try (var stack = MemoryStack.stackPush()) {
             var required = SDL_Vulkan_GetInstanceExtensions();
             if (required == null) throw new IllegalStateException("SDL instance extensions: " + SDL_GetError());
-            var extensions = stack.mallocPointer(required.remaining() + 2).put(required);
+            var extensions = stack.mallocPointer(required.remaining() + 3).put(required);
             var count = stack.callocInt(1);
             check(vkEnumerateInstanceExtensionProperties((ByteBuffer) null, count, null), "Count instance extensions");
             var available = VkExtensionProperties.malloc(count.get(0), stack);
             check(vkEnumerateInstanceExtensionProperties((ByteBuffer) null, count, available), "List instance extensions");
+            if (RTX && Boolean.getBoolean("fish.rtx.hdr10")
+                    && available.stream().anyMatch(e -> e.extensionNameString().equals("VK_EXT_swapchain_colorspace"))) {
+                extensions.put(stack.UTF8("VK_EXT_swapchain_colorspace"));
+                colorSpaces = true;
+            }
             var app = VkApplicationInfo.calloc(stack).sType$Default().pApplicationName(stack.UTF8("FishLoader"))
                     .apiVersion(VK_API_VERSION_1_4);
             var info = VkInstanceCreateInfo.calloc(stack).sType$Default().pApplicationInfo(app);
@@ -175,13 +186,18 @@ final class VulkanContext implements AutoCloseable {
 
             check(vkEnumerateDeviceExtensionProperties(gpu, (ByteBuffer) null, count, null), "Count device extensions");
             // Extension lists on desktop drivers can exceed the thread-local stack.
-            var extensions = stack.mallocPointer(6);
+            var extensions = stack.mallocPointer(7);
+            hdrMetadata = false;
             var missing = new ArrayList<>(RAY_EXTENSIONS);
             try (var available = VkExtensionProperties.malloc(count.get(0))) {
                 check(vkEnumerateDeviceExtensionProperties(gpu, (ByteBuffer) null, count, available), "List device extensions");
                 for (var ext : available) {
                     String id = ext.extensionNameString();
                     if (NATIVE) missing.remove(id);
+                    if (colorSpaces && id.equals("VK_EXT_hdr_metadata")) {
+                        extensions.put(stack.UTF8(id));
+                        hdrMetadata = true;
+                    }
                     if (id.equals("VK_EXT_metal_objects")) {
                         supportsMetal = true;
                         if (!LAYER) continue;
@@ -217,6 +233,11 @@ final class VulkanContext implements AutoCloseable {
                     && (families.get(draw).queueFlags() & VK_QUEUE_COMPUTE_BIT) != 0;
             supportsHdrWater = CINEMATIC && supportsCompute && limits.maxBoundDescriptorSets() >= 5;
             var requested = VkPhysicalDeviceFeatures.calloc(stack).independentBlend(supportsCompute);
+            boolean storage = RTX && limits.maxPerStageDescriptorStorageBuffers() >= 5
+                    && limits.maxDescriptorSetStorageBuffers() >= 5 && limits.maxPerStageDescriptorStorageImages() >= 20
+                    && limits.maxDescriptorSetStorageImages() >= 20 && availableFeatures.features().shaderStorageImageWriteWithoutFormat();
+            if (storage) requested.shaderStorageImageWriteWithoutFormat(true)
+                    .shaderStorageImageExtendedFormats(availableFeatures.features().shaderStorageImageExtendedFormats());
             if (supportsCompute) info.pEnabledFeatures(requested);
             if (BATCH && supportsBatch) {
                 maxBatch = (int)Math.min(1024, Integer.toUnsignedLong(properties.limits().maxDrawIndirectCount()));
@@ -224,7 +245,9 @@ final class VulkanContext implements AutoCloseable {
                 info.pEnabledFeatures(requested.multiDrawIndirect(true).drawIndirectFirstInstance(true));
             }
             int baseExtensions = extensions.position();
-            if (NATIVE && supportsCompute && (!NATIVE_WATER || limits.maxBoundDescriptorSets() >= 5)) {
+            if (NATIVE && supportsCompute && (!RTX || (limits.maxPerStageDescriptorStorageBuffers() >= 4
+                    && limits.maxDescriptorSetStorageBuffers() >= 4 && limits.maxPerStageDescriptorStorageImages() >= 10
+                    && limits.maxDescriptorSetStorageImages() >= 10)) && (!NATIVE_WATER || limits.maxBoundDescriptorSets() >= 5)) {
                 var optional = VkPhysicalDeviceFeatures2.calloc(stack).sType$Default();
                 if (MAC && supportsMetal && System.getProperty("fish.rt.metalLibrary") != null) {
                     var timeline = VkPhysicalDeviceTimelineSemaphoreFeatures.calloc(stack).sType$Default();
@@ -259,7 +282,7 @@ final class VulkanContext implements AutoCloseable {
                 result = vkCreateDevice(gpu, info, null, pointer);
             }
             if (NATIVE && !nativeRays) System.err.println("FishLoader native rays unavailable on " + name
-                    + ", using voxels. " + (NATIVE_WATER && limits.maxBoundDescriptorSets() < 5 ? "Need five descriptor sets" : MAC ? "Metal objects, timeline or bridge unavailable" : "Missing KHR features or " + missing));
+                    + ", using " + (RTX ? "Cinematic" : "voxels") + ". " + (NATIVE_WATER && limits.maxBoundDescriptorSets() < 5 ? "Need five descriptor sets" : MAC ? "Metal objects, timeline or bridge unavailable" : "Missing KHR features or " + missing));
             if (result == VK_ERROR_FEATURE_NOT_PRESENT && (maxBatch > 0 || supportsCompute)) {
                 maxBatch = 0;
                 supportsBatch = supportsCompute = false;
@@ -271,6 +294,7 @@ final class VulkanContext implements AutoCloseable {
                     : "FishLoader using individual terrain draws (indirect features or limits unavailable)");
             physical = gpu;
             device = new VkDevice(pointer.get(0), gpu, info);
+            reconstruction.device(this, storage);
             graphicsFamily = draw;
             int bits = families.get(draw).timestampValidBits();
             timestampMask = bits == 0 ? 0 : -1L >>> (64 - bits);
@@ -300,6 +324,7 @@ final class VulkanContext implements AutoCloseable {
     }
 
     @Override public void close() {
+        reconstruction.shutdown();
         if (allocator != 0) vmaDestroyAllocator(allocator);
         if (device != null) vkDestroyDevice(device, null);
         if (surface != 0) SDL_Vulkan_DestroySurface(instance, surface, null);

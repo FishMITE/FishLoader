@@ -10,8 +10,16 @@ import net.minecraft.WorldClient;
 /** Client-only geometry in the benchmark's disposable world. Keep the camera fixed between captures. */
 public final class ShadowScene {
     private static final String ROUTE = System.getProperty("probe.route", "");
+    public static final boolean RAINYARD = "rainyard".equals(ROUTE);
+
+    public static float rain(int frame) {
+        return RAINYARD && ((frame >= 240 && frame < 490) || frame >= 550) ? 1f : 0f;
+    }
+
+    private static final boolean DYNAMIC = "actors".equals(ROUTE);
+    private static DynamicScene actors;
     private static final boolean LOCAL = switch (ROUTE) {
-        case "mine", "cabin", "window", "street", "gallery", "cornell", "alcove" -> true;
+        case "rainyard", "actors", "mine", "cabin", "window", "street", "gallery", "cornell", "alcove" -> true;
         default -> false;
     };
     private static final String MATERIAL_PACK = System.getProperty("probe.materialPack");
@@ -37,8 +45,11 @@ public final class ShadowScene {
     private static int x, y, z;
     private static float lookYaw;
     private static int sequenceFrame;
+    private static final boolean PAN = Boolean.getBoolean("probe.rtxMotion");
+    private static int panFrame;
 
     public static void frame(WorldClient world, EntityLivingBase view, int frame) {
+        panFrame = frame;
         if (LANDSCAPE) {
             shot = LANDSCAPES[frame < 240 ? 0 : frame < 330 ? 1 : frame < 420 ? 2 : frame < 490 ? 3 : frame < 550 ? 4 : 0];
             if (frame == 100) {
@@ -83,6 +94,13 @@ public final class ShadowScene {
         }
         if (POOL) {
             if (frame == 100) pool(world);
+            return;
+        }
+        if (DYNAMIC) {
+            if (frame == 100) {
+                LocalLightingScene.frame(world,"actors",x,y,z,frame);
+                actors = new DynamicScene(world,x,y,z);
+            }
             return;
         }
         if (LOCAL) {
@@ -243,6 +261,8 @@ public final class ShadowScene {
         }
     }
 
+    public static void release() { actors = null; }
+
     public static boolean capture(int frame) {
         if (LIGHT_SEQUENCE) return GROVE && (frame == 200 || frame == 300 || frame == 413
                 || frame == 465 || frame == 535);
@@ -281,7 +301,13 @@ public final class ShadowScene {
                 view.rotationYaw = view.prevRotationYaw = shot.yaw;
                 view.rotationPitch = view.prevRotationPitch = shot.pitch;
             }
-            renderer.updateCameraAndRender(0); // Hold the sun angle fixed across runs.
+            // Identical poses for raw, filtered and high-sample reference captures.
+            if (PAN) {
+                float angle = (float)(5.0 * Math.sin(panFrame * .043));
+                view.rotationYaw = view.prevRotationYaw = view.rotationYaw + angle;
+            }
+            if (DYNAMIC) actors.render(renderer,panFrame);
+            else renderer.updateCameraAndRender(0); // Hold the sun angle fixed across runs.
             if (LIGHT_SEQUENCE) {
                 if (GROVE) GroveSequence.capture(sequenceFrame);
                 else LightSequence.capture(sequenceFrame);

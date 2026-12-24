@@ -172,7 +172,10 @@ public final class NativeRayProbe implements AutoCloseable {
     }
 
     private void bind(MemoryStack stack, Slot slot) {
-        var writes = VkWriteDescriptorSet.calloc(bindingCount, stack);
+        // Empty scenes skip the KHR dispatch. Its two descriptor writes would
+        // otherwise have neither an acceleration structure nor an image.
+        boolean query = khr != null && slot.top != 0;
+        var writes = VkWriteDescriptorSet.calloc(query ? bindingCount : 4, stack);
         for (int i = 0; i < writes.capacity(); i++) writes.get(i).sType$Default().dstSet(slot.set).dstBinding(BINDING[i])
                 .descriptorCount(1).descriptorType(TYPES[i]);
         var src = VkDescriptorImageInfo.calloc(1, stack);
@@ -187,7 +190,7 @@ public final class NativeRayProbe implements AutoCloseable {
         var grid = VkDescriptorBufferInfo.calloc(1, stack);
         grid.get(0).buffer(slot.voxels.buffer).range(VK_WHOLE_SIZE);
         writes.get(3).pBufferInfo(grid);
-        if (khr != null && slot.top != 0) bindKhr(stack, writes, slot.distances.view, slot.top);
+        if (query) bindKhr(stack, writes, slot.distances.view, slot.top);
         vkUpdateDescriptorSets(vk.device, writes, null);
     }
 

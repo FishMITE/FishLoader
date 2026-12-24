@@ -66,6 +66,9 @@ public final class WorldProfile {
                 MeshCoverage.eligibleNanos, MeshCoverage.inspectNanos};
         final double pathTick = routeTick;
         final long dropped = FrameMetrics.dropped;
+        final int rtxPending = FrameMetrics.rtxPending, rtxTrimmed = FrameMetrics.rtxTrimmed;
+        final long rtxAs = FrameMetrics.rtxAs, vma = FrameMetrics.allocatedBytes;
+        final String backend = FrameMetrics.rtxBackend;
         final long budget = ChunkBudget.limit, oldest = ChunkBudget.oldest;
         final boolean yielded = ChunkBudget.yielded, stopped = ChunkBudget.stopped && pathTick >= 0;
         final boolean bypass = unpaced;
@@ -193,7 +196,7 @@ public final class WorldProfile {
             line("Framebuffer %dx%d, %s, order %s, detail %s", Display.getFramebufferWidth(),
                     Display.getFramebufferHeight(), presentation, ORDER, FrameMetrics.DETAIL);
             line("Cap %d, distance %d, VSync %s", Integer.getInteger("probe.cap", 120), net.minecraft.Minecraft.getMinecraft().gameSettings.getRenderDistance(), net.minecraft.Minecraft.getMinecraft().gameSettings.isVsyncEnabled());
-            line("Route %s, terrain only true", ROUTE);
+            line("Route %s, terrain only %s", ROUTE, !ROUTE.equals("actors"));
             line("Presenter %s", FrameMetrics.presenter);
             line("Display.create to first present %.2f ms", FrameMetrics.firstPresent / 1e6);
         }
@@ -299,7 +302,8 @@ public final class WorldProfile {
                 String[] names = {"trace", "relight", "meter", "tonemap"};
                 for (int j = 0; j < names.length; j++) {
                     int index = j;
-                    line("Cinematic %s GPU %s", names[j], percentiles(batch, s -> {
+                    String renderer = "rtx".equalsIgnoreCase(System.getProperty("fish.rt.mode")) ? "RTX requested" : "Cinematic";
+                    line("%s %s GPU %s", renderer, names[j], percentiles(batch, s -> {
                         var stages = lighting.get(s.submission);
                         return stages == null ? -1 : stages[index];
                     }));
@@ -347,6 +351,15 @@ public final class WorldProfile {
         System.out.print(report);
         write("frames.csv", samples);
         write("trace.csv", trace);
+        if ("rtx".equalsIgnoreCase(System.getProperty("fish.rt.mode"))) {
+            var rtx = new StringBuilder("frame,submission,pending,trimmed,as_bytes,vma_bytes,backend\n");
+            for (var row : trace) {
+                rtx.append(row.frame).append(',').append(row.submission).append(',').append(row.rtxPending)
+                        .append(',').append(row.rtxTrimmed).append(',').append(row.rtxAs)
+                        .append(',').append(row.vma).append(',').append(row.backend).append('\n');
+            }
+            Files.writeString(Path.of("rtx.csv"), rtx);
+        }
         Files.writeString(Path.of("profile.txt"), report);
         if (ChunkBudget.ENABLED && !ChunkBudget.settled() && Boolean.getBoolean("probe.requireRecovery"))
             throw new AssertionError("Chunk queue did not settle after travel, see trace.csv");

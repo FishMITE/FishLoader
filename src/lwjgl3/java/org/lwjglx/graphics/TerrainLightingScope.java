@@ -11,7 +11,9 @@ public interface TerrainLightingScope extends AutoCloseable {
     void water();
 
     /** Published local-space triangles remain immutable until all frame slots retire them. */
-    record Instance(float[] xyz, int x, int y, int z) {}
+    record Instance(float[] xyz, int x, int y, int z, int mask) {
+        public Instance(float[] xyz, int x, int y, int z) { this(x, y, z, 255); }
+    }
 
     interface Voxels {
         boolean wantsGeometry();
@@ -39,7 +41,7 @@ public interface TerrainLightingScope extends AutoCloseable {
         /** Still-water UV, fourteen cube UVs, then sky RGB and wave phase. Cinematic may append 16 material and 4 vegetation vec4s. */
         default void reflections(float[] palette) { reflections(palette, null); }
 
-        /** Optional immutable 32 x 32 x 32 array, slot zero contains per-material flags. */
+        /** Immutable 32 x 32 x 32 material planes, flags in slot zero. RTX may append two PBR planes and three 64² or 128² detail planes. */
         void reflections(float[] palette, int[] maps);
 
         /** 128 occupancy words in x,z,y order, plus 1024 packed shape words in detailed mode. Null invalidates. */

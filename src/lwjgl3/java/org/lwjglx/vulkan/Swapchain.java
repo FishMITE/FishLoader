@@ -4,6 +4,7 @@ import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.*;
 import org.lwjglx.graphics.FrameMetrics;
 
+import static org.lwjgl.vulkan.EXTSwapchainColorspace.VK_COLOR_SPACE_HDR10_ST2084_EXT;
 import static org.lwjgl.vulkan.KHRSurface.*;
 import static org.lwjgl.vulkan.KHRSwapchain.*;
 import static org.lwjgl.vulkan.VK14.*;
@@ -33,6 +34,7 @@ final class Swapchain implements AutoCloseable {
     private int current;
     private LayerPresenter layer;
     private boolean offscreen;
+    private HdrOutput hdr;
 
     Swapchain(VulkanContext vk) {
         this.vk = vk;
@@ -52,13 +54,15 @@ final class Swapchain implements AutoCloseable {
             if (width == 0 || height == 0) return false;
             int count = caps.minImageCount() + 1;
             if (caps.maxImageCount() > 0) count = Math.min(count, caps.maxImageCount());
-            format = chooseFormat(stack);
+            int surfaceFormat = chooseFormat(stack);
+            format = vk.hdr10 ? TerrainTargets.HDR : surfaceFormat;
             int presentMode = choosePresentMode(stack, vsync);
             if (FrameMetrics.ENABLED) FrameMetrics.presentMode = presentMode;
             int usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
             if ((caps.supportedUsageFlags() & usage) == 0) throw new IllegalStateException("No color attachment support");
             canRead = (caps.supportedUsageFlags() & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0;
             if (canRead) usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+            if (vk.hdr10) canRead = true;
             boolean copy = !vsync && VulkanContext.COPY && (caps.supportedUsageFlags() & VK_IMAGE_USAGE_TRANSFER_DST_BIT) != 0;
             if (copy) usage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
             var features = VkFormatProperties.malloc(stack);
@@ -67,7 +71,8 @@ final class Swapchain implements AutoCloseable {
             vkGetPhysicalDeviceFormatProperties(vk.physical, VK_FORMAT_B8G8R8A8_UNORM, features);
             canBlit &= (features.optimalTilingFeatures() & VK_FORMAT_FEATURE_BLIT_DST_BIT) != 0;
             var info = VkSwapchainCreateInfoKHR.calloc(stack).sType$Default().surface(vk.surface)
-                    .minImageCount(count).imageFormat(format).imageColorSpace(VK_COLOR_SPACE_SRGB_NONLINEAR_KHR)
+                    .minImageCount(count).imageFormat(surfaceFormat)
+                    .imageColorSpace(vk.hdr10 ? VK_COLOR_SPACE_HDR10_ST2084_EXT : VK_COLOR_SPACE_SRGB_NONLINEAR_KHR)
                     .imageArrayLayers(1).imageUsage(usage).preTransform(caps.currentTransform())
                     .compositeAlpha(Integer.lowestOneBit(caps.supportedCompositeAlpha()))
                     .presentMode(presentMode).clipped(true);
@@ -84,7 +89,7 @@ final class Swapchain implements AutoCloseable {
             images = new long[n.get(0)];
             views = new long[images.length];
             ready = new long[images.length];
-            var view = VkImageViewCreateInfo.calloc(stack).sType$Default().viewType(VK_IMAGE_VIEW_TYPE_2D).format(format);
+            var view = VkImageViewCreateInfo.calloc(stack).sType$Default().viewType(VK_IMAGE_VIEW_TYPE_2D).format(surfaceFormat);
             view.subresourceRange().aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).levelCount(1).layerCount(1);
             var semaphore = VkSemaphoreCreateInfo.calloc(stack).sType$Default();
             for (int i = 0; i < images.length; i++) {
@@ -96,8 +101,15 @@ final class Swapchain implements AutoCloseable {
                 ready[i] = out.get(0);
             }
             pipeline.create(format, null, null, Variant.BASE, 0);
-            for (var frame : frames) frame.create(vk);
-            if (!vsync && (VulkanContext.LAYER || copy)) {
+            for (var frame : frames) {
+                frame.create(vk);
+                if (vk.reconstruction.frames() && !vk.hdr10)
+                    frame.hudless.create(vk, width, height, format, VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
+            }
+            if (vk.hdr10) {
+                hdr = new HdrOutput(vk);
+                hdr.create(handle, frames, width, height, surfaceFormat);
+            } else if (!vsync && (VulkanContext.LAYER || copy)) {
                 try {
                     if (VulkanContext.LAYER && (!vk.metalObjects || format != VK_FORMAT_B8G8R8A8_UNORM))
                         throw new IllegalStateException("Missing VK_EXT_metal_objects or BGRA8");
@@ -110,10 +122,10 @@ final class Swapchain implements AutoCloseable {
                     System.err.println("Using direct swapchain: " + failure);
                 }
             }
-            FrameMetrics.presenter = layer != null ? "IOSurface" : offscreen ? "copy" : "direct";
+            FrameMetrics.presenter = vk.hdr10 ? "HDR10" : layer != null ? "IOSurface" : offscreen ? "copy" : "direct";
             System.out.println("FishLoader Vulkan presenter " + FrameMetrics.presenter);
             System.out.println("FishLoader Vulkan swapchain " + width + "x" + height + ", images=" + images.length
-                    + ", presentMode=" + presentMode + ", format=" + format);
+                    + ", presentMode=" + presentMode + ", format=" + surfaceFormat);
             return true;
         }
     }
@@ -124,6 +136,18 @@ final class Swapchain implements AutoCloseable {
         if (n.get(0) == 0) throw new IllegalStateException("No surface formats");
         var formats = VkSurfaceFormatKHR.malloc(n.get(0), stack);
         check(vkGetPhysicalDeviceSurfaceFormatsKHR(vk.physical, vk.surface, n, formats), "Get surface formats");
+        vk.hdr10 = false;
+        if (VulkanContext.RTX && Boolean.getBoolean("fish.rtx.hdr10")) {
+            if (vk.colorSpaces) for (var candidate : formats) {
+                if (candidate.colorSpace() == VK_COLOR_SPACE_HDR10_ST2084_EXT
+                        && (candidate.format() == VK_FORMAT_A2B10G10R10_UNORM_PACK32
+                            || candidate.format() == VK_FORMAT_A2R10G10B10_UNORM_PACK32)) {
+                    vk.hdr10 = true;
+                    return candidate.format();
+                }
+            }
+            System.err.println("FishLoader RTX HDR10 unavailable on surface, using SDR");
+        }
         for (int preferred : new int[]{VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM,
                 VK_FORMAT_B8G8R8A8_SRGB, VK_FORMAT_R8G8B8A8_SRGB}) {
             for (var candidate : formats) {
@@ -189,7 +213,8 @@ final class Swapchain implements AutoCloseable {
         if (traced && vk.supportsHdrWater && !hdrWaterDisabled) {
             try {
                 var pipeline = select(scene, style, Variant.WATER_HDR);
-                pipeline.bindAtmosphere(frame.cmd, compute.targets.set(), scene.grid, compute.lightingPhase);
+                pipeline.bindAtmosphere(frame.cmd, compute.targets.set(), scene.grid, compute.lightingPhase,
+                        tracedNative && compute.tracesWater());
                 return pipeline;
             } catch (IllegalStateException | java.io.UncheckedIOException failure) {
                 if (failure instanceof VulkanContext.DeviceLost) throw failure;
@@ -242,6 +267,21 @@ final class Swapchain implements AutoCloseable {
                     throw failure;
                 }
             }
+            // The path tracer can replace the water color only if the later
+            // translucent pass can suppress that sprite without hiding ice.
+            if (VulkanContext.RTX && vk.nativeRays) {
+                if (vk.supportsHdrWater && !waterDisabled && !hdrWaterDisabled) {
+                    try {
+                        for (var draw : scene.draws)
+                            if (draw.terrainPass() == LegacyScene.WATER_PASS) select(scene, draw.style(), Variant.WATER_HDR);
+                    } catch (IllegalStateException | java.io.UncheckedIOException failure) {
+                        if (failure instanceof VulkanContext.DeviceLost) throw failure;
+                        hdrWaterDisabled = true;
+                        System.err.println("FishLoader RTX using raster water: " + failure.getMessage());
+                    }
+                }
+                compute.prepareRtxWater(vk.supportsHdrWater && !waterDisabled && !hdrWaterDisabled);
+            }
             if (TerrainTargets.TAA) compute.prepareTemporal(scene.grid, width, height);
             return true;
         } catch (IllegalStateException | java.io.UncheckedIOException failure) {
@@ -280,9 +320,17 @@ final class Swapchain implements AutoCloseable {
             if (acquired != VK_SUBOPTIMAL_KHR) check(acquired, "Acquire image");
             int i = index.get(0);
             if (FrameMetrics.DETAIL) start = System.nanoTime();
-            long image = offscreen ? frame.color.image : images[i];
-            long view = offscreen ? frame.color.view : views[i];
+            long image = offscreen || hdr != null ? frame.color.image : images[i];
+            long view = offscreen || hdr != null ? frame.color.view : views[i];
+            if (VulkanContext.RTX) {
+                FrameMetrics.rtxBackend = "Idle";
+                FrameMetrics.rtxPending = FrameMetrics.rtxTrimmed = 0;
+                FrameMetrics.rtxAs = 0;
+            }
             traced = reusedHistory = tracedNative = nativeWater = nativeBounce = false;
+            vk.reconstruction.marker(-1);
+            vk.reconstruction.marker(1);
+            vk.reconstruction.marker(2);
             frame.begin(vk, image);
             if (scene == null) {
                 GraphicsPipeline.begin(frame.cmd, view, width, height, new org.joml.Vector4f(.01f,.02f,.04f,1), false, 0);
@@ -297,11 +345,17 @@ final class Swapchain implements AutoCloseable {
                     FrameMetrics.draws += scene.draws.size();
                 }
                 int offset = 0;
+                // R196 switches to an orthographic projection for the HUD.
+                int hud = -1;
+                if (deferred && vk.reconstruction.frames() && !vk.hdr10) {
+                    hud = afterTerrain;
+                    while (hud < scene.draws.size() && !scene.draws.get(hud).mvp().isAffine()) hud++;
+                }
                 for (int d = 0; d <= scene.draws.size(); d++) {
                     var transfers = scene.transfers.get(d);
                     boolean startTerrain = deferred && d == firstTerrain;
                     boolean finishTerrain = deferred && d == afterTerrain;
-                    if (d == 0 || transfers != null || startTerrain || finishTerrain) {
+                    if (d == 0 || transfers != null || startTerrain || finishTerrain || d == hud) {
                         if (d != 0) endColor(frame.cmd, image);
                         if (startTerrain && finishTerrain) {
                             if (transfers != null) {
@@ -319,16 +373,19 @@ final class Swapchain implements AutoCloseable {
                             boolean reflect = !waterDisabled && compute.water() != null
                                     && compute.water().prepare(frame, scene, d, grid, format);
                             long atlas = firstTerrain == afterTerrain ? scene.skyAtlas : scene.draws.get(firstTerrain).descriptor();
-                            compute.trace(frame, current, layer == null, scene.grid, atlas,
+                            float alpha = firstTerrain == afterTerrain ? .1f : scene.draws.get(firstTerrain).alpha();
+                            compute.trace(frame, current, layer == null, scene, atlas, alpha, capture != null,
                                     grid, view, width, height, reflect);
                             endColor(frame.cmd, image);
                             if (VulkanContext.CINEMATIC) frame.lightingMarker();
                             traced = true;
                             tracedNative = compute.usedNative;
+                            if (VulkanContext.RTX && !tracedNative) FrameMetrics.rtxBackend = "Cinematic";
                             nativeWater = tracedNative && reflect;
-                            nativeBounce = tracedNative && scene.grid.indirect();
+                            nativeBounce = tracedNative && (VulkanContext.RTX || scene.grid.indirect());
                             reusedHistory = compute.usedHistory;
                         }
+                        if (d == hud) vk.reconstruction.hudless(frame, image, width, height, format);
                         if (transfers != null)
                             for (var transfer : transfers) transfer.record(frame.cmd, image, width, height);
                         frame.depth.begin(vk, frame.cmd, width, height, d != 0 || finishTerrain);
@@ -338,12 +395,19 @@ final class Swapchain implements AutoCloseable {
                     if (d != 0 && scene.depthClears.get(d)) GraphicsPipeline.clearDepth(frame.cmd, width, height);
                     if (d == scene.draws.size()) break;
                     var draw = scene.draws.get(d);
+                    // Preserve depth for later particles, translucent blocks, enchantment glints and HUD.
+                    // These bits are armed only after a successful KHR dispatch for this frame.
+                    if (scene.actors != null && scene.actors.skip(d)) {
+                        if (draw.mesh().dynamic != null) offset += draw.mesh().dynamic.length;
+                        continue;
+                    }
+                    var style = scene.actors != null && scene.actors.depthOnly(d) ? draw.style().depthOnly() : draw.style();
                     boolean water = draw.terrainPass() == LegacyScene.WATER_PASS && !waterDisabled;
                     long gridSet = water || draw.terrainPass() == scene.gridPass ? grid : 0;
                     GraphicsPipeline selected;
                     try {
                         selected = water && gridSet != 0 ? waterPipeline(frame, scene, draw.style())
-                                : select(scene, draw.style(), gridSet == 0 ? Variant.BASE
+                                : select(scene, style, gridSet == 0 ? Variant.BASE
                                 : deferred ? Variant.GBUFFER : scene.grid.detailed ? Variant.DETAILED : Variant.GRID);
                     } catch (IllegalStateException | java.io.UncheckedIOException failure) {
                         if (gridSet == 0 || failure instanceof VulkanContext.DeviceLost) throw failure;
@@ -372,9 +436,11 @@ final class Swapchain implements AutoCloseable {
             vkCmdEndRendering(frame.cmd);
             if (capture != null) capture.record(vk, frame.cmd, image, width, height, format);
             long destination = layer == null ? images[i] : i < 0 ? 0 : layer.images[i];
+            if (hdr != null) hdr.encode(frame, current, destination, views[i], width, height, capture != null);
             if (offscreen && destination != 0) frame.color.copy(frame.cmd, destination, width, height, capture != null);
             if (FrameMetrics.DETAIL) FrameMetrics.record += System.nanoTime() - start;
-            frame.submit(vk, destination, layer == null ? ready[i] : 0, capture != null, offscreen);
+            frame.submit(vk, destination, layer == null ? ready[i] : 0, capture != null && hdr == null, offscreen);
+            vk.reconstruction.marker(3);
             if (traced) {
                 compute.submitted(scene.grid, i >= 0);
                 idleFrames = 0;
@@ -410,7 +476,9 @@ final class Swapchain implements AutoCloseable {
             var info = VkPresentInfoKHR.calloc(stack).sType$Default().pWaitSemaphores(stack.longs(ready[i]))
                     .swapchainCount(1).pSwapchains(stack.longs(handle)).pImageIndices(index);
             if (FrameMetrics.DETAIL) start = System.nanoTime();
+            vk.reconstruction.marker(4);
             int result = vkQueuePresentKHR(vk.presentation, info);
+            vk.reconstruction.marker(5);
             if (FrameMetrics.ENABLED && (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR)) FrameMetrics.published(FrameMetrics.sceneStart, FrameMetrics.submission);
             if (FrameMetrics.DETAIL) FrameMetrics.present += System.nanoTime() - start;
             if (capture != null) {
@@ -430,6 +498,7 @@ final class Swapchain implements AutoCloseable {
             layer.publishCompleted();
             layer.destroy();
         }
+        if (hdr != null) hdr.close();
         for (var frame : frames) frame.destroy(vk);
         pipelines.values().forEach(GraphicsPipeline::close);
         hdrWaterPipelines.values().forEach(GraphicsPipeline::close);

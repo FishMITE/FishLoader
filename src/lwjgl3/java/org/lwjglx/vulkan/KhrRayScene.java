@@ -62,7 +62,7 @@ final class KhrRayScene implements RayStructures.Backend {
     private final class Structure implements RayStructures.Resource {
         UploadBuffer input;
         final DeviceBuffer storage = new DeviceBuffer(), scratch = new DeviceBuffer();
-        long handle;
+        long handle, storageBytes;
 
         void build(VkCommandBuffer cmd, int type, VkAccelerationStructureGeometryKHR.Buffer geometry, int count, int nextStage) {
             try (var stack = MemoryStack.stackPush()) {
@@ -72,7 +72,8 @@ final class KhrRayScene implements RayStructures.Backend {
                 var size = VkAccelerationStructureBuildSizesInfoKHR.calloc(stack).sType$Default();
                 vkGetAccelerationStructureBuildSizesKHR(vk.device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR,
                         build, stack.ints(count), size);
-                storage.create(size.accelerationStructureSize(), VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR);
+                storageBytes = size.accelerationStructureSize();
+                storage.create(storageBytes, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR);
                 var create = VkAccelerationStructureCreateInfoKHR.calloc(stack).sType$Default().buffer(storage.buffer)
                         .type(type).size(size.accelerationStructureSize());
                 var out = stack.mallocLong(1);
@@ -91,6 +92,7 @@ final class KhrRayScene implements RayStructures.Backend {
             }
         }
 
+        @Override public long storageBytes() { return storageBytes; }
         @Override public long handle() { return handle; }
 
         @Override public void completed() {
@@ -142,6 +144,9 @@ final class KhrRayScene implements RayStructures.Backend {
                 long blas = vkGetAccelerationStructureDeviceAddressKHR(vk.device, reference.accelerationStructure(handles[i]));
                 if (blas == 0) throw new IllegalStateException("Missing BLAS address");
                 var part = parts.get(i);
+                // RTX uses separate visibility bits for terrain, world models and the first person overlay.
+                instance.mask(part.mask()).flags(part.mask() == 2 || part.mask() == 4
+                        ? VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR : 0);
                 instance.accelerationStructureReference(blas).transform()
                         .matrix(3, part.x()).matrix(7, part.y()).matrix(11, part.z());
                 new VkAccelerationStructureInstanceKHR(top.input.data.position(offset + i * size)).set(instance);

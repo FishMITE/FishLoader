@@ -28,6 +28,8 @@ final class LegacyTextures implements AutoCloseable {
     private int next = 1;
     int proxyWidth;
     private final Texture white = new Texture();
+    private static final long MIRROR_TEXELS = 32L << 20;
+    private long mirroredTexels;
 
     private final class Texture {
         int min = GL_NEAREST, mag = GL_NEAREST, wrapS = GL_REPEAT, wrapT = GL_REPEAT;
@@ -82,6 +84,14 @@ final class LegacyTextures implements AutoCloseable {
 
     private final class Image implements AutoCloseable {
         final MipChain mips;
+        RtxDynamicScene.Skin skin;
+        boolean gpuCopy;
+
+        void releaseMirror() {
+            if (skin == null) return;
+            mirroredTexels -= skin.pixels.length;
+            skin = null;
+        }
         long handle, allocation, view;
         boolean initialized;
         final Map<Integer, Long> sets = new HashMap<>();
@@ -143,6 +153,7 @@ final class LegacyTextures implements AutoCloseable {
         }
 
         @Override public void close() {
+            releaseMirror();
             for (long set : sets.values()) vkFreeDescriptorSets(vk.device, pool, set);
             if (view != 0) vkDestroyImageView(vk.device, view, null);
             if (handle != 0) vmaDestroyImage(vk.allocator, handle, allocation);
@@ -236,6 +247,11 @@ final class LegacyTextures implements AutoCloseable {
         return map != white && (!requireVanillaSize || map.image.mips.width == 16 && map.image.mips.height == 16);
     }
 
+    RtxDynamicScene.Skin modelSkin() {
+        var tex = sampled(0);
+        return tex == white ? null : tex.image.skin;
+    }
+
     long descriptor(int unit) {
         Texture texture = sampled(unit);
         return texture.image.descriptor(texture.samplerKey());
@@ -287,6 +303,19 @@ final class LegacyTextures implements AutoCloseable {
         dst.mips.checkRegion(level, x, y, w, h);
         int count = Math.multiplyExact(w, h);
         if (pixels.remaining() < count) throw new IllegalArgumentException("Insufficient texture data");
+        // Level zero only. The ray query can occur before this texture's queued GPU transfer.
+        if (scene.actors != null && level == 0 && dst.mips.width <= 2048 && dst.mips.height <= 2048) {
+            boolean full = w == dst.mips.width && h == dst.mips.height;
+            if (full) dst.gpuCopy = false;
+            if (dst.skin == null && !dst.gpuCopy) {
+                int area = dst.mips.width * dst.mips.height;
+                if (mirroredTexels + area <= MIRROR_TEXELS) {
+                    dst.skin = new RtxDynamicScene.Skin(dst.mips.width, dst.mips.height);
+                    mirroredTexels += area;
+                } else dst.gpuCopy = true; // Require a complete upload before retrying.
+            }
+            if (dst.skin != null) dst.skin.upload(x, y, w, h, pixels);
+        }
         var staging = new UploadBuffer(vk, Math.multiplyExact(count, 4), VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
         scene.retired.add(staging::close);
         staging.data.asIntBuffer().put(pixels.slice(pixels.position(), count));
@@ -308,6 +337,10 @@ final class LegacyTextures implements AutoCloseable {
         Image dst = active().image;
         if (dst == null || x < 0 || y < 0) throw new IllegalArgumentException("Invalid texture copy");
         dst.mips.checkRegion(level, dx, dy, w, h);
+        if (level == 0) {
+            dst.releaseMirror();
+            dst.gpuCopy = true;
+        }
         dst.mips.markUploaded(level);
         scene.transfer((LegacyScene.FrameCopy) (cmd, source, width, height) -> dst.transfer(cmd, () -> {
             // A small window may expose only part of the fixed 256x256 panorama viewport.

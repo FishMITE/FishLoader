@@ -9,6 +9,8 @@ import net.minecraft.I18n;
 import net.minecraft.Minecraft;
 import net.xiaoyu233.fml.FishLoader;
 import net.xiaoyu233.fml.config.VideoOption;
+import net.xiaoyu233.fml.config.RtxOption;
+import net.xiaoyu233.fml.config.RtxProfile;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
@@ -35,9 +37,11 @@ import static net.xiaoyu233.fml.config.VideoOption.*;
 public final class VideoScreen extends GuiVideoSettings {
     private static final int DONE = 200, RESET = 201, APPLY = 202, CLASSIC = 203, FPS = 204, PRESET = 205;
     private static final int RT_MODE = 206, RT_SCALE = 207;
-    private static final int OPTION = 230;
+    private static final int OPTION = 230, RTX_PROFILE = 300, RTX_OPTION = 301;
     private static final int[] CAPS = {30, 60, 75, 90, 120, 144, 165, 180, 240, 360, 480, 0};
-    private static final String[] RT_MODES = {"off", "voxel", "water", "gi", "quality", "cinematic"};
+    private static final String[] RT_MODES = System.getProperty("os.name", "").startsWith("Windows")
+            ? new String[]{"off", "voxel", "water", "gi", "quality", "cinematic", "rtx"}
+            : new String[]{"off", "voxel", "water", "gi", "quality", "cinematic"};
     private static final int[] RT_SCALES = {50, 67, 75, 85, 100};
     private static final boolean MAC = System.getProperty("os.name", "").startsWith("Mac");
 
@@ -87,6 +91,9 @@ public final class VideoScreen extends GuiVideoSettings {
 
     private final GameSettings settings;
     private EnumSet<VideoOption> draft = VideoOption.saved();
+    private Map<RtxOption,String> rtxDraft = RtxOption.selection(false);
+    private RtxProfile lastProfile;
+    private String rtxMemory = "...";
     private String rtMode = VideoOption.rtModeSaved();
     private int rtScale = VideoOption.rtScaleSaved();
     private final List<Entry> listEntries = new ArrayList<>();
@@ -204,7 +211,8 @@ public final class VideoScreen extends GuiVideoSettings {
         y = addSection(tr("section.raytracing"), y + 4);
         boolean rtVulkan = draft.contains(VULKAN);
         String rtModeTip = VideoOption.rtModeLocked() ? tr("tip.locked")
-                : !rtVulkan ? tr("tip.rt.requires_vulkan") : tr("tip.rt.mode");
+                : !rtVulkan ? tr("tip.rt.requires_vulkan")
+                : "rtx".equals(rtMode) ? tr("tip.rt.rtx") : tr("tip.rt.mode");
         GuiButton rtModeBtn = addWideButton(RT_MODE, y,
                 tr("rt.mode") + ": " + formatRtMode(rtMode), rtModeTip);
         rtModeBtn.enabled = !VideoOption.rtModeLocked() && rtVulkan;
@@ -225,6 +233,8 @@ public final class VideoScreen extends GuiVideoSettings {
             }
         }
 
+        if (rtVulkan && RtxOption.WINDOWS && "rtx".equalsIgnoreCase(rtMode)) y = addRtxOptions(y);
+
         // 5. Interface
         y = addSection(tr("section.interface"), y + 4);
         addMite(GUI_SCALE, 0, y, null);
@@ -237,7 +247,7 @@ public final class VideoScreen extends GuiVideoSettings {
         // 6. Diagnostics
         y = addSection(tr("section.diagnostics"), y + 4);
         diagnosticsY = y;
-        int diagRows = Display.fallbackReason() == null ? 7 : 8;
+        int diagRows = diagnosticRows();
         y += diagRows * 14 + 14;
 
         contentHeight = y + 8;
@@ -294,15 +304,59 @@ public final class VideoScreen extends GuiVideoSettings {
         return button;
     }
 
+    private int addRtxOptions(int y) {
+        var profile = RtxProfile.match(rtxDraft);
+        addWideButton(RTX_PROFILE, y, tr("rtx.profile") + ": " +
+                (profile == null ? tr("custom") : tr("rtx." + profile.key)), tr("rtx.profile.tip"));
+        y += ROW_H;
+        String section = "";
+        int col = 0;
+        for (var option : RtxOption.values()) {
+            if (!section.equals(option.group())) {
+                section = option.group();
+                y = addSection(tr("rtx." + section), y + 4 + col * ROW_H);
+                col = 0;
+            }
+            String value = rtxDraft.get(option);
+            value = switch (value) {
+                case "false", "off" -> I18n.getString("options.off");
+                case "true" -> I18n.getString("options.on");
+                case "quality", "balanced", "performance", "photo", "extreme" -> tr("rtx." + value);
+                case "dlaa" -> "DLAA";
+                default -> value;
+            };
+            if (option == RtxOption.GRADE && !option.locked())
+                value = tr(Boolean.parseBoolean(rtxDraft.get(option)) ? "rtx.film" : "rtx.natural");
+            String label = tr("rtx." + option.key()) + ": " + value;
+            GuiButton button = new GuiButton(RTX_OPTION + option.ordinal(), left + col * (HALF_W + COL_GAP),
+                    0, HALF_W, 20, fit(label, HALF_W - 10));
+            button.enabled = option.available(rtxDraft);
+            String hint = option.locked() ? tr("tip.locked") : tr("rtx." + section + ".tip");
+            buttonList.add(button);
+            listEntries.add(new Entry(button, HALF_W, y, label + " (fish.rtx." + option.key() + ") " + hint));
+            col ^= 1;
+            if (col == 0) y += ROW_H;
+        }
+        return y + col * ROW_H;
+    }
+
+    private boolean showRtxStats() {
+        return RtxOption.WINDOWS && Display.isVulkan() && "rtx".equalsIgnoreCase(VideoOption.rtModeRequested());
+    }
+
+    private int diagnosticRows() {
+        return (Display.fallbackReason() == null ? 7 : 8) + (showRtxStats() ? 3 : 0);
+    }
+
     private void refreshState() {
         if (fpsButton != null) fpsButton.displayString = formatFpsLabel();
         if (applyButton != null) {
-            applyButton.enabled = !draft.equals(VideoOption.saved()) || cap != VideoSettings.FPS_LIMIT.get()
+            applyButton.enabled = RtxOption.changed(rtxDraft,false) || !draft.equals(VideoOption.saved()) || cap != VideoSettings.FPS_LIMIT.get()
                     || !rtMode.equals(VideoOption.rtModeSaved()) || rtScale != VideoOption.rtScaleSaved();
         }
         String requestedMode = VideoOption.rtModeRequested();
         boolean cinematicActive = "cinematic".equalsIgnoreCase(requestedMode) || "cinematic".equalsIgnoreCase(rtMode);
-        restart = !rtMode.equals(requestedMode) || (cinematicActive && rtScale != VideoOption.rtScaleRequested());
+        restart = RtxOption.changed(rtxDraft,true) || !rtMode.equals(requestedMode) || (cinematicActive && rtScale != VideoOption.rtScaleRequested());
         for (VideoOption option : VideoOption.values()) {
             if (option.isRayTracing() && !cinematicActive) continue;
             restart |= option.requested() != draft.contains(option);
@@ -414,6 +468,7 @@ public final class VideoScreen extends GuiVideoSettings {
             case "gi" -> tr("rt.mode.gi");
             case "quality" -> tr("rt.mode.quality");
             case "cinematic" -> tr("rt.mode.cinematic");
+            case "rtx" -> tr("rt.mode.rtx");
             default -> mode;
         };
     }
@@ -451,7 +506,7 @@ public final class VideoScreen extends GuiVideoSettings {
 
     private boolean apply() {
         try {
-            VideoOption.save(draft, cap, rtMode, rtScale);
+            VideoOption.save(draft, cap, rtMode, rtScale, rtxDraft);
             failed = false;
             return true;
         } catch (IOException | RuntimeException e) {
@@ -566,12 +621,27 @@ public final class VideoScreen extends GuiVideoSettings {
             cycleRtMode();
         } else if (id == RT_SCALE) {
             cycleRtScale();
+        } else if (id == RTX_PROFILE) {
+            var profile = RtxProfile.match(rtxDraft);
+            if (profile == null) profile = lastProfile;
+            var profiles = RtxProfile.values();
+            int step = isShiftKeyDown() ? -1 : 1;
+            int index = profile == null ? (step > 0 ? 0 : profiles.length - 1)
+                    : Math.floorMod(profile.ordinal() + step, profiles.length);
+            lastProfile = profiles[index];
+            lastProfile.apply(rtxDraft);
+        } else if (id >= RTX_OPTION && id < RTX_OPTION + RtxOption.values().length) {
+            lastProfile = null;
+            var option = RtxOption.values()[id - RTX_OPTION];
+            rtxDraft.put(option, option.cycle(rtxDraft.get(option), isShiftKeyDown()));
         } else if (id >= OPTION && id < OPTION + VideoOption.values().length) {
             VideoOption option = VideoOption.values()[id - OPTION];
             if (!draft.remove(option)) draft.add(option);
         } else switch (id) {
             case RESET -> {
                 draft = VideoOption.defaults();
+                lastProfile = null;
+                rtxDraft = RtxOption.selection(true);
                 cap = VideoSettings.FPS_LIMIT.defaultValue();
                 rtMode = VideoOption.rtModeDefault();
                 rtScale = VideoOption.rtScaleDefault();
@@ -763,13 +833,15 @@ public final class VideoScreen extends GuiVideoSettings {
         long now = System.nanoTime();
         frameCount++;
         if (now - frameWindowStart >= 500_000_000L) {
-            frameTiming = String.format(Locale.ROOT, "%.2f ms", (now - frameWindowStart) / (frameCount * 1e6));
+            double millis = (now - frameWindowStart) / (frameCount * 1e6);
+            frameTiming = String.format(Locale.ROOT, "%.2f ms / %.0f FPS", millis, 1000.0 / millis);
+            if (showRtxStats() && cardY < listBottom && cardY + 160 > listTop) rtxMemory = Display.rtxMemory();
             frameWindowStart = now;
             frameCount = 0;
         }
 
         String fallback = Display.fallbackReason();
-        int rows = fallback == null ? 7 : 8;
+        int rows = diagnosticRows();
         int cardH = rows * 14 + 10;
         if (cardY + cardH < listTop || cardY > listBottom) return;
 
@@ -787,9 +859,15 @@ public final class VideoScreen extends GuiVideoSettings {
                 I18n.getString(Display.terrainBatching() ? "options.on" : "options.off"), TEXT_WHITE);
         drawDiagRow(cardY, 5, tr("rt.mode"), activeRt, TEXT_WHITE);
         drawDiagRow(cardY, 6, tr("timing"), frameTiming, TEXT_WHITE);
+        if (showRtxStats()) {
+            String state = Display.rtxStatus();
+            drawDiagRow(cardY, 7, tr("rtx.backend"), state.isEmpty() ? tr("rtx.inactive") : state, TEXT_WHITE);
+            drawDiagRow(cardY, 8, tr("rtx.alloc"), rtxMemory, TEXT_WHITE);
+            drawDiagRow(cardY, 9, tr("rtx.queue"), Display.rtxQueue(), TEXT_WHITE);
+        }
         if (fallback != null) {
             String reason = fallback.contains("NoClassDefFoundError: org/lwjgl/") ? tr("fallback.help") : fallback;
-            drawDiagRow(cardY, 7, tr("fallback"), reason, TEXT_WARN);
+            drawDiagRow(cardY, rows - 1, tr("fallback"), reason, TEXT_WARN);
         }
     }
 

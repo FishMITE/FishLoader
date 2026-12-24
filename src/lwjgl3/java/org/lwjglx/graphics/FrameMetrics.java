@@ -18,6 +18,9 @@ public final class FrameMetrics {
     public static long terrainCalls, terrainYields, deferredChunkDraws, deferredChunkBytes;
     public static int lightingWidth, lightingHeight;
     public static long shadowDispatches, shadowHistoryFrames, nativeSunDispatches, nativeWaterFrames, nativeBounceFrames;
+    public static String rtxBackend = "";
+    public static int rtxPending, rtxTrimmed;
+    public static long rtxAs;
     public static String presenter = "direct";
     public static long sceneStart, dropped;
     public static BiConsumer<Long, Long> publicationResult = (id, nanos) -> {};

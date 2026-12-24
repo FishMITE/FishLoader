@@ -30,7 +30,11 @@ final class LegacyScene implements AutoCloseable {
         static final Blend ALPHA = new Blend(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     }
     record Style(int topology, Blend blend, int colorMask, boolean selection,
-                 int depth, boolean writeDepth, int cull, boolean bias) {}
+                 int depth, boolean writeDepth, int cull, boolean bias) {
+        Style depthOnly() {
+            return new Style(topology, Blend.REPLACE, 0, false, depth, writeDepth, cull, bias);
+        }
+    }
     record Draw(Mesh mesh, Style style, View view, View clip, Matrix4f mvp, Vector4f color, float alpha, long descriptor,
                 long lightmap, int index, float factor, float units, float lineWidth, int terrainPass) {}
     private static final class DisplayList {
@@ -43,7 +47,7 @@ final class LegacyScene implements AutoCloseable {
         final int mode, count;
         final boolean colored, normals, light;
         final boolean compiled, chunk;
-        byte[] dynamic;
+        byte[] dynamic, modelVertices;
         UploadBuffer fixed;
         UploadBuffer indices;
         long indexOffset;
@@ -112,6 +116,7 @@ final class LegacyScene implements AutoCloseable {
                 FrameMetrics.liveChunks++;
                 FrameMetrics.chunkBytes += dynamic.length;
             }
+            if (scene.rtx != null && !chunk && dynamic.length <= (1 << 20)) modelVertices = dynamic;
             dynamic = null;
         }
     }
@@ -126,6 +131,8 @@ final class LegacyScene implements AutoCloseable {
     final LegacyTextures textures;
     final VulkanContext vk;
     final TerrainPages pages;
+    final RtxScene rtx;
+    final RtxDynamicScene actors;
     private final boolean budgetUploads = VulkanContext.CINEMATIC && Boolean.getBoolean("fish.vulkan.terrainBudget");
     private long frameNumber, promotedBytes, temporaryBytes;
     private final int stride;
@@ -161,6 +168,8 @@ final class LegacyScene implements AutoCloseable {
     LegacyScene(VulkanContext vk, VulkanRenderer renderer) {
         this.renderer = renderer;
         this.vk = vk;
+        rtx = VulkanContext.RTX && vk.nativeRays ? new RtxScene() : null;
+        actors = rtx == null ? null : new RtxDynamicScene();
         pages = vk.maxBatch > 1 ? new TerrainPages() : null;
         stride = WorldState.STRIDE + (pages == null ? 0 : 64);
         try { textures = new LegacyTextures(this); }
@@ -246,7 +255,7 @@ final class LegacyScene implements AutoCloseable {
 
         @Override public boolean wantsGeometry() {
             requireActive();
-            return vk.nativeRays && grid.detailed;
+            return !VulkanContext.RTX && vk.nativeRays && grid.detailed;
         }
 
         @Override public void geometry(float[][] positions, int[] translations, int solidInstances) {
@@ -301,6 +310,7 @@ final class LegacyScene implements AutoCloseable {
 
     void finishFrame() {
         terrain = null;
+        if (actors != null) actors.finish();
         frameNumber++;
         promotedBytes = temporaryBytes = 0;
         nextTerrainPass = 0;
@@ -395,6 +405,8 @@ final class LegacyScene implements AutoCloseable {
                     modulation, enabled.contains(GL_ALPHA_TEST) ? alpha : -1,
                     textures.descriptor(0), textures.descriptor(1), draws.size(), world.factor, world.units,
                     outline ? world.lineWidth : 0, pass));
+            if (actors != null && actors.capturing() && gridPass != 0 && pass == 0)
+                actors.capture(this, draws.getLast());
         });
     }
 
@@ -446,7 +458,25 @@ final class LegacyScene implements AutoCloseable {
         });
     }
 
+    void rtxSection(int id, int x, int y, int z, boolean empty, boolean translucent) {
+        var list = lists.get(id);
+        if (empty || list == null || !list.chunk) {
+            rtx.remove(id);
+            return;
+        }
+        var batches = new ArrayList<byte[]>();
+        for (var mesh : list.meshes) {
+            if (mesh.mode != GL_QUADS || !mesh.light || !mesh.colored) continue;
+            // An unchanged list may be reported again after its first replay.
+            if (mesh.dynamic == null) return;
+            batches.add(mesh.dynamic);
+        }
+        rtx.enqueue(id, x, y, z, batches, translucent);
+    }
+
     void releaseChunks() {
+        if (rtx != null) rtx.clear();
+        if (actors != null) actors.clear();
         terrain = null;
         if (grid != null) grid.reload();
         lists.values().removeIf(list -> {
@@ -459,6 +489,7 @@ final class LegacyScene implements AutoCloseable {
     void delete(int first, int count) {
         lists.entrySet().removeIf(entry -> {
             if (entry.getKey() < first || entry.getKey() >= (long) first + count) return false;
+            if (rtx != null) rtx.remove(entry.getKey());
             release(entry.getValue());
             return true;
         });
@@ -477,6 +508,7 @@ final class LegacyScene implements AutoCloseable {
     }
 
     @Override public void close() {
+        if (rtx != null) rtx.close();
         buffers.close();
         release(recording);
         lists.values().forEach(this::release);

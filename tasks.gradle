@@ -77,7 +77,7 @@ shaderPaths.addAll(['legacy-grid.vert', 'legacy-grid-batch.vert', 'legacy-grid.f
                     'tonemap-scaled.frag', 'tonemap-taa-scaled.frag',
                     'shadow-quality.comp', 'legacy-water-quality.frag', 'composite-quality.frag',
                     'shadow-gi-metal.comp', 'shadow-gi-khr.comp', 'legacy-water-metal.frag', 'legacy-water-khr.frag',
-                    'legacy-water-position.frag', 'composite.vert', 'composite.frag',
+                    'rtx.comp', 'rtx-sdk.comp', 'rtx_resolve.comp', 'rtx_post.comp', 'hdr10.frag', 'rtx_filter.comp', 'legacy-water-position.frag', 'composite.vert', 'composite.frag',
                     'bounce.frag'].collect { 'org/lwjglx/vulkan/' + it })
 def compileShaders = tasks.register('compileVulkanShaders', JavaExec) {
     group = 'build'
@@ -243,7 +243,13 @@ def checkRendererModes = tasks.register('checkRendererModes', JavaExec) {
     mainClass = 'org.lwjglx.graphics.RendererModeProbe'
     systemProperty 'fish.renderer', 'vulkan'
 }
-tasks.named('check') { dependsOn checkRendererModes }
+def checkRtxScene = tasks.register('checkRtxScene', JavaExec) {
+    group = 'verification'
+    description = 'Verify RTX section lifecycle, primitive order, and shader material offsets without a GPU.'
+    classpath = files(sourceSets.lwjgl3Test.output, sourceSets.lwjgl3.runtimeClasspath, vulkanFiles)
+    mainClass = 'org.lwjglx.vulkan.RtxSceneProbe'
+}
+tasks.named('check') { dependsOn checkRendererModes, checkRtxScene }
 
 // Native probes and the opt-in Metal bridge. Ordinary builds do not require Xcode.
 def raySources = project(':builtins:fish-raytracing').file('src/test/shaders')
@@ -431,9 +437,12 @@ tasks.register('smokeJavaCompatibility', JavaExec) {
             systemProperty 'probe.chunkBudgetUs', micros
             systemProperty 'probe.chunkTail', providers.gradleProperty('chunkTail').isPresent()
         }
-        if (!(route in ['static', 'travel', 'turn', 'player', 'shadow', 'lighting', 'torches', 'water', 'pool', 'grove', 'gi', 'landscape', 'mine', 'cabin', 'window', 'street', 'gallery', 'cornell', 'alcove']))
-            throw new GradleException('profileRoute must be static, travel, turn, player, shadow, lighting, torches, water, pool, grove, gi, landscape, mine, cabin, window, street, gallery, cornell or alcove')
+        if (!(route in ['static', 'travel', 'turn', 'player', 'shadow', 'lighting', 'torches', 'water', 'pool', 'grove', 'gi', 'landscape', 'actors', 'rainyard', 'mine', 'cabin', 'window', 'street', 'gallery', 'cornell', 'alcove']))
+            throw new GradleException('profileRoute must be static, travel, turn, player, shadow, lighting, torches, water, pool, grove, gi, landscape, actors, rainyard, mine, cabin, window, street, gallery, cornell or alcove')
         systemProperty 'probe.route', route
+        if (providers.gradleProperty('profileRtxFixedExposure').isPresent()) systemProperty 'probe.fixedExposure', true
+        if (providers.gradleProperty('profileRtxMotion').isPresent()) systemProperty 'probe.rtxMotion', true
+        if (providers.gradleProperty('profileRtxGlass').isPresent()) systemProperty 'probe.rtxGlass', true
         def materialPack = providers.gradleProperty('profileMaterialPack').map { file(it) }
         if (materialPack.isPresent()) {
             if (!vulkan || route != 'gallery' || order != 'capped' || providers.gradleProperty('profileLightSequence').isPresent())
@@ -490,7 +499,7 @@ tasks.register('smokeJavaCompatibility', JavaExec) {
                     "${taskName}-${route}-").toFile()
             project.copy {
                 from folder
-                include 'frames.csv', 'trace.csv', 'profile.txt', 'screenshots/*.png', 'options.txt', 'logs/latest.log'
+                include 'frames.csv', 'trace.csv', 'rtx.csv', 'profile.txt', 'screenshots/*.png', 'options.txt', 'logs/latest.log'
                 if (systemProperties['probe.groveFrames']) include 'grove-*.bin'
                 into archive
             }
@@ -505,7 +514,7 @@ tasks.register('smokeJavaCompatibility', JavaExec) {
             if (providers.gradleProperty('vulkanValidation').isPresent())
                 throw new GradleException('Run validation and profiling separately')
             if (!save.isPresent()) throw new GradleException('Profiling requires -PworldFixture=<fixed save>')
-            project.delete(new File(folder, 'frames.csv'), new File(folder, 'profile.txt'), new File(folder, 'trace.csv'))
+            project.delete(new File(folder, 'rtx.csv'), new File(folder, 'frames.csv'), new File(folder, 'profile.txt'), new File(folder, 'trace.csv'))
             project.sync {
                 from(sourceSets.benchmark.output.classesDirs) { include 'worldprobe/**' }
                 from('tests/benchmark/mod') {
@@ -562,7 +571,17 @@ tasks.withType(JavaExec).configureEach {
         }
     }
     if (name == 'runClient' || name in ['benchmarkVulkanTerrain', 'benchmarkOpenGLTerrain']) {
-        ['fish.rt.mode', 'fish.rt.spatialLights', 'fish.debug.disableModIds', 'fish.vulkan.terrainBudget', 'fish.vulkan.macPresenter',
+        ['fish.rt.mode', 'fish.rtx.preset', 'fish.rtx.spp', 'fish.rtx.depth', 'fish.rtx.samples', 'fish.rtx.captureSamples',
+         'fish.rtx.denoise', 'fish.rtx.debug', 'fish.rtx.lights', 'fish.rtx.glass', 'fish.rtx.water', 'fish.rtx.atmosphere',
+         'fish.rtx.library', 'fish.rtx.streamline', 'fish.rtx.nrd', 'fish.rtx.dlss', 'fish.rtx.rr', 'fish.rtx.frameGeneration',
+         'fish.rtx.hdr10', 'fish.rtx.post', 'fish.rtx.bloom', 'fish.rtx.grade', 'fish.rtx.ev',
+         'fish.rtx.streaming', 'fish.rtx.builds', 'fish.rtx.buildTriangles', 'fish.rtx.sceneMiB', 'fish.rtx.lod',
+         'fish.rtx.motion', 'fish.rtx.nrdSpecular', 'fish.rtx.reflex', 'fish.rtx.autoExposure', 'fish.rtx.aperture', 'fish.rtx.focus',
+         'fish.rtx.weather', 'fish.rtx.wetness', 'fish.rtx.transmission', 'fish.rtx.localFog',
+         'fish.rtx.pbr', 'fish.rtx.materialResolution', 'fish.rtx.parallax', 'fish.rtx.restir', 'fish.rtx.giReuse',
+         'fish.rtx.entities', 'fish.rtx.hand', 'fish.rtx.dynamicLights', 'fish.rtx.dynamicStats',
+         'fish.rtx.clouds', 'fish.rtx.shafts', 'fish.rtx.caustics', 'fish.rtx.adaptiveFilter',
+         'fish.rt.spatialLights', 'fish.debug.disableModIds', 'fish.vulkan.terrainBudget', 'fish.vulkan.macPresenter',
          'fish.vulkan.offscreen', 'fish.vulkan.terrainBatch'].each { key ->
             def value = providers.systemProperty(key)
             if (value.isPresent()) systemProperty key, value.get()

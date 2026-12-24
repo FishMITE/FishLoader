@@ -84,7 +84,11 @@ allow 'fish-video', fml + 'config.VideoOption', 'VULKAN', 'BATCH', 'BUDGET', 'ME
         'available(java.util.Set,java.lang.String,int)',
         'rtModeLocked()', 'rtModeSaved()', 'rtModeDefault()', 'rtModeRequested()',
         'rtScaleLocked()', 'rtScaleSaved()', 'rtScaleDefault()', 'rtScaleRequested()',
-        'save(java.util.Set,int)', 'save(java.util.Set,int,java.lang.String,int)'
+        'save(java.util.Set,int)', 'save(java.util.Set,int,java.lang.String,int)',
+        'save(java.util.Set,int,java.lang.String,int,java.util.Map)'
+allow 'fish-video', fml + 'config.RtxOption', 'WINDOWS', 'GRADE', 'values()', 'group()', 'key()', 'locked()',
+        'available(java.util.Map)', 'cycle(java.lang.String,boolean)', 'selection(boolean)', 'changed(java.util.Map,boolean)'
+allow 'fish-video', fml + 'config.RtxProfile', 'key', 'values()', 'apply(java.util.Map)', 'match(java.util.Map)'
 
 allow 'fish-handshake', loader, 'getModInfosForLoginCheck()', 'getModsJson()'
 allow 'fish-handshake', fml + 'util.Constants', 'MOD_ID', 'LEGACY_MOD_ID', 'LOGIN_SIGNATURE'

@@ -55,7 +55,7 @@ public class WorldProbe {
             if (ShadowScene.ENABLED && probeFrames >= 100 && mc.renderViewEntity != null)
                 ShadowScene.frame(mc.theWorld, mc.renderViewEntity, probeFrames);
             else mc.theWorld.setTotalWorldTime(6000L);
-            mc.prev_raining_strength_for_render_view_entity = mc.raining_strength_for_render_view_entity = 0;
+            mc.prev_raining_strength_for_render_view_entity = mc.raining_strength_for_render_view_entity = ShadowScene.rain(probeFrames);
         }
         try {
             if (mc.theWorld != null && probeFrames >= 150 && mc.renderViewEntity != null)
@@ -103,6 +103,7 @@ public class WorldProbe {
         for (int i = 0; i < 600 && !server.isServerStopped(); i++) Thread.sleep(50);
         if (!server.isServerStopped()) throw new AssertionError("Timed out saving the integrated world");
         ThreadedFileIOBase.waitForFinish();
+        ShadowScene.release();
         mc.loadWorld(null);
         mc.displayGuiScreen(new GuiMainMenu());
     }

@@ -6,7 +6,7 @@ import org.moddedmite.fishloader.builtin.raytracing.scene.VoxelPage;
 
 /** Resolve registered, lit blocks before classifying their occupancy (including opaque lamps). */
 final class EmissiveRegistry {
-    private static int material(Block b) {
+    static int material(Block b) {
         if (b == Block.torchWood) return LightGrid.TORCH;
         if (b == Block.torchRedstoneActive || b == Block.oreRedstoneGlowing) return LightGrid.REDSTONE;
         if (b == Block.lavaStill || b == Block.lavaMoving) return LightGrid.LAVA;

@@ -1,0 +1,636 @@
+#version 460
+#extension GL_EXT_ray_query : require
+#define TRACE_COMPUTE
+#define CINEMATIC
+layout(local_size_x=8, local_size_y=8) in;
+layout(set=0, binding=0) uniform sampler2D atlas;
+layout(set=2, binding=0) uniform sampler2D surfaces;
+layout(set=2, binding=1) uniform sampler2D skyEnergy;
+layout(set=2, binding=2) uniform sampler2D rasterLight;
+layout(set=3, binding=0) uniform accelerationStructureEXT scene;
+layout(set=3, binding=1, std430) readonly buffer Triangles { uint words[]; };
+layout(set=3, binding=2, rgba32f) uniform image2D average;
+layout(set=3, binding=3, rgba16f) writeonly uniform image2D hdr;
+#ifdef RTX_SDK
+layout(set=3,binding=19,rgba16f) writeonly uniform image2D specInput;
+layout(set=3, binding=6, rgba16f) writeonly uniform image2D inputColor;
+layout(set=3, binding=8, r32f) writeonly uniform image2D depthGuide;
+layout(set=3, binding=9, rgba16f) writeonly uniform image2D motionGuide;
+layout(set=3, binding=10, rgba16f) writeonly uniform image2D normalGuide;
+layout(set=3, binding=11, rgba16f) writeonly uniform image2D diffuseGuide;
+layout(set=3, binding=12, rgba16f) writeonly uniform image2D specularGuide;
+layout(set=3, binding=13, r32f) writeonly uniform image2D distanceGuide;
+layout(set=3, binding=14, r32f) writeonly uniform image2D viewGuide;
+layout(set=3, binding=15, std430) readonly buffer FrameInput {
+    layout(offset=176) mat4 projection;
+    mat4 inverseProjection, view, inverseView, prevProjection, prevView, motion, inverseMotion;
+    vec2 jitter;
+} sdk;
+vec3 guideNormal = vec3(0,1,0), guideAlbedo = vec3(1), guideF0 = vec3(0);
+const int splitBit = 4194304;
+vec3 pathSpecular = vec3(0);
+bool movingSurface = false;
+vec3 previousPoint = vec3(0);
+float guideRough = 1.0, guideZ = 1e6, guideDist = 0.0, diffuseDist = 0.0;
+#endif
+layout(push_constant) uniform Camera {
+    mat4 inverseClip;
+    vec4 environment;
+    int samples;
+    int batch;
+    int depth;
+    int debug;
+    float alpha;
+    int resolve;
+    int options;
+    uint seed;
+    vec4 glass;
+} camera;
+// VOXEL_SOURCE
+// ATMOSPHERE
+// EMISSION
+// MATERIAL_SOURCE
+// RTX_DYNAMIC
+
+const float range = 256.0;
+const float epsilon = .0004;
+const float pi = 3.14159265359;
+
+uint randomBits(inout uint state) {
+    state = state * 747796405u + 2891336453u;
+    uint x = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (x >> 22u) ^ x;
+}
+
+float variate(inout uint state) { return float(randomBits(state) >> 8u) * (1.0 / 16777216.0); }
+
+vec3 disk(vec3 axis, inout uint state, float radius) {
+    float theta = 2.0 * pi * variate(state);
+    float r = radius * sqrt(variate(state));
+    vec3 u = normalize(cross(abs(axis.y) > .95 ? vec3(1,0,0) : vec3(0,1,0), axis));
+    return r * (cos(theta) * u + sin(theta) * cross(axis, u)) + sqrt(max(0.0, 1.0 - r*r)) * axis;
+}
+
+struct Hit {
+    float distance;
+    vec3 normal;
+    vec3 albedo, tint;
+    vec2 uv;
+    int medium;
+    bool firstPerson, matched, reduced;
+    uint spriteAxes;
+    int model; // -1 terrain, 0 ordinary model, 1..9 emissive, 16 metal
+    vec3 previous;
+};
+
+bool within(vec2 uv, vec4 rect) {
+    return all(greaterThan(rect.zw, rect.xy)) && all(greaterThanEqual(uv, rect.xy)) && all(lessThanEqual(uv, rect.zw));
+}
+
+// Translucent lists also contain ice and flowing water. Keep those in the raster pass.
+int mediumAt(uint row, vec2 uv) {
+    if ((words[row] & 0x01000000u) != 0u)
+        return (camera.options & 1) != 0 && within(uv, grid.palette[0]) ? 1 : -1;
+    return (camera.options & 2) != 0 && within(uv, camera.glass) ? 2 : 0;
+}
+
+vec2 uvAt(uint i) { return uintBitsToFloat(uvec2(words[i], words[i+1u])); }
+vec3 weights(vec2 bary) { return vec3(1.0 - bary.x - bary.y, bary); }
+vec2 textureUV(uint row, vec3 w, vec3 pos) {
+    if ((words[row]&0x80000000u)!=0u) {
+        vec2 a = uvAt(row+1u), b = uvAt(row+4u), c = uvAt(row+7u);
+        uint axes = words[row]>>25;
+        uint u = axes&7u, v = (axes>>3)&7u;
+        vec2 f = fract(vec2(pos[(u-1u)%3u],pos[(v-1u)%3u]));
+        if (u>3u) f.x = 1.0-f.x;
+        if (v<=3u) f.y = 1.0-f.y;
+        return mix(min(a,min(b,c)),max(a,max(b,c)),f);
+    }
+    return w.x * uvAt(row+1u) + w.y * uvAt(row+4u) + w.z * uvAt(row+7u);
+}
+
+// The existing BLAS builder marks all triangles opaque. Override at query
+// time so holes in leaves, grass and fences work for every segment.
+bool intersectMask(vec3 origin, vec3 direction, float limit, bool shadow, bool primary, uint mask, bool ordered, out Hit hit) {
+    rayQueryEXT q;
+    uint flags = gl_RayFlagsNoOpaqueEXT;
+    // R196 culls back faces on the opaque pass, including paired grass quads.
+    // Secondary rays see both sides to keep one-sided occluders watertight.
+    if (primary) flags |= gl_RayFlagsCullBackFacingTrianglesEXT;
+    if (shadow && !ordered) flags |= gl_RayFlagsTerminateOnFirstHitEXT;
+    // Secondary and shadow origins are already offset along the geometric
+    // normal. A second bias along the ray can skip the adjacent face at a corner.
+    rayQueryInitializeEXT(q, scene, flags, mask, origin, mask == 4u ? .05 : primary ? epsilon : 0.0, direction, limit);
+    while (rayQueryProceedEXT(q)) {
+        if (rayQueryGetIntersectionTypeEXT(q, false) != gl_RayQueryCandidateIntersectionTriangleEXT) continue;
+        uint instance = uint(rayQueryGetIntersectionInstanceIdEXT(q, false));
+        uint primitive = uint(rayQueryGetIntersectionPrimitiveIndexEXT(q, false));
+        vec3 w = weights(rayQueryGetIntersectionBarycentricsEXT(q, false));
+        if ((camera.options & 1536) != 0 && instance >= actor[0]) {
+            uint model = modelRow(instance, primitive);
+            vec2 uv;
+            vec4 color = actorColor(model,w,uv);
+            if (color.a > float(actor[model+10u] >> 24) / 255.0)
+                rayQueryConfirmIntersectionEXT(q);
+            continue;
+        }
+        uint row = words[instance] + 10u * primitive;
+        vec2 uv = textureUV(row,w,origin+direction*rayQueryGetIntersectionTEXT(q,false));
+        int medium = mediumAt(row, uv);
+        if (medium < 0) continue;
+        if (medium == 1 || (medium == 2 && textureLod(atlas, uv, 0.0).a <= camera.alpha)) {
+            if (!shadow || ordered) rayQueryConfirmIntersectionEXT(q);
+            continue;
+        }
+        float alpha = dot(w, vec3(words[row+3u] >> 24, words[row+6u] >> 24, words[row+9u] >> 24)) / 255.0;
+        if (alpha * textureLod(atlas, uv, 0.0).a > camera.alpha)
+            rayQueryConfirmIntersectionEXT(q);
+    }
+    if (rayQueryGetIntersectionTypeEXT(q, true) != gl_RayQueryCommittedIntersectionTriangleEXT) return false;
+    if (shadow && !ordered) return true;
+    uint instance = uint(rayQueryGetIntersectionInstanceIdEXT(q, true));
+    uint primitive = uint(rayQueryGetIntersectionPrimitiveIndexEXT(q, true));
+    vec3 w = weights(rayQueryGetIntersectionBarycentricsEXT(q, true));
+    hit.distance = rayQueryGetIntersectionTEXT(q, true);
+    hit.model = -1;
+    hit.matched = true;
+    hit.reduced = false;
+    hit.previous = origin + direction*hit.distance;
+    hit.spriteAxes = 0u;
+    hit.firstPerson = mask == 4u;
+    if ((camera.options & 1536) != 0 && instance >= actor[0]) {
+        uint model = modelRow(instance, primitive);
+        vec3 geometric = normalize(unpackSnorm4x8(actor[model]).xyz);
+        hit.normal = dot(geometric,direction) < 0.0 ? geometric : -geometric;
+        hit.model = int((actor[model] >> 24)&127u);
+        hit.matched = (actor[model]&0x80000000u)==0u;
+        hit.medium = 0;
+        if (ordered) return true;
+        hit.albedo = pow(actorColor(model,w,hit.uv).rgb,vec3(2.2));
+        hit.previous = w.x*actorPoint(model+11u) + w.y*actorPoint(model+14u) + w.z*actorPoint(model+17u);
+        return true;
+    }
+    uint row = words[instance] + 10u * primitive;
+    hit.uv = textureUV(row,w,origin+direction*hit.distance);
+    hit.reduced = (words[row]&0x80000000u)!=0u;
+    hit.spriteAxes = (words[row] >> 25)&63u;
+    vec3 tint = w.x * unpackUnorm4x8(words[row+3u]).rgb + w.y * unpackUnorm4x8(words[row+6u]).rgb
+              + w.z * unpackUnorm4x8(words[row+9u]).rgb;
+    vec3 n = normalize(unpackSnorm4x8(words[row]).xyz);
+    hit.normal = dot(n, direction) < 0.0 ? n : -n;
+    hit.medium = mediumAt(row, hit.uv);
+    if (hit.medium == 2 && textureLod(atlas, hit.uv, 0.0).a > camera.alpha) hit.medium = 0;
+    if (ordered) return true;
+    // Undo the legacy directional shade. Retain biome colors and vertex AO.
+    float shade = n.y > .999 ? 1.0 : n.y < -.999 ? .5 : abs(n.x) > .999 ? .6 : abs(n.z) > .999 ? .8 : 1.0;
+    hit.tint = tint / shade;
+    hit.albedo = pow(min(textureLod(atlas, hit.uv, 0.0).rgb * hit.tint, vec3(1)), vec3(2.2));
+    return true;
+}
+
+// Only primary camera rays can see the first-person overlay. Trace it before
+// world geometry to reproduce the game's depth clear at the hand pass.
+bool intersectScene(vec3 origin, vec3 direction, float limit, bool shadow, bool primary, out Hit hit) {
+    if (primary && camera.debug != 3 && (camera.options & 1024) != 0 &&
+            intersectMask(origin,direction,limit,false,true,4u,false,hit)) return true;
+    return intersectMask(origin,direction,limit,shadow,primary,camera.debug == 3 ? 1u : 3u,false,hit);
+}
+
+// RTX_VISIBILITY
+// RTX_MATERIAL
+// RTX_REUSE
+
+// Importance sample a GGX half vector, with correlated Smith visibility.
+// The diffuse branch uses a cosine-weighted hemisphere.
+bool scatterRay(SurfaceMaterial m, vec3 axis, vec3 v, vec3 base, float ao, bool guide,
+                out bool diffuse, inout uint state,
+                inout vec3 throughput, out vec3 direction) {
+    diffuse = false;
+    float nv = max(.001, dot(m.normal, v));
+    float prob = clamp(max(m.f0.r, max(m.f0.g, m.f0.b)) + (1.0 - m.diffuse) * .52, .06, .92);
+    if (m.diffuse == 0.0) prob = 1.0;
+    if (variate(state) < prob) {
+        float a2 = rtxAlpha2(m.rough);
+        float u = variate(state);
+        float cos2 = (1.0-u) / (1.0+(a2-1.0)*u);
+        vec3 tangent = normalize(cross(abs(m.normal.y) > .95 ? vec3(1,0,0) : vec3(0,1,0), m.normal));
+        float phi = 2.0 * pi * variate(state);
+        vec3 h = sqrt(cos2)*m.normal + sqrt(max(0.0,1.0-cos2)) *
+                (cos(phi)*tangent + sin(phi)*cross(m.normal,tangent));
+        float vh = dot(v,h);
+        direction = reflect(-v,h);
+        float nl = dot(m.normal,direction);
+        if (vh <= 0.0 || nl <= 0.0 || dot(axis, direction) <= 0.0) return false;
+        float smith = nl * sqrt(nv*nv*(1.0-a2)+a2) + nv * sqrt(nl*nl*(1.0-a2)+a2);
+        throughput *= fresnel(m.f0, vh) * (2.0 * nl * vh / max(.00001, prob * sqrt(cos2) * smith));
+    } else {
+        diffuse = true;
+        if (guide && giWeight > 0.0) direction = guidedDiffuse(m.normal,state,throughput);
+        else direction = disk(m.normal, state, 1.0);
+        if (dot(axis, direction) <= 0.0 || dot(m.normal,direction) <= 0.0 || m.diffuse <= 0.0) return false;
+        throughput *= min(base,vec3(.97)) * (ao * m.diffuse / (1.0 - prob));
+    }
+    return true;
+}
+
+vec3 response(SurfaceMaterial m, vec3 albedo, vec3 v, vec3 l) {
+    return max(dot(m.normal, l),0.0) * (m.diffuse * albedo + rtxHighlight(m,v,l));
+}
+
+#ifdef RTX_SDK
+bool splitDirect = false;
+void separateDirect(vec3 light, SurfaceMaterial m, vec3 base, vec3 view, vec3 ray) {
+    if (!splitDirect) return;
+    vec3 spec = rtxHighlight(m,view,ray);
+    pathSpecular += light * spec / max(vec3(1e-6),spec + m.diffuse * base);
+}
+#endif
+
+// RTX_DIRECT
+
+// Independent finite shadow segments for the hand and nearby moving emitters.
+// Sample one of the eligible sources, proportional to its estimated contribution.
+vec3 movingLight(vec3 p, vec3 axis, SurfaceMaterial m, vec3 albedo, vec3 view, int medium, inout uint state) {
+    if ((camera.options & 2052) != 2052) return vec3(0);
+    float total = 0.0, end = 0.0;
+    vec3 chosen = vec3(0), ray = vec3(0);
+    for (uint i = 0u; i < actor[3]; ++i) {
+        uint at = 4u + i*8u;
+        vec3 delta = actorPoint(at) - p;
+        float d2 = dot(delta,delta);
+        if (d2 >= 144.0 || d2 < .00001 || dot(delta,axis) <= 0.0) continue;
+        float d = sqrt(d2), falloff = 1.0-d/12.0;
+        vec3 l = delta/d;
+        vec3 value = emission(actor[at+3u]) * uintBitsToFloat(actor[at+4u])
+                * response(m,albedo,view,l) * (falloff*falloff / (1.0+.22*d2));
+        float score = max(value.r,max(value.g,value.b));
+        if (score <= 0.0) continue;
+        total += score;
+        if (variate(state)*total < score) {
+            chosen = value/score;
+            ray = l;
+            end = d - uintBitsToFloat(actor[at+5u]);
+        }
+    }
+    if (total == 0.0) return vec3(0);
+    vec3 light = chosen*total*visibility(p,ray,end-epsilon,medium);
+#ifdef RTX_SDK
+    separateDirect(light,m,albedo,view,ray);
+#endif
+    return light;
+}
+
+vec3 nightSky(vec3 d, vec3 sun, float rain, float moon) {
+    float night = (1.0 - smoothstep(-.21,.02,sun.y)) * (1.0 - .72*rain);
+    return night * vec3(.015,.025,.053) * (.38 + moon) * (.5 + .5*max(d.y,0.0));
+}
+
+// RTX_AIR
+// RTX_WATER
+// RTX_WEATHER
+// RTX_MOTION
+
+vec4 path(ivec2 pixel, vec2 jitter, bool first, inout uint state) {
+    vec2 ndc = (vec2(pixel) + jitter) * (2.0 / vec2(imageSize(average))) - 1.0;
+    vec4 point = camera.inverseClip * vec4(ndc.x, -ndc.y, 0, 1);
+    vec3 eye = grid.inverseView[3].xyz;
+    vec3 direction = normalize(point.xyz - eye * point.w);
+    vec3 origin = grid.offset.xyz + eye;
+    if ((camera.options & lensBit)!=0) thinLens(origin,direction,state);
+    vec3 primaryRay = direction;
+    vec3 start = origin;
+    // A fixed eight-block test segment isolates the camera-facing screen
+    // in the rainyard fixture and also shows depth attenuation in the pool.
+    if (camera.debug == 11) return vec4(visibility(origin,direction,8.0,0),1);
+    uint airSeed = state ^ 0xcac12ba7u;
+    uint fogSeed = state ^ 0x7b315d17u;
+    vec3 sun = celestial(camera.environment.x);
+    float rain = camera.environment.y, moon = camera.environment.z;
+    bool atmosphere = (camera.options & 8) != 0;
+    bool night = atmosphere && sun.y < -.1;
+    vec3 key = night ? -sun : sun;
+    vec3 sunlight = night ? vec3(.045,.063,.108) * (moon * (1.0-rain) * smoothstep(.1,.55,key.y)) : beam(sun,rain);
+    vec3 radiance = vec3(0), throughput = vec3(1);
+    int medium = 0;
+    float travel = 0.0, firstDepth = 0.0;
+    bool learn = false;
+    vec3 directPart = vec3(0), bounceDirection = vec3(0);
+    bool clearPath = true;
+    bool glossy = false;
+#ifdef RTX_SDK
+    pathSpecular = vec3(0);
+    bool specBounce = false;
+    vec3 primaryLight = vec3(0);
+#endif
+    for (int bounce = 0; bounce <= camera.depth; bounce++) {
+        Hit hit;
+        bool found = intersectScene(origin, direction, range, false, bounce == 0, hit);
+        // A missing far BLAS must not reveal the sky through an opaque mountain.
+        // Use only the front raster sample and never feed it into surface history.
+        if (bounce == 0 && camera.debug == 0 && (camera.options & 8388608)!=0 && (!found || !hit.firstPerson)) {
+            ivec2 q = ivec2((vec2(pixel)+.5)*textureSize(surfaces,0)/imageSize(average));
+            vec4 surface = texelFetch(surfaces,q,0);
+            float d = length(surface.xyz-start);
+            if (surface.w!=0.0 && d>24.0 && d+max(.12,.004*d)<(found ? hit.distance : range)) {
+                vec4 sky = texelFetch(skyEnergy,q,0);
+                vec3 base = pow(sky.rgb,vec3(2.2));
+                vec3 axis = surface.w>0.0 ? spriteAxis(uint(surface.w)&7u) : vec3(0,1,0);
+                float lamp = texelFetch(rasterLight,q,0).r;
+                vec3 energy = diffuseSky(sun,rain,moon)*sky.a*sky.a + vec3(1,.57,.26)*lamp*lamp + .003;
+                energy += sunlight*max(0.0,dot(axis,key))*smoothstep(.24,.94,sky.a);
+                if (first) {
+                    confidence = 0.0;
+                    if ((camera.options & motionBit)!=0) imageStore(nextGuide,pixel,uvec4(0));
+#ifdef RTX_SDK
+                    guideZ = -d*(mat3(sdk.view)*direction).z;
+                    guideNormal = axis;
+                    guideAlbedo = base;
+#endif
+                }
+                float haze = atmosphere ? (1.0-exp(-(d-10.0)*(.0035+.009*rain)))*smoothstep(.03,.7,sky.a) : 0.0;
+                return vec4(mix(base*energy,scatteredSky(direction,sun,rain,moon)+nightSky(direction,sun,rain,moon),haze),-1);
+            }
+        }
+        if (bounce == 0 && first && (camera.options & motionBit)!=0) {
+            if (found) traceMotion(pixel,jitter,origin+hit.distance*direction,direction,hit);
+            else imageStore(nextGuide,pixel,uvec4(0));
+        }
+        if (bounce == 0 && camera.debug == 13) {
+            if (!found || (camera.options & motionBit)==0) return vec4(0,0,0,1);
+            return vec4(1.0-confidence,min(length(motionUV*imageSize(average))*.1,1.0),
+                        transparentHit ? 1.0 : hit.model>=0 ? .4 : 0.0,1);
+        }
+        if (bounce == 0 && camera.debug == 14)
+            return vec4(!found ? vec3(0) : hit.reduced ? vec3(1,.32,0) : hit.albedo*.25,1);
+        if (bounce == 0 && camera.debug == 12)
+            return vec4(12.0*localFog(start,direction,found ? hit.distance : range,rain,fogSeed),1);
+        if (bounce == 0 && camera.debug == 10 && (!found || hit.medium != 0)) return vec4(0,0,0,1);
+#ifdef RTX_SDK
+        if (first && bounce == 0 && found) {
+            movingSurface = hit.model >= 0;
+            if (movingSurface) previousPoint = hit.previous - grid.offset.xyz;
+            guideZ = -hit.distance * (mat3(sdk.view)*direction).z;
+            guideNormal = hit.normal;
+            guideF0 = vec3(.04);
+            guideRough = .03;
+        }
+        if (first && bounce == 1 && (camera.options & 128) != 0) diffuseDist = found ? hit.distance : range;
+#endif
+        if (bounce == 0 && camera.debug == 6) {
+            if (!found) return vec4(0,0,0,1);
+            if (hit.model < 0) return vec4(hit.albedo*.08,1);
+            if (hit.model > 0 && hit.model <= 9) return vec4(1,.27,.03,1);
+            return vec4(hit.firstPerson ? vec3(.12,.49,1) : vec3(.08,.94,.33),1);
+        }
+        if (bounce == 0 && camera.debug == 3) {
+            vec4 raster = texelFetch(surfaces, pixel, 0);
+            bool covered = raster.w != 0.0;
+            if (covered != found) return vec4(covered ? vec3(1,0,0) : vec3(0,0,1), 1);
+            if (!found) return vec4(0,0,0,1);
+            float error = abs(hit.distance - length(raster.xyz - origin));
+            return vec4(error < .02 ? vec3(0,.6,0) : vec3(1,.5,0), 1);
+        }
+        if (medium == 1 || (medium == 2 && (camera.options & transmissionBit) != 0))
+            throughput *= mediumFilter(medium,found ? hit.distance : 32.0);
+        if (!found) {
+            if (camera.debug == 7) return vec4(0,0,0,1);
+            vec3 extra = atmosphere ? nightSky(direction,sun,rain,moon) : vec3(0);
+            if (clearPath) {
+                vec3 sky = skyDome(direction,sun,rain,moon,cloudLayer() ? 0.0 : camera.environment.w) + extra;
+                if (cloudLayer()) sky = cloudSky(sky,origin,direction,sun,rain,moon,airSeed);
+                if (bounce == 0) {
+                    if (camera.debug == 0) sky += localFog(start,direction,range,rain,fogSeed);
+                    return vec4(sky, smoothstep(-.16,.015,sun.y));
+                }
+                radiance += throughput * sky;
+            } else if (direction.y > 0.0) {
+                radiance += throughput * (scatteredSky(direction, sun, rain, moon) + extra);
+            }
+            break;
+        }
+        travel += hit.distance;
+        origin += hit.distance * direction;
+        if (bounce == 0) {
+            firstDepth = hit.distance;
+            // The built-in spatial filter has only terrain G-buffer guides.
+            if (hit.model >= 0) glossy = true;
+        }
+        if (camera.debug == 1) return vec4(hit.albedo, 1);
+        if (camera.debug == 2) return vec4(hit.normal * .5 + .5, 1);
+        if (hit.medium > 0) {
+            if (camera.debug == 7) return vec4(0,0,0,1);
+            if (camera.debug == 4) return vec4(hit.medium == 1 ? vec3(0,.35,1) : vec3(.1,.9,.75),1);
+            if (bounce == 0) glossy = true;
+            float ior = hit.medium == 1 ? 1.333 : 1.5;
+            vec3 n = hit.medium == 1 ? waterNormal(origin,hit.normal) : hit.normal;
+            if (dot(n,direction) >= 0.0) n = hit.normal;
+#ifdef RTX_SDK
+            if (bounce == 0) {
+                specBounce = true;
+                if (first) {
+                    guideAlbedo = vec3(0);
+                    guideNormal = n;
+                    guideF0 = vec3(hit.medium == 1 ? .02 : .04);
+                }
+            }
+#endif
+            float eta = medium == hit.medium ? ior : 1.0/ior;
+            vec3 transmitted = refract(direction,n,eta);
+            float r = (ior-1.0)/(ior+1.0);
+            if (dot(transmitted,transmitted) < .5 || variate(state) < fresnel(vec3(r*r),-dot(n,direction)).x) {
+                vec3 reflected = reflect(direction,n);
+                direction = dot(reflected,hit.normal) > 0.0 ? reflected : reflect(direction,hit.normal);
+                origin += hit.normal * epsilon;
+            } else {
+                direction = transmitted;
+                medium = medium == hit.medium ? 0 : hit.medium;
+                if (hit.medium == 2 && (camera.options & transmissionBit) == 0) throughput *= vec3(.965,.989,.985);
+                origin -= hit.normal * epsilon;
+            }
+            continue;
+        }
+        vec3 axis = hit.normal;
+        vec3 view = -direction;
+        int id;
+        vec3 glow;
+        float ao;
+        SurfaceMaterial m = materialAt(hit,view,travel,id,glow,ao);
+        vec3 wet = vec3(0);
+        if (medium == 0 && bounce <= 1) wet = rainFilm(origin,hit,id,travel,m);
+        if (camera.debug == 10) return vec4(wet,1);
+        if (camera.debug == 7) return vec4(ao,m.rough,clamp(max(glow.r,max(glow.g,glow.b))/6.0,0.0,1.0),1);
+        if (dot(m.normal,view) < .01) m.normal = axis;
+#ifdef RTX_SDK
+        if (first && bounce == 0) {
+            guideNormal = m.normal;
+            guideRough = m.rough;
+            guideAlbedo = hit.albedo * m.diffuse;
+            guideF0 = m.f0;
+        }
+#endif
+        if (bounce == 0 && m.rough < .45) glossy = true;
+        if (camera.debug == 4) return vec4(m.f0.r,m.rough,1.0-m.diffuse,1);
+        origin += epsilon * axis;
+        bool receiverHit = recordSample && bounce == 0 && hit.model < 0 && firstDepth < 64.0;
+        if (receiverHit) findSamples(origin,axis,id,firstDepth,state);
+        bool guide = receiverHit && (camera.options & giBit) != 0 && m.diffuse > .5 && m.rough >= .4;
+        if (guide) chooseGuide(m.normal,state);
+#ifdef RTX_SDK
+        splitDirect = bounce == 0 && (camera.options & splitBit)!=0;
+#endif
+        vec3 self;
+        vec3 local = localLight(origin,axis,m,hit.albedo,view,medium,receiverHit && (camera.options & diBit) != 0,state,self);
+        if (camera.debug == 8) return vec4(reuseDebug,1);
+        local += movingLight(origin,axis,m,hit.albedo,view,medium,state);
+        if (hit.model >= 0) {
+            self = vec3(0);
+            if (hit.model > 0 && hit.model <= 9 && (camera.options & 4) != 0)
+                self = emission(uint(hit.model)) * smoothstep(.3,.85,hit.albedo.r);
+        }
+        if ((camera.options & 4) != 0 && (id == 14 || id == 30)) self = max(self,hit.albedo * vec3(6,4.5,3));
+        // Do not add a second copy of an emitter already sampled by LightGrid.
+        if ((camera.options & 4) == 0) glow = vec3(0);
+        if (camera.debug == 5) return vec4(max(self,glow) + local,1);
+        // Directly sampled emitters are already accounted for on diffuse paths.
+        if (clearPath) radiance += throughput * max(self,glow);
+        else if (max(self.r,max(self.g,self.b)) == 0.0) radiance += throughput * glow;
+        radiance += throughput * local;
+        if (key.y > -.025 && dot(key,axis) > -.025 && rain < 1.0) {
+            vec3 toSun = disk(key,state,night ? .014 : .024);
+            vec3 incident = toSun, transmission = vec3(1);
+            vec3 shadowOrigin = origin;
+            bool caustic = medium == 1 && (camera.options & 64) != 0;
+            if (caustic) transmission = waterBeam(origin,toSun,incident,shadowOrigin);
+            if (dot(axis,incident) > 0.0 && any(greaterThan(transmission,vec3(0)))) {
+                // waterBeam already accounts for the complete underwater leg.
+                transmission *= visibility(shadowOrigin,toSun,range,caustic ? 0 : medium);
+                vec3 directSun = throughput * sunlight * transmission * cloudLight(shadowOrigin,toSun,rain)
+                          * response(m,hit.albedo,view,incident);
+                radiance += directSun;
+#ifdef RTX_SDK
+                separateDirect(directSun,m,hit.albedo,view,incident);
+#endif
+            }
+        }
+        if (bounce == camera.depth) break;
+        clearPath = false;
+        bool diffuse;
+        if (!scatterRay(m,axis,view,hit.albedo,ao,guide,diffuse,state,throughput,direction)) break;
+#ifdef RTX_SDK
+        if (bounce == 0) {
+            primaryLight = radiance;
+            specBounce = !diffuse;
+        }
+#endif
+        if (guide && diffuse) {
+            learn = true;
+            directPart = radiance;
+            bounceDirection = direction;
+        }
+        if (bounce >= 2) {
+            float survival = clamp(max(throughput.r,max(throughput.g,throughput.b)),.08,.95);
+            if (variate(state) >= survival) break;
+            throughput /= survival;
+        }
+    }
+#ifdef RTX_SDK
+    if (specBounce) pathSpecular += max(radiance-primaryLight,vec3(0));
+#endif
+    if (learn) updateGuide(bounceDirection,radiance-directPart,state);
+    // Aerial perspective follows the raster sky level to preserve sealed interiors.
+    if (atmosphere && firstDepth > 10.0 && camera.debug == 0) {
+        float skyLevel = texelFetch(skyEnergy,ivec2((vec2(pixel)+.5)*textureSize(skyEnergy,0)/imageSize(average)),0).a;
+        vec3 haze = scatteredSky(primaryRay,sun,rain,moon) + nightSky(primaryRay,sun,rain,moon);
+        float optical = (firstDepth-10.0)*(.0035 + .009*rain);
+        float fog = (1.0-exp(-optical))*smoothstep(.03,.7,skyLevel);
+        radiance = mix(radiance,haze,fog);
+#ifdef RTX_SDK
+        pathSpecular *= 1.0-fog;
+#endif
+    }
+    if ((camera.options & 32) != 0 && camera.debug == 0 && !night)
+        radiance += sunShafts(start,primaryRay,firstDepth,sun,sunlight,rain,airSeed);
+    if (camera.debug == 0) radiance += localFog(start,primaryRay,firstDepth,rain,fogSeed);
+    return vec4(min(radiance,vec3(60000)),glossy ? -1.0 : 1.0);
+}
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(p, imageSize(average)))) return;
+    vec4 mean = vec4(0);
+#ifdef RTX_SDK
+    vec3 specSum = vec3(0);
+#endif
+    if (camera.samples > 0) mean = imageLoad(average, p);
+    for (int i = 0; i < camera.batch; i++) {
+        uint sampleIndex = uint(camera.samples + i);
+        uint state = uint(p.x) * 73856093u ^ uint(p.y) * 19349663u ^ sampleIndex * 0x9e3779b9u ^ camera.seed * 0x85ebca6bu;
+        vec2 jitter = vec2(.5);
+        if (camera.debug == 0) {
+            jitter.x = variate(state);
+            jitter.y = variate(state);
+        }
+#ifdef RTX_SDK
+        jitter = .5 + sdk.jitter;
+#endif
+        recordSample = i == 0 && (camera.options & (diBit | giBit)) != 0;
+        vec4 value = path(p, jitter, i==0, state);
+#ifdef RTX_SDK
+        specSum += clamp(pathSpecular,vec3(0),value.rgb);
+#endif
+        if (recordSample) {
+            imageStore(nextSamples,p,receiver);
+            imageStore(nextSamples,p+ivec2(0,imageSize(average).y),selected);
+        }
+        if (camera.debug == 8 || camera.debug == 9) value = vec4(reuseDebug,1);
+#ifdef RTX_SDK
+        // RR requires the length of a reflection, never a random diffuse bounce.
+        if (i == 0 && (camera.options & (256 | splitBit)) != 0 && guideZ < 1e5) {
+            vec2 uv = (vec2(p)+jitter)/imageSize(average);
+            vec4 point = camera.inverseClip * vec4((uv-.5)*vec2(2,-2),0,1);
+            vec3 eye = grid.inverseView[3].xyz;
+            vec3 ray = normalize(point.xyz-eye*point.w);
+            vec3 pos = grid.offset.xyz+eye+ray*(guideZ/max(.0001,-(mat3(sdk.view)*ray).z));
+            Hit reflected;
+            guideDist = intersectScene(pos+epsilon*guideNormal,reflect(ray,guideNormal),range,false,false,reflected)
+                    ? reflected.distance : range;
+        }
+#endif
+        bool glossy = value.a < 0.0 || mean.a < 0.0;
+        mean.rgb += (value.rgb - mean.rgb) / float(sampleIndex + 1u);
+        mean.a = glossy ? -1.0 : mean.a + (value.a - mean.a) / float(sampleIndex + 1u);
+    }
+    imageStore(average, p, mean);
+#ifdef RTX_SDK
+    bool nrd = (camera.options & 128) != 0;
+    vec2 ndc = ((vec2(p)+.5+sdk.jitter)/imageSize(average)-.5)*vec2(2,-2);
+    vec4 clip = sdk.projection * vec4(0,0,-guideZ,1);
+    float z = clamp(clip.z/clip.w,0.0,1.0);
+    vec4 prev = sdk.motion * vec4(ndc,z,1);
+    if (movingSurface) prev = sdk.prevProjection * sdk.prevView * vec4(previousPoint,1);
+    vec2 velocity = prev.w > 0.0 ? (prev.xy/prev.w-ndc)*vec2(.5,-.5) : vec2(1);
+    bool split = (camera.options & splitBit)!=0;
+    if ((camera.options & motionBit)!=0 && guideZ<1e5) velocity = motionUV;
+    vec4 nr = vec4(guideNormal,guideRough);
+    vec3 signal = mean.rgb;
+    if (nrd) {
+        vec3 n = guideNormal / dot(abs(guideNormal),vec3(1));
+        nr = vec4(.5+.5*vec3(n.y+n.x,n.y-n.x,(n.z < 0.0 ? -1.0 : 1.0)*max(.003,guideRough)),0);
+        if (split) {
+            vec3 spec = min(mean.rgb,specSum/float(max(1,camera.batch)));
+            signal -= spec;
+            imageStore(specInput,p,vec4(spec,guideDist));
+        }
+        signal /= max(guideAlbedo,vec3(.06));
+    }
+    imageStore(inputColor,p,vec4(clamp(signal,0,65000),nrd ? diffuseDist : 1));
+    imageStore(depthGuide,p,vec4(z));
+    imageStore(motionGuide,p,vec4(clamp(velocity,-2,2),confidence,transparentHit ? 1.0 : 0.0));
+    imageStore(normalGuide,p,nr);
+    imageStore(diffuseGuide,p,vec4(guideAlbedo,1));
+    imageStore(specularGuide,p,vec4(guideF0,1));
+    imageStore(distanceGuide,p,vec4(split ? confidence : guideDist));
+    imageStore(viewGuide,p,vec4(guideZ));
+#else
+    if (camera.resolve != 0) imageStore(hdr, p, vec4(mean.rgb,abs(mean.a)));
+#endif
+}
