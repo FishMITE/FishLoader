@@ -39,16 +39,11 @@ final class BuiltinMods {
                               .setEnvironment(ModEnvironment.UNIVERSAL)
                               .setName("FishLoader")
                               .setDescription("A mod loader for Minecraft is Too Easy Mod")
-                              .addAuthor("Modded MITE Community",
+                              .addAuthor("Fish MITE",
                                       Map.of(
-                                              "homepage",
-                                              "https://minecraftistooeasy.github.io/",
                                               "github",
-                                              "https://github.com/MinecraftIsTooEasy"))
-                              .addContributor("XiaoYu233", Map.of("github", "https://github.com/XiaoYuOvO"))
-                              .addContributor("Xy_Luce", Map.of("github", "https://github.com/ysesiq"))
-                              .addContributor("Debris", Map.of("github", "https://github.com/de6ris"))
-                              .addLicense("GPLv3")
+                                              "https://github.com/FishMITE/FishLoader"))
+                              .addLicense("GPL v3")
                               .addIcon(256, "assets/fishloader/icon.png")
                               .addDependency(javaDep)
                               .accesswidener("fishmodloader.accesswidener")
