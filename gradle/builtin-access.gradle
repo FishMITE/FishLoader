@@ -79,7 +79,12 @@ allow 'fish-resource', fml + 'relaunch.StartupProfiler', 'active()', 'resourceQu
 allow 'fish-skin', fml + 'relaunch.Launch', 'knotLoader'
 allow 'fish-skin', fml + 'classloading.KnotClassLoaderInterface', 'getClassLoader()'
 allow 'fish-video', fml + 'config.VideoOption', 'VULKAN', 'BATCH', 'BUDGET', 'METAL',
-        'values()', 'saved()', 'defaults()', 'locked()', 'requested()', 'forcedVulkan()', 'save(java.util.Set,int)'
+        'values()', 'saved()', 'defaults()', 'locked()', 'requested()', 'forcedVulkan()',
+        'isRayTracing()', 'key()', 'rayTracingOptions()',
+        'available(java.util.Set,java.lang.String,int)',
+        'rtModeLocked()', 'rtModeSaved()', 'rtModeDefault()', 'rtModeRequested()',
+        'rtScaleLocked()', 'rtScaleSaved()', 'rtScaleDefault()', 'rtScaleRequested()',
+        'save(java.util.Set,int)', 'save(java.util.Set,int,java.lang.String,int)'
 
 allow 'fish-handshake', loader, 'getModInfosForLoginCheck()', 'getModsJson()'
 allow 'fish-handshake', fml + 'util.Constants', 'MOD_ID', 'LEGACY_MOD_ID', 'LOGIN_SIGNATURE'

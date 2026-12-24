@@ -34,8 +34,11 @@ import static net.xiaoyu233.fml.config.VideoOption.*;
 @SuppressWarnings("unchecked")
 public final class VideoScreen extends GuiVideoSettings {
     private static final int DONE = 200, RESET = 201, APPLY = 202, CLASSIC = 203, FPS = 204, PRESET = 205;
+    private static final int RT_MODE = 206, RT_SCALE = 207;
     private static final int OPTION = 230;
     private static final int[] CAPS = {30, 60, 75, 90, 120, 144, 165, 180, 240, 360, 480, 0};
+    private static final String[] RT_MODES = {"off", "voxel", "water", "gi", "quality", "cinematic"};
+    private static final int[] RT_SCALES = {50, 67, 75, 85, 100};
     private static final boolean MAC = System.getProperty("os.name", "").startsWith("Mac");
 
     private static final int HEADER_H = 33;
@@ -84,6 +87,8 @@ public final class VideoScreen extends GuiVideoSettings {
 
     private final GameSettings settings;
     private EnumSet<VideoOption> draft = VideoOption.saved();
+    private String rtMode = VideoOption.rtModeSaved();
+    private int rtScale = VideoOption.rtScaleSaved();
     private final List<Entry> listEntries = new ArrayList<>();
     private final List<Entry> footerEntries = new ArrayList<>();
     private final List<Section> sections = new ArrayList<>();
@@ -195,7 +200,32 @@ public final class VideoScreen extends GuiVideoSettings {
         }
         y += ROW_H;
 
-        // 4. Interface
+        // 4. Ray Tracing
+        y = addSection(tr("section.raytracing"), y + 4);
+        boolean rtVulkan = draft.contains(VULKAN);
+        String rtModeTip = VideoOption.rtModeLocked() ? tr("tip.locked")
+                : !rtVulkan ? tr("tip.rt.requires_vulkan") : tr("tip.rt.mode");
+        GuiButton rtModeBtn = addWideButton(RT_MODE, y,
+                tr("rt.mode") + ": " + formatRtMode(rtMode), rtModeTip);
+        rtModeBtn.enabled = !VideoOption.rtModeLocked() && rtVulkan;
+        y += ROW_H;
+
+        if (rtVulkan && "cinematic".equalsIgnoreCase(rtMode)) {
+            GuiButton rtScaleBtn = addWideButton(RT_SCALE, y,
+                    tr("rt.render_scale") + ": " + rtScale + "%",
+                    VideoOption.rtScaleLocked() ? tr("tip.locked") : tr("tip.rt.render_scale"));
+            rtScaleBtn.enabled = !VideoOption.rtScaleLocked();
+            y += ROW_H;
+
+            List<VideoOption> rtOptions = VideoOption.rayTracingOptions();
+            for (int i = 0; i < rtOptions.size(); i++) {
+                VideoOption option = rtOptions.get(i);
+                addLoaderOption(option, i % 2, y, option.key(), "tip." + option.key());
+                if (i % 2 == 1 || i == rtOptions.size() - 1) y += ROW_H;
+            }
+        }
+
+        // 5. Interface
         y = addSection(tr("section.interface"), y + 4);
         addMite(GUI_SCALE, 0, y, null);
         addMite(VIEW_BOBBING, 1, y, null);
@@ -204,10 +234,10 @@ public final class VideoScreen extends GuiVideoSettings {
         addWideButton(CLASSIC, y, tr("classic"), null);
         y += ROW_H;
 
-        // 5. Diagnostics
+        // 6. Diagnostics
         y = addSection(tr("section.diagnostics"), y + 4);
         diagnosticsY = y;
-        int diagRows = Display.fallbackReason() == null ? 6 : 7;
+        int diagRows = Display.fallbackReason() == null ? 7 : 8;
         y += diagRows * 14 + 14;
 
         contentHeight = y + 8;
@@ -251,7 +281,7 @@ public final class VideoScreen extends GuiVideoSettings {
         if (option == VULKAN) value = !on ? "OpenGL" : forcedVulkan() ? "Vulkan" : tr("auto");
         GuiButton button = new GuiButton(OPTION + option.ordinal(), left + col * (HALF_W + COL_GAP), 0, HALF_W, 20,
                 tr(key) + ": " + value);
-        button.enabled = !option.locked() && supported(option) && (option == VULKAN || draft.contains(VULKAN));
+        button.enabled = !option.locked() && supported(option) && option.available(draft, rtMode, rtScale);
         String tip = option.locked() ? tr("tip.locked") : tr(tipKey);
         buttonList.add(button);
         listEntries.add(new Entry(button, HALF_W, contentY, tip));
@@ -267,10 +297,14 @@ public final class VideoScreen extends GuiVideoSettings {
     private void refreshState() {
         if (fpsButton != null) fpsButton.displayString = formatFpsLabel();
         if (applyButton != null) {
-            applyButton.enabled = !draft.equals(VideoOption.saved()) || cap != VideoSettings.FPS_LIMIT.get();
+            applyButton.enabled = !draft.equals(VideoOption.saved()) || cap != VideoSettings.FPS_LIMIT.get()
+                    || !rtMode.equals(VideoOption.rtModeSaved()) || rtScale != VideoOption.rtScaleSaved();
         }
-        restart = false;
+        String requestedMode = VideoOption.rtModeRequested();
+        boolean cinematicActive = "cinematic".equalsIgnoreCase(requestedMode) || "cinematic".equalsIgnoreCase(rtMode);
+        restart = !rtMode.equals(requestedMode) || (cinematicActive && rtScale != VideoOption.rtScaleRequested());
         for (VideoOption option : VideoOption.values()) {
+            if (option.isRayTracing() && !cinematicActive) continue;
             restart |= option.requested() != draft.contains(option);
         }
     }
@@ -333,7 +367,7 @@ public final class VideoScreen extends GuiVideoSettings {
     private EnumSet<VideoOption> preset(int index) {
         EnumSet<VideoOption> result = draft.clone();
         for (VideoOption option : VideoOption.values()) {
-            if (option.locked()) continue;
+            if (option.locked() || option.isRayTracing()) continue;
             boolean enabled = index == 2 || index == 1 && (option == VULKAN || option == BATCH);
             if (enabled && supported(option) && (option == VULKAN || result.contains(VULKAN))) result.add(option);
             else result.remove(option);
@@ -372,9 +406,52 @@ public final class VideoScreen extends GuiVideoSettings {
         draft = preset(next);
     }
 
+    private String formatRtMode(String mode) {
+        return switch (mode.toLowerCase(Locale.ROOT)) {
+            case "off" -> I18n.getString("options.off");
+            case "voxel" -> tr("rt.mode.voxel");
+            case "water" -> tr("rt.mode.water");
+            case "gi" -> tr("rt.mode.gi");
+            case "quality" -> tr("rt.mode.quality");
+            case "cinematic" -> tr("rt.mode.cinematic");
+            default -> mode;
+        };
+    }
+
+    private void cycleRtMode() {
+        int cur = -1;
+        for (int i = 0; i < RT_MODES.length; i++) {
+            if (RT_MODES[i].equalsIgnoreCase(rtMode)) {
+                cur = i;
+                break;
+            }
+        }
+        int next;
+        if (cur < 0) next = 0;
+        else if (isShiftKeyDown()) next = (cur + RT_MODES.length - 1) % RT_MODES.length;
+        else next = (cur + 1) % RT_MODES.length;
+        rtMode = RT_MODES[next];
+    }
+
+    private void cycleRtScale() {
+        int cur = RT_SCALES.length - 1;
+        int bestDiff = Integer.MAX_VALUE;
+        for (int i = 0; i < RT_SCALES.length; i++) {
+            int diff = Math.abs(RT_SCALES[i] - rtScale);
+            if (diff < bestDiff) {
+                bestDiff = diff;
+                cur = i;
+            }
+        }
+        int next = isShiftKeyDown()
+                ? (cur + RT_SCALES.length - 1) % RT_SCALES.length
+                : (cur + 1) % RT_SCALES.length;
+        rtScale = RT_SCALES[next];
+    }
+
     private boolean apply() {
         try {
-            VideoOption.save(draft, cap);
+            VideoOption.save(draft, cap, rtMode, rtScale);
             failed = false;
             return true;
         } catch (IOException | RuntimeException e) {
@@ -485,6 +562,10 @@ public final class VideoScreen extends GuiVideoSettings {
         }
         if (id == PRESET) {
             cyclePreset();
+        } else if (id == RT_MODE) {
+            cycleRtMode();
+        } else if (id == RT_SCALE) {
+            cycleRtScale();
         } else if (id >= OPTION && id < OPTION + VideoOption.values().length) {
             VideoOption option = VideoOption.values()[id - OPTION];
             if (!draft.remove(option)) draft.add(option);
@@ -492,6 +573,8 @@ public final class VideoScreen extends GuiVideoSettings {
             case RESET -> {
                 draft = VideoOption.defaults();
                 cap = VideoSettings.FPS_LIMIT.defaultValue();
+                rtMode = VideoOption.rtModeDefault();
+                rtScale = VideoOption.rtScaleDefault();
             }
             case APPLY -> {
                 if (apply()) settings.saveOptions();
@@ -686,7 +769,7 @@ public final class VideoScreen extends GuiVideoSettings {
         }
 
         String fallback = Display.fallbackReason();
-        int rows = fallback == null ? 6 : 7;
+        int rows = fallback == null ? 7 : 8;
         int cardH = rows * 14 + 10;
         if (cardY + cardH < listTop || cardY > listBottom) return;
 
@@ -694,6 +777,7 @@ public final class VideoScreen extends GuiVideoSettings {
         drawRect(left + 1, cardY + 1, left + LIST_W - 1, cardY + cardH - 1, 0x44222222);
 
         String backend = Display.isVulkan() ? "Vulkan" : "OpenGL";
+        String activeRt = Display.isVulkan() ? formatRtMode(VideoOption.rtModeRequested()) : I18n.getString("options.off");
         drawDiagRow(cardY, 0, tr("active"), backend + " " + Display.getVersion(), TEXT_WHITE);
         drawDiagRow(cardY, 1, tr("device"), Display.getAdapter(), TEXT_WHITE);
         drawDiagRow(cardY, 2, tr("framebuffer"),
@@ -701,10 +785,11 @@ public final class VideoScreen extends GuiVideoSettings {
         drawDiagRow(cardY, 3, tr("presentation"), Display.presenter(), TEXT_WHITE);
         drawDiagRow(cardY, 4, tr("batch"),
                 I18n.getString(Display.terrainBatching() ? "options.on" : "options.off"), TEXT_WHITE);
-        drawDiagRow(cardY, 5, tr("timing"), frameTiming, TEXT_WHITE);
+        drawDiagRow(cardY, 5, tr("rt.mode"), activeRt, TEXT_WHITE);
+        drawDiagRow(cardY, 6, tr("timing"), frameTiming, TEXT_WHITE);
         if (fallback != null) {
             String reason = fallback.contains("NoClassDefFoundError: org/lwjgl/") ? tr("fallback.help") : fallback;
-            drawDiagRow(cardY, 6, tr("fallback"), reason, TEXT_WARN);
+            drawDiagRow(cardY, 7, tr("fallback"), reason, TEXT_WARN);
         }
     }
 
