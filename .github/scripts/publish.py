@@ -32,7 +32,7 @@ def deploy(stage, version, repo):
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise ValueError("Expected a stable FishLoader version")
     base = f"fishloader-{version}"
-    paths = [base + ext for ext in (".jar", "-sources.jar", "-lwjgl3.jar", "-lwjgl3-sources.jar", ".pom")]
+    paths = [base + ext for ext in ("-rtx-windows-x64.zip", ".jar", "-sources.jar", "-lwjgl3.jar", "-lwjgl3-sources.jar", ".pom")]
     allowed = set(paths) | {"SHA256SUMS"}
     actual = {path.name for path in stage.iterdir()}
     if (actual not in (allowed, allowed | {name + ".sha256" for name in paths})
@@ -52,15 +52,15 @@ def deploy(stage, version, repo):
         return True
 
     if present():
-        print(f"FishLoader {version} already matches all five files")
+        print(f"FishLoader {version} already matches all six files")
         return
-    jar, sources, bridge, bridge_sources, pom = (stage / name for name in paths)
+    rtx, jar, sources, bridge, bridge_sources, pom = (stage / name for name in paths)
     url = repo.as_uri() if isinstance(repo, Path) else repo
     subprocess.run([
         "mvn", "-B", "-ntp", "org.apache.maven.plugins:maven-deploy-plugin:3.1.4:deploy-file",
         "-DrepositoryId=moddedmite", f"-Durl={url}", f"-Dfile={jar}", f"-DpomFile={pom}",
-        f"-Dsources={sources}", f"-Dfiles={bridge},{bridge_sources}",
-        "-Dclassifiers=lwjgl3,lwjgl3-sources", "-Dtypes=jar,jar",
+        f"-Dsources={sources}", f"-Dfiles={bridge},{bridge_sources},{rtx}",
+        "-Dclassifiers=lwjgl3,lwjgl3-sources,rtx-windows-x64", "-Dtypes=jar,jar,zip",
     ], check=True)
     if not present():
         raise RuntimeError(f"Cannot read back FishLoader {version}")

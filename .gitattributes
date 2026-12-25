@@ -17,3 +17,9 @@ src/main/java/net/fabricmc/**      -text
 *.tiny binary
 *.accesswidener -text
 docs/ray-tracing/H13-20261225.zip filter=lfs diff=lfs merge=lfs -text
+
+/src/lwjgl3/native/rtx/windows-x64/FishRTX.dll binary
+/src/lwjgl3/native/rtx/windows-x64/licenses/* -text
+/src/lwjgl3/native/rtx/*.cpp text eol=lf
+/src/lwjgl3/native/rtx/Bridge.h text eol=lf
+/src/lwjgl3/native/rtx/CMakeLists.txt text eol=lf

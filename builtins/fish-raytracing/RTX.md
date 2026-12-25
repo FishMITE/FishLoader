@@ -1,5 +1,7 @@
 # Windows RTX 路径追踪
 
+在 Windows x64 的 Fish Installer 中勾选「高级选项 → 安装 RTX 支持」并安装或更新。游戏启动时会核对安装器记录的 DLL 摘要，缺少记录、文件丢失或校验失败时隐藏 RTX 极限和相关设置。
+
 在 R196 视频设置中启用 Vulkan，选择「RTX 极限（实验性）」后重启。也可以用 JVM 参数启动实时档。
 
 ```text
@@ -145,7 +147,9 @@ Windows 下在视频设置选择 Vulkan 与 RTX。点击预设或单项向前切
 
 ## H12.12 · NVIDIA 重建
 
-Windows x64 实时地形使用可选的 [FishRTX 原生插件](../../src/lwjgl3/native/rtx/README.md)。将插件及依赖解压到 C:\FishRTX，在现有 R196 客户端使用同一版本的 all 和 lwjgl3 JAR，保留原有 Minecraft 资源和依赖。使用 Java 25，在启动器的 JVM 参数中加入下列一行。路径有空格时把整个参数放在双引号内。
+Windows x64 实时地形使用可选的 [FishRTX 原生插件](../../src/lwjgl3/native/rtx/README.md)。在 Windows x64 版 Fish Installer 中打开「客户端 → 高级选项」，勾选「安装 RTX 支持」后安装或更新，安装器会自动配置插件路径。此项默认关闭。在视频设置中选择 Vulkan、RTX 和重建模式后重启。SDK 下载失败时可使用内置滤波或 NRD，再次勾选并运行更新可重试下载。
+
+手动部署时，将插件及依赖解压到 C:\FishRTX，在现有 R196 客户端使用同一版本的 all 和 lwjgl3 JAR，保留原有 Minecraft 资源和依赖。使用 Java 25，在启动器的 JVM 参数中加入下列一行。路径有空格时把整个参数放在双引号内。
 
 ```text
 --enable-native-access=ALL-UNNAMED -Dfish.renderer=vulkan -Dfish.rt.mode=rtx -Dfish.rtx.spp=1 -Dfish.rtx.library=C:/FishRTX/FishRTX.dll -Dfish.rtx.streamline=C:/FishRTX/sl214 -Dfish.rtx.dlss=quality -Dfish.rtx.rr=true

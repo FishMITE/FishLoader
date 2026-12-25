@@ -204,9 +204,13 @@ public enum VideoOption {
     }
 
     private static String normalizeRtMode(String mode) {
+        return normalizeRtMode(mode, RtxOption.INSTALLED);
+    }
+
+    static String normalizeRtMode(String mode, boolean installed) {
         if (mode == null) return "off";
         String trimmed = mode.strip().toLowerCase(Locale.ROOT);
-        return trimmed.isEmpty() ? "off" : trimmed;
+        return trimmed.isEmpty() || (!installed && "rtx".equals(trimmed)) ? "off" : trimmed;
     }
 
     private static int parseScalePercent(String value) {
@@ -245,7 +249,7 @@ public enum VideoOption {
     public static void save(Set<VideoOption> enabled, int cap, String rtMode, int rtScale,
                             java.util.Map<RtxOption,String> rtx) throws IOException {
         var edits = new LinkedHashMap<ConfigEntry<?>, com.google.gson.JsonElement>();
-        if (rtx != null) RtxOption.edits(rtx,edits);
+        if (RtxOption.INSTALLED && rtx != null) RtxOption.edits(rtx,edits);
         for (VideoOption option : values()) {
             if (!option.locked() && enabled.contains(option) != option.setting.savedValue())
                 edits.put(option.setting.entry, new JsonPrimitive(enabled.contains(option)));

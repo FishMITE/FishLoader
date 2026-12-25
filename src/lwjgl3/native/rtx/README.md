@@ -2,14 +2,28 @@
 
 本目录提供可选的 Java 25 FFM 动态库。它只在 Windows RTX 档指定本地 DLL 时加载。NRD 静态链接，仅在请求 DLSS 时加载并校验 NVIDIA 的 Streamline interposer。使用可信、不可被其他用户写入的安装目录。请保留各 SDK 的许可及第三方声明。
 
-## 编译
+## 发布与安装
+
+常规 Gradle 构建使用 `windows-x64/` 下已验证的 x64 DLL 和声明。在 Windows、Linux 和 macOS 上均可执行 `verifyChecksums`。产物 `build/distributions/fishloader-<版本>-rtx-windows-x64.zip` 与主包、LWJGL 3 包随同一次 Maven 发布上传。主包的 `META-INF/fishloader/runtime.json` 用 `rtxWindows` 指定原生 ZIP 的 SHA-256 和 Streamline 版本。不要单独更新其中一个文件。
+
+新版 Fish Installer 只在 Windows x64 客户端勾选「高级选项 → 安装 RTX 支持」后，才会在安装或更新时下载原生 ZIP。此项默认关闭，未勾选时保留现有组件与参数。它从 NVIDIA 官方 GitHub 获取 Streamline 2.14.16，按固定 SHA-256 校验后只解压生产版运行库与许可文件。安装器分别设置 `fish.rtx.library` 和 `fish.rtx.streamline` 的绝对路径。未取得 SDK 时仅设置前者，仍可使用 NRD。不要将第三方 SDK 作为项目开源代码发布。
+
+## 更新原生代码
+
+普通构建会核对 `windows-x64/SHA256SUMS` 中的源码与 DLL。修改 C++ 后，在 Windows 开发环境设置 `NRD_SOURCE` 和 `STREAMLINE_SDK`，运行 `.\gradlew.bat -PrebuildFishRTX verifyChecksums` 可通过 CMake 重新编译并打包。复核导出及依赖后，将生成的 `build/fish-rtx/Release/FishRTX.dll` 同步到 `windows-x64/`，同时维护许可证。在本目录用 Git Bash 更新校验清单，再按常规流程构建。
+
+```sh
+sha256sum *.cpp Bridge.h CMakeLists.txt windows-x64/FishRTX.dll > windows-x64/SHA256SUMS
+```
+
+## 手动编译与部署
 
 使用 CMake 3.30 以上、Visual Studio 2022 x64 C++ 工具链、Windows 10 以上 SDK、Vulkan SDK 和支持 SPIR-V 的 DXC。将 [NRD 4.18.0](https://github.com/NVIDIA-RTX/NRD/tree/v4.18.0) 源码和 [Streamline 2.14.16](https://github.com/NVIDIA-RTX/Streamline/releases/tag/v2.14.16) SDK 解压后，在仓库根目录执行以下命令。首次配置时 NRD 会下载 ShaderMake 和 MathLib。
 
 ```powershell
-cmake -S src/lwjgl3/native/rtx -B build/fish-rtx -A x64 -DNRD_SOURCE=C:/SDK/NRD-4.18.0 -DSTREAMLINE_SDK=C:/SDK/Streamline
-cmake --build build/fish-rtx --config Release --target FishRTX
-.\gradlew.bat shadowJar lwjgl3Jar checkRtxScene
+$env:NRD_SOURCE = 'C:/SDK/NRD-4.18.0'
+$env:STREAMLINE_SDK = 'C:/SDK/Streamline'
+.\gradlew.bat -PrebuildFishRTX shadowJar lwjgl3Jar checkRtxScene
 ```
 
 打包时只使用本次构建的 `FishRTX.dll`，与同版的 all、lwjgl3 JAR 一起发布。确认 DLL 导出 `fishHudless`、`fishNrdCreateSplit` 和 `fishNrdRunSplit`。启动参数直接指向 `-Dfish.rtx.library=C:/FishRTX/FishRTX.dll`。

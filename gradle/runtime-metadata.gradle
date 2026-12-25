@@ -38,10 +38,12 @@ def mixinVersion = providers.fileContents(layout.projectDirectory.file(
     match.group(1)
 }
 
+def nativeHash = rtxWindowsHash
 def generate = tasks.register('generateFishLoaderRuntimeMetadata') {
     group = 'build'
     description = 'Generate the platform-independent Fish Loom runtime descriptor.'
     def output = layout.buildDirectory.dir('generated/resources/fishloaderRuntime')
+    inputs.property('rtxWindowsHash', nativeHash)
     inputs.properties(loaderVersion: loaderVersion, installer: installerVersion, javaVersion: javaVersion,
             compatibility: compatibility, platforms: platforms, mixin: mixinVersion, base: base, optional: optional,
             bundled: bundled, graphics: graphics, vulkan: vulkan, vulkanPlatforms: vulkanPlatforms)
@@ -53,6 +55,7 @@ def generate = tasks.register('generateFishLoaderRuntimeMetadata') {
         def modules = graphics.get()
         def metadata = [
                 schemaVersion: 1,
+                rtxWindows: [sha256: nativeHash.get(), streamline: '2.14.16'],
                 loaderVersion: loaderVersion,
                 javaVersion: javaVersion,
                 game: [version: release.toString(), minecraft: installer.group(1), release: release],
@@ -139,6 +142,7 @@ def verify = tasks.register('checkFishLoaderRuntimeMetadata') {
             if (entry == null) throw new GradleException("Missing $path")
             def data = jar.getInputStream(entry).withCloseable { new JsonSlurper().parse(it, 'UTF-8') }
             assert data.schemaVersion == 1 && data.loaderVersion == loaderVersion && data.javaVersion == 25
+            assert data.rtxWindows == [sha256: nativeHash.get(), streamline: '2.14.16']
             assert data.game == [version: '196', minecraft: '1.6.4', release: 196]
             assert data.compatibleGames == [[version: '195', minecraft: '1.6.4', release: 195]]
             assert data.capabilities == [namedDevelopment: true, intermediaryAccessWidener: true, headlessServer: true]

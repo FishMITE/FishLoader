@@ -1,0 +1,49 @@
+import java.security.MessageDigest
+
+// Keep the normal release build portable. A native edit invalidates the pinned x64 build.
+def source = file('src/lwjgl3/native/rtx')
+def pinned = new File(source, 'windows-x64')
+def digest = { File f -> HexFormat.of().formatHex(MessageDigest.getInstance('SHA-256').digest(f.bytes)) }
+def rebuild = providers.gradleProperty('rebuildFishRTX').isPresent()
+def output = layout.buildDirectory.dir('fish-rtx')
+def dll = rebuild ? output.get().file('Release/FishRTX.dll').asFile : new File(pinned, 'FishRTX.dll')
+def nativeFiles = fileTree(source) { include '*.cpp', '*.h', 'CMakeLists.txt' }
+if (rebuild) {
+    def configure = tasks.register('configureFishRTX', Exec) {
+        def nrd = providers.environmentVariable('NRD_SOURCE')
+        def sl = providers.environmentVariable('STREAMLINE_SDK')
+        doFirst {
+            commandLine 'cmake', '-S', source, '-B', output.get().asFile, '-A', 'x64',
+                    "-DNRD_SOURCE=${nrd.get()}", "-DSTREAMLINE_SDK=${sl.get()}"
+        }
+    }
+    tasks.register('buildFishRTX', Exec) {
+        dependsOn configure
+        commandLine 'cmake', '--build', output.get().asFile, '--config', 'Release', '--target', 'FishRTX'
+    }
+}
+def runtime = tasks.register('rtxWindowsZip', Zip) {
+    group = 'distribution'
+    archiveClassifier = 'rtx-windows-x64'
+    destinationDirectory = layout.buildDirectory.dir('libs')
+    if (rebuild) dependsOn 'buildFishRTX'
+    inputs.property('rebuild', rebuild)
+    inputs.files(nativeFiles, new File(pinned, 'SHA256SUMS'))
+    from(dll)
+    from(pinned) { include 'licenses/**' }
+    doFirst {
+        if (!rebuild) {
+            def hashes = new File(pinned, 'SHA256SUMS').readLines('UTF-8') as Set
+            def actual = (nativeFiles.files + [dll]).collect { f ->
+                digest(f) + '  ' + source.toPath().relativize(f.toPath()).toString().replace(File.separator, '/')
+            } as Set
+            if (hashes != actual) throw new GradleException('FishRTX source or DLL changed. Rebuild with -PrebuildFishRTX.')
+        }
+        def image = new String(dll.bytes, 'ISO-8859-1')
+        for (name in ['fishHudless', 'fishNrdCreateSplit', 'fishNrdRunSplit']) {
+            if (!image.contains(name + '\u0000')) throw new GradleException("FishRTX.dll missing $name")
+        }
+    }
+}
+ext.rtxWindowsHash = runtime.flatMap { it.archiveFile }.map { digest(it.asFile) }
+tasks.named('assemble') { dependsOn runtime }

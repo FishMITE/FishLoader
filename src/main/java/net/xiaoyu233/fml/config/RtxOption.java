@@ -4,6 +4,13 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonPrimitive;
 import org.moddedmite.fishloader.config.VideoSettings;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +41,27 @@ public enum RtxOption {
     FOCUS("image","focus","6","1","2","4","6","8","12","16","32","64");
 
     public static final boolean WINDOWS = System.getProperty("os.name","").startsWith("Windows");
+    // Resolve once at startup. The optional Streamline SDK is not required for NRD.
+    public static final boolean INSTALLED = WINDOWS && installed(System.getProperty("os.arch", ""),
+            System.getProperty("fish.rtx.library"), System.getProperty("fish.rtx.installedSha256"));
+
+    static boolean installed(String arch, String library, String expected) {
+        if (!("amd64".equalsIgnoreCase(arch) || "x86_64".equalsIgnoreCase(arch))
+                || library == null || expected == null || !expected.matches("[0-9a-f]{64}")) return false;
+        try {
+            Path dll = Path.of(library);
+            if (!dll.isAbsolute() || !Files.isRegularFile(dll) || Files.size(dll) == 0) return false;
+            var digest = MessageDigest.getInstance("SHA-256");
+            try (var in = Files.newInputStream(dll)) {
+                byte[] buffer = new byte[65536];
+                for (int n; (n = in.read(buffer)) != -1;) digest.update(buffer, 0, n);
+            }
+            return HexFormat.of().formatHex(digest.digest()).equals(expected);
+        } catch (IOException | InvalidPathException | NoSuchAlgorithmException e) {
+            return false;
+        }
+    }
+
     private final String group, key, property, override, initial;
     private final List<String> choices;
     private final ConfigValue<String> setting;

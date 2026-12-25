@@ -13,8 +13,10 @@ def check(root, version):
     stage = copytree("build/distributions", root / "stage", ignore=ignore_patterns("*.sha256"))
     repo = root / "repository"
     deploy(stage, version, repo)
-    bridge = repo / "org/moddedmite/FishLoader" / version / f"fishloader-{version}-lwjgl3.jar"
+    bridge = repo / "org/moddedmite/fishloader" / version / f"fishloader-{version}-lwjgl3.jar"
     test = TestCase()
+    rtx = bridge.with_name(f"fishloader-{version}-rtx-windows-x64.zip")
+    test.assertEqual(rtx.read_bytes(), (stage / rtx.name).read_bytes())
     with patch("publish.subprocess.run", side_effect=AssertionError("unexpected write")):
         deploy(stage, version, repo)
         bridge.write_bytes(b"changed")

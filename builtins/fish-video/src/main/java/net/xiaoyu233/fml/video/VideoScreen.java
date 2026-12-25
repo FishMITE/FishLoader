@@ -39,7 +39,7 @@ public final class VideoScreen extends GuiVideoSettings {
     private static final int RT_MODE = 206, RT_SCALE = 207;
     private static final int OPTION = 230, RTX_PROFILE = 300, RTX_OPTION = 301;
     private static final int[] CAPS = {30, 60, 75, 90, 120, 144, 165, 180, 240, 360, 480, 0};
-    private static final String[] RT_MODES = System.getProperty("os.name", "").startsWith("Windows")
+    private static final String[] RT_MODES = RtxOption.INSTALLED
             ? new String[]{"off", "voxel", "water", "gi", "quality", "cinematic", "rtx"}
             : new String[]{"off", "voxel", "water", "gi", "quality", "cinematic"};
     private static final int[] RT_SCALES = {50, 67, 75, 85, 100};
@@ -233,7 +233,7 @@ public final class VideoScreen extends GuiVideoSettings {
             }
         }
 
-        if (rtVulkan && RtxOption.WINDOWS && "rtx".equalsIgnoreCase(rtMode)) y = addRtxOptions(y);
+        if (rtVulkan && RtxOption.INSTALLED && "rtx".equalsIgnoreCase(rtMode)) y = addRtxOptions(y);
 
         // 5. Interface
         y = addSection(tr("section.interface"), y + 4);
@@ -341,7 +341,7 @@ public final class VideoScreen extends GuiVideoSettings {
     }
 
     private boolean showRtxStats() {
-        return RtxOption.WINDOWS && Display.isVulkan() && "rtx".equalsIgnoreCase(VideoOption.rtModeRequested());
+        return RtxOption.INSTALLED && Display.isVulkan() && "rtx".equalsIgnoreCase(VideoOption.rtModeRequested());
     }
 
     private int diagnosticRows() {
@@ -351,12 +351,12 @@ public final class VideoScreen extends GuiVideoSettings {
     private void refreshState() {
         if (fpsButton != null) fpsButton.displayString = formatFpsLabel();
         if (applyButton != null) {
-            applyButton.enabled = RtxOption.changed(rtxDraft,false) || !draft.equals(VideoOption.saved()) || cap != VideoSettings.FPS_LIMIT.get()
+            applyButton.enabled = (RtxOption.INSTALLED && RtxOption.changed(rtxDraft,false)) || !draft.equals(VideoOption.saved()) || cap != VideoSettings.FPS_LIMIT.get()
                     || !rtMode.equals(VideoOption.rtModeSaved()) || rtScale != VideoOption.rtScaleSaved();
         }
         String requestedMode = VideoOption.rtModeRequested();
         boolean cinematicActive = "cinematic".equalsIgnoreCase(requestedMode) || "cinematic".equalsIgnoreCase(rtMode);
-        restart = RtxOption.changed(rtxDraft,true) || !rtMode.equals(requestedMode) || (cinematicActive && rtScale != VideoOption.rtScaleRequested());
+        restart = (RtxOption.INSTALLED && RtxOption.changed(rtxDraft,true)) || !rtMode.equals(requestedMode) || (cinematicActive && rtScale != VideoOption.rtScaleRequested());
         for (VideoOption option : VideoOption.values()) {
             if (option.isRayTracing() && !cinematicActive) continue;
             restart |= option.requested() != draft.contains(option);

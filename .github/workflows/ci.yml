@@ -97,7 +97,7 @@ jobs:
           (cd build/distributions && "${sha[@]}" -c SHA256SUMS)
           cmp "$BUNDLE" "build/distributions/$base.jar"
           # Fixed order shared with the comparison job below.
-          hashes=$("${sha[@]}" "build/libs/$base.jar" "build/distributions/$base"{.jar,-sources.jar,-lwjgl3.jar,-lwjgl3-sources.jar,.pom} |
+          hashes=$("${sha[@]}" "build/libs/$base.jar" "build/distributions/$base"{.jar,-sources.jar,-lwjgl3.jar,-lwjgl3-sources.jar,-rtx-windows-x64.zip,.pom} |
             awk '{printf "%s%s", (NR == 1 ? "" : " "), $1}')
           echo "$RUNNER_OS=$hashes" >> "$GITHUB_OUTPUT"
 
@@ -154,7 +154,7 @@ jobs:
           repo="build/test-maven-lowercase/org/moddedmite/fishloader/$VERSION"
           cmp "$BUNDLE" "$repo/$base.jar"
           mkdir build/release
-          cp "$repo/$base"{.jar,-sources.jar,-lwjgl3.jar,-lwjgl3-sources.jar,.pom} build/release/
+          cp "$repo/$base"{.jar,-sources.jar,-lwjgl3.jar,-lwjgl3-sources.jar,-rtx-windows-x64.zip,.pom} build/release/
           cd build/release
           cp ../distributions/SHA256SUMS .
           sha256sum --check SHA256SUMS
@@ -188,7 +188,7 @@ jobs:
           import os
           import re
 
-          artifacts = ("Thin JAR", "Maven bundle", "Sources JAR", "LWJGL 3 JAR", "LWJGL 3 sources", "POM")
+          artifacts = ("Thin JAR", "Maven bundle", "Sources JAR", "LWJGL 3 JAR", "LWJGL 3 sources", "Windows RTX ZIP", "POM")
           platforms = ("Linux", "Windows", "macOS")
           hashes = {}
           for platform in platforms:

@@ -10,6 +10,7 @@ tasks.withType(AbstractArchiveTask).configureEach {
 def base = "fishloader-${project.version}".toString()
 def distribution = layout.buildDirectory.dir('distributions')
 def publicationFiles = [
+        (base + '-rtx-windows-x64.zip'): tasks.named('rtxWindowsZip', Zip).flatMap { it.archiveFile },
         (base + '.jar'): tasks.named('shadowJar', Jar).flatMap { it.archiveFile },
         (base + '-sources.jar'): tasks.named('loaderSourcesJar', Jar).flatMap { it.archiveFile },
         (base + '-lwjgl3.jar'): tasks.named('lwjgl3Jar', Jar).flatMap { it.archiveFile },
