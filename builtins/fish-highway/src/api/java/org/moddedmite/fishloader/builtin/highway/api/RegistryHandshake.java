@@ -4,7 +4,7 @@ import java.util.List;
 
 /** The mandatory login extension is scoped to the game class loader, just like LegacyBindings. */
 public final class RegistryHandshake {
-    public static final int PROTOCOL = 4;
+    public static final int PROTOCOL = 5;
     private static final String PREFIX = "fish-highway/";
     private static final ClassValue<RegistryHandshake> GAMES = new ClassValue<>() {
         @Override protected RegistryHandshake computeValue(Class<?> type) { return new RegistryHandshake(); }

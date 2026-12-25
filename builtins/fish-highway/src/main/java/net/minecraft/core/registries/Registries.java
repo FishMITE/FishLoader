@@ -2,6 +2,8 @@ package net.minecraft.core.registries;
 
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.Enchantment;
+import net.minecraft.Potion;
 import net.minecraft.Block;
 import net.minecraft.Item;
 import net.minecraft.core.Registry;
@@ -18,6 +20,11 @@ public final class Registries {
 
     public static final ResourceKey<Registry<BlockEntityType<?>>> BLOCK_ENTITY_TYPE =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("block_entity_type"));
+
+    public static final ResourceKey<Registry<Potion>> POTION =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("potion"));
+    public static final ResourceKey<Registry<Enchantment>> ENCHANTMENT =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("enchantment"));
 
     private Registries() {}
 }

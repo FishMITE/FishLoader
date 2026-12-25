@@ -9,6 +9,8 @@ import net.minecraft.EntityList;
 import net.minecraft.Item;
 import net.minecraft.ItemBlock;
 import net.minecraft.TileEntity;
+import net.minecraft.Potion;
+import net.minecraft.Enchantment;
 import net.minecraft.core.Registry;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.EntityListAccessor;
@@ -26,6 +28,8 @@ import static net.minecraft.core.registries.BuiltInRegistries.BLOCK;
 import static net.minecraft.core.registries.BuiltInRegistries.BLOCK_ENTITY_TYPE;
 import static net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE;
 import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
+import static net.minecraft.core.registries.BuiltInRegistries.POTION;
+import static net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT;
 
 /** Validate live game mappings before sealing the registries. Reports never supply runtime IDs. */
 final class RegistryReport {
@@ -41,6 +45,8 @@ final class RegistryReport {
         var report = new RegistryReport();
         report.check("block", BLOCK, Block.blocksList, block -> block.blockID);
         report.check("item", ITEM, Item.itemsList, item -> item.itemID);
+        report.check("potion", POTION, Potion.potionTypes, Potion::getId);
+        report.check("enchantment", ENCHANTMENT, Enchantment.enchantmentsList, enchantment -> enchantment.effectId);
         for (Block block : BLOCK) {
             int slot = block.blockID;
             if (ConstructionContext.isBlockOnly(slot)) {
@@ -177,6 +183,8 @@ final class RegistryReport {
             Files.writeString(dir.resolve("item.json"), gson.toJson(entries(ITEM)));
             Files.writeString(dir.resolve("entity_type.json"), gson.toJson(types(ENTITY_TYPE, EntityListAccessor.classes())));
             Files.writeString(dir.resolve("block_entity_type.json"), gson.toJson(types(BLOCK_ENTITY_TYPE, TileEntityAccessor.classes())));
+            Files.writeString(dir.resolve("potion.json"), gson.toJson(entries(POTION)));
+            Files.writeString(dir.resolve("enchantment.json"), gson.toJson(entries(ENCHANTMENT)));
             Files.writeString(dir.resolve("unresolved.json"), gson.toJson(unresolved));
             Files.writeString(dir.resolve("aliases.json"), gson.toJson(aliases));
         } catch (IOException | RuntimeException error) {

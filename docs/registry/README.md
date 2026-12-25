@@ -100,9 +100,9 @@ java -cp "$FISHLOADER_ALL" org.moddedmite.fishloader.builtin.HighwayConstructors
 
 - [LegacyRegistryBridge](../../builtins/fish-legacy/src/main/java/org/moddedmite/fishloader/builtin/legacy/game/LegacyRegistryBridge.java) 在旧 Item 和 Block 事件都成功后提交，在成就与配方事件之前完成。回放时也能接收单次旧调用。原有对象和 ItemBlock 直接复用，不重新构造。
 - Highway 先连接两张表再读取游戏静态字段。旧事件可能在 `Block.<clinit>` 中触发，早于表创建的绑定先排队，在表连接时处理。内置对象由 vanilla.tsv 的实际绑定标识，旧 getter 不触发游戏初始化。
-- 旧分配器以 `modId` 和分配名称提供候选键。只有事件 namespace 匹配、名称合法、槽位对应实际对象且无歧义时才采用。旧物品可能将分配结果直接传入构造器，也可能先减 256。两种候选槽位同时有对象时不自动绑定。仅有贴图名、翻译键、数字 ID 或 namespace 的对象仍按原编号运行，`getKey` 返回 null。
+- 旧分配器的命名映射和显式 `legacy-*.json` 映射可提供候选键；事件 namespace 不参与匹配。旧对象的数值构造参数会在模组类被识别时改成 Highway 分配的内部槽位。仅有贴图名、翻译键或 namespace 而没有稳定 path 的对象需要补显式映射，不能猜出注册键。
 - Highway 避让已加载旧模组配置中的编号和已申请的槽位。旧模组在 Highway 分配之后才首次加载的固定编号无法提前预知，冲突时受保护的槽位会拒绝覆盖。旧事件的显式数组别名不会成为第二个注册键。
-- [LegacyNamespaceBridge](../../builtins/fish-legacy/src/main/java/org/moddedmite/fishloader/builtin/legacy/game/LegacyNamespaceBridge.java) 只记录显式写入的对象。原版和 MITE 内置对象默认返回 `"Minecraft"`，可写一次，保留大小写。同值重写也抛异常。新对象从注册键读取 namespace 并锁定。ItemBlock 栈查 Block，其余栈查 Item，实体保持原行为。
+- [LegacyNamespaceBridge](../../builtins/fish-legacy/src/main/java/org/moddedmite/fishloader/builtin/legacy/game/LegacyNamespaceBridge.java) 不保存旧 setter 的值。已注册对象从正式键读取 namespace；未绑定旧对象返回 `"Minecraft"`。ItemBlock 栈查 Block，其余栈查 Item。
 
 [混合启动探针](../../tests/probes/java/smoke/HighwayLegacyProbe.java) 与独立新模组一起运行，覆盖客户端、服务端、提前加载与常规入口、旧事件回放和配方查询。可运行 `sh gradlew launchTest --tests '*LaunchTest.highwayWithLegacy'`。
 
@@ -208,14 +208,14 @@ java -cp "$FISHLOADER_ALL" org.moddedmite.fishloader.builtin.HighwayConstructors
 | --- | --- |
 | `Data.version` | Anvil 存储版本 19133，单人模式首次保存也写入 |
 | `Data.fml_version` | 保留旧模组使用的 FML 版本，独立于 Highway |
-| `Data.FishHighway.DataVersion` | 整数 6，标识当前世界格式 |
+| `Data.FishHighway.DataVersion` | 整数 7，标识当前世界格式 |
 | `Data.FishHighway.Registries["minecraft:block"]` | 全部已注册方块的正式名称，按字符串排序，不含虚拟空气 |
 | `Data.FishHighway.Registries["minecraft:item"]` | 全部已注册物品的正式名称，包括 ItemBlock |
 | `Data.FishHighway.Registries["minecraft:entity_type"]` | 全部实体类型的正式名称 |
 | `Data.FishHighway.Registries["minecraft:block_entity_type"]` | 全部方块实体类型的正式名称 |
-| `Data.FishHighway.RegistryChecksum` | 四组有序名称的 CRC32C，用于检查列表损坏 |
+| `Data.FishHighway.RegistryChecksum` | 六组有序名称的 CRC32C，用于检查列表损坏 |
 
-[RegistrySnapshot](../../builtins/fish-highway/src/main/java/org/moddedmite/fishloader/builtin/highway/game/serialization/RegistrySnapshot.java) 只记录完整的 `namespace:path`。数字编号、别名、旧 namespace 大小写和调试导出都不参与比较。四张表分别校验，同名条目不能跨表补位。
+[RegistrySnapshot](../../builtins/fish-highway/src/main/java/org/moddedmite/fishloader/builtin/highway/game/serialization/RegistrySnapshot.java) 只记录完整的 `namespace:path`。数字编号、别名、旧 namespace 大小写和调试导出都不参与比较。六张表分别校验，同名条目不能跨表补位。
 
 - **增加内容**可以打开世界。下次保存时，快照会包含新增名称。该策略覆盖所有注册项，因此即使没有实际使用，随后移除也会阻止加载。
 - **注册名丢失或改名**会停止加载，日志按注册表列出缺少的名称。单人模式启动时会显示错误界面。请恢复缺少的模组或原有正式键。
@@ -307,7 +307,7 @@ java -cp "$FISHLOADER_ALL" org.moddedmite.fishloader.builtin.HighwayConstructors
 **客户端和服务端必须同时升级。** 5.10 起网络协议版本为 4，世界格式保持 6。两端可以按不同顺序注册同一批内容。服务端使用自己的数字编号，客户端为每条 TCP 连接建立独立的换算表。例如服务端 4095 和客户端 1024 同为 `probe:high` 时，接收区块后客户端会在本地存入 1024。
 
 1. 冻结注册表时，[RegistryLayout](../../builtins/fish-highway/src/main/java/org/moddedmite/fishloader/builtin/highway/game/network/RegistryLayout.java) 按名称排序，计算方块、物品、实体类型、方块实体类型、统计和成就的 SHA-256 摘要。物品形式、基础耐久和统计值类型也参与比较。运行时编号不参与摘要。
-2. Packet2 保留原有模组检查，在 signatures 中增加 `fish-highway/4/<摘要>`。服务端要求原始 FishModLoader 标记和唯一匹配的 Highway 标记。缺失、重复、协议或内容不一致都会拒绝登录。纯客户端模组可以保留，但双方须具有相同的注册项。
+2. Packet2 保留原有模组检查，在 signatures 中增加 `fish-highway/5/<摘要>`。服务端要求原始 FishModLoader 标记和唯一匹配的 Highway 标记。缺失、重复、协议或内容不一致都会拒绝登录。纯客户端模组可以保留，但双方须具有相同的注册项。
 3. Packet1 在原始登录数据之前写入协议标记、摘要和各表按相同顺序排列的编号。方块、物品和已绑定实体类型的编号各占两个字节，统计各占四个字节。客户端按本地表长度读取，检查重复、越界和 ItemBlock 配对，随后解析登录包内的世界成就。
 4. [RegistryConnection](../../builtins/fish-highway/src/main/java/org/moddedmite/fishloader/builtin/highway/game/network/RegistryConnection.java) 在读包、发包和处理队列时绑定当前连接。映射相同时沿用原编号。独立连接不共享映射，不改变全局注册表或存档。单人内存连接没有网络编解码。
 
@@ -466,12 +466,12 @@ Optional<ItemBlock> form = Highway.getBlockItem(ore.get());
 
 Highway 无编号工厂预留槽位后，旧注册事件会在修改名称、贴图、创造栏或创建方块物品之前拒绝这些目标。构造期间也不能通过 setNamespace 抢先写入旧值。旧分配器和物品数组别名避开预留槽，包括无物品方块对应的空槽。原有旧方块仍能先通过方块事件注册，再通过物品事件补上 ItemBlock。
 
-这些检查覆盖加载器提供的注册入口。直接改写游戏数组或调用游戏对象的资源 setter 仍由模组自行负责。旧接口的显式 namespace 只影响兼容视图，不会重命名存档条目。
+这些检查覆盖加载器提供的注册入口。旧 namespace 参数和 setter 无效，旧数字注册参数不决定内部槽位；缺少稳定键的旧对象需要显式迁移映射。显示名称、贴图和创造栏参数仍按原义处理。
 
 <a id="entities"></a>
 ## 第五阶段总结　R196 实体与方块实体
 
-**世界格式 6，联机协议 4。** 客户端和服务端一起升级，使用新世界。旧 Mod 可以继续通过 fish-legacy 注册，旧数字存档不提供迁移。以下按开发任务列出当前入口，5.0 至 5.13 各节记录实现过程。
+**第五阶段当时使用世界格式 6、联机协议 4。** 当前格式已由第七阶段升级到世界格式 7、联机协议 5。客户端和服务端一起升级，使用新世界。旧 Mod 可以继续通过 fish-legacy 注册，旧数字存档不提供迁移。以下按开发任务列出当前入口，5.0 至 5.13 各节记录实现过程。
 
 | 开发任务 | 推荐入口 | 说明 |
 |---|---|---|
@@ -742,6 +742,37 @@ public void setCarried(Block block, int metadata) {
 - `BLOCK_STATE` 占一个 short 槽位。高 12 位保存本端方块编号，低 4 位保存元数据。客户端处理 Packet24 和 Packet40 时只对相应方块状态槽位换号，普通 SHORT 保持原值。
 - `IDENTIFIER` 占一个字符串槽位，完整的 namespace:path 最长 64 个字符。只传资源名，无需对应注册表条目。它不检查客户端是否有该资源。
 - 两种序列化器都参与布局校验。协议仍为 4，世界格式仍为 6。当前 BlockState 保留 R196 元数据语义，尚未提供高版本的属性系统。
+
+## 第六阶段 6.0　属性映射与 BlockPos 基础
+
+新增 `net.minecraft.world.level.block.state.properties` 下的 `Property`、`BooleanProperty`、`IntegerProperty` 和 `EnumProperty`，以及 `StateDefinition`。属性按 builder 添加顺序、再按各自的可能值顺序生成组合，组合索引映射到 R196 metadata。状态数超过 16、属性重名或值不属于定义时拒绝构造或变更。`BlockState` 增加 `getValue`、`setValue` 和 `cycle`，setter 返回新状态。`BlockBehaviour.Properties.stateProperties(...)` 在构造配置应用时建立定义；方块通过 `BlockStateAccess.defaultBlockState()` 取得默认状态，并用 `registerDefaultState(...)` 指定另一种默认组合。
+
+```java
+var powered = BooleanProperty.create("powered");
+var age = IntegerProperty.create("age", 0, 3);
+var definition = StateDefinition.builder(block).add(powered, age).create();
+BlockState state = definition.state(0).setValue(powered, true).setValue(age, 2);
+```
+
+加入 `net.minecraft.core.BlockPos`，提供坐标读取、`offset`、`above`、`below`、基于 R196 `EnumDirection` 的 `relative`，以及 26/12/26 位 `asLong` / `of` 打包。`WorldBlockStateAccess` 为 `World` 提供 `getBlockState(BlockPos)` 和 `setBlock(BlockPos, BlockState, flags)`，在边界处将状态映射回现有方块 ID 与 metadata 存储。
+
+当前模组方块从 `BlockBehaviour.Properties.stateProperties(...)` 声明属性。原版方块和未声明属性的旧方块仍保留既有 metadata 行为。世界读写通过 `WorldBlockStateAccess` 适配到 R196 区块存储，存档和网络格式继续使用 metadata，协议和世界版本不变。
+
+## 第七阶段 7.0　效果注册表扩展
+
+扩展 `Registries` 和 `BuiltInRegistries`，新增 `POTION`、`ENCHANTMENT` 两张表。已有的 `ENTITY_TYPE` 和 `BLOCK_ENTITY_TYPE` 保持阶段五实现，并与这两张表共同冻结、写入世界注册表快照和运行时诊断。原版及 MITE 内置 Potion、Enchantment 按 R196 数组中的规范槽位绑定，稳定键按显式字段名映射；旧附魔注册事件在 bootstrap 前写入的对象也会被收录。
+
+新内容使用 `Highway.registerPotion(Identifier, IntFunction)` 和 `Highway.registerEnchantment(Identifier, IntFunction)`。Highway 选定空闲 MITE 槽位后才调用工厂。Potion 从 24 起递增分配，Enchantment 从数组尾部递减分配。工厂必须用给定槽位构造并占有对应数组项，否则启动失败。现有对象重载和直接 `Registry.register` 也保留，但对象必须已由 MITE 构造器放入其数值数组。
+
+Potion ID 仍受 256 个槽位和 R196 药水物品编码约束，Enchantment ID 仍受 R196 附魔数组及短整型 NBT 编码约束。本阶段不改写药水伤害值或附魔 NBT 的数值格式。世界版本升到 7，注册表快照新增 Potion 和 Enchantment 两表；联机协议升到 5，并将两表的键与实际槽位写入摘要。双方编号不同会拒绝联机，避免按错误附魔或药水效果解释原有数值包。
+
+## 第七阶段 7.1　旧注册入口统一适配
+
+旧 `BlockRegistryEvent`、`ItemRegistryEvent`、`EntityRegisterEvent`、`TileEntityRegisterEvent` 和 `EnchantmentRegistryEvent` 保留二进制签名并标记弃用。事件写入最终进入 Highway 注册表校验与冻结流程。旧 namespace 参数和 `setNamespace` 不再影响身份；getter 对已注册对象从正式键返回 namespace，未绑定对象沿用 `Minecraft` 默认值。`IEntity.setNamespace` 同样是无操作。
+
+旧实体事件传入的数字 ID 被忽略，运行时槽位由内部分配器选择；旧 ItemBlock 重载的 `itemId` 被忽略，物品形式仍绑定在所属方块的规范槽位。Block、Item、Potion、Enchantment 的模组侧旧数字构造器保留原描述符；Loader 能识别调用类所属模组时，Mixin 在写入 MITE 数组前改成空闲内部槽位。原版和 MITE 自有类的固定槽位构造保持不变。生成且无法识别来源的类需要显式映射，不能依赖旧数字自动变成现代键。`IdUtil`、`IdAllocator`、附魔注册事件、namespace 接口和旧内容注册事件均标记弃用。
+
+兼容事件只有在取得稳定路径时才创建现代键。Item/Block 的纯贴图路径不作为注册键猜测，只有旧分配器已记录的命名映射或显式 `fish-highway/legacy-*.json` 映射可导入；没有稳定名称的注册会报错并要求映射。旧实体名的 path 可以转换，namespace 从配置映射或所属模组身份获得。纹理、翻译名、CreativeTab、刷怪蛋颜色等仍然按原义生效。
 
 ## 早期设计记录
 

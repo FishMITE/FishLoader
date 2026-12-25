@@ -112,6 +112,11 @@ public final class LegacyBindings<T> {
         return reserved.get(slot);
     }
 
+    public Identifier configuredKey(int slot) {
+        var mapping = configured.get(slot);
+        return mapping == null ? null : mapping.name;
+    }
+
     /** Includes slots reserved for ID-free factories before publication and intentionally empty item slots. */
     public boolean claimed(int slot) {
         return slot >= 0 && claimed.test(slot);
@@ -123,6 +128,25 @@ public final class LegacyBindings<T> {
 
     public synchronized void reserveSlot(int slot) {
         if (!closed && slot >= 0 && slot < 32000) reserved.set(slot);
+    }
+
+    /** Move a compatibility allocator reservation after ignoring its caller-selected numeric slot. */
+    public synchronized void relocateReservation(int from, int to) {
+        if (from == to) return;
+        var allocation = allocations.remove(from);
+        if (allocation != null) {
+            var iterator = allocations.entrySet().iterator();
+            while (iterator.hasNext()) {
+                var entry = iterator.next();
+                if (entry.getValue().equals(allocation)) {
+                    reserved.clear(entry.getKey());
+                    iterator.remove();
+                }
+            }
+            if (allocation.name != null) allocations.put(to, allocation);
+        }
+        if (!configured.containsKey(from)) reserved.clear(from);
+        reserveSlot(to);
     }
 
     /** The allocator's public return value and the slot after MITE's constructor offset may differ. */
@@ -139,6 +163,14 @@ public final class LegacyBindings<T> {
         if (allocation == null || allocation.name == null || namespace == null
                 || !allocation.name.getNamespace().equalsIgnoreCase(namespace)) return null;
         // Never guess between two live objects, or between conflicting allocator names.
+        if (allocation.alternative >= 0 && occupied.test(allocation.alternative)) return null;
+        return allocation.name;
+    }
+
+    /** Resolve the old allocator's registered path without consulting an obsolete namespace argument. */
+    public synchronized Identifier resolve(int slot, IntPredicate occupied) {
+        var allocation = allocations.get(slot);
+        if (allocation == null || allocation.name == null) return null;
         if (allocation.alternative >= 0 && occupied.test(allocation.alternative)) return null;
         return allocation.name;
     }

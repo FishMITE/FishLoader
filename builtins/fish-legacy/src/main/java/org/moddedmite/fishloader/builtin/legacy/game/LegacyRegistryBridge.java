@@ -15,8 +15,8 @@ public final class LegacyRegistryBridge {
     private static final LegacyBindings<Item> ITEMS = LegacyBindings.of(Item.class);
     private static final ThreadLocal<LegacyRegistryBridge> ACTIVE = new ThreadLocal<>();
 
-    private final IdentityHashMap<Block, String> blocks = new IdentityHashMap<>();
-    private final IdentityHashMap<Item, String> items = new IdentityHashMap<>();
+    private final IdentityHashMap<Block, Identifier> blocks = new IdentityHashMap<>();
+    private final IdentityHashMap<Item, Identifier> items = new IdentityHashMap<>();
 
     private LegacyRegistryBridge() {}
 
@@ -55,45 +55,98 @@ public final class LegacyRegistryBridge {
     }
 
     // Some event buses replay callbacks after the normal dispatch has completed.
-    public static void item(Item item, String namespace) {
+    public static void item(Item item, String ignoredNamespace) {
+        if (allocatedKeyOrNull(item) == null && ITEMS.configuredKey(item.itemID) != null) return;
         var batch = ACTIVE.get();
-        if (batch == null) bindItem(item, namespace);
-        else batch.items.put(item, namespace);
+        if (batch == null) bindItem(item, allocatedKey(item));
+        else batch.items.put(item, allocatedKey(item));
     }
 
-    public static void block(Block block, String namespace) {
+    public static void itemPath(Item item, String path) {
+        var key = allocatedKeyOrNull(item);
+        if (key == null) {
+            if (ITEMS.configuredKey(item.itemID) != null) return;
+            throw missing(item, item.itemID);
+        }
         var batch = ACTIVE.get();
-        if (batch == null) bindBlock(block, namespace);
-        else batch.blocks.put(block, namespace);
+        if (batch == null) bindItem(item, key);
+        else batch.items.put(item, key);
+    }
+
+    public static void block(Block block, String ignoredNamespace) {
+        if (allocatedKeyOrNull(block) == null && BLOCKS.configuredKey(block.blockID) != null) return;
+        var batch = ACTIVE.get();
+        if (batch == null) bindBlock(block, allocatedKey(block));
+        else batch.blocks.put(block, allocatedKey(block));
+    }
+
+    public static void blockPath(Block block, String path) {
+        var key = allocatedKeyOrNull(block);
+        if (key == null) {
+            if (BLOCKS.configuredKey(block.blockID) != null) return;
+            throw missing(block, block.blockID);
+        }
+        var batch = ACTIVE.get();
+        if (batch == null) bindBlock(block, key);
+        else batch.blocks.put(block, key);
     }
 
     public static void blockItem(Block block) {
+        var batch = ACTIVE.get();
+        if (batch != null && batch.blocks.containsKey(block)) return;
         var legacy = (IBlock) block;
-        if (legacy.hasNamespaceSet()) block(block, legacy.getNamespace());
+        if (BLOCKS.modKey(block) != null) return;
+        block(block, "");
     }
 
-    private static void bindBlock(Block block, String namespace) {
+    private static Identifier allocatedKey(Block block) {
+        var key = allocatedKeyOrNull(block);
+        if (key == null) throw missing(block, block.blockID);
+        return key;
+    }
+
+    private static Identifier allocatedKeyOrNull(Block block) {
+        int slot = block.blockID;
+        var key = BLOCKS.resolve(slot, ignored -> false);
+        return key;
+    }
+
+    private static Identifier allocatedKey(Item item) {
+        var key = allocatedKeyOrNull(item);
+        if (key == null) throw missing(item, item.itemID);
+        return key;
+    }
+
+    private static Identifier allocatedKeyOrNull(Item item) {
+        if (item instanceof ItemBlock form) return allocatedKeyOrNull(form.getBlock());
+        int slot = item.itemID;
+        var key = ITEMS.resolve(slot, other -> other >= 0 && other < Item.itemsList.length && Item.itemsList[other] != null);
+        return key;
+    }
+
+    private static IllegalStateException missing(Object value, int slot) {
+        return new IllegalStateException("No modern key for legacy registration " + value.getClass().getName()
+                + " in slot " + slot + "; add a Highway legacy mapping or use an explicit registry path");
+    }
+
+    private static void bindBlock(Block block, Identifier name) {
         int slot = block.blockID;
         if (slot <= 0 || slot > 4095 || Block.blocksList[slot] != block) return;
-        Identifier name = BLOCKS.resolve(namespace, slot, ignored -> false);
-        if (name == null) return;
         BLOCKS.bind(block, name);
         if (Item.itemsList[slot] instanceof ItemBlock form && form.getBlock() == block && form.itemID == slot) {
             ITEMS.bind(form, name);
         }
     }
 
-    private static void bindItem(Item item, String namespace) {
+    private static void bindItem(Item item, Identifier name) {
         if (item instanceof ItemBlock form) {
             Block block = form.getBlock();
-            if (block != null) bindBlock(block, namespace);
+            if (block != null) bindBlock(block, name);
             return;
         }
         int slot = item.itemID;
         if (slot < 0 || slot >= Item.itemsList.length || Item.itemsList[slot] != item) return;
-        Identifier name = ITEMS.resolve(namespace, slot,
-                other -> other < Item.itemsList.length && Item.itemsList[other] != null);
-        if (name != null) ITEMS.bind(item, name);
+        ITEMS.bind(item, name);
     }
 
     public static void checkAlias(int slot) {

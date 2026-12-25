@@ -209,7 +209,7 @@ public final class HighwayNetworkProbe {
                     System.out.println("Highway rejected incompatible entity layout");
                     return;
                 }
-                check(sig.startsWith("fish-highway/4/") && !hello.accepts(List.of(sig.replace("/4/", "/3/"))),
+                check(sig.startsWith("fish-highway/5/") && !hello.accepts(List.of(sig.replace("/5/", "/4/"))),
                         "Protocol version");
                 check(hello.accepts(List.of("FishModLoader", sig)) && !hello.accepts(List.of(sig, sig))
                         && !hello.accepts(List.of("FishModLoader")) && !hello.accepts(List.of(sig + "0")), "Handshake");

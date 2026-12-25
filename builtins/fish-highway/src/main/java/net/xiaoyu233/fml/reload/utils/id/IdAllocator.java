@@ -23,6 +23,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
+@Deprecated(since = "4.2.0", forRemoval = false)
 public class IdAllocator {
     private static final String GLOBAL_FILE = FishLoader.CONFIG_DIR + "/id/!ranges.cfg";
     private static final String MOD_DIR = FishLoader.CONFIG_DIR + "/id/";

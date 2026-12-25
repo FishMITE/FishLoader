@@ -160,26 +160,28 @@ class LaunchTest {
                 direct=5000
                 later=4097
                 """);
+        var legacyKeys = Files.createDirectories(dir.resolve("config/fish-highway"));
+        Files.writeString(legacyKeys.resolve("legacy-entities.json"), "{\"OldProjectile\":\"compat:old_projectile\"}");
+        Files.writeString(legacyKeys.resolve("legacy-block-entities.json"), "{\"OldStorage\":\"compat:old_storage\"}");
+        Files.writeString(legacyKeys.resolve("legacy-blocks.json"), "{\"3005\":\"compat:aliased_block\"}");
+        Files.writeString(legacyKeys.resolve("legacy-items.json"), "{\"3005\":\"compat:aliased_block\"}");
         if (order.equals("mapped") || order.equals("conflict")) {
-            var config = Files.createDirectories(dir.resolve("config/fish-highway"));
+            var config = legacyKeys;
             if (order.equals("mapped")) Files.writeString(config.resolve("legacy-block-entities.json"),
                     "{\"OldStorage\":\"compat:custom_storage\"}");
-            if (order.equals("mapped")) Files.writeString(config.resolve("legacy-blocks.json"), """
-                    {"3005":"compat:aliased_block"}
-                    """);
             Files.writeString(config.resolve("legacy-items.json"), order.equals("mapped")
                     ? """
                       {"6000":"compat:manual", "3005":"compat:aliased_block", "4098":"compat:reserved"}
                       """
                     : """
-                      {"6000":"wrong:manual"}
+                      {"6000":"wrong:manual", "3005":"compat:aliased_block"}
                       """);
         }
         var result = run(dir, classpath(side), Map.of("minecraft.path", GAME, "fish.debug.dumpRegistries", true,
                 "fabric.addMods", System.getProperty("probe.highwayMod")),
                 "smoke.HighwayLegacyProbe", side, order);
         if (order.equals("conflict")) {
-            result.expect("Highway rejected incompatible legacy mapping");
+            result.expect("Highway ignored legacy namespace");
             return;
         }
         result.expect("Highway external mod verified", "Highway and legacy verified " + order);
@@ -189,9 +191,9 @@ class LaunchTest {
         assertTrue(Files.readString(report.resolve("entity_type.json")).contains("HighwayMod$Projectile"));
         String tiles = Files.readString(report.resolve("block_entity_type.json"));
         assertTrue(tiles.contains("example:copper_ore"));
-        assertTrue(tiles.contains(order.equals("mapped") ? "compat:custom_storage" : "legacy:old_storage"));
+        assertTrue(tiles.contains(order.equals("mapped") ? "compat:custom_storage" : "compat:old_storage"));
         assertEquals(!order.equals("mapped"), Files.readString(report.resolve("unresolved.json")).contains("\"item/6000\""));
-        assertTrue(Files.readString(report.resolve("aliases.json")).contains("\"item/6100\""));
+        assertFalse(Files.readString(report.resolve("aliases.json")).contains("\"item/6100\""));
     }
 
     @ParameterizedTest

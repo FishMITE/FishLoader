@@ -81,7 +81,16 @@ public final class RegistryLayout {
         // Block entity updates use names in NBT. Packet132.actionType is a protocol opcode.
         names(hash, definitions);
         names(hash, BLOCK_ENTITY_TYPE.keySet().stream().map(Object::toString).sorted().toList());
+        fixedIds(hash, net.minecraft.core.registries.BuiltInRegistries.POTION);
+        fixedIds(hash, net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT);
         digest = hash.digest();
+    }
+
+    /** Potion and enchantment references remain numeric in R196 packets, so peers must share exact slots. */
+    private static <T> void fixedIds(MessageDigest hash, net.minecraft.core.Registry<T> registry) {
+        var entries = new TreeSet<String>();
+        for (T value : registry) entries.add(registry.getKey(value) + "|" + registry.getId(value));
+        names(hash, entries);
     }
 
     private static int[] table(MessageDigest hash, Map<String, Integer> sorted) {

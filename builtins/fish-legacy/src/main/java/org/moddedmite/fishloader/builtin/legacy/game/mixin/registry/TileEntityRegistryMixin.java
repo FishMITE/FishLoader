@@ -29,7 +29,7 @@ public abstract class TileEntityRegistryMixin {
         RegistrationDispatcher.post(new TileEntityRegisterEvent(new TileEntityRegisterEvent.TileEntityRegisterer() {
             @Override
             public <E extends TileEntity> void register(Class<E> clazz, String name) {
-                var key = keys.resolve("legacy", name);
+                var key = keys.resolve(clazz, name);
                 if (classToNameMap.containsKey(clazz) || nameToClassMap.containsKey(name)
                         || nameToClassMap.containsKey(key.toString())) {
                     throw new IllegalArgumentException("Occupied block entity mapping " + name);

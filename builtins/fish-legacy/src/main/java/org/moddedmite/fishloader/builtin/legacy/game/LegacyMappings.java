@@ -63,10 +63,6 @@ public final class LegacyMappings {
         if (value == null || id.applyAsInt(value) != slot) {
             throw new IllegalStateException(file + ": missing or aliased slot " + slot + " for " + name);
         }
-        if (LegacyNamespaceBridge.isSet(value)
-                && !name.getNamespace().equalsIgnoreCase(LegacyNamespaceBridge.get(value))) {
-            throw new IllegalStateException(file + ": namespace mismatch at slot " + slot + " for " + name);
-        }
         return value;
     }
 }

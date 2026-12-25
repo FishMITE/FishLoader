@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+/** @deprecated Register effects with the Highway registry API during common initialization. */
+@Deprecated(since = "4.2.0", forRemoval = false)
 public class EnchantmentRegistryEvent {
     private final List<Enchantment> enchantmentList = new ArrayList<>();
 

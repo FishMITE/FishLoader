@@ -5,6 +5,9 @@
   "mixins": [
     "BlockMixin",
     "runtime.EntitySizeAccessor",
+    "runtime.PotionMixin",
+    "runtime.EnchantmentMixin",
+    "runtime.ItemMixin",
     "runtime.ThrowableAccessor",
     "runtime.DataWatcherAccessor",
     "runtime.EntityTrackerMixin",

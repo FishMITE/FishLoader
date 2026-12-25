@@ -63,6 +63,7 @@ allow 'fish-highway', loader, 'CONFIG_DIR'
 allow 'fish-highway', fml + 'util.Constants', 'FML_SAVE_VERSION'
 allow 'fish-highway', fml + 'util.RangedIncrementNumber', 'create(int,int)', 'getNext()'
 allow 'fish-legacy', loader, 'LOGGER', 'getModIdForClass(java.lang.Class)', 'reloadAllConfigs()'
+allow 'fish-highway', loader, 'getModIdForClass(java.lang.Class)'
 allow 'fish-legacy', fml + 'util.WriteLockField', 'create(java.lang.Object)', 'createLocked(java.lang.Object)',
         'get()', 'set(java.lang.Object)', 'isLocked()'
 allow 'fish-menu', fml + 'util.Constants', 'VERSION'

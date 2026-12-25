@@ -10,7 +10,7 @@ public abstract class EntityMixin implements IEntity {
 
     public String getNamespace() { return EntityUtil.getNamespace(((Entity) (Object) this).getClass());}
 
-    public void setNamespace(String namespace) { throw new UnsupportedOperationException();}
+    public void setNamespace(String namespace) { /* Deprecated identity setter, retained as a no-op. */ }
 
     public boolean hasNamespaceSet() { return true; }
 }

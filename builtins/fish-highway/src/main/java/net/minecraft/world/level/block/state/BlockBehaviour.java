@@ -10,6 +10,9 @@ import org.moddedmite.fishloader.builtin.highway.game.BlockInitialization;
 import org.moddedmite.fishloader.builtin.highway.game.ConstructionContext;
 
 import java.util.Objects;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.world.level.block.state.properties.Property;
 
 /** Property namespace for R196 blocks. The game retains its existing Block hierarchy. */
 public final class BlockBehaviour {
@@ -24,6 +27,7 @@ public final class BlockBehaviour {
         private float resistance = Float.NaN;
         private int light = -1;
         private boolean ticks;
+        private final List<Property<?>> stateProperties = new ArrayList<>();
 
         public static Properties of() {
             return new Properties();
@@ -76,6 +80,16 @@ public final class BlockBehaviour {
             return this;
         }
 
+        public Properties stateProperties(Property<?>... properties) {
+            for (Property<?> property : properties) {
+                Objects.requireNonNull(property);
+                if (stateProperties.stream().anyMatch(existing -> existing == property || existing.getName().equals(property.getName())))
+                    throw new IllegalArgumentException("Duplicate block property " + property.getName());
+                stateProperties.add(property);
+            }
+            return this;
+        }
+
         public Properties texture(Identifier value) {
             texture = Objects.requireNonNull(value);
             return this;
@@ -98,6 +112,7 @@ public final class BlockBehaviour {
         /** Apply before initializeBlock and the paired ItemBlock construction. */
         public void apply(Block block) {
             ((BlockInitialization) block).highway$properties(hardness, resistance, light, ticks);
+            ((BlockInitialization) block).highway$stateDefinition(stateProperties.toArray(Property<?>[]::new));
             if (texture != null) block.setTextureName(texture.toString());
         }
     }

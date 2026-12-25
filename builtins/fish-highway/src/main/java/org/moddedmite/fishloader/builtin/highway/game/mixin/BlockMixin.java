@@ -6,6 +6,9 @@ import net.minecraft.Explosion;
 import net.minecraft.BlockBreakInfo;
 import net.minecraft.CreativeTabs;
 import net.minecraft.World;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.block.EntityBlock;
 import java.util.List;
 import org.moddedmite.fishloader.builtin.highway.game.ConstructionContext;
@@ -21,9 +24,37 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.moddedmite.fishloader.builtin.highway.game.LegacyObjectSlots;
 
 @Mixin(Block.class)
 public abstract class BlockMixin implements BlockInitialization {
+    @ModifyVariable(method = "<init>(ILnet/minecraft/Material;Lnet/minecraft/BlockConstants;)V",
+            at = @At("HEAD"), argsOnly = true, ordinal = 0)
+    private static int highway$allocateLegacyBlockSlot(int requested) {
+        return LegacyObjectSlots.block(requested);
+    }
+    @Unique private StateDefinition<?, ?> highway$stateDefinition;
+    @Unique private BlockState highway$defaultState;
+
+    @Override public void highway$stateDefinition(Property<?>... properties) {
+        Block block = (Block) (Object) this;
+        highway$stateDefinition = StateDefinition.builder(block).add(properties).create();
+        highway$defaultState = BlockState.of(block, 0);
+    }
+    @Override public StateDefinition<?, ?> getStateDefinition() {
+        return highway$stateDefinition;
+    }
+    @Override public BlockState defaultBlockState() {
+        if (highway$defaultState == null) throw new IllegalStateException("Block state definition is not initialized");
+        return highway$defaultState;
+    }
+    @Override public void registerDefaultState(BlockState state) {
+        if (state == null || state.getBlock() != (Object) this) throw new IllegalArgumentException("Default state belongs to another block");
+        if (highway$stateDefinition == null || state.getMetadata() >= highway$stateDefinition.getStateCount())
+            throw new IllegalArgumentException("Default state is outside this block state definition");
+        highway$defaultState = state;
+    }
     @Inject(method = "breakBlock", at = @At("HEAD"))
     private void highway$removeTile(World world, int x, int y, int z, int id, int meta, CallbackInfo ci) {
         if ((Object) this instanceof EntityBlock) world.removeBlockTileEntity(x, y, z);

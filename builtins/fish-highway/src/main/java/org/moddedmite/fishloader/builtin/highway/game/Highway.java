@@ -8,6 +8,8 @@ import net.minecraft.TileEntity;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.Item;
 import net.minecraft.ItemBlock;
+import net.minecraft.Potion;
+import net.minecraft.Enchantment;
 import net.minecraft.core.Registry;
 import net.minecraft.core.WritableRegistry;
 import net.minecraft.core.registries.Registries;
@@ -21,6 +23,7 @@ import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.function.IntFunction;
 
 import static net.minecraft.core.registries.BuiltInRegistries.BLOCK;
 import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
@@ -67,6 +70,56 @@ public final class Highway {
 
     public static ResourceKey<BlockEntityType<?>> blockEntityTypeKey(Identifier name) {
         return ResourceKey.create(Registries.BLOCK_ENTITY_TYPE, name);
+    }
+
+    public static ResourceKey<Potion> potionKey(Identifier name) {
+        return ResourceKey.create(Registries.POTION, name);
+    }
+
+    public static ResourceKey<Enchantment> enchantmentKey(Identifier name) {
+        return ResourceKey.create(Registries.ENCHANTMENT, name);
+    }
+
+    /** The MITE constructor must already have placed the value in its legacy numeric array. */
+    public static Potion registerPotion(Identifier name, Potion potion) {
+        BuiltInRegistries.bootStrap();
+        return Registry.register(BuiltInRegistries.POTION, potionKey(name), Objects.requireNonNull(potion));
+    }
+
+    /** The MITE constructor must already have placed the value in its legacy numeric array. */
+    public static Enchantment registerEnchantment(Identifier name, Enchantment enchantment) {
+        BuiltInRegistries.bootStrap();
+        return Registry.register(BuiltInRegistries.ENCHANTMENT, enchantmentKey(name), Objects.requireNonNull(enchantment));
+    }
+
+    /** Allocates a free legacy slot before invoking the MITE constructor factory. */
+    public static <T extends Potion> T registerPotion(Identifier name, IntFunction<T> factory) {
+        BuiltInRegistries.bootStrap();
+        Objects.requireNonNull(factory);
+        for (int id = 24; id < Potion.potionTypes.length; id++) {
+            if (Potion.potionTypes[id] != null) continue;
+            T potion = Objects.requireNonNull(factory.apply(id), "Potion factory returned null for " + name);
+            if (potion.getId() != id || Potion.potionTypes[id] != potion) {
+                throw new IllegalStateException("Potion factory did not claim allocated slot " + id + " for " + name);
+            }
+            return Registry.register(BuiltInRegistries.POTION, potionKey(name), potion);
+        }
+        throw new IllegalStateException("No free MITE potion slot for " + name);
+    }
+
+    /** Allocates a free legacy slot before invoking the MITE constructor factory. */
+    public static <T extends Enchantment> T registerEnchantment(Identifier name, IntFunction<T> factory) {
+        BuiltInRegistries.bootStrap();
+        Objects.requireNonNull(factory);
+        for (int id = Enchantment.enchantmentsList.length - 1; id >= 0; id--) {
+            if (Enchantment.enchantmentsList[id] != null) continue;
+            T enchantment = Objects.requireNonNull(factory.apply(id), "Enchantment factory returned null for " + name);
+            if (enchantment.effectId != id || Enchantment.enchantmentsList[id] != enchantment) {
+                throw new IllegalStateException("Enchantment factory did not claim allocated slot " + id + " for " + name);
+            }
+            return Registry.register(BuiltInRegistries.ENCHANTMENT, enchantmentKey(name), enchantment);
+        }
+        throw new IllegalStateException("No free MITE enchantment slot for " + name);
     }
 
     public static ResourceKey<EntityType<?>> entityTypeKey(Identifier name) {

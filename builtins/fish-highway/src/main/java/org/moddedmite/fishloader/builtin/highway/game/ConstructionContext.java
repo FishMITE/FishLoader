@@ -61,6 +61,8 @@ public final class ConstructionContext {
         if (context != null) throw new IllegalStateException("Registry mutation while constructing " + context.name);
     }
 
+    public static boolean isConstructing() { return CURRENT.get() != null; }
+
     private void advance(Step expected, Step next) {
         if (step != expected) throw new IllegalStateException("Unexpected " + expected + " for " + name + " at " + step);
         step = next;

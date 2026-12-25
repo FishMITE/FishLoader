@@ -5,6 +5,7 @@ import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 import net.minecraft.resources.Identifier;
 import net.xiaoyu233.fml.config.ModConfig;
+import net.xiaoyu233.fml.FishLoader;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -13,7 +14,7 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 
-/** Explicit old game names take precedence over the CamelCase compatibility convention. */
+/** Explicit modern key maps take precedence; old namespace arguments are intentionally ignored. */
 public final class LegacyTypeNames {
     private final Map<String, Identifier> overrides = new HashMap<>();
 
@@ -41,14 +42,18 @@ public final class LegacyTypeNames {
         }
     }
 
-    public Identifier resolve(String namespace, String alias) {
+    public Identifier resolve(Class<?> implementation, String alias) {
         var configured = overrides.get(alias);
         if (configured != null) return configured;
         int colon = alias.indexOf(':');
-        if (colon >= 0) namespace = alias.substring(0, colon);
-        String path = alias.substring(colon + 1).replaceAll("([A-Z]+)([A-Z][a-z])", "$1_$2")
+        if (colon >= 0) alias = alias.substring(colon + 1);
+        String path = alias.replaceAll("([A-Z]+)([A-Z][a-z])", "$1_$2")
                 .replaceAll("([a-z0-9])([A-Z])", "$1_$2").toLowerCase(Locale.ROOT);
-        if (namespace.isEmpty() || path.isEmpty()) throw new IllegalArgumentException("Invalid legacy name " + alias);
+        String namespace = FishLoader.getModIdForClass(implementation).orElse(null);
+        if (namespace == null || namespace.isEmpty() || path.isEmpty()) {
+            throw new IllegalArgumentException("Cannot derive a modern key for legacy name " + alias
+                    + " from " + implementation.getName() + "; add an explicit legacy type mapping");
+        }
         return Identifier.fromNamespaceAndPath(namespace.toLowerCase(Locale.ROOT), path);
     }
 }

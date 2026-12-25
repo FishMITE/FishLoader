@@ -6,8 +6,13 @@ import net.minecraft.world.entity.MobCategory;
 import net.minecraft.Block;
 import net.minecraft.Item;
 import net.minecraft.ItemBlock;
+import net.minecraft.Potion;
+import net.minecraft.Enchantment;
+import net.minecraft.EnumRarity;
+import net.minecraft.CreativeTabs;
 import net.minecraft.StatList;
 import net.minecraft.core.Registry;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
@@ -43,6 +48,20 @@ public final class HighwayProbe {
             checkLoaders();
             checkGameSlots();
             checkBuiltinTypes();
+            checkBuiltinEffects();
+            var packedPos = new BlockPos(-12345, -2048, 67890);
+            if (!BlockPos.of(packedPos.asLong()).equals(packedPos)
+                    || !packedPos.above(3).equals(new BlockPos(-12345, -2045, 67890))
+                    || !packedPos.relative(net.minecraft.EnumDirection.WEST, 2).equals(new BlockPos(-12347, -2048, 67890))) {
+                throw new AssertionError("BlockPos coordinate operations");
+            }
+            var powered = net.minecraft.world.level.block.state.properties.BooleanProperty.create("powered");
+            var age = net.minecraft.world.level.block.state.properties.IntegerProperty.create("age", 0, 3);
+            var properties = net.minecraft.world.level.block.state.StateDefinition.builder(new Object()).add(powered, age).create();
+            if (properties.getMetadata(java.util.Map.of(powered, true, age, 2)) != 6) {
+                throw new AssertionError("Deterministic property metadata mapping");
+            }
+            reject(() -> net.minecraft.world.level.block.state.properties.IntegerProperty.create("wide", 0, 16));
             var typeName = Identifier.parse("probe:shared");
             var entityKey = Highway.entityTypeKey(typeName);
             var builder = EntityType.Builder.of((type, world) -> {
@@ -70,6 +89,12 @@ public final class HighwayProbe {
             if (BuiltInRegistries.ITEM.byId(5000) != item || BuiltInRegistries.ITEM.getValue(key) != item
                     || BuiltInRegistries.ITEM.getId(item) != 5000) {
                 throw new AssertionError("Incorrect custom item slot");
+            }
+            var potion = Highway.registerPotion(Identifier.parse("probe:effect"), ProbePotion::new);
+            var enchantment = Highway.registerEnchantment(Identifier.parse("probe:enchantment"), ProbeEnchantment::new);
+            if (BuiltInRegistries.POTION.getResourceKeyOrThrow(potion).identifier().toString().equals("probe:effect") == false
+                    || BuiltInRegistries.ENCHANTMENT.getResourceKeyOrThrow(enchantment).identifier().toString().equals("probe:enchantment") == false) {
+                throw new AssertionError("Custom effect registry keys");
             }
             System.out.println("Highway custom item verified");
             if ("server".equals(args[0])) ModEntrypoints.initializeServer();
@@ -104,6 +129,26 @@ public final class HighwayProbe {
             }
             checkSafeguards();
         }
+    }
+
+    private static void checkBuiltinEffects() {
+        var speed = BuiltInRegistries.POTION.getValueOrThrow(Identifier.parse("minecraft:move_speed"));
+        if (speed != Potion.moveSpeed || BuiltInRegistries.POTION.byId(speed.getId()) != speed
+                || BuiltInRegistries.ENCHANTMENT.getValueOrThrow(Identifier.parse("minecraft:sharpness")) != Enchantment.sharpness
+                || BuiltInRegistries.POTION.size() < 20 || BuiltInRegistries.ENCHANTMENT.size() < 20) {
+            throw new AssertionError("Incomplete Potion or Enchantment registry");
+        }
+    }
+
+    private static final class ProbePotion extends Potion {
+        private ProbePotion(int id) { super(id, false, 0x123456); setPotionName("potion.probe"); }
+    }
+
+    private static final class ProbeEnchantment extends Enchantment {
+        private ProbeEnchantment(int id) { super(id, EnumRarity.common, 1); }
+        @Override public String getNameSuffix() { return "probe"; }
+        @Override public boolean canEnchantItem(Item item) { return true; }
+        @Override public boolean isOnCreativeTab(CreativeTabs tab) { return false; }
     }
 
     private static void checkBuiltinTypes() {

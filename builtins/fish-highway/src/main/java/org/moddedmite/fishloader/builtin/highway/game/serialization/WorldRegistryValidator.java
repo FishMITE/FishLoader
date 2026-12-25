@@ -11,8 +11,8 @@ import java.nio.file.Path;
 /** Only the world IO boundary owns the Highway data version. Save-list previews stay read-only. */
 public final class WorldRegistryValidator {
     private static final String FORMAT = "FishHighway";
-    // Version 6 requires namespaced spawn egg and spawner references, including in unloaded chunks.
-    private static final int DATA_VERSION = 6;
+    // Version 7 snapshots potion and enchantment registries alongside block and entity registries.
+    private static final int DATA_VERSION = 7;
 
     private WorldRegistryValidator() {}
 

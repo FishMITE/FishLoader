@@ -30,6 +30,10 @@ public final class LegacyTypes {
 
     public boolean occupied(int id) { return id >= 0 && occupied.get(id); }
 
+    public void checkOpen() {
+        if (closed) throw new IllegalStateException("Legacy type registration is closed for " + base.getName());
+    }
+
     public void register(Class<?> implementation, Identifier key, String alias, int id) {
         if (closed) throw new IllegalStateException("Legacy type registration is closed");
         if (occupied(id) || !base.isAssignableFrom(implementation) || entries.containsKey(implementation)

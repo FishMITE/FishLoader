@@ -99,16 +99,18 @@ public final class HighwayWorldProbe {
             var data = root.getCompoundTag("Data");
             var format = format(root);
             if (data.getInteger("version") != 19133 || data.getInteger("fml_version") != 1
-                    || format.getInteger("DataVersion") != 6 || format.getTags().size() != 3) {
+                    || format.getInteger("DataVersion") != 7 || format.getTags().size() != 3) {
                 throw new AssertionError("Wrong storage version");
             }
             var tables = format.getCompoundTag("Registries");
             for (var registry : List.of(BuiltInRegistries.BLOCK, BuiltInRegistries.ITEM,
-                    BuiltInRegistries.ENTITY_TYPE, BuiltInRegistries.BLOCK_ENTITY_TYPE)) {
+                    BuiltInRegistries.ENTITY_TYPE, BuiltInRegistries.BLOCK_ENTITY_TYPE,
+                    BuiltInRegistries.POTION, BuiltInRegistries.ENCHANTMENT)) {
                 String key = registry.key().identifier().toString();
                 var list = tables.getTagList(key);
                 var names = registry.keySet().stream().map(Identifier::toString).sorted().toList();
-                if (list.tagCount() != names.size() || names.stream().anyMatch(name -> name.startsWith("probe:tin")) != expanded) {
+                if (list.tagCount() != names.size() || (registry == BuiltInRegistries.BLOCK
+                        && names.stream().anyMatch(name -> name.startsWith("probe:tin")) != expanded)) {
                     throw new AssertionError("Incomplete snapshot " + key);
                 }
                 for (int i = 0; i < list.tagCount(); i++) {

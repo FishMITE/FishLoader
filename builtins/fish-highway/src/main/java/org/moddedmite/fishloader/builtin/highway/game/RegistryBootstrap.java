@@ -34,6 +34,7 @@ public final class RegistryBootstrap {
             LegacyBindings.of(Item.class).attach(items, ConstructionContext::claimed);
             VanillaBindings.bootstrap(blocks, items);
             VanillaEntityBindings.bootstrap();
+            VanillaEffectBindings.bootstrap();
             EntitySlots.attach(BuiltInRegistries.ENTITY_TYPE);
             LegacyEntityBindings.attach();
             checkWritable();
@@ -115,6 +116,8 @@ public final class RegistryBootstrap {
             BuiltInRegistries.ITEM.freeze();
             BuiltInRegistries.ENTITY_TYPE.freeze();
             BuiltInRegistries.BLOCK_ENTITY_TYPE.freeze();
+            BuiltInRegistries.POTION.freeze();
+            BuiltInRegistries.ENCHANTMENT.freeze();
             StatSerialization.initialize();
             RegistryLayout.initialize();
             state = State.FROZEN;

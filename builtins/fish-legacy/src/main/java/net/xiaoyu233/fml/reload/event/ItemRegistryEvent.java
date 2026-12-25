@@ -29,15 +29,15 @@ public class ItemRegistryEvent {
     }
 
     public Item register(String namespace, String resourceLocation, String unlocalizedName, Item item) {
-        register(namespace, item);
+        LegacyRegistryBridge.checkTarget(item);
         setTexture(item, resourceLocation);
         item.setUnlocalizedName(unlocalizedName);
+        LegacyRegistryBridge.itemPath(item, resourceLocation);
         return item;
     }
 
     public Item register(String namespace, Item item) {
         LegacyRegistryBridge.checkTarget(item);
-        ((IItem) item).setNamespace(namespace);
         LegacyRegistryBridge.item(item, namespace);
         return item;
     }
@@ -80,8 +80,7 @@ public class ItemRegistryEvent {
     }
 
     public void registerAnvil(BlockAnvil block, String location, int itemId) {
-        LegacyRegistryBridge.checkAlias(itemId);
-        Item.itemsList[itemId] = registerLegacyBlockItem(block, location, true);
+        registerLegacyBlockItem(block, location, true);
     }
 
     public void registerItemBlock(Block block, String location) {
@@ -89,35 +88,36 @@ public class ItemRegistryEvent {
     }
 
     public void registerItemBlock(Block block, String location, int itemId) {
-        LegacyRegistryBridge.checkAlias(itemId);
-        Item.itemsList[itemId] = registerLegacyBlockItem(block, location, false);
+        registerLegacyBlockItem(block, location, false);
     }
 
     private static Item registerLegacyBlockItem(Block block, String location, boolean anvil) {
         LegacyRegistryBridge.checkTarget(block);
+        if (block.blockID < 0 || block.blockID >= Item.itemsList.length || Item.itemsList[block.blockID] != null) {
+            throw new IllegalStateException("Block already has an item form in its MITE slot " + block.blockID);
+        }
         block.setUnlocalizedName(location);
         ((IBlock) block).setBlockTextureName(location);
         Item item = anvil ? new ItemAnvilBlock((BlockAnvil) block) : new ItemBlock(block);
         item.setUnlocalizedName(location);
         item.setMaxStackSize(block.getItemStackLimit());
-        LegacyRegistryBridge.blockItem(block);
+        LegacyRegistryBridge.blockPath(block, location);
         return item;
     }
 
     private static void prepareBlock(String namespace, String location, String name, Block block) {
-        ensureNamespace(namespace, block);
+        LegacyRegistryBridge.checkTarget(block);
         block.setUnlocalizedName(name);
+        LegacyRegistryBridge.blockPath(block, location);
         ((IBlock) block).setBlockTextureName(location);
     }
 
     private static void ensureNamespace(String namespace, Block block) {
         LegacyRegistryBridge.checkTarget(block);
-        IBlock extension = (IBlock) block;
-        if (!extension.hasNamespaceSet()) extension.setNamespace(namespace);
+        LegacyRegistryBridge.block(block, namespace);
     }
 
     private static void finishBlockItem(String namespace, Block block, Item item) {
-        ((IItem) item).setNamespace(namespace);
         item.setMaxStackSize(block.getItemStackLimit());
         LegacyRegistryBridge.blockItem(block);
     }

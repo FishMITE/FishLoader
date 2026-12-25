@@ -4,6 +4,8 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.Block;
 import net.minecraft.Item;
+import net.minecraft.Potion;
+import net.minecraft.Enchantment;
 import org.moddedmite.fishloader.builtin.highway.game.EntityBindings;
 import net.minecraft.core.MappedRegistry;
 import net.minecraft.core.Registry;
@@ -94,6 +96,28 @@ public final class BuiltInRegistries {
             }
             super.register(name, value);
             if (value.implementation() != null) EntityBindings.bind(value);
+        }
+    };
+
+    public static final Registry<Potion> POTION = new GameRegistry<>(Registries.POTION) {
+        @Override
+        protected int idForRegistration(Potion potion) {
+            int id = potion.getId();
+            if (id < 0 || id >= Potion.potionTypes.length || Potion.potionTypes[id] != potion) {
+                throw new IllegalArgumentException("Not the registered MITE potion in slot " + id);
+            }
+            return id;
+        }
+    };
+
+    public static final Registry<Enchantment> ENCHANTMENT = new GameRegistry<>(Registries.ENCHANTMENT) {
+        @Override
+        protected int idForRegistration(Enchantment enchantment) {
+            int id = enchantment.effectId;
+            if (id < 0 || id >= Enchantment.enchantmentsList.length || Enchantment.enchantmentsList[id] != enchantment) {
+                throw new IllegalArgumentException("Not the registered MITE enchantment in slot " + id);
+            }
+            return id;
         }
     };
 

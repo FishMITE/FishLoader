@@ -27,6 +27,14 @@ public final class HighwayExports {
             "net.minecraft.Item$Properties",
             "net.minecraft.world.level.block.state.BlockBehaviour",
             "net.minecraft.world.level.block.state.BlockState",
+            "net.minecraft.world.level.block.state.StateDefinition",
+            "net.minecraft.world.level.block.state.BlockStateAccess",
+            "net.minecraft.world.level.block.state.properties.Property",
+            "net.minecraft.world.level.block.state.properties.BooleanProperty",
+            "net.minecraft.world.level.block.state.properties.IntegerProperty",
+            "net.minecraft.world.level.block.state.properties.EnumProperty",
+            "net.minecraft.core.BlockPos",
+            "net.minecraft.world.level.WorldBlockStateAccess",
             "net.minecraft.core.registries.Registries",
             "net.minecraft.core.registries.BuiltInRegistries");
 

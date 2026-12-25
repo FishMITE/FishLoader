@@ -25,6 +25,7 @@ public class IdUtil {
     private static final RangedIncrementNumber NEXT_SKILL_ID = RangedIncrementNumber.create(26, Skill.list.length - 1);
     private static int nextRenderType = 255;
 
+    @Deprecated(since = "4.2.0", forRemoval = false)
     public static int getNextEnchantmentID(){
         return nextEnchantmentID++;
     }

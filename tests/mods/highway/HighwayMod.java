@@ -7,6 +7,10 @@ import net.minecraft.EntitySnowball;
 import net.minecraft.NBTTagCompound;
 import net.minecraft.TileEntity;
 import net.minecraft.World;
+import net.minecraft.Potion;
+import net.minecraft.Enchantment;
+import net.minecraft.EnumRarity;
+import net.minecraft.CreativeTabs;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.level.block.EntityBlock;
@@ -30,6 +34,25 @@ public final class HighwayMod implements ModInitializer {
     private static final CopperOre COPPER_ORE = Highway.registerBlock(Highway.blockKey(ORE), CopperOre::new);
     private static final Identifier INGOT = Identifier.parse("example:copper_ingot");
     private static final Ingot COPPER_INGOT = Highway.registerItem(INGOT, Ingot::new);
+
+    private static final class SamplePotion extends Potion {
+        private SamplePotion(int ignoredId) { super(ignoredId, false, 0x123456); setPotionName("potion.example.sample"); }
+    }
+
+    private static final class SampleEnchantment extends Enchantment {
+        private SampleEnchantment(int ignoredId) { super(ignoredId, EnumRarity.common, 1); }
+        @Override public String getNameSuffix() { return "sample"; }
+        @Override public boolean canEnchantItem(Item item) { return true; }
+        @Override public boolean isOnCreativeTab(CreativeTabs tab) { return false; }
+    }
+
+    private static final class LegacyNumericBlock extends Block {
+        private LegacyNumericBlock(int ignoredId) { super(ignoredId, Material.stone, new net.minecraft.BlockConstants()); }
+    }
+
+    private static final class LegacyNumericItem extends Item {
+        private LegacyNumericItem(int ignoredId) { super(ignoredId, Material.stone, "legacy_numeric"); }
+    }
 
     private static final class Projectile extends EntitySnowball {
         private Projectile(EntityType<Projectile> type, World world) {
@@ -100,6 +123,24 @@ public final class HighwayMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        var numericBlock = new LegacyNumericBlock(3000);
+        var numericItem = new LegacyNumericItem(3000);
+        if (numericBlock.blockID == 3000 || numericItem.itemID == 3256) {
+            throw new AssertionError("Legacy constructor numeric IDs were not ignored");
+        }
+        Block.blocksList[numericBlock.blockID] = null;
+        Item.itemsList[numericItem.itemID] = null;
+        int requestedPotionId = 250;
+        var samplePotion = Highway.registerPotion(Identifier.parse("example:sample"), ignored -> new SamplePotion(requestedPotionId));
+        int requestedEnchantmentId = 1;
+        var sampleEnchantment = Highway.registerEnchantment(Identifier.parse("example:sample"), ignored -> new SampleEnchantment(requestedEnchantmentId));
+        if (samplePotion.getId() == requestedPotionId || sampleEnchantment.effectId == requestedEnchantmentId
+                || net.minecraft.core.registries.BuiltInRegistries.POTION.getResourceKeyOrThrow(samplePotion).identifier()
+                .equals(Identifier.parse("example:sample")) == false
+                || net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT.getResourceKeyOrThrow(sampleEnchantment).identifier()
+                .equals(Identifier.parse("example:sample")) == false) {
+            throw new AssertionError("Numeric legacy effect constructor arguments were not ignored");
+        }
         checkEntityTypes();
         if (BLOCK.getValue(ORE) != COPPER_ORE || !COPPER_ORE.initialized
                 || !(ITEM.getValue(ORE) instanceof ItemBlock form) || form.getBlock() != COPPER_ORE
@@ -155,13 +196,15 @@ public final class HighwayMod implements ModInitializer {
     }
 
     private static final class CopperOre extends Block implements EntityBlock {
+        private static final net.minecraft.world.level.block.state.properties.BooleanProperty POWERED =
+                net.minecraft.world.level.block.state.properties.BooleanProperty.create("powered");
         boolean initialized;
 
         @Override public String getTextureName() { return super.getTextureName(); }
 
         CopperOre() {
             super(BlockBehaviour.Properties.of().material(Material.stone)
-                    .strength(3.0F, 5.0F).lightLevel(10).randomTicks());
+                    .strength(3.0F, 5.0F).lightLevel(10).randomTicks().stateProperties(POWERED));
         }
 
         @Override
@@ -172,6 +215,10 @@ public final class HighwayMod implements ModInitializer {
                 throw new AssertionError("Block properties must be visible during initialization");
             }
             initialized = true;
+            var stateAccess = (net.minecraft.world.level.block.state.BlockStateAccess) (Object) this;
+            if (stateAccess.defaultBlockState().getValue(POWERED)) throw new AssertionError("Incorrect default block state");
+            stateAccess.registerDefaultState(stateAccess.defaultBlockState().setValue(POWERED, true));
+            if (!stateAccess.defaultBlockState().getValue(POWERED)) throw new AssertionError("Default state registration");
         }
     }
 

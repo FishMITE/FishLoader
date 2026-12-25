@@ -61,19 +61,15 @@ public final class HighwayLegacyProbe {
 
     public static final class Target {
         private EntityRegisterEvent entities;
+        private String mode;
 
         @Subscribe
         public void registerEntities(EntityRegisterEvent event) {
             entities = event;
             int allocated = IdUtil.getNextEntityID();
             if (allocated <= 200 || allocated == 541 || allocated == 542) throw new AssertionError("Occupied slot");
-            try {
-                event.register(OldProjectile.class, "compat", "OldProjectile", 200);
-                throw new AssertionError("Replaced end crystal");
-            } catch (IllegalArgumentException expected) {
-                if (EntityList.getClassFromID(200) != EntityEnderCrystal.class) throw new AssertionError("Slot 200");
-            }
-            event.register(OldProjectile.class, "Compat", "OldProjectile", 541, 12, 34);
+            event.register(OldProjectile.class, "ignored_namespace", "OldProjectile", 200, 12, 34);
+            if (EntityList.getEntityID(OldProjectile.class) == 200) throw new AssertionError("Legacy entity ID was used");
         }
 
         @Subscribe
@@ -95,12 +91,12 @@ public final class HighwayLegacyProbe {
                     || egg.secondaryColor != 34 || old.create(null).getType() != old
                     || EntityList.createEntityByName("OldProjectile", null).getType() != old
                     || EntityList.createEntityByName("compat:old_projectile", null).getType() != old
-                    || !"Compat".equals(EntityUtil.getNamespace(OldProjectile.class))
+                    || !"compat".equals(EntityUtil.getNamespace(OldProjectile.class))
                     || !"example".equals(EntityUtil.getNamespace(modern.implementation()))) {
                 throw new AssertionError("Inconsistent legacy entity");
             }
             var tile = BuiltInRegistries.BLOCK_ENTITY_TYPE.getValueOrThrow(Identifier.parse(
-                    mapped ? "compat:custom_storage" : "legacy:old_storage"));
+                    mapped ? "compat:custom_storage" : "compat:old_storage"));
             var tag = new NBTTagCompound();
             tile.create().writeToNBT(tag);
             if (!tile.key().identifier().toString().equals(tag.getString("id")) || TileEntity.createAndLoadEntity(tag).getType() != tile) {
@@ -118,6 +114,7 @@ public final class HighwayLegacyProbe {
 
         public static void main(String[] args) {
             var listener = new Target();
+            listener.mode = args[1];
             if ("server".equals(args[0]) && "main".equals(args[1])) {
                 var fresh = new IdAllocator("fresh").setCount(IdType.ITEM, 1);
                 int id = fresh.getItemId("last");
@@ -142,13 +139,11 @@ public final class HighwayLegacyProbe {
             listener.checkReplay();
             checkNamespaces();
             if ("conflict".equals(args[1])) {
-                try {
-                    BuiltInRegistries.freeze();
-                    throw new AssertionError("Accepted incorrect namespace");
-                } catch (IllegalStateException expected) {
-                    if (!expected.getMessage().contains("namespace mismatch at slot 6000")) throw expected;
+                BuiltInRegistries.freeze();
+                if (!Identifier.parse("wrong:manual").equals(ITEM.getKey(Item.itemsList[6000]))) {
+                    throw new AssertionError("Legacy namespace overrode the explicit modern mapping");
                 }
-                System.out.println("Highway rejected incompatible legacy mapping");
+                System.out.println("Highway ignored legacy namespace");
                 return;
             }
             boolean mapped = "mapped".equals(args[1]);
@@ -166,7 +161,7 @@ public final class HighwayLegacyProbe {
                 BlockSerialization.requireWorldReady();
                 if (!"compat:aliased_block".equals(BlockSerialization.name(3005))) throw new AssertionError("Block key");
                 ItemStackSerialization.requireWorldReady();
-                var tag = new ItemStack(6100).writeToNBT(new NBTTagCompound());
+                var tag = new ItemStack(3005).writeToNBT(new NBTTagCompound());
                 if (!"compat:aliased_block".equals(tag.getString("id")) || ItemStack.loadItemStackFromNBT(tag).itemID != 3005
                         || !"compat:manual".equals(ItemStackSerialization.name(6000))
                         || !"compat:reserved".equals(ItemStackSerialization.name(4098))) {
@@ -174,7 +169,10 @@ public final class HighwayLegacyProbe {
                 }
             } else {
                 reject(ItemStackSerialization::requireWorldReady);
-                reject(BlockSerialization::requireWorldReady);
+                BlockSerialization.requireWorldReady();
+                if (!"compat:aliased_block".equals(BlockSerialization.name(3005))) {
+                    throw new AssertionError("Explicit legacy block key was not forwarded");
+                }
                 reject(() -> new ItemStack(listener.unnamed).writeToNBT(new NBTTagCompound()));
             }
             reject(() -> new Ore(3006));
@@ -194,7 +192,14 @@ public final class HighwayLegacyProbe {
             unnamed = new LegacyItem(6000 - 256);
             event.register("Compat", "shared_texture", ingot);
             event.register("compat", direct);
-            event.register("compat", "shared_texture", unnamed);
+            try {
+                event.register("ignored_namespace", "shared_texture", unnamed);
+                if (!"mapped".equals(mode) && !"conflict".equals(mode)) {
+                    throw new AssertionError("Accepted a legacy registration without a stable key");
+                }
+            } catch (IllegalStateException missingKey) {
+                if ("mapped".equals(mode) || "conflict".equals(mode)) throw missingKey;
+            }
             ore = new Ore(ids.getBlockId("ore"));
             event.registerItemBlock("Compat", "unrelated_texture", ore);
         }
@@ -221,8 +226,8 @@ public final class HighwayLegacyProbe {
                     || !(ITEM.getValue(oreId) instanceof ItemBlock form) || form.getBlock() != ore
                     || (!BuiltInRegistries.isFrozen() && ITEM.getKey(unnamed) != null)
                     || ITEM.containsKey(Identifier.parse("compat:shared_texture"))
-                    || Item.itemsList[6000] != unnamed || !"Compat".equals(((IItem) ingot).getNamespace())
-                    || !"Compat".equals(((IItemStack) (Object) new ItemStack(ore)).getNamespace())) {
+                    || Item.itemsList[6000] != unnamed || !"compat".equals(((IItem) ingot).getNamespace())
+                    || !"compat".equals(((IItemStack) (Object) new ItemStack(ore)).getNamespace())) {
                 throw new AssertionError("Incorrect legacy import");
             }
         }
@@ -237,19 +242,18 @@ public final class HighwayLegacyProbe {
             var existing = ITEM.getValue(Identifier.parse("example:copper_ingot"));
             var block = new Ore(3005);
             var hidden = BLOCK.getValue(Identifier.parse("example:shared"));
-            reject(() -> new ItemRegistryEvent().registerItemBlock(block, "alias", hidden.blockID));
-            if (Item.itemsList[hidden.blockID] != null || Item.itemsList[block.blockID] != null) {
-                throw new AssertionError("Alias wrote into a reserved block-only slot");
+            new ItemRegistryEvent().registerItemBlock(block, "alias", hidden.blockID);
+            if (hidden.blockID != block.blockID && Item.itemsList[hidden.blockID] != null
+                    || !(Item.itemsList[block.blockID] instanceof ItemBlock form) || form.getBlock() != block) {
+                throw new AssertionError("Legacy item ID changed the canonical block slot");
             }
             reject(() -> new ItemRegistryEvent().registerItemBlock(block, "alias", existing.itemID));
-            if (Item.itemsList[existing.itemID] != existing || Item.itemsList[block.blockID] != null) {
-                throw new AssertionError("Alias overwrote a registered item");
+            if (Item.itemsList[existing.itemID] != existing || !(Item.itemsList[block.blockID] instanceof ItemBlock)) {
+                throw new AssertionError("Legacy item ID changed an existing item form");
             }
-            new ItemRegistryEvent().registerItemBlock(block, "alias", 6100);
-            if (Item.itemsList[6100] != Item.itemsList[3005] || ITEM.byId(6100) != null) {
-                throw new AssertionError("Alias became an independent registration");
-            }
-            if (BlockItemSlots.forComparison(6100) != 3005 || BlockItemSlots.forComparison(3005) != 3005
+            reject(() -> new ItemRegistryEvent().registerItemBlock(block, "alias", 6100));
+            if (Item.itemsList[6100] != null || ITEM.byId(6100) != null) throw new AssertionError("Legacy item ID was used");
+            if (BlockItemSlots.forComparison(6100) == 3005 || BlockItemSlots.forComparison(3005) != 3005
                     || BlockItemSlots.forComparison(Item.ingotIron.itemID) < Block.blocksList.length
                     || BlockItemSlots.forComparison(ingot.itemID) < Block.blocksList.length) {
                 throw new AssertionError("Equipment or dropped item resolved to the wrong block");
@@ -292,7 +296,8 @@ public final class HighwayLegacyProbe {
                 if (!value.hasNamespaceSet() || !"example".equals(value.getNamespace())) {
                     throw new AssertionError("Missing modern namespace");
                 }
-                reject(() -> value.setNamespace("example"));
+                value.setNamespace("ignored");
+                if (!"example".equals(value.getNamespace())) throw new AssertionError("Legacy namespace setter changed identity");
             }
             if (!"example".equals(((IItemStack) (Object) new ItemStack(block)).getNamespace())) {
                 throw new AssertionError("Modern ItemStack namespace");
@@ -304,8 +309,8 @@ public final class HighwayLegacyProbe {
                     throw new AssertionError("Wrong original namespace");
                 }
                 legacy.setNamespace("MixedCase");
-                reject(() -> legacy.setNamespace("MixedCase"));
-                if (!"MixedCase".equals(legacy.getNamespace()) || !key.equals(BLOCK.getKey(original).toString())) {
+                legacy.setNamespace("MixedCase");
+                if (!"Minecraft".equals(legacy.getNamespace()) || !key.equals(BLOCK.getKey(original).toString())) {
                     throw new AssertionError("Legacy setter changed the registry key");
                 }
             }
