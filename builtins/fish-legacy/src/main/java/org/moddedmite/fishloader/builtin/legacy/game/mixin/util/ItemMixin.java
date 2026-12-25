@@ -2,15 +2,23 @@ package org.moddedmite.fishloader.builtin.legacy.game.mixin.util;
 
 import net.minecraft.Item;
 import net.xiaoyu233.fml.api.item.IItem;
-import net.xiaoyu233.fml.util.WriteLockField;
+import org.moddedmite.fishloader.builtin.legacy.game.LegacyMappings;
+import org.moddedmite.fishloader.builtin.legacy.game.LegacyNamespaceBridge;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Item.class)
 public abstract class ItemMixin implements IItem {
-    private final WriteLockField<String> itemNamespace = WriteLockField.create("Minecraft");
 
     @Shadow protected abstract Item setTextureName(String par1Str);
+
+    @Inject(method = "<clinit>", at = @At("HEAD"), require = 1)
+    private static void highway$reserveConfiguredItems(CallbackInfo ci) {
+        LegacyMappings.reserveItems();
+    }
 
     @Override
     public Item setItemTextureName(String par1Str){
@@ -25,16 +33,16 @@ public abstract class ItemMixin implements IItem {
 
     @Override
     public String getNamespace() {
-        return itemNamespace.get();
+        return LegacyNamespaceBridge.get(this);
     }
 
     @Override
     public void setNamespace(String itemNamespace) {
-        this.itemNamespace.set(itemNamespace);
+        LegacyNamespaceBridge.set(this, itemNamespace);
     }
 
     @Override
     public boolean hasNamespaceSet() {
-        return itemNamespace.isLocked();
+        return LegacyNamespaceBridge.isSet(this);
     }
 }

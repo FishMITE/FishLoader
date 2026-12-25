@@ -84,7 +84,8 @@ class BuiltinPlanTest {
     void enforcesShippedModuleRequirementsOnTheApplicableSide() {
         var catalog = BuiltinCatalog.load();
         for (var side : EnvType.values()) {
-            for (String id : List.of("fish-mite", "fish-handshake", "fish-id-extend")) {
+            assertFalse(plan(catalog, side).activeIds().contains("fish-id-extend"));
+            for (String id : List.of("fish-mite", "fish-highway", "fish-handshake")) {
                 var error = assertThrows(IllegalArgumentException.class, () -> plan(catalog, side, id));
                 assertTrue(error.getMessage().contains("Cannot disable required module " + id));
             }

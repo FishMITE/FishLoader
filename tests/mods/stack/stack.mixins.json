@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "smoke.mixin",
+  "mixins": ["EmptyChunkFixture", "AnvilWorldFixture"],
+  "injectors": {"defaultRequire": 1}
+}

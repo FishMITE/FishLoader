@@ -357,17 +357,17 @@ tasks.register('checkDistribution', JavaExec) {
     group = 'verification'
     description = 'Check the bundled loader for game files and nested archives.'
     def bundle = tasks.named('shadowJar', Jar).flatMap { it.archiveFile }
-    def games = ['patchMite', 'prepareMite', 'applyAccessWidener'].collect { taskName ->
+    def games = files(['patchMite', 'prepareMite', 'applyAccessWidener'].collect { taskName ->
         tasks.named(taskName).flatMap { it.outputJar }
-    }
+    }, tasks.named('enhanceHighway'))
     def sources = tasks.named('loaderSourcesJar', Jar).flatMap { it.archiveFile }
     def workspace = projectDir.absolutePath
     inputs.files(bundle, sources, games)
-    classpath = sourceSets.smokeTest.output
+    classpath = files(sourceSets.smokeTest.output, project(':loader').sourceSets.main.output.classesDirs)
     mainClass = 'smoke.DistributionProbe'
     doFirst {
         args bundle.get().asFile, sources.get().asFile, workspace
-        args games.collect { it.get().asFile }
+        args games.files.toList()
     }
 }
 

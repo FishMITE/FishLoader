@@ -29,7 +29,8 @@ final class LegacyApiProbe {
         int first = net.xiaoyu233.fml.util.IdUtil.getNextPacketID();
         packets.register(true, false, Object.class);
         if (!packetIds.equals(java.util.List.of(first + 1))
-                || net.xiaoyu233.fml.reload.utils.IdUtil.getNextPacketID() != first + 2) {
+                || net.xiaoyu233.fml.reload.utils.IdUtil.getNextPacketID() != first + 2
+                || org.moddedmite.fishloader.builtin.id_extend.api.PacketIds.next() != first + 3) {
             throw new AssertionError("Legacy packet ID sequence split");
         }
         Utils.DangerConsumer<String> supplier = () -> "ok";

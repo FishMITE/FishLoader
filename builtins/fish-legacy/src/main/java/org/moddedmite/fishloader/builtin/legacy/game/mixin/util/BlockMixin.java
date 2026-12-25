@@ -4,13 +4,21 @@ import net.minecraft.Block;
 import net.minecraft.CreativeTabs;
 import net.minecraft.StepSound;
 import net.xiaoyu233.fml.api.block.IBlock;
-import net.xiaoyu233.fml.util.WriteLockField;
+import org.moddedmite.fishloader.builtin.legacy.game.LegacyMappings;
+import org.moddedmite.fishloader.builtin.legacy.game.LegacyNamespaceBridge;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Block.class)
 public abstract class BlockMixin implements IBlock {
-    private WriteLockField<String> blockNamespace = WriteLockField.create("Minecraft");
+    @Inject(method = "<clinit>", at = @At("HEAD"), require = 1)
+    private static void highway$reserveConfiguredBlocks(CallbackInfo ci) {
+        LegacyMappings.reserveBlocks();
+    }
+
     @Shadow
     public Block setTextureName(String location) {
         return null;
@@ -87,16 +95,16 @@ public abstract class BlockMixin implements IBlock {
 
     @Override
     public String getNamespace() {
-        return blockNamespace.get();
+        return LegacyNamespaceBridge.get(this);
     }
 
     @Override
     public void setNamespace(String blockNamespace) {
-        this.blockNamespace.set(blockNamespace);
+        LegacyNamespaceBridge.set(this, blockNamespace);
     }
 
     @Override
     public boolean hasNamespaceSet() {
-        return blockNamespace.isLocked();
+        return LegacyNamespaceBridge.isSet(this);
     }
 }

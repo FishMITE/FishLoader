@@ -1,0 +1,77 @@
+package net.minecraft.resources;
+
+import net.minecraft.core.Registry;
+
+import java.lang.ref.WeakReference;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.WeakHashMap;
+
+/** The name of an entry, scoped to the registry that owns it. */
+public final class ResourceKey<T> {
+    private static final Identifier ROOT = Identifier.withDefaultNamespace("root");
+    private static final WeakHashMap<ResourceKey<?>, WeakReference<ResourceKey<?>>> KEYS = new WeakHashMap<>();
+
+    private final Identifier registry;
+    private final Identifier identifier;
+
+    private ResourceKey(Identifier registry, Identifier identifier) {
+        this.registry = Objects.requireNonNull(registry);
+        this.identifier = Objects.requireNonNull(identifier);
+    }
+
+    public static <T> ResourceKey<Registry<T>> createRegistryKey(Identifier id) {
+        return create(ROOT, id);
+    }
+
+    public static <T> ResourceKey<T> create(ResourceKey<? extends Registry<T>> registry, Identifier id) {
+        return create(registry.identifier(), id);
+    }
+
+    // Both sides are weak so a lookup alone cannot pin arbitrary keys for the life of the JVM.
+    @SuppressWarnings("unchecked")
+    private static synchronized <T> ResourceKey<T> create(Identifier registry, Identifier id) {
+        ResourceKey<T> key = new ResourceKey<>(registry, id);
+        var reference = KEYS.get(key);
+        ResourceKey<?> existing = reference == null ? null : reference.get();
+        if (existing != null) return (ResourceKey<T>) existing;
+        KEYS.put(key, new WeakReference<>(key));
+        return key;
+    }
+
+    public Identifier identifier() {
+        return identifier;
+    }
+
+    public Identifier registry() {
+        return registry;
+    }
+
+    public ResourceKey<Registry<T>> registryKey() {
+        return createRegistryKey(registry);
+    }
+
+    public boolean isFor(ResourceKey<? extends Registry<?>> registry) {
+        return this.registry.equals(registry.identifier());
+    }
+
+    @SuppressWarnings("unchecked")
+    public <E> Optional<ResourceKey<E>> cast(ResourceKey<? extends Registry<E>> registry) {
+        return isFor(registry) ? Optional.of((ResourceKey<E>) this) : Optional.empty();
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof ResourceKey<?> key && registry.equals(key.registry) && identifier.equals(key.identifier);
+    }
+
+    @Override
+    public int hashCode() {
+        return 31 * registry.hashCode() + identifier.hashCode();
+    }
+
+    @Override
+    public String toString() {
+        return "ResourceKey[" + registry + " / " + identifier + "]";
+    }
+}

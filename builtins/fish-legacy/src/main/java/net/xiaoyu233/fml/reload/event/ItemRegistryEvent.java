@@ -3,7 +3,10 @@ package net.xiaoyu233.fml.reload.event;
 import net.minecraft.*;
 import net.xiaoyu233.fml.api.block.IBlock;
 import net.xiaoyu233.fml.api.item.IItem;
+import org.moddedmite.fishloader.builtin.legacy.game.LegacyRegistryBridge;
 
+/** @deprecated Register new content with {@code Highway.registerItem(id, factory)} in the common initializer. */
+@Deprecated(since = "4.1.1", forRemoval = false)
 public class ItemRegistryEvent {
     public Item register(String namespace, String resourceLocation, String unlocalizedName, Item item, CreativeTabs tab) {
         setTexture(item, resourceLocation);
@@ -33,11 +36,14 @@ public class ItemRegistryEvent {
     }
 
     public Item register(String namespace, Item item) {
+        LegacyRegistryBridge.checkOpen();
         ((IItem) item).setNamespace(namespace);
+        LegacyRegistryBridge.item(item, namespace);
         return item;
     }
 
     private static void setTexture(Item item, String location) {
+        LegacyRegistryBridge.checkOpen();
         IItem extension = (IItem) item;
         extension.setItemTextureName(extension.getTexturePrefix() + location);
     }
@@ -75,6 +81,7 @@ public class ItemRegistryEvent {
     }
 
     public void registerAnvil(BlockAnvil block, String location, int itemId) {
+        LegacyRegistryBridge.checkAlias(itemId);
         Item.itemsList[itemId] = registerLegacyBlockItem(block, location, true);
     }
 
@@ -83,25 +90,30 @@ public class ItemRegistryEvent {
     }
 
     public void registerItemBlock(Block block, String location, int itemId) {
+        LegacyRegistryBridge.checkAlias(itemId);
         Item.itemsList[itemId] = registerLegacyBlockItem(block, location, false);
     }
 
     private static Item registerLegacyBlockItem(Block block, String location, boolean anvil) {
+        LegacyRegistryBridge.checkOpen();
         block.setUnlocalizedName(location);
         ((IBlock) block).setBlockTextureName(location);
         Item item = anvil ? new ItemAnvilBlock((BlockAnvil) block) : new ItemBlock(block);
         item.setUnlocalizedName(location);
         item.setMaxStackSize(block.getItemStackLimit());
+        LegacyRegistryBridge.blockItem(block);
         return item;
     }
 
     private static void prepareBlock(String namespace, String location, String name, Block block) {
+        LegacyRegistryBridge.checkOpen();
         block.setUnlocalizedName(name);
         ensureNamespace(namespace, block);
         ((IBlock) block).setBlockTextureName(location);
     }
 
     private static void ensureNamespace(String namespace, Block block) {
+        LegacyRegistryBridge.checkOpen();
         IBlock extension = (IBlock) block;
         if (!extension.hasNamespaceSet()) extension.setNamespace(namespace);
     }
@@ -109,5 +121,6 @@ public class ItemRegistryEvent {
     private static void finishBlockItem(String namespace, Block block, Item item) {
         ((IItem) item).setNamespace(namespace);
         item.setMaxStackSize(block.getItemStackLimit());
+        LegacyRegistryBridge.blockItem(block);
     }
 }

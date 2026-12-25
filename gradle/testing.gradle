@@ -3,7 +3,22 @@ def gameJar = tasks.named('prepareMite').flatMap { it.outputJar }
 sourceSets.launchTest.java.srcDirs = ['tests/launch/java']
 
 def fixtures = file('tests/mods')
+// An external consumer must compile without the loader source tree, test probes or other mods.
+def highwayClasses = tasks.register('compileHighwayMod', JavaCompile) {
+    source fileTree('tests/mods/highway') { include '*.java' }
+    classpath = files(loaderJar, tasks.named('enhanceHighway'))
+    destinationDirectory = layout.buildDirectory.dir('highway-example/classes')
+    options.release = 25
+}
+def highwayMod = tasks.register('highwayModJar', Jar) {
+    from highwayClasses
+    from 'tests/mods/highway/fish.mod.json'
+    archiveFileName = 'highway-example.jar'
+    destinationDirectory = layout.buildDirectory.dir('highway-example')
+}
 tasks.named('launchTest', Test) { task ->
+    task.inputs.files(highwayMod).withPropertyName('highwayMod')
+    task.systemProperty 'probe.highwayMod', highwayMod.get().archiveFile.get().asFile.absolutePath
     def apiProbe = sourceSets.apiProbe.output.classesDirs
     if (providers.gradleProperty('ricJar').isPresent()) {
         def ricJar = file(providers.gradleProperty('ricJar').get())

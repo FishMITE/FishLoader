@@ -89,8 +89,10 @@ final class LoginProbe {
     private static void checkRoundTrip() throws Exception {
         var outbound = new Packet2ClientProtocol(78, "Player", "localhost", 25565);
         var protocol = (FMLClientProtocol) outbound;
-        if (!protocol.getSignatures().equals(List.of("FishModLoader"))) {
-            throw new AssertionError("Legacy login signature changed");
+        var signatures = protocol.getSignatures();
+        if (signatures.size() != 2 || !signatures.getFirst().equals("FishModLoader")
+                || !signatures.get(1).matches("fish-highway/1/[0-9a-f]{64}")) {
+            throw new AssertionError("Unexpected login signatures " + signatures);
         }
         protocol.getSignatures().add("附加标记");
         var bytes = new ByteArrayOutputStream();
@@ -100,7 +102,7 @@ final class LoginProbe {
         if (!FishLoader.getModsJson().toString().equals(local)) {
             throw new AssertionError("Unexpected local login list " + FishLoader.getModsJson());
         }
-        var expected = legacyPacket(wire, "FishModLoader", "附加标记");
+        var expected = legacyPacket(wire, "FishModLoader", signatures.get(1), "附加标记");
         if (!Arrays.equals(bytes.toByteArray(), expected)) {
             throw new AssertionError("Login wire format changed");
         }

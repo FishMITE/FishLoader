@@ -1,10 +1,12 @@
 package smoke;
 
+import net.minecraft.resources.Identifier;
 import net.xiaoyu233.fml.FishLoader;
 import net.xiaoyu233.fml.FishModLoader;
 import net.xiaoyu233.fml.relaunch.Bootstrap;
 import net.xiaoyu233.fml.relaunch.Launch;
 import org.moddedmite.fishloader.api.Loader;
+import org.moddedmite.fishloader.builtin.highway.game.ResourceLocations;
 import org.moddedmite.fishloader.smoke.SaveBaseline;
 
 import java.nio.file.Path;
@@ -41,6 +43,8 @@ public final class LaunchProbe {
         public static void main(String[] args) throws Exception {
             String side = args[1];
             checkClassIdentity();
+            HighwayProbe.checkLoaders();
+            checkResourceLocations();
             if (!Path.of("").toAbsolutePath().normalize().equals(FishModLoader.CONFIG_DIR.toPath().getParent())) {
                 throw new AssertionError("Legacy mods must be able to resolve the game directory from CONFIG_DIR");
             }
@@ -96,7 +100,9 @@ public final class LaunchProbe {
                 MultiBlockProbe.verify();
                 SaveBaseline.verify();
                 LegacyApiProbe.verify();
+                HighwayProbe.checkGameSlots();
             }
+            net.minecraft.core.registries.BuiltInRegistries.freeze();
             load("net.minecraft.NetLoginHandler");
             LoginProbe.verify();
             System.out.println("Launch probe passed on " + side + " " + FishLoader.getModsJson());
@@ -158,9 +164,27 @@ public final class LaunchProbe {
                     "net.xiaoyu233.fml.reload.utils.IdUtil", "net.xiaoyu233.fml.reload.transform.util.EntityLivestockAccessor")) {
                 checkGameClass(name);
             }
+            checkGameClass(ResourceLocations.class.getName());
+            checkGameClass("net.minecraft.ResourceLocation");
             if (!FishLoader.isServer()) {
                 checkGameClass("net.xiaoyu233.fml.video.VideoScreen");
                 checkGameClass("net.xiaoyu233.fml.reload.utils.ModResourcePack");
+            }
+        }
+
+        private static void checkResourceLocations() {
+            var id = Identifier.parse("m:textures/block/copper.png.mcmeta");
+            var location = ResourceLocations.toResourceLocation(id);
+            if (!id.equals(ResourceLocations.fromResourceLocation(location))) {
+                throw new AssertionError("MITE resource identifier changed: " + location);
+            }
+            for (String invalid : List.of("..:stone", "m:../stone", "m:/stone", "m:stone//ore")) {
+                try {
+                    ResourceLocations.toResourceLocation(Identifier.parse(invalid));
+                    throw new AssertionError("Accepted unsafe asset path " + invalid);
+                } catch (IllegalArgumentException expected) {
+                    // Identifiers are names, but conversion to a resource requires a safe path.
+                }
             }
         }
 

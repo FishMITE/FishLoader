@@ -122,6 +122,8 @@ record BuiltinModule(String id, boolean required, ModEnvironment environment, Se
 
     BuiltinModMetadata metadata() {
         var builder = new BuiltinModMetadata.Builder(id, Constants.VERSION).setEnvironment(environment);
+        // Resolve dependencies from old mod manifests without scheduling a second builtin.
+        if (id.equals("fish-highway")) builder.addProvides("fish-id-extend");
         depends.forEach((target, range) -> {
             try {
                 builder.addDependency(new ModDependencyImpl(ModDependency.Kind.DEPENDS, target, List.of(range)));

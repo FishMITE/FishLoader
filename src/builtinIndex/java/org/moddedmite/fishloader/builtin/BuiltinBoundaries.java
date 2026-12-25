@@ -62,6 +62,10 @@ final class BuiltinBoundaries {
         }
         collect(mod, main, false, grants);
         collect(mod, api, true, grants);
+        if (mod.id().equals("fish-highway")) {
+            HighwayExports.names().filter(name -> !classes.containsKey(name))
+                    .forEach(name -> errors.add("Missing Highway export " + name));
+        }
     }
 
     private void collect(BuiltinModule mod, Path root, boolean exported, Set<String> grants) throws IOException {
@@ -74,8 +78,13 @@ final class BuiltinBoundaries {
                 String name = reader.getClassName().replace('/', '.');
                 String location = mod.id() + "/builtin.json: " + name;
                 boolean legacy = mod.legacyClasses().containsKey(name.split("[$]", 2)[0]);
+                String family = HighwayExports.family(name);
+                boolean highway = mod.id().equals("fish-highway");
+                boolean shared = highway && HighwayExports.PARENT.contains(family);
+                boolean game = highway && HighwayExports.KNOT.contains(family);
                 if (!file.equals(root.resolve(reader.getClassName() + ".class"))
-                        || (!legacy && !name.startsWith(prefix)) || exported != name.startsWith(prefix + "api.")) {
+                        || (!legacy && !shared && !game && !name.startsWith(prefix))
+                        || exported != (shared || name.startsWith(prefix + "api."))) {
                     errors.add(location + " in wrong package or source set: " + file);
                 }
                 var owner = new Owner(mod, exported, grants, reader);

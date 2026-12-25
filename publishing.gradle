@@ -63,6 +63,7 @@ publishing {
 def checkPublication = tasks.register('checkPublication') {
     group = 'verification'
     description = 'Verify the loader, LWJGL 3 bridge and their source archives.'
+    // checkDistribution validates Highway's exact Mojmap names in both loader archives.
     dependsOn 'checkDistribution'
     def pomTask = tasks.named('generatePomFileForLoaderPublication')
     def expectedVersion = project.version.toString()
@@ -114,8 +115,8 @@ def checkPublication = tasks.register('checkPublication') {
                     boolean notice = file == bridge && path == 'META-INF/LICENSE-lwjgl-util.txt'
                     boolean shader = file == bridge ? (path.endsWith('.spv') || path == 'org/lwjglx/vulkan/shadow.metal') :
                             file == bridgeSources && (path.endsWith('.vert') || path.endsWith('.frag'))
-                    if (!names.add(path) || (!notice && !shader && (!path.endsWith(suffix) || !path.startsWith(prefix))) || path.startsWith('net/minecraft/') ||
-                            path.startsWith('smoke/') || !path.contains('/')) {
+                    if (!names.add(path) || (!notice && !shader && (!path.endsWith(suffix) || !path.startsWith(prefix)))
+                            || path.startsWith('smoke/') || !path.contains('/')) {
                         throw new GradleException("Unexpected entry in ${file.name}: $path")
                     }
                 }

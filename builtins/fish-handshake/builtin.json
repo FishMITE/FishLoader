@@ -4,7 +4,7 @@
   "kind": "mod",
   "required": true,
   "environment": "*",
-  "depends": {"fish-mite": "*"},
+  "depends": {"fish-mite": "*", "fish-highway": "*"},
   "legacyClasses": {
     "net.xiaoyu233.fml.network.FMLClientProtocol": "parent",
     "net.xiaoyu233.fml.network.LoginModCheck": "parent",

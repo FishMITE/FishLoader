@@ -46,7 +46,7 @@ def allow = { String id, String owner, String... members ->
     members.each { member -> grants[id] << (owner + '#' + member) }
 }
 
-['fish-config-ui', 'fish-debug', 'fish-id-extend', 'fish-resource', 'fish-video'].each {
+['fish-config-ui', 'fish-debug', 'fish-highway', 'fish-resource', 'fish-video'].each {
     allow it, loader, 'LOGGER'
 }
 ['fish-fixes', 'fish-handshake', 'fish-debug'].each {
@@ -59,9 +59,9 @@ allow 'fish-config-ui', loader, 'getAllConfigRegistries()', 'reloadAllConfigs()'
 allow 'fish-debug', loader, 'isDevelopmentEnvironment()'
 allow 'fish-debug', fml + 'config.LoaderConfig', 'DEBUG'
 allow 'fish-debug', fml + 'util.LogProxy', 'logger'
-allow 'fish-id-extend', loader, 'CONFIG_DIR'
-allow 'fish-id-extend', fml + 'util.Constants', 'FML_SAVE_VERSION'
-allow 'fish-id-extend', fml + 'util.RangedIncrementNumber', 'create(int,int)', 'getNext()'
+allow 'fish-highway', loader, 'CONFIG_DIR'
+allow 'fish-highway', fml + 'util.Constants', 'FML_SAVE_VERSION'
+allow 'fish-highway', fml + 'util.RangedIncrementNumber', 'create(int,int)', 'getNext()'
 allow 'fish-legacy', loader, 'LOGGER', 'getModIdForClass(java.lang.Class)', 'reloadAllConfigs()'
 allow 'fish-legacy', fml + 'util.WriteLockField', 'create(java.lang.Object)', 'createLocked(java.lang.Object)',
         'get()', 'set(java.lang.Object)', 'isLocked()'

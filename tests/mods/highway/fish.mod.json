@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "id": "highway_example",
+  "version": "1.0.0",
+  "depends": {"fish-highway": "*"},
+  "entrypoints": {"main": ["example.HighwayMod"]}
+}

@@ -5,6 +5,7 @@ import net.fabricmc.accesswidener.AccessWidenerClassVisitor;
 import net.xiaoyu233.fml.FishLoader;
 import net.xiaoyu233.fml.classloading.dump.ClassDumper;
 import net.xiaoyu233.fml.classloading.dump.DumpStage;
+import org.moddedmite.fishloader.builtin.HighwayConstructors;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -19,14 +20,15 @@ public class FMLClassTransformer {
         var classModifier = asmTransformer.getClassModifier(name);
         boolean applyAccessWidener = isMinecraftClass && FishLoader.getAccessWidener().getTargets().contains(name);
 
-        if (!applyAccessWidener && classModifier.isEmpty()) {
+        boolean highway = HighwayConstructors.targets(name);
+        if (!applyAccessWidener && !highway && classModifier.isEmpty()) {
             return bytes;
         }
 
         ClassReader classReader = new ClassReader(bytes);
         ClassWriter classWriter = new ClassWriter(classReader, 0);
-        // Access wideners run first. Only ClassTinkerers needs a mutable tree.
-        ClassNode node = classModifier.isPresent() ? new ClassNode() : null;
+        // Access wideners run first. Highway and ClassTinkerers share one mutable tree.
+        ClassNode node = highway || classModifier.isPresent() ? new ClassNode() : null;
         ClassVisitor visitor = node != null ? node : classWriter;
         if (applyAccessWidener) {
             visitor = AccessWidenerClassVisitor.createClassVisitor(ASM9, visitor, FishLoader.getAccessWidener());
@@ -35,7 +37,8 @@ public class FMLClassTransformer {
         classReader.accept(visitor, 0);
         if (node != null) {
             if (applyAccessWidener) ClassDumper.dumpClassStaged(node, name, DumpStage.ACCESS_WIDENER);
-            classModifier.orElseThrow().accept(node);
+            if (highway) HighwayConstructors.apply(node);
+            classModifier.ifPresent(modifier -> modifier.accept(node));
             node.accept(classWriter);
         }
 

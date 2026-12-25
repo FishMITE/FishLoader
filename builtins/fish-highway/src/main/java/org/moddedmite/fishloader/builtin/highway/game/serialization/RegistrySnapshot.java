@@ -1,0 +1,110 @@
+package org.moddedmite.fishloader.builtin.highway.game.serialization;
+
+import net.minecraft.NBTTagCompound;
+import net.minecraft.NBTTagInt;
+import net.minecraft.NBTTagList;
+import net.minecraft.NBTTagString;
+import net.minecraft.core.Registry;
+import net.minecraft.resources.Identifier;
+import org.moddedmite.fishloader.builtin.highway.game.RuntimeSlots;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.TreeSet;
+import java.util.zip.CRC32C;
+
+import static net.minecraft.core.registries.BuiltInRegistries.BLOCK;
+import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
+
+/** A complete, deterministic list of primary keys. Air and secondary numeric slots have no entries. */
+record RegistrySnapshot(List<String> blocks, List<String> items) {
+    private static final String TABLES = "Registries";
+    private static final String CHECKSUM = "RegistryChecksum";
+
+    static RegistrySnapshot capture() {
+        return new RegistrySnapshot(keys(BLOCK), keys(ITEM));
+    }
+
+    private static List<String> keys(Registry<?> registry) {
+        return registry.keySet().stream().map(Identifier::toString).sorted().toList();
+    }
+
+    private static String table(Registry<?> registry) {
+        return registry.key().identifier().toString();
+    }
+
+    void write(NBTTagCompound format) {
+        var tables = new NBTTagCompound();
+        tables.setTag(table(BLOCK), strings(blocks));
+        tables.setTag(table(ITEM), strings(items));
+        format.setCompoundTag(TABLES, tables);
+        format.setInteger(CHECKSUM, checksum());
+    }
+
+    private static NBTTagList strings(List<String> keys) {
+        var list = new NBTTagList();
+        for (String key : keys) list.appendTag(new NBTTagString("", key));
+        return list;
+    }
+
+    static RegistrySnapshot read(NBTTagCompound format) {
+        if (!(format.getTag(TABLES) instanceof NBTTagCompound tables) || tables.getTags().size() != 2) {
+            throw new RegistrySerializationException("Expected block and item tables in FishHighway.Registries");
+        }
+        var snapshot = new RegistrySnapshot(readKeys(tables, BLOCK, RuntimeSlots.BLOCK_COUNT - 1),
+                readKeys(tables, ITEM, RuntimeSlots.ITEM_COUNT));
+        if (!(format.getTag(CHECKSUM) instanceof NBTTagInt sum) || sum.data != snapshot.checksum()) {
+            throw new RegistrySerializationException("FishHighway registry snapshot checksum mismatch");
+        }
+        return snapshot;
+    }
+
+    private static List<String> readKeys(NBTTagCompound tables, Registry<?> registry, int limit) {
+        String table = table(registry);
+        if (!(tables.getTag(table) instanceof NBTTagList list) || list.tagCount() == 0 || list.tagCount() > limit) {
+            throw new RegistrySerializationException("Missing or invalid registry snapshot for " + table);
+        }
+        var names = new TreeSet<String>();
+        for (int i = 0; i < list.tagCount(); i++) {
+            if (!(list.tagAt(i) instanceof NBTTagString entry) || !names.add(entry.data)) {
+                throw new RegistrySerializationException("Invalid or duplicate " + table + " entry at index " + i);
+            }
+            try {
+                RegistrySerialization.parse(entry.data);
+            } catch (MissingRegistryEntryException invalid) {
+                throw new RegistrySerializationException("Invalid " + table + " key at index " + i + ": " + entry.data, invalid);
+            }
+        }
+        return List.copyOf(names);
+    }
+
+    void validateAgainst(RegistrySnapshot current) {
+        if (equals(current)) return;
+        var missing = new ArrayList<String>();
+        collectMissing(missing, table(BLOCK), blocks, current.blocks);
+        collectMissing(missing, table(ITEM), items, current.items);
+        if (!missing.isEmpty()) {
+            throw new MissingRegistryEntryException("Missing registry entries: " + String.join(", ", missing));
+        }
+    }
+
+    private static void collectMissing(List<String> missing, String table, List<String> saved, List<String> live) {
+        var removed = new TreeSet<>(saved);
+        removed.removeAll(live);
+        if (!removed.isEmpty()) missing.add(table + " " + removed);
+    }
+
+    // Delimit each canonical ASCII name and each table so moving a key across tables changes the checksum.
+    private int checksum() {
+        var crc = new CRC32C();
+        for (var keys : List.of(blocks, items)) {
+            for (String name : keys) {
+                crc.update(name.getBytes(StandardCharsets.UTF_8));
+                crc.update(0);
+            }
+            crc.update(0);
+        }
+        return (int) crc.getValue();
+    }
+}

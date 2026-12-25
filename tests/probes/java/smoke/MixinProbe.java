@@ -128,7 +128,11 @@ public final class MixinProbe {
             MixinBaseline.check("Compiled declarations", baseline.stream()
                     .map(row -> row.mixin() + " -> " + row.target() + (row.accessor() ? " (accessor)" : ""))
                     .toList(), discover(loader));
-            var modules = new TreeSet<>(List.of("fish-mite", "fish-handshake", "fish-id-extend",
+            if (FishLoader.getModContainer("fish-id-extend").orElseThrow()
+                    != FishLoader.getModContainer("fish-highway").orElseThrow()) {
+                throw new AssertionError("Legacy dependency did not resolve to fish-highway");
+            }
+            var modules = new TreeSet<>(List.of("fish-mite", "fish-highway", "fish-handshake",
                     "fish-fixes", "fish-debug", "fish-performance"));
             var clientModules = List.of("fish-resource", "fish-config-ui", "fish-video", "fish-skin", "fish-menu");
             boolean legacy = !Boolean.getBoolean("probe.noLegacy");

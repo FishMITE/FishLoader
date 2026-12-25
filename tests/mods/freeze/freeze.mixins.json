@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "smoke.mixin",
+  "client": ["ClientFreezeFixture"],
+  "server": ["ServerFreezeFixture"],
+  "injectors": {"defaultRequire": 1}
+}

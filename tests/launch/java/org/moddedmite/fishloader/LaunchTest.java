@@ -18,6 +18,187 @@ import static org.moddedmite.fishloader.GameProcess.*;
 
 class LaunchTest {
     @Test
+    void highwayWorldRoundTrip(@TempDir Path dir) throws Exception {
+        var saves = Files.createDirectory(dir.resolve("saves"));
+        var primary = saves.resolve("world/level.dat");
+        var backup = saves.resolve("world/level.dat_old");
+        var properties = Map.of("minecraft.path", GAME);
+        String expanded = null;
+        for (String mode : new String[]{"write", "expand", "missing", "reload"}) {
+            String side = mode.equals("write") || mode.equals("reload") ? "client" : "server";
+            var previous = mode.equals("missing") ? Files.readAllBytes(primary) : null;
+            var old = mode.equals("missing") ? Files.readAllBytes(backup) : null;
+            var result = run(dir.resolve(mode), classpath(side), properties, "smoke.HighwayWorldProbe",
+                    side, mode, saves.toString());
+            result.expect("Highway world " + mode + " verified");
+            var match = java.util.regex.Pattern.compile("World copper slot (\\d+)").matcher(result.output());
+            assertTrue(match.find());
+            if (mode.equals("expand")) expanded = match.group(1);
+            if (mode.equals("reload")) assertNotEquals(expanded, match.group(1));
+            if (previous != null) {
+                assertArrayEquals(previous, Files.readAllBytes(primary));
+                assertArrayEquals(old, Files.readAllBytes(backup));
+            }
+        }
+    }
+
+    @Test
+    void highwaySectionRoundTrip(@TempDir Path dir) throws Exception {
+        var world = Files.createDirectory(dir.resolve("world"));
+        var properties = Map.of("minecraft.path", GAME, "fabric.addMods", FIXTURES.resolve("stack"));
+        var region = world.resolve("region/r.0.0.mca");
+        var village = world.resolve("data/Village.dat");
+        var slots = new java.util.HashSet<String>();
+        for (String mode : new String[]{"write", "missing", "read", "reload"}) {
+            String side = mode.equals("read") ? "client" : "server";
+            byte[] before = mode.equals("missing") ? Files.readAllBytes(region) : null;
+            byte[] structures = mode.equals("missing") ? Files.readAllBytes(village) : null;
+            var result = run(dir.resolve(mode), classpath(side), properties, "smoke.HighwaySectionProbe",
+                    side, mode, world.toString());
+            result.expect("Highway section " + mode + " verified", "Highway block references " + mode + " verified");
+            if (before != null) {
+                assertArrayEquals(before, Files.readAllBytes(region));
+                assertArrayEquals(structures, Files.readAllBytes(village));
+            } else {
+                var match = java.util.regex.Pattern.compile("Copper block slot (\\d+)").matcher(result.output());
+                assertTrue(match.find());
+                assertTrue(slots.add(match.group(1)), "Block ID must change between launches");
+            }
+        }
+    }
+
+    @Test
+    void highwayNetworkRoundTrip(@TempDir Path dir) throws Exception {
+        for (String side : new String[]{"server", "client"}) {
+            run(dir.resolve(side), classpath(side), Map.of("minecraft.path", GAME), "smoke.HighwayNetworkProbe",
+                    side, dir.toString()).expect("Highway network " + side + " verified");
+        }
+    }
+
+    @Test
+    void highwayStatRoundTrip(@TempDir Path dir) throws Exception {
+        var properties = Map.of("minecraft.path", GAME);
+        for (String mode : new String[]{"write", "missing", "read"}) {
+            String side = mode.equals("missing") ? "server" : "client";
+            run(dir.resolve(mode), classpath(side), properties, "smoke.HighwayStatProbe",
+                    side, mode, dir.toString()).expect("Highway statistics " + mode + " verified");
+        }
+    }
+
+    @Test
+    void highwayEntityRoundTrip(@TempDir Path dir) throws Exception {
+        var path = dir.resolve("entities.dat");
+        var properties = Map.of("minecraft.path", GAME, "fabric.addMods", FIXTURES.resolve("stack"));
+        run(dir.resolve("write"), classpath("server"), properties, "smoke.HighwayEntityProbe",
+                "server", "write", path.toString()).expect("Highway entities write verified");
+        byte[] original = Files.readAllBytes(path);
+        run(dir.resolve("missing"), classpath("server"), properties, "smoke.HighwayEntityProbe",
+                "server", "missing", path.toString()).expect("Highway entities missing verified");
+        assertArrayEquals(original, Files.readAllBytes(path));
+        run(dir.resolve("read"), classpath("client"), properties, "smoke.HighwayEntityProbe",
+                "client", "read", path.toString()).expect("Highway entities read verified");
+    }
+
+    @Test
+    void highwayStackRoundTrip(@TempDir Path dir) throws Exception {
+        var path = dir.resolve("items.dat");
+        var properties = Map.of("minecraft.path", GAME, "fish.debug.disableModIds", "fish-legacy,fish-fixes",
+                "fabric.addMods", FIXTURES.resolve("stack"));
+        run(dir.resolve("write"), classpath("server"), properties, "smoke.HighwaySaveProbe",
+                "server", "write", path.toString()).expect("Highway stack write verified");
+        byte[] original = Files.readAllBytes(path);
+        run(dir.resolve("missing"), classpath("server"), properties, "smoke.HighwaySaveProbe",
+                "server", "missing", path.toString()).expect("Highway stack missing verified");
+        assertArrayEquals(original, Files.readAllBytes(path));
+        run(dir.resolve("read"), classpath("client"), properties, "smoke.HighwaySaveProbe",
+                "client", "read", path.toString()).expect("Highway stack read verified");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"client", "server"})
+    void highwayAutomaticFreeze(String side, @TempDir Path dir) throws Exception {
+        if (side.equals("client")) {
+            var interrupted = Files.createDirectories(dir.resolve("saves/interrupted"));
+            Files.createFile(interrupted.resolve("level.dat_new"));
+        }
+        run(dir, classpath(side), Map.of("minecraft.path", GAME,
+                "fabric.addMods", FIXTURES.resolve("freeze")),
+                "smoke.HighwayProbe", side, "automatic").expect("Highway automatic freeze verified on " + side);
+        assertFalse(Files.exists(dir.resolve("debug/registries")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"client", "server"})
+    void highwayBeforeGameWithoutLegacy(String side) throws Exception {
+        var output = run(BUILD.resolve("smoke/highway").resolve(side), classpath(side), Map.of(
+                "minecraft.path", GAME, "fish.debug.disableModIds", "fish-legacy",
+                "fabric.addMods", System.getProperty("probe.highwayMod")
+        ), "smoke.HighwayProbe", side);
+        output.expect("Highway verified minecraft:block slots=221", "Highway verified minecraft:item slots=667",
+                "Highway custom item verified", "Highway external mod verified", "Highway registration safeguards verified");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"client,early", "server,early", "client,main", "server,main", "server,mapped", "client,conflict"})
+    void highwayWithLegacy(String side, String order) throws Exception {
+        Path dir = BUILD.resolve("smoke/highway").resolve(side + "-" + order);
+        Path ids = Files.createDirectories(dir.resolve("config/id"));
+        if (side.equals("server") && order.equals("main")) {
+            Files.writeString(ids.resolve("!ranges.cfg"), "fresh:ITEM=31487,1\n");
+            Files.writeString(ids.resolve("fresh.cfg"), "");
+        }
+        Files.writeString(ids.resolve("compat.cfg"), """
+                [block]
+                ore=3000
+                second=3001
+                [item]
+                ingot=4096
+                direct=5000
+                later=4097
+                """);
+        if (order.equals("mapped") || order.equals("conflict")) {
+            var config = Files.createDirectories(dir.resolve("config/fish-highway"));
+            if (order.equals("mapped")) Files.writeString(config.resolve("legacy-blocks.json"), """
+                    {"3005":"compat:aliased_block"}
+                    """);
+            Files.writeString(config.resolve("legacy-items.json"), order.equals("mapped")
+                    ? """
+                      {"6000":"compat:manual", "3005":"compat:aliased_block", "4098":"compat:reserved"}
+                      """
+                    : """
+                      {"6000":"wrong:manual"}
+                      """);
+        }
+        var result = run(dir, classpath(side), Map.of("minecraft.path", GAME, "fish.debug.dumpRegistries", true,
+                "fabric.addMods", System.getProperty("probe.highwayMod")),
+                "smoke.HighwayLegacyProbe", side, order);
+        if (order.equals("conflict")) {
+            result.expect("Highway rejected incompatible legacy mapping");
+            return;
+        }
+        result.expect("Highway external mod verified", "Highway and legacy verified " + order);
+        var report = dir.resolve("debug/registries");
+        assertTrue(Files.readString(report.resolve("block.json")).contains("\"example:copper_ore\""));
+        assertTrue(Files.readString(report.resolve("item.json")).contains("\"compat:later\""));
+        assertEquals(!order.equals("mapped"), Files.readString(report.resolve("unresolved.json")).contains("\"item/6000\""));
+        assertTrue(Files.readString(report.resolve("aliases.json")).contains("\"item/6100\""));
+    }
+
+    @Test
+    void highwayRejectsCorruptSlot() throws Exception {
+        run(BUILD.resolve("smoke/highway/corrupt"), classpath("server"), Map.of(
+                "minecraft.path", GAME, "fish.debug.disableModIds", "fish-legacy"
+        ), "smoke.HighwayProbe", "server", "corrupt").expect("Highway rejected corrupted registry");
+    }
+
+    @Test
+    void highwayFailedBatch() throws Exception {
+        run(BUILD.resolve("smoke/highway/failure"), classpath("server"), Map.of(
+                "minecraft.path", GAME, "fish.debug.disableModIds", "fish-legacy"
+        ), "smoke.HighwayProbe", "server", "failure").expect("Highway failed batch isolated");
+    }
+
+    @Test
     void client() throws Exception {
         launch("client");
     }

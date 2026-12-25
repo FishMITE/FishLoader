@@ -7,6 +7,7 @@ import com.google.gson.JsonParser;
 import net.minecraft.Packet;
 import net.xiaoyu233.fml.FishLoader;
 import net.xiaoyu233.fml.util.Constants;
+import org.moddedmite.fishloader.builtin.highway.api.RegistryHandshake;
 
 import java.io.DataInput;
 import java.io.DataOutput;
@@ -26,7 +27,8 @@ public record LoginPayload(JsonArray mods, List<String> signatures) {
                 break;
             }
         }
-        return new LoginPayload(mods, new ArrayList<>(List.of(Constants.LOGIN_SIGNATURE)));
+        return new LoginPayload(mods, new ArrayList<>(List.of(Constants.LOGIN_SIGNATURE,
+                RegistryHandshake.of(Packet.class).signature())));
     }
 
     public static LoginPayload read(DataInput input) throws IOException {

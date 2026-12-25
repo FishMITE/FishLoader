@@ -6,7 +6,7 @@
   "environment": "*",
   "depends": {
     "fish-mite": "*",
-    "fish-id-extend": "*"
+    "fish-highway": "*"
   },
   "discovery": {
     "fallbacks": [

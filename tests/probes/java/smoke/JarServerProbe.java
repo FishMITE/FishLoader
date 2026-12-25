@@ -1,6 +1,7 @@
 package smoke;
 
 import net.fabricmc.loader.api.entrypoint.PreLaunchEntrypoint;
+import net.minecraft.resources.Identifier;
 import net.xiaoyu233.fml.FishLoader;
 import net.xiaoyu233.fml.FishModLoader;
 import net.xiaoyu233.fml.config.Configs;
@@ -25,6 +26,10 @@ public final class JarServerProbe implements PreLaunchEntrypoint {
                 || bootstrap == getClass().getClassLoader()
                 || !FishLoader.hasMod("mite") || !FishLoader.hasMod("fishloader_server_probe")) {
             throw new AssertionError("Invalid standalone server bootstrap");
+        }
+        if (!FishLoader.hasMod("fish-highway") || Identifier.class.getClassLoader() != bootstrap
+                || !Identifier.parse("stone").equals(Identifier.withDefaultNamespace("stone"))) {
+            throw new AssertionError("Highway API unavailable during standalone pre-launch");
         }
         if (FishModLoader.getModContainer("fishmodloader").orElseThrow()
                 != FishLoader.getModContainer("fishloader").orElseThrow()

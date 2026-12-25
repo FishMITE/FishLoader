@@ -1,6 +1,6 @@
 package net.xiaoyu233.fml.reload.event;
 
-import org.moddedmite.fishloader.builtin.id_extend.api.PacketIds;
+import org.moddedmite.fishloader.builtin.highway.api.PacketIds;
 
 public class PacketRegisterEvent {
     private final RegisterFunction registerer;

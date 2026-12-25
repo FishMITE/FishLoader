@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "fish-highway",
+  "kind": "mod",
+  "required": true,
+  "environment": "*",
+  "depends": {"fish-mite": "*"},
+  "legacyClasses": {
+    "net.xiaoyu233.fml.util.IdUtil": "knot",
+    "net.xiaoyu233.fml.reload.utils.IdUtil": "knot",
+    "net.xiaoyu233.fml.reload.utils.id.IdAllocator": "knot",
+    "net.xiaoyu233.fml.reload.utils.id.IdRangeAllocator": "knot",
+    "net.xiaoyu233.fml.reload.utils.id.IdStorage": "knot",
+    "net.xiaoyu233.fml.reload.utils.id.IdType": "knot",
+    "net.xiaoyu233.fml.reload.utils.id.ModRange": "knot",
+    "net.xiaoyu233.fml.reload.utils.MultiBlockChanges": "knot"
+  },
+  "mixins": ["fish.highway.mixins.json"],
+  "entrypoints": {}
+}

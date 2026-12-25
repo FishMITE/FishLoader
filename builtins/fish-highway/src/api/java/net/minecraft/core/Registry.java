@@ -1,0 +1,61 @@
+package net.minecraft.core;
+
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+
+import java.util.Optional;
+import java.util.Set;
+
+public interface Registry<T> extends IdMap<T> {
+    ResourceKey<? extends Registry<T>> key();
+
+    Identifier getKey(T value);
+
+    Optional<ResourceKey<T>> getResourceKey(T value);
+
+    T getValue(Identifier id);
+
+    default T getValue(ResourceKey<T> key) {
+        return key.isFor(key()) ? getValue(key.identifier()) : null;
+    }
+
+    default Optional<T> getOptional(Identifier id) {
+        return Optional.ofNullable(getValue(id));
+    }
+
+    default Optional<T> getOptional(ResourceKey<T> key) {
+        return Optional.ofNullable(getValue(key));
+    }
+
+    default T getValueOrThrow(ResourceKey<T> key) {
+        return getOptional(key).orElseThrow(() -> new IllegalStateException("Missing " + key + " in " + key()));
+    }
+
+    Set<Identifier> keySet();
+
+    default boolean containsKey(Identifier id) {
+        return keySet().contains(id);
+    }
+
+    default boolean containsKey(ResourceKey<T> key) {
+        return key.isFor(key()) && containsKey(key.identifier());
+    }
+
+    Registry<T> freeze();
+
+    static <V, T extends V> T register(Registry<V> registry, String id, T value) {
+        return register(registry, Identifier.parse(id), value);
+    }
+
+    static <V, T extends V> T register(Registry<V> registry, Identifier id, T value) {
+        return register(registry, ResourceKey.create(registry.key(), id), value);
+    }
+
+    static <V, T extends V> T register(Registry<V> registry, ResourceKey<V> key, T value) {
+        if (!(registry instanceof WritableRegistry<V> writable)) {
+            throw new IllegalStateException("Read-only registry " + registry.key());
+        }
+        writable.register(key, value);
+        return value;
+    }
+}

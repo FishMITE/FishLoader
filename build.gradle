@@ -222,7 +222,6 @@ dependencies {
 
     apiProbeCompileOnly project(':loader-api')
     implementation sourceSets.bootstrap.output
-    gameCompile files(tasks.named('applyAccessWidener').flatMap { it.outputJar })
 
     shaded libs.gson
     shaded libs.guava
@@ -387,6 +386,20 @@ tasks.register('shadowJar', Jar) {
 }
 
 apply from: 'gradle/loader.gradle'
+// Compile against the same constructor overloads that Knot adds before Mixin processing.
+def highwayGame = layout.buildDirectory.file('generated/1.6.4-MITE-highway.jar')
+def enhanceHighway = tasks.register('enhanceHighway', JavaExec) {
+    group = 'fishloader'
+    description = 'Add Highway constructors to the local development game jar.'
+    def widened = tasks.named('applyAccessWidener').flatMap { it.outputJar }
+    inputs.file(widened)
+    outputs.file(highwayGame)
+    classpath = files(project(':loader').sourceSets.main.output.classesDirs, configurations.miteTools)
+    mainClass = 'org.moddedmite.fishloader.builtin.HighwayConstructors'
+    doFirst { args widened.get().asFile, highwayGame.get().asFile }
+}
+dependencies.add('gameCompile', files(enhanceHighway))
+
 apply from: 'tasks.gradle'
 apply from: 'gradle/builtins.gradle'
 apply from: 'gradle/rtx.gradle'

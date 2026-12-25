@@ -1,0 +1,118 @@
+package org.moddedmite.fishloader.builtin.highway.game;
+
+import net.minecraft.Block;
+import net.minecraft.Item;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.xiaoyu233.fml.LifecyclePhase;
+import org.moddedmite.fishloader.api.Loader;
+import org.moddedmite.fishloader.builtin.highway.api.LegacyBindings;
+import org.moddedmite.fishloader.builtin.highway.game.network.RegistryLayout;
+import org.moddedmite.fishloader.builtin.highway.game.serialization.StatSerialization;
+
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/** One lifecycle per game class loader. Numeric constructors may run before either table exists. */
+public final class RegistryBootstrap {
+    private enum State { UNINITIALIZED, BOOTSTRAPPING, REGISTERING, FREEZING, FROZEN, FAILED }
+
+    private static final AtomicBoolean WRITING = new AtomicBoolean();
+    private static volatile State state = State.UNINITIALIZED;
+    private static Throwable failure;
+
+    private RegistryBootstrap() {}
+
+    public static void initialize(Registry<Block> blocks, Registry<Item> items) {
+        if (state != State.UNINITIALIZED) throw new IllegalStateException("Registry bootstrap during " + state);
+        state = State.BOOTSTRAPPING;
+        try {
+            // Attach both tables before Block.<clinit> can re-enter the legacy recipe events.
+            LegacyBindings.of(Block.class).attach(blocks);
+            LegacyBindings.of(Item.class).attach(items);
+            VanillaBindings.bootstrap(blocks, items);
+            checkWritable();
+            state = State.REGISTERING;
+        } catch (RuntimeException | Error error) {
+            fail(error);
+            throw error;
+        }
+    }
+
+    public static boolean freezing() {
+        return state == State.FREEZING;
+    }
+
+    public static boolean frozen() {
+        return state == State.FROZEN;
+    }
+
+    static void fail(Throwable error) {
+        if (state != State.FAILED) {
+            failure = error;
+            state = State.FAILED;
+            closeLegacy();
+        }
+    }
+
+    private static void closeLegacy() {
+        LegacyBindings.of(Block.class).close();
+        LegacyBindings.of(Item.class).close();
+    }
+
+    public static void checkWritable() {
+        ConstructionContext.checkRegistryMutation();
+        checkNumericWrite(-1);
+    }
+
+    static void beginWrite() {
+        if (!WRITING.compareAndSet(false, true)) throw new IllegalStateException("Nested or concurrent registration");
+    }
+
+    static void endWrite() {
+        WRITING.set(false);
+    }
+
+    static void checkNumericWrite(int slot) {
+        var current = state;
+        if (current == State.FREEZING || current == State.FROZEN || current == State.FAILED) {
+            throw new IllegalStateException("Registry write during " + current
+                    + (slot < 0 ? "" : " at slot " + slot), failure);
+        }
+    }
+
+    /** Called only at the two game startup boundaries, never on arbitrary StatList calls. */
+    public static void finish() {
+        if (frozen()) return;
+        checkWritable();
+        var loader = Loader.getInstance();
+        if (loader.getLifecyclePhase() != LifecyclePhase.INITIALIZED) {
+            throw new IllegalStateException("Cannot freeze during " + loader.getLifecyclePhase());
+        }
+        BuiltInRegistries.bootStrap();
+        if (state != State.REGISTERING) throw new IllegalStateException("Cannot freeze during " + state);
+        beginWrite();
+        try {
+            checkWritable();
+            if (loader.hasMod("fish-legacy") && (!LegacyBindings.of(Block.class).eventsComplete()
+                    || !LegacyBindings.of(Item.class).eventsComplete())) {
+                throw new IllegalStateException("Legacy item and block events did not complete before freeze");
+            }
+            LegacyBindings.of(Block.class).applyConfigured();
+            LegacyBindings.of(Item.class).applyConfigured();
+            state = State.FREEZING;
+            closeLegacy();
+            var report = RegistryReport.validate();
+            BuiltInRegistries.BLOCK.freeze();
+            BuiltInRegistries.ITEM.freeze();
+            StatSerialization.initialize();
+            RegistryLayout.initialize();
+            state = State.FROZEN;
+            report.publish();
+        } catch (RuntimeException | Error error) {
+            fail(error);
+            throw error;
+        } finally {
+            endWrite();
+        }
+    }
+}

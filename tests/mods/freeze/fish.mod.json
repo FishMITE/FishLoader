@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "id": "fishloader_freeze_probe",
+  "version": "1.0.0",
+  "depends": {"fish-highway": "*"},
+  "mixins": ["freeze.mixins.json"]
+}

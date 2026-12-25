@@ -1,0 +1,229 @@
+package smoke;
+
+import com.google.common.eventbus.Subscribe;
+import net.minecraft.Block;
+import net.minecraft.BlockConstants;
+import net.minecraft.CreativeTabs;
+import net.minecraft.EntityItem;
+import net.minecraft.Item;
+import net.minecraft.ItemBlock;
+import net.minecraft.ItemStack;
+import net.minecraft.Material;
+import net.minecraft.NBTTagCompound;
+import net.minecraft.Potion;
+import net.minecraft.StatList;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.xiaoyu233.fml.api.INamespaced;
+import net.xiaoyu233.fml.api.block.IBlock;
+import net.xiaoyu233.fml.api.item.IItem;
+import net.xiaoyu233.fml.api.item.IItemStack;
+import net.xiaoyu233.fml.relaunch.Bootstrap;
+import net.xiaoyu233.fml.relaunch.ModEntrypoints;
+import net.xiaoyu233.fml.reload.event.BlockRegistryEvent;
+import net.xiaoyu233.fml.reload.event.ItemRegistryEvent;
+import net.xiaoyu233.fml.reload.event.MITEEvents;
+import net.xiaoyu233.fml.reload.event.RecipeRegistryEvent;
+import net.xiaoyu233.fml.reload.utils.id.IdAllocator;
+import net.xiaoyu233.fml.reload.utils.id.IdType;
+import org.moddedmite.fishloader.builtin.highway.game.BlockItemSlots;
+import org.moddedmite.fishloader.builtin.highway.game.serialization.BlockSerialization;
+import org.moddedmite.fishloader.builtin.highway.game.serialization.ItemStackSerialization;
+
+import static net.minecraft.core.registries.BuiltInRegistries.BLOCK;
+import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
+
+/** Run the old event API alongside the separately compiled Highway example. */
+@SuppressWarnings("deprecation")
+public final class HighwayLegacyProbe {
+    public static void main(String[] args) throws Exception {
+        Bootstrap.launch("smoke.HighwayLegacyProbe$Target", args, "server".equals(args[0]));
+    }
+
+    public static final class Target {
+        private final IdAllocator ids = new IdAllocator("compat");
+        private final int ingotSlot = ids.getItemId("ingot");
+        private Block ore;
+        private Item ingot;
+        private Item direct;
+        private Item unnamed;
+        private int recipes;
+
+        public static void main(String[] args) {
+            var listener = new Target();
+            if ("server".equals(args[0]) && "main".equals(args[1])) {
+                var fresh = new IdAllocator("fresh").setCount(IdType.ITEM, 1);
+                int id = fresh.getItemId("last");
+                if (id + 256 != 31999 || new IdAllocator("fresh").getItemId("last") != id) {
+                    throw new AssertionError("Lost the final legacy item allocation");
+                }
+            }
+            var bus = MITEEvents.MITE_EVENT_BUS;
+            bus.register(listener);
+            if ("early".equals(args[1])) StatList.nopInit();
+            if ("server".equals(args[0])) ModEntrypoints.initializeServer();
+            else ModEntrypoints.initializeClient();
+            StatList.nopInit();
+            bus.unregister(listener);
+            if (listener.recipes != 1) throw new AssertionError("Missing recipe event");
+            listener.verifyBindings();
+            listener.checkReplay();
+            checkNamespaces();
+            if ("conflict".equals(args[1])) {
+                try {
+                    BuiltInRegistries.freeze();
+                    throw new AssertionError("Accepted incorrect namespace");
+                } catch (IllegalStateException expected) {
+                    if (!expected.getMessage().contains("namespace mismatch at slot 6000")) throw expected;
+                }
+                System.out.println("Highway rejected incompatible legacy mapping");
+                return;
+            }
+            boolean mapped = "mapped".equals(args[1]);
+            if (mapped) {
+                if (Item.itemsList[4098] != null) throw new AssertionError("Configured slot was reused");
+                new LegacyItem(4098 - 256);
+            }
+            BuiltInRegistries.freeze();
+            if (!BuiltInRegistries.isFrozen()) throw new AssertionError("Mixed registry did not freeze");
+            listener.verifyBindings();
+            if (mapped) {
+                BlockSerialization.requireWorldReady();
+                if (!"compat:aliased_block".equals(BlockSerialization.name(3005))) throw new AssertionError("Block key");
+                ItemStackSerialization.requireWorldReady();
+                var tag = new ItemStack(6100).writeToNBT(new NBTTagCompound());
+                if (!"compat:aliased_block".equals(tag.getString("id")) || ItemStack.loadItemStackFromNBT(tag).itemID != 3005
+                        || !"compat:manual".equals(ItemStackSerialization.name(6000))
+                        || !"compat:reserved".equals(ItemStackSerialization.name(4098))) {
+                    throw new AssertionError("Invalid legacy persistence mapping");
+                }
+            } else {
+                reject(ItemStackSerialization::requireWorldReady);
+                reject(BlockSerialization::requireWorldReady);
+                reject(() -> new ItemStack(listener.unnamed).writeToNBT(new NBTTagCompound()));
+            }
+            reject(() -> new Ore(3006));
+            reject(() -> new LegacyItem(6001 - 256));
+            reject(() -> new ItemRegistryEvent().register("later", "changed", Item.bed));
+            reject(() -> new BlockRegistryEvent().registerBlock(Block.stone, "changed"));
+            if (Block.blocksList[3006] != null || Item.itemsList[6001] != null) {
+                throw new AssertionError("Late legacy writes reached game arrays");
+            }
+            System.out.println("Highway and legacy verified " + args[1]);
+        }
+
+        @Subscribe
+        public void items(ItemRegistryEvent event) {
+            ingot = new LegacyItem(ingotSlot - 256);
+            direct = new LegacyItem(ids.getItemId("direct"));
+            unnamed = new LegacyItem(6000 - 256);
+            event.register("Compat", "shared_texture", ingot);
+            event.register("compat", direct);
+            event.register("compat", "shared_texture", unnamed);
+            ore = new Ore(ids.getBlockId("ore"));
+            event.registerItemBlock("Compat", "unrelated_texture", ore);
+        }
+
+        @Subscribe
+        public void blocks(BlockRegistryEvent event) {
+            event.registerBlock(ore, "new_texture");
+            var second = new Ore(ids.getBlockId("second"));
+            event.registerBlock("Compat", "second", second);
+            new ItemRegistryEvent().registerItemBlock("Compat", second);
+        }
+
+        @Subscribe
+        public void recipes(RecipeRegistryEvent event) {
+            recipes++;
+            verifyBindings();
+        }
+
+        private void verifyBindings() {
+            var oreId = Identifier.parse("compat:ore");
+            if (ITEM.getValue(Identifier.parse("compat:ingot")) != ingot || ingot.itemID != 4096
+                    || ITEM.getValue(Identifier.parse("compat:direct")) != direct || direct.itemID != 5256
+                    || BLOCK.getValue(oreId) != ore || BLOCK.getValue(Identifier.parse("compat:second")) == null
+                    || !(ITEM.getValue(oreId) instanceof ItemBlock form) || form.getBlock() != ore
+                    || (!BuiltInRegistries.isFrozen() && ITEM.getKey(unnamed) != null)
+                    || ITEM.containsKey(Identifier.parse("compat:shared_texture"))
+                    || Item.itemsList[6000] != unnamed || !"Compat".equals(((IItem) ingot).getNamespace())
+                    || !"Compat".equals(((IItemStack) (Object) new ItemStack(ore)).getNamespace())) {
+                throw new AssertionError("Incorrect legacy import");
+            }
+        }
+
+        private void checkReplay() {
+            if (Item.itemsList[4097] != null || Item.itemsList[4353] != null) {
+                throw new AssertionError("Highway reused a configured slot before legacy replay");
+            }
+            var later = new LegacyItem(ids.getItemId("later") - 256);
+            new ItemRegistryEvent().register("compat", later);
+            if (ITEM.getValue(Identifier.parse("compat:later")) != later) throw new AssertionError("Late event");
+            var existing = ITEM.getValue(Identifier.parse("example:copper_ingot"));
+            var block = new Ore(3005);
+            reject(() -> new ItemRegistryEvent().registerItemBlock(block, "alias", existing.itemID));
+            if (Item.itemsList[existing.itemID] != existing || Item.itemsList[block.blockID] != null) {
+                throw new AssertionError("Alias overwrote a registered item");
+            }
+            new ItemRegistryEvent().registerItemBlock(block, "alias", 6100);
+            if (Item.itemsList[6100] != Item.itemsList[3005] || ITEM.byId(6100) != null) {
+                throw new AssertionError("Alias became an independent registration");
+            }
+            if (BlockItemSlots.forComparison(6100) != 3005 || BlockItemSlots.forComparison(3005) != 3005
+                    || BlockItemSlots.forComparison(Item.ingotIron.itemID) < Block.blocksList.length
+                    || BlockItemSlots.forComparison(ingot.itemID) < Block.blocksList.length) {
+                throw new AssertionError("Equipment or dropped item resolved to the wrong block");
+            }
+            var drop = new EntityItem(null);
+            drop.setEntityItemStack(new ItemStack(block));
+            if (drop.isImmuneToExplosion()) throw new AssertionError("Block drop used item immunity");
+            drop.setEntityItemStack(new ItemStack(Item.ingotIron));
+            if (!drop.isImmuneToExplosion()) throw new AssertionError("Iron ingot lost explosion immunity");
+            if (Potion.potionTypes.length != 256) throw new AssertionError("Potion capacity changed");
+        }
+
+        private static void checkNamespaces() {
+            var id = Identifier.parse("example:copper_ore");
+            var block = BLOCK.getValue(id);
+            for (var value : new INamespaced[]{(IBlock) block, (IItem) ITEM.getValue(id),
+                    (IItem) ITEM.getValue(Identifier.parse("example:copper_ingot"))}) {
+                if (!value.hasNamespaceSet() || !"example".equals(value.getNamespace())) {
+                    throw new AssertionError("Missing modern namespace");
+                }
+                reject(() -> value.setNamespace("example"));
+            }
+            if (!"example".equals(((IItemStack) (Object) new ItemStack(block)).getNamespace())) {
+                throw new AssertionError("Modern ItemStack namespace");
+            }
+            for (var key : new String[]{"minecraft:stone", "mite:copper_ore"}) {
+                var original = BLOCK.getValue(Identifier.parse(key));
+                var legacy = (IBlock) original;
+                if (legacy.hasNamespaceSet() || !"Minecraft".equals(legacy.getNamespace())) {
+                    throw new AssertionError("Wrong original namespace");
+                }
+                legacy.setNamespace("MixedCase");
+                reject(() -> legacy.setNamespace("MixedCase"));
+                if (!"MixedCase".equals(legacy.getNamespace()) || !key.equals(BLOCK.getKey(original).toString())) {
+                    throw new AssertionError("Legacy setter changed the registry key");
+                }
+            }
+        }
+
+        private static void reject(Runnable action) {
+            try {
+                action.run();
+                throw new AssertionError("Expected a locked namespace or slot");
+            } catch (IllegalStateException expected) {
+                // Expected.
+            }
+        }
+    }
+
+    private static final class LegacyItem extends Item {
+        LegacyItem(int id) { super(id, Material.stone, "legacy"); }
+    }
+
+    private static final class Ore extends Block {
+        Ore(int id) { super(id, Material.stone, new BlockConstants()); setCreativeTab(CreativeTabs.tabBlock); }
+    }
+}

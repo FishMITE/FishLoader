@@ -1,0 +1,69 @@
+// Compile field references against the mapped MITE jar. No numeric IDs or runtime reflection.
+def table = layout.projectDirectory.file('vanilla.tsv')
+def generated = layout.buildDirectory.dir('generated/sources/highway')
+def bindings = tasks.register('generateVanillaBindings') {
+    inputs.file(table).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(generated)
+    doLast {
+        def fields = new HashSet<String>()
+        def blocks = new HashSet<String>()
+        def items = new HashSet<String>()
+        def blockLines = []
+        def itemLines = []
+        def lines = table.asFile.readLines('UTF-8')
+        if (lines.first() != 'field\tidentifier\titem_override') throw new GradleException('Invalid vanilla.tsv header')
+        lines.drop(1).eachWithIndex { line, i ->
+            def row = line.split('\t', -1)
+            def field = row[0]
+            def block = field.startsWith('Block.')
+            if (!(field ==~ /(Block|Item)\.[a-zA-Z_][a-zA-Z0-9_]*/) || !fields.add(field)
+                    || !(row.length == 2 || (block && row.length == 3))
+                    || !row.drop(1).every { it ==~ /(minecraft|mite):[a-z0-9_.\/-]+/ }) {
+                throw new GradleException("Invalid vanilla.tsv line ${i + 2}: $line")
+            }
+            def name = row[1]
+            def item = row.last()
+            if ((block && !blocks.add(name)) || !items.add(item)) {
+                throw new GradleException("Duplicate vanilla.tsv binding: $line")
+            }
+            if (block) blockLines.add("        block(blocks, items, $field, \"$name\", \"$item\");")
+            else itemLines.add("        item(items, \"$name\", $field);")
+        }
+        def output = generated.get().file('org/moddedmite/fishloader/builtin/highway/game/VanillaBindings.java').asFile
+        output.parentFile.mkdirs()
+        output.setText("""package org.moddedmite.fishloader.builtin.highway.game;
+
+import net.minecraft.Block;
+import net.minecraft.Item;
+import net.minecraft.ItemBlock;
+import net.minecraft.core.Registry;
+import org.moddedmite.fishloader.builtin.highway.api.LegacyBindings;
+
+// Generated from fish-highway/vanilla.tsv.
+public final class VanillaBindings {
+    private VanillaBindings() {}
+
+    private static void block(Registry<Block> blocks, Registry<Item> items, Block block, String name, String itemName) {
+        Registry.register(blocks, name, block);
+        LegacyBindings.of(Block.class).markOriginal(block.blockID);
+        Item item = Item.itemsList[block.blockID];
+        if (!(item instanceof ItemBlock form) || form.getBlock() != block) {
+            throw new IllegalStateException("Missing MITE ItemBlock for " + name);
+        }
+        item(items, itemName, item);
+    }
+
+    private static void item(Registry<Item> items, String name, Item item) {
+        Registry.register(items, name, item);
+        LegacyBindings.of(Item.class).markOriginal(item.itemID);
+    }
+
+    public static void bootstrap(Registry<Block> blocks, Registry<Item> items) {
+${blockLines.join('\n')}
+${itemLines.join('\n')}
+    }
+}
+""", 'UTF-8')
+    }
+}
+sourceSets.main.java.srcDir(bindings)
