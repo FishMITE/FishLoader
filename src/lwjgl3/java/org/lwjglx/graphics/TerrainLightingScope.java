@@ -12,7 +12,7 @@ public interface TerrainLightingScope extends AutoCloseable {
 
     /** Published local-space triangles remain immutable until all frame slots retire them. */
     record Instance(float[] xyz, int x, int y, int z, int mask) {
-        public Instance(float[] xyz, int x, int y, int z) { this(x, y, z, 255); }
+        public Instance(float[] xyz, int x, int y, int z) { this(xyz, x, y, z, 255); }
     }
 
     interface Voxels {

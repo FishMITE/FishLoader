@@ -12,6 +12,8 @@ cmake --build build/fish-rtx --config Release --target FishRTX
 .\gradlew.bat shadowJar lwjgl3Jar checkRtxScene
 ```
 
+打包时只使用本次构建的 `FishRTX.dll`，与同版的 all、lwjgl3 JAR 一起发布。确认 DLL 导出 `fishHudless`、`fishNrdCreateSplit` 和 `fishNrdRunSplit`。启动参数直接指向 `-Dfish.rtx.library=C:/FishRTX/FishRTX.dll`。
+
 将生成的 FishRTX.dll 放在 C:\FishRTX 下。将 Streamline SDK 的 bin\x64 生产版中的下列文件放在 C:\FishRTX\sl214 下，保留原文件名。使用同一版本的完整组合，不要混入 development 目录内的文件。
 
 - sl.interposer.dll、sl.common.dll、sl.dlss.dll、sl.dlss_d.dll
@@ -27,4 +29,4 @@ cmake --build build/fish-rtx --config Release --target FishRTX
 - Streamline SR、RR 和 NRD 是三条独立路径。FG 请求依赖 SR 或 RR 和 Reflex，当前只在 SDR 下提交 UI 前的场景副本。根据首个正交绘制估计 UI 起点，没有独立的 UI Alpha 通道。当前延迟标记围绕渲染提交，未覆盖游戏逻辑，不能用于端到端输入延迟测量。
 - Streamline 2.14.16 在测试机上对 CmdBindPipeline、CmdBindDescriptorSets、BeginCommandBuffer 三个钩子发出警告。SR 与 RR 的逐帧调用和截图可用，仍需在其他驱动上回归。
 
-启动参数和画面验证见 [RTX.md](../../../../builtins/fish-raytracing/RTX.md)。
+启动参数和功能说明见 [RTX.md](../../../../builtins/fish-raytracing/RTX.md)。

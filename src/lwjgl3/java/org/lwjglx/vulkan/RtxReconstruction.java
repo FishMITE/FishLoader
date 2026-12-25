@@ -31,8 +31,10 @@ final class RtxReconstruction {
     private long resolve;
 
     private void bind(SymbolLookup dll, String name, ValueLayout result, ValueLayout... params) {
-        calls.put(name, Linker.nativeLinker().downcallHandle(dll.find("fish" + name).orElseThrow(),
-                FunctionDescriptor.of(result, params)));
+        String symbol = "fish" + name;
+        MemorySegment address = dll.find(symbol).orElseThrow(() ->
+                new UnsatisfiedLinkError("Missing export " + symbol + " in " + System.getProperty("fish.rtx.library")));
+        calls.put(name, Linker.nativeLinker().downcallHandle(address, FunctionDescriptor.of(result, params)));
     }
 
     private long call(String name, Object... args) {

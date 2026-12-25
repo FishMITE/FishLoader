@@ -1,4 +1,4 @@
-# Windows RTX 路径追踪 · H13 A–D（待编译与验收）
+# Windows RTX 路径追踪
 
 在 R196 视频设置中启用 Vulkan，选择「RTX 极限（实验性）」后重启。也可以用 JVM 参数启动实时档。
 
@@ -33,7 +33,7 @@
 
 ## H13.1–13.3 · 动态场景与移动光源
 
-仅在 Windows Vulkan RTX 路径启用。以下功能处于源码开发阶段，尚未编译和实机验收。H12.13 测试包不包含这些改动。
+仅在 Windows Vulkan RTX 路径启用。
 
 | JVM 属性 | 默认 | 作用 |
 | --- | --- | --- |
@@ -49,17 +49,7 @@
 
 移动光源独立于方块光源表，保留玩家手持光源后，在 40 格内优先选最近的光源，总计最多 16 个。每次命中按预估贡献抽样一个移动光源，最远照明 12 格。手持火把和熔岩桶的位置由模型包围盒估计，隐藏手部时使用相机偏移。亮度波动以游戏时间为基准。这些光照只影响画面，不影响刷怪与游戏亮度判定。
 
-### 待执行的验收
-
-完整步骤见 [H13 A 测试计划](H13-A-TEST-PLAN.md)，包含 Windows 2K 实机命令、五张截图的判读标准、重建与回退检查、性能对照和结果记录模板。
-
-- `checkRtxScene` 覆盖动态四边形拆分、位姿、负坐标、可见性掩码、贴图子区域与光源上限。`launchTest --tests '*MixinTest*'` 覆盖新增注入点。
-- 使用独立测试存档、`-PprofileRoute=actors`、`-PprofileResolution=2560x1440` 和 `-Dfish.rtx.dynamicStats=true`。五张预热截图依次为暗室空手、手持火把、熔岩桶、铁镐与掉落火把、空手与掉落火把。移动僵尸、水池和箱子保持在场。对照 `actors` 调试图与正常画面，检查阴影、火光、倒影及 HUD。
-- 再关闭 entities、hand、dynamicLights 三项重复路线，检查回退、切换视角和退出世界后的资源回收。CPU 时间包含加速结构录制和属性上传。GPU 时间是命令区间，可能包含排队等待。存储统计不含临时构建缓冲和驱动开销。
-
 ## H13.4–13.6 · 材质和光照采样
-
-仅接入 Windows Vulkan RTX。源码待构建和实机验收。[批次 B 测试计划](H13-B-TEST-PLAN.md) 包含材质包、开关对照、运动与封闭房间、重建后端和 2K 性能测试。
 
 | JVM 属性 | extreme | photo | 调试视图 |
 | --- | --- | --- | --- |
@@ -92,7 +82,7 @@
 
 ## H13.7–13.9 · 雨天、透光阴影与局部体积光
 
-仅 Windows Vulkan RTX，源码待构建和实机验收。见 [批次 C 测试计划](H13-C-TEST-PLAN.md)。实时与拍照默认开启三项。原生与 SDK 共用同一份着色器逻辑，不增加描述符或历史图。
+实时与拍照默认开启三项。原生与 SDK 共用同一份着色器逻辑，不增加描述符或历史图。
 
 | JVM 开关 | 调试视图 | 判读 |
 | --- | --- | --- |
@@ -115,8 +105,6 @@
 日志 `rain` 为输入雨量。`wetness`、`transmission`、`localFog` 表示当帧启用条件，不能证明每个像素都有贡献。SDK 在相邻帧雨量跳变超过 0.05 时请求重置。调试图绕过 SDK 和 RTX 后处理，仍经过原有显示曲线。10、11 使用像素中心单样本，12 可在静止时渐进累积。
 
 ## H13.10–13.12 · 远景、动态重建与游戏设置
-
-[批次 D 测试计划和 H13 总回归](H13-D-TEST-PLAN.md) 包含构建、固定场景、录像、性能目标与证据要求。这些功能尚未在 4090 上验收。
 
 ### H13.10 区块流式加载
 
@@ -157,7 +145,7 @@ Windows 下在视频设置选择 Vulkan 与 RTX。点击预设或单项向前切
 
 ## H12.12 · NVIDIA 重建
 
-Windows x64 实时地形使用可选的 [FishRTX 原生插件](../../src/lwjgl3/native/rtx/README.md)。已有测试包可解压到 C:\FishRTX，在现有 R196 客户端使用同一版本的 all 和 lwjgl3 JAR，保留原有 Minecraft 资源和依赖。使用 Java 25，在启动器的 JVM 参数中加入下列一行。路径有空格时把整个参数放在双引号内。
+Windows x64 实时地形使用可选的 [FishRTX 原生插件](../../src/lwjgl3/native/rtx/README.md)。将插件及依赖解压到 C:\FishRTX，在现有 R196 客户端使用同一版本的 all 和 lwjgl3 JAR，保留原有 Minecraft 资源和依赖。使用 Java 25，在启动器的 JVM 参数中加入下列一行。路径有空格时把整个参数放在双引号内。
 
 ```text
 --enable-native-access=ALL-UNNAMED -Dfish.renderer=vulkan -Dfish.rt.mode=rtx -Dfish.rtx.spp=1 -Dfish.rtx.library=C:/FishRTX/FishRTX.dll -Dfish.rtx.streamline=C:/FishRTX/sl214 -Dfish.rtx.dlss=quality -Dfish.rtx.rr=true
@@ -200,44 +188,3 @@ HDR10 需显示链路提供对应格式。日志 `presenter HDR10` 表示已选�
 - 内置滤波预览在 1–4 样本时扩大到 5 × 5 邻域，用有界的底色比值补偿纹理差异。重投影在四个相邻像素上独立检查深度、材质和底色，按有效历史长度加权。区块或光源变化仍受历史失效条件约束。远景、镂空叶片和高光可能残留噪点。
 
 日志中 `filter` 表示当前帧运行了预览滤波，`temporal` 表示允许历史重投影，实际复用还需逐像素通过检查。`options` 的低四位依次代表水、玻璃、局部光和大气。第 4、5、6 位分别代表体积云、光束与静水聚光，全部开启时为 127。位值表示已配置的选项，实际生效还需满足场景条件。`adaptive` 表示使用新版预览滤波。性能报告的 `native water` 只统计原来的独立水面反射调度，RTX 将水面合入地形路径。
-
-## 验证
-
-运行 `./gradlew checkRtxScene checkRendererModes :builtins:fish-raytracing:test` 检查网格拆分、材质表更新和渲染器选择。硬件验证另用 Windows 地形测试场景。
-
-- `cornell` 交换两侧墙色，观察白墙反射色是否随之改变。封顶检查漏光，再开天窗检查累积重置。
-- `grove` 用 `-Dfish.rtx.debug=coverage` 比较像素中心的光栅与光追深度。绿色表示相差小于 0.02 格，黄色表示超出或等于该阈值，红色仅光栅命中，蓝色仅光追命中，黑色均未命中。
-- `landscape` 分别记录实时档和拍照档，连同实际样本数检查树叶、雪地及夜景。预热结束后的帧耗时不包含拍照补采样。
-- `cabin` 配合 `-PprofileRtxMotion` 使用固定帧序列水平摇镜。以 `fish.rtx.spp=2` 分别开关降噪，再用 `photo` 拍摄同机位参考图，三组均固定 `fish.rtx.depth=8`。比较五帧输出图的 RGB 均方根误差，分别记录运动过程的整帧和 GPU 耗时。
-- `gallery` 配合 `-PprofileRtxGlass` 在展厅加入玻璃墙。用 `material` 调试图检查青色玻璃和金属区域，再用相同采样数开关玻璃折射。无玻璃时可检查灯光开关和遮挡。
-- `pool` 的三段水深分别为 1、3 和 6 格。开关 `fish.rtx.water` 对比池底砖缝和灯柱倒影。
-
-Gradle 地形测试使用已有的 R196 测试存档副本。以下命令在 Windows 上运行，替换存档路径即可。
-
-```powershell
-.\gradlew.bat benchmarkVulkanTerrain -PworldFixture=C:\FishTest196\fixture -PprofileWorld=capped -PprofileRoute=cabin -PprofileRtxMotion -PprofileFrames=100 -PprofileDistance=1 -PprofileResolution=1920x1080 "-Dfish.rt.mode=rtx" "-Dfish.rtx.spp=2"
-```
-
-封闭房间回归测试使用固定资源和五张无界面原图。先确认日志中有五条 `FishLoader RTX KHR` 截图记录，均包含 `capture=true`、`debug=0` 和至少 256 个样本。检查程序按文件名顺序读取图片，要求第三张封顶图的 RGB 全为零，其他四张开窗图至少四分之一像素有光，避免把持续黑屏当成通过。位置坐标从左上角的 (0, 0) 开始。
-
-```powershell
-.\gradlew.bat benchmarkVulkanTerrain -PworldFixture=C:\FishTest196\fixture -PprofileWorld=capped -PprofileRoute=cornell -PprofileFrames=100 -PprofileDistance=1 -PprofileResolution=1920x1080 "-Dfish.rt.mode=rtx" "-Dfish.rtx.preset=photo" "-Dfish.rtx.spp=1" "-Dfish.rtx.captureSamples=256"
-java tests/benchmark/java/worldprobe/CheckRtxRoom.java build/world/benchmarkVulkanTerrain/screenshots
-```
-
-
-### H12.9–12.12 对照复测
-
-保留同一份场景存档、视距、曝光策略和分辨率，每次运行后将截图目录单独保存。拍照组设置 `fish.rtx.preset=photo`、`fish.rtx.spp=1`、`fish.rtx.captureSamples=256`，分别在全开配置和下列单项关闭配置下拍摄。
-
-| 场景 | 单项关闭 | 观察点 |
-| --- | --- | --- |
-| landscape | `-Dfish.rtx.clouds=false` | 日落云边、雪山向阳面 |
-| landscape、cornell | `-Dfish.rtx.shafts=false` | 树冠逆光、正午山脊、天窗与封顶 |
-| pool | `-Dfish.rtx.caustics=false` | 从左到右 1、3、6 格水深，注意第三帧恢复正午 |
-
-运动回归使用前面的 cabin 摇镜命令。第一组追加 `-Dfish.rtx.adaptiveFilter=false`，第二组使用默认值，第三组使用上述拍照参数并设 `-Dfish.rtx.depth=8`。三组保留 `-PprofileRtxMotion`，检查截图日志分别为 2、2、256 SPP。按顺序传入三个只含五张截图的目录。工具计算每张图与参考的 8 位 RGB 均方根误差，并要求第二组平均值低于第一组。
-
-```powershell
-java tests/benchmark/java/worldprobe/CheckRtxMotion.java old/screenshots adaptive/screenshots reference/screenshots
-```
