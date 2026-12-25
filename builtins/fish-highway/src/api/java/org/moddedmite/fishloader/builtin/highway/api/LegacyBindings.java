@@ -33,6 +33,7 @@ public final class LegacyBindings<T> {
     private final BitSet reserved = new BitSet();
     private final IdentityHashMap<T, Identifier> pending = new IdentityHashMap<>();
     private Registry<T> registry;
+    private IntPredicate claimed = slot -> false;
     private final BitSet original = new BitSet();
     private boolean eventsComplete;
     private volatile boolean closed;
@@ -79,9 +80,14 @@ public final class LegacyBindings<T> {
 
     /** Attach before touching game fields. Block initialization can re-enter the recipe events. */
     public void attach(Registry<T> registry) {
+        attach(registry, slot -> false);
+    }
+
+    public void attach(Registry<T> registry, IntPredicate claimed) {
         checkOpen();
         if (this.registry != null) throw new IllegalStateException("Already attached " + registry.key());
         this.registry = registry;
+        this.claimed = claimed;
         pending.forEach(this::bind);
         pending.clear();
     }
@@ -106,8 +112,13 @@ public final class LegacyBindings<T> {
         return reserved.get(slot);
     }
 
+    /** Includes slots reserved for ID-free factories before publication and intentionally empty item slots. */
+    public boolean claimed(int slot) {
+        return slot >= 0 && claimed.test(slot);
+    }
+
     public boolean unavailable(int slot) {
-        return bound(slot) || reserved(slot);
+        return claimed(slot) || bound(slot) || reserved(slot);
     }
 
     public synchronized void reserveSlot(int slot) {

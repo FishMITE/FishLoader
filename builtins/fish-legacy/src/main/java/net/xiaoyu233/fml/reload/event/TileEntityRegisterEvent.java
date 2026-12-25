@@ -2,6 +2,7 @@ package net.xiaoyu233.fml.reload.event;
 
 import net.minecraft.TileEntity;
 
+@Deprecated(since = "4.1.2", forRemoval = false)
 public class TileEntityRegisterEvent {
     private final TileEntityRegisterer registerer;
 

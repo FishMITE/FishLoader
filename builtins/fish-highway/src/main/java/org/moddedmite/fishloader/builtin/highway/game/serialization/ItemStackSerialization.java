@@ -1,6 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.serialization;
 
 import net.minecraft.Item;
+import net.minecraft.ItemMonsterPlacer;
 import net.minecraft.ItemStack;
 import net.minecraft.NBTTagCompound;
 import net.minecraft.NBTTagList;
@@ -47,7 +48,11 @@ public final class ItemStackSerialization {
     }
 
     public static short readId(NBTTagCompound tag) {
-        return readId(tag, "id");
+        short slot = readId(tag, "id");
+        if (Item.itemsList[slot] instanceof ItemMonsterPlacer && !(tag.getTag("subtype") instanceof NBTTagString)) {
+            throw new MissingRegistryEntryException("Missing or invalid spawn egg subtype");
+        }
+        return slot;
     }
 
     public static short readId(NBTTagCompound tag, String key) {
@@ -66,7 +71,9 @@ public final class ItemStackSerialization {
             if (!(inventory.tagAt(i) instanceof NBTTagCompound stack)) {
                 throw new MissingRegistryEntryException("Invalid inventory entry at index " + i);
             }
-            readId(stack);
+            if (Item.itemsList[readId(stack)] instanceof ItemMonsterPlacer) {
+                SpawnSerialization.entitySlot(stack.getString("subtype"));
+            }
         }
     }
 

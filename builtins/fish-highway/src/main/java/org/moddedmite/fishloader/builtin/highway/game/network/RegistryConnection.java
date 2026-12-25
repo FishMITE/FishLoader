@@ -52,8 +52,12 @@ public final class RegistryConnection {
             change.type = ids.block(change.type);
         } else if (packet instanceof Packet54PlayNoteBlock note) {
             note.blockId = ids.block(note.blockId);
+        } else if (packet instanceof Packet24MobSpawn mob) {
+            mob.type = ids.entityType(mob.type);
         } else if (packet instanceof Packet23VehicleSpawn spawn) {
-            if (spawn.type == 70) {
+            if (spawn.type == EntitySpawn.CATEGORY) {
+                spawn.throwerEntityId = ids.entityType(spawn.throwerEntityId);
+            } else if (spawn.type == 70) {
                 spawn.throwerEntityId = (spawn.throwerEntityId & 0xffff0000) | ids.block(spawn.throwerEntityId & 65535);
             } else if (spawn.type == 60 && spawn.throwerEntityId > 0) {
                 spawn.arrow_in_tile = ids.block(spawn.arrow_in_tile);

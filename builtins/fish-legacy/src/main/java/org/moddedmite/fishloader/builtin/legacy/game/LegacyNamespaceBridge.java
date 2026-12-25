@@ -23,7 +23,10 @@ public final class LegacyNamespaceBridge {
     }
 
     public static void set(Object value, String namespace) {
-        if (isSet(value)) throw new IllegalStateException("Tried to set a locked field");
+        // A factory can call the old setter before its registry key has been published.
+        boolean claimed = value instanceof Block block ? LegacyBindings.of(Block.class).claimed(block.blockID)
+                : LegacyBindings.of(Item.class).claimed(((Item) value).itemID);
+        if (claimed || isSet(value)) throw new IllegalStateException("Tried to set a locked field");
         overrides.put(value, namespace);
     }
 

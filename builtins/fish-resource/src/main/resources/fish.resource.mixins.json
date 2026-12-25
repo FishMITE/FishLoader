@@ -4,6 +4,7 @@
   "package": "org.moddedmite.fishloader.builtin.resource.game.mixin",
   "client": [
     "LanguageLoaderTrans",
+    "TextureMapMixin",
     "DefaultResourcePackMixin",
     "ResourceLocationMixin",
     "SimpleResourceManagerMixin"

@@ -1,15 +1,23 @@
 package org.moddedmite.fishloader.builtin.highway.game;
 
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.Block;
+import net.minecraft.Entity;
+import net.minecraft.TileEntity;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.Item;
 import net.minecraft.ItemBlock;
 import net.minecraft.core.Registry;
 import net.minecraft.core.WritableRegistry;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import org.moddedmite.fishloader.builtin.highway.api.LegacyBindings;
 
+import java.util.BitSet;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -17,9 +25,79 @@ import java.util.function.Supplier;
 import static net.minecraft.core.registries.BuiltInRegistries.BLOCK;
 import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
 
-/** Register MITE content on the game initialization thread. Every block includes an item form. */
+/** Register MITE content on the game initialization thread. Blocks include an item form unless registered with blockOnly. */
 public final class Highway {
     private Highway() {}
+
+    /** Exact class lookup. Subclasses must have their own binding. */
+    public static Optional<EntityType<?>> getEntityType(Class<? extends Entity> type) {
+        BuiltInRegistries.bootStrap();
+        return Optional.ofNullable(EntityBindings.entity(Objects.requireNonNull(type)));
+    }
+
+    public static Optional<BlockEntityType<?>> getBlockEntityType(Block block) {
+        BuiltInRegistries.bootStrap();
+        return Optional.ofNullable(EntityBindings.blockEntity(Objects.requireNonNull(block)));
+    }
+
+    public static Optional<BlockEntityType<?>> getBlockEntityType(Class<? extends TileEntity> type) {
+        BuiltInRegistries.bootStrap();
+        return Optional.ofNullable(EntityBindings.blockEntity(Objects.requireNonNull(type)));
+    }
+
+    public static <T extends TileEntity> BlockEntityType<T> registerBlockEntityType(
+            Identifier name, Class<T> implementation, BlockEntityType.Builder<T> builder) {
+        return registerBlockEntityType(blockEntityTypeKey(name), implementation, builder);
+    }
+
+    public static <T extends TileEntity> BlockEntityType<T> registerBlockEntityType(
+            ResourceKey<BlockEntityType<?>> key, Class<T> implementation, BlockEntityType.Builder<T> builder) {
+        return Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, key, builder.build(key, implementation));
+    }
+
+    public static <T extends Entity> EntityType<T> registerEntityType(
+            Identifier name, Class<T> implementation, EntityType.Builder<T> builder) {
+        return registerEntityType(entityTypeKey(name), implementation, builder);
+    }
+
+    public static <T extends Entity> EntityType<T> registerEntityType(
+            ResourceKey<EntityType<?>> key, Class<T> implementation, EntityType.Builder<T> builder) {
+        return Registry.register(BuiltInRegistries.ENTITY_TYPE, key, builder.build(key, implementation));
+    }
+
+    public static ResourceKey<BlockEntityType<?>> blockEntityTypeKey(Identifier name) {
+        return ResourceKey.create(Registries.BLOCK_ENTITY_TYPE, name);
+    }
+
+    public static ResourceKey<EntityType<?>> entityTypeKey(Identifier name) {
+        return ResourceKey.create(Registries.ENTITY_TYPE, name);
+    }
+
+    public static ResourceKey<Item> itemKey(Identifier name) {
+        return ResourceKey.create(Registries.ITEM, name);
+    }
+
+    public static ResourceKey<Block> blockKey(Identifier name) {
+        return ResourceKey.create(Registries.BLOCK, name);
+    }
+
+    /** A same-named standalone item is not a block form. Vanilla forms can have different names. */
+    public static Optional<ItemBlock> getBlockItem(Block block) {
+        int slot = BLOCK.getId(Objects.requireNonNull(block));
+        if (slot >= 0 && ITEM.byId(slot) instanceof ItemBlock form && form.getBlock() == block) {
+            return Optional.of(form);
+        }
+        return Optional.empty();
+    }
+
+    private static <T> Identifier checkedName(ResourceKey<T> key, ResourceKey<Registry<T>> registry) {
+        if (!key.isFor(registry)) throw new IllegalArgumentException(key + " does not belong to " + registry);
+        return key.identifier();
+    }
+
+    public static <T extends Item> T registerItem(ResourceKey<Item> key, Supplier<T> factory) {
+        return registerItem(checkedName(key, Registries.ITEM), factory);
+    }
 
     public static <T extends Item> T registerItem(Identifier name, Supplier<T> factory) {
         var batch = batch();
@@ -28,8 +106,17 @@ public final class Highway {
         return item.get();
     }
 
+    public static <B extends Block> B registerBlock(ResourceKey<Block> key, Supplier<B> factory) {
+        return registerBlock(checkedName(key, Registries.BLOCK), factory);
+    }
+
     public static <B extends Block> B registerBlock(Identifier name, Supplier<B> factory) {
         return registerBlock(name, factory, ItemBlock::new);
+    }
+
+    public static <B extends Block> B registerBlock(ResourceKey<Block> key, Supplier<B> factory,
+                                                    Function<? super B, ? extends ItemBlock> form) {
+        return registerBlock(checkedName(key, Registries.BLOCK), factory, form);
     }
 
     public static <B extends Block> B registerBlock(Identifier name, Supplier<B> factory,
@@ -40,36 +127,74 @@ public final class Highway {
         return block.get();
     }
 
+    public static <B extends Block> B registerBlockOnly(ResourceKey<Block> key, Supplier<B> factory) {
+        return registerBlockOnly(checkedName(key, Registries.BLOCK), factory);
+    }
+
+    public static <B extends Block> B registerBlockOnly(Identifier name, Supplier<B> factory) {
+        var batch = batch();
+        var block = batch.blockOnly(name, factory);
+        batch.register();
+        return block.get();
+    }
+
     public static Batch batch() {
         return new Batch();
     }
 
     /** Collect factories, then allocate in Identifier order. Handles become readable after register(). */
     public static final class Batch {
-        private final TreeMap<Identifier, Entry<?>> entries = new TreeMap<>();
+        private record Key(Identifier name, boolean block) {}
+        private final TreeMap<Key, Entry<?>> entries = new TreeMap<>(
+                java.util.Comparator.comparing(Key::name).thenComparing(Key::block));
         private boolean started;
         private boolean complete;
 
         private Batch() {}
 
+        public <T extends Item> Supplier<T> item(ResourceKey<Item> key, Supplier<T> factory) {
+            return item(checkedName(key, Registries.ITEM), factory);
+        }
+
         public <T extends Item> Supplier<T> item(Identifier name, Supplier<T> factory) {
             Objects.requireNonNull(factory);
-            return add(name, false, context -> {
+            return add(name, false, true, context -> {
                 T item = factory.get();
                 verifyItem(context.slot(), item, name);
                 return item;
             });
         }
 
+        public <B extends Block> Supplier<B> block(ResourceKey<Block> key, Supplier<B> factory) {
+            return block(checkedName(key, Registries.BLOCK), factory);
+        }
+
         public <B extends Block> Supplier<B> block(Identifier name, Supplier<B> factory) {
             return block(name, factory, ItemBlock::new);
         }
 
+        public <B extends Block> Supplier<B> block(ResourceKey<Block> key, Supplier<B> factory,
+                                                  Function<? super B, ? extends ItemBlock> form) {
+            return block(checkedName(key, Registries.BLOCK), factory, form);
+        }
+
         public <B extends Block> Supplier<B> block(Identifier name, Supplier<B> factory,
                                                   Function<? super B, ? extends ItemBlock> form) {
+            return addBlock(name, factory, Objects.requireNonNull(form));
+        }
+
+        public <B extends Block> Supplier<B> blockOnly(ResourceKey<Block> key, Supplier<B> factory) {
+            return blockOnly(checkedName(key, Registries.BLOCK), factory);
+        }
+
+        public <B extends Block> Supplier<B> blockOnly(Identifier name, Supplier<B> factory) {
+            return addBlock(name, factory, null);
+        }
+
+        private <B extends Block> Supplier<B> addBlock(Identifier name, Supplier<B> factory,
+                                                       Function<? super B, ? extends ItemBlock> form) {
             Objects.requireNonNull(factory);
-            Objects.requireNonNull(form);
-            return add(name, true, context -> {
+            return add(name, true, form != null, context -> {
                 B block = factory.get();
                 int slot = context.slot();
                 if (block == null || block.blockID != slot || Block.blocksList[slot] != block) {
@@ -77,6 +202,11 @@ public final class Highway {
                 }
                 var init = (BlockInitialization) block;
                 init.highway$initializeBlock();
+                if (form == null) {
+                    context.finishBlockOnly();
+                    init.highway$initializeBrightness();
+                    return block;
+                }
                 context.expectBlockItem();
                 ItemBlock item = form.apply(block);
                 verifyItem(slot, item, name);
@@ -88,10 +218,15 @@ public final class Highway {
             });
         }
 
-        private <T> Supplier<T> add(Identifier name, boolean block, Function<ConstructionContext, T> factory) {
+        private <T> Supplier<T> add(Identifier name, boolean block, boolean hasItem, Function<ConstructionContext, T> factory) {
             if (started) throw new IllegalStateException("Batch already started");
-            var entry = new Entry<>(name, block, factory);
-            if (entries.putIfAbsent(name, entry) != null) throw new IllegalArgumentException("Duplicate item key " + name);
+            var key = new Key(name, block);
+            var other = entries.get(new Key(name, !block));
+            if (entries.containsKey(key) || (hasItem && other != null && other.hasItem)) {
+                throw new IllegalArgumentException("Duplicate registration " + name);
+            }
+            var entry = new Entry<>(name, block, hasItem, factory);
+            entries.put(key, entry);
             return () -> {
                 if (!complete) throw new IllegalStateException("Not yet registered: " + name);
                 return entry.value;
@@ -111,12 +246,14 @@ public final class Highway {
                                 || legacyBlocks.reserved(id),
                         id -> id >= Item.itemsList.length || Item.itemsList[id] != null || ITEM.byId(id) != null
                                 || legacyItems.reserved(id));
+                var blockOnly = new BitSet();
                 for (var entry : entries.values()) {
                     if (entry.block) validate(BLOCK, entry.name);
-                    validate(ITEM, entry.name);
+                    if (entry.hasItem) validate(ITEM, entry.name);
                     entry.slot = entry.block ? allocator.reserveBlock() : allocator.reserveItem();
+                    if (!entry.hasItem) blockOnly.set(entry.slot);
                 }
-                ConstructionContext.claim(allocator.reservations());
+                ConstructionContext.claim(allocator.reservations(), blockOnly);
                 try {
                     for (var entry : entries.values()) entry.construct();
                     // Another factory may have changed a public game array. Check the whole batch first.
@@ -147,14 +284,16 @@ public final class Highway {
     private static final class Entry<T> {
         final Identifier name;
         final boolean block;
+        final boolean hasItem;
         final Function<ConstructionContext, T> factory;
         int slot;
         T value;
         Item item;
 
-        Entry(Identifier name, boolean block, Function<ConstructionContext, T> factory) {
+        Entry(Identifier name, boolean block, boolean hasItem, Function<ConstructionContext, T> factory) {
             this.name = name;
             this.block = block;
+            this.hasItem = hasItem;
             this.factory = factory;
         }
 
@@ -168,7 +307,8 @@ public final class Highway {
         }
 
         void verify() {
-            verifyItem(slot, item, name);
+            if (hasItem) verifyItem(slot, item, name);
+            else if (Item.itemsList[slot] != null) throw new IllegalStateException("Unexpected item for " + name);
             if (block && Block.blocksList[slot] != value) {
                 throw new IllegalStateException("Block replaced before registration of " + name);
             }
@@ -176,7 +316,7 @@ public final class Highway {
 
         void publish() {
             if (block) Registry.register(BLOCK, name, (Block) value);
-            Registry.register(ITEM, name, item);
+            if (hasItem) Registry.register(ITEM, name, item);
         }
     }
 }

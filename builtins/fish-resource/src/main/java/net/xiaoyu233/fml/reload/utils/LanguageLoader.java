@@ -61,9 +61,9 @@ public final class LanguageLoader {
             }
             // Language first, then pack priority, then file format within each pack.
             for (ResourcePack pack : packs) {
-                for (String suffix : List.of(".lang", ".json")) {
+                for (String fileName : files(language)) {
                     for (Object domain : pack.getResourceDomains()) {
-                        var file = new ResourceLocation((String) domain, "lang/" + language + suffix, false);
+                        var file = new ResourceLocation((String) domain, "lang/" + fileName, false);
                         try {
                             if (pack.resourceExists(file)) read(pack.getInputStream(file), file, translations);
                         } catch (IOException | RuntimeException e) {
@@ -76,10 +76,16 @@ public final class LanguageLoader {
         if (enhanced != null) translations.replace("performance.enhanced", "Enhanced", enhanced);
     }
 
+    private static List<String> files(String language) {
+        String modern = language.toLowerCase(java.util.Locale.ROOT);
+        if (modern.equals(language)) return List.of(language + ".lang", language + ".json");
+        return List.of(language + ".lang", language + ".json", modern + ".json");
+    }
+
     private static void loadCombined(ResourceManager manager, String language, Map<String, String> translations) {
-        for (String suffix : List.of(".lang", ".json")) {
+        for (String fileName : files(language)) {
             for (Object domain : manager.getResourceDomains()) {
-                var file = new ResourceLocation((String) domain, "lang/" + language + suffix, false);
+                var file = new ResourceLocation((String) domain, "lang/" + fileName, false);
                 try {
                     for (Object resource : resources(manager, file)) {
                         try {

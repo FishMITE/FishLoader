@@ -73,6 +73,8 @@ class LaunchTest {
             run(dir.resolve(side), classpath(side), Map.of("minecraft.path", GAME), "smoke.HighwayNetworkProbe",
                     side, dir.toString()).expect("Highway network " + side + " verified");
         }
+        run(dir.resolve("mismatch"), classpath("client"), Map.of("minecraft.path", GAME, "probe.extraField", true),
+                "smoke.HighwayNetworkProbe", "client", dir.toString()).expect("Highway rejected incompatible entity layout");
     }
 
     @Test
@@ -148,6 +150,8 @@ class LaunchTest {
             Files.writeString(ids.resolve("fresh.cfg"), "");
         }
         Files.writeString(ids.resolve("compat.cfg"), """
+                [entity]
+                future=542
                 [block]
                 ore=3000
                 second=3001
@@ -158,6 +162,8 @@ class LaunchTest {
                 """);
         if (order.equals("mapped") || order.equals("conflict")) {
             var config = Files.createDirectories(dir.resolve("config/fish-highway"));
+            if (order.equals("mapped")) Files.writeString(config.resolve("legacy-block-entities.json"),
+                    "{\"OldStorage\":\"compat:custom_storage\"}");
             if (order.equals("mapped")) Files.writeString(config.resolve("legacy-blocks.json"), """
                     {"3005":"compat:aliased_block"}
                     """);
@@ -180,15 +186,20 @@ class LaunchTest {
         var report = dir.resolve("debug/registries");
         assertTrue(Files.readString(report.resolve("block.json")).contains("\"example:copper_ore\""));
         assertTrue(Files.readString(report.resolve("item.json")).contains("\"compat:later\""));
+        assertTrue(Files.readString(report.resolve("entity_type.json")).contains("HighwayMod$Projectile"));
+        String tiles = Files.readString(report.resolve("block_entity_type.json"));
+        assertTrue(tiles.contains("example:copper_ore"));
+        assertTrue(tiles.contains(order.equals("mapped") ? "compat:custom_storage" : "legacy:old_storage"));
         assertEquals(!order.equals("mapped"), Files.readString(report.resolve("unresolved.json")).contains("\"item/6000\""));
         assertTrue(Files.readString(report.resolve("aliases.json")).contains("\"item/6100\""));
     }
 
-    @Test
-    void highwayRejectsCorruptSlot() throws Exception {
-        run(BUILD.resolve("smoke/highway/corrupt"), classpath("server"), Map.of(
+    @ParameterizedTest
+    @ValueSource(strings = {"corrupt", "corruptEntity"})
+    void highwayRejectsCorruptSlot(String mode) throws Exception {
+        run(BUILD.resolve("smoke/highway/" + mode), classpath("server"), Map.of(
                 "minecraft.path", GAME, "fish.debug.disableModIds", "fish-legacy"
-        ), "smoke.HighwayProbe", "server", "corrupt").expect("Highway rejected corrupted registry");
+        ), "smoke.HighwayProbe", "server", mode).expect("Highway rejected corrupted registry");
     }
 
     @Test

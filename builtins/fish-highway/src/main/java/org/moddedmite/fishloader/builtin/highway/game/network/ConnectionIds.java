@@ -13,17 +13,22 @@ import java.util.Map;
 
 /** Only remote clients translate. The server, memory connections and local serialization keep native IDs. */
 public final class ConnectionIds {
-    static final ConnectionIds IDENTITY = new ConnectionIds(null, null, null, null);
+    static final ConnectionIds IDENTITY = new ConnectionIds(null, null, null, null, null, null);
     private final int[] blocks;
     private final int[] items;
     private final int[] outgoingItems;
     private final Map<Integer, Integer> stats;
+    private final Map<Integer, Integer> entities;
+    private final Map<Integer, Integer> outgoingEntities;
 
-    ConnectionIds(int[] blocks, int[] items, int[] outgoingItems, Map<Integer, Integer> stats) {
+    ConnectionIds(int[] blocks, int[] items, int[] outgoingItems, Map<Integer, Integer> stats,
+                  Map<Integer, Integer> entities, Map<Integer, Integer> outgoingEntities) {
         this.blocks = blocks;
         this.items = items;
         this.outgoingItems = outgoingItems;
         this.stats = stats;
+        this.entities = entities;
+        this.outgoingEntities = outgoingEntities;
     }
 
     private static int lookup(int[] table, int slot, String kind) {
@@ -43,10 +48,14 @@ public final class ConnectionIds {
         return lookup(outgoingItems, id, "client item");
     }
 
-    public int stat(int wire) {
-        if (stats == null) return wire;
-        Integer id = stats.get(wire);
-        if (id == null) throw new IllegalArgumentException("Unmapped server statistic " + wire);
+    public int stat(int wire) { return lookup(stats, wire, "server statistic"); }
+    public int entityType(int wire) { return lookup(entities, wire, "server entity type"); }
+    public int outgoingEntityType(int local) { return lookup(outgoingEntities, local, "client entity type"); }
+
+    private static int lookup(Map<Integer, Integer> table, int slot, String kind) {
+        if (table == null) return slot;
+        Integer id = table.get(slot);
+        if (id == null) throw new IllegalArgumentException("Unmapped " + kind + " " + slot);
         return id;
     }
 
@@ -71,7 +80,12 @@ public final class ConnectionIds {
         if (blocks == null || entries == null) return entries;
         for (Object entry : entries) {
             var value = (WatchableObject) entry;
-            if (entity instanceof EntityEnderman && value.getDataValueId() == 16) {
+            if (entity.getEntityData().isBlockStateSlot(value.getDataValueId())) {
+                if (!(value.getObject() instanceof Short raw)) throw new IllegalArgumentException("Expected block state short");
+                int packed = Short.toUnsignedInt(raw);
+                if (packed > 0 && packed < 16) throw new IllegalArgumentException("Invalid air metadata " + packed);
+                value.setObject((short) ((block(packed >>> 4) << 4) | (packed & 15)));
+            } else if (entity instanceof EntityEnderman && value.getDataValueId() == 16) {
                 value.setObject((short) block((Short) value.getObject()));
             } else if (entity instanceof EntityMinecart && value.getDataValueId() == 20) {
                 int packed = (Integer) value.getObject();

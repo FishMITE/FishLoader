@@ -2,6 +2,7 @@ package net.xiaoyu233.fml.reload.event;
 
 import net.minecraft.Entity;
 
+@Deprecated(since = "4.1.2", forRemoval = false)
 public class EntityRegisterEvent {
     private final EntityRegisterer registerer;
     private final EntityRegistererWithEgg registererWithEgg;

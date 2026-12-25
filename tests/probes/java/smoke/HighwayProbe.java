@@ -1,5 +1,8 @@
 package smoke;
 
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.entity.MobCategory;
 import net.minecraft.Block;
 import net.minecraft.Item;
 import net.minecraft.ItemBlock;
@@ -12,6 +15,7 @@ import net.minecraft.resources.ResourceKey;
 import net.xiaoyu233.fml.relaunch.Bootstrap;
 import net.xiaoyu233.fml.relaunch.ModEntrypoints;
 import org.moddedmite.fishloader.builtin.HighwayExports;
+import org.moddedmite.fishloader.builtin.resource.game.AtlasTextures;
 import org.moddedmite.fishloader.builtin.highway.game.Highway;
 import org.moddedmite.fishloader.builtin.highway.game.RegistryBootstrap;
 
@@ -38,6 +42,25 @@ public final class HighwayProbe {
             }
             checkLoaders();
             checkGameSlots();
+            checkBuiltinTypes();
+            var typeName = Identifier.parse("probe:shared");
+            var entityKey = Highway.entityTypeKey(typeName);
+            var builder = EntityType.Builder.of((type, world) -> {
+                throw new AssertionError("Eager entity creation");
+            }, MobCategory.MISC).sized(1, 2);
+            var entity = Registry.register(BuiltInRegistries.ENTITY_TYPE, entityKey, builder.build(entityKey));
+            builder.sized(3, 4);
+            var tileKey = Highway.blockEntityTypeKey(typeName);
+            var chest = BuiltInRegistries.BLOCK.getValueOrThrow(Identifier.parse("minecraft:chest"));
+            var tile = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, tileKey,
+                    BlockEntityType.Builder.of(net.minecraft.TileEntityChest::new, chest).build(tileKey));
+            if (entity.getWidth() != 1 || !tile.isValid(chest) || tile.create() == tile.create()
+                    || BuiltInRegistries.ENTITY_TYPE.getValue(entityKey) != entity
+                    || !tileKey.equals(BuiltInRegistries.BLOCK_ENTITY_TYPE.getResourceKeyOrThrow(tile))) {
+                throw new AssertionError("Type bindings");
+            }
+            reject(() -> Registry.register(BuiltInRegistries.ENTITY_TYPE, "probe:wrong", builder.build(entityKey)));
+            reject(BuiltInRegistries.BLOCK_ENTITY_TYPE::freeze);
             reject(BuiltInRegistries::freeze);
             reject(BuiltInRegistries.BLOCK::freeze);
             // This JVM exits here. Exercise registration after bootstrap without modifying a world.
@@ -50,16 +73,27 @@ public final class HighwayProbe {
             }
             System.out.println("Highway custom item verified");
             if ("server".equals(args[0])) ModEntrypoints.initializeServer();
-            else ModEntrypoints.initializeClient();
+            else {
+                ModEntrypoints.initializeClient();
+                checkTranslations();
+                checkAtlas();
+            }
             StatList.nopInit();
             checkGameSlots();
-            if (args.length > 1 && "corrupt".equals(args[1])) {
-                Item.itemsList[5000] = null;
+            if (args.length > 1 && ("corrupt".equals(args[1]) || "corruptEntity".equals(args[1]))) {
+                boolean corruptEntity = "corruptEntity".equals(args[1]);
+                if (corruptEntity) {
+                    var names = net.minecraft.EntityList.class.getDeclaredField("classToStringMapping");
+                    names.setAccessible(true);
+                    ((java.util.Map<?, ?>) names.get(null)).remove(net.minecraft.EntityPig.class);
+                } else {
+                    Item.itemsList[5000] = null;
+                }
                 try {
                     RegistryBootstrap.finish();
-                    throw new AssertionError("Accepted a removed item");
+                    throw new AssertionError("Accepted a broken registry mapping");
                 } catch (IllegalStateException expected) {
-                    if (!expected.getMessage().contains("probe:custom_item")) throw expected;
+                    if (!expected.getMessage().contains(corruptEntity ? "minecraft:pig" : "probe:custom_item")) throw expected;
                 }
                 Item.itemsList[5000] = item;
                 reject(RegistryBootstrap::finish);
@@ -70,6 +104,108 @@ public final class HighwayProbe {
             }
             checkSafeguards();
         }
+    }
+
+    private static void checkBuiltinTypes() {
+        var entities = BuiltInRegistries.ENTITY_TYPE;
+        var tiles = BuiltInRegistries.BLOCK_ENTITY_TYPE;
+        if (entities.size() != 85 || tiles.size() != 21 || net.minecraft.EntityList.entries.size() != 85) {
+            throw new AssertionError("Incomplete R196 type tables");
+        }
+        for (Object raw : net.minecraft.EntityList.entries) {
+            var entry = (net.minecraft.EntityListEntry) raw;
+            Class<?> clazz = entry._class;
+            var type = Highway.getEntityType(clazz.asSubclass(net.minecraft.Entity.class)).orElseThrow();
+            if (entities.byId(entry.id) != type || entities.getId(type) != entry.id
+                    || net.minecraft.EntityList.getClassFromID(entry.id) != clazz) {
+                throw new AssertionError("Incorrect entity slot for " + entry.name);
+            }
+        }
+        if (entities.byId(200) != entities.getValueOrThrow(Identifier.parse("minecraft:end_crystal"))
+                || entities.byId(512) != entities.getValueOrThrow(Identifier.parse("mite:ghoul"))) {
+            throw new AssertionError("Incorrect built-in entity names");
+        }
+        for (var type : tiles) {
+            var instance = type.create();
+            if (Highway.getBlockEntityType(instance.getClass()).orElseThrow() != type) {
+                throw new AssertionError("Incorrect factory for " + type.key());
+            }
+        }
+        var strongbox = tiles.getValueOrThrow(Identifier.parse("mite:strongbox"));
+        if (!strongbox.isValid(Block.chestCopper) || strongbox.isValid(Block.chest)) {
+            throw new AssertionError("Incorrect strongbox blocks");
+        }
+    }
+
+    private record TestPack(java.util.Map<String, String> files) implements net.minecraft.ResourcePack {
+        public String getPackName() { return "example"; }
+        public java.util.Set<String> getResourceDomains() { return java.util.Set.of("example"); }
+        public boolean resourceExists(net.minecraft.ResourceLocation file) {
+            return files.containsKey(file.getResourcePath());
+        }
+        public java.io.InputStream getInputStream(net.minecraft.ResourceLocation file) {
+            return new java.io.ByteArrayInputStream(files.get(file.getResourcePath()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        public java.awt.image.BufferedImage getPackImage() { return null; }
+        public net.minecraft.MetadataSection getPackMetadata(net.minecraft.MetadataSerializer serializer, String name) {
+            return null;
+        }
+    }
+
+    private static void checkAtlas() throws Exception {
+        var manager = new net.minecraft.SimpleReloadableResourceManager(null);
+        var base = new TestPack(java.util.Map.of(
+                "textures/item/metals/test.png", "modern",
+                "textures/item/metals/test.png.mcmeta", "{}",
+                "textures/items/metals/test.png", "old",
+                "textures/block/ore.png", "ore"));
+        var override = new TestPack(java.util.Map.of("textures/items/metals/test.png", "override"));
+        var item = new net.minecraft.ResourceLocation("example", "textures/items/metals/test.png", false);
+        var block = new net.minecraft.ResourceLocation("example", "textures/blocks/ore.png", false);
+        manager.reloadResourcePack(base);
+        var sprite = manager.getResource(AtlasTextures.resolve(manager, item));
+        try (var stream = sprite.getInputStream()) {
+            if (!sprite.hasMetadata() || !"modern".equals(new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8))) {
+                throw new AssertionError("Sprite image and metadata");
+            }
+        }
+        if (!"textures/block/ore.png".equals(AtlasTextures.resolve(manager, block).getResourcePath())
+                || !"x".equals(AtlasTextures.sprite("x:ore", false).getResourceDomain())) {
+            throw new AssertionError("Block path or short namespace");
+        }
+        manager.reloadResourcePack(override);
+        var replacement = manager.getResource(AtlasTextures.resolve(manager, item));
+        try (var stream = replacement.getInputStream()) {
+            if (replacement.hasMetadata() || !"override".equals(new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8))) {
+                throw new AssertionError("Higher priority legacy pack must win");
+            }
+        }
+    }
+
+    private static void checkTranslations() {
+        var base = new java.util.HashMap<String, String>();
+        base.put("lang/en_us.json", """
+                {"item.example.copper_ingot":"Copper","block.example.copper_ore":"Ore"}
+                """);
+        base.put("lang/zh_CN.lang", "item.example.copper_ingot.name=旧名\n");
+        base.put("lang/zh_cn.json", """
+                {"item.example.copper_ingot":"铜锭","block.example.copper_ore":"铜矿","entity.example.shared_type":"铜弹"}
+                """);
+        var manager = new net.minecraft.SimpleReloadableResourceManager(null);
+        manager.reloadResourcePack(new TestPack(base));
+        manager.reloadResourcePack(new TestPack(java.util.Map.of("lang/zh_CN.lang", "block.example.copper_ore=铜矿石\n")));
+        var language = new net.minecraft.LanguageManager(null, "zh_CN");
+        language.onResourceManagerReload(manager);
+        var ore = BuiltInRegistries.BLOCK.getValue(Identifier.parse("example:copper_ore"));
+        var ingot = BuiltInRegistries.ITEM.getValue(Identifier.parse("example:copper_ingot"));
+        if (!"铜矿石".equals(ore.getLocalizedName()) || !"铜矿石".equals(new net.minecraft.ItemStack(ore).getDisplayName())
+                || !"铜锭".equals(ingot.getItemDisplayName())) throw new AssertionError("Modern display names");
+        var projectile = BuiltInRegistries.ENTITY_TYPE.getValueOrThrow(Identifier.parse("example:shared_type")).create(null);
+        if (!"铜弹".equals(projectile.getEntityName())) throw new AssertionError("Modern entity name");
+        base.remove("lang/zh_cn.json");
+        base.remove("lang/en_us.json");
+        language.onResourceManagerReload(manager);
+        if (!"旧名".equals(ingot.getItemDisplayName())) throw new AssertionError("Legacy name after reload");
     }
 
     /** Fixtures stop the actual game methods immediately after the expected freeze point. */
@@ -130,6 +266,11 @@ public final class HighwayProbe {
                 || ingot.itemID >= 32000 || ore.getItemStackLimit() != form.getItemStackLimit(0, 0)) {
             throw new AssertionError("Highway runtime slot or stack limit mismatch");
         }
+        var foreign = ResourceKey.<Item>createRegistryKey(Identifier.parse("probe:foreign"));
+        var wrong = ResourceKey.create(foreign, Identifier.parse("probe:unknown"));
+        reject(() -> Highway.registerItem(wrong, AutoItem::new));
+        reject(() -> Highway.batch().item(wrong, AutoItem::new));
+        reject(() -> BuiltInRegistries.ITEM.getValueOrThrow(wrong.identifier()));
         var items = BuiltInRegistries.ITEM;
         int coal = items.getIdOrThrow(items.getValue(Identifier.parse("example:coal")));
         int tin = items.getIdOrThrow(items.getValue(Identifier.parse("example:tin")));
@@ -161,6 +302,8 @@ public final class HighwayProbe {
         RegistryBootstrap.finish();
         BuiltInRegistries.freeze();
         if (!BuiltInRegistries.isFrozen()) throw new AssertionError("Failed to freeze both registries");
+        BuiltInRegistries.ENTITY_TYPE.freeze();
+        BuiltInRegistries.BLOCK_ENTITY_TYPE.freeze();
         reject(() -> new ProbeItem(6001));
         reject(ProbeItem::new);
         reject(() -> Registry.register(items, "probe:late", ingot));

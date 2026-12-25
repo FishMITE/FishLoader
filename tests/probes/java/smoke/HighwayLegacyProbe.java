@@ -5,6 +5,15 @@ import net.minecraft.Block;
 import net.minecraft.BlockConstants;
 import net.minecraft.CreativeTabs;
 import net.minecraft.EntityItem;
+import net.minecraft.EntityList;
+import net.minecraft.EntityEnderCrystal;
+import net.minecraft.EntityEggInfo;
+import net.minecraft.TileEntity;
+import net.minecraft.World;
+import net.xiaoyu233.fml.reload.event.EntityRegisterEvent;
+import net.xiaoyu233.fml.reload.event.TileEntityRegisterEvent;
+import net.xiaoyu233.fml.reload.utils.EntityUtil;
+import net.xiaoyu233.fml.reload.utils.IdUtil;
 import net.minecraft.Item;
 import net.minecraft.ItemBlock;
 import net.minecraft.ItemStack;
@@ -40,7 +49,65 @@ public final class HighwayLegacyProbe {
         Bootstrap.launch("smoke.HighwayLegacyProbe$Target", args, "server".equals(args[0]));
     }
 
+    public static final class OldProjectile extends net.minecraft.EntitySnowball {
+        public OldProjectile(World world) { super(world); }
+    }
+
+    public static final class LateProjectile extends net.minecraft.EntitySnowball {
+        public LateProjectile(World world) { super(world); }
+    }
+
+    public static final class OldStorage extends TileEntity {}
+
     public static final class Target {
+        private EntityRegisterEvent entities;
+
+        @Subscribe
+        public void registerEntities(EntityRegisterEvent event) {
+            entities = event;
+            int allocated = IdUtil.getNextEntityID();
+            if (allocated <= 200 || allocated == 541 || allocated == 542) throw new AssertionError("Occupied slot");
+            try {
+                event.register(OldProjectile.class, "compat", "OldProjectile", 200);
+                throw new AssertionError("Replaced end crystal");
+            } catch (IllegalArgumentException expected) {
+                if (EntityList.getClassFromID(200) != EntityEnderCrystal.class) throw new AssertionError("Slot 200");
+            }
+            event.register(OldProjectile.class, "Compat", "OldProjectile", 541, 12, 34);
+        }
+
+        @Subscribe
+        public void registerTiles(TileEntityRegisterEvent event) {
+            event.register(OldStorage.class, "OldStorage");
+        }
+
+        private void checkTypes(boolean mapped) {
+            var registry = BuiltInRegistries.ENTITY_TYPE;
+            var old = registry.getValueOrThrow(Identifier.parse("compat:old_projectile"));
+            var modern = registry.getValueOrThrow(Identifier.parse("example:shared_type"));
+            var egg = (EntityEggInfo) EntityList.entityEggs.get(541);
+            var savedEgg = new ItemStack(Item.monsterPlacer, 1, 541).writeToNBT(new NBTTagCompound());
+            if (!"compat:old_projectile".equals(savedEgg.getString("subtype"))
+                    || ItemStack.loadItemStackFromNBT(savedEgg).getItemSubtype() != 541) {
+                throw new AssertionError("Legacy spawn egg");
+            }
+            if (registry.byId(541) != old || registry.getId(modern) <= 542 || egg.primaryColor != 12
+                    || egg.secondaryColor != 34 || old.create(null).getType() != old
+                    || EntityList.createEntityByName("OldProjectile", null).getType() != old
+                    || EntityList.createEntityByName("compat:old_projectile", null).getType() != old
+                    || !"Compat".equals(EntityUtil.getNamespace(OldProjectile.class))
+                    || !"example".equals(EntityUtil.getNamespace(modern.implementation()))) {
+                throw new AssertionError("Inconsistent legacy entity");
+            }
+            var tile = BuiltInRegistries.BLOCK_ENTITY_TYPE.getValueOrThrow(Identifier.parse(
+                    mapped ? "compat:custom_storage" : "legacy:old_storage"));
+            var tag = new NBTTagCompound();
+            tile.create().writeToNBT(tag);
+            if (!tile.key().identifier().toString().equals(tag.getString("id")) || TileEntity.createAndLoadEntity(tag).getType() != tile) {
+                throw new AssertionError("Inconsistent legacy block entity");
+            }
+        }
+
         private final IdAllocator ids = new IdAllocator("compat");
         private final int ingotSlot = ids.getItemId("ingot");
         private Block ore;
@@ -60,10 +127,15 @@ public final class HighwayLegacyProbe {
             }
             var bus = MITEEvents.MITE_EVENT_BUS;
             bus.register(listener);
-            if ("early".equals(args[1])) StatList.nopInit();
+            if ("early".equals(args[1])) {
+                if (EntityList.getClassFromID(541) != OldProjectile.class) throw new AssertionError("Early entity");
+                new OldStorage();
+                StatList.nopInit();
+            }
             if ("server".equals(args[0])) ModEntrypoints.initializeServer();
             else ModEntrypoints.initializeClient();
             StatList.nopInit();
+            listener.checkTypes("mapped".equals(args[1]));
             bus.unregister(listener);
             if (listener.recipes != 1) throw new AssertionError("Missing recipe event");
             listener.verifyBindings();
@@ -85,6 +157,9 @@ public final class HighwayLegacyProbe {
                 new LegacyItem(4098 - 256);
             }
             BuiltInRegistries.freeze();
+            reject(IdUtil::getNextEntityID);
+            reject(() -> listener.entities.register(LateProjectile.class, "compat", "Late", 800));
+            if (EntityList.getClassFromID(800) != null) throw new AssertionError("Late mapping");
             if (!BuiltInRegistries.isFrozen()) throw new AssertionError("Mixed registry did not freeze");
             listener.verifyBindings();
             if (mapped) {
@@ -161,6 +236,11 @@ public final class HighwayLegacyProbe {
             if (ITEM.getValue(Identifier.parse("compat:later")) != later) throw new AssertionError("Late event");
             var existing = ITEM.getValue(Identifier.parse("example:copper_ingot"));
             var block = new Ore(3005);
+            var hidden = BLOCK.getValue(Identifier.parse("example:shared"));
+            reject(() -> new ItemRegistryEvent().registerItemBlock(block, "alias", hidden.blockID));
+            if (Item.itemsList[hidden.blockID] != null || Item.itemsList[block.blockID] != null) {
+                throw new AssertionError("Alias wrote into a reserved block-only slot");
+            }
             reject(() -> new ItemRegistryEvent().registerItemBlock(block, "alias", existing.itemID));
             if (Item.itemsList[existing.itemID] != existing || Item.itemsList[block.blockID] != null) {
                 throw new AssertionError("Alias overwrote a registered item");
@@ -183,6 +263,28 @@ public final class HighwayLegacyProbe {
         }
 
         private static void checkNamespaces() {
+            var ore = BLOCK.getValue(Identifier.parse("example:copper_ore"));
+            var modern = ITEM.getValue(Identifier.parse("example:copper_ingot"));
+            var blocks = new BlockRegistryEvent();
+            var items = new ItemRegistryEvent();
+            reject(() -> blocks.registerBlock(ore, "changed"));
+            reject(() -> blocks.registerBlock("old", "changed", "changed", ore));
+            reject(() -> items.registerItemBlock("old", "changed", ore));
+            reject(() -> items.registerItemBlock(ore, "changed"));
+            reject(() -> items.register("old", "changed", "changed", modern, CreativeTabs.tabMisc));
+            try {
+                var texture = Block.class.getDeclaredField("textureName");
+                var icon = Item.class.getDeclaredField("iconString");
+                texture.setAccessible(true);
+                icon.setAccessible(true);
+                if (!"example:copper_ore".equals(texture.get(ore)) || !"copper_ingot".equals(icon.get(modern))
+                        || !"tile.example.copper_ore".equals(ore.getUnlocalizedName())
+                        || !"item.example.copper_ingot".equals(modern.getUnlocalizedName())) {
+                    throw new AssertionError("Rejected legacy event changed modern resources");
+                }
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
             var id = Identifier.parse("example:copper_ore");
             var block = BLOCK.getValue(id);
             for (var value : new INamespaced[]{(IBlock) block, (IItem) ITEM.getValue(id),

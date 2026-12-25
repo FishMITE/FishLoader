@@ -1,12 +1,15 @@
 package org.moddedmite.fishloader.builtin.highway.game;
 
 import net.minecraft.Block;
+import net.minecraft.Entity;
 import net.minecraft.Item;
+import net.minecraft.TileEntity;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.xiaoyu233.fml.LifecyclePhase;
 import org.moddedmite.fishloader.api.Loader;
 import org.moddedmite.fishloader.builtin.highway.api.LegacyBindings;
+import org.moddedmite.fishloader.builtin.highway.api.LegacyTypes;
 import org.moddedmite.fishloader.builtin.highway.game.network.RegistryLayout;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.StatSerialization;
 
@@ -27,9 +30,12 @@ public final class RegistryBootstrap {
         state = State.BOOTSTRAPPING;
         try {
             // Attach both tables before Block.<clinit> can re-enter the legacy recipe events.
-            LegacyBindings.of(Block.class).attach(blocks);
-            LegacyBindings.of(Item.class).attach(items);
+            LegacyBindings.of(Block.class).attach(blocks, ConstructionContext::claimed);
+            LegacyBindings.of(Item.class).attach(items, ConstructionContext::claimed);
             VanillaBindings.bootstrap(blocks, items);
+            VanillaEntityBindings.bootstrap();
+            EntitySlots.attach(BuiltInRegistries.ENTITY_TYPE);
+            LegacyEntityBindings.attach();
             checkWritable();
             state = State.REGISTERING;
         } catch (RuntimeException | Error error) {
@@ -55,6 +61,8 @@ public final class RegistryBootstrap {
     }
 
     private static void closeLegacy() {
+        LegacyTypes.of(Entity.class).close();
+        LegacyTypes.of(TileEntity.class).close();
         LegacyBindings.of(Block.class).close();
         LegacyBindings.of(Item.class).close();
     }
@@ -97,6 +105,7 @@ public final class RegistryBootstrap {
                     || !LegacyBindings.of(Item.class).eventsComplete())) {
                 throw new IllegalStateException("Legacy item and block events did not complete before freeze");
             }
+            if (loader.hasMod("fish-legacy")) LegacyEntityBindings.initializeEvents();
             LegacyBindings.of(Block.class).applyConfigured();
             LegacyBindings.of(Item.class).applyConfigured();
             state = State.FREEZING;
@@ -104,6 +113,8 @@ public final class RegistryBootstrap {
             var report = RegistryReport.validate();
             BuiltInRegistries.BLOCK.freeze();
             BuiltInRegistries.ITEM.freeze();
+            BuiltInRegistries.ENTITY_TYPE.freeze();
+            BuiltInRegistries.BLOCK_ENTITY_TYPE.freeze();
             StatSerialization.initialize();
             RegistryLayout.initialize();
             state = State.FROZEN;

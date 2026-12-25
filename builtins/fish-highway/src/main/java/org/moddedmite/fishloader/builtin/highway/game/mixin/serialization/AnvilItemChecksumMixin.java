@@ -7,6 +7,7 @@ import net.minecraft.NBTTagCompound;
 import net.minecraft.NBTTagInt;
 import net.minecraft.NBTTagList;
 import net.minecraft.World;
+import org.moddedmite.fishloader.builtin.highway.game.serialization.EntityTypeSerialization;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.ItemStackSerialization;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.RegistrySerializationException;
 import org.spongepowered.asm.mixin.Mixin;
@@ -42,9 +43,11 @@ public abstract class AnvilItemChecksumMixin {
             throw new RegistrySerializationException("Missing or invalid " + data);
         }
         for (int i = 0; i < list.tagCount(); i++) {
-            if (!(list.tagAt(i) instanceof NBTTagCompound)) {
+            if (!(list.tagAt(i) instanceof NBTTagCompound tag)) {
                 throw new RegistrySerializationException("Invalid " + data + "[" + i + "]");
             }
+            if (data.equals("EntityData")) EntityTypeSerialization.validateEntity(tag);
+            else EntityTypeSerialization.validateBlockEntity(tag);
         }
     }
 

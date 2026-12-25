@@ -8,7 +8,7 @@ import org.moddedmite.fishloader.builtin.legacy.game.LegacyRegistryBridge;
 @Deprecated(since = "4.1.1", forRemoval = false)
 public class BlockRegistryEvent {
     public void registerBlock(Block block, String resourceLocation) {
-        LegacyRegistryBridge.checkOpen();
+        LegacyRegistryBridge.checkTarget(block);
         block.setUnlocalizedName(resourceLocation);
         ((IBlock) block).setBlockTextureName(resourceLocation);
         LegacyRegistryBridge.blockItem(block);
@@ -19,15 +19,15 @@ public class BlockRegistryEvent {
     }
 
     public void registerBlock(String namespace, String resourceLocation, String unlocalizedName, Block block) {
-        LegacyRegistryBridge.checkOpen();
-        block.setUnlocalizedName(unlocalizedName);
+        LegacyRegistryBridge.checkTarget(block);
         ((IBlock) block).setNamespace(namespace);
+        block.setUnlocalizedName(unlocalizedName);
         LegacyRegistryBridge.block(block, namespace);
         ((IBlock) block).setBlockTextureName(resourceLocation);
     }
 
     public void registerBlock(String namespace, Block block) {
-        LegacyRegistryBridge.checkOpen();
+        LegacyRegistryBridge.checkTarget(block);
         ((IBlock) block).setNamespace(namespace);
         LegacyRegistryBridge.block(block, namespace);
     }

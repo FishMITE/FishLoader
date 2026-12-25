@@ -5,6 +5,8 @@ import net.minecraft.Item;
 import net.minecraft.resources.Identifier;
 import net.xiaoyu233.fml.FishLoader;
 import org.moddedmite.fishloader.builtin.highway.api.LegacyBindings;
+import org.moddedmite.fishloader.builtin.highway.game.EntitySlots;
+import org.moddedmite.fishloader.builtin.highway.game.RegistryBootstrap;
 import org.moddedmite.fishloader.builtin.highway.game.RuntimeSlots;
 
 import java.io.BufferedReader;
@@ -127,6 +129,7 @@ public class IdAllocator {
             var map = idMaps.computeIfAbsent(type, s -> new ConcurrentHashMap<>());
             Integer existing = map.get(name);
             if (existing != null) return allocated(type, name, existing);
+            if (type == IdType.ENTITY) RegistryBootstrap.checkWritable();
             ModRange range = ranges.get(type);
             if (range == null) throw new IllegalStateException("Type not enabled: " + type);
             int id = nextFree(type, range);
@@ -163,6 +166,7 @@ public class IdAllocator {
     }
 
     private static boolean alreadyBound(IdType type, int raw) {
+        if (type == IdType.ENTITY) return EntitySlots.occupied(raw);
         if (type == IdType.BLOCK) {
             return LegacyBindings.of(Block.class).unavailable(raw) || LegacyBindings.of(Item.class).unavailable(raw);
         }

@@ -15,12 +15,25 @@ public final class HighwayExports {
             "net.minecraft.core.MappedRegistry");
 
     public static final Set<String> KNOT = Set.of(
+            "net.minecraft.network.syncher.EntityDataAccessor",
+            "net.minecraft.network.syncher.EntityDataSerializer",
+            "net.minecraft.network.syncher.EntityDataSerializers",
+            "net.minecraft.network.syncher.SynchedEntityData",
+            "net.minecraft.world.entity.EntityType",
+            "net.minecraft.world.entity.SpawnData",
+            "net.minecraft.world.level.block.entity.BlockEntityType",
+            "net.minecraft.world.level.block.EntityBlock",
+            "net.minecraft.world.entity.MobCategory",
+            "net.minecraft.Item$Properties",
+            "net.minecraft.world.level.block.state.BlockBehaviour",
+            "net.minecraft.world.level.block.state.BlockState",
             "net.minecraft.core.registries.Registries",
             "net.minecraft.core.registries.BuiltInRegistries");
 
     private HighwayExports() {}
 
     public static String family(String name) {
+        if (KNOT.contains(name)) return name;
         int nested = name.indexOf('$');
         return nested < 0 ? name : name.substring(0, nested);
     }

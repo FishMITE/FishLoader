@@ -9,6 +9,7 @@ import net.minecraft.Skill;
 import net.xiaoyu233.fml.util.RangedIncrementNumber;
 import org.moddedmite.fishloader.builtin.highway.api.LegacyBindings;
 import org.moddedmite.fishloader.builtin.highway.api.PacketIds;
+import org.moddedmite.fishloader.builtin.highway.game.EntitySlots;
 import org.moddedmite.fishloader.builtin.highway.game.RuntimeSlots;
 
 public class IdUtil {
@@ -16,7 +17,6 @@ public class IdUtil {
     private static int nextBlockID = RuntimeSlots.BLOCK_COUNT - 1;
     private static int nextEnchantmentID = 96;
     private static int nextAchievementID = 136;
-    private static int nextEntityID = 200;
     //24-32
     private static final RangedIncrementNumber NEXT_POTION_ID = RangedIncrementNumber.create(24, Potion.potionTypes.length - 1);
     //17-63
@@ -65,7 +65,7 @@ public class IdUtil {
 
     @Deprecated(since = "4.0.0")
     public static int getNextEntityID(){
-        return nextEntityID++;
+        return EntitySlots.next();
     }
 
     @Deprecated(since = "4.0.0")

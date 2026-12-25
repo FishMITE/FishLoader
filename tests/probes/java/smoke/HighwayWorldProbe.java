@@ -3,6 +3,9 @@ package smoke;
 import net.minecraft.*;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.xiaoyu233.fml.relaunch.Bootstrap;
 import net.xiaoyu233.fml.relaunch.ModEntrypoints;
 import org.moddedmite.fishloader.builtin.highway.game.Highway;
@@ -27,6 +30,11 @@ public final class HighwayWorldProbe {
     private static final class Ingot extends Item {
         Ingot() { super("ingot", 1); }
     }
+
+    private static final class TinProjectile extends EntitySnowball {
+        TinProjectile(EntityType<TinProjectile> type, World world) { super(world); }
+    }
+    private static final class TinStorage extends TileEntity {}
 
     public static final class Target {
         private final Path base;
@@ -55,7 +63,11 @@ public final class HighwayWorldProbe {
         }
 
         private static void addTin() {
-            Highway.registerBlock(Identifier.parse("probe:tin"), Ore::new);
+            var tin = Highway.registerBlock(Identifier.parse("probe:tin"), Ore::new);
+            Highway.registerEntityType(Identifier.parse("probe:tin_projectile"), TinProjectile.class,
+                    EntityType.Builder.of(TinProjectile::new, MobCategory.MISC));
+            Highway.registerBlockEntityType(Identifier.parse("probe:tin_storage"), TinStorage.class,
+                    BlockEntityType.Builder.of(TinStorage::new, tin));
             Highway.registerItem(Identifier.parse("probe:ingot"), Ingot::new);
         }
 
@@ -87,15 +99,16 @@ public final class HighwayWorldProbe {
             var data = root.getCompoundTag("Data");
             var format = format(root);
             if (data.getInteger("version") != 19133 || data.getInteger("fml_version") != 1
-                    || format.getInteger("DataVersion") != 4 || format.getTags().size() != 3) {
+                    || format.getInteger("DataVersion") != 6 || format.getTags().size() != 3) {
                 throw new AssertionError("Wrong storage version");
             }
             var tables = format.getCompoundTag("Registries");
-            for (String key : List.of("minecraft:block", "minecraft:item")) {
+            for (var registry : List.of(BuiltInRegistries.BLOCK, BuiltInRegistries.ITEM,
+                    BuiltInRegistries.ENTITY_TYPE, BuiltInRegistries.BLOCK_ENTITY_TYPE)) {
+                String key = registry.key().identifier().toString();
                 var list = tables.getTagList(key);
-                var registry = key.equals("minecraft:block") ? BuiltInRegistries.BLOCK : BuiltInRegistries.ITEM;
                 var names = registry.keySet().stream().map(Identifier::toString).sorted().toList();
-                if (list.tagCount() != names.size() || names.contains("probe:tin") != expanded) {
+                if (list.tagCount() != names.size() || names.stream().anyMatch(name -> name.startsWith("probe:tin")) != expanded) {
                     throw new AssertionError("Incomplete snapshot " + key);
                 }
                 for (int i = 0; i < list.tagCount(); i++) {
@@ -132,7 +145,8 @@ public final class HighwayWorldProbe {
         private void missing() throws Exception {
             // This process could read the older snapshot. It must not use it to bypass the primary.
             var save = handler("world");
-            reject(save::loadWorldInfo, "minecraft:block", "probe:tin", "minecraft:item", "probe:ingot");
+            reject(save::loadWorldInfo, "minecraft:block", "probe:tin", "minecraft:item", "probe:ingot",
+                    "minecraft:entity_type", "probe:tin_projectile", "minecraft:block_entity_type", "probe:tin_storage");
             reject(() -> save.saveWorldInfo(create()), "probe:tin");
             reject(() -> handler("world").saveWorldInfoWithPlayer(create(), null), "probe:ingot");
             Files.copy(base.resolve("world/level.dat_old"), Files.createDirectories(base.resolve("backup"))
@@ -165,8 +179,9 @@ public final class HighwayWorldProbe {
             malformed(root, r -> format(r).setInteger("DataVersion", 1), "DataVersion 1");
             malformed(root, r -> format(r).setInteger("DataVersion", 2), "DataVersion 2");
             malformed(root, r -> format(r).setInteger("DataVersion", 3), "DataVersion 3");
+            malformed(root, r -> format(r).setInteger("DataVersion", 4), "DataVersion 4");
             malformed(root, r -> format(r).setInteger("DataVersion", 5), "DataVersion 5");
-            malformed(root, r -> format(r).setByte("DataVersion", (byte) 4), "DataVersion");
+            malformed(root, r -> format(r).setByte("DataVersion", (byte) 6), "DataVersion");
             malformed(root, r -> format(r).getCompoundTag("Registries").removeTag("minecraft:item"), "tables");
             malformed(root, r -> blocks(r).appendTag(blocks(r).tagAt(0).copy()), "duplicate");
             malformed(root, r -> ((NBTTagString) blocks(r).tagAt(0)).data = "stone", "stone");

@@ -1,5 +1,8 @@
 package org.moddedmite.fishloader.builtin.highway.game;
 
+import net.minecraft.Block;
+import net.minecraft.Item;
+import net.minecraft.ItemBlock;
 import net.minecraft.resources.Identifier;
 
 import java.util.BitSet;
@@ -11,6 +14,7 @@ public final class ConstructionContext {
 
     private static final ThreadLocal<ConstructionContext> CURRENT = new ThreadLocal<>();
     private static volatile BitSet claimed = new BitSet();
+    private static volatile BitSet blockOnly = new BitSet();
     private final Identifier name;
     private final int slot;
     private Step step;
@@ -25,10 +29,15 @@ public final class ConstructionContext {
         return slot;
     }
 
-    static void claim(BitSet reservations) {
+    static void claim(BitSet reservations, BitSet unpaired) {
         var next = (BitSet) claimed.clone();
         next.or(reservations);
         claimed = next;
+        if (!unpaired.isEmpty()) {
+            var updated = (BitSet) blockOnly.clone();
+            updated.or(unpaired);
+            blockOnly = updated;
+        }
     }
 
     static boolean claimed(int slot) {
@@ -57,6 +66,14 @@ public final class ConstructionContext {
         step = next;
     }
 
+    public static boolean isBlockOnly(int slot) {
+        return slot > 0 && blockOnly.get(slot);
+    }
+
+    void finishBlockOnly() {
+        advance(Step.EXPECT_FORM, Step.DONE);
+    }
+
     void expectBlockItem() {
         advance(Step.EXPECT_FORM, Step.WRITE_ITEM);
     }
@@ -65,6 +82,29 @@ public final class ConstructionContext {
         var context = CURRENT.get();
         if (context == null) throw new IllegalStateException("Use Highway registration for ID-free constructors");
         return context;
+    }
+
+    public static Identifier currentName() {
+        return current().name;
+    }
+
+    public static String defaultName() {
+        return current().name.toLanguageKey().replace('/', '.');
+    }
+
+    public static String defaultTexture(String explicit) {
+        return explicit == null ? current().name.toString() : explicit;
+    }
+
+    public static String description(Block block, String key) {
+        return key == null ? block.getUnlocalizedName() : key;
+    }
+
+    public static String description(Item item, String key) {
+        if (item instanceof ItemBlock form && form.getBlock() != null) {
+            return ((BlockInitialization) form.getBlock()).getDescriptionId();
+        }
+        return key == null ? item.getUnlocalizedName() : key;
     }
 
     public static int takeBlockId() {

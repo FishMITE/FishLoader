@@ -13,6 +13,10 @@ public interface Registry<T> extends IdMap<T> {
 
     Optional<ResourceKey<T>> getResourceKey(T value);
 
+    default ResourceKey<T> getResourceKeyOrThrow(T value) {
+        return getResourceKey(value).orElseThrow(() -> new IllegalStateException("Unregistered value in " + key()));
+    }
+
     T getValue(Identifier id);
 
     default T getValue(ResourceKey<T> key) {
@@ -25,6 +29,10 @@ public interface Registry<T> extends IdMap<T> {
 
     default Optional<T> getOptional(ResourceKey<T> key) {
         return Optional.ofNullable(getValue(key));
+    }
+
+    default T getValueOrThrow(Identifier id) {
+        return getOptional(id).orElseThrow(() -> new IllegalStateException("Missing " + id + " in " + key()));
     }
 
     default T getValueOrThrow(ResourceKey<T> key) {

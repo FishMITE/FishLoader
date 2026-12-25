@@ -9,9 +9,9 @@ import org.moddedmite.fishloader.builtin.legacy.game.LegacyRegistryBridge;
 @Deprecated(since = "4.1.1", forRemoval = false)
 public class ItemRegistryEvent {
     public Item register(String namespace, String resourceLocation, String unlocalizedName, Item item, CreativeTabs tab) {
-        setTexture(item, resourceLocation);
-        item.setUnlocalizedName(unlocalizedName);
-        return register(namespace, item, tab);
+        register(namespace, resourceLocation, unlocalizedName, item);
+        item.setCreativeTab(tab);
+        return item;
     }
 
     public Item register(String namespace, String resourceLocation, Item item, CreativeTabs tab) {
@@ -29,21 +29,20 @@ public class ItemRegistryEvent {
     }
 
     public Item register(String namespace, String resourceLocation, String unlocalizedName, Item item) {
-        setTexture(item, resourceLocation);
         register(namespace, item);
+        setTexture(item, resourceLocation);
         item.setUnlocalizedName(unlocalizedName);
         return item;
     }
 
     public Item register(String namespace, Item item) {
-        LegacyRegistryBridge.checkOpen();
+        LegacyRegistryBridge.checkTarget(item);
         ((IItem) item).setNamespace(namespace);
         LegacyRegistryBridge.item(item, namespace);
         return item;
     }
 
     private static void setTexture(Item item, String location) {
-        LegacyRegistryBridge.checkOpen();
         IItem extension = (IItem) item;
         extension.setItemTextureName(extension.getTexturePrefix() + location);
     }
@@ -95,7 +94,7 @@ public class ItemRegistryEvent {
     }
 
     private static Item registerLegacyBlockItem(Block block, String location, boolean anvil) {
-        LegacyRegistryBridge.checkOpen();
+        LegacyRegistryBridge.checkTarget(block);
         block.setUnlocalizedName(location);
         ((IBlock) block).setBlockTextureName(location);
         Item item = anvil ? new ItemAnvilBlock((BlockAnvil) block) : new ItemBlock(block);
@@ -106,14 +105,13 @@ public class ItemRegistryEvent {
     }
 
     private static void prepareBlock(String namespace, String location, String name, Block block) {
-        LegacyRegistryBridge.checkOpen();
-        block.setUnlocalizedName(name);
         ensureNamespace(namespace, block);
+        block.setUnlocalizedName(name);
         ((IBlock) block).setBlockTextureName(location);
     }
 
     private static void ensureNamespace(String namespace, Block block) {
-        LegacyRegistryBridge.checkOpen();
+        LegacyRegistryBridge.checkTarget(block);
         IBlock extension = (IBlock) block;
         if (!extension.hasNamespaceSet()) extension.setNamespace(namespace);
     }

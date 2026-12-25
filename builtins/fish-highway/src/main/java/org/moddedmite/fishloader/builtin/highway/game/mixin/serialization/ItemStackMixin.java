@@ -1,9 +1,12 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.serialization;
 
+import net.minecraft.Item;
+import net.minecraft.ItemMonsterPlacer;
 import net.minecraft.ItemStack;
 import net.minecraft.NBTTagCompound;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.ItemStackSerialization;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.MissingRegistryEntryException;
+import org.moddedmite.fishloader.builtin.highway.game.serialization.SpawnSerialization;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -25,6 +28,24 @@ public abstract class ItemStackMixin {
     private short highway$readItemId(NBTTagCompound tag, String key) {
         if (!"id".equals(key)) throw new IllegalStateException("Unexpected stack field " + key);
         return ItemStackSerialization.readId(tag);
+    }
+
+    @Redirect(method = "writeToNBT", at = @At(value = "INVOKE", ordinal = 1,
+            target = "Lnet/minecraft/NBTTagCompound;setShort(Ljava/lang/String;S)V"))
+    private void highway$writeSubtype(NBTTagCompound tag, String key, short subtype) {
+        if (Item.itemsList[itemID] instanceof ItemMonsterPlacer) {
+            int slot = ((ItemStack) (Object) this).getItemSubtype();
+            tag.setString(key, SpawnSerialization.entityKey(slot));
+        } else {
+            tag.setShort(key, subtype);
+        }
+    }
+
+    @Redirect(method = "readFromNBT", at = @At(value = "INVOKE", ordinal = 1,
+            target = "Lnet/minecraft/NBTTagCompound;getShort(Ljava/lang/String;)S"))
+    private short highway$readSubtype(NBTTagCompound tag, String key) {
+        return Item.itemsList[itemID] instanceof ItemMonsterPlacer
+                ? SpawnSerialization.entitySlot(tag.getString(key)) : tag.getShort(key);
     }
 
     @Redirect(method = "loadItemStackFromNBT", at = @At(value = "INVOKE",

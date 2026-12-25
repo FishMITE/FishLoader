@@ -1,0 +1,104 @@
+package net.minecraft.world.level.block.state;
+
+import net.minecraft.Block;
+import net.minecraft.BlockConstants;
+import net.minecraft.Material;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import org.moddedmite.fishloader.builtin.highway.game.BlockInitialization;
+import org.moddedmite.fishloader.builtin.highway.game.ConstructionContext;
+
+import java.util.Objects;
+
+/** Property namespace for R196 blocks. The game retains its existing Block hierarchy. */
+public final class BlockBehaviour {
+    private BlockBehaviour() {}
+
+    public static final class Properties {
+        private ResourceKey<Block> id;
+        private Material material;
+        private BlockConstants constants;
+        private Identifier texture;
+        private float hardness = Float.NaN;
+        private float resistance = Float.NaN;
+        private int light = -1;
+        private boolean ticks;
+
+        public static Properties of() {
+            return new Properties();
+        }
+
+        public Properties setId(ResourceKey<Block> key) {
+            if (!key.isFor(Registries.BLOCK)) throw new IllegalArgumentException("Expected block key: " + key);
+            id = key;
+            return this;
+        }
+
+        public Properties material(Material value) {
+            material = Objects.requireNonNull(value);
+            return this;
+        }
+
+        public Properties constants(BlockConstants value) {
+            constants = Objects.requireNonNull(value);
+            return this;
+        }
+
+        public Properties strength(float value) {
+            return strength(value, Math.max(0, value));
+        }
+
+        public Properties strength(float hardness, float resistance) {
+            if (!Float.isFinite(hardness) || (hardness < 0 && hardness != -1)) {
+                throw new IllegalArgumentException("Invalid hardness: " + hardness);
+            }
+            if (!Float.isFinite(resistance) || resistance < 0) {
+                throw new IllegalArgumentException("Invalid explosion resistance: " + resistance);
+            }
+            this.hardness = hardness;
+            this.resistance = resistance;
+            return this;
+        }
+
+        public Properties instabreak() {
+            return strength(0);
+        }
+
+        public Properties lightLevel(int level) {
+            if (level < 0 || level > 15) throw new IllegalArgumentException("Light outside 0..15: " + level);
+            light = level;
+            return this;
+        }
+
+        public Properties randomTicks() {
+            ticks = true;
+            return this;
+        }
+
+        public Properties texture(Identifier value) {
+            texture = Objects.requireNonNull(value);
+            return this;
+        }
+
+        /** Called by the enhanced Block constructor before claiming a slot. */
+        public Material validate() {
+            Identifier name = ConstructionContext.currentName();
+            if (id != null && !id.identifier().equals(name)) {
+                throw new IllegalArgumentException("Block key " + id + " conflicts with registration " + name);
+            }
+            if (material == null) throw new IllegalStateException("Missing MITE material for " + name);
+            return material;
+        }
+
+        public BlockConstants constants() {
+            return constants == null ? new BlockConstants() : constants;
+        }
+
+        /** Apply before initializeBlock and the paired ItemBlock construction. */
+        public void apply(Block block) {
+            ((BlockInitialization) block).highway$properties(hardness, resistance, light, ticks);
+            if (texture != null) block.setTextureName(texture.toString());
+        }
+    }
+}

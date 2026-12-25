@@ -1,8 +1,14 @@
 package org.moddedmite.fishloader.builtin.highway.game.network;
 
+import net.minecraft.Entity;
+import net.minecraft.EntityList;
+import net.minecraft.EntityLiving;
 import net.minecraft.ItemBlock;
+import net.minecraft.ItemMonsterPlacer;
 import net.minecraft.Packet;
+import net.minecraft.network.syncher.SynchedEntityData;
 import org.moddedmite.fishloader.builtin.highway.api.RegistryHandshake;
+import org.moddedmite.fishloader.builtin.highway.game.Highway;
 import org.moddedmite.fishloader.builtin.highway.game.RuntimeSlots;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.StatSerialization;
 
@@ -17,19 +23,23 @@ import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 import static net.minecraft.core.registries.BuiltInRegistries.BLOCK;
+import static net.minecraft.core.registries.BuiltInRegistries.BLOCK_ENTITY_TYPE;
+import static net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE;
 import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
 
 /** A common name order lets Packet1 carry only the server's slot numbers. No peer-supplied lengths. */
 public final class RegistryLayout {
-    private static final int MAGIC = 0x46485701;
+    private static final int MAGIC = 0x46485700 | RegistryHandshake.PROTOCOL;
     private static volatile RegistryLayout local;
 
     private final byte[] digest;
     private final int[] blocks;
     private final int[] items;
     private final int[] stats;
+    private final int[] entities;
 
     private RegistryLayout(MessageDigest hash) {
         var blockIds = new TreeMap<String, Integer>();
@@ -38,24 +48,53 @@ public final class RegistryLayout {
         for (var item : ITEM) {
             String shape = item instanceof ItemBlock form ? "block/" + BLOCK.getKey(form.getBlock()) :
                     item.isDamageable() ? "damageable/" + item.getMaxDamage((net.minecraft.EnumQuality) null) : "item";
+            if (item instanceof ItemMonsterPlacer) shape += "/spawn_egg";
             itemIds.put(ITEM.getKey(item) + "|" + shape, item.itemID);
         }
         blocks = table(hash, blockIds);
         items = table(hash, itemIds);
         stats = table(hash, StatSerialization.networkEntries());
+        var entityIds = new TreeMap<String, Integer>();
+        var definitions = new TreeSet<String>();
+        for (var type : ENTITY_TYPE) {
+            String name = ENTITY_TYPE.getKey(type).toString();
+            int id = ENTITY_TYPE.getId(type);
+            Class<?> clazz = EntityList.getClassFromID(id);
+            if (clazz == null) {
+                // Builder.build(key) without a game class only defines a registry entry.
+                definitions.add(name);
+                continue;
+            }
+            if (id <= 0 || id > Short.MAX_VALUE || EntityList.getEntityID(clazz) != id
+                    || Highway.getEntityType(clazz.asSubclass(Entity.class)).orElse(null) != type) {
+                throw new IllegalStateException("Invalid EntityList binding " + name + " at " + id);
+            }
+            String kind = EntitySpawn.handles(clazz) ? "highway"
+                    : EntityLiving.class.isAssignableFrom(clazz) ? "mob" : "object";
+            if (EntitySpawn.handles(clazz) && net.minecraft.world.entity.SpawnData.class.isAssignableFrom(clazz)) {
+                kind += "/data";
+            }
+            if (type.implementation() != null) kind += SynchedEntityData.networkLayout(type.implementation());
+            entityIds.put(name + "|" + kind + (EntityList.entityEggs.containsKey(id) ? "/egg" : ""), id);
+        }
+        entities = table(hash, entityIds);
+        // Block entity updates use names in NBT. Packet132.actionType is a protocol opcode.
+        names(hash, definitions);
+        names(hash, BLOCK_ENTITY_TYPE.keySet().stream().map(Object::toString).sorted().toList());
         digest = hash.digest();
     }
 
     private static int[] table(MessageDigest hash, Map<String, Integer> sorted) {
-        int[] ids = new int[sorted.size()];
-        int i = 0;
-        for (var entry : sorted.entrySet()) {
-            hash.update(entry.getKey().getBytes(StandardCharsets.UTF_8));
+        names(hash, sorted.keySet());
+        return sorted.values().stream().mapToInt(Integer::intValue).toArray();
+    }
+
+    private static void names(MessageDigest hash, Iterable<String> sorted) {
+        for (String name : sorted) {
+            hash.update(name.getBytes(StandardCharsets.UTF_8));
             hash.update((byte) 0);
-            ids[i++] = entry.getValue();
         }
         hash.update((byte) 0);
-        return ids;
     }
 
     public static void initialize() {
@@ -75,7 +114,7 @@ public final class RegistryLayout {
     }
 
     public int size() {
-        return 4 + digest.length + 2 * (blocks.length + items.length) + 4 * stats.length;
+        return 4 + digest.length + 2 * (blocks.length + items.length + entities.length) + 4 * stats.length;
     }
 
     public void write(DataOutput output) throws IOException {
@@ -84,6 +123,7 @@ public final class RegistryLayout {
         for (int id : blocks) output.writeShort(id);
         for (int id : items) output.writeShort(id);
         for (int id : stats) output.writeInt(id);
+        for (int id : entities) output.writeShort(id);
     }
 
     public ConnectionIds read(DataInput input) throws IOException {
@@ -115,7 +155,18 @@ public final class RegistryLayout {
             if (fromStats.put(wire, id) != null) throw new IOException("Duplicate network statistic " + wire);
             changed |= id != wire;
         }
-        return changed ? new ConnectionIds(fromBlocks, fromItems, toItems, fromStats) : ConnectionIds.IDENTITY;
+        var fromEntities = new HashMap<Integer, Integer>();
+        var toEntities = new HashMap<Integer, Integer>();
+        for (int id : entities) {
+            int wire = input.readUnsignedShort();
+            if (wire == 0 || wire > Short.MAX_VALUE || fromEntities.put(wire, id) != null) {
+                throw new IOException("Invalid network entity type " + wire);
+            }
+            toEntities.put(id, wire);
+            changed |= wire != id;
+        }
+        return changed ? new ConnectionIds(fromBlocks, fromItems, toItems, fromStats, fromEntities, toEntities)
+                : ConnectionIds.IDENTITY;
     }
 
     private static int[] empty(int size) {

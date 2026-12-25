@@ -1,27 +1,39 @@
 package org.moddedmite.fishloader.builtin.highway.game;
 
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import net.minecraft.Block;
+import net.minecraft.Entity;
+import net.minecraft.EntityList;
 import net.minecraft.Item;
 import net.minecraft.ItemBlock;
+import net.minecraft.TileEntity;
 import net.minecraft.core.Registry;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.EntityListAccessor;
+import org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.TileEntityAccessor;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.ToIntFunction;
 
 import static net.minecraft.core.registries.BuiltInRegistries.BLOCK;
+import static net.minecraft.core.registries.BuiltInRegistries.BLOCK_ENTITY_TYPE;
+import static net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE;
 import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
 
-/** Validate the live arrays before sealing either registry. Reports never supply runtime IDs. */
+/** Validate live game mappings before sealing the registries. Reports never supply runtime IDs. */
 final class RegistryReport {
     private static final System.Logger LOGGER = System.getLogger("fish-highway");
     private final Map<String, JsonObject> unresolved = new TreeMap<>();
     private final Map<String, JsonObject> aliases = new TreeMap<>();
+
+    private final Map<Object, Class<?>> bindings = new IdentityHashMap<>();
 
     private RegistryReport() {}
 
@@ -31,6 +43,12 @@ final class RegistryReport {
         report.check("item", ITEM, Item.itemsList, item -> item.itemID);
         for (Block block : BLOCK) {
             int slot = block.blockID;
+            if (ConstructionContext.isBlockOnly(slot)) {
+                if (ITEM.byId(slot) != null || Item.itemsList[slot] != null) {
+                    throw new IllegalStateException("Unexpected item in block-only slot " + slot);
+                }
+                continue;
+            }
             if (ConstructionContext.claimed(slot) && (!(ITEM.byId(slot) instanceof ItemBlock form)
                     || form.getBlock() != block || !BLOCK.getKey(block).equals(ITEM.getKey(form)))) {
                 throw new IllegalStateException("Missing or mismatched ItemBlock for " + BLOCK.getKey(block)
@@ -43,7 +61,48 @@ final class RegistryReport {
                 throw new IllegalStateException("Mismatched block for " + ITEM.getKey(item) + " in slot " + item.itemID);
             }
         }
+        report.checkTypes();
         return report;
+    }
+
+    private void checkTypes() {
+        VanillaEntityBindings.collectBindings(bindings);
+        LegacyEntityBindings.collectBindings(bindings);
+        EntityBindings.collectBindings(bindings);
+        for (var type : ENTITY_TYPE) {
+            var clazz = bindings.get(type);
+            int id = ENTITY_TYPE.getId(type);
+            if (clazz == null && type.implementation() == null) continue; // Registry-only definition
+            if (clazz == null || EntityList.getClassFromID(id) != clazz || EntityList.getEntityID(clazz) != id
+                    || EntityBindings.entity(clazz.asSubclass(Entity.class)) != type) {
+                throw new IllegalStateException("Inconsistent entity " + type.key() + " at slot " + id + " for " + clazz);
+            }
+            checkName(type.key().identifier().toString(), clazz, type.implementation(),
+                    EntityListAccessor.classes(), EntityListAccessor.names());
+        }
+        for (var type : BLOCK_ENTITY_TYPE) {
+            var clazz = bindings.get(type);
+            if (clazz == null && type.implementation() == null) continue;
+            if (clazz == null || EntityBindings.blockEntity(clazz.asSubclass(TileEntity.class)) != type) {
+                throw new IllegalStateException("Inconsistent block entity " + type.key() + " for " + clazz);
+            }
+            checkName(type.key().identifier().toString(), clazz, type.implementation(),
+                    TileEntityAccessor.classes(), TileEntityAccessor.names());
+            for (var block : type.getValidBlocks()) {
+                if (BLOCK.getKey(block) == null || EntityBindings.blockEntity(block) != type) {
+                    throw new IllegalStateException("Inconsistent block " + BLOCK.getKey(block) + " for " + type.key());
+                }
+            }
+        }
+    }
+
+    private static void checkName(String key, Class<?> clazz, Class<?> implementation,
+                                  Map<Class<?>, String> classes, Map<String, Class<?>> names) {
+        String name = classes.get(clazz);
+        if (name == null || names.get(name) != clazz
+                || (implementation != null && (implementation != clazz || !key.equals(name)))) {
+            throw new IllegalStateException("Inconsistent MITE name " + name + " for " + key + " (" + clazz.getName() + ")");
+        }
     }
 
     private <T> void check(String type, Registry<T> registry, T[] slots, ToIntFunction<T> id) {
@@ -82,6 +141,28 @@ final class RegistryReport {
         return result;
     }
 
+    private <T> Map<String, JsonObject> types(Registry<T> registry, Map<Class<?>, String> names) {
+        var result = new TreeMap<String, JsonObject>();
+        for (T type : registry) {
+            var entry = new JsonObject();
+            entry.addProperty("runtimeId", registry.getId(type));
+            var clazz = bindings.get(type);
+            if (clazz != null) {
+                entry.addProperty("class", clazz.getName());
+                entry.addProperty("miteName", names.get(clazz));
+            } else {
+                entry.addProperty("registryOnly", true);
+            }
+            if (type instanceof BlockEntityType<?> tile && clazz != null) {
+                var blocks = new JsonArray();
+                tile.getValidBlocks().stream().map(BLOCK::getKey).map(Object::toString).sorted().forEach(blocks::add);
+                entry.add("validBlocks", blocks);
+            }
+            result.put(registry.getKey(type).toString(), entry);
+        }
+        return result;
+    }
+
     void publish() {
         if (!unresolved.isEmpty()) {
             LOGGER.log(System.Logger.Level.WARNING, "Keeping " + unresolved.size()
@@ -94,6 +175,8 @@ final class RegistryReport {
             var gson = new GsonBuilder().setPrettyPrinting().create();
             Files.writeString(dir.resolve("block.json"), gson.toJson(entries(BLOCK)));
             Files.writeString(dir.resolve("item.json"), gson.toJson(entries(ITEM)));
+            Files.writeString(dir.resolve("entity_type.json"), gson.toJson(types(ENTITY_TYPE, EntityListAccessor.classes())));
+            Files.writeString(dir.resolve("block_entity_type.json"), gson.toJson(types(BLOCK_ENTITY_TYPE, TileEntityAccessor.classes())));
             Files.writeString(dir.resolve("unresolved.json"), gson.toJson(unresolved));
             Files.writeString(dir.resolve("aliases.json"), gson.toJson(aliases));
         } catch (IOException | RuntimeException error) {

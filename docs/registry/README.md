@@ -116,12 +116,14 @@ java -cp "$FISHLOADER_ALL" org.moddedmite.fishloader.builtin.HighwayConstructors
 - 缺少正式名称的旧对象保留数字槽位并记录警告。数组别名单独列出，不分配新的正式名称。
 - 冻结后仍可查询。Highway 工厂、内置表写入、旧注册事件和写入数组的数字构造器都会拒绝新增内容。直接修改公开数组仍可绕过这些检查。
 
-在 JVM 参数中添加 `-Dfish.debug.dumpRegistries=true` 可在成功冻结后导出四份按键排序的 JSON 文件。默认关闭，写入失败只记录警告。
+在 JVM 参数中添加 `-Dfish.debug.dumpRegistries=true` 可在成功冻结后导出六份按键排序的 JSON 文件。默认关闭，写入失败只记录警告。
 
 | 游戏目录下的文件 | 内容 |
 |---|---|
 | `debug/registries/block.json` | 方块 Identifier 对应的 runtimeId 和类名 |
 | `debug/registries/item.json` | 物品 Identifier 对应的 runtimeId 和类名 |
+| `debug/registries/entity_type.json` | 实体类型的运行时编号、实现类和 R196 名称 |
+| `debug/registries/block_entity_type.json` | 方块实体类型的运行时编号、实现类、R196 名称和有效方块 |
 | `debug/registries/unresolved.json` | 只有编号的对象，例如 `item/6000` |
 | `debug/registries/aliases.json` | 额外数组槽位，例如 `item/6100` 的 runtimeId 为 3005 表示它指向主槽位 3005 |
 
@@ -198,7 +200,7 @@ java -cp "$FISHLOADER_ALL" org.moddedmite.fishloader.builtin.HighwayConstructors
 
 ## 第三阶段 3.2　世界版本与注册表快照
 
-**请重新创建测试世界。** 3.2 之前的世界缺少快照，3.2 的版本 1 仍用数字保存计划刻和农田作物，3.3 的版本 2 仍用数字保存部分实体引用，3.4 的版本 3 仍按数字保存统计和成就。当前只接受版本 4，并阻止 R196 自动转换旧地图。
+**请重新创建测试世界。** 3.2 之前的世界缺少快照，3.2 的版本 1 仍用数字保存计划刻和农田作物，3.3 的版本 2 仍用数字保存部分实体引用，3.4 的版本 3 仍按数字保存统计和成就。版本 4 仍用旧名保存实体和方块实体。版本 5 仍按数字保存刷怪蛋，刷怪笼也沿用旧名。当前只接受版本 6，并阻止 R196 自动转换旧地图。
 
 [SaveHandlerMixin](../../builtins/fish-highway/src/main/java/org/moddedmite/fishloader/builtin/highway/game/mixin/serialization/SaveHandlerMixin.java) 在单人模式首次保存和服务端带玩家信息的保存过程中，都会将快照写入 `level.dat` 的 `Data.FishHighway`。每次保存写入全新的 NBT 对象，沿用 MITE 的文件轮换流程。
 
@@ -206,12 +208,14 @@ java -cp "$FISHLOADER_ALL" org.moddedmite.fishloader.builtin.HighwayConstructors
 | --- | --- |
 | `Data.version` | Anvil 存储版本 19133，单人模式首次保存也写入 |
 | `Data.fml_version` | 保留旧模组使用的 FML 版本，独立于 Highway |
-| `Data.FishHighway.DataVersion` | 整数 4，标识当前世界格式 |
+| `Data.FishHighway.DataVersion` | 整数 6，标识当前世界格式 |
 | `Data.FishHighway.Registries["minecraft:block"]` | 全部已注册方块的正式名称，按字符串排序，不含虚拟空气 |
 | `Data.FishHighway.Registries["minecraft:item"]` | 全部已注册物品的正式名称，包括 ItemBlock |
-| `Data.FishHighway.RegistryChecksum` | 两组有序名称的 CRC32C，用于检查列表损坏 |
+| `Data.FishHighway.Registries["minecraft:entity_type"]` | 全部实体类型的正式名称 |
+| `Data.FishHighway.Registries["minecraft:block_entity_type"]` | 全部方块实体类型的正式名称 |
+| `Data.FishHighway.RegistryChecksum` | 四组有序名称的 CRC32C，用于检查列表损坏 |
 
-[RegistrySnapshot](../../builtins/fish-highway/src/main/java/org/moddedmite/fishloader/builtin/highway/game/serialization/RegistrySnapshot.java) 只记录完整的 `namespace:path`。数字编号、别名、旧 namespace 大小写和调试导出都不参与比较。方块和物品分别校验，同名条目不能跨表补位。
+[RegistrySnapshot](../../builtins/fish-highway/src/main/java/org/moddedmite/fishloader/builtin/highway/game/serialization/RegistrySnapshot.java) 只记录完整的 `namespace:path`。数字编号、别名、旧 namespace 大小写和调试导出都不参与比较。四张表分别校验，同名条目不能跨表补位。
 
 - **增加内容**可以打开世界。下次保存时，快照会包含新增名称。该策略覆盖所有注册项，因此即使没有实际使用，随后移除也会阻止加载。
 - **注册名丢失或改名**会停止加载，日志按注册表列出缺少的名称。单人模式启动时会显示错误界面。请恢复缺少的模组或原有正式键。
@@ -300,11 +304,11 @@ java -cp "$FISHLOADER_ALL" org.moddedmite.fishloader.builtin.HighwayConstructors
 
 ## 第三阶段 3.6　联机注册表同步
 
-**客户端和服务端必须同时升级。** 网络协议版本为 1，世界格式保持 4。两端可以按不同顺序注册同一批内容。服务端使用自己的数字编号，客户端为每条 TCP 连接建立独立的换算表。例如服务端 4095 和客户端 1024 同为 `probe:high` 时，接收区块后客户端会在本地存入 1024。
+**客户端和服务端必须同时升级。** 5.10 起网络协议版本为 4，世界格式保持 6。两端可以按不同顺序注册同一批内容。服务端使用自己的数字编号，客户端为每条 TCP 连接建立独立的换算表。例如服务端 4095 和客户端 1024 同为 `probe:high` 时，接收区块后客户端会在本地存入 1024。
 
-1. 冻结注册表时，[RegistryLayout](../../builtins/fish-highway/src/main/java/org/moddedmite/fishloader/builtin/highway/game/network/RegistryLayout.java) 按名称排序，计算方块、物品、统计和成就的 SHA-256 摘要。物品形式、基础耐久和统计值类型也参与比较。运行时编号不参与摘要。
-2. Packet2 保留原有模组检查，在 signatures 中增加 `fish-highway/1/<摘要>`。服务端要求原始 FishModLoader 标记和唯一匹配的 Highway 标记。缺失、重复、协议或内容不一致都会拒绝登录。纯客户端模组可以保留，但双方须具有相同的注册项。
-3. Packet1 在原始登录数据之前写入协议标记、摘要和各表按相同顺序排列的编号。方块与物品各占两个字节，统计各占四个字节。客户端按本地表长度读取，检查重复、越界和 ItemBlock 配对，随后解析登录包内的世界成就。
+1. 冻结注册表时，[RegistryLayout](../../builtins/fish-highway/src/main/java/org/moddedmite/fishloader/builtin/highway/game/network/RegistryLayout.java) 按名称排序，计算方块、物品、实体类型、方块实体类型、统计和成就的 SHA-256 摘要。物品形式、基础耐久和统计值类型也参与比较。运行时编号不参与摘要。
+2. Packet2 保留原有模组检查，在 signatures 中增加 `fish-highway/4/<摘要>`。服务端要求原始 FishModLoader 标记和唯一匹配的 Highway 标记。缺失、重复、协议或内容不一致都会拒绝登录。纯客户端模组可以保留，但双方须具有相同的注册项。
+3. Packet1 在原始登录数据之前写入协议标记、摘要和各表按相同顺序排列的编号。方块、物品和已绑定实体类型的编号各占两个字节，统计各占四个字节。客户端按本地表长度读取，检查重复、越界和 ItemBlock 配对，随后解析登录包内的世界成就。
 4. [RegistryConnection](../../builtins/fish-highway/src/main/java/org/moddedmite/fishloader/builtin/highway/game/network/RegistryConnection.java) 在读包、发包和处理队列时绑定当前连接。映射相同时沿用原编号。独立连接不共享映射，不改变全局注册表或存档。单人内存连接没有网络编解码。
 
 | 路径 | 换算位置 |
@@ -315,7 +319,7 @@ java -cp "$FISHLOADER_ALL" org.moddedmite.fishloader.builtin.HighwayConstructors
 | 生成包、实体元数据和特效 | 下落方块、箭、末影人、矿车、破坏特效及部分 R196 信号 |
 | 登录成就、Packet91、93、200 | 根据统计名称换算。Packet91 在选择数值宽度前完成转换 |
 
-模组自定义包、插件消息、私有 NBT 和自行打包的整数没有通用字段定义，仍需由发送方和接收方约定。建议在这类数据中传完整注册名。协议不改变实体类型、药水、包号等其他编号。
+模组自定义包、插件消息、私有 NBT 和自行打包的整数没有通用字段定义，仍需由发送方和接收方约定。建议在这类数据中传完整注册名。协议不改变实体实例编号、药水、包号等其他编号。
 
 运行 `sh gradlew launchTest --tests '*LaunchTest.highwayNetworkRoundTrip'`。[双进程探针](../../tests/probes/java/smoke/HighwayNetworkProbe.java) 使用游戏封包读写和字节流，验证换号、连续封包边界、客户端回包、区块高位、多块更新、错误摘要和连接隔离。该测试不启动完整的多人游戏。
 
@@ -353,6 +357,391 @@ java -cp "$FISHLOADER_ALL" org.moddedmite.fishloader.builtin.HighwayConstructors
 区块提供器会向上抛出校验失败及 NBT 类型错误，避免将读取失败的区块当成空缺并重新生成。遇到此类错误，保留原区域文件，根据日志中的坐标检查备份和模组配置。世界格式仍为 4，联机协议仍为 1。
 
 可用 `sh gradlew checkBuiltinIndex launchTest --tests '*MixinTest.appliesBuiltinMixins' --tests '*LaunchTest.highwayWithLegacy' --tests '*LaunchTest.highwaySectionRoundTrip' --tests '*LaunchTest.highwayStackRoundTrip'` 复查两种加载器包、双端注入、旧模组兼容和损坏区块处理。渲染测试检查注入与方块解析，未启动图形窗口。
+
+## 第四阶段 4.0　默认翻译键和贴图标识符
+
+通过 Highway 无编号构造器创建的物品和方块可以直接调用 `getDescriptionId()`。例如 `example:metals/copper` 的物品默认返回 `item.example.metals.copper`，方块和对应的 ItemBlock 返回 `block.example.metals.copper`。斜杠只在翻译键中转为点，注意避免与含点路径的翻译键重名。可重写该方法自定义翻译键。数字构造器仍沿用 MITE 的未本地化名称。
+
+物品构造器用 `super((String) null)` 选择默认贴图，显式字符串原样保留。方块默认使用注册名，子类可调用 `setTextureName` 覆盖。默认图标名保留完整的 `example:metals/copper`。本阶段仍使用 MITE 图集目录和原有显示名称查询，现代语言文件和贴图目录分别留给 4.3 和 4.4。更新开发环境时重新执行 `sh gradlew enhanceHighway shadowJar`。
+
+## 第四阶段 4.1　Item.Properties
+
+普通物品可以直接构造，自定义物品可在子类里调用 `super(new Item.Properties()...)`。两者均须在 Highway 物品工厂中创建。示例见 [HighwayMod](../../tests/mods/highway/HighwayMod.java)。
+
+```java
+public static final Item CHIP = Highway.registerItem(Identifier.parse("example:chip"),
+        () -> new Item(new Item.Properties()
+                .material(Material.stone)
+                .stacksTo(32)
+                .craftingDifficulty(10)));
+```
+
+- 普通物品默认沿用 R196 的 16 件堆叠，`stacksTo` 接受 1 到 64。材料和合成难度分别写入 MITE 的材料列表和作为配方成分的难度。
+- `durability(500)` 将堆叠上限设为 1。子类须实现 `IDamageableItem` 并提供 `getNumComponentsForDurability()` 和 `getRepairCost()`。R196 通过该接口判断能否损耗。
+- 可选的 `setId(ResourceKey<Item>)` 校验声明和注册键一致。省略时直接使用工厂的注册名。`texture(Identifier)` 仅覆盖图标名。
+- 旧字符串构造器继续可用。若之前使用 `super(null)`，重新编译时需改成 `super((String) null)` 或 `super(new Item.Properties())` 以消除重载歧义。
+
+## 第四阶段 4.2　BlockBehaviour.Properties
+
+使用 `net.minecraft.world.level.block.state.BlockBehaviour.Properties` 声明方块属性。继续使用 MITE 的 `net.minecraft.Block` 和 `Material`。子类可以调用 `super(properties)`，普通方块可以直接构造。
+
+```java
+public static final Block ORE = Highway.registerBlock(Identifier.parse("example:ore"),
+        () -> new Block(BlockBehaviour.Properties.of()
+                .material(Material.stone)
+                .strength(3.0F, 5.0F)
+                .lightLevel(10)));
+```
+
+- 必须指定材料。`constants(BlockConstants)` 可传入 MITE 构造参数，省略时每次创建新的 BlockConstants。`setId` 可校验方块键，`texture` 可覆盖默认图标。
+- `strength(hardness, resistance)` 分别指定硬度和爆炸抗性。硬度允许 -1 表示不可破坏，抗性必须非负。单参数版本用硬度作为抗性，最低为零。`instabreak()` 将两者设为零。R196 的 setResistance 不写入属性，因此在 Block.getExplosionResistance 读取显式抗性。未设置时保留原版查询。
+- `lightLevel(int)` 接受 0 到 15 的固定亮度，`randomTicks()` 开启随机刻。属性在 initializeBlock 和配对 ItemBlock 创建之前生效。不引入 BlockState 或按状态计算亮度的回调。
+
+## 第四阶段 4.3　客户端翻译
+
+使用 Highway 无编号构造器的物品、方块和配对 ItemBlock 在客户端优先查询 `getDescriptionId()`。例如 `assets/example/lang/zh_cn.json` 可以直接写成
+
+```json
+{
+  "item.example.copper_ingot": "铜锭",
+  "block.example.copper_ore": "铜矿石"
+}
+```
+
+物品与方块使用不同前缀，方块物品默认沿用方块的键。现代键在当前翻译表中缺失时继续执行 MITE 原有名称查询。数字构造器创建的旧物品和方块保留原查询行为。自定义显示方法若完全覆盖基类逻辑，仍由模组自行处理。
+
+客户端按语言、资源包优先级、文件格式的顺序合并。同一资源包中依次读取 `zh_CN.lang`、`zh_CN.json`、`zh_cn.json`，相同键后读覆盖先读。语言重载后重新查询，不缓存显示结果。服务端不加载客户端语言包。
+
+## 第四阶段 4.4　客户端图集贴图
+
+新模组可直接按注册名放置 PNG。普通物品 `example:metals/copper_ingot` 对应 `assets/example/textures/item/metals/copper_ingot.png`，方块 `example:copper_ore` 对应 `assets/example/textures/block/copper_ore.png`。使用 `texture(Identifier)` 时按指定图标名解析，不在标识符里写目录前缀和扩展名。
+
+客户端构建图集时逐包从高到低查找。在同一包里优先使用 `textures/item/` 和 `textures/block/`，然后查找旧的 `textures/items/` 和 `textures/blocks/`。沿用选中路径读取相邻的 `.png.mcmeta`。资源包变化时清空按域缓存的包顺序。单字符命名空间也会保留。
+
+此规则只应用于默认资源管理器下非 minecraft 域的图集加载。直接调用 ResourceManager.getResource 仍需使用实际文件路径。未接入 JSON 模型。
+
+## 第四阶段 4.5　无物品形式的方块
+
+```java
+public static final Block INTERNAL = Highway.registerBlockOnly(
+        Identifier.parse("example:internal"),
+        () -> new Block(BlockBehaviour.Properties.of().material(Material.stone)));
+```
+
+`registerBlock` 继续创建默认或自定义 ItemBlock。`registerBlockOnly` 和批量版本 `batch.blockOnly` 只写入 BLOCK，仍执行方块初始化和亮度缓存计算。MITE 会用 blockID 索引物品数组，因此同编号的物品槽保持为空并受写入保护，冻结时再校验一次。同一批次允许用相同 Identifier 注册独立普通物品，分配不同的运行时编号。
+
+无物品方块的基类行为禁止携带、精准采集、自身掉落和中键选取，不生成创造栏物品栈。需要掉落其他物品时由子类明确指定。不要用此类方块构造 ItemStack。方块存档和网络同步继续使用方块注册表，世界版本和握手协议保持不变。
+
+## 第四阶段 4.6　类型化注册键与查询
+
+`Highway.itemKey(id)` 和 `Highway.blockKey(id)` 从 Identifier 创建对应的 ResourceKey，无需访问游戏数组。立即注册和批量注册的所有入口都接受类型化键，原有 Identifier 重载继续可用。提交其他注册表的键会在工厂运行前失败。
+
+```java
+var chipKey = Highway.itemKey(Identifier.parse("example:chip"));
+var oreKey = Highway.blockKey(Identifier.parse("example:ore"));
+var batch = Highway.batch();
+var chip = batch.item(chipKey, () -> new Item(new Item.Properties().stacksTo(32)));
+var ore = batch.block(oreKey, CopperOre::new);
+batch.register();
+
+Item value = BuiltInRegistries.ITEM.getValueOrThrow(chipKey);
+ResourceKey<Item> key = BuiltInRegistries.ITEM.getResourceKeyOrThrow(chip.get());
+Optional<ItemBlock> form = Highway.getBlockItem(ore.get());
+```
+
+批量句柄在 register 成功后才能读取。查询必需条目时，getValueOrThrow 接受 Identifier 或 ResourceKey。可选条目使用 getOptional 和 getResourceKey。getBlockItem 按已注册方块的槽位和实际对象关系查询，支持名称不同的原版方块物品。无物品方块即便存在同名普通物品也返回空。
+
+## 第四阶段 4.7　旧事件与资源接口
+
+4.1.2 保留旧事件总线、接口类名和方法签名。旧 namespace 和资源方法补充了弃用标记，旧模组仍可通过 fish-legacy 调用。
+
+| 旧用法 | 新模组写法 |
+| --- | --- |
+| ItemRegistryEvent、BlockRegistryEvent | 在公共初始化入口调用 Highway.registerItem、registerBlock 或 registerBlockOnly |
+| setNamespace | 在注册时传入完整的 Identifier 或 ResourceKey |
+| getNamespace、hasNamespaceSet | 对所属注册表调用 getResourceKey(value)，从返回的键读取 identifier().getNamespace() |
+| IItemStack.getNamespace | 用物品栈的 getItem() 查询 ITEM，需注意旧接口对方块物品返回的是方块的 namespace |
+| setItemTextureName、setBlockTextureName、getTexturePrefix | 默认沿用注册名，需要时使用 Properties.texture 和 Identifier.withPrefix |
+| setBlockUnlocalizedName | 使用默认翻译键，也可重写 getDescriptionId() |
+
+Highway 无编号工厂预留槽位后，旧注册事件会在修改名称、贴图、创造栏或创建方块物品之前拒绝这些目标。构造期间也不能通过 setNamespace 抢先写入旧值。旧分配器和物品数组别名避开预留槽，包括无物品方块对应的空槽。原有旧方块仍能先通过方块事件注册，再通过物品事件补上 ItemBlock。
+
+这些检查覆盖加载器提供的注册入口。直接改写游戏数组或调用游戏对象的资源 setter 仍由模组自行负责。旧接口的显式 namespace 只影响兼容视图，不会重命名存档条目。
+
+<a id="entities"></a>
+## 第五阶段总结　R196 实体与方块实体
+
+**世界格式 6，联机协议 4。** 客户端和服务端一起升级，使用新世界。旧 Mod 可以继续通过 fish-legacy 注册，旧数字存档不提供迁移。以下按开发任务列出当前入口，5.0 至 5.13 各节记录实现过程。
+
+| 开发任务 | 推荐入口 | 说明 |
+|---|---|---|
+| 注册实体 | [Highway.registerEntityType](#entity-registration) | 在公共初始化入口传入稳定资源名、精确实现类和工厂。客户端渲染器另行注册 |
+| 注册方块实体 | [EntityBlock 和 BlockEntityType](#block-entity-provider) | 方块实现提供者接口，先注册方块，再绑定方块实体类型 |
+| 保留旧事件 | [fish-legacy 名称映射](#legacy-entity-types) | 旧游戏名用于兼容查询，持久化使用正式资源名 |
+| 保存自定义字段 | [实体 NBT](#entity-storage) | 游戏负责类型键，Mod 自行读写业务字段。跨启动保存引用时使用完整资源名 |
+| 非生物实体首次生成 | [SpawnData](#entity-spawn-data) | 在加入客户端世界前读取一次，最多 4096 字节 |
+| 追踪期间同步变化 | [SynchedEntityData](#entity-metadata) | 通过 DataWatcher 发送初始值和增量。支持物品栈、UUID、方块状态和资源名 |
+| 排查绑定冲突 | [冻结校验和报告](#entity-diagnostics) | 使用 `-Dfish.debug.dumpRegistries=true` 检查正式名称和游戏映射 |
+
+区分三种身份。以投射物为例，`example:bolt` 是跨启动的类型键，EntityList 的整数是本次运行的类型编号，`entityId` 指向世界中的某一个投射物。登录按类型键协商编号映射，转换类型编号时保留实例编号。不要把报告中的 runtimeId 固化到配置或 NBT 中。
+
+可编译示例见 [外部 Mod](../../tests/mods/highway/HighwayMod.java)。[实体存档探针](../../tests/probes/java/smoke/HighwayEntityProbe.java) 展示换号读档和缺失类型保护，[联机探针](../../tests/probes/java/smoke/HighwayNetworkProbe.java) 展示父子类字段、生成数据和跨端换号。探针使用独立 JVM 和实际封包字节流，未覆盖完整多人游戏中的放置、渲染或断线重连。
+
+## 第五阶段 5.0　实体类型与方块实体类型
+
+`BuiltInRegistries.ENTITY_TYPE` 和 `BLOCK_ENTITY_TYPE` 使用独立的键空间，与方块和物品一起冻结。通过 `Highway.entityTypeKey(Identifier)` 或 `Highway.blockEntityTypeKey(Identifier)` 创建键，向 Builder.build 和 Registry.register 传入同一个键。使用注册表的 getResourceKeyOrThrow 可从类型对象反查键。
+
+`EntityType.Builder.of((type, world) -> new MyEntity(world), MobCategory.CREATURE)` 保存工厂，调用类型的 create(world) 时才创建实例。5.0 只记录尺寸、追踪范围和更新间隔，5.7 起接入游戏运行时。`BlockEntityType.Builder.of(MyTileEntity::new, block)` 接受一个或多个有效方块，提供 create() 与 isValid(block)。
+
+5.0 仅建立类型定义和注册表。表内索引不能用作 EntityList 编号。内置类型绑定、游戏实例反查、旧事件、存档和网络仍沿用 R196 原路径。
+
+## 第五阶段 5.1　R196 内置类型绑定
+
+`VanillaEntityBindings` 在方块、物品绑定之后注册 85 个实体类型和 21 个方块实体类型。内置实体沿用 R196 的 EntityList 编号，包括 200 的 `minecraft:end_crystal` 和 512 起的 MITE 实体。方块实体仅有表内索引。模组类型的游戏编号绑定见 5.2。
+
+```java
+var zombie = Highway.getEntityType(EntityZombie.class).orElseThrow();
+var key = BuiltInRegistries.ENTITY_TYPE.getResourceKeyOrThrow(zombie);
+var strongbox = Highway.getBlockEntityType(TileEntityStrongbox.class).orElseThrow();
+boolean valid = strongbox.isValid(Block.chestCopper);
+```
+
+按精确类反查，未绑定的子类返回空。R196 的 Mob 和 Monster 是抽象基类，仅支持查询，调用 create 会抛出 UnsupportedOperationException。金属箱共用 `mite:strongbox`，普通箱和陷阱箱共用 `minecraft:chest`。方块实体工厂提供无参实例，实际放置仍由游戏方块提供者处理。此阶段保留原有实体创建、旧事件、存档和网络路径。
+
+<a id="entity-registration"></a>
+## 第五阶段 5.2　无编号实体注册
+
+在公共初始化入口绑定具体实现类。MITE 需要在首次创建前建立类到名称和编号的反查，因此这里显式传入 Class，注册时不会调用工厂。
+
+```java
+var projectile = Highway.registerEntityType(
+        Identifier.parse("example:projectile"), Projectile.class,
+        EntityType.Builder.of(Projectile::new, MobCategory.MISC));
+var storage = Highway.registerBlockEntityType(
+        Identifier.parse("example:storage"), Storage.class,
+        BlockEntityType.Builder.of(Storage::new, ModBlocks.STORAGE));
+```
+
+实体工厂接收类型和 World，只有 World 参数时用 `(type, world) -> new Projectile(world)`。方块实体工厂使用无参 Supplier。两者都要求工厂返回声明的精确类。也可用 `Registry.register(registry, key, builder.build(key, implementation))`。5.0 的单参数 build(key) 仅创建注册表定义。
+
+实体编号从 541 开始查找，跳过已占用的 Highway 和 EntityList 编号，最大 32767。方块实体只绑定名称与类。按名、按编号和从 NBT 创建新注册的类型时会调用工厂。新增的 Entity.getType() 与 TileEntity.getType() 可在增强开发包和运行时使用，未绑定的类会抛出 IllegalStateException。需要兼容未绑定类型时可使用 Highway 的 Optional 查询。
+
+旧事件分配器、世界快照和联机映射见 5.3 至 5.6。自定义非生物实体的追踪和发包见 5.9 至 5.10。完整示例见 [HighwayMod](../../tests/mods/highway/HighwayMod.java)。
+
+<a id="legacy-entity-types"></a>
+## 第五阶段 5.3　旧实体注册兼容
+
+fish-legacy 保留并弃用 `EntityRegisterEvent`、`TileEntityRegisterEvent` 和 `EntityUtil`。事件仍在 R196 对应类初始化时发布。先于 Highway 的注册会暂存，在内置类型绑定后导入。后续事件直接写入对应注册表。冻结前会触发尚未初始化的旧表，冻结后拒绝注册。
+
+| 旧事件输入 | 默认正式键 |
+| --- | --- |
+| 实体 namespace 为 Compat，名称为 OldProjectile | `compat:old_projectile` |
+| 实体旧重载省略 namespace，名称为 OldProjectile | `minecraft:old_projectile` |
+| 方块实体 OldStorage | `legacy:old_storage` |
+| 任一事件传入 example:OldStorage | `example:old_storage` |
+
+两个事件都保留原名查找和原有反查结果，并额外接受正式键。旧实体的刷怪蛋颜色、显式编号和旧 namespace 视图保留。旧工厂沿用公开的 World 构造器或方块实体无参构造器。旧事件没有提供方块列表，因此导入的方块实体类型不会通过 isValid 声明适用方块，放置仍交给游戏。
+
+可在 `config/fish-highway/legacy-entities.json` 和 `config/fish-highway/legacy-block-entities.json` 中用区分大小写的旧名称指定正式键。配置优先于默认命名规则。例如方块实体配置可写为
+
+```json
+{"OldStorage":"compat:custom_storage"}
+```
+
+旧名称、实现类、正式键及实体编号发生冲突时拒绝覆盖。旧分配器避开 200 的末影水晶和 512 至 540 的 MITE 实体。Highway 自动分配会跳过旧分配器已加载的范围和已分配编号。已有配置如指定了冲突编号，须先修正配置。旧事件类型同样参与 5.4 的存档转换和 5.6 的联机映射。
+
+<a id="entity-storage"></a>
+## 第五阶段 5.4　实体和方块实体存档
+
+**需要新世界。** `Data.FishHighway.DataVersion` 升至 5。旧版本在进入世界前就会被拒绝。世界快照把实体类型和方块实体类型分别纳入名称校验和 CRC32C，添加类型或改变运行时编号仍允许读取。移除快照中已有的类型会阻止加载和覆盖保存。
+
+普通实体和骑乘实体分别通过 `writeToNBTOptional` 和 `writeMountToNBT` 写入完整的类型键。方块实体由 `TileEntity.writeToNBT` 写入类型键。旧事件注册的类型也使用正式键，原名仍可用于游戏内创建和查询。玩家自身的数据、实体实例编号、UUID 和模组自定义字段沿用现有路径。
+
+读取时按所属注册表解析字符串 `id`，调用对应工厂并校验实例类型，再交给游戏恢复字段。Anvil 在挂载实体前预先检查 EntityData、嵌套 Riding 和 TileEntityData。未知键、裸名、错误的标签类型或工厂失败会中止加载。刷怪笼和刷怪蛋中的类型引用见 5.5，联机映射见 5.6。
+
+## 第五阶段 5.5　刷怪蛋、刷怪笼和刷怪矿车
+
+**需要新世界。** `Data.FishHighway.DataVersion` 升至 6，以免旧区块里的数字刷怪蛋在实体换号后指向其他类型。注册表快照仍沿用 5.4 的四张表。
+
+| 位置 | 存档写法 |
+| --- | --- |
+| `ItemMonsterPlacer` 的 `subtype` | 实体键字符串，例如 `minecraft:zombie`。其他物品继续使用 short |
+| 刷怪笼和刷怪矿车的 `EntityId` | 当前生成的实体键 |
+| `SpawnPotentials[].Type` | 每个候选的实体键，保留 Weight |
+| `SpawnData` 和候选 `Properties` | 转换存在的实体 id 及其 Riding 链，保留其他字段 |
+
+读取时检查实体键能否解析到当前 EntityList 绑定，刷怪蛋恢复本地编号，刷怪笼恢复游戏名称。旧事件声明的刷怪蛋沿用原有颜色和生成规则。仅注册 EntityType 不会自动添加刷怪蛋。刷怪笼的 setMobID 接受旧游戏名和完整资源名。转换在副本上执行，输入 NBT 和运行时的候选属性保持独立。
+
+运行 `highwayEntityRoundTrip` 验证刷怪蛋换号、权重、嵌套骑乘、矿车、缺失类型和非法 subtype。联机数字映射在 5.6 处理。
+
+## 第五阶段 5.6　实体类型联机同步
+
+5.6 引入协议 2，5.9 引入协议 3，5.10 引入协议 4。此次升级不改变世界格式。登录摘要包含两个类型表的正式键。实体是否有游戏绑定、是否属于 EntityLiving、是否声明刷怪蛋及物品是否为 ItemMonsterPlacer 也参与比较。编号和 Java 类名不参与比较。
+
+Packet1 在统计编号之后追加已绑定实体的服务端编号。客户端按双方一致的键顺序建立每条连接的双向映射，拒绝重复编号、0 和超过 32767 的编号。仅有注册表定义的类型没有游戏编号，不传输槽位。
+
+| 数据 | 处理方式 |
+| --- | --- |
+| Packet24MobSpawn | 解码后转换 type，保留 entity_id 和原有元数据处理 |
+| 刷怪蛋 | 在 Packet.readItemStack 的构造参数中换算 subtype，写回服务端时反向转换，保留本地物品栈 |
+| Packet132TileEntityData | 核对方块实体注册表名称，保留 NBT 资源名和 actionType 操作码 |
+| Packet23VehicleSpawn | 保留协议类别和已有的下落方块、箭矢转换。5.9 补充自定义非生物实体生成 |
+
+`highwayNetworkRoundTrip` 在两个 JVM 中交换实体、方块和物品编号，验证生物创建、刷怪蛋双向传输、普通物品子类型、刷怪笼更新、错误编号和连接隔离。测试使用 R196 封包编解码与字节流，不启动完整多人游戏。
+
+<a id="block-entity-provider"></a>
+## 第五阶段 5.7　实体尺寸、追踪与方块实体工厂
+
+通过 `EntityType.create(world)` 创建实体时，显式设置的 `.sized(width, height)` 会在构造完成后生效，并按当前位置重算碰撞箱。省略时保留子类构造器设置的尺寸。
+
+对于通过 Highway 工厂绑定且 R196 已支持追踪的实体，`.clientTrackingRange(4).updateInterval(7)` 表示追踪半径 64 格、每 7 tick 更新一次。默认值为 5 个区块和 3 tick。服务端仍按视距限制半径，速度同步沿用 R196 规则。自定义非生物实体的生成见 5.9。
+
+新方块要让游戏在放置时自动创建方块实体，声明时实现 `net.minecraft.world.level.block.EntityBlock`。先注册方块，再绑定类型。以下示例假设 Storage 有无参构造器。
+
+```java
+// CopperChest extends Block implements EntityBlock
+var chest = Highway.registerBlock(
+        Highway.blockKey(Identifier.parse("example:copper_chest")), CopperChest::new);
+var storage = Highway.registerBlockEntityType(
+        Highway.blockEntityTypeKey(Identifier.parse("example:copper_chest")),
+        Storage.class, BlockEntityType.Builder.of(Storage::new, chest));
+```
+
+R196 在 Block 构造时检查提供者接口。仅给普通方块绑定类型可以用 `Highway.getBlockEntityType(block)` 查询，无法开启自动创建。覆盖 `breakBlock` 时应调用父类实现以清理方块实体。一个类型可绑定多个已注册方块，同一方块只能绑定一个类型。`getValidBlocks()` 返回只读集合。
+
+实体和方块实体的 `getDescriptionId()` 分别生成 `entity.example.bolt` 和 `block.example.copper_chest` 这样的翻译键。实体缺少翻译时沿用游戏名称，自定义名称优先。方块实体可覆盖默认容器名称。
+
+<a id="entity-diagnostics"></a>
+## 第五阶段 5.8　冻结校验与类型诊断
+
+新 Mod 在初始化期间调用 `Highway.registerEntityType` 或 `Highway.registerBlockEntityType`，传入资源名、实现类和 Builder。需要通过实例的 `getType()`、存档或 R196 工厂查找类型时，必须绑定实现类。单参数 `build(key)` 只声明注册表条目，报告中标为 `registryOnly: true`。方块实体还需要先注册有效方块，自动创建见 5.7。
+
+启动冻结时，Highway 核对已绑定类型的实现类和 R196 名称双向映射，检查实体数字编号能否查回同一个类，以及有效方块能否查回同一个方块实体类型。校验不会调用 Mod 工厂。现代类型的 R196 名称须与资源名一致，内置和旧事件类型可保留原名。
+
+遇到 `Inconsistent MITE name` 时，按异常中的资源名和类名排查直接修改 EntityList 或 TileEntity 映射的代码。冻结失败后注册表停止接受写入，修复后重启。诊断文件只在成功冻结并开启 `-Dfish.debug.dumpRegistries=true` 时生成，失败启动后目录里可能仍有上次的文件。报告中的 `runtimeId` 只适用于本次运行，跨启动引用请使用资源名。
+
+## 第五阶段 5.9　自定义非生物实体生成
+
+协议 3 要求两端一起升级，世界格式仍为 6。通过 Highway 绑定实现类且不继承 EntityLivingBase 的实体自动使用通用生成包。内置实体、旧事件注册的实体和生物保留原有路径。握手摘要区分通用生成包、原有生物和其他原有实体，防止两端对同一资源名选择不同的生成方式。
+
+```java
+var bolt = Highway.registerEntityType(Identifier.parse("example:bolt"), Bolt.class,
+        EntityType.Builder.of(Bolt::new, MobCategory.MISC)
+                .sized(0.25F, 0.25F).clientTrackingRange(4).updateInterval(7));
+```
+
+Bolt 构造器接收 EntityType<Bolt> 和 World。服务端用 `bolt.create(world)` 创建实例，设置位置和速度后调用 `world.spawnEntityInWorld(entity)`。追踪器会发送 Packet23 类别 127，该类别借用 throwerEntityId 传输正整数类型编号。客户端通过登录时按资源名建立的连接映射取得本地类型，调用工厂并按原实例编号加入世界。Mod 无需分配包类别或固定类型编号。
+
+5.9 的通用包只携带类型、实例编号、位置、朝向和初速度。坐标和角度使用 SpatialScaler，速度采用 float。5.10 增加了发射者和可选的附加数据。客户端渲染器仍由 Mod 提供。
+
+`highwayNetworkRoundTrip` 在两个 JVM 中以不同顺序注册实体，验证追踪器生成包、连接换号、客户端工厂重建和拒绝错误生物类型。
+
+<a id="entity-spawn-data"></a>
+## 第五阶段 5.10　发射者与生成附加数据
+
+**客户端和服务端须同时升级到协议 4，世界格式保持 6。** 仅 Highway 的 Packet23 类别 127 追加发射者实例编号、无符号短整型长度和最多 4096 字节的附加数据。原版和旧事件的生成包保持原格式。
+
+继承 EntityThrowable、EntityArrow 或 EntityFireball 的 Highway 实体自动同步发射者。客户端在加入世界前按实例编号查找发射者，然后读取附加数据。若此时发射者尚未加载，不会自动重试。依赖发射者的代码需要处理空值。
+
+自定义属性可实现 `net.minecraft.world.entity.SpawnData`。例如在 Bolt 中添加以下成员。
+
+```java
+private int charge;
+
+@Override
+public void writeSpawnData(java.nio.ByteBuffer buffer) {
+    buffer.putInt(charge);
+}
+
+@Override
+public void readSpawnData(java.nio.ByteBuffer buffer) {
+    charge = buffer.getInt();
+}
+```
+
+服务端在开始追踪时记录快照。使用相对写入方法，无需调用 flip。客户端按相同顺序读完只读缓冲区。超长、截断或未读完的数据会导致生成失败。握手核对两端是否实现接口，字段顺序和版本由 Mod 自行保持一致。附加数据不自动转换注册表数字编号，引用物品等注册项时应传资源名。后续属性变化需要另行同步。
+
+<a id="entity-metadata"></a>
+## 第五阶段 5.11　实体属性持续同步
+
+使用 `net.minecraft.network.syncher` 下的类型声明可变属性。以下成员放在 Bolt 类内。父类和子类都能声明字段，子类覆写时要调用父类的定义方法。
+
+```java
+private static final EntityDataAccessor<Integer> POWER =
+        SynchedEntityData.defineId(Bolt.class, EntityDataSerializers.INT);
+
+@Override
+protected void defineSynchedData(SynchedEntityData.Builder builder) {
+    super.defineSynchedData(builder);
+    builder.define(POWER, 0);
+}
+
+public int getPower() {
+    return getEntityData().get(POWER);
+}
+
+public void setPower(int power) {
+    getEntityData().set(POWER, power);
+}
+```
+
+在服务端调用 setPower。R196 的追踪器通过 DataWatcher 发送初始值和后续变化，重复设置同一个值不会产生新变化。需要在客户端加入世界前读取的数据仍用 SpawnData。持续同步不会自动写入存档。
+
+- 在所属类的 static final 字段中调用 defineId。两端必须保持字段声明顺序、类型和旧索引布局一致。5.12 起握手会核对新接口的逻辑字段布局。
+- Entity 构造期间先调用原有 entityInit，再调用 defineSynchedData。此时子类实例字段尚未初始化，使用 builder 设置默认值。构造完成后通过 getEntityData 读写。
+- 支持 BYTE、BOOLEAN、SHORT、INT、FLOAT 和 STRING。BOOLEAN 使用一个字节，STRING 最长 64 个 UTF-16 代码单元。
+- 逻辑编号与 DataWatcher 的物理槽位独立。新字段跳过 entityInit 已占用的槽位。不要在后续构造器里手动抢占槽位。R196 共 32 个槽位，FLOAT 不能使用 31，因为它会编码成结束标记。
+- 漏掉默认值、重复定义、使用无关类的字段或槽位不足都会报错。网络格式与存档版本保持不变。
+
+## 第五阶段 5.12　字段布局校验、物品栈与可选 UUID
+
+在 Bolt 中声明以下字段，使用 `java.util.Optional` 和 `java.util.UUID`。
+
+```java
+private static final EntityDataAccessor<ItemStack> DISPLAY =
+        SynchedEntityData.defineId(Bolt.class, EntityDataSerializers.ITEM_STACK);
+private static final EntityDataAccessor<Optional<UUID>> OWNER =
+        SynchedEntityData.defineId(Bolt.class, EntityDataSerializers.OPTIONAL_UUID);
+
+@Override
+protected void defineSynchedData(SynchedEntityData.Builder builder) {
+    super.defineSynchedData(builder);
+    builder.define(DISPLAY, null).define(OWNER, Optional.empty());
+}
+```
+
+- `ITEM_STACK` 沿用 R196 的空栈表示，调用 `getEntityData().set(DISPLAY, null)` 清空。读写均复制物品栈。修改读取到的副本后须重新调用 set。物品编号通过已有连接映射转换。
+- `OPTIONAL_UUID` 使用一个字符串槽位，空字符串代表 `Optional.empty()`。设置时传入 `Optional.of(uuid)`。该字段不负责查找实体。
+- 冻结时，Highway 初始化通过新接口绑定的实体类，读取并封闭静态声明，无需构造实体。请在所属类中使用独立的 static final 字段声明每个 accessor，避免在静态初始化中追加游戏注册项。
+- 登录摘要按实体资源名核对继承后的逻辑编号、静态字段名和序列化器名称。字段改名也需要两端同步更新。没有对应静态字段的 accessor 只能比较编号和类型。旧 entityInit 动态占用的物理槽位、初始值和 SpawnData 内部格式不参与比较。
+- 沿用协议 4 和世界格式 6。声明同步字段的 Mod 需要两端都使用支持该布局校验的 Highway 版本。
+
+## 第五阶段 5.13　方块状态和资源名同步
+
+使用 `net.minecraft.world.level.block.state.BlockState` 表示 R196 的方块及 0 到 15 的元数据。以下示例在 Bolt 上同步携带的方块和外观资源名。
+
+```java
+private static final EntityDataAccessor<BlockState> CARRIED =
+        SynchedEntityData.defineId(Bolt.class, EntityDataSerializers.BLOCK_STATE);
+private static final EntityDataAccessor<Identifier> SKIN =
+        SynchedEntityData.defineId(Bolt.class, EntityDataSerializers.IDENTIFIER);
+
+@Override
+protected void defineSynchedData(SynchedEntityData.Builder builder) {
+    super.defineSynchedData(builder);
+    builder.define(CARRIED, BlockState.AIR)
+           .define(SKIN, Identifier.parse("example:skins/default"));
+}
+
+public void setCarried(Block block, int metadata) {
+    getEntityData().set(CARRIED, BlockState.of(block, metadata));
+}
+```
+
+- `BlockState.of` 接受已注册方块。用 `BlockState.AIR` 清空，空气的资源名为 `minecraft:air`。R196 没有空气实例，先用 `isAir()` 判断，再调用 `getBlock()`。可用 `identifier()` 和 `getMetadata()` 读取资源名和元数据。
+- `BLOCK_STATE` 占一个 short 槽位。高 12 位保存本端方块编号，低 4 位保存元数据。客户端处理 Packet24 和 Packet40 时只对相应方块状态槽位换号，普通 SHORT 保持原值。
+- `IDENTIFIER` 占一个字符串槽位，完整的 namespace:path 最长 64 个字符。只传资源名，无需对应注册表条目。它不检查客户端是否有该资源。
+- 两种序列化器都参与布局校验。协议仍为 4，世界格式仍为 6。当前 BlockState 保留 R196 元数据语义，尚未提供高版本的属性系统。
 
 ## 早期设计记录
 

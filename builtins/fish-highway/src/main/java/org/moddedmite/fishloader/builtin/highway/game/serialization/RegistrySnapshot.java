@@ -16,14 +16,17 @@ import java.util.zip.CRC32C;
 
 import static net.minecraft.core.registries.BuiltInRegistries.BLOCK;
 import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
+import static net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE;
+import static net.minecraft.core.registries.BuiltInRegistries.BLOCK_ENTITY_TYPE;
 
 /** A complete, deterministic list of primary keys. Air and secondary numeric slots have no entries. */
-record RegistrySnapshot(List<String> blocks, List<String> items) {
+record RegistrySnapshot(List<String> blocks, List<String> items,
+                        List<String> entities, List<String> blockEntities) {
     private static final String TABLES = "Registries";
     private static final String CHECKSUM = "RegistryChecksum";
 
     static RegistrySnapshot capture() {
-        return new RegistrySnapshot(keys(BLOCK), keys(ITEM));
+        return new RegistrySnapshot(keys(BLOCK), keys(ITEM), keys(ENTITY_TYPE), keys(BLOCK_ENTITY_TYPE));
     }
 
     private static List<String> keys(Registry<?> registry) {
@@ -38,6 +41,8 @@ record RegistrySnapshot(List<String> blocks, List<String> items) {
         var tables = new NBTTagCompound();
         tables.setTag(table(BLOCK), strings(blocks));
         tables.setTag(table(ITEM), strings(items));
+        tables.setTag(table(ENTITY_TYPE), strings(entities));
+        tables.setTag(table(BLOCK_ENTITY_TYPE), strings(blockEntities));
         format.setCompoundTag(TABLES, tables);
         format.setInteger(CHECKSUM, checksum());
     }
@@ -49,11 +54,13 @@ record RegistrySnapshot(List<String> blocks, List<String> items) {
     }
 
     static RegistrySnapshot read(NBTTagCompound format) {
-        if (!(format.getTag(TABLES) instanceof NBTTagCompound tables) || tables.getTags().size() != 2) {
-            throw new RegistrySerializationException("Expected block and item tables in FishHighway.Registries");
+        if (!(format.getTag(TABLES) instanceof NBTTagCompound tables) || tables.getTags().size() != 4) {
+            throw new RegistrySerializationException("Expected four registry tables in FishHighway.Registries");
         }
         var snapshot = new RegistrySnapshot(readKeys(tables, BLOCK, RuntimeSlots.BLOCK_COUNT - 1),
-                readKeys(tables, ITEM, RuntimeSlots.ITEM_COUNT));
+                readKeys(tables, ITEM, RuntimeSlots.ITEM_COUNT),
+                readKeys(tables, ENTITY_TYPE, Integer.MAX_VALUE),
+                readKeys(tables, BLOCK_ENTITY_TYPE, Integer.MAX_VALUE));
         if (!(format.getTag(CHECKSUM) instanceof NBTTagInt sum) || sum.data != snapshot.checksum()) {
             throw new RegistrySerializationException("FishHighway registry snapshot checksum mismatch");
         }
@@ -84,6 +91,8 @@ record RegistrySnapshot(List<String> blocks, List<String> items) {
         var missing = new ArrayList<String>();
         collectMissing(missing, table(BLOCK), blocks, current.blocks);
         collectMissing(missing, table(ITEM), items, current.items);
+        collectMissing(missing, table(ENTITY_TYPE), entities, current.entities);
+        collectMissing(missing, table(BLOCK_ENTITY_TYPE), blockEntities, current.blockEntities);
         if (!missing.isEmpty()) {
             throw new MissingRegistryEntryException("Missing registry entries: " + String.join(", ", missing));
         }
@@ -98,7 +107,7 @@ record RegistrySnapshot(List<String> blocks, List<String> items) {
     // Delimit each canonical ASCII name and each table so moving a key across tables changes the checksum.
     private int checksum() {
         var crc = new CRC32C();
-        for (var keys : List.of(blocks, items)) {
+        for (var keys : List.of(blocks, items, entities, blockEntities)) {
             for (String name : keys) {
                 crc.update(name.getBytes(StandardCharsets.UTF_8));
                 crc.update(0);

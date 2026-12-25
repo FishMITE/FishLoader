@@ -2,7 +2,18 @@ package example;
 
 import net.fabricmc.api.ModInitializer;
 import net.minecraft.Block;
-import net.minecraft.BlockConstants;
+import net.minecraft.EntityList;
+import net.minecraft.EntitySnowball;
+import net.minecraft.NBTTagCompound;
+import net.minecraft.TileEntity;
+import net.minecraft.World;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+
+import static net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.Item;
 import net.minecraft.ItemBlock;
 import net.minecraft.ItemStack;
@@ -16,24 +27,124 @@ import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
 /** Compiled only against the packaged loader and the local enhanced game jar. */
 public final class HighwayMod implements ModInitializer {
     private static final Identifier ORE = Identifier.parse("example:copper_ore");
-    private static final CopperOre COPPER_ORE = Highway.registerBlock(ORE, CopperOre::new);
+    private static final CopperOre COPPER_ORE = Highway.registerBlock(Highway.blockKey(ORE), CopperOre::new);
     private static final Identifier INGOT = Identifier.parse("example:copper_ingot");
     private static final Ingot COPPER_INGOT = Highway.registerItem(INGOT, Ingot::new);
 
+    private static final class Projectile extends EntitySnowball {
+        private Projectile(EntityType<Projectile> type, World world) {
+            super(world);
+            if (getType() != type) throw new AssertionError("Type unavailable in constructor");
+        }
+    }
+
+    private static final class Storage extends TileEntity {
+        private Storage(int x) { xCoord = x; }
+    }
+
+    private static final class ConflictingStorage extends TileEntity {}
+
+    private static void checkEntityTypes() {
+        var name = Identifier.parse("example:shared_type");
+        var projectile = Highway.registerEntityType(name, Projectile.class,
+                EntityType.Builder.of(Projectile::new, MobCategory.MISC).sized(0.75F, 1.25F));
+        var sample = projectile.create(null);
+        if (sample.width != 0.75F || sample.height != 1.25F
+                || sample.boundingBox.minX != sample.posX - 0.375
+                || sample.boundingBox.maxY - sample.boundingBox.minY != 1.25
+                || !"entity.example.shared_type".equals(projectile.getDescriptionId())) {
+            throw new AssertionError("Entity dimensions or name");
+        }
+        int id = ENTITY_TYPE.getId(projectile);
+        if (id <= 540 || id > Short.MAX_VALUE || EntityList.getClassFromID(id) != Projectile.class
+                || EntityList.getEntityID(projectile.create(null)) != id
+                || EntityList.createEntityByID(id, null).getType() != projectile
+                || EntityList.createEntityByName(name.toString(), null).getType() != projectile
+                || EntityList.getEntityInstanceByNameCaseInsensitive("Example:Shared_Type", null).getType() != projectile) {
+            throw new AssertionError("Incorrect projectile mapping");
+        }
+        var duplicate = Identifier.parse("example:duplicate");
+        try {
+            Highway.registerEntityType(duplicate, Projectile.class, EntityType.Builder.of(Projectile::new, MobCategory.MISC));
+            throw new AssertionError("Duplicate class accepted");
+        } catch (IllegalArgumentException expected) {
+            if (ENTITY_TYPE.containsKey(duplicate) || EntityList.getClassFromID(id) != Projectile.class) {
+                throw new AssertionError("Partial entity registration");
+            }
+        }
+        var tile = Highway.registerBlockEntityType(Highway.blockEntityTypeKey(name), Storage.class,
+                BlockEntityType.Builder.of(() -> new Storage(17), COPPER_ORE));
+        var tag = new NBTTagCompound();
+        var placed = COPPER_ORE.createNewTileEntity(null);
+        if (!COPPER_ORE.hasTileEntity() || placed.getType() != tile
+                || !"block.example.shared_type".equals(placed.getUnlocalizedInvName())
+                || Highway.getBlockEntityType(COPPER_ORE).orElseThrow() != tile) {
+            throw new AssertionError("Block entity provider");
+        }
+        try {
+            Highway.registerBlockEntityType(duplicate, ConflictingStorage.class,
+                    BlockEntityType.Builder.of(ConflictingStorage::new, COPPER_ORE));
+            throw new AssertionError("Duplicate block binding");
+        } catch (IllegalArgumentException expected) {
+            if (Highway.getBlockEntityType(ConflictingStorage.class).isPresent()
+                    || net.minecraft.core.registries.BuiltInRegistries.BLOCK_ENTITY_TYPE.containsKey(duplicate)) {
+                throw new AssertionError("Partial block entity registration");
+            }
+        }
+        placed.writeToNBT(tag);
+        var loaded = TileEntity.createAndLoadEntity(tag);
+        if (loaded.getType() != tile || loaded.xCoord != 17 || !name.toString().equals(tag.getString("id"))) {
+            throw new AssertionError("Incorrect block entity mapping");
+        }
+    }
+
     @Override
     public void onInitialize() {
+        checkEntityTypes();
         if (BLOCK.getValue(ORE) != COPPER_ORE || !COPPER_ORE.initialized
                 || !(ITEM.getValue(ORE) instanceof ItemBlock form) || form.getBlock() != COPPER_ORE
                 || ITEM.getValue(INGOT) != COPPER_INGOT || new ItemStack(COPPER_ORE).getItem() != form
                 || new ItemStack(COPPER_INGOT).getItem() != COPPER_INGOT) {
             throw new AssertionError("Wrong immediate bindings");
         }
+        if (!"block.example.copper_ore".equals(COPPER_ORE.getDescriptionId())
+                || !COPPER_ORE.getDescriptionId().equals(form.getDescriptionId())
+                || !"example:copper_ore".equals(COPPER_ORE.getTextureName())
+                || !"item.example.copper_ingot".equals(COPPER_INGOT.getDescriptionId())
+                || !"copper_ingot".equals(COPPER_INGOT.getIconString())) {
+            throw new AssertionError("Wrong Highway defaults");
+        }
+        var nested = Highway.registerItem(Identifier.parse("example:metals/test"), DefaultItem::new);
+        if (!"item.example.metals.test".equals(nested.getDescriptionId())
+                || !"example:metals/test".equals(nested.getIconString())) {
+            throw new AssertionError("Nested item defaults");
+        }
+        var key = Highway.itemKey(Identifier.parse("example:chip"));
+        Item chip = Highway.registerItem(key, () -> new Item(new Item.Properties()
+                .setId(key).material(Material.stone).stacksTo(32).craftingDifficulty(10)));
+        if (chip.getItemStackLimit(0, 0) != 32 || !chip.hasMaterial(Material.stone)
+                || !"item.example.chip".equals(chip.getDescriptionId())) throw new AssertionError("Properties");
+        var tool = Highway.registerItem(Identifier.parse("example:tool"), Tool::new);
+        if (tool.getMaxDamage(net.minecraft.EnumQuality.average) != 500 || tool.getItemStackLimit(0, 0) != 1
+                || !"example:shared".equals(tool.getIconString())) throw new AssertionError("Durability or texture");
         var batch = Highway.batch();
+        var shared = Identifier.parse("example:shared");
+        var internal = batch.blockOnly(Highway.blockKey(shared), CopperOre::new);
+        var independent = batch.item(Highway.itemKey(shared), DefaultItem::new);
         var zinc = batch.item(Identifier.parse("example:zinc"), Zinc::new);
         var tin = batch.item(Identifier.parse("example:tin"), Tin::new);
         var coal = batch.item(Identifier.parse("example:coal"), Coal::new);
-        var salt = batch.block(Identifier.parse("example:salt"), CopperOre::new, SaltItem::new);
+        var salt = batch.block(Highway.blockKey(Identifier.parse("example:salt")), CopperOre::new, SaltItem::new);
         batch.register();
+        if (ITEM.getValueOrThrow(key) != chip || !ITEM.getResourceKeyOrThrow(chip).equals(key)
+                || BLOCK.getValueOrThrow(ORE) != COPPER_ORE || Highway.getBlockItem(COPPER_ORE).orElseThrow() != form
+                || Highway.getBlockItem(internal.get()).isPresent()
+                || !(Highway.getBlockItem(salt.get()).orElseThrow() instanceof SaltItem)) {
+            throw new AssertionError("Typed registration or block item lookup");
+        }
+        if (BLOCK.getValue(shared) != internal.get() || ITEM.getValue(shared) != independent.get()
+                || !internal.get().initialized || Item.itemsList[internal.get().blockID] != null
+                || internal.get().createStackedBlock(0) != null) throw new AssertionError("Independent forms");
         if (!(ITEM.getValue(BLOCK.getKey(salt.get())) instanceof SaltItem)
                 || ITEM.getValue(Identifier.parse("example:coal")) != coal.get()
                 || ITEM.getValue(Identifier.parse("example:tin")) != tin.get()
@@ -43,16 +154,23 @@ public final class HighwayMod implements ModInitializer {
         System.out.println("Highway external mod verified");
     }
 
-    private static final class CopperOre extends Block {
+    private static final class CopperOre extends Block implements EntityBlock {
         boolean initialized;
 
+        @Override public String getTextureName() { return super.getTextureName(); }
+
         CopperOre() {
-            super(Material.stone, new BlockConstants());
+            super(BlockBehaviour.Properties.of().material(Material.stone)
+                    .strength(3.0F, 5.0F).lightLevel(10).randomTicks());
         }
 
         @Override
         protected void initializeBlock() {
             if (initialized) throw new AssertionError("Repeated block initialization");
+            if (getBlockHardness(0) != 3 || getExplosionResistance(null) != 5
+                    || Block.lightValue[blockID] != 10 || !getTickRandomly()) {
+                throw new AssertionError("Block properties must be visible during initialization");
+            }
             initialized = true;
         }
     }
@@ -63,7 +181,21 @@ public final class HighwayMod implements ModInitializer {
         }
     }
 
+    private static final class Tool extends Item implements net.minecraft.IDamageableItem {
+        Tool() { super(new Item.Properties().durability(500).texture(Identifier.parse("example:shared"))); }
+        @Override public int getNumComponentsForDurability() { return 1; }
+        @Override public int getRepairCost() { return 1; }
+        @Override public String getIconString() { return super.getIconString(); }
+    }
+
+    private static final class DefaultItem extends Item {
+        DefaultItem() { super(new Item.Properties()); }
+        @Override public String getIconString() { return super.getIconString(); }
+    }
+
     private static final class Ingot extends Item {
+        @Override public String getIconString() { return super.getIconString(); }
+
         Ingot() { super("copper_ingot", 1); }
     }
 

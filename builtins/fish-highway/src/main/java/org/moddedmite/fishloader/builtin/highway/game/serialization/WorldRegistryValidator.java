@@ -11,12 +11,12 @@ import java.nio.file.Path;
 /** Only the world IO boundary owns the Highway data version. Save-list previews stay read-only. */
 public final class WorldRegistryValidator {
     private static final String FORMAT = "FishHighway";
-    // Version 2 replaces numeric scheduled ticks and village crops, including in unloaded chunks.
-    private static final int DATA_VERSION = 4;
+    // Version 6 requires namespaced spawn egg and spawner references, including in unloaded chunks.
+    private static final int DATA_VERSION = 6;
 
     private WorldRegistryValidator() {}
 
-    // Access only after both registries have frozen. NBT objects are mutable, so never share them across saves.
+    // Access only after all registries have frozen. NBT objects are mutable, so never share them across saves.
     private static final class Frozen {
         static final RegistrySnapshot SNAPSHOT = RegistrySnapshot.capture();
     }

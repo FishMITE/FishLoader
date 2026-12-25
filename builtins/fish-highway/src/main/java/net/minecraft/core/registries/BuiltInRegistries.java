@@ -1,7 +1,10 @@
 package net.minecraft.core.registries;
 
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.Block;
 import net.minecraft.Item;
+import org.moddedmite.fishloader.builtin.highway.game.EntityBindings;
 import net.minecraft.core.MappedRegistry;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
@@ -25,7 +28,7 @@ public final class BuiltInRegistries {
         @Override
         public Registry<T> freeze() {
             if (!RegistryBootstrap.freezing() && !isFrozen()) {
-                throw new IllegalStateException("Only the loader may freeze both built-in registries together");
+                throw new IllegalStateException("Only the loader may freeze built-in registries together");
             }
             return super.freeze();
         }
@@ -59,6 +62,38 @@ public final class BuiltInRegistries {
                 throw new IllegalArgumentException("Not the registered MITE item in slot " + id);
             }
             return id;
+        }
+    };
+
+    public static final Registry<EntityType<?>> ENTITY_TYPE = new GameRegistry<>(Registries.ENTITY_TYPE) {
+        @Override
+        protected int idForRegistration(EntityType<?> type) {
+            int id = EntityBindings.runtimeId(type);
+            return id < 0 ? super.idForRegistration(type) : id;
+        }
+
+        @Override
+        public void register(ResourceKey<EntityType<?>> name, EntityType<?> value) {
+            if (!name.equals(value.key())) throw new IllegalArgumentException("Expected " + value.key() + ", got " + name);
+            if (value.implementation() != null) {
+                validateWrite(name);
+                EntityBindings.validate(value);
+            }
+            super.register(name, value);
+            if (value.implementation() != null) EntityBindings.bind(value);
+        }
+    };
+
+    public static final Registry<BlockEntityType<?>> BLOCK_ENTITY_TYPE = new GameRegistry<>(Registries.BLOCK_ENTITY_TYPE) {
+        @Override
+        public void register(ResourceKey<BlockEntityType<?>> name, BlockEntityType<?> value) {
+            if (!name.equals(value.key())) throw new IllegalArgumentException("Expected " + value.key() + ", got " + name);
+            if (value.implementation() != null) {
+                validateWrite(name);
+                EntityBindings.validate(value);
+            }
+            super.register(name, value);
+            if (value.implementation() != null) EntityBindings.bind(value);
         }
     };
 

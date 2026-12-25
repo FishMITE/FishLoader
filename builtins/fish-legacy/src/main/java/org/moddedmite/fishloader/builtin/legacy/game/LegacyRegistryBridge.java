@@ -25,6 +25,16 @@ public final class LegacyRegistryBridge {
         ITEMS.checkOpen();
     }
 
+    public static void checkTarget(Block block) {
+        checkOpen();
+        if (BLOCKS.claimed(block.blockID)) throw new IllegalStateException("Highway block slot " + block.blockID);
+    }
+
+    public static void checkTarget(Item item) {
+        checkOpen();
+        if (ITEMS.claimed(item.itemID)) throw new IllegalStateException("Highway item slot " + item.itemID);
+    }
+
     public static void collectEvents(Runnable dispatch) {
         checkOpen();
         if (ACTIVE.get() != null) {
@@ -87,6 +97,8 @@ public final class LegacyRegistryBridge {
     }
 
     public static void checkAlias(int slot) {
-        if (ITEMS.bound(slot)) throw new IllegalStateException("Item alias would replace registered slot " + slot);
+        checkOpen();
+        if (slot < 0 || slot >= Item.itemsList.length) throw new IllegalArgumentException("Invalid item alias " + slot);
+        if (ITEMS.claimed(slot) || ITEMS.bound(slot)) throw new IllegalStateException("Item alias would replace registered slot " + slot);
     }
 }

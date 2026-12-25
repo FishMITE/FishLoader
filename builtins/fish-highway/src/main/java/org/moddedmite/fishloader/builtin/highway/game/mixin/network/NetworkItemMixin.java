@@ -1,10 +1,15 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.network;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import net.minecraft.Item;
+import net.minecraft.ItemMonsterPlacer;
+import net.minecraft.ItemStack;
 import net.minecraft.Packet;
 import org.moddedmite.fishloader.builtin.highway.game.network.RegistryConnection;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
+import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(Packet.class)
 public abstract class NetworkItemMixin {
@@ -19,5 +24,21 @@ public abstract class NetworkItemMixin {
             target = "Lnet/minecraft/ItemStack;itemID:I"))
     private static int highway$writeItem(int slot) {
         return RegistryConnection.ids().outgoingItem(slot);
+    }
+
+    // The first constructor argument is already local. Only eggs use an entity slot as subtype.
+    @ModifyArg(method = "readItemStack", index = 2, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/ItemStack;<init>(III)V"))
+    private static int highway$readSubtype(int item, int count, int subtype) {
+        return Item.itemsList[item] instanceof ItemMonsterPlacer
+                ? RegistryConnection.ids().entityType(subtype) : subtype;
+    }
+
+    @Redirect(method = "writeItemStack", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/ItemStack;getItemSubtype()I"))
+    private static int highway$writeSubtype(ItemStack stack) {
+        int subtype = stack.getItemSubtype();
+        return stack.getItem() instanceof ItemMonsterPlacer
+                ? RegistryConnection.ids().outgoingEntityType(subtype) : subtype;
     }
 }

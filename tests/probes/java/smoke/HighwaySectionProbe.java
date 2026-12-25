@@ -187,6 +187,21 @@ public final class HighwaySectionProbe {
                 reject(source, l -> l.setInteger(field, l.getInteger(field) + 1), field + " checksum mismatch");
                 reject(source, l -> l.setLong(field, 0L), field + " checksum");
             }
+            for (String list : new String[]{"EntityData", "TileEntityData"}) {
+                reject(source, l -> {
+                    var entry = new NBTTagCompound();
+                    entry.setString("id", "probe:unknown");
+                    l.getTagList(list).appendTag(entry);
+                }, "probe:unknown");
+            }
+            reject(source, l -> {
+                var rider = new NBTTagCompound();
+                rider.setString("id", "minecraft:zombie");
+                var mount = new NBTTagCompound();
+                mount.setString("id", "probe:missing_mount");
+                rider.setCompoundTag("Riding", mount);
+                l.getTagList("EntityData").appendTag(rider);
+            }, "probe:missing_mount");
             reject(source, l -> l.removeTag("EntityData"), "EntityData");
             reject(source, l -> l.setInteger("TileEntityData", 0), "TileEntityData");
             reject(source, l -> l.getTagList("Sections").removeTag(1), "mask");

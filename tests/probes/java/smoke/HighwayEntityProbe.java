@@ -4,6 +4,9 @@ import net.minecraft.*;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.xiaoyu233.fml.relaunch.Bootstrap;
 import net.xiaoyu233.fml.relaunch.ModEntrypoints;
 import org.moddedmite.fishloader.builtin.highway.game.Highway;
@@ -23,7 +26,19 @@ public final class HighwayEntityProbe {
         Ore(int id) { super(id, Material.stone, new BlockConstants()); }
     }
 
+    private static final class Bolt extends EntitySnowball {
+        Bolt(EntityType<Bolt> type, World world) { super(world); }
+    }
+
+    private static final class Other extends EntitySnowball {
+        Other(EntityType<Other> type, World world) { super(world); }
+    }
+
+    private static final class Storage extends TileEntity {}
+
     public static final class Target {
+        private static EntityType<Bolt> bolt;
+        private static BlockEntityType<Storage> storage;
         public static void main(String[] args) throws Exception {
             boolean write = "write".equals(args[1]);
             boolean missing = "missing".equals(args[1]);
@@ -37,6 +52,14 @@ public final class HighwayEntityProbe {
             if (!write) Registry.register(BuiltInRegistries.ITEM, "probe:tin_arrow", new ItemArrow(5000 - 256, Material.iron));
             var item = missing ? null : Registry.register(BuiltInRegistries.ITEM, "probe:arrow",
                     new ItemArrow(arrowSlot - 256, Material.iron));
+            if (!write) Highway.registerEntityType(Identifier.parse("probe:other"), Other.class,
+                    EntityType.Builder.of(Other::new, MobCategory.MISC));
+            if (!missing) {
+                bolt = Highway.registerEntityType(Identifier.parse("probe:bolt"), Bolt.class,
+                        EntityType.Builder.of(Bolt::new, MobCategory.MISC).clientTrackingRange(4).updateInterval(7));
+                storage = Highway.registerBlockEntityType(Identifier.parse("probe:storage"), Storage.class,
+                        BlockEntityType.Builder.of(Storage::new, ore));
+            }
             BuiltInRegistries.freeze();
             var path = Path.of(args[2]);
             if (write) {
@@ -58,6 +81,31 @@ public final class HighwayEntityProbe {
         private static NBTTagCompound save(int slot, ItemArrow item) throws Exception {
             var root = new NBTTagCompound();
             root.setInteger("Writer", slot);
+            var savedBolt = bolt.create(null);
+            var tracker = new EntityTracker(null);
+            tracker.addEntityToTracker(savedBolt);
+            var tracked = EntityTracker.class.getDeclaredField("trackedEntities");
+            tracked.setAccessible(true);
+            var entry = (EntityTrackerEntry) ((java.util.Set<?>) tracked.get(tracker)).iterator().next();
+            check(entry.blocksDistanceThreshold == 64 && entry.updateFrequency == 7, "Tracking parameters");
+            write(savedBolt);
+            var mount = new EntityMinecartEmpty(null);
+            write(mount);
+            savedBolt.ridingEntity = mount;
+            var envelope = new NBTTagCompound();
+            check(savedBolt.writeToNBTOptional(envelope), "Skipped projectile");
+            named(envelope, "id", "probe:bolt");
+            named(envelope.getCompoundTag("Riding"), "id", "minecraft:minecart");
+            root.setCompoundTag("Bolt", envelope);
+            root.setInteger("BoltWriter", EntityList.getEntityID(savedBolt));
+            saveSpawnReferences(root, EntityList.getEntityID(savedBolt));
+            var box = new NBTTagCompound();
+            var tile = storage.create();
+            tile.setCustomInvName("Probe");
+            tile.writeToNBT(box);
+            named(box, "id", "probe:storage");
+            named(box, "CustomName", "Probe");
+            root.setCompoundTag("Storage", box);
             var falling = new EntityFallingSand(null);
             falling.blockID = slot;
             falling.metadata = 13;
@@ -81,6 +129,7 @@ public final class HighwayEntityProbe {
 
             var piston = new NBTTagCompound();
             new TileEntityPiston(slot, 11, 3, true, false).writeToNBT(piston);
+            named(piston, "id", "minecraft:piston");
             named(piston, "blockId", "probe:copper");
             root.setCompoundTag("Piston", piston);
 
@@ -109,11 +158,91 @@ public final class HighwayEntityProbe {
             return root;
         }
 
+        private static void saveSpawnReferences(NBTTagCompound root, int id) {
+            var egg = new ItemStack(Item.monsterPlacer, 2, id).writeToNBT(new NBTTagCompound());
+            named(egg, "subtype", "probe:bolt");
+            root.setCompoundTag("Egg", egg);
+
+            var spawner = new TileEntityMobSpawner();
+            var logic = spawner.getSpawnerLogic();
+            var properties = new NBTTagCompound("SpawnData");
+            var riding = new NBTTagCompound();
+            riding.setString("id", "MinecartChest");
+            var nested = new NBTTagCompound();
+            nested.setString("id", "probe:bolt");
+            riding.setCompoundTag("Riding", nested);
+            properties.setCompoundTag("Riding", riding);
+            var custom = new NBTTagCompound();
+            custom.setInteger("id", 721);
+            properties.setCompoundTag("Custom", custom);
+            logic.setRandomMinecart(new WeightedRandomMinecart(logic, properties, "Zombie"));
+            var tag = new NBTTagCompound();
+            spawner.writeToNBT(tag);
+            named(tag, "EntityId", "minecraft:zombie");
+            named(tag.getCompoundTag("SpawnData").getCompoundTag("Riding"), "id", "minecraft:chest_minecart");
+            var entry = (NBTTagCompound) tag.getTagList("SpawnPotentials").tagAt(0);
+            named(entry, "Type", "minecraft:zombie");
+            named(entry.getCompoundTag("Properties").getCompoundTag("Riding"), "id", "minecraft:chest_minecart");
+            check("SpawnData".equals(properties.getName()), "Renamed live properties");
+            named(riding, "id", "MinecartChest");
+            entry.setInteger("Weight", 13);
+            entry.setString("Type", "probe:bolt");
+            root.setCompoundTag("Spawner", tag);
+
+            var cart = new EntityMinecartMobSpawner(null);
+            cart.func_98039_d().setMobID("minecraft:pig");
+            check("Pig".equals(cart.func_98039_d().getEntityNameToSpawn()), "Canonical mob ID");
+            var data = write(cart);
+            named(data, "EntityId", "minecraft:pig");
+            root.setCompoundTag("SpawnerCart", data);
+        }
+
+        private static void loadSpawnReferences(NBTTagCompound root, int id) {
+            var egg = ItemStack.loadItemStackFromNBT(root.getCompoundTag("Egg"));
+            check(egg.getItemSubtype() == id && egg.stackSize == 2, "Renumbered egg");
+            var bad = (NBTTagCompound) root.getCompoundTag("Egg").copy();
+            bad.setShort("subtype", (short) 54);
+            reject(() -> ItemStack.loadItemStackFromNBT(bad), "subtype");
+            bad.removeTag("subtype");
+            reject(() -> ItemStack.loadItemStackFromNBT(bad), "subtype");
+
+            var saved = root.getCompoundTag("Spawner");
+            var spawner = (TileEntityMobSpawner) TileEntity.createAndLoadEntity(saved);
+            var logic = spawner.getSpawnerLogic();
+            check("Zombie".equals(logic.getEntityNameToSpawn()), "Spawner runtime name");
+            var data = logic.getRandomMinecart().field_98222_b;
+            named(data.getCompoundTag("Riding"), "id", "MinecartChest");
+            check(data.getCompoundTag("Custom").getInteger("id") == 721, "Custom tag");
+            var again = new NBTTagCompound(saved.getName());
+            spawner.writeToNBT(again);
+            check(saved.equals(again), "Changed spawner weights or names");
+            var broken = (NBTTagCompound) saved.copy();
+            ((NBTTagCompound) broken.getTagList("SpawnPotentials").tagAt(0)).setString("Type", "probe:absent");
+            reject(() -> TileEntity.createAndLoadEntity(broken), "probe:absent");
+            var cart = new EntityMinecartMobSpawner(null);
+            cart.readFromNBT(root.getCompoundTag("SpawnerCart"));
+            check("Pig".equals(cart.func_98039_d().getEntityNameToSpawn()), "Spawner cart type");
+        }
+
         private static Entity[] projectiles() {
             return new Entity[]{new EntitySnowball(null), new EntitySmallFireball(null), new EntityFishHook(null)};
         }
 
         private static void load(NBTTagCompound root, int slot, ItemArrow item) {
+            var envelope = root.getCompoundTag("Bolt");
+            var savedBolt = EntityList.createEntityFromNBT(envelope, null);
+            loadSpawnReferences(root, EntityList.getEntityID(savedBolt));
+            check(savedBolt.getType() == bolt && EntityList.getEntityID(savedBolt) != root.getInteger("BoltWriter"),
+                    "Changed projectile ID");
+            check(EntityList.createEntityFromNBT(envelope.getCompoundTag("Riding"), null) instanceof EntityMinecartEmpty,
+                    "Mount type");
+            check(TileEntity.createAndLoadEntity(root.getCompoundTag("Storage")).getType() == storage, "Storage type");
+            var invalid = new NBTTagCompound();
+            invalid.setString("id", "Zombie");
+            reject(() -> EntityList.createEntityFromNBT(invalid, null), "Zombie");
+            invalid.setInteger("id", 54);
+            reject(() -> EntityList.createEntityFromNBT(invalid, null), "id");
+            reject(() -> TileEntity.createAndLoadEntity(invalid), "id");
             check(slot > 255 && slot != root.getInteger("Writer"), "Expected renumbering");
             var falling = new EntityFallingSand(null);
             falling.readFromNBT(root.getCompoundTag("Falling"));
@@ -151,6 +280,10 @@ public final class HighwayEntityProbe {
         }
 
         private static void missing(NBTTagCompound root) {
+            reject(() -> ItemStack.loadItemStackFromNBT(root.getCompoundTag("Egg")), "probe:bolt");
+            reject(() -> TileEntity.createAndLoadEntity(root.getCompoundTag("Spawner")), "probe:bolt");
+            reject(() -> EntityList.createEntityFromNBT(root.getCompoundTag("Bolt"), null), "probe:bolt");
+            reject(() -> TileEntity.createAndLoadEntity(root.getCompoundTag("Storage")), "probe:storage");
             reject(() -> new EntityFallingSand(null).readFromNBT(root.getCompoundTag("Falling")), "probe:copper");
             reject(() -> new EntityMinecartEmpty(null).readFromNBT(root.getCompoundTag("Cart")), "probe:copper");
             reject(() -> TileEntity.createAndLoadEntity(root.getCompoundTag("Piston")), "probe:copper");

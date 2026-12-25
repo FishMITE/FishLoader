@@ -1,5 +1,7 @@
 package net.xiaoyu233.fml.reload.utils.id;
 
+import org.moddedmite.fishloader.builtin.highway.game.EntitySlots;
+
 import java.util.Set;
 
 public class IdRangeAllocator {
@@ -25,16 +27,17 @@ public class IdRangeAllocator {
         int first = hash % starts;
         for (int i = 0; i < starts; i++) {
             int pos = type.initial + (first + i) % starts;
-            if (isRangeAvailable(pos, count, reserved)) {
+            if (isRangeAvailable(type, pos, count, reserved)) {
                 return pos;
             }
         }
         throw new RuntimeException("No free range for " + type + " with modId: " + modId);
     }
     
-    private static boolean isRangeAvailable(int initial, int count, Set<Integer> reserved) {
+    private static boolean isRangeAvailable(IdType type, int initial, int count, Set<Integer> reserved) {
         for (int i = 0; i < count; i++) {
-            if (reserved.contains(initial + i)) {
+            if (reserved.contains(initial + i) || (type == IdType.ENTITY && (EntitySlots.occupied(initial + i)
+                    || IdStorage.USED.get(type).contains(initial + i)))) {
                 return false;
             }
         }

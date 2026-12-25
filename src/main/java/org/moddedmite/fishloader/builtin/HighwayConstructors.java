@@ -4,6 +4,7 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.VarInsnNode;
@@ -26,17 +27,90 @@ public final class HighwayConstructors {
     private static final String CONTEXT = "org/moddedmite/fishloader/builtin/highway/game/ConstructionContext";
     private static final String BLOCK = "net/minecraft/Block";
     private static final String ITEM = "net/minecraft/Item";
+    private static final String PROPERTIES = ITEM + "$Properties";
     private static final String ITEM_BASE = "(ILjava/lang/String;I)V";
 
     private HighwayConstructors() {}
 
     public static boolean targets(String name) {
-        return name.equals("net.minecraft.Block") || name.equals("net.minecraft.Item");
+        return name.equals("net.minecraft.Entity") || name.equals("net.minecraft.TileEntity")
+                || name.equals("net.minecraft.Item$Properties") || name.equals("net.minecraft.Block") || name.equals("net.minecraft.Item");
+    }
+
+    private static void addSynchedData(ClassNode node) {
+        String data = "net/minecraft/network/syncher/SynchedEntityData";
+        String builder = data + "$Builder";
+        String descriptor = "L" + data + ";";
+        String define = "(L" + builder + ";)V";
+        if (node.methods.stream().anyMatch(m -> m.name.equals("getEntityData") && m.desc.equals("()" + descriptor))) return;
+
+        node.fields.add(new FieldNode(ACC_PRIVATE | ACC_FINAL, "highway$entityData", descriptor, null, null));
+        var hook = new MethodNode(ACC_PROTECTED, "defineSynchedData", define, null, null);
+        hook.visitInsn(RETURN);
+        hook.visitMaxs(0, 2);
+        node.methods.add(hook);
+        var getter = new MethodNode(ACC_PUBLIC, "getEntityData", "()" + descriptor, null, null);
+        getter.visitVarInsn(ALOAD, 0);
+        getter.visitFieldInsn(GETFIELD, node.name, "highway$entityData", descriptor);
+        getter.visitInsn(ARETURN);
+        getter.visitMaxs(1, 1);
+        node.methods.add(getter);
+
+        // Let the original virtual entityInit finish reserving its watcher slots first.
+        for (var ctor : node.methods) {
+            if (!ctor.name.equals("<init>")) continue;
+            for (var insn : ctor.instructions) {
+                if (!(insn instanceof MethodInsnNode call) || !call.name.equals("entityInit")) continue;
+                int local = ctor.maxLocals++;
+                var init = new MethodNode();
+                init.visitTypeInsn(NEW, builder);
+                init.visitInsn(DUP);
+                init.visitVarInsn(ALOAD, 0);
+                init.visitMethodInsn(INVOKESPECIAL, builder, "<init>", "(L" + node.name + ";)V", false);
+                init.visitVarInsn(ASTORE, local);
+                init.visitVarInsn(ALOAD, 0);
+                init.visitVarInsn(ALOAD, local);
+                init.visitMethodInsn(INVOKEVIRTUAL, node.name, "defineSynchedData", define, false);
+                init.visitVarInsn(ALOAD, 0);
+                init.visitVarInsn(ALOAD, local);
+                init.visitMethodInsn(INVOKEVIRTUAL, builder, "build", "()" + descriptor, false);
+                init.visitFieldInsn(PUTFIELD, node.name, "highway$entityData", descriptor);
+                ctor.instructions.insert(call, init.instructions);
+                ctor.maxStack = Math.max(ctor.maxStack, 3);
+                return;
+            }
+        }
+        throw new IllegalStateException("Missing R196 Entity.entityInit call");
     }
 
     public static void apply(ClassNode node) {
+        if (node.name.equals("net/minecraft/Entity") || node.name.equals("net/minecraft/TileEntity")) {
+            boolean tile = node.name.endsWith("/TileEntity");
+            if (!tile) addSynchedData(node);
+            String result = tile ? "Lnet/minecraft/world/level/block/entity/BlockEntityType"
+                    : "Lnet/minecraft/world/entity/EntityType";
+            String desc = "()" + result + ";";
+            if (node.methods.stream().anyMatch(m -> m.name.equals("getType") && m.desc.equals(desc))) return;
+            var method = new MethodNode(ACC_PUBLIC, "getType", desc, "()" + result + "<*>;", null);
+            method.visitVarInsn(ALOAD, 0);
+            method.visitMethodInsn(INVOKESTATIC, "org/moddedmite/fishloader/builtin/highway/game/EntityBindings",
+                    "typeOf", "(L" + node.name + ";)" + result + ";", false);
+            method.visitInsn(ARETURN);
+            method.visitMaxs(1, 1);
+            node.methods.add(method);
+            return;
+        }
+        if (ITEM.equals(node.name) || PROPERTIES.equals(node.name)) {
+            if (node.innerClasses.stream().noneMatch(c -> PROPERTIES.equals(c.name))) {
+                node.visitInnerClass(PROPERTIES, ITEM, "Properties", ACC_PUBLIC | ACC_STATIC | ACC_FINAL);
+            }
+            if (PROPERTIES.equals(node.name)) return;
+            addPropertiesConstructor(node);
+        }
         boolean block = BLOCK.equals(node.name);
         if (!block && !ITEM.equals(node.name)) throw new IllegalArgumentException(node.name);
+        if (block) addBlockConstructor(node);
+        addDescription(node);
         var signatures = block ? List.of("(ILnet/minecraft/Material;Lnet/minecraft/BlockConstants;)V")
                 : List.of("(ILjava/lang/String;)V", ITEM_BASE, "(ILnet/minecraft/Material;Ljava/lang/String;)V",
                          "(I[Lnet/minecraft/Material;Ljava/lang/String;)V");
@@ -62,8 +136,24 @@ public final class HighwayConstructors {
                 local += type.getSize();
             }
             overload.visitMethodInsn(INVOKESPECIAL, node.name, "<init>", original, false);
+            // Only ID-free overloads opt into defaults. Subclasses can still override them.
+            overload.visitVarInsn(ALOAD, 0);
+            overload.visitMethodInsn(INVOKESTATIC, CONTEXT, "defaultName", "()Ljava/lang/String;", false);
+            overload.visitFieldInsn(PUTFIELD, node.name, "unlocalizedName", "Ljava/lang/String;");
+            overload.visitVarInsn(ALOAD, 0);
+            overload.visitLdcInsn(block ? "block." : "item.");
+            overload.visitVarInsn(ALOAD, 0);
+            overload.visitFieldInsn(GETFIELD, node.name, "unlocalizedName", "Ljava/lang/String;");
+            overload.visitMethodInsn(INVOKEVIRTUAL, "java/lang/String", "concat", "(Ljava/lang/String;)Ljava/lang/String;", false);
+            overload.visitFieldInsn(PUTFIELD, node.name, "highway$description", "Ljava/lang/String;");
+            String texture = block ? "textureName" : "iconString";
+            overload.visitVarInsn(ALOAD, 0);
+            overload.visitVarInsn(ALOAD, 0);
+            overload.visitFieldInsn(GETFIELD, node.name, texture, "Ljava/lang/String;");
+            overload.visitMethodInsn(INVOKESTATIC, CONTEXT, "defaultTexture", "(Ljava/lang/String;)Ljava/lang/String;", false);
+            overload.visitFieldInsn(PUTFIELD, node.name, texture, "Ljava/lang/String;");
             overload.visitInsn(RETURN);
-            overload.visitMaxs(local + 1, local);
+            overload.visitMaxs(Math.max(3, local + 1), local);
             node.methods.add(overload);
 
             // R196 only prints CONFLICT before overwriting itemsList. Protect Highway's claimed slots.
@@ -74,6 +164,58 @@ public final class HighwayConstructors {
                 numeric.instructions.insert(guard.instructions);
             }
         }
+    }
+
+    private static void addBlockConstructor(ClassNode node) {
+        String properties = "net/minecraft/world/level/block/state/BlockBehaviour$Properties";
+        String descriptor = "(L" + properties + ";)V";
+        if (constructor(node, descriptor) != null) return;
+        var method = new MethodNode(ACC_PUBLIC, "<init>", descriptor, null, null);
+        method.visitVarInsn(ALOAD, 0);
+        method.visitVarInsn(ALOAD, 1);
+        method.visitMethodInsn(INVOKEVIRTUAL, properties, "validate", "()Lnet/minecraft/Material;", false);
+        method.visitVarInsn(ALOAD, 1);
+        method.visitMethodInsn(INVOKEVIRTUAL, properties, "constants", "()Lnet/minecraft/BlockConstants;", false);
+        method.visitMethodInsn(INVOKESPECIAL, BLOCK, "<init>", "(Lnet/minecraft/Material;Lnet/minecraft/BlockConstants;)V", false);
+        method.visitVarInsn(ALOAD, 1);
+        method.visitVarInsn(ALOAD, 0);
+        method.visitMethodInsn(INVOKEVIRTUAL, properties, "apply", "(Lnet/minecraft/Block;)V", false);
+        method.visitInsn(RETURN);
+        method.visitMaxs(3, 2);
+        node.methods.add(method);
+    }
+
+    private static void addPropertiesConstructor(ClassNode node) {
+        String descriptor = "(L" + PROPERTIES + ";)V";
+        if (constructor(node, descriptor) != null) return;
+        var method = new MethodNode(ACC_PUBLIC, "<init>", descriptor, null, null);
+        method.visitVarInsn(ALOAD, 0);
+        method.visitVarInsn(ALOAD, 1);
+        method.visitMethodInsn(INVOKEVIRTUAL, PROPERTIES, "validate", "()Ljava/lang/String;", false);
+        method.visitMethodInsn(INVOKESPECIAL, ITEM, "<init>", "(Ljava/lang/String;)V", false);
+        method.visitVarInsn(ALOAD, 1);
+        method.visitVarInsn(ALOAD, 0);
+        method.visitMethodInsn(INVOKEVIRTUAL, PROPERTIES, "apply", "(Lnet/minecraft/Item;)V", false);
+        method.visitInsn(RETURN);
+        method.visitMaxs(2, 2);
+        node.methods.add(method);
+    }
+
+    private static void addDescription(ClassNode node) {
+        if (node.fields.stream().anyMatch(f -> f.name.equals("highway$description"))) return;
+        if (node.methods.stream().anyMatch(m -> m.name.equals("getDescriptionId") && m.desc.equals("()Ljava/lang/String;"))) {
+            throw new IllegalStateException("Conflicting getDescriptionId on " + node.name);
+        }
+        node.fields.add(new FieldNode(ACC_PRIVATE | ACC_SYNTHETIC, "highway$description", "Ljava/lang/String;", null, null));
+        var method = new MethodNode(ACC_PUBLIC, "getDescriptionId", "()Ljava/lang/String;", null, null);
+        method.visitVarInsn(ALOAD, 0);
+        method.visitVarInsn(ALOAD, 0);
+        method.visitFieldInsn(GETFIELD, node.name, "highway$description", "Ljava/lang/String;");
+        method.visitMethodInsn(INVOKESTATIC, CONTEXT, "description",
+                "(L" + node.name + ";Ljava/lang/String;)Ljava/lang/String;", false);
+        method.visitInsn(ARETURN);
+        method.visitMaxs(2, 1);
+        node.methods.add(method);
     }
 
     private static MethodNode constructor(ClassNode node, String descriptor) {
@@ -97,7 +239,8 @@ public final class HighwayConstructors {
     }
 
     private static void enhance(Path input, Path output) throws IOException {
-        var missing = new HashSet<>(Set.of(BLOCK + ".class", ITEM + ".class"));
+        var missing = new HashSet<>(Set.of(BLOCK + ".class", ITEM + ".class",
+                "net/minecraft/Entity.class", "net/minecraft/TileEntity.class"));
         try (var in = new ZipInputStream(Files.newInputStream(input));
              var out = new ZipOutputStream(Files.newOutputStream(output))) {
             for (ZipEntry entry; (entry = in.getNextEntry()) != null; ) {
