@@ -5,7 +5,7 @@
   "required": false,
   "environment": "client",
   "condition": "rayTracingRequested",
-  "depends": {"fishloader": "*"},
+  "depends": {"fishloader": "*", "fish-highway": "*"},
   "mixins": ["fish.raytracing.mixins.json"],
   "entrypoints": {}
 }

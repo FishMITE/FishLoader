@@ -2,7 +2,7 @@
 
 设计草案见 [突破方块和物品的固定容量](capacity.md)、[第九阶段规划](stage-9.md) 和 [第十阶段规划](stage-10.md)。下文记录已实现的各阶段行为。
 
-`fish-highway` 是客户端和服务端必选的内置模块，依赖 `fish-mite`。公共 API 使用 [1.21.11 Mojmap 的 Identifier 命名](https://mappings.dev/1.21.11/net/minecraft/resources/Identifier.html)，由父加载器共享。分发包包含 Mojang DFU 8.0.16，协议 9 的注册表头使用适配 MITE 数据流的 StreamCodec。尚未引入 Brigadier。游戏侧转换工具由 Knot 加载。
+`fish-highway` 是客户端和服务端必选的内置模块，依赖 `fish-mite`。公共 API 使用 [1.21.11 Mojmap 的 Identifier 命名](https://mappings.dev/1.21.11/net/minecraft/resources/Identifier.html)，由父加载器共享。分发包包含 Mojang DFU 8.0.16，协议 10 的注册表头和同步组件使用适配 MITE 数据流的 StreamCodec。尚未引入 Brigadier。游戏侧转换工具由 Knot 加载。
 
 ```java
 import net.minecraft.resources.Identifier;
@@ -202,7 +202,7 @@ java -cp "$FISHLOADER_ALL" org.moddedmite.fishloader.builtin.HighwayConstructors
 
 ## 第三阶段 3.2　世界版本与注册表快照
 
-**请重新创建测试世界。** 3.2 之前的世界缺少快照，3.2 的版本 1 仍用数字保存计划刻和农田作物，3.3 的版本 2 仍用数字保存部分实体引用，3.4 的版本 3 仍按数字保存统计和成就。版本 4 仍用旧名保存实体和方块实体。版本 5 仍按数字保存刷怪蛋，刷怪笼也沿用旧名。当前只接受版本 6，并阻止 R196 自动转换旧地图。
+**当前可读取格式 8 和 9，保存时写入 9。** 3.2 之前的世界缺少快照，3.2 的版本 1 仍用数字保存计划刻和农田作物，3.3 的版本 2 仍用数字保存部分实体引用，3.4 的版本 3 仍按数字保存统计和成就。版本 4 仍用旧名保存实体和方块实体。版本 5 仍按数字保存刷怪蛋，刷怪笼也沿用旧名。版本 6、7 缺少后续格式要求的数据。加载器阻止 R196 自动转换旧地图。
 
 [SaveHandlerMixin](../../builtins/fish-highway/src/main/java/org/moddedmite/fishloader/builtin/highway/game/mixin/serialization/SaveHandlerMixin.java) 在单人模式首次保存和服务端带玩家信息的保存过程中，都会将快照写入 `level.dat` 的 `Data.FishHighway`。每次保存写入全新的 NBT 对象，沿用 MITE 的文件轮换流程。
 
@@ -210,7 +210,7 @@ java -cp "$FISHLOADER_ALL" org.moddedmite.fishloader.builtin.HighwayConstructors
 | --- | --- |
 | `Data.version` | Anvil 存储版本 19133，单人模式首次保存也写入 |
 | `Data.fml_version` | 保留旧模组使用的 FML 版本，独立于 Highway |
-| `Data.FishHighway.DataVersion` | 整数 7，标识当前世界格式 |
+| `Data.FishHighway.DataVersion` | 整数 9，兼容读取 8 |
 | `Data.FishHighway.Registries["minecraft:block"]` | 全部已注册方块的正式名称，按字符串排序，不含虚拟空气 |
 | `Data.FishHighway.Registries["minecraft:item"]` | 全部已注册物品的正式名称，包括 ItemBlock |
 | `Data.FishHighway.Registries["minecraft:entity_type"]` | 全部实体类型的正式名称 |
@@ -978,7 +978,7 @@ Highway.preserveOnItem(lamp.get(), Lamp.COLOR);
 
 ## 第十阶段　注册项引用与标签
 
-**当前协议 9，双端需要同时升级。** 世界格式 8 和区块节格式 2 保持不变。六张表在启动时加载 `data/<namespace>/tags/<registry>/<path>.json`，标签成员和顺序参与握手。客户端和服务端分别加载，修改后需要重启。
+**阶段 10 使用协议 9，双端需要同时升级。** 该阶段沿用世界格式 8 和区块节格式 2。六张表在启动时加载 `data/<namespace>/tags/<registry>/<path>.json`，标签成员和顺序参与握手。客户端和服务端分别加载，修改后需要重启。
 
 物品用 `Highway.is(stack, tag)`，方块用 `state.is(tag)`。首批内置 `mite:ingots/copper` 和 `mite:ores/copper`。跨模组追加、诊断与测试见[第十阶段说明](stage-10.md)。
 
@@ -1087,3 +1087,97 @@ JsonElement saved = codec.encodeStart(ops, copper).getOrThrow();
 ```
 
 标签按名称保存。显式数组保持顺序，单成员数组写回为单个名称。写入另一个注册表实例前，需要用该实例的上下文重新解析。错误通过 `DataResult` 返回，文件加载方应附加模组、路径和字段名，并拒绝部分结果。完整示例见[外部测试模组](../../tests/mods/highway/HighwayMod.java)和[阶段 11 说明](stage-11.md)。
+
+## 阶段 12.0–12.1 · 数据组件类型与容器
+
+注册期通过 `Registry.register` 注册类型。组件以类型实例为键，使用相同 Codec 的两个类型可以保存不同的值。组件值应不可变，容器复制时共享值对象。
+
+```java
+DataComponentType<Integer> level = Registry.register(
+        BuiltInRegistries.DATA_COMPONENT_TYPE, "example:level",
+        DataComponentType.<Integer>builder().persistent(Codec.intRange(1, 10)).build());
+DataComponentMap defaults = DataComponentMap.builder().set(level, 1).build();
+var components = new PatchedDataComponentMap(defaults);
+components.set(level, 3);
+DataComponentPatch saved = components.asPatch();
+components.remove(level);       // 隐藏默认值
+components.restorePatch(saved); // 恢复为 3
+components.set(level, 1);       // 与默认值相同，差异清空
+```
+
+`DataComponentPatch.get(type)` 返回 null 表示继承，空 Optional 表示删除，有值表示覆盖。`applyPatch` 合并差异，`restorePatch` 替换全部差异。写入值不能为 null。Codec 的范围检查发生在编解码时，直接调用 set 不执行校验。
+
+类型至少声明 persistent 或 networkSynchronized 之一。网络声明使用 `StreamCodec<StreamCodec.IO, T>`。两个编解码器独立声明，分别用于存档和网络。
+
+## 阶段 12.2 · 物品和物品堆
+
+在注册工厂中用 `Item.Properties.component` 声明默认值。每个 Item 在构造时得到一份不可变快照。旧构造器默认使用空集合。开发 JAR 和 Knot 均为 Item 添加 DataComponentHolder，为 ItemStack 添加 MutableDataComponentHolder。
+
+```java
+Item chip = Highway.registerItem(Highway.itemKey(Identifier.parse("example:chip")),
+        () -> new Item(new Item.Properties().material(Material.stone)
+                .stacksTo(32).component(level, 1)));
+ItemStack stack = new ItemStack(chip, 4);
+stack.set(level, 3);
+ItemStack part = stack.splitStack(2);
+part.remove(level);  // part 不再有 level，stack 仍为 3，chip 仍为 1
+```
+
+物品堆首次写入时创建差异容器。copy、splitStack 和 copyOver 独立复制差异，包括显式删除。getComponentsPatch 返回不可变快照，applyComponents 合并差异。R196 的物品堆相等判断和掉落物合并都检查组件差异。品质、子类型、耐久和旧 NBT 的处理保持原样。
+
+## 阶段 12.3 · 物品组件持久化
+
+**首次用新版保存前请备份世界。** 新版读取 FishHighway 世界格式 8 和 9，写入格式 9。只支持格式 8 的旧版会拒绝升级后的世界，避免回存时丢失组件。区块节格式仍为 2。组件同步从协议 10 开始支持。
+
+物品根节点的可选 `components` 复合标签只写入带 persistent Codec 的差异。以下是表示结构的示例，实际存储为 R196 二进制 NBT。
+
+```json
+{
+  "id": "example:chip",
+  "Count": 2,
+  "components": {
+    "!example:level": {},
+    "example:material": {"input": "#mite:ingots/copper", "count": 2}
+  }
+}
+```
+
+缺少组件键表示继承当前物品默认值。带 `!` 的键必须对应空复合标签，表示显式删除。仅声明网络编解码器的组件不写入。缺少整个 components 时清空旧差异，保留默认值。原有 tag、品质、子类型等字段继续由 R196 处理。
+
+[组件读写](../../builtins/fish-highway/src/main/java/org/moddedmite/fishloader/builtin/highway/game/serialization/ComponentSerialization.java) 使用 `NbtOps` 直接处理 R196 标签，注入已冻结、已绑定标签的注册表。列表元素必须同类型，禁止写入结束标签。读取未知类型、临时组件、非法值或同一组件的设置和删除冲突时拒绝整份补丁。玩家背包和末影箱在替换槽位前先校验组件。世界快照仍按原有表检查，缺失组件类型在读取对应物品时报告。
+
+## 阶段 12.4 · 物品组件网络同步
+
+**客户端与服务端必须同时升级到协议 10。** 握手摘要包含同步组件的注册名称、组件标签和每种物品的同步默认值。注册顺序可以不同。双方必须为同名类型提供一致的网络编码，握手无法验证任意自定义编解码器实现是否等价。
+
+```java
+DataComponentType<Integer> level = Registry.register(
+        BuiltInRegistries.DATA_COMPONENT_TYPE, "example:level",
+        DataComponentType.<Integer>builder()
+                .persistent(Codec.intRange(1, 10))
+                .networkSynchronized(ByteBufCodecs.VAR_INT)
+                .build());
+```
+
+只有显式声明 networkSynchronized 的差异会随物品包发送。仅声明 persistent 时只保存差异。两个编解码器独立校验，示例中 VAR_INT 只保证有符号 32 位整数格式，存档的 1–10 范围不会自动应用于网络。需要业务范围校验的模组应在网络解码时检查。自定义 StreamCodec 应当确定性编码，长度估算和正式写入都可能调用它。
+
+- 复用 R196 的 Packet.readItemStack 和 writeItemStack。空槽仍只写入整数 -1，非空堆在原有字段之后追加 VarInt 字节长度和组件内容，无变化时长度为零。
+- 每条差异包含完整注册名、严格的布尔标记和可选值。false 表示删除默认值，true 后接该类型的 StreamCodec 数据。按名称排序发送。
+- 单个物品堆的组件内容最多 65535 字节、256 项，名称最多 512 个 UTF-16 代码单元。读取时先限制长度，再隔离到独立输入流。重复、未知、未声明网络同步的类型或无效编码均拒绝整份差异。
+- ByteBufCodecs 提供 VAR_INT、BOOL、STRING_UTF8 和 stringUtf8(maxChars)，使用 StreamCodec.IO 适配 DataInput 与 DataOutput。该实现不依赖 Netty。
+
+## 阶段 12.5 · 游戏内联机验证
+
+在项目根目录运行以下命令。脚本在 `build/benchmark/highway-live` 下新建临时世界，只监听本机回环地址。测试需要图形环境，会依次启动三个客户端进程。
+
+```sh
+sh gradlew --offline :prepareHighwayLive
+python3 tools/highway_live.py
+```
+
+[测试模组](../../tests/probes/java/smoke/HighwayLive.java) 为 `live:chip` 声明默认等级 1。首次启动时，服务端与客户端以相反顺序注册物品和组件。验证流程如下。
+
+1. [服务端](../../tests/probes/java/smoke/live/LiveServer.java) 在玩家背包中放入 6 个带等级 3 和字符串“铜片”的物品，拆出 2 个并显式删除等级。两堆均保留字符串。
+2. [客户端](../../tests/probes/java/smoke/live/LiveClient.java) 确认数量为 4 和 2、第一堆等级为 3、第二堆无等级。服务端仅修改第一堆等级至 7，客户端收到后退出。
+3. 新客户端以同一玩家身份重连，验证等级 7 和显式删除。服务端正常保存关服，反序注册并重新打开同一世界。第三个客户端登录，双端再次验证玩家背包。
+4. 原有灯方块测试继续检查标签、扩展颜色、创造栏、选取、掉落、放置和覆盖。物品槽与方块槽分离时，快捷栏、手持和掉落物渲染通过 ItemBlock 定位方块。

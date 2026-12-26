@@ -74,6 +74,12 @@ public final class ItemStackSerialization {
             if (Item.itemsList[readId(stack)] instanceof ItemMonsterPlacer) {
                 SpawnSerialization.entitySlot(stack.getString("subtype"));
             }
+            // Validate all overrides before R196 replaces the first inventory slot.
+            try {
+                ComponentSerialization.read(stack);
+            } catch (RegistrySerializationException e) {
+                throw new RegistrySerializationException("Inventory[" + i + "]: " + e.getMessage(), e);
+            }
         }
     }
 

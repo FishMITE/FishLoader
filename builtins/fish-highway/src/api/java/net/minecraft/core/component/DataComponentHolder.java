@@ -1,0 +1,17 @@
+package net.minecraft.core.component;
+
+public interface DataComponentHolder {
+    DataComponentMap getComponents();
+
+    default <T> T get(DataComponentType<T> type) {
+        return getComponents().get(type);
+    }
+
+    default <T> T getOrDefault(DataComponentType<T> type, T fallback) {
+        return getComponents().getOrDefault(type, fallback);
+    }
+
+    default boolean has(DataComponentType<?> type) {
+        return getComponents().has(type);
+    }
+}

@@ -99,9 +99,12 @@ public final class HighwayWorldProbe {
             var data = root.getCompoundTag("Data");
             var format = format(root);
             if (data.getInteger("version") != 19133 || data.getInteger("fml_version") != 1
-                    || format.getInteger("DataVersion") != 8 || format.getTags().size() != 3) {
+                    || format.getInteger("DataVersion") != 9 || format.getTags().size() != 3) {
                 throw new AssertionError("Wrong storage version");
             }
+            var previous = (NBTTagCompound) root.copy();
+            format(previous).setInteger("DataVersion", 8);
+            org.moddedmite.fishloader.builtin.highway.game.serialization.WorldRegistryValidator.validate(previous);
             var tables = format.getCompoundTag("Registries");
             for (var registry : List.of(BuiltInRegistries.BLOCK, BuiltInRegistries.ITEM,
                     BuiltInRegistries.ENTITY_TYPE, BuiltInRegistries.BLOCK_ENTITY_TYPE,

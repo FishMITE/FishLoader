@@ -10,6 +10,7 @@ import net.minecraft.Enchantment;
 import org.moddedmite.fishloader.builtin.highway.game.EntityBindings;
 import net.minecraft.core.MappedRegistry;
 import net.minecraft.core.Registry;
+import net.minecraft.core.component.DataComponentType;
 import net.minecraft.resources.ResourceKey;
 import org.moddedmite.fishloader.builtin.highway.game.RegistryBootstrap;
 import org.moddedmite.fishloader.builtin.highway.game.RuntimeSlots;
@@ -41,6 +42,9 @@ public final class BuiltInRegistries {
             return super.freeze();
         }
     }
+
+    public static final Registry<DataComponentType<?>> DATA_COMPONENT_TYPE =
+            new GameRegistry<>(Registries.DATA_COMPONENT_TYPE) {};
 
     public static final Registry<Block> BLOCK = new GameRegistry<>(Registries.BLOCK) {
         @Override
@@ -136,7 +140,7 @@ public final class BuiltInRegistries {
 
     public static void bindStartupTags(TagLoader.Startup startup) {
         if (!RegistryBootstrap.freezing()) throw new IllegalStateException("Not freezing registries");
-        var bindings = java.util.List.<Registry<?>>of(BLOCK, BLOCK_ENTITY_TYPE, ENCHANTMENT, ENTITY_TYPE, ITEM, POTION)
+        var bindings = java.util.List.<Registry<?>>of(BLOCK, BLOCK_ENTITY_TYPE, DATA_COMPONENT_TYPE, ENCHANTMENT, ENTITY_TYPE, ITEM, POTION)
                 .stream().map(table -> ((GameRegistry<?>) table).prepareTags(startup)).toList();
         bindings.forEach(Runnable::run);
     }

@@ -1,5 +1,7 @@
 package net.minecraft;
 
+import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -9,12 +11,22 @@ import java.util.Objects;
 
 /** HighwayConstructors supplies the InnerClasses metadata for Item.Properties. */
 public final class Item$Properties {
+    private final DataComponentMap.Builder components = DataComponentMap.builder();
     private ResourceKey<Item> id;
     private int stackSize;
     private int durability;
     private Material material;
     private float difficulty = -1;
     private Identifier texture;
+
+    public <T> Item$Properties component(DataComponentType<T> type, T value) {
+        components.set(type, value);
+        return this;
+    }
+
+    DataComponentMap buildComponents() {
+        return components.build();
+    }
 
     public Item$Properties setId(ResourceKey<Item> key) {
         if (!key.isFor(Registries.ITEM)) throw new IllegalArgumentException("Expected item key: " + key);

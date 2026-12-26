@@ -51,47 +51,48 @@ def main():
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
-    server, log = launch('server', run, port)
-    try:
-        for _ in range(120):
-            if 'Done (' in log.read_text(errors='replace'):
-                break
-            if server.poll() is not None:
-                raise RuntimeError(log)
-            time.sleep(.5)
-        else:
-            raise TimeoutError(log)
-        for attempt in range(2):
-            client, output = launch('client', run, port, attempt)
-            try:
-                for _ in range(150):
-                    if server.poll() is not None:
-                        raise RuntimeError(log)
-                    if client.poll() is not None:
-                        break
-                    time.sleep(.5)
-                code = client.wait(1)
-                trace = output.read_text(errors='replace')
-                if code or 'Live lamp verified' not in trace or 'Block: invalid metadata' in trace:
-                    raise RuntimeError(output)
-            finally:
-                finish(client)
-            print('\n'.join(line for line in trace.splitlines() if 'Live ' in line), flush=True)
-            time.sleep(3)
-    finally:
-        (run / 'stop').touch()
-        finish(server)
-    if server.returncode or not all((run / marker).exists() for marker in ('seen', 'colored', 'picked', 'placed', 'sampled')):
-        raise RuntimeError(log)
-    print('\n'.join(line for line in log.read_text(errors='replace').splitlines() if 'Live ' in line))
-    (run / 'stop').unlink()
-    server, reload_log = launch('server', run, port, 1)
-    try:
-        if server.wait(60) or 'Live reload verified' not in reload_log.read_text(errors='replace'):
-            raise RuntimeError(reload_log)
-    finally:
-        finish(server)
-    print('\n'.join(line for line in reload_log.read_text(errors='replace').splitlines() if 'Live ' in line))
+    for restart, attempts in enumerate(((0, 1), (2,))):
+        server, log = launch('server', run, port, restart)
+        try:
+            for _ in range(120):
+                if 'Done (' in log.read_text(errors='replace'):
+                    break
+                if server.poll() is not None:
+                    raise RuntimeError(log)
+                time.sleep(.5)
+            else:
+                raise TimeoutError(log)
+            for attempt in attempts:
+                client, output = launch('client', run, port, attempt)
+                try:
+                    for _ in range(150):
+                        if server.poll() is not None:
+                            raise RuntimeError(log)
+                        if client.poll() is not None:
+                            break
+                        time.sleep(.5)
+                    code = client.wait(1)
+                    trace = output.read_text(errors='replace')
+                    required = ['Live lamp verified', 'Live components verified']
+                    if attempt == 0:
+                        required.append('Live split components verified')
+                    if code or any(msg not in trace for msg in required) or 'Block: invalid metadata' in trace:
+                        raise RuntimeError(output)
+                finally:
+                    finish(client)
+                print('\n'.join(line for line in trace.splitlines() if 'Live ' in line), flush=True)
+                time.sleep(3)
+        finally:
+            (run / 'stop').touch()
+            finish(server)
+        markers = ('seen', 'colored', 'picked', 'placed', 'sampled', 'initial-components', 'updated-components')
+        trace = log.read_text(errors='replace')
+        if server.returncode or not all((run / marker).exists() for marker in markers):
+            raise RuntimeError(log)
+        if restart and ('Live reload verified' not in trace or 'Live persisted components verified' not in trace):
+            raise RuntimeError(log)
+        print('\n'.join(line for line in trace.splitlines() if 'Live ' in line), flush=True)
+        (run / 'stop').unlink()
     print('Live sync, reconnect and reload verified')
 
 

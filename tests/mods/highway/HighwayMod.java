@@ -5,14 +5,22 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.HolderSet;
+import net.minecraft.core.Registry;
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.core.component.PatchedDataComponentMap;
+import static net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE;
 import net.minecraft.core.RegistryCodecs;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.RegistryOps;
 import net.fabricmc.api.ModInitializer;
 import net.minecraft.Block;
 import net.minecraft.EntityList;
+import net.minecraft.EntityItem;
 import net.minecraft.EntitySnowball;
 import net.minecraft.NBTTagCompound;
+import net.minecraft.CompressedStreamTools;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.TileEntity;
 import net.minecraft.World;
 import net.minecraft.Potion;
@@ -43,6 +51,9 @@ public final class HighwayMod implements ModInitializer {
     private static final Identifier INGOT = Identifier.parse("example:copper_ingot");
     private static final Ingot COPPER_INGOT = Highway.registerItem(INGOT, Ingot::new);
 
+    private static final DataComponentType<Integer> LEVEL = Registry.register(DATA_COMPONENT_TYPE,
+            "example:level", DataComponentType.<Integer>builder().persistent(Codec.intRange(1, 10)).build());
+
     private record MaterialRequirement(HolderSet<Item> input, int count) {
         static final MapCodec<MaterialRequirement> CODEC = RecordCodecBuilder.mapCodec(instance ->
                 instance.group(
@@ -52,7 +63,109 @@ public final class HighwayMod implements ModInitializer {
                 ).apply(instance, MaterialRequirement::new));
     }
 
+    private static final DataComponentType<MaterialRequirement> MATERIAL = Registry.register(DATA_COMPONENT_TYPE,
+            "example:material", DataComponentType.<MaterialRequirement>builder()
+                    .persistent(MaterialRequirement.CODEC.codec()).build());
+
+    private static final DataComponentType<Integer> TEMP = Registry.register(DATA_COMPONENT_TYPE,
+            "example:temp", DataComponentType.<Integer>builder().networkSynchronized(
+                    net.minecraft.network.codec.StreamCodec.ofIO(java.io.DataOutput::writeInt, java.io.DataInput::readInt)).build());
+
+    private static void rejectComponent(Runnable action, String path) {
+        try {
+            action.run();
+            throw new AssertionError("Accepted invalid component " + path);
+        } catch (IllegalStateException expected) {
+            if (!expected.getMessage().contains(path)) throw expected;
+        }
+    }
+
+    private static void verifyComponentStorage(MaterialRequirement rule) {
+        var stack = new ItemStack(ITEM.getValueOrThrow(Identifier.parse("example:chip")), 2);
+        var legacy = stack.writeToNBT(new NBTTagCompound());
+        if (legacy.hasKey("components")) throw new AssertionError("Persisted default");
+        stack.set(LEVEL, 3);
+        stack.set(MATERIAL, rule);
+        stack.set(TEMP, 7);
+        var tag = stack.writeToNBT(new NBTTagCompound());
+        var saved = CompressedStreamTools.decompress(CompressedStreamTools.compress(tag));
+        var restored = ItemStack.loadItemStackFromNBT(saved);
+        if (restored.has(TEMP) || restored.get(LEVEL) != 3 || !rule.equals(restored.get(MATERIAL)) || restored.stackSize != 2) {
+            throw new AssertionError("Lost persistent component " + saved);
+        }
+        restored.readFromNBT(legacy);
+        if (restored.get(LEVEL) != 1 || restored.has(MATERIAL)) throw new AssertionError("Leaked overrides");
+        stack.remove(LEVEL);
+        var removed = stack.writeToNBT(new NBTTagCompound());
+        if (ItemStack.loadItemStackFromNBT(removed).has(LEVEL)) throw new AssertionError("Lost removal");
+        removed.getCompoundTag("components").setInteger("example:level", 3);
+        rejectComponent(() -> ItemStack.loadItemStackFromNBT(removed), "example:level");
+        removed.getCompoundTag("components").removeTag("example:level");
+        removed.getCompoundTag("components").setInteger("!example:level", 1);
+        rejectComponent(() -> ItemStack.loadItemStackFromNBT(removed), "!example:level");
+        removed.setString("components", "invalid");
+        rejectComponent(() -> ItemStack.loadItemStackFromNBT(removed), "components");
+        var values = saved.getCompoundTag("components");
+        values.setInteger("example:level", 11);
+        rejectComponent(() -> ItemStack.loadItemStackFromNBT(saved), "example:level");
+        values.removeTag("example:level");
+        values.setInteger("missing:unknown", 1);
+        rejectComponent(() -> ItemStack.loadItemStackFromNBT(saved), "missing:unknown");
+        stack.set(LEVEL, 0);
+        rejectComponent(() -> stack.writeToNBT(new NBTTagCompound()), "example:level");
+        var list = Codec.LONG.listOf();
+        var numbers = java.util.List.of(Long.MAX_VALUE, Long.MIN_VALUE);
+        var nbt = list.encodeStart(NbtOps.INSTANCE, numbers).getOrThrow();
+        if (!numbers.equals(list.parse(NbtOps.INSTANCE, nbt).getOrThrow())) throw new AssertionError("NBT longs");
+    }
+
+    private static void verifyStackComponents(Item chip) {
+        var stack = new ItemStack(chip, 4);
+        if (chip.get(LEVEL) != 1 || stack.get(LEVEL) != 1 || stack.set(LEVEL, 3) != 1) {
+            throw new AssertionError("Missing component defaults");
+        }
+        var copy = stack.copy();
+        if (!ItemStack.areItemStacksEqual(stack, copy) || copy.get(LEVEL) != 3) {
+            throw new AssertionError("Lost components on copy");
+        }
+        copy.remove(LEVEL);
+        if (copy.has(LEVEL) || stack.get(LEVEL) != 3 || ItemStack.areItemStacksEqual(stack, copy)) {
+            throw new AssertionError("Component isolation or equality");
+        }
+        var part = stack.splitStack(2);
+        if (part.get(LEVEL) != 3 || part.stackSize != 2 || stack.stackSize != 2) {
+            throw new AssertionError("Lost components on split");
+        }
+        part.set(LEVEL, 1);
+        if (!part.getComponentsPatch().isEmpty() || stack.get(LEVEL) != 3
+                || ItemStack.areItemStacksEqual(stack, part, false)) throw new AssertionError("Unsafe merge");
+        var first = new EntityItem(null);
+        var second = new EntityItem(null);
+        first.setEntityItemStack(stack.copy());
+        second.setEntityItemStack(part.copy());
+        if (first.combineItems(second)) throw new AssertionError("Merged different component values");
+        second.getEntityItem().applyComponents(stack.getComponentsPatch());
+        if (!first.combineItems(second) || second.getEntityItem().stackSize != 4) {
+            throw new AssertionError("Matching drops failed to merge");
+        }
+        copy.copyOver(part);
+        if (part.has(LEVEL)) throw new AssertionError("Lost removal on copyOver");
+        new ItemStack(chip).copyOver(part);
+        if (part.get(LEVEL) != 1 || chip.get(LEVEL) != 1 || new ItemStack(Item.ingotCopper).has(LEVEL)) {
+            throw new AssertionError("Stale or leaked components");
+        }
+    }
+
     public static void verifyMaterialCodec() {
+        verifyStackComponents(ITEM.getValueOrThrow(Identifier.parse("example:chip")));
+        RegistryOps.json(DATA_COMPONENT_TYPE);
+        var components = new PatchedDataComponentMap(DataComponentMap.builder().set(LEVEL, 1).build());
+        components.set(LEVEL, 3);
+        if (DATA_COMPONENT_TYPE.getValueOrThrow(Identifier.parse("example:level")) != LEVEL
+                || LEVEL.getClass().getClassLoader() != Identifier.class.getClassLoader()
+                || components.asPatch().get(LEVEL).orElseThrow() != 3) {
+            throw new AssertionError("Component registration or patch failed");
+        }
         if (Codec.class.getClassLoader() != Identifier.class.getClassLoader()) throw new AssertionError("Split DFU");
         var ops = RegistryOps.json(ITEM);
         var json = JsonParser.parseString("{\"input\":\"#mite:ingots/copper\",\"count\":2}");
@@ -63,6 +176,7 @@ public final class HighwayMod implements ModInitializer {
         malformed.addProperty("count", 65);
         if (!codec.parse(ops, malformed).isError()) throw new AssertionError("Out of range count");
         var rule = codec.parse(ops, json).getOrThrow();
+        verifyComponentStorage(rule);
         var saved = codec.encodeStart(ops, rule).getOrThrow();
         if (!rule.input().contains(ITEM.wrapAsHolder(COPPER_INGOT))
                 || !rule.input().contains(ITEM.wrapAsHolder(Item.ingotCopper))
@@ -199,7 +313,7 @@ public final class HighwayMod implements ModInitializer {
         }
         var key = Highway.itemKey(Identifier.parse("example:chip"));
         Item chip = Highway.registerItem(key, () -> new Item(new Item.Properties()
-                .setId(key).material(Material.stone).stacksTo(32).craftingDifficulty(10)));
+                .setId(key).component(LEVEL, 1).material(Material.stone).stacksTo(32).craftingDifficulty(10)));
         if (chip.getItemStackLimit(0, 0) != 32 || !chip.hasMaterial(Material.stone)
                 || !"item.example.chip".equals(chip.getDescriptionId())) throw new AssertionError("Properties");
         var tool = Highway.registerItem(Identifier.parse("example:tool"), Tool::new);

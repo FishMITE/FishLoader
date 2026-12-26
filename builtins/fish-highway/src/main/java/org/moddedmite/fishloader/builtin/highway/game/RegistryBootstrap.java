@@ -115,6 +115,7 @@ public final class RegistryBootstrap {
             var report = RegistryReport.validate();
             BuiltInRegistries.BLOCK.freeze();
             BuiltInRegistries.ITEM.freeze();
+            BuiltInRegistries.DATA_COMPONENT_TYPE.freeze();
             BuiltInRegistries.ENTITY_TYPE.freeze();
             BuiltInRegistries.BLOCK_ENTITY_TYPE.freeze();
             BuiltInRegistries.POTION.freeze();

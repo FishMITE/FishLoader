@@ -87,6 +87,11 @@ public final class RegistryLayout {
             for (var property : kept) text(hash, property.getName());
         }
         items = table(hash, itemIds);
+        for (int slot : items) {
+            byte[] defaults = ComponentNetwork.defaults(ITEM.byId(slot).getComponents());
+            number(hash, defaults.length);
+            hash.update(defaults);
+        }
         stats = table(hash, StatSerialization.networkEntries());
         var entityIds = new TreeMap<String, Integer>();
         var definitions = new TreeSet<String>();
@@ -123,6 +128,14 @@ public final class RegistryLayout {
         tags(hash, ENTITY_TYPE);
         tags(hash, ITEM);
         tags(hash, net.minecraft.core.registries.BuiltInRegistries.POTION);
+        var components = net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE;
+        var synchronizedNames = new TreeSet<String>();
+        for (var type : components) {
+            if (type.streamCodec() != null) synchronizedNames.add(components.getKey(type).toString());
+        }
+        number(hash, synchronizedNames.size());
+        names(hash, synchronizedNames);
+        tags(hash, components);
         digest = hash.digest();
     }
 

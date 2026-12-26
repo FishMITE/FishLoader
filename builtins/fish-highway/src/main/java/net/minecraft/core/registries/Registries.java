@@ -7,6 +7,7 @@ import net.minecraft.Potion;
 import net.minecraft.Block;
 import net.minecraft.Item;
 import net.minecraft.core.Registry;
+import net.minecraft.core.component.DataComponentType;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 
@@ -25,6 +26,9 @@ public final class Registries {
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("potion"));
     public static final ResourceKey<Registry<Enchantment>> ENCHANTMENT =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("enchantment"));
+
+    public static final ResourceKey<Registry<DataComponentType<?>>> DATA_COMPONENT_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("data_component_type"));
 
     private Registries() {}
 }

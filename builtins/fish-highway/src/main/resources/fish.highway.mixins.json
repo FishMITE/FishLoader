@@ -81,6 +81,7 @@
     "runtime.EquipmentMixin",
     "runtime.SpecialEquipmentMixin",
     "runtime.RenderItemMixin",
+    "runtime.ItemFormRenderMixin",
     "network.ClientMappingMixin",
     "serialization.IntegratedServerMixin",
     "serialization.ClientWorldOpenMixin",

@@ -82,6 +82,11 @@ class LaunchTest {
                     "smoke.HighwayNetworkProbe",
                     side, dir.toString()).expect("Highway network " + side + " verified");
         }
+        for (String mode : new String[]{"otherComponents", "otherDefaults"}) {
+            run(dir.resolve(mode), classpath("client"), Map.of("minecraft.path", GAME,
+                    "fabric.addMods", FIXTURES.resolve("stack"), "probe." + mode, true),
+                    "smoke.HighwayNetworkProbe", "client", dir.toString()).expect("Highway rejected incompatible components");
+        }
         run(dir.resolve("tags"), classpath("client"), Map.of("minecraft.path", GAME,
                 "fabric.addMods", FIXTURES.resolve("tag-change"), "probe.otherTags", true),
                 "smoke.HighwayNetworkProbe", "client", dir.toString()).expect("Highway rejected incompatible tags");

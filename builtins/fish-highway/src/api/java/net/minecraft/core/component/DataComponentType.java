@@ -1,0 +1,49 @@
+package net.minecraft.core.component;
+
+import com.mojang.serialization.Codec;
+import net.minecraft.network.codec.StreamCodec;
+
+import java.util.Objects;
+
+/** Identity key. Values must be immutable since stack copies share them. */
+public final class DataComponentType<T> {
+    private final Codec<T> codec;
+    private final StreamCodec<StreamCodec.IO, T> streamCodec;
+
+    private DataComponentType(Builder<T> builder) {
+        codec = builder.codec;
+        streamCodec = builder.streamCodec;
+    }
+
+    public static <T> Builder<T> builder() { return new Builder<>(); }
+
+    /** Null for transient components. */
+    public Codec<T> codec() { return codec; }
+
+    public boolean isTransient() { return codec == null; }
+
+    /** Null for components with no wire representation. */
+    public StreamCodec<StreamCodec.IO, T> streamCodec() { return streamCodec; }
+
+    public static final class Builder<T> {
+        private Codec<T> codec;
+        private StreamCodec<StreamCodec.IO, T> streamCodec;
+
+        public Builder<T> persistent(Codec<T> codec) {
+            this.codec = Objects.requireNonNull(codec);
+            return this;
+        }
+
+        public Builder<T> networkSynchronized(StreamCodec<StreamCodec.IO, T> codec) {
+            streamCodec = Objects.requireNonNull(codec);
+            return this;
+        }
+
+        public DataComponentType<T> build() {
+            if (codec == null && streamCodec == null) {
+                throw new IllegalStateException("A component needs a persistent or network codec");
+            }
+            return new DataComponentType<>(this);
+        }
+    }
+}

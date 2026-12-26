@@ -7,6 +7,11 @@ import org.moddedmite.fishloader.builtin.highway.game.BlockInitialization;
 import org.moddedmite.fishloader.builtin.highway.game.WideSection;
 import org.moddedmite.fishloader.builtin.highway.game.network.StateChanges;
 import net.minecraft.core.Registry;
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.core.component.DataComponentPatch;
+import net.minecraft.network.codec.ByteBufCodecs;
+import org.moddedmite.fishloader.builtin.highway.game.network.ComponentNetwork;
 import org.moddedmite.fishloader.builtin.highway.api.LegacyBindings;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -50,7 +55,14 @@ public final class HighwayNetworkProbe {
     }
 
     private static final class Pick extends ItemPickaxe {
-        Pick(int slot) { super(slot - 256, Material.iron); }
+        private final DataComponentMap defaults;
+
+        Pick(int slot, DataComponentType<String> owner) {
+            super(slot - 256, Material.iron);
+            defaults = DataComponentMap.builder().set(owner, Boolean.getBoolean("probe.otherDefaults") ? "B" : "A").build();
+        }
+
+        @Override public DataComponentMap getComponents() { return defaults; }
     }
 
     private static final class ProbeMap extends ItemMap {
@@ -137,7 +149,8 @@ public final class HighwayNetworkProbe {
             check((!server || splitForm.itemID == 32000) && splitForm.itemID != split.blockID && splitForm.getBlock() == split
                     && split.createStackedBlock(0).getItem() == splitForm
                     && split.idPicked(null, 0, 0, 0) == splitForm.itemID, "Independent form");
-            var pick = Registry.register(BuiltInRegistries.ITEM, "probe:pick", new Pick(server ? 5000 : 5001));
+            var ownerType = DataComponentType.<String>builder().networkSynchronized(ByteBufCodecs.STRING_UTF8).build();
+            var pick = Registry.register(BuiltInRegistries.ITEM, "probe:pick", new Pick(server ? 5000 : 5001, ownerType));
             Registry.register(BuiltInRegistries.ITEM, "probe:arrow", new ItemArrow((server ? 5001 : 5000) - 256, Material.iron));
             var reserved = LegacyBindings.of(Block.class);
             // Simulate a populated registry without constructing 70,000 blocks or changing legacy limits.
@@ -167,6 +180,11 @@ public final class HighwayNetworkProbe {
             init.highway$stateDefinition(new Property<?>[]{IntegerProperty.create("variant", 0, 15)}, new Property<?>[]{color});
             init.registerDefaultState(init.defaultBlockState().setValue(color, 7));
             Highway.preserveOnItem(wide, color);
+            var level = DataComponentType.<Integer>builder().networkSynchronized(ByteBufCodecs.VAR_INT).build();
+            var types = BuiltInRegistries.DATA_COMPONENT_TYPE;
+            if (server) Registry.register(types, "probe:level", level);
+            Registry.register(types, "probe:owner", ownerType);
+            if (!server && !Boolean.getBoolean("probe.otherComponents")) Registry.register(types, "probe:level", level);
             BuiltInRegistries.freeze();
             var dir = Path.of(args[1]);
             var hello = RegistryHandshake.of(Packet.class);
@@ -180,9 +198,20 @@ public final class HighwayNetworkProbe {
                     awards.put(award, new WorldAchievement(award, "Alex", 9));
                     Packet.writePacket(new Packet1Login(7, WorldType.DEFAULT, EnumGameType.SURVIVAL, false, 0,
                             1, 128, 8, (byte) 0, awards, 196, 196, false, 1L, 2L), out);
-                    Packet.writePacket(new Packet103SetSlot(1, 2, new ItemStack(pick)), out);
+                    var equipped = new ItemStack(pick);
+                    equipped.stackTagCompound = new NBTTagCompound();
+                    equipped.stackTagCompound.setInteger("legacy", 196);
+                    equipped.set(level, 300);
+                    equipped.set(ownerType, "铜剑");
+                    writeSized(new Packet103SetSlot(1, 2, equipped), out);
+                    checkComponentFrames(level);
+                    var creative = new ByteArrayOutputStream();
+                    new Packet107CreativeSetSlot(3, equipped).writePacketData(new DataOutputStream(creative));
+                    var received = new Packet107CreativeSetSlot();
+                    received.readPacketData(new DataInputStream(new ByteArrayInputStream(creative.toByteArray())));
+                    check(received.itemStack.getComponentsPatch().equals(equipped.getComponentsPatch()), "Creative slot");
                     Packet.writePacket(new Packet103SetSlot(1, 3, new ItemStack(split)), out);
-                    Packet.writePacket(new Packet103SetSlot(1, 4, null), out);
+                    writeSized(new Packet103SetSlot(1, 4, null), out);
                     var mob = new Packet24MobSpawn(scout.create(null));
                     mob.entity_id = 78901;
                     Packet.writePacket(mob, out);
@@ -207,6 +236,7 @@ public final class HighwayNetworkProbe {
                     check(out.size() - start == packet.getPacketSize() + 1, "Spawn packet size");
                     var data = shot.getEntityData();
                     var stack = new ItemStack(pick);
+                    stack.remove(ownerType);
                     data.set(Bolt.STACK, stack);
                     stack.stackSize = 8;
                     data.get(Bolt.STACK).stackSize = 9;
@@ -219,7 +249,7 @@ public final class HighwayNetworkProbe {
                     Packet.writePacket(new Packet40EntityMetadata(shot.entityId, shot.getDataWatcher(), true), out);
                     shot.getDataWatcher().unwatchAndReturnAllWatched();
                     data.set(Bolt.POWER, 77);
-                    data.set(Bolt.STACK, new ItemStack(pick));
+                    data.set(Bolt.STACK, stack.copy().setStackSize(1));
                     check(!data.isDirty(), "Unchanged metadata");
                     data.set(Bolt.POWER, 123);
                     check(data.isDirty(), "Dirty metadata");
@@ -281,6 +311,11 @@ public final class HighwayNetworkProbe {
                 }
             } else {
                 var sig = Files.readString(dir.resolve("hello"));
+                if (Boolean.getBoolean("probe.otherComponents") || Boolean.getBoolean("probe.otherDefaults")) {
+                    check(!hello.accepts(List.of(sig)), "Incompatible components accepted");
+                    System.out.println("Highway rejected incompatible components");
+                    return;
+                }
                 if (Boolean.getBoolean("probe.otherTags")) {
                     check(!hello.accepts(List.of(sig)), "Incompatible tags accepted");
                     System.out.println("Highway rejected incompatible tags");
@@ -296,7 +331,7 @@ public final class HighwayNetworkProbe {
                     System.out.println("Highway rejected incompatible entity layout");
                     return;
                 }
-                check(sig.startsWith("fish-highway/9/") && !hello.accepts(List.of(sig.replace("/9/", "/8/"))),
+                check(sig.startsWith("fish-highway/10/") && !hello.accepts(List.of(sig.replace("/10/", "/9/"))),
                         "Protocol version");
                 check(hello.accepts(List.of("FishModLoader", sig)) && !hello.accepts(List.of(sig, sig))
                         && !hello.accepts(List.of("FishModLoader")) && !hello.accepts(List.of(sig + "0")), "Handshake");
@@ -310,7 +345,10 @@ public final class HighwayNetworkProbe {
                     var login = (Packet1Login) connection.read(null, in, socket);
                     check(login.achievements.containsKey(award), "Login achievement");
                     var stack = (Packet103SetSlot) connection.read(null, in, socket);
-                    check(stack.myItemStack.getItem() == pick, "Damageable item");
+                    check(stack.myItemStack.getItem() == pick && stack.myItemStack.stackTagCompound.getInteger("legacy") == 196,
+                            "Damageable item and shared NBT");
+                    var holder = stack.myItemStack;
+                    check(holder.get(level) == 300 && "铜剑".equals(holder.get(ownerType)), "Component remapping");
                     var form = (Packet103SetSlot) connection.read(null, in, socket);
                     check(form.myItemStack.getItem() == splitForm, "Block item");
                     check(((Packet103SetSlot) connection.read(null, in, socket)).myItemStack == null, "Empty slot");
@@ -338,6 +376,7 @@ public final class HighwayNetworkProbe {
                             "Mapped block state and identifier");
                     check(full.entityId == shot.entityId && data.get(Bolt.ACTIVE) && data.get(Bolt.POWER) == 77
                             && "legacy".equals(shot.getDataWatcher().getWatchableObjectString(2)), "Inherited metadata");
+                    check(!data.get(Bolt.STACK).has(ownerType), "Metadata component deletion");
                     check(data.get(Bolt.STACK).itemID == pick.itemID && data.get(Bolt.STACK).stackSize == 1
                             && data.get(Bolt.OWNER).equals(Optional.of(new UUID(4L, 5L))), "Stack and UUID metadata");
                     var delta = (Packet40EntityMetadata) connection.read(null, in, socket);
@@ -439,13 +478,13 @@ public final class HighwayNetworkProbe {
                 RegistryLayout.local().write(new DataOutputStream(layout));
                 byte[] bad = layout.toByteArray();
                 check(bad.length == RegistryLayout.local().size(), "Layout size");
-                // Protocol 9 used a big-endian magic followed by the raw 32-byte handshake digest.
+                // Protocol 10 used a big-endian magic followed by the raw 32-byte handshake digest.
                 var oldHeader = new ByteArrayOutputStream();
                 var legacy = new DataOutputStream(oldHeader);
-                legacy.writeInt(0x46485709);
+                legacy.writeInt(0x4648570a);
                 String signature = RegistryHandshake.of(Packet.class).signature();
                 legacy.write(java.util.HexFormat.of().parseHex(signature.substring(signature.lastIndexOf('/') + 1)));
-                check(java.util.Arrays.equals(oldHeader.toByteArray(), java.util.Arrays.copyOf(bad, 36)), "Protocol 9 header");
+                check(java.util.Arrays.equals(oldHeader.toByteArray(), java.util.Arrays.copyOf(bad, 36)), "Protocol 10 header");
                 for (int length : new int[]{0, 3, 4, 35, bad.length - 1}) {
                     reject(java.util.Arrays.copyOf(bad, length));
                 }
@@ -469,6 +508,31 @@ public final class HighwayNetworkProbe {
                 reject(bad);
             }
             System.out.println("Highway network " + args[0] + " verified");
+        }
+
+        private static void checkComponentFrames(DataComponentType<Integer> level) throws IOException {
+            var bytes = new ByteArrayOutputStream();
+            var patch = DataComponentPatch.builder().remove(level).build();
+            ComponentNetwork.write(new DataOutputStream(bytes), patch);
+            var frame = bytes.toByteArray();
+            check(frame.length == ComponentNetwork.size(patch) && patch.equals(ComponentNetwork.read(
+                    new DataInputStream(new ByteArrayInputStream(frame)))), "Removal frame");
+            var duplicate = java.util.Arrays.copyOf(frame, frame.length * 2 - 1);
+            System.arraycopy(frame, 1, duplicate, frame.length, frame.length - 1);
+            duplicate[0] *= 2;
+            var unknown = frame.clone();
+            unknown[2] = 'x';
+            var badFlag = frame.clone();
+            badFlag[badFlag.length - 1] = 2;
+            for (byte[] invalid : new byte[][]{duplicate, unknown, badFlag, new byte[]{-128, -128, 4},
+                    java.util.Arrays.copyOf(frame, frame.length - 1)}) {
+                try {
+                    ComponentNetwork.read(new DataInputStream(new ByteArrayInputStream(invalid)));
+                    throw new AssertionError("Invalid component frame accepted");
+                } catch (IOException expected) {
+                    // Reject the entire patch.
+                }
+            }
         }
 
         private static void checkChunk(Chunk chunk, Block ore, Block wide) {

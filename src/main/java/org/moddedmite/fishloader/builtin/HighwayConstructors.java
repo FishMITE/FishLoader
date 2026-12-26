@@ -27,13 +27,15 @@ public final class HighwayConstructors {
     private static final String CONTEXT = "org/moddedmite/fishloader/builtin/highway/game/ConstructionContext";
     private static final String BLOCK = "net/minecraft/Block";
     private static final String ITEM = "net/minecraft/Item";
+    private static final String COMPONENT = "net/minecraft/core/component/";
+    private static final String MAP = "L" + COMPONENT + "DataComponentMap;";
     private static final String PROPERTIES = ITEM + "$Properties";
     private static final String ITEM_BASE = "(ILjava/lang/String;I)V";
 
     private HighwayConstructors() {}
 
     public static boolean targets(String name) {
-        return name.equals("net.minecraft.Entity") || name.equals("net.minecraft.TileEntity")
+        return name.equals("net.minecraft.ItemStack") || name.equals("net.minecraft.Entity") || name.equals("net.minecraft.TileEntity")
                 || name.equals("net.minecraft.Item$Properties") || name.equals("net.minecraft.Block") || name.equals("net.minecraft.Item");
     }
 
@@ -84,6 +86,12 @@ public final class HighwayConstructors {
     }
 
     public static void apply(ClassNode node) {
+        if (node.name.equals(ITEM + "Stack")) {
+            // The runtime implementations are supplied by ItemStackMixin.
+            String holder = COMPONENT + "MutableDataComponentHolder";
+            if (!node.interfaces.contains(holder)) node.interfaces.add(holder);
+            return;
+        }
         if (node.name.equals("net/minecraft/Entity") || node.name.equals("net/minecraft/TileEntity")) {
             boolean tile = node.name.endsWith("/TileEntity");
             if (!tile) addSynchedData(node);
@@ -188,11 +196,28 @@ public final class HighwayConstructors {
     private static void addPropertiesConstructor(ClassNode node) {
         String descriptor = "(L" + PROPERTIES + ";)V";
         if (constructor(node, descriptor) != null) return;
+        node.interfaces.add(COMPONENT + "DataComponentHolder");
+        node.fields.add(new FieldNode(ACC_PRIVATE | ACC_FINAL, "highway$defaults", MAP, null, null));
+        var getter = new MethodNode(ACC_PUBLIC, "getComponents", "()" + MAP, null, null);
+        getter.visitVarInsn(ALOAD, 0);
+        getter.visitFieldInsn(GETFIELD, ITEM, "highway$defaults", MAP);
+        getter.visitFieldInsn(GETSTATIC, COMPONENT + "DataComponentMap", "EMPTY", MAP);
+        getter.visitMethodInsn(INVOKESTATIC, "java/util/Objects", "requireNonNullElse",
+                "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", false);
+        getter.visitTypeInsn(CHECKCAST, COMPONENT + "DataComponentMap");
+        getter.visitInsn(ARETURN);
+        getter.visitMaxs(2, 1);
+        node.methods.add(getter);
+
         var method = new MethodNode(ACC_PUBLIC, "<init>", descriptor, null, null);
         method.visitVarInsn(ALOAD, 0);
         method.visitVarInsn(ALOAD, 1);
         method.visitMethodInsn(INVOKEVIRTUAL, PROPERTIES, "validate", "()Ljava/lang/String;", false);
         method.visitMethodInsn(INVOKESPECIAL, ITEM, "<init>", "(Ljava/lang/String;)V", false);
+        method.visitVarInsn(ALOAD, 0);
+        method.visitVarInsn(ALOAD, 1);
+        method.visitMethodInsn(INVOKEVIRTUAL, PROPERTIES, "buildComponents", "()" + MAP, false);
+        method.visitFieldInsn(PUTFIELD, ITEM, "highway$defaults", MAP);
         method.visitVarInsn(ALOAD, 1);
         method.visitVarInsn(ALOAD, 0);
         method.visitMethodInsn(INVOKEVIRTUAL, PROPERTIES, "apply", "(Lnet/minecraft/Item;)V", false);
@@ -239,7 +264,7 @@ public final class HighwayConstructors {
     }
 
     private static void enhance(Path input, Path output) throws IOException {
-        var missing = new HashSet<>(Set.of(BLOCK + ".class", ITEM + ".class",
+        var missing = new HashSet<>(Set.of(BLOCK + ".class", ITEM + ".class", ITEM + "Stack.class",
                 "net/minecraft/Entity.class", "net/minecraft/TileEntity.class"));
         try (var in = new ZipInputStream(Files.newInputStream(input));
              var out = new ZipOutputStream(Files.newOutputStream(output))) {

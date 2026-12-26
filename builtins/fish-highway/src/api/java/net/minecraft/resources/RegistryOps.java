@@ -10,6 +10,11 @@ import java.util.Map;
 
 /** JSON operations scoped to one snapshot of tag-ready registries. */
 public final class RegistryOps extends JsonOps {
+    /** Other formats may share the same frozen registry lookup without converting through JSON. */
+    public interface Context {
+        RegistryOps registryContext();
+    }
+
     private final Map<ResourceKey<?>, Registry<?>> registries = new HashMap<>();
 
     private RegistryOps(Registry<?>... sources) {
@@ -28,7 +33,9 @@ public final class RegistryOps extends JsonOps {
 
     @SuppressWarnings("unchecked")
     public static <T> DataResult<Registry<T>> lookup(DynamicOps<?> ops, ResourceKey<? extends Registry<T>> key) {
-        if (ops instanceof RegistryOps context && context.registries.containsKey(key)) {
+        RegistryOps context = ops instanceof RegistryOps json ? json
+                : ops instanceof Context scoped ? scoped.registryContext() : null;
+        if (context != null && context.registries.containsKey(key)) {
             return DataResult.success((Registry<T>) context.registries.get(key));
         }
         return DataResult.error(() -> "Missing registry context for " + key);

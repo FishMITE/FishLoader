@@ -22,6 +22,11 @@ public class LiveClient {
     private void observeLamp(CallbackInfo ci) throws IOException {
         var mc = (Minecraft) (Object) this;
         if (mc.theWorld == null || !Files.exists(DIR.resolve("pos"))) return;
+        if (mc.thePlayer == null) return;
+        if (!Files.exists(DIR.resolve("initial-components")) && matches(mc.thePlayer.inventory, 3)) {
+            Files.createFile(DIR.resolve("initial-components"));
+            System.out.println("Live split components verified");
+        }
         if (livePos == null) {
             var xyz = Files.readString(DIR.resolve("pos")).split(" ");
             if (xyz.length != 3) return;
@@ -38,7 +43,8 @@ public class LiveClient {
                 int x = livePos.getX(), y = livePos.getY(), z = livePos.getZ();
                 var previous = mc.objectMouseOver;
                 var forms = new java.util.ArrayList<ItemStack>();
-                lamp.getItemStacks(lamp.blockID, CreativeTabs.tabBlock, forms);
+                var lampItem = org.moddedmite.fishloader.builtin.highway.game.Highway.getBlockItem(lamp).orElseThrow();
+                lampItem.getSubItems(lampItem.itemID, CreativeTabs.tabBlock, forms);
                 if (forms.isEmpty() || !(forms.getFirst().getItem() instanceof ItemBlock item) || item.getBlock() != lamp)
                     throw new AssertionError("Creative tab");
                 boolean creative = mc.thePlayer.capabilities.isCreativeMode;
@@ -60,6 +66,8 @@ public class LiveClient {
                         != Block.cloth.getIcon(1, 7)) throw new AssertionError("Texture");
                 System.out.println("Live direct texture lookup");
             } else System.out.println("Live renderer read color 23");
+            if (!matches(mc.thePlayer.inventory, 7)) return;
+            System.out.println("Live components verified");
             System.out.println("Live lamp verified");
             mc.theWorld.sendQuittingDisconnectingPacket();
             mc.shutdown();

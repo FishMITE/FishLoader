@@ -18,6 +18,7 @@ import static smoke.HighwayLive.*;
 public class LiveServer {
     private long liveStart, liveTotal;
     private int liveTicks;
+    private boolean liveReloadChecked;
     private BlockPos livePos;
 
     @Inject(method = "tick", at = @At("HEAD"))
@@ -27,7 +28,7 @@ public class LiveServer {
     private void endSample(CallbackInfo ci) throws IOException {
         var server = (MinecraftServer) (Object) this;
         if (Files.exists(DIR.resolve("stop"))) { server.initiateShutdown(); return; }
-        if (Boolean.getBoolean("probe.reload")) {
+        if (Boolean.getBoolean("probe.reload") && !liveReloadChecked) {
             var xyz = Files.readString(DIR.resolve("pos")).split(" ");
             var pos = new BlockPos(Integer.parseInt(xyz[0]), Integer.parseInt(xyz[1]), Integer.parseInt(xyz[2]));
             var world = (WorldBlockStateAccess) (Object) server.worldServers[0];
@@ -36,20 +37,41 @@ public class LiveServer {
                     || world.getBlockState(pos.above()).getBlock() != Block.stone)
                 throw new AssertionError("Reload failed at " + pos);
             System.out.println("Live reload verified");
-            server.initiateShutdown();
+            livePos = pos;
+            liveReloadChecked = true;
             return;
         }
         var players = server.getConfigurationManager().playerEntityList;
         if (players.isEmpty()) return;
+        var player = (EntityPlayer) players.get(0);
+        if (liveReloadChecked) {
+            if (!matches(player.inventory, 7)) throw new AssertionError("Lost components across server restart");
+            if (liveTicks++ == 0) System.out.println("Live persisted components verified");
+            return;
+        }
         liveTotal += System.nanoTime() - liveStart;
         if (++liveTicks % 40 == 0) {
             System.out.println("Live 40 ticks MSPT=" + liveTotal / 40e6);
             liveTotal = 0;
             if (liveTicks == 80) Files.createFile(DIR.resolve("sampled"));
         }
-        var player = (EntityPlayer) players.get(0);
         var world = (WorldBlockStateAccess) player.worldObj;
+        if (livePos != null && Files.exists(DIR.resolve("initial-components"))
+                && !Files.exists(DIR.resolve("updated-components"))) {
+            if (!matches(player.inventory, 3)) throw new AssertionError("Initial components");
+            player.inventory.getStackInSlot(12).set(LEVEL, 7);
+            Files.createFile(DIR.resolve("updated-components"));
+            System.out.println("Live component-only change sent");
+        }
         if (livePos == null) {
+            var stack = new ItemStack(chip, 6);
+            stack.set(OWNER, "铜片");
+            stack.set(LEVEL, 3);
+            player.inventory.setInventorySlotContents(12, stack);
+            var part = player.inventory.decrStackSize(12, 2);
+            part.remove(LEVEL);
+            player.inventory.setInventorySlotContents(13, part);
+            if (!matches(player.inventory, 3)) throw new AssertionError("Inventory split");
             int x = (int) player.posX + 2, y = (int) player.posY + 1, z = (int) player.posZ;
             livePos = new BlockPos(x, y, z);
             world.setBlock(livePos, BlockState.of(lamp, 1).setValue(COLOR, 3), 3);

@@ -8,11 +8,19 @@ public final class HighwayExports {
     public static final Set<String> PARENT = Set.of(
             "org.moddedmite.fishloader.builtin.id_extend.api.PacketIds",
             "net.minecraft.network.codec.StreamCodec",
+            "net.minecraft.network.codec.ByteBufCodecs",
             "net.minecraft.resources.Identifier",
             "net.minecraft.resources.ResourceKey",
             "net.minecraft.resources.RegistryOps",
             "net.minecraft.resources.RegistryFixedCodec",
             "net.minecraft.core.RegistryCodecs",
+            "net.minecraft.core.component.DataComponentType",
+            "net.minecraft.core.component.DataComponentHolder",
+            "net.minecraft.core.component.MutableDataComponentHolder",
+            "net.minecraft.core.component.DataComponentMap",
+            "net.minecraft.core.component.DataComponentPatch",
+            "net.minecraft.core.component.PatchedDataComponentMap",
+            "net.minecraft.core.component.TypedDataComponent",
             "net.minecraft.core.Holder",
             "net.minecraft.core.HolderSet",
             "net.minecraft.tags.TagKey",
@@ -42,6 +50,7 @@ public final class HighwayExports {
             "net.minecraft.world.level.block.state.properties.EnumProperty",
             "net.minecraft.core.BlockPos",
             "net.minecraft.world.level.WorldBlockStateAccess",
+            "net.minecraft.nbt.NbtOps",
             "net.minecraft.core.registries.Registries",
             "net.minecraft.core.registries.BuiltInRegistries");
 

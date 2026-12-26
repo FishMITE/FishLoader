@@ -1,22 +1,97 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.serialization;
 
-import net.minecraft.Item;
 import net.minecraft.Block;
-import org.moddedmite.fishloader.builtin.highway.game.ConstructionContext;
+import net.minecraft.Item;
 import net.minecraft.ItemMonsterPlacer;
 import net.minecraft.ItemStack;
 import net.minecraft.NBTTagCompound;
+import net.minecraft.core.component.DataComponentHolder;
+import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.core.component.MutableDataComponentHolder;
+import net.minecraft.core.component.PatchedDataComponentMap;
+import org.moddedmite.fishloader.builtin.highway.game.ConstructionContext;
+import org.moddedmite.fishloader.builtin.highway.game.serialization.ComponentSerialization;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.ItemStackSerialization;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.MissingRegistryEntryException;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.SpawnSerialization;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(ItemStack.class)
-public abstract class ItemStackMixin {
+public abstract class ItemStackMixin implements MutableDataComponentHolder {
     @Shadow public int itemID;
+    @Unique private PatchedDataComponentMap highway$components;
+    @Unique private int highway$componentItem;
+
+    @Unique
+    private DataComponentMap highway$defaults() {
+        Item item = itemID >= 0 && itemID < Item.itemsList.length ? Item.itemsList[itemID] : null;
+        return item == null ? DataComponentMap.EMPTY : ((DataComponentHolder) item).getComponents();
+    }
+
+    @Override
+    public DataComponentMap highway$view() {
+        if (highway$componentItem != itemID) highway$components = null;
+        return highway$components == null ? highway$defaults() : highway$components;
+    }
+
+    @Override
+    public PatchedDataComponentMap highway$mutable() {
+        if (highway$components == null || highway$componentItem != itemID) {
+            highway$components = new PatchedDataComponentMap(highway$defaults());
+            highway$componentItem = itemID;
+        }
+        return highway$components;
+    }
+
+    @Inject(method = "readFromNBT", at = @At("HEAD"), require = 1)
+    private void highway$clearComponents(NBTTagCompound tag, CallbackInfo ci) {
+        highway$components = null;
+    }
+
+    @Inject(method = "writeToNBT", at = @At("RETURN"), require = 1)
+    private void highway$writeComponents(NBTTagCompound tag, CallbackInfoReturnable<NBTTagCompound> result) {
+        ComponentSerialization.write(result.getReturnValue(), getComponentsPatch());
+    }
+
+    @Inject(method = "readFromNBT", at = @At("RETURN"), require = 1)
+    private void highway$readComponents(NBTTagCompound tag, CallbackInfo ci) {
+        applyComponents(ComponentSerialization.read(tag));
+    }
+
+    @Unique
+    private void highway$copyInto(ItemStack target) {
+        var destination = (ItemStackMixin) (Object) target;
+        destination.highway$componentItem = itemID;
+        destination.highway$components = highway$components == null || highway$componentItem != itemID
+                ? null : highway$components.copy();
+    }
+
+    @Inject(method = {"copy", "splitStack"}, at = @At("RETURN"), require = 2)
+    private void highway$copyComponents(CallbackInfoReturnable<ItemStack> result) {
+        highway$copyInto(result.getReturnValue());
+    }
+
+    @Inject(method = "copyOver", at = @At(value = "INVOKE", target =
+            "Lnet/minecraft/ItemStack;areItemStackTagsEqual(Lnet/minecraft/ItemStack;Lnet/minecraft/ItemStack;)Z"), require = 1)
+    private void highway$overwriteComponents(ItemStack target, CallbackInfoReturnable<ItemStack> result) {
+        highway$copyInto(target);
+    }
+
+    @Inject(method = "isItemStackEqual", at = @At("RETURN"), cancellable = true, require = 1)
+    private void highway$compareComponents(ItemStack other, boolean a, boolean b, boolean c, boolean d,
+                                            CallbackInfoReturnable<Boolean> result) {
+        if (result.getReturnValueZ() && !getComponentsPatch().equals(
+                ((MutableDataComponentHolder) (Object) other).getComponentsPatch())) {
+            result.setReturnValue(false);
+        }
+    }
 
     @Redirect(method = {"<init>(Lnet/minecraft/Block;I)V", "<init>(Lnet/minecraft/Block;II)V"},
             at = @At(value = "FIELD", target = "Lnet/minecraft/Block;blockID:I"), require = 2)
