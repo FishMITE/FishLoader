@@ -8,13 +8,26 @@ import net.minecraft.World;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.WorldBlockStateAccess;
 import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.capabilities.CapabilityListenerHolder;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(World.class)
-public abstract class WorldMixin implements WorldBlockStateAccess {
+public abstract class WorldMixin implements WorldBlockStateAccess, CapabilityListenerHolder.Access {
+    @org.spongepowered.asm.mixin.Unique private CapabilityListenerHolder highway$capabilities;
+
+    @Override public CapabilityListenerHolder highway$listeners() {
+        if (highway$capabilities == null) highway$capabilities = new CapabilityListenerHolder();
+        return highway$capabilities;
+    }
+
+    @Inject(method = "tick", at = @At("RETURN"))
+    private void highway$cleanListeners(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        if (highway$capabilities != null) highway$capabilities.clean();
+    }
+
     @Override public BlockState getBlockState(BlockPos pos) {
         World world = (World) (Object) this;
         int x = pos.getX(), y = pos.getY(), z = pos.getZ();

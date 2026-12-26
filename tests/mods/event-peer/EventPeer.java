@@ -45,6 +45,16 @@ public final class EventPeer implements net.fabricmc.api.ModInitializer {
         event.register(MAGIC, Identifier.parse("event_peer:ice"), () -> "ice");
     }
 
+    @SubscribeEvent
+    static void capabilities(net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent event) {
+        var label = net.neoforged.neoforge.capabilities.ItemCapability.createVoid(
+                Identifier.parse("example:probe"), String.class);
+        var chip = net.minecraft.core.registries.BuiltInRegistries.ITEM.getValueOrThrow(
+                Identifier.parse("example:deferred_chip"));
+        boolean first = !event.isItemRegistered(label, chip);
+        event.registerItem(label, (stack, context) -> first ? null : "fallback", chip);
+    }
+
     private static int ordinary, audited, completed;
 
     @SubscribeEvent

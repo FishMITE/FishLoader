@@ -10,6 +10,11 @@ import com.mojang.serialization.Codec;
 import net.neoforged.neoforge.registries.DeferredItem;
 import org.moddedmite.fishloader.api.event.ModEvents;
 import net.minecraft.*;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.entity.EntityTypes;
+import net.neoforged.neoforge.common.extensions.*;
+import net.neoforged.neoforge.capabilities.*;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.*;
@@ -36,6 +41,11 @@ public final class DimensionLive implements ModInitializer {
             TYPES.register("temporary", () -> AttachmentType.builder(() -> 0)
                     .serialize(Codec.INT.fieldOf("value")).build());
 
+    private static final EntityCapability<Integer, Void> PLAYER_MARKER =
+            EntityCapability.createVoid(Identifier.parse("dimension_live:marker"), Integer.class);
+    private static final BlockCapability<String, Direction> FURNACE_SIDE =
+            BlockCapability.createSided(Identifier.parse("dimension_live:side"), String.class);
+
     public static void clones(net.minecraft.server.MinecraftServer server) {
         var world = server.worldServerForDimension(0);
         var local = new org.moddedmite.fishloader.builtin.highway.game.ClientAttachmentFile();
@@ -51,6 +61,44 @@ public final class DimensionLive implements ModInitializer {
         var original = new ServerPlayer(server, world, "AttachProbe", new ItemInWorldManager(world));
         original.setData(MARKER, 7);
         original.setData(TEMP, 8);
+        if (!Integer.valueOf(7).equals(((IEntityExtension) (Object) original).getCapability(PLAYER_MARKER)))
+            throw new AssertionError("Player capability");
+        var level = (ILevelExtension) world;
+        var pos = new BlockPos(8, 190, 8);
+        int[] notices = {0};
+        var far = new BlockPos(-160000, 64, 160000);
+        var unloaded = BlockCapabilityCache.create(FURNACE_SIDE, world, far, Direction.NORTH);
+        if (unloaded.getCapability() != null || world.blockExists(far.getX(), far.getY(), far.getZ()))
+            throw new AssertionError("Cache loaded remote chunk");
+        var once = BlockCapabilityCache.create(FURNACE_SIDE, world, pos, Direction.DOWN,
+                () -> false, () -> { throw new AssertionError("Invalid listener received notification"); });
+        once.getCapability();
+        level.invalidateCapabilities(pos);
+        try {
+            once.getCapability();
+            throw new AssertionError("Invalid cache accepted query");
+        } catch (IllegalStateException expected) {}
+        var cache = BlockCapabilityCache.create(FURNACE_SIDE, world, pos, Direction.UP,
+                () -> true, () -> notices[0]++);
+        world.getChunkFromChunkCoords(0, 0);
+        if (cache.getCapability() != null) throw new AssertionError("Expected empty cache");
+        world.setBlock(8, 190, 8, Block.furnaceIdle.blockID, 0, 2);
+        if (!"UP".equals(level.getCapability(FURNACE_SIDE, pos, Direction.UP))
+                || !"DOWN".equals(level.getCapability(FURNACE_SIDE, pos,
+                        BlockState.of(Block.furnaceIdle, 0), world.getBlockTileEntity(8, 190, 8), Direction.DOWN)))
+            throw new AssertionError("Furnace capability");
+        if (notices[0] != 1 || !"UP".equals(cache.getCapability())) throw new AssertionError("Placement cache");
+        level.invalidateCapabilities(pos);
+        level.invalidateCapabilities(pos);
+        if (notices[0] != 2 || !"UP".equals(cache.getCapability())) throw new AssertionError("Manual invalidation");
+        world.setBlockMetadataWithNotify(8, 190, 8, world.getBlockMetadata(8, 190, 8) ^ 1, 2);
+        if (notices[0] != 3 || !"UP".equals(cache.getCapability())) throw new AssertionError("Metadata cache");
+        world.setBlockTileEntity(8, 190, 8, new TileEntityFurnace());
+        if (notices[0] != 4 || !"UP".equals(cache.getCapability())) throw new AssertionError("Tile cache");
+        world.setBlock(8, 190, 8, 0, 0, 2);
+        if (notices[0] != 5 || cache.getCapability() != null) throw new AssertionError("Removal cache");
+        if (level.getCapability(FURNACE_SIDE, pos, Direction.UP) != null)
+            throw new AssertionError("Removed furnace capability");
         for (boolean keep : new boolean[]{false, true}) {
             var next = new ServerPlayer(server, world, "AttachProbe", new ItemInWorldManager(world));
             next.clonePlayer(original, keep);
@@ -191,6 +239,12 @@ public final class DimensionLive implements ModInitializer {
     }
 
     public void onInitialize() {
+        ModEvents.get("dimension_live").addListener(RegisterCapabilitiesEvent.class, event -> {
+            event.registerEntity(PLAYER_MARKER, EntityTypes.PLAYER, (player, ignored) -> player.getData(MARKER));
+            var furnace = net.minecraft.core.registries.BuiltInRegistries.BLOCK_ENTITY_TYPE
+                    .getValueOrThrow(Identifier.parse("minecraft:furnace"));
+            event.registerBlockEntity(FURNACE_SIDE, furnace, (tile, side) -> side.name());
+        });
         TYPES.register(ModEvents.get("dimension_live"));
         ITEMS.register(ModEvents.get("dimension_live"));
         var signal = net.neoforged.neoforge.registries.datamaps.DataMapType.builder(

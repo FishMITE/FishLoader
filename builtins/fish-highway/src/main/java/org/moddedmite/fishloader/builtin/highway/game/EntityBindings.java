@@ -58,6 +58,7 @@ public final class EntityBindings {
     }
 
     static EntityType<?> entity(Class<? extends Entity> clazz) {
+        if (net.minecraft.EntityPlayer.class.isAssignableFrom(clazz)) return net.minecraft.world.entity.EntityTypes.PLAYER;
         var legacy = LegacyEntityBindings.entity(clazz);
         if (legacy != null) return legacy;
         return ENTITIES.getOrDefault(clazz, VanillaEntityBindings.entity(clazz));

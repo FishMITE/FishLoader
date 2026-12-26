@@ -19,6 +19,8 @@ public final class BlockPos {
     public BlockPos above(int distance) { return offset(0,distance,0); }
     public BlockPos below() { return below(1); }
     public BlockPos below(int distance) { return offset(0,-distance,0); }
+    public BlockPos relative(Direction direction) { return relative(direction, 1); }
+    public BlockPos relative(Direction direction, int distance) { return relative(direction.toLegacy(), distance); }
     public BlockPos relative(EnumDirection direction) { return relative(direction, 1); }
     public BlockPos relative(EnumDirection direction, int distance) {
         Objects.requireNonNull(direction);

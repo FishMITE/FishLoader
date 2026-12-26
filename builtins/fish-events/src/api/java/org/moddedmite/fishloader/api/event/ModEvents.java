@@ -33,9 +33,13 @@ public final class ModEvents {
     }
 
     public static <T extends Event & IModBusEvent> void broadcast(Supplier<T> factory) {
+        broadcastWithOwner(id -> factory.get());
+    }
+
+    public static <T extends Event & IModBusEvent> void broadcastWithOwner(java.util.function.Function<String, T> factory) {
         BUSES.forEach((id, bus) -> {
             try {
-                bus.post(factory.get());
+                bus.post(factory.apply(id));
             } catch (RuntimeException ex) {
                 throw new IllegalStateException("Event failed for " + id, ex);
             }

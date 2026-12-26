@@ -10,6 +10,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.moddedmite.fishloader.builtin.highway.game.StateWrite;
 import org.moddedmite.fishloader.builtin.highway.game.WideSection;
 import net.minecraft.ExtendedBlockStorage;
+import net.neoforged.neoforge.capabilities.CapabilityListenerHolder;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -17,6 +18,43 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Chunk.class)
 public abstract class ChunkMixin {
+    @org.spongepowered.asm.mixin.Unique
+    private void highway$invalidate(int x, int y, int z) {
+        var chunk = (Chunk) (Object) this;
+        if (!chunk.isChunkLoaded || chunk.worldObj == null) return;
+        var listeners = CapabilityListenerHolder.of(chunk.worldObj);
+        if (!listeners.isEmpty()) listeners.invalidatePos(new net.minecraft.core.BlockPos(
+                (chunk.xPosition << 4) + x, y, (chunk.zPosition << 4) + z));
+    }
+
+    @Inject(method = "setBlockIDWithMetadata", at = @At("RETURN"))
+    private void highway$blockChanged(int x, int y, int z, int id, int meta, int old,
+                                      CallbackInfoReturnable<Boolean> ci) {
+        if (ci.getReturnValueZ()) highway$invalidate(x, y, z);
+    }
+
+    @Inject(method = "setBlockMetadata", at = @At("RETURN"))
+    private void highway$metadataChanged(int x, int y, int z, int meta, CallbackInfoReturnable<Boolean> ci) {
+        if (ci.getReturnValueZ()) highway$invalidate(x, y, z);
+    }
+
+    @Inject(method = "setChunkBlockTileEntity", at = @At("RETURN"))
+    private void highway$tileChanged(int x, int y, int z, net.minecraft.TileEntity tile, CallbackInfo ci) {
+        highway$invalidate(x, y, z);
+    }
+
+    @Inject(method = "removeChunkBlockTileEntity", at = @At("RETURN"))
+    private void highway$tileRemoved(int x, int y, int z, CallbackInfo ci) {
+        highway$invalidate(x, y, z);
+    }
+
+    @Inject(method = {"onChunkLoad", "onChunkUnload"}, at = @At("RETURN"))
+    private void highway$chunkChanged(CallbackInfo ci) {
+        var chunk = (Chunk) (Object) this;
+        if (chunk.worldObj != null) CapabilityListenerHolder.of(chunk.worldObj)
+                .invalidateChunk(chunk.xPosition, chunk.zPosition);
+    }
+
     @Inject(method = "setBlockIDWithMetadata", cancellable = true,
             at = @At(value = "INVOKE", target = "Lnet/minecraft/Chunk;getBlockMetadata(III)I"))
     private void highway$begin(int x, int y, int z, int id, int meta, int old,
@@ -32,6 +70,7 @@ public abstract class ChunkMixin {
             if (changed) {
                 section.highway$store(x, y & 15, z, state);
                 chunk.setChunkModified();
+                highway$invalidate(x, y, z);
             }
             result.setReturnValue(changed);
         } else pending.set(state);

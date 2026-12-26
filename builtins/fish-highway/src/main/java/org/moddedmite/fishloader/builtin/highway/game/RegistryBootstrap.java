@@ -263,6 +263,7 @@ public final class RegistryBootstrap {
             StatSerialization.initialize();
             RuntimeStates.initialize();
             RegistryLayout.initialize();
+            net.neoforged.neoforge.capabilities.CapabilityHooks.init();
             state = State.FROZEN;
             report.publish(tags);
             DataFiles.REPORT.finish(null, new com.google.gson.Gson()::toJson);

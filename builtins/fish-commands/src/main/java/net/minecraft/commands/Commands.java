@@ -74,13 +74,19 @@ public class Commands {
                     .executes(ctx -> dataMaps(ctx.getSource(), action, ctx.getArgument("query", String.class))));
             maps.then(node);
         }
+        var caps = literal("capabilities");
+        for (String action : java.util.List.of("list", "dump"))
+            caps.then(literal(action).executes(ctx -> capabilities(ctx.getSource(), action, "")));
+        for (String action : java.util.List.of("inspect", "providers"))
+            caps.then(literal(action).then(argument("target", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
+                    .executes(ctx -> capabilities(ctx.getSource(), action, ctx.getArgument("target", String.class)))));
         var attachments = literal("attachments");
         for (String action : java.util.List.of("list", "dump"))
             attachments.then(literal(action).executes(ctx -> attachments(ctx.getSource(), action, "")));
         attachments.then(literal("inspect").then(argument("target", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
                 .executes(ctx -> attachments(ctx.getSource(), "inspect", ctx.getArgument("target", String.class)))));
         dispatcher.register(literal("fish").requires(hasPermission(CommandPermissionLevels.LEVEL_ADMINS))
-                .then(maps).then(attachments));
+                .then(maps).then(attachments).then(caps));
         EffectCommands.register(dispatcher);
         EnchantCommand.register(dispatcher);
         GameModeCommand.register(dispatcher);
@@ -91,6 +97,34 @@ public class Commands {
         SummonCommand.register(dispatcher);
         TeleportCommand.register(dispatcher);
         TimeCommand.register(dispatcher);
+    }
+
+    private static int capabilities(CommandSourceStack source, String action, String query) {
+        try {
+            Object target = query.trim();
+            if (action.equals("inspect")) {
+                String[] args = query.trim().split("\\s+");
+                if (args.length == 1 && args[0].equals("hand")) {
+                    if (source.getPlayer() == null) throw new IllegalArgumentException("Player required");
+                    target = source.getPlayer().getHeldItemStack();
+                } else if (args.length == 4 && args[0].equals("block")) {
+                    var world = source.getLevel() != null ? source.getLevel() : source.getServer().worldServerForDimension(0);
+                    int x = Integer.parseInt(args[1]), y = Integer.parseInt(args[2]), z = Integer.parseInt(args[3]);
+                    if (!world.isWithinBlockBounds(x, y, z) || !world.blockExists(x, y, z))
+                        throw new IllegalArgumentException("Position not loaded");
+                    target = world.getBlock(x, y, z);
+                } else if (args.length == 2 && (args[0].equals("player") || args[0].equals("entity"))) {
+                    target = attachmentTarget(source, args);
+                } else throw new IllegalArgumentException("Expected hand, player <name>, entity <id> or block <x> <y> <z>");
+            }
+            var lines = org.moddedmite.fishloader.builtin.highway.api.CapabilityDiagnostics.of(net.minecraft.Packet.class)
+                    .execute(action, target);
+            for (String line : lines) source.sendSuccess(line, false);
+            return lines.size();
+        } catch (java.io.IOException | RuntimeException error) {
+            source.sendFailure(error.toString());
+            return 0;
+        }
     }
 
     private static int attachments(CommandSourceStack source, String action, String query) {

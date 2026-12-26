@@ -1,15 +1,20 @@
 {
   "net/minecraft/Entity": [
-    "net/neoforged/neoforge/attachment/IAttachmentHolder"
+    "net/neoforged/neoforge/attachment/IAttachmentHolder",
+    "net/neoforged/neoforge/common/extensions/IEntityExtension"
   ],
   "net/minecraft/TileEntity": [
     "net/neoforged/neoforge/attachment/IAttachmentHolder"
   ],
   "net/minecraft/World": [
     "net/neoforged/neoforge/attachment/SessionData$Provider",
-    "net/neoforged/neoforge/attachment/IAttachmentHolder"
+    "net/neoforged/neoforge/attachment/IAttachmentHolder",
+    "net/neoforged/neoforge/common/extensions/ILevelExtension"
   ],
   "net/minecraft/Chunk": [
     "net/neoforged/neoforge/attachment/IAttachmentHolder"
+  ],
+  "net/minecraft/ItemStack": [
+    "net/neoforged/neoforge/common/extensions/IItemStackExtension"
   ]
 }

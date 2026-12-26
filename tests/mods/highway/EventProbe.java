@@ -13,6 +13,7 @@ import org.moddedmite.fishloader.builtin.highway.api.LootDefinition.EntityContex
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
+import net.neoforged.neoforge.capabilities.*;
 import net.neoforged.bus.api.*;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.*;
@@ -185,6 +186,47 @@ public final class EventProbe {
         });
     }
 
+    private static final Identifier CAP_ID = Identifier.parse("example:probe");
+    private static final ItemCapability<String, Void> LABEL = ItemCapability.createVoid(CAP_ID, String.class);
+    private static final BlockCapability<String, net.minecraft.core.Direction> SIDE =
+            BlockCapability.createSided(CAP_ID, String.class);
+    private static RegisterCapabilitiesEvent capabilities;
+
+    @SubscribeEvent
+    static void capabilities(RegisterCapabilitiesEvent event) {
+        capabilities = event;
+        if (LABEL != ItemCapability.createVoid(CAP_ID, String.class)) throw new AssertionError("Capability identity");
+        try {
+            ItemCapability.createVoid(CAP_ID, Integer.class);
+            throw new AssertionError("Missing type conflict");
+        } catch (IllegalStateException expected) {}
+        try {
+            ItemCapability.create(CAP_ID, String.class, Integer.class);
+            throw new AssertionError("Missing context conflict");
+        } catch (IllegalStateException expected) {}
+        event.registerItem(LABEL, (stack, context) -> null, CHIP.get());
+        event.registerItem(LABEL, (stack, context) -> "chip", CHIP.get());
+        event.registerItem(LABEL, (stack, context) -> { throw new AssertionError("Provider order"); }, CHIP.get());
+        event.registerBlock(SIDE, (level, pos, state, tile, side) -> side.name(), ORE.get());
+        var tileType = BuiltInRegistries.BLOCK_ENTITY_TYPE.getValueOrThrow(Identifier.parse("minecraft:furnace"));
+        event.registerBlockEntity(SIDE, tileType, (tile, side) -> "furnace");
+        var entityType = BuiltInRegistries.ENTITY_TYPE.getValueOrThrow(Identifier.parse("minecraft:item"));
+        var entityCap = EntityCapability.createVoid(CAP_ID, String.class);
+        event.registerEntity(entityCap, entityType, (entity, context) -> "item");
+        if (!event.isBlockRegistered(SIDE, ORE.get()) || !event.isEntityRegistered(entityCap, entityType)
+                || !tileType.getValidBlocks().stream().allMatch(block -> event.isBlockRegistered(SIDE, block)))
+            throw new AssertionError("Missing capability provider");
+        for (var direction : net.minecraft.core.Direction.values()) {
+            if (net.minecraft.core.Direction.fromLegacy(direction.toLegacy()) != direction
+                    || direction.getOpposite().getOpposite() != direction)
+                throw new AssertionError("Direction mapping");
+        }
+        event.setProxyable(SIDE);
+        if (!BlockCapability.getAllProxyable().contains(SIDE)) throw new AssertionError("Proxy allow");
+        event.setNonProxyable(SIDE);
+        event.setProxyable(SIDE);
+    }
+
     @SubscribeEvent
     static void common(FMLCommonSetupEvent event) {
         try {
@@ -223,6 +265,14 @@ public final class EventProbe {
                 || attachmentFields.getCompoundTag("example:unstable").getInteger("value") != 71)
             throw new AssertionError("Write isolation");
         try {
+            var caps = org.moddedmite.fishloader.builtin.highway.api.CapabilityDiagnostics.of(net.minecraft.Packet.class);
+            var chain = caps.execute("inspect", new net.minecraft.ItemStack(CHIP.get()));
+            if (chain.stream().filter(line -> line.endsWith(" highway_example")).count() != 3
+                    || chain.stream().anyMatch(line -> line.endsWith(" event_peer")) != Loader.getInstance().hasMod("event_peer")
+                    || !caps.execute("providers", "example:probe").containsAll(chain)
+                    || caps.execute("list", null).stream().noneMatch(line -> line.contains("example:probe")))
+                throw new AssertionError("Capability report " + chain);
+            caps.execute("dump", null);
             var report = org.moddedmite.fishloader.builtin.highway.api.AttachmentDiagnostics.of(net.minecraft.Packet.class);
             var lines = report.execute("inspect", damaged);
             if (lines.size() != 3 || lines.stream().anyMatch(line -> line.contains("secret"))
@@ -237,6 +287,16 @@ public final class EventProbe {
         attachmentFields = tag.getCompoundTag("neoforge:attachments");
         if (attachmentFields.getTag("example:energy") != null || attachmentFields.getTag("example:unstable") != null)
             throw new AssertionError("Stale attachment");
+        var entityLabel = EntityCapability.createVoid(CAP_ID, String.class);
+        if (!"item".equals(new net.minecraft.EntityItem(null).getCapability(entityLabel)))
+            throw new AssertionError("Entity capability lookup");
+        if (capabilities == null || SIDE.isProxyable() || !capabilities.isItemRegistered(LABEL, CHIP.get())
+                || !"chip".equals(new net.minecraft.ItemStack(CHIP.get()).getCapability(LABEL)))
+            throw new AssertionError("Capability registration");
+        try {
+            capabilities.registerItem(LABEL, (stack, context) -> "late", CHIP.get());
+            throw new AssertionError("Capability freeze");
+        } catch (IllegalStateException expected) {}
         var fuel = new net.minecraft.ItemStack(CHIP.get());
         var nativeFuel = new net.minecraft.ItemStack(Item.ingotCopper);
         if (furnace.getItemBurnTime(fuel) != 321 || furnace.getItemHeatLevel(fuel) != 2

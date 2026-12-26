@@ -29,6 +29,7 @@ for mapping in intermediary:196 yarn:196+build.1; do
         cp tests/worldgen-loom/AttachmentApi.java "$main/java/example/"
     else
         sed -e 's/net.minecraft.Entity /net.minecraft.entity.Entity /g' \
+            -e 's/net.minecraft.ItemStack /net.minecraft.item.ItemStack /g' \
             -e 's/net.minecraft.World /net.minecraft.world.World /g' \
             -e 's/net.minecraft.Chunk /net.minecraft.world.chunk.Chunk /g' \
             -e 's/net.minecraft.TileEntity /net.minecraft.block.entity.BlockEntity /g' \

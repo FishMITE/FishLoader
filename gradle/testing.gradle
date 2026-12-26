@@ -214,3 +214,9 @@ tasks.register('checkAttachmentsRelease') {
     description = 'Verify attachment persistence, recovery, session isolation and two-client visibility.'
     dependsOn 'checkDataMapsRelease', ':builtins:fish-highway:test', 'eventLaunchTest', 'checkDimensionsRelease'
 }
+
+tasks.register('checkCapabilitiesRelease') {
+    group = 'verification'
+    description = 'Verify capability dispatch, diagnostics and cache invalidation on a dedicated server.'
+    dependsOn 'checkAttachmentsRelease', 'checkBuiltinBoundaries', 'registryLaunchTest'
+}

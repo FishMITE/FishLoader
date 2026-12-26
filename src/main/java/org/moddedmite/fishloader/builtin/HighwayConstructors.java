@@ -86,6 +86,17 @@ public final class HighwayConstructors {
     }
 
     public static void apply(ClassNode node) {
+        apply(node, true);
+    }
+
+    private static void apply(ClassNode node, boolean extensions) {
+        String extension = switch (node.name) {
+            case "net/minecraft/World" -> "net/neoforged/neoforge/common/extensions/ILevelExtension";
+            case "net/minecraft/Entity" -> "net/neoforged/neoforge/common/extensions/IEntityExtension";
+            case "net/minecraft/ItemStack" -> "net/neoforged/neoforge/common/extensions/IItemStackExtension";
+            default -> null;
+        };
+        if (extensions && extension != null && !node.interfaces.contains(extension)) node.interfaces.add(extension);
         if (Set.of("net/minecraft/World", "net/minecraft/Chunk", "net/minecraft/Entity", "net/minecraft/TileEntity").contains(node.name)) {
             String holder = "net/neoforged/neoforge/attachment/IAttachmentHolder";
             if (!node.interfaces.contains(holder)) node.interfaces.add(holder);
@@ -282,7 +293,7 @@ public final class HighwayConstructors {
                 if (missing.remove(entry.getName())) {
                     var node = new ClassNode();
                     new ClassReader(in.readAllBytes()).accept(node, 0);
-                    apply(node);
+                    apply(node, !Boolean.getBoolean("fish.compileBuiltins"));
                     var writer = new ClassWriter(0);
                     node.accept(writer);
                     out.write(writer.toByteArray());

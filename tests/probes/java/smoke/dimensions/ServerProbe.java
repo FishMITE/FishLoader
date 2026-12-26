@@ -64,6 +64,10 @@ public class ServerProbe {
             if (server.getCommandManager().executeCommand(server, "fish attachments " + action, false) <= 0)
                 throw new AssertionError("Attachment command failed " + action);
         }
+        for (String action : new String[]{"list", "providers dimension_live:side", "inspect block 8 160 8", "dump"}) {
+            if (server.getCommandManager().executeCommand(server, "fish capabilities " + action, false) <= 0)
+                throw new AssertionError("Capability command failed " + action);
+        }
         System.out.println("Dimension probe verified reload="+reload);
         server.initiateShutdown();
     }
