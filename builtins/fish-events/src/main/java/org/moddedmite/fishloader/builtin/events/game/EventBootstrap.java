@@ -90,9 +90,9 @@ public final class EventBootstrap implements Consumer<List<ModContainer>> {
                 }
             });
             if (Boolean.getBoolean("fish.events.trace")) {
-                System.out.printf("[fish-events] mod=%s bus=%s event=%s priority=%s receiveCanceled=%s handler=%s#%s%n",
+                System.out.println("[fish-events] mod=%s bus=%s event=%s priority=%s receiveCanceled=%s handler=%s#%s".formatted(
                         id, local ? "mod" : "game", event.getName(), sub.priority(), sub.receiveCanceled(),
-                        type.getName(), method.getName());
+                        type.getName(), method.getName()));
             }
         }
     }

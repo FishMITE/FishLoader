@@ -11,6 +11,11 @@ public final class RegisterEvent extends Event implements IModBusEvent {
 
     public RegisterEvent(Registry<?> registry) { this.registry = registry; }
     public Registry<?> getRegistry() { return registry; }
+    @SuppressWarnings("unchecked")
+    public <T> Registry<T> getRegistry(ResourceKey<? extends Registry<T>> key) {
+        return key.equals(registry.key()) ? (Registry<T>) registry : null;
+    }
+
     public ResourceKey<? extends Registry<?>> getRegistryKey() { return registry.key(); }
 
     public <T> void register(ResourceKey<? extends Registry<T>> key, Identifier name, Supplier<T> value) {

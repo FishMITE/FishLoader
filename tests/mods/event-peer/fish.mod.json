@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "id": "event_peer",
+  "version": "1.0.0",
+  "depends": {"fish-highway": "*"},
+  "entrypoints": {"main": ["peer.EventPeer"]}
+}

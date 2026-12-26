@@ -66,7 +66,13 @@ public record BuiltinExports(String module, boolean parent) {
                 "net.neoforged.fml.event.lifecycle.FMLLoadCompleteEvent",
                 "net.neoforged.neoforge.common.NeoForge",
                 "org.moddedmite.fishloader.api.event.ModEvents"));
-        add(owners, "fish-highway", false, Set.of("net.neoforged.neoforge.registries.RegisterEvent"));
+        add(owners, "fish-highway", false, Set.of("net.neoforged.neoforge.registries.RegisterEvent",
+                "net.neoforged.neoforge.registries.NewRegistryEvent",
+                "net.neoforged.neoforge.registries.RegistryBuilder",
+                "net.neoforged.neoforge.registries.DeferredRegister",
+                "net.neoforged.neoforge.registries.DeferredBlock",
+                "net.neoforged.neoforge.registries.DeferredItem",
+                "net.neoforged.neoforge.registries.DeferredHolder"));
         add(owners, "fish-highway", true, HighwayExports.PARENT);
         add(owners, "fish-highway", false, HighwayExports.KNOT);
         add(owners, "fish-commands", false, Set.of(

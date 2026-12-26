@@ -3,6 +3,9 @@ package smoke;
 import java.io.*;
 import java.util.*;
 import net.fabricmc.api.ModInitializer;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.neoforge.registries.DeferredItem;
+import org.moddedmite.fishloader.api.event.ModEvents;
 import net.minecraft.*;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.state.BlockState;
@@ -13,6 +16,8 @@ import org.moddedmite.fishloader.builtin.dimensions.game.*;
 import org.moddedmite.fishloader.builtin.highway.game.TerrainPass;
 
 public final class DimensionLive implements ModInitializer {
+    private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems("dimension_live");
+    public static final DeferredItem<Item> TOKEN = ITEMS.registerSimpleItem("token", p -> p.stacksTo(16));
     private static final Map<Identifier,NoiseBasedChunkGenerator<BlockState>> generators = new HashMap<>();
 
     public static void compare(World world, Chunk chunk, boolean reload) {
@@ -61,6 +66,7 @@ public final class DimensionLive implements ModInitializer {
                     || PlayerTravel.teleport(player,ridge,at,allow)!=PlayerTravel.Result.UNSAFE
                     || player.dimension!=3 || player.worldObj!=previous) throw new AssertionError("Preflight");
             player.inventory.setInventorySlotContents(5,new ItemStack(Block.brick,3));
+            player.inventory.setInventorySlotContents(6,TOKEN.toStack(2));
             for (int x=3;x<=4;x++) for (int z=3;z<=4;z++)
                 server.worldServerForDimension(4).setBlock(x,160,z,Block.stone.blockID,0,2);
             InteractionLive.player(player);
@@ -84,6 +90,10 @@ public final class DimensionLive implements ModInitializer {
             if (result!=PlayerTravel.Result.MOVED || player.posX!=at.x() || player.posZ!=at.z() || player.posY!=161)
                 throw new AssertionError("Explicit "+result);
         } else {
+            var token = player.inventory.getInventorySlotContents(6);
+            if (token == null || token.getItem() != TOKEN.get() || token.stackSize != 2)
+                throw new AssertionError("Deferred item lost on server restart");
+            System.out.println("Deferred item restored");
             player.setHealth(0);
             var replacement = manager.respawnPlayer(player,3,false);
             EventLive.check(0,1);
@@ -123,6 +133,7 @@ public final class DimensionLive implements ModInitializer {
     }
 
     public void onInitialize() {
+        ITEMS.register(ModEvents.get("dimension_live"));
         EventLive.install();
         Dimensions.reserve(2);
         var data = Loader.getInstance().getModContainer("dimension_live").orElseThrow().findPath("data").orElseThrow();

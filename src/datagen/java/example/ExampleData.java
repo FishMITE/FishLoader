@@ -54,7 +54,7 @@ public final class ExampleData implements DataEntrypoint {
                 },
                 new BlockLootSubProvider() {
                     protected void generate() {
-                        add(Identifier.parse("example:copper_ore"), new LootDefinition(List.of(
+                        add(ExampleContent.ORE, new LootDefinition(List.of(
                                 new Pool(1, List.of(Entry.table(loot, 1)), List.of(Condition.metadata(0),
                                         Condition.tool(Identifier.parse("stick")), Condition.exploded(false))))));
                     }
@@ -67,13 +67,13 @@ public final class ExampleData implements DataEntrypoint {
                 }));
         event.createProvider(out -> new ItemTagsProvider<Object>(out, event.getLookupProvider()) {
             protected void addTags(HolderLookup.Provider lookup) {
-                tag(Identifier.parse("example:copper")).addTag(net.minecraft.tags.TagKey.create(
+                tag(ExampleContent.COPPER).addTag(net.minecraft.tags.TagKey.create(
                         ResourceKey.createRegistryKey(Identifier.parse("item")), Identifier.parse("mite:ingots/copper")));
             }
         });
         event.createProvider(out -> new RecipeProvider(out) {
             protected void buildRecipes(RecipeOutput recipes) {
-                var copper = TagKey.create(ResourceKey.createRegistryKey(Identifier.parse("item")), Identifier.parse("example:copper"));
+                var copper = TagKey.create(ResourceKey.createRegistryKey(Identifier.parse("item")), ExampleContent.COPPER);
                 var result = Identifier.parse("mite:copper_nugget");
                 SimpleCookingRecipeBuilder.smelting(copper, result).heatLevel(2).count(2)
                         .save(recipes, Identifier.parse("example:smelt_copper"));
@@ -89,7 +89,7 @@ public final class ExampleData implements DataEntrypoint {
             entries.accept(root, new AdvancementDefinition(Optional.empty(),
                     new Display("Copper", "Obtain a copper ingot", Optional.of(Identifier.parse("minecraft:iron_ingot")),
                             Optional.of(Identifier.parse("example:block/copper_ore")), Frame.GOAL, true, false, false),
-                    Map.of("custom", Criterion.inventory(Identifier.parse("example:copper_ingot")),
+                    Map.of("custom", Criterion.inventory(ExampleContent.INGOT),
                             "native", Criterion.inventory(Identifier.parse("mite:copper_ingot"))),
                     List.of(List.of("custom", "native")), List.of(shaped)));
             entries.accept(Identifier.parse("example:craft"), new AdvancementDefinition(Optional.of(root),
@@ -116,14 +116,14 @@ public final class ExampleData implements DataEntrypoint {
         });
         event.createProvider(out -> new ModelProvider(out, modId()) {
             protected void registerModels(BlockModelGenerators blocks, ItemModelGenerators items) {
-                var ore = Identifier.parse("example:copper_ore");
+                var ore = ExampleContent.ORE;
                 var model = ore.withPrefix("block/");
                 var active = model.withSuffix("_active");
                 blocks.cube(model, model);
                 blocks.cube(active, active);
                 blocks.variants(ore, java.util.Map.of("lit=false", new Variant(model, 0),
                         "lit=true", new Variant(active, 0)), model);
-                items.generateFlatItem(Identifier.parse("example:copper_ingot"));
+                items.generateFlatItem(ExampleContent.INGOT);
             }
         });
         for (String locale : new String[]{"en_us", "zh_cn"}) {

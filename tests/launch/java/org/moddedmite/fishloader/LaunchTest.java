@@ -17,6 +17,51 @@ import static org.moddedmite.fishloader.GameFixture.*;
 import static org.moddedmite.fishloader.GameProcess.*;
 
 class LaunchTest {
+    @ParameterizedTest
+    @CsvSource({"client,true", "server,true", "client,false", "server,false"})
+    void eventCoexistence(String side, boolean peerFirst, @TempDir Path dir) throws Exception {
+        String highway = System.getProperty("probe.highwayMod");
+        String peer = System.getProperty("probe.eventPeer");
+        String mods = peerFirst ? peer + File.pathSeparator + highway : highway + File.pathSeparator + peer;
+        run(dir, classpath(side), Map.of("minecraft.path", GAME, "fabric.addMods", mods,
+                "fish.debug.disableModIds", "fish-legacy", "fish.events.trace", true),
+                "smoke.HighwayProbe", side).expect("EVENT_PEER_VERIFIED", "EVENT_SETUP_COMPLETE",
+                "mod=event_peer bus=game", "mod=highway_example bus=mod");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"duplicate,Duplicate registration", "cycle,Circular reference", "orphan,Missing block register"})
+    void registryConflict(String mode, String reason, @TempDir Path dir) throws Exception {
+        String mods = System.getProperty("probe.highwayMod") + File.pathSeparator + System.getProperty("probe.eventPeer");
+        run(dir, classpath("server"), Map.of("minecraft.path", GAME, "fabric.addMods", mods,
+                "fish.debug.disableModIds", "fish-legacy", "probe.registryFailure", mode),
+                "smoke.HighwayProbe", "server").expect("REGISTRY_REJECTED", reason);
+        String report = Files.readString(dir.resolve("debug/registries/conflicts.json"));
+        assertTrue(report.contains(reason), report);
+        if (mode.equals("duplicate")) {
+            for (String part : new String[]{"event_peer", "highway_example", "EventProbe.java:", "EventPeer.java:"})
+                assertTrue(report.contains(part), report);
+        }
+    }
+
+    @Test
+    void registryOrder(@TempDir Path dir) throws Exception {
+        String highway = System.getProperty("probe.highwayMod");
+        String peer = System.getProperty("probe.eventPeer");
+        Path output = Path.of(System.getProperty("probe.registryReport", dir.resolve("reports").toString()));
+        for (boolean first : new boolean[]{false, true}) {
+            String mods = first ? peer + File.pathSeparator + highway : highway + File.pathSeparator + peer;
+            Path report = first ? dir.resolve("reversed") : output;
+            run(dir.resolve("game-" + first), classpath("server"), Map.of("minecraft.path", GAME,
+                    "fabric.addMods", mods, "fish.debug.disableModIds", "fish-legacy",
+                    "fish.registries.reportDir", report), "smoke.HighwayProbe", "server").expect("EVENT_PEER_VERIFIED");
+            assertTrue(Files.readString(report.resolve("deferred.json")).contains("event_peer:token"));
+            assertTrue(Files.readString(report.resolve("dependencies.json")).contains("example:deferred_ore"));
+            assertTrue(Files.readString(report.resolve("conflicts.json")).contains("FROZEN"));
+        }
+        assertEquals(-1L, Files.mismatch(output.resolve("index.json"), dir.resolve("reversed/index.json")));
+    }
+
     @Test
     void highwayFurnaceConflict(@TempDir Path dir) throws Exception {
         run(dir, classpath("server"), Map.of("minecraft.path", GAME, "fish.debug.disableModIds", "fish-legacy",

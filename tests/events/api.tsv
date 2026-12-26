@@ -1,0 +1,76 @@
+type	bus	environment	cancellable	legacy	methods
+net.neoforged.fml.event.lifecycle.FMLClientSetupEvent	mod	client	false	-	-
+net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent	mod	common	false	-	-
+net.neoforged.fml.event.lifecycle.FMLDedicatedServerSetupEvent	mod	dedicated_server	false	-	-
+net.neoforged.fml.event.lifecycle.FMLLoadCompleteEvent	mod	common	false	-	-
+net.neoforged.neoforge.client.event.ClientTickEvent$Post	game	client	false	-	-
+net.neoforged.neoforge.client.event.ClientTickEvent$Pre	game	client	false	-	-
+net.neoforged.neoforge.client.event.RegisterClientCommandsEvent	game	client	false	-	getBuildContext()Lnet/minecraft/commands/CommandBuildContext; getDispatcher()Lcom/mojang/brigadier/CommandDispatcher;
+net.neoforged.neoforge.client.event.RegisterHudLayersEvent	mod	client	false	-	registerAbove(Ljava/lang/String;Ljava/lang/String;Lnet/neoforged/neoforge/client/event/RegisterHudLayersEvent$HudLayer;)V registerAboveAll(Ljava/lang/String;Lnet/neoforged/neoforge/client/event/RegisterHudLayersEvent$HudLayer;)V registerBelow(Ljava/lang/String;Ljava/lang/String;Lnet/neoforged/neoforge/client/event/RegisterHudLayersEvent$HudLayer;)V registerBelowAll(Ljava/lang/String;Lnet/neoforged/neoforge/client/event/RegisterHudLayersEvent$HudLayer;)V
+net.neoforged.neoforge.client.event.RenderHudEvent$Post	game	client	false	-	getGui()Lnet/minecraft/GuiIngame; getPartialTick()F
+net.neoforged.neoforge.client.event.RenderHudEvent$Pre	game	client	true	-	getGui()Lnet/minecraft/GuiIngame; getPartialTick()F
+net.neoforged.neoforge.client.event.RenderHudLayerEvent$Post	game	client	false	-	getGui()Lnet/minecraft/GuiIngame; getName()Ljava/lang/String; getPartialTick()F
+net.neoforged.neoforge.client.event.RenderHudLayerEvent$Pre	game	client	true	-	getGui()Lnet/minecraft/GuiIngame; getName()Ljava/lang/String; getPartialTick()F
+net.neoforged.neoforge.client.event.ScreenEvent$Closing	game	client	false	-	getScreen()Lnet/minecraft/GuiScreen;
+net.neoforged.neoforge.client.event.ScreenEvent$Opening	game	client	true	-	getNewScreen()Lnet/minecraft/GuiScreen; getScreen()Lnet/minecraft/GuiScreen; setNewScreen(Lnet/minecraft/GuiScreen;)V
+net.neoforged.neoforge.data.event.GatherDataEvent$Client	mod	common	false	-	createProvider(Ljava/util/function/Function;)Lnet/minecraft/data/DataProvider; getGenerator()Lnet/minecraft/data/DataGenerator; getLookupProvider()Ljava/util/concurrent/CompletableFuture;
+net.neoforged.neoforge.data.event.GatherDataEvent$Server	mod	common	false	-	createProvider(Ljava/util/function/Function;)Lnet/minecraft/data/DataProvider; getGenerator()Lnet/minecraft/data/DataGenerator; getLookupProvider()Ljava/util/concurrent/CompletableFuture;
+net.neoforged.neoforge.event.CommandEvent	game	common	true	net.xiaoyu233.fml.reload.event.HandleChatCommandEvent	getCommand()Ljava/lang/String; getResult()I getSender()Lnet/minecraft/ICommandSender; setResult(I)V
+net.neoforged.neoforge.event.RegisterCommandsEvent	game	common	false	-	getBuildContext()Lnet/minecraft/commands/CommandBuildContext; getCommandSelection()Lnet/minecraft/commands/Commands$CommandSelection; getDispatcher()Lcom/mojang/brigadier/CommandDispatcher;
+net.neoforged.neoforge.event.entity.EntityJoinLevelEvent	game	common	true	-	getEntity()Lnet/minecraft/Entity; getLevel()Lnet/minecraft/World;
+net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent	game	common	false	-	getEntity()Lnet/minecraft/Entity; getLevel()Lnet/minecraft/World;
+net.neoforged.neoforge.event.entity.EntityTravelToDimensionEvent	game	common	true	-	getDimension()I getEntity()Lnet/minecraft/Entity;
+net.neoforged.neoforge.event.entity.living.LivingDamageEvent$Post	game	common	false	-	getEntity()Lnet/minecraft/Entity; getEntity()Lnet/minecraft/EntityLivingBase; getHealthDamage()F getOriginalDamage()F getSource()Lnet/minecraft/DamageSource;
+net.neoforged.neoforge.event.entity.living.LivingDamageEvent$Pre	game	common	false	-	getEntity()Lnet/minecraft/Entity; getEntity()Lnet/minecraft/EntityLivingBase; getNewDamage()F getOriginalDamage()F getSource()Lnet/minecraft/DamageSource; setNewDamage(F)V
+net.neoforged.neoforge.event.entity.living.LivingDeathEvent	game	common	true	-	getEntity()Lnet/minecraft/Entity; getEntity()Lnet/minecraft/EntityLivingBase; getSource()Lnet/minecraft/DamageSource;
+net.neoforged.neoforge.event.entity.living.LivingDropsEvent	game	common	true	-	getDrops()Ljava/util/Collection; getEntity()Lnet/minecraft/Entity; getEntity()Lnet/minecraft/EntityLivingBase; getSource()Lnet/minecraft/DamageSource;
+net.neoforged.neoforge.event.entity.living.LivingHealEvent	game	common	true	-	getAmount()F getEntity()Lnet/minecraft/Entity; getEntity()Lnet/minecraft/EntityLivingBase; getOriginalAmount()F setAmount(F)V
+net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent	game	common	true	-	getAmount()F getEntity()Lnet/minecraft/Entity; getEntity()Lnet/minecraft/EntityLivingBase; getOriginalAmount()F getSource()Lnet/minecraft/DamageSource; setAmount(F)V
+net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent	game	common	true	-	getEntity()Lnet/minecraft/Entity; getEntity()Lnet/minecraft/EntityLivingBase; getOriginalStrength()F getStrength()F setStrength(F)V
+net.neoforged.neoforge.event.entity.player.AttackEntityEvent	game	common	true	-	getEntity()Lnet/minecraft/Entity; getEntity()Lnet/minecraft/EntityLivingBase; getEntity()Lnet/minecraft/EntityPlayer; getTarget()Lnet/minecraft/Entity;
+net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent$Post	game	common	false	-	getCurrentStack()Lnet/minecraft/ItemStack; getEntity()Lnet/minecraft/Entity; getEntity()Lnet/minecraft/EntityLivingBase; getEntity()Lnet/minecraft/EntityPlayer; getItemEntity()Lnet/minecraft/EntityItem; getOriginalStack()Lnet/minecraft/ItemStack; getPlayer()Lnet/minecraft/EntityPlayer;
+net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent$Pre	game	common	true	-	getEntity()Lnet/minecraft/Entity; getEntity()Lnet/minecraft/EntityLivingBase; getEntity()Lnet/minecraft/EntityPlayer; getItemEntity()Lnet/minecraft/EntityItem; getPlayer()Lnet/minecraft/EntityPlayer;
+net.neoforged.neoforge.event.entity.player.ItemTooltipEvent	game	client	false	-	getEntity()Lnet/minecraft/Entity; getEntity()Lnet/minecraft/EntityLivingBase; getEntity()Lnet/minecraft/EntityPlayer; getItemStack()Lnet/minecraft/ItemStack; getToolTip()Ljava/util/List; isAdvanced()Z
+net.neoforged.neoforge.event.entity.player.PlayerEvent$Clone	game	common	false	-	getEntity()Lnet/minecraft/Entity; getEntity()Lnet/minecraft/EntityLivingBase; getEntity()Lnet/minecraft/EntityPlayer; getOriginal()Lnet/minecraft/EntityPlayer; isWasDeath()Z
+net.neoforged.neoforge.event.entity.player.PlayerEvent$ItemCraftedEvent	game	common	false	-	getCrafting()Lnet/minecraft/ItemStack; getEntity()Lnet/minecraft/Entity; getEntity()Lnet/minecraft/EntityLivingBase; getEntity()Lnet/minecraft/EntityPlayer; getInventory()Lnet/minecraft/IInventory;
+net.neoforged.neoforge.event.entity.player.PlayerEvent$ItemSmeltedEvent	game	common	false	-	getEntity()Lnet/minecraft/Entity; getEntity()Lnet/minecraft/EntityLivingBase; getEntity()Lnet/minecraft/EntityPlayer; getSmelting()Lnet/minecraft/ItemStack;
+net.neoforged.neoforge.event.entity.player.PlayerEvent$PlayerChangedDimensionEvent	game	common	false	-	getEntity()Lnet/minecraft/Entity; getEntity()Lnet/minecraft/EntityLivingBase; getEntity()Lnet/minecraft/EntityPlayer; getFrom()I getTo()I
+net.neoforged.neoforge.event.entity.player.PlayerEvent$PlayerLoggedInEvent	game	common	false	net.xiaoyu233.fml.reload.event.PlayerLoggedInEvent	getEntity()Lnet/minecraft/Entity; getEntity()Lnet/minecraft/EntityLivingBase; getEntity()Lnet/minecraft/EntityPlayer;
+net.neoforged.neoforge.event.entity.player.PlayerEvent$PlayerLoggedOutEvent	game	common	false	-	getEntity()Lnet/minecraft/Entity; getEntity()Lnet/minecraft/EntityLivingBase; getEntity()Lnet/minecraft/EntityPlayer;
+net.neoforged.neoforge.event.entity.player.PlayerEvent$PlayerRespawnEvent	game	common	false	-	getEntity()Lnet/minecraft/Entity; getEntity()Lnet/minecraft/EntityLivingBase; getEntity()Lnet/minecraft/EntityPlayer; isEndConquered()Z
+net.neoforged.neoforge.event.entity.player.PlayerInteractEvent$EntityInteract	game	common	true	-	getEntity()Lnet/minecraft/Entity; getEntity()Lnet/minecraft/EntityLivingBase; getEntity()Lnet/minecraft/EntityPlayer; getItemStack()Lnet/minecraft/ItemStack; getLevel()Lnet/minecraft/World; getTarget()Lnet/minecraft/Entity;
+net.neoforged.neoforge.event.entity.player.PlayerInteractEvent$LeftClickBlock	game	common	true	-	getEntity()Lnet/minecraft/Entity; getEntity()Lnet/minecraft/EntityLivingBase; getEntity()Lnet/minecraft/EntityPlayer; getFace()Lnet/minecraft/EnumFace; getItemStack()Lnet/minecraft/ItemStack; getLevel()Lnet/minecraft/World; getX()I getY()I getZ()I
+net.neoforged.neoforge.event.entity.player.PlayerInteractEvent$RightClickBlock	game	common	true	-	getEntity()Lnet/minecraft/Entity; getEntity()Lnet/minecraft/EntityLivingBase; getEntity()Lnet/minecraft/EntityPlayer; getFace()Lnet/minecraft/EnumFace; getHitVec()Lnet/minecraft/RaycastCollision; getItemStack()Lnet/minecraft/ItemStack; getLevel()Lnet/minecraft/World;
+net.neoforged.neoforge.event.entity.player.PlayerInteractEvent$RightClickItem	game	common	true	-	getEntity()Lnet/minecraft/Entity; getEntity()Lnet/minecraft/EntityLivingBase; getEntity()Lnet/minecraft/EntityPlayer; getItemStack()Lnet/minecraft/ItemStack; getLevel()Lnet/minecraft/World;
+net.neoforged.neoforge.event.level.BlockEvent$EntityPlaceEvent	game	common	true	-	getEntity()Lnet/minecraft/Entity; getLevel()Lnet/minecraft/World; getPlacedBlock()Lnet/minecraft/world/level/block/state/BlockState; getPos()Lnet/minecraft/core/BlockPos; getReplacedBlock()Lnet/minecraft/world/level/block/state/BlockState; getState()Lnet/minecraft/world/level/block/state/BlockState;
+net.neoforged.neoforge.event.level.ChunkDataEvent$Load	game	common	false	-	getChunk()Lnet/minecraft/Chunk; getData()Lnet/minecraft/NBTTagCompound; getLevel()Lnet/minecraft/World;
+net.neoforged.neoforge.event.level.ChunkDataEvent$Save	game	common	false	-	getChunk()Lnet/minecraft/Chunk; getData()Lnet/minecraft/NBTTagCompound; getLevel()Lnet/minecraft/World;
+net.neoforged.neoforge.event.level.ChunkEvent$Load	game	common	false	-	getChunk()Lnet/minecraft/Chunk; getLevel()Lnet/minecraft/World;
+net.neoforged.neoforge.event.level.ChunkEvent$Unload	game	common	false	-	getChunk()Lnet/minecraft/Chunk; getLevel()Lnet/minecraft/World;
+net.neoforged.neoforge.event.level.ExplosionEvent$Detonate	game	common	false	-	getAffectedBlocks()Ljava/util/List; getAffectedEntities()Ljava/util/List; getExplosion()Lnet/minecraft/Explosion; getLevel()Lnet/minecraft/World;
+net.neoforged.neoforge.event.level.ExplosionEvent$Start	game	common	true	-	getExplosion()Lnet/minecraft/Explosion; getLevel()Lnet/minecraft/World;
+net.neoforged.neoforge.event.level.LevelEvent$Load	game	common	false	-	getLevel()Lnet/minecraft/World;
+net.neoforged.neoforge.event.level.LevelEvent$Save	game	common	false	-	getLevel()Lnet/minecraft/World;
+net.neoforged.neoforge.event.level.LevelEvent$Unload	game	common	false	-	getLevel()Lnet/minecraft/World;
+net.neoforged.neoforge.event.level.PistonEvent$Post	game	common	false	-	getDirection()I getLevel()Lnet/minecraft/World; getPos()Lnet/minecraft/core/BlockPos; getState()Lnet/minecraft/world/level/block/state/BlockState; isExtending()Z
+net.neoforged.neoforge.event.level.PistonEvent$Pre	game	common	true	-	getDirection()I getLevel()Lnet/minecraft/World; getPos()Lnet/minecraft/core/BlockPos; getState()Lnet/minecraft/world/level/block/state/BlockState; isExtending()Z
+net.neoforged.neoforge.event.level.block.BreakBlockEvent	game	common	true	-	getLevel()Lnet/minecraft/World; getPlayer()Lnet/minecraft/EntityPlayer; getPos()Lnet/minecraft/core/BlockPos; getState()Lnet/minecraft/world/level/block/state/BlockState; setNotifyClient(Z)V shouldNotifyClient()Z
+net.neoforged.neoforge.event.level.block.CropGrowEvent$Post	game	common	false	-	getLevel()Lnet/minecraft/World; getOriginalState()Lnet/minecraft/world/level/block/state/BlockState; getPos()Lnet/minecraft/core/BlockPos; getState()Lnet/minecraft/world/level/block/state/BlockState;
+net.neoforged.neoforge.event.level.block.CropGrowEvent$Pre	game	common	true	-	getLevel()Lnet/minecraft/World; getPos()Lnet/minecraft/core/BlockPos; getState()Lnet/minecraft/world/level/block/state/BlockState;
+net.neoforged.neoforge.event.server.ServerAboutToStartEvent	game	common	false	-	getServer()Lnet/minecraft/server/MinecraftServer;
+net.neoforged.neoforge.event.server.ServerStartedEvent	game	common	false	-	getServer()Lnet/minecraft/server/MinecraftServer;
+net.neoforged.neoforge.event.server.ServerStartingEvent	game	common	false	-	getServer()Lnet/minecraft/server/MinecraftServer;
+net.neoforged.neoforge.event.server.ServerStoppedEvent	game	common	false	-	getServer()Lnet/minecraft/server/MinecraftServer;
+net.neoforged.neoforge.event.server.ServerStoppingEvent	game	common	false	-	getServer()Lnet/minecraft/server/MinecraftServer;
+net.neoforged.neoforge.event.tick.EntityTickEvent$Post	game	common	false	-	getEntity()Lnet/minecraft/Entity;
+net.neoforged.neoforge.event.tick.EntityTickEvent$Pre	game	common	true	-	getEntity()Lnet/minecraft/Entity;
+net.neoforged.neoforge.event.tick.LevelTickEvent$Post	game	common	false	-	getLevel()Lnet/minecraft/World;
+net.neoforged.neoforge.event.tick.LevelTickEvent$Pre	game	common	false	-	getLevel()Lnet/minecraft/World;
+net.neoforged.neoforge.event.tick.PlayerTickEvent$Post	game	common	false	-	getEntity()Lnet/minecraft/Entity; getEntity()Lnet/minecraft/EntityLivingBase; getEntity()Lnet/minecraft/EntityPlayer;
+net.neoforged.neoforge.event.tick.PlayerTickEvent$Pre	game	common	false	-	getEntity()Lnet/minecraft/Entity; getEntity()Lnet/minecraft/EntityLivingBase; getEntity()Lnet/minecraft/EntityPlayer;
+net.neoforged.neoforge.event.tick.ServerTickEvent$Post	game	common	false	-	getServer()Lnet/minecraft/server/MinecraftServer;
+net.neoforged.neoforge.event.tick.ServerTickEvent$Pre	game	common	false	-	getServer()Lnet/minecraft/server/MinecraftServer;
+net.neoforged.neoforge.registries.NewRegistryEvent	mod	common	false	-	create(Lnet/neoforged/neoforge/registries/RegistryBuilder;)Lnet/minecraft/core/Registry; register(Lnet/minecraft/core/Registry;)V
+net.neoforged.neoforge.registries.RegisterEvent	mod	common	false	-	getRegistry()Lnet/minecraft/core/Registry; getRegistryKey()Lnet/minecraft/resources/ResourceKey; register(Lnet/minecraft/resources/ResourceKey;Ljava/util/function/Consumer;)V register(Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/resources/Identifier;Ljava/util/function/Supplier;)V
+org.moddedmite.fishloader.builtin.events.game.MetabolismEvent$Change	game	common	true	-	getEntity()Lnet/minecraft/Entity; getEntity()Lnet/minecraft/EntityLivingBase; getEntity()Lnet/minecraft/EntityPlayer; getPrevious()I getStat()Lorg/moddedmite/fishloader/builtin/events/game/MetabolismEvent$Change$Stat; getValue()I setValue(I)V
+org.moddedmite.fishloader.builtin.events.game.MetabolismEvent$Hunger	game	common	true	-	getAmount()F getEntity()Lnet/minecraft/Entity; getEntity()Lnet/minecraft/EntityLivingBase; getEntity()Lnet/minecraft/EntityPlayer; setAmount(F)V

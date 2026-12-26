@@ -25,6 +25,18 @@ def highwayMod = tasks.register('highwayModJar', Jar) {
     archiveFileName = 'highway-example.jar'
     destinationDirectory = layout.buildDirectory.dir('highway-example')
 }
+def peerClasses = tasks.register('compileEventPeer', JavaCompile) {
+    source 'tests/mods/event-peer/EventPeer.java'
+    classpath = files(loaderJar, tasks.named('enhanceHighway'))
+    destinationDirectory = layout.buildDirectory.dir('event-peer/classes')
+    options.release = 25
+}
+def peerJar = tasks.register('eventPeerJar', Jar) {
+    from peerClasses
+    from 'tests/mods/event-peer/fish.mod.json'
+    archiveFileName = 'event-peer.jar'
+    destinationDirectory = layout.buildDirectory.dir('event-peer')
+}
 def worldgenClasses = tasks.register('compileWorldgenMod', JavaCompile) {
     source 'src/datagen/java/example/PackCheck.java'
     source 'src/datagen/java/example/AtHeight.java'
@@ -84,7 +96,35 @@ tasks.register('datagenLaunchTest', Test) {
     mustRunAfter 'launchTest'
 }
 
-tasks.withType(Test).matching { it.name in ['launchTest', 'worldgenLaunchTest', 'datagenLaunchTest'] }.configureEach { task ->
+tasks.register('registryLaunchTest', Test) {
+    group = 'verification'
+    testClassesDirs = sourceSets.launchTest.output.classesDirs
+    classpath = sourceSets.launchTest.runtimeClasspath
+    useJUnitPlatform()
+    filter { includeTestsMatching 'org.moddedmite.fishloader.LaunchTest.registry*' }
+    def reports = layout.buildDirectory.dir('reports/registries')
+    outputs.dir(reports)
+    systemProperty 'probe.registryReport', reports.get().asFile.absolutePath
+}
+
+tasks.register('eventLaunchTest', Test) {
+    group = 'verification'
+    testClassesDirs = sourceSets.launchTest.output.classesDirs
+    classpath = sourceSets.launchTest.runtimeClasspath
+    useJUnitPlatform()
+    filter {
+        includeTestsMatching 'org.moddedmite.fishloader.LaunchTest.eventCoexistence'
+        includeTestsMatching '*MixinTest.appliesBuiltinMixins'
+        includeTestsMatching '*MixinTest.disablesLegacyMixins'
+    }
+    mustRunAfter 'launchTest'
+}
+
+tasks.withType(Test).matching { it.name in ['launchTest', 'registryLaunchTest', 'eventLaunchTest', 'worldgenLaunchTest', 'datagenLaunchTest'] }.configureEach { task ->
+    if (task.name in ['launchTest', 'registryLaunchTest', 'eventLaunchTest']) {
+        task.inputs.files(peerJar).withPropertyName('eventPeer')
+        task.systemProperty 'probe.eventPeer', peerJar.get().archiveFile.get().asFile.absolutePath
+    }
     def externalMod = providers.gradleProperty('worldgenModJar')
     def fixtureJar = externalMod.isPresent() ? file(externalMod.get()) : worldgenMod.get().archiveFile.get().asFile
     if (!externalMod.isPresent()) task.dependsOn worldgenMod
@@ -141,3 +181,15 @@ ext.configureModuleTests = { Project module ->
 def config = project(':config')
 config.sourceSets.test.java.setSrcDirs([config.file('test/java')])
 configureModuleTests(config)
+
+tasks.register('checkEventsRelease') {
+    group = 'verification'
+    description = 'Verify the event API, cross-mod dispatch, Mixin targets and live event probes.'
+    dependsOn 'eventLaunchTest', 'checkDimensionsRelease', 'checkEventApi'
+}
+
+tasks.register('checkRegistriesRelease') {
+    group = 'verification'
+    description = 'Check registry conflicts, stable IDs, datagen, events and live save reloads.'
+    dependsOn 'registryLaunchTest', 'checkEventsRelease'
+}

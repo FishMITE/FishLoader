@@ -1,11 +1,21 @@
 package org.moddedmite.fishloader.builtin.highway.game;
 
 import net.minecraft.Block;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.neoforge.registries.DeferredBlock;
+import net.neoforged.neoforge.registries.DeferredItem;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.minecraft.resources.ResourceKey;
+import java.util.*;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.PreviewReport;
 import net.minecraft.Entity;
 import org.moddedmite.fishloader.api.event.ModEvents;
 import net.neoforged.fml.event.lifecycle.*;
 import net.neoforged.neoforge.registries.RegisterEvent;
+import net.neoforged.neoforge.registries.NewRegistryEvent;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.resources.Identifier;
 import net.minecraft.Item;
 import net.minecraft.TileEntity;
 import net.minecraft.core.Registry;
@@ -21,13 +31,61 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /** One lifecycle per game class loader. Numeric constructors may run before either table exists. */
 public final class RegistryBootstrap {
-    private enum State { UNINITIALIZED, BOOTSTRAPPING, REGISTERING, DISPATCHING, FREEZING, FROZEN, FAILED }
+    private enum State { UNINITIALIZED, BOOTSTRAPPING, REGISTERING, CREATING, DISPATCHING, FREEZING, FROZEN, FAILED }
 
     private static final AtomicBoolean WRITING = new AtomicBoolean();
     private static volatile State state = State.UNINITIALIZED;
     private static Throwable failure;
 
     private RegistryBootstrap() {}
+
+    private static final Map<DeferredRegister<?>, String> plans = new LinkedHashMap<>();
+
+    public static boolean acceptingDeclarations() {
+        return state == State.UNINITIALIZED || state == State.BOOTSTRAPPING || state == State.REGISTERING;
+    }
+
+    public static void track(DeferredRegister<?> plan, IEventBus bus) {
+        if (!acceptingDeclarations()) throw new IllegalStateException("Late register during " + state);
+        plans.put(plan, ModEvents.owner(bus));
+    }
+
+    private static final Map<Identifier, Registry<?>> custom = new TreeMap<>();
+
+    public static <T> void addRegistry(Registry<T> registry) {
+        if (state != State.CREATING) throw new IllegalStateException("Expected NewRegistryEvent during registry creation");
+        var key = registry.key();
+        if (!key.equals(ResourceKey.createRegistryKey(key.identifier())))
+            throw new IllegalArgumentException("Invalid registry key " + key);
+        if (HolderLookup.Provider.builtins().lookupRegistry(key).isPresent()
+                || custom.putIfAbsent(key.identifier(), registry) != null)
+            throw new IllegalArgumentException("Duplicate registry " + key);
+    }
+
+    private static void preflight(List<Registry<?>> registries) {
+        var seen = new HashMap<ResourceKey<?>, DeferredHolder<?, ?>>();
+        RegistrationDiagnostics.begin(registries);
+        plans.forEach((plan, owner) -> plan.getEntries().forEach(holder -> RegistrationDiagnostics.declare(owner, holder)));
+        for (var plan : plans.keySet()) {
+            var registry = registries.stream().filter(r -> r.key().equals(plan.getRegistryKey())).findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("Unsupported registry " + plan.getRegistryKey()));
+            for (var holder : plan.getEntries()) {
+                var previous = seen.putIfAbsent(holder.key(), holder);
+                if (previous != null || registry.containsKey(holder.getId()))
+                    throw new IllegalArgumentException("Duplicate registration " + holder.key() + " between "
+                            + RegistrationDiagnostics.describe(previous) + " and " + RegistrationDiagnostics.describe(holder));
+            }
+        }
+        for (var holder : seen.values()) {
+            if (holder instanceof DeferredBlock<?> block && block.itemDeclaration() != null
+                    && seen.get(block.itemDeclaration().key()) != block.itemDeclaration())
+                throw new IllegalStateException("Missing item register for " + block.key());
+            if (holder instanceof DeferredItem<?> item && item.blockDeclaration() != null
+                    && seen.get(item.blockDeclaration().key()) != item.blockDeclaration())
+                throw new IllegalStateException("Missing block register for " + item.key());
+        }
+        plans.clear();
+    }
 
     public static void initialize(Registry<Block> blocks, Registry<Item> items) {
         if (state != State.UNINITIALIZED) throw new IllegalStateException("Registry bootstrap during " + state);
@@ -103,15 +161,23 @@ public final class RegistryBootstrap {
         }
         BuiltInRegistries.bootStrap();
         if (state != State.REGISTERING) throw new IllegalStateException("Cannot freeze during " + state);
-        state = State.DISPATCHING;
+        state = State.CREATING;
         // Listener factories acquire Highway's write guard themselves.
         try {
-            for (Registry<?> registry : java.util.List.of(BuiltInRegistries.DATA_COMPONENT_TYPE,
+            ModEvents.broadcast(NewRegistryEvent::new);
+            state = State.DISPATCHING;
+            var registries = new ArrayList<>(List.<Registry<?>>of(BuiltInRegistries.DATA_COMPONENT_TYPE,
                     BuiltInRegistries.BLOCK, BuiltInRegistries.ITEM, BuiltInRegistries.ENTITY_TYPE,
-                    BuiltInRegistries.BLOCK_ENTITY_TYPE, BuiltInRegistries.POTION, BuiltInRegistries.ENCHANTMENT)) {
+                    BuiltInRegistries.BLOCK_ENTITY_TYPE, BuiltInRegistries.POTION, BuiltInRegistries.ENCHANTMENT));
+            registries.addAll(custom.values());
+            var lookup = HolderLookup.Provider.create(registries.toArray(Registry<?>[]::new));
+            HolderLookup.Provider.bindBuiltins(() -> lookup);
+            preflight(registries);
+            for (Registry<?> registry : registries) {
                 ModEvents.broadcast(() -> new RegisterEvent(registry));
             }
         } catch (RuntimeException | Error failure) {
+            RegistrationDiagnostics.finish(state.name(), failure);
             fail(failure);
             throw failure;
         }
@@ -135,6 +201,7 @@ public final class RegistryBootstrap {
             BuiltInRegistries.BLOCK_ENTITY_TYPE.freeze();
             BuiltInRegistries.POTION.freeze();
             BuiltInRegistries.ENCHANTMENT.freeze();
+            custom.values().forEach(Registry::freeze);
             var tags = new TagLoader.Startup();
             BuiltInRegistries.bindStartupTags(tags);
             LootPacks.install();
@@ -145,7 +212,9 @@ public final class RegistryBootstrap {
             RegistryLayout.initialize();
             state = State.FROZEN;
             report.publish(tags);
+            RegistrationDiagnostics.finish(state.name(), null);
         } catch (RuntimeException | Error error) {
+            RegistrationDiagnostics.finish(state.name(), error);
             fail(error);
             throw error;
         } finally {

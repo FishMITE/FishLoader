@@ -12,6 +12,13 @@ import java.util.stream.Stream;
 public sealed interface Holder<T> {
     enum Kind { DIRECT, REFERENCE }
 
+    /** Late references must expose the canonical registry holder for identity checks. */
+    non-sealed interface Delegating<T> extends Holder<T> {
+        @Override Holder<T> getDelegate();
+    }
+
+    default Holder<T> getDelegate() { return this; }
+
     T value();
     Kind kind();
     Optional<ResourceKey<T>> unwrapKey();

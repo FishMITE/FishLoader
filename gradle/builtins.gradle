@@ -197,3 +197,29 @@ def eventIndex = tasks.register('generateEventIndex', JavaExec) {
     args roots.files.collect { it.absolutePath }
 }
 checkIndex.configure { dependsOn eventIndex }
+
+tasks.register('checkEventApi') {
+    group = 'verification'
+    description = 'Reject removal or incompatible changes to published event contracts.'
+    dependsOn eventIndex
+    def baseline = file('tests/events/api.tsv')
+    def eventReport = layout.buildDirectory.file('reports/events/index.json')
+    inputs.files(baseline, eventReport)
+    doLast {
+        def events = new groovy.json.JsonSlurper().parse(eventReport.get().asFile).collectEntries { [(it.type): it] }
+        def failures = []
+        baseline.readLines('UTF-8').drop(1).each { line ->
+            def (type, bus, side, cancel, legacy, methods) = line.split('\t', -1)
+            def event = events[type]
+            if (!event) {
+                failures << "Missing event $type"
+            } else {
+                if ([event.bus, event.environment, event.cancellable.toString(), event.legacyCounterpart ?: '-'] !=
+                        [bus, side, cancel, legacy]) failures << "Changed event metadata for $type"
+                def missing = methods == '-' ? [] : methods.tokenize(' ') - event.methods
+                if (missing) failures << "Missing methods on $type: $missing"
+            }
+        }
+        if (failures) throw new GradleException(failures.join('\n'))
+    }
+}

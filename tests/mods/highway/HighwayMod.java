@@ -36,6 +36,8 @@ import static net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.Item;
 import net.minecraft.ItemBlock;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraft.ItemStack;
 import net.minecraft.Material;
 import net.minecraft.resources.Identifier;
@@ -184,6 +186,51 @@ public final class HighwayMod implements ModInitializer {
                 || !json.equals(saved) || !rule.equals(codec.parse(ops, saved).getOrThrow())) {
             throw new AssertionError("Material rule mismatch " + saved);
         }
+    }
+
+    private static final class DeferredShot extends EntitySnowball {
+        DeferredShot(EntityType<DeferredShot> type, World world) { super(world); }
+    }
+
+    static void deferred(net.neoforged.bus.api.IEventBus bus) {
+        var items = DeferredRegister.createItems("example");
+        var blocks = DeferredRegister.createBlocks("example");
+        var components = DeferredRegister.createDataComponents("example");
+        var entities = DeferredRegister.createEntities("example");
+        var tiles = DeferredRegister.createBlockEntities("example");
+        var potions = DeferredRegister.createPotions("example");
+        var enchants = DeferredRegister.createEnchantments("example");
+        var level = components.<Integer>registerComponentType("deferred_level", b -> b.persistent(Codec.INT));
+        var chip = items.registerSimpleItem("new_chip", p -> p.stacksTo(16).component(level.get(), 4));
+        var ore = blocks.register("new_ore", CopperOre::new);
+        var form = items.registerBlockItem(ore, SaltItem::new);
+        var rock = blocks.registerSimpleBlock("new_rock", p -> p.strength(2));
+        var rockItem = items.registerSimpleBlockItem(rock);
+        try {
+            items.registerSimpleBlockItem(rock);
+            throw new AssertionError("Repeated item form");
+        } catch (IllegalArgumentException expected) {}
+        var shot = entities.registerEntityType("new_shot", DeferredShot.class, DeferredShot::new, MobCategory.MISC);
+        var tile = tiles.registerBlockEntityType("new_storage", ConflictingStorage.class, ConflictingStorage::new, ore);
+        var potion = potions.registerPotion("new_potion", SamplePotion::new);
+        var enchant = enchants.registerEnchantment("new_enchant", SampleEnchantment::new);
+        items.register(bus);
+        blocks.register(bus);
+        entities.register(bus);
+        tiles.register(bus);
+        potions.register(bus);
+        enchants.register(bus);
+        components.register(bus);
+        bus.addListener(FMLCommonSetupEvent.class, event -> {
+            if (chip.toStack(2).get(level.get()) != 4 || chip.toStack(2).stackSize != 2
+                    || ore.toStack().getItem() != form.get() || form.get().getBlock() != ore.get()
+                    || rock.asItem() != rockItem.get() || rockItem.get().getBlock() != rock.get()
+                    || Highway.getEntityType(DeferredShot.class).orElseThrow() != shot.get()
+                    || Highway.getBlockEntityType(ore.get()).orElseThrow() != tile.get()
+                    || Potion.potionTypes[potion.get().getId()] != potion.get()
+                    || Enchantment.enchantmentsList[enchant.get().effectId] != enchant.get())
+                throw new AssertionError("Deferred registry adapters");
+        });
     }
 
     private static final class SamplePotion extends Potion {
@@ -360,7 +407,7 @@ public final class HighwayMod implements ModInitializer {
         System.out.println("Highway external mod verified");
     }
 
-    private static final class CopperOre extends Block implements EntityBlock {
+    static final class CopperOre extends Block implements EntityBlock {
         @Override public int dropBlockAsEntityItem(net.minecraft.BlockBreakInfo info) {
             if (info.world == null) return 17;
             return super.dropBlockAsEntityItem(info);

@@ -45,6 +45,8 @@ public class ClientProbe {
                 throw new AssertionError("Unexpected recovery");
             var item = mc.thePlayer.inventory.getInventorySlotContents(5);
             if (item==null || item.stackSize!=3) return;
+            var token = mc.thePlayer.inventory.getInventorySlotContents(6);
+            if (token == null || token.stackSize != 2 || token.getItem() != smoke.DimensionLive.TOKEN.get()) return;
             System.out.println("Recovery verified");
             stage = 5;
             mc.theWorld.sendQuittingDisconnectingPacket();

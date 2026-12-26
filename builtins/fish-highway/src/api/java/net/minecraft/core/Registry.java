@@ -23,7 +23,7 @@ public interface Registry<T> extends IdMap<T> {
     default Codec<Holder<T>> holderByNameCodec() {
         return Identifier.CODEC.flatXmap(id -> getHolder(id).<DataResult<Holder<T>>>map(DataResult::success)
                         .orElseGet(() -> DataResult.error(() -> "Unknown " + id + " in " + key())),
-                holder -> holder.unwrapKey().filter(k -> getHolder(k).orElse(null) == holder)
+                holder -> holder.unwrapKey().filter(k -> getHolder(k).orElse(null) == holder.getDelegate())
                         .map(ResourceKey::identifier).map(DataResult::success)
                         .orElseGet(() -> DataResult.error(() -> "Direct or foreign holder in " + key())));
     }

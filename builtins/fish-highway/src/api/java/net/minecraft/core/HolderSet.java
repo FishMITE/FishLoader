@@ -15,7 +15,7 @@ public sealed interface HolderSet<T> extends Iterable<Holder<T>> {
     default Holder<T> get(int index) { return contents().get(index); }
     default Iterator<Holder<T>> iterator() { return contents().iterator(); }
     default Stream<Holder<T>> stream() { return contents().stream(); }
-    default boolean contains(Holder<T> holder) { return contents().contains(holder); }
+    default boolean contains(Holder<T> holder) { return contents().stream().anyMatch(entry -> entry.getDelegate().equals(holder.getDelegate())); }
 
     static <T> Direct<T> direct(List<? extends Holder<T>> values) {
         return new Direct<>(List.copyOf(values));
@@ -46,7 +46,7 @@ public sealed interface HolderSet<T> extends Iterable<Holder<T>> {
         public List<Holder<T>> contents() { return contents; }
         public Optional<TagKey<T>> unwrapKey() { return Optional.of(key); }
         public boolean contains(Holder<T> holder) {
-            return holder instanceof Holder.Reference<T> ref && ref.belongsTo(owner) && ref.is(key);
+            return holder.getDelegate() instanceof Holder.Reference<T> ref && ref.belongsTo(owner) && ref.is(key);
         }
     }
 }

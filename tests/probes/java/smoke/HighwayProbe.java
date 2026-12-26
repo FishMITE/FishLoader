@@ -116,6 +116,18 @@ public final class HighwayProbe {
                 ModelChecks.verify();
                 SoundChecks.verify();
             }
+            if (System.getProperty("probe.registryFailure") != null) {
+                try {
+                    RegistryBootstrap.finish();
+                    throw new AssertionError("Registry failure accepted");
+                } catch (RuntimeException expected) {
+                    expected.printStackTrace();
+                }
+                reject(RegistryBootstrap::finish);
+                if (BuiltInRegistries.isFrozen()) throw new AssertionError("Frozen after failure");
+                System.out.println("REGISTRY_REJECTED");
+                return;
+            }
             StatList.nopInit();
             checkGameSlots();
             if (args.length > 1 && ("corrupt".equals(args[1]) || "corruptEntity".equals(args[1]))) {
