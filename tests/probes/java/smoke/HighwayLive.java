@@ -13,6 +13,8 @@ import java.nio.file.Path;
 public final class HighwayLive implements ModInitializer {
     public static final Path DIR = Path.of(System.getProperty("probe.liveDir"));
     public static final IntegerProperty COLOR = IntegerProperty.create("color", 0, 31);
+    public static final net.minecraft.tags.TagKey<Block> LAMPS = net.minecraft.tags.TagKey.create(
+            net.minecraft.core.registries.Registries.BLOCK, Identifier.parse("live:lamps"));
     public static Block lamp;
     public static volatile int renderedColor = -1;
 

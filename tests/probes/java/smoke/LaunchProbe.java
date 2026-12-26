@@ -97,12 +97,12 @@ public final class LaunchProbe {
             } else {
                 LoaderProbe.verify();
                 LifecycleProbe.verify(side);
-                MultiBlockProbe.verify();
                 SaveBaseline.verify();
                 LegacyApiProbe.verify();
                 HighwayProbe.checkGameSlots();
             }
             net.minecraft.core.registries.BuiltInRegistries.freeze();
+            if (!Boolean.getBoolean("probe.ric")) MultiBlockProbe.verify();
             load("net.minecraft.NetLoginHandler");
             LoginProbe.verify();
             System.out.println("Launch probe passed on " + side + " " + FishLoader.getModsJson());

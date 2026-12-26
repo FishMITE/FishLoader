@@ -2,12 +2,16 @@ package net.minecraft.core;
 
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.tags.TagKey;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -15,13 +19,17 @@ import java.util.Set;
 
 /** Single-writer registry. Finish registration before sharing the frozen registry with readers. */
 public class MappedRegistry<T> implements WritableRegistry<T> {
-    private record Entry<T>(ResourceKey<T> key, int id) {}
+    private record Entry<T>(Holder.Reference<T> holder, int id) {}
 
     private final ResourceKey<? extends Registry<T>> key;
     private final Map<Identifier, T> byName = new LinkedHashMap<>();
     private final IdentityHashMap<T, Entry<T>> byValue = new IdentityHashMap<>();
     private final ArrayList<T> byId = new ArrayList<>();
     private boolean frozen;
+
+    private record Tags<T>(Map<TagKey<T>, HolderSet.Named<T>> sets,
+                           Map<Holder.Reference<T>, Set<TagKey<T>>> reverse) {}
+    private volatile Tags<T> tags;
 
     public MappedRegistry(ResourceKey<? extends Registry<T>> key) {
         this.key = Objects.requireNonNull(key);
@@ -52,14 +60,73 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
         validateWrite(name);
         Objects.requireNonNull(value, "value");
         var previous = byValue.get(value);
-        if (previous != null) throw new IllegalArgumentException(name + " already registered as " + previous.key());
+        if (previous != null) throw new IllegalArgumentException(name + " already registered as " + previous.holder().key());
         int id = idForRegistration(value);
         if (id < 0 || byId(id) != null) throw new IllegalArgumentException("Invalid or occupied slot " + id + " for " + name);
 
         while (byId.size() <= id) byId.add(null);
         byId.set(id, value);
-        byValue.put(value, new Entry<>(name, id));
+        byValue.put(value, new Entry<>(new Holder.Reference<>(this, name, value), id));
         byName.put(name.identifier(), value);
+    }
+
+    private Optional<Holder.Reference<T>> reference(T value) {
+        var entry = byValue.get(value);
+        return entry == null ? Optional.empty() : Optional.of(entry.holder());
+    }
+
+    @Override
+    public Optional<Holder.Reference<T>> getHolder(Identifier id) {
+        return reference(getValue(id));
+    }
+
+    @Override
+    public Optional<Holder.Reference<T>> getHolder(int id) {
+        return reference(byId(id));
+    }
+
+    @Override
+    public Holder<T> wrapAsHolder(T value) {
+        var entry = byValue.get(value);
+        return entry == null ? Holder.direct(value) : entry.holder();
+    }
+
+    /** Single writer. Only publish after validating all memberships in both directions. */
+    protected final void bindTags(Map<TagKey<T>, ? extends Collection<Holder.Reference<T>>> definitions) {
+        if (!frozen || tags != null) throw new IllegalStateException("Cannot bind tags for " + key);
+        var sets = new LinkedHashMap<TagKey<T>, HolderSet.Named<T>>();
+        var reverse = new IdentityHashMap<Holder.Reference<T>, Set<TagKey<T>>>();
+        definitions.forEach((tag, members) -> {
+            if (!tag.isFor(key)) throw new IllegalArgumentException("Wrong registry for " + tag);
+            var unique = new LinkedHashSet<>(members);
+            for (var ref : unique) {
+                if (!ref.belongsTo(this)) throw new IllegalArgumentException("Foreign holder " + ref.key() + " in " + tag);
+                reverse.computeIfAbsent(ref, ignored -> new LinkedHashSet<>()).add(tag);
+            }
+            sets.put(tag, new HolderSet.Named<>(this, tag, List.copyOf(unique)));
+        });
+        reverse.replaceAll((ref, keys) -> Collections.unmodifiableSet(keys));
+        tags = new Tags<>(Collections.unmodifiableMap(sets), Collections.unmodifiableMap(reverse));
+    }
+
+    private Tags<T> requireTags() {
+        var snapshot = tags;
+        if (snapshot == null) throw new IllegalStateException("Tags not bound for " + key);
+        return snapshot;
+    }
+
+    final Set<TagKey<T>> tagsOf(Holder.Reference<T> ref) {
+        return requireTags().reverse().getOrDefault(ref, Set.of());
+    }
+
+    @Override
+    public Optional<HolderSet.Named<T>> getTag(TagKey<T> tag) {
+        return Optional.ofNullable(requireTags().sets().get(tag));
+    }
+
+    @Override
+    public Set<TagKey<T>> getTagNames() {
+        return requireTags().sets().keySet();
     }
 
     @Override
@@ -70,13 +137,13 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
     @Override
     public Identifier getKey(T value) {
         var entry = byValue.get(value);
-        return entry == null ? null : entry.key().identifier();
+        return entry == null ? null : entry.holder().key().identifier();
     }
 
     @Override
     public Optional<ResourceKey<T>> getResourceKey(T value) {
         var entry = byValue.get(value);
-        return entry == null ? Optional.empty() : Optional.of(entry.key());
+        return entry == null ? Optional.empty() : Optional.of(entry.holder().key());
     }
 
     @Override

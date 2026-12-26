@@ -54,6 +54,9 @@ public record BlockState(Block block, int metadata, int extension) {
     }
 
     public boolean isAir() { return block == null; }
+    public boolean is(net.minecraft.tags.TagKey<Block> tag) {
+        return !isAir() && BLOCK.wrapAsHolder(block).is(tag);
+    }
     public Block getBlock() { return block; }
     public int getMetadata() { return metadata; }
     @SuppressWarnings("unchecked")

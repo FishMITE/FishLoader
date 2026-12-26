@@ -281,6 +281,11 @@ public final class HighwayNetworkProbe {
                 }
             } else {
                 var sig = Files.readString(dir.resolve("hello"));
+                if (Boolean.getBoolean("probe.otherTags")) {
+                    check(!hello.accepts(List.of(sig)), "Incompatible tags accepted");
+                    System.out.println("Highway rejected incompatible tags");
+                    return;
+                }
                 if (Boolean.getBoolean("probe.otherColors")) {
                     check(!hello.accepts(List.of(sig)), "Incompatible state definition accepted");
                     System.out.println("Highway rejected incompatible state definition");
@@ -291,7 +296,7 @@ public final class HighwayNetworkProbe {
                     System.out.println("Highway rejected incompatible entity layout");
                     return;
                 }
-                check(sig.startsWith("fish-highway/8/") && !hello.accepts(List.of(sig.replace("/8/", "/7/"))),
+                check(sig.startsWith("fish-highway/9/") && !hello.accepts(List.of(sig.replace("/9/", "/8/"))),
                         "Protocol version");
                 check(hello.accepts(List.of("FishModLoader", sig)) && !hello.accepts(List.of(sig, sig))
                         && !hello.accepts(List.of("FishModLoader")) && !hello.accepts(List.of(sig + "0")), "Handshake");

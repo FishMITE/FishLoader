@@ -597,6 +597,7 @@ tasks.register('benchmarkHighway', JavaExec) {
     doFirst { workingDir.mkdirs() }
     classpath = probeClasspaths.server
     mainClass = 'smoke.HighwayCapacityProbe'
+    systemProperty 'probe.capacityTags', providers.gradleProperty('highwayTags').getOrElse('false')
     systemProperty 'minecraft.path', namedGame.absolutePath
     systemProperty 'java.awt.headless', true
     args providers.gradleProperty('highwayBlocks').getOrElse('5000'),

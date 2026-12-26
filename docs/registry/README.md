@@ -1,6 +1,6 @@
 # fish-highway 资源标识符与注册表
 
-设计草案见 [突破方块和物品的固定容量](capacity.md) 和 [第九阶段规划](stage-9.md)。下文记录已实现的各阶段行为。
+设计草案见 [突破方块和物品的固定容量](capacity.md)、[第九阶段规划](stage-9.md) 和 [第十阶段规划](stage-10.md)。下文记录已实现的各阶段行为。
 
 `fish-highway` 是客户端和服务端必选的内置模块，依赖 `fish-mite`。公共 API 使用 [1.21.11 Mojmap 的 Identifier 命名](https://mappings.dev/1.21.11/net/minecraft/resources/Identifier.html)，由父加载器共享。没有引入 Codec、网络流或 Brigadier 依赖。游戏侧转换工具由 Knot 加载。
 
@@ -830,7 +830,7 @@ Highway.registerTerrainPass(Identifier.parse("example:ore_patch"), (world, terra
 
 ## 第九阶段 9.0a–b　状态定义、运行时编号和区块读写
 
-[方块状态、区块内存与存档兼容](stage-9.md) 规划了 9.0–9.5。首项是让同一种方块拥有超过 16 种状态，并在只改扩展属性时正确保存和同步。当前世界版本为 8，区块节格式为 2，联机协议为 8。
+[方块状态、区块内存与存档兼容](stage-9.md) 规划了 9.0–9.5。首项是让同一种方块拥有超过 16 种状态，并在只改扩展属性时正确保存和同步。第九阶段的世界版本为 8，区块节格式为 2，联机协议为 8。
 
 9.0a 已实现按步长计算组合索引、惰性整数区间和按资源名排序的运行时状态区间。普通属性通过 `stateProperties` 声明，仍最多 16 种组合。探针可用 `StateDefinition.Builder.addExtended` 验证扩展属性。完整索引使用 `getStateIndex()`，`getMetadata()` 只返回兼容部分。运行时状态号 0 表示空气，其他编号只在冻结后有效。
 
@@ -975,6 +975,12 @@ var ingot = batch.item(Identifier.parse("example:ingot"), Ingot::new);
 batch.register();
 Highway.preserveOnItem(lamp.get(), Lamp.COLOR);
 ```
+
+## 第十阶段　注册项引用与标签
+
+**当前协议 9，双端需要同时升级。** 世界格式 8 和区块节格式 2 保持不变。六张表在启动时加载 `data/<namespace>/tags/<registry>/<path>.json`，标签成员和顺序参与握手。客户端和服务端分别加载，修改后需要重启。
+
+物品用 `Highway.is(stack, tag)`，方块用 `state.is(tag)`。首批内置 `mite:ingots/copper` 和 `mite:ores/copper`。跨模组追加、诊断与测试见[第十阶段说明](stage-10.md)。
 
 ## 早期设计记录
 

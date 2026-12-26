@@ -284,6 +284,9 @@ public final class HighwayProbe {
             var stone = net.minecraft.world.level.block.state.BlockState.of(Block.stone, 15);
             if (!states.decode(0).isAir() || !states.decode(states.encode(stone)).equals(stone))
                 throw new AssertionError("Frozen state ranges");
+            var copper = net.minecraft.tags.TagKey.create(BuiltInRegistries.BLOCK.key(), Identifier.parse("mite:ores/copper"));
+            if (!net.minecraft.world.level.block.state.BlockState.of(Block.oreCopper, 0).is(copper)
+                    || states.decode(0).is(copper) || stone.is(copper)) throw new AssertionError("Block tags");
             checkGameSlots();
             reject(() -> new ProbeItem(6001));
             System.out.println("Highway automatic freeze verified on " + side);
@@ -362,6 +365,11 @@ public final class HighwayProbe {
         RegistryBootstrap.finish();
         BuiltInRegistries.freeze();
         if (!BuiltInRegistries.isFrozen()) throw new AssertionError("Failed to freeze both registries");
+        var copper = net.minecraft.tags.TagKey.create(BuiltInRegistries.ITEM.key(), Identifier.parse("mite:ingots/copper"));
+        if (BuiltInRegistries.ITEM.getTag(copper).orElseThrow().size() != 2
+                || !Highway.is(new net.minecraft.ItemStack(ingot), copper)
+                || !Highway.is(new net.minecraft.ItemStack(Item.ingotCopper), copper)
+                || Highway.is(new net.minecraft.ItemStack(Item.ingotIron), copper)) throw new AssertionError("Copper tags");
         BuiltInRegistries.ENTITY_TYPE.freeze();
         BuiltInRegistries.BLOCK_ENTITY_TYPE.freeze();
         reject(() -> new ProbeItem(6001));

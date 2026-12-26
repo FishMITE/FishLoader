@@ -2,12 +2,32 @@ package net.minecraft.core;
 
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.tags.TagKey;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
 public interface Registry<T> extends IdMap<T> {
     ResourceKey<? extends Registry<T>> key();
+
+    Optional<Holder.Reference<T>> getHolder(Identifier id);
+    Optional<Holder.Reference<T>> getHolder(int id);
+    Holder<T> wrapAsHolder(T value);
+    Optional<HolderSet.Named<T>> getTag(TagKey<T> tag);
+    Set<TagKey<T>> getTagNames();
+
+    default Optional<Holder.Reference<T>> getHolder(ResourceKey<T> key) {
+        return key.isFor(key()) ? getHolder(key.identifier()) : Optional.empty();
+    }
+
+    default Holder.Reference<T> getHolderOrThrow(ResourceKey<T> key) {
+        return getHolder(key).orElseThrow(() -> new IllegalStateException("Missing key " + key));
+    }
+
+    default Iterable<Holder<T>> getTagOrEmpty(TagKey<T> tag) {
+        return getTag(tag).<Iterable<Holder<T>>>map(set -> set).orElse(List.of());
+    }
 
     Identifier getKey(T value);
 

@@ -10,6 +10,9 @@ import net.xiaoyu233.fml.util.Constants;
 import net.xiaoyu233.fml.util.RemoteModInfo;
 import org.moddedmite.fishloader.builtin.BuiltinPlan;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -60,6 +63,23 @@ final class ModRegistry {
 
    List<ModContainerImpl> registrationOrder() {
       return registrationOrder;
+   }
+
+   Map<String, List<Path>> dataRoots() {
+      var roots = ImmutableMap.<String, List<Path>>builder();
+      registrationOrder.stream()
+              .filter(mod -> isBundled(mod) || !mod.getMetadata().getType().equals("builtin"))
+              .sorted(Comparator.comparingInt((ModContainerImpl mod) -> !isBundled(mod) ? 2
+                      : mod.getMetadata().getId().equals("fish-highway") ? 0 : 1)
+                      .thenComparing(mod -> mod.getMetadata().getId()))
+              .forEach(mod -> {
+                 String id = mod.getMetadata().getId();
+                 String directory = isBundled(mod) ? "META-INF/fishloader/builtins/" + id + "/data" : "data";
+                 var paths = mod.getRootPaths().reversed().stream().map(root -> root.resolve(directory))
+                         .filter(Files::isDirectory).distinct().toList();
+                 if (!paths.isEmpty()) roots.put(id, paths);
+              });
+      return roots.buildOrThrow();
    }
 
    boolean isBundled(ModContainerImpl mod) {

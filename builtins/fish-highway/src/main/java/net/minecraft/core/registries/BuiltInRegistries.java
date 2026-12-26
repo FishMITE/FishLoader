@@ -1,5 +1,6 @@
 package net.minecraft.core.registries;
 
+import org.moddedmite.fishloader.builtin.highway.game.TagLoader;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.Block;
@@ -19,6 +20,11 @@ public final class BuiltInRegistries {
     private abstract static class GameRegistry<T> extends MappedRegistry<T> {
         GameRegistry(ResourceKey<? extends Registry<T>> key) {
             super(key);
+        }
+
+        private Runnable prepareTags(TagLoader.Startup startup) {
+            var definitions = startup.load(this);
+            return () -> bindTags(definitions);
         }
 
         @Override
@@ -127,6 +133,13 @@ public final class BuiltInRegistries {
 
     /** Class initialization performs the binding on first use, including direct field access. */
     public static void bootStrap() {}
+
+    public static void bindStartupTags(TagLoader.Startup startup) {
+        if (!RegistryBootstrap.freezing()) throw new IllegalStateException("Not freezing registries");
+        var bindings = java.util.List.<Registry<?>>of(BLOCK, BLOCK_ENTITY_TYPE, ENCHANTMENT, ENTITY_TYPE, ITEM, POTION)
+                .stream().map(table -> ((GameRegistry<?>) table).prepareTags(startup)).toList();
+        bindings.forEach(Runnable::run);
+    }
 
     public static void freeze() {
         RegistryBootstrap.finish();

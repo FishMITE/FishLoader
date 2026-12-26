@@ -1,0 +1,54 @@
+package net.minecraft.core;
+
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.tags.TagKey;
+
+import java.util.Objects;
+import java.util.Optional;
+import java.util.stream.Stream;
+
+/** Registration creates bound references only. Direct values never acquire a registry identity. */
+public sealed interface Holder<T> {
+    enum Kind { DIRECT, REFERENCE }
+
+    T value();
+    Kind kind();
+    Optional<ResourceKey<T>> unwrapKey();
+    boolean is(TagKey<T> tag);
+    Stream<TagKey<T>> tags();
+
+    default boolean isBound() { return true; }
+    default boolean is(Identifier id) { return unwrapKey().map(key -> key.identifier().equals(id)).orElse(false); }
+    default boolean is(ResourceKey<T> key) { return unwrapKey().filter(key::equals).isPresent(); }
+
+    static <T> Direct<T> direct(T value) { return new Direct<>(value); }
+
+    record Direct<T>(T value) implements Holder<T> {
+        public Direct { Objects.requireNonNull(value); }
+        public Kind kind() { return Kind.DIRECT; }
+        public Optional<ResourceKey<T>> unwrapKey() { return Optional.empty(); }
+        public boolean is(TagKey<T> tag) { return false; }
+        public Stream<TagKey<T>> tags() { return Stream.empty(); }
+    }
+
+    final class Reference<T> implements Holder<T> {
+        private final MappedRegistry<T> owner;
+        private final ResourceKey<T> key;
+        private final T value;
+
+        Reference(MappedRegistry<T> owner, ResourceKey<T> key, T value) {
+            this.owner = owner;
+            this.key = key;
+            this.value = value;
+        }
+
+        public ResourceKey<T> key() { return key; }
+        public T value() { return value; }
+        public Kind kind() { return Kind.REFERENCE; }
+        public Optional<ResourceKey<T>> unwrapKey() { return Optional.of(key); }
+        public boolean is(TagKey<T> tag) { return owner.tagsOf(this).contains(tag); }
+        public Stream<TagKey<T>> tags() { return owner.tagsOf(this).stream(); }
+        boolean belongsTo(MappedRegistry<T> registry) { return owner == registry; }
+    }
+}

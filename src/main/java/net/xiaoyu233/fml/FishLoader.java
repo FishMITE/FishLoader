@@ -178,6 +178,11 @@ public final class FishLoader {
       return Optional.empty();
    }
 
+   /** Common data sources, independent of client asset discovery. Lowest priority first. */
+   public static Map<String, List<Path>> dataRoots() {
+      return mods.dataRoots();
+   }
+
    public static ImmutableMap<String, ModContainerImpl> getModsMap() {
       return mods.snapshot();
    }

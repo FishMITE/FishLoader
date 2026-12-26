@@ -82,6 +82,9 @@ class LaunchTest {
                     "smoke.HighwayNetworkProbe",
                     side, dir.toString()).expect("Highway network " + side + " verified");
         }
+        run(dir.resolve("tags"), classpath("client"), Map.of("minecraft.path", GAME,
+                "fabric.addMods", FIXTURES.resolve("tag-change"), "probe.otherTags", true),
+                "smoke.HighwayNetworkProbe", "client", dir.toString()).expect("Highway rejected incompatible tags");
         run(dir.resolve("colors"), classpath("client"), Map.of("minecraft.path", GAME, "probe.otherColors", true),
                 "smoke.HighwayNetworkProbe", "client", dir.toString()).expect("Highway rejected incompatible state definition");
         run(dir.resolve("mismatch"), classpath("client"), Map.of("minecraft.path", GAME, "probe.extraField", true),
@@ -200,6 +203,9 @@ class LaunchTest {
         assertTrue(Files.readString(report.resolve("block.json")).contains("\"example:copper_ore\""));
         assertTrue(Files.readString(report.resolve("item.json")).contains("\"compat:later\""));
         assertTrue(Files.readString(report.resolve("entity_type.json")).contains("HighwayMod$Projectile"));
+        String tags = Files.readString(report.resolve("tags.json"));
+        assertTrue(tags.contains("mite:ingots/copper") && tags.contains("example:copper_ingot")
+                && tags.contains("mite:copper_ingot") && tags.contains("copper.json"));
         String tiles = Files.readString(report.resolve("block_entity_type.json"));
         assertTrue(tiles.contains("example:copper_ore"));
         assertTrue(tiles.contains(order.equals("mapped") ? "compat:custom_storage" : "compat:old_storage"));

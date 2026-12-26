@@ -29,6 +29,7 @@ public class LiveClient {
         }
         var state = ((WorldBlockStateAccess) (Object) mc.theWorld).getBlockState(livePos);
         if (state.getBlock() != lamp) return;
+        if (!state.is(LAMPS)) throw new AssertionError("Missing client lamp tag");
         int color = state.getValue(COLOR);
         if (color == 3 && state.metadata() == 1 && !Files.exists(DIR.resolve("seen"))) Files.createFile(DIR.resolve("seen"));
         if (color == 23 && state.metadata() == 1 && !Files.exists(DIR.resolve("colored"))) Files.createFile(DIR.resolve("colored"));

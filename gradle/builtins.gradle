@@ -13,6 +13,11 @@ implementations.values().each { mod ->
     configureBuiltinAccess(mod)
     if (mod.file('src/test/java').isDirectory()) {
         mod.fishBuiltin.testLibraries.from(loaderCoreClasses)
+        if (mod.name == 'fish-highway') {
+            mod.fishBuiltin.testLibraries.from(configurations.shaded.incoming.artifactView {
+                componentFilter { id -> id instanceof ModuleComponentIdentifier && id.module == 'gson' }
+            }.files)
+        }
         configureModuleTests(mod)
     }
 }
@@ -95,13 +100,18 @@ def index = tasks.register('generateBuiltinIndex', JavaExec) {
         }
     }
 }
-def assets = runtimeProjects.collectEntries { [(it.name): it.fileTree('src/main/assets')] }
+def resourceTrees = [:]
+runtimeProjects.each { mod ->
+    ['assets', 'data'].each { kind ->
+        resourceTrees["${mod.name}/$kind".toString()] = mod.fileTree("src/main/$kind")
+    }
+}
 
 tasks.named('processResources') {
     into(catalog) {
         from(index)
         from(declarations)
-        assets.each { id, tree -> from(tree) { into "${id}/assets" } }
+        resourceTrees.each { path, tree -> from(tree) { into path } }
         duplicatesStrategy = DuplicatesStrategy.FAIL
     }
 }
@@ -110,7 +120,7 @@ def checkIndex = tasks.register('checkBuiltinIndex') {
     group = 'verification'
     description = 'Verify parent classes and builtin resources in both loader archives.'
     def archives = ['jar', 'shadowJar'].collect { tasks.named(it, Jar).flatMap { it.archiveFile } }
-    inputs.files(archives, declarations, index, assets.values())
+    inputs.files(archives, declarations, index, resourceTrees.values())
     def parentClasses = files(loaderClasses, exportedClasses).asFileTree.matching { include '**/*.class' }
     inputs.files(parentClasses)
     doLast {
@@ -118,9 +128,9 @@ def checkIndex = tasks.register('checkBuiltinIndex') {
         declarations.visit { entry ->
             if (!entry.directory) expected[catalog + '/' + entry.relativePath.pathString] = entry.file
         }
-        assets.each { id, tree ->
+        resourceTrees.each { path, tree ->
             tree.visit { entry ->
-                if (!entry.directory) expected["$catalog/$id/assets/${entry.relativePath.pathString}".toString()] = entry.file
+                if (!entry.directory) expected["$catalog/$path/${entry.relativePath.pathString}".toString()] = entry.file
             }
         }
         parentClasses.visit { entry ->

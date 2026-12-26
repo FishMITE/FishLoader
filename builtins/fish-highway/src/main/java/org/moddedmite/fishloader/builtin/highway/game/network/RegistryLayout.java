@@ -106,7 +106,24 @@ public final class RegistryLayout {
         names(hash, BLOCK_ENTITY_TYPE.keySet().stream().map(Object::toString).sorted().toList());
         fixedIds(hash, net.minecraft.core.registries.BuiltInRegistries.POTION);
         fixedIds(hash, net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT);
+        tags(hash, BLOCK);
+        tags(hash, BLOCK_ENTITY_TYPE);
+        tags(hash, net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT);
+        tags(hash, ENTITY_TYPE);
+        tags(hash, ITEM);
+        tags(hash, net.minecraft.core.registries.BuiltInRegistries.POTION);
         digest = hash.digest();
+    }
+
+    private static <T> void tags(MessageDigest hash, net.minecraft.core.Registry<T> registry) {
+        text(hash, registry.key().identifier().toString());
+        number(hash, registry.getTagNames().size());
+        for (var tag : registry.getTagNames().stream().sorted(java.util.Comparator.comparing(t -> t.identifier())).toList()) {
+            text(hash, tag.identifier().toString());
+            var members = registry.getTag(tag).orElseThrow();
+            number(hash, members.size());
+            for (var member : members) text(hash, member.unwrapKey().orElseThrow().identifier().toString());
+        }
     }
 
     /** Potion and enchantment references remain numeric in R196 packets, so peers must share exact slots. */

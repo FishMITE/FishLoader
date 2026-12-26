@@ -13,6 +13,7 @@ def highwayClasses = tasks.register('compileHighwayMod', JavaCompile) {
 def highwayMod = tasks.register('highwayModJar', Jar) {
     from highwayClasses
     from 'tests/mods/highway/fish.mod.json'
+    from('tests/mods/highway/data') { into 'data' }
     archiveFileName = 'highway-example.jar'
     destinationDirectory = layout.buildDirectory.dir('highway-example')
 }

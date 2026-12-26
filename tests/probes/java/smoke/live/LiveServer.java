@@ -32,7 +32,7 @@ public class LiveServer {
             var pos = new BlockPos(Integer.parseInt(xyz[0]), Integer.parseInt(xyz[1]), Integer.parseInt(xyz[2]));
             var world = (WorldBlockStateAccess) (Object) server.worldServers[0];
             var state = world.getBlockState(pos);
-            if (state.getBlock() != lamp || state.metadata() != 6 || state.getValue(COLOR) != 23
+            if (state.getBlock() != lamp || !state.is(LAMPS) || state.metadata() != 6 || state.getValue(COLOR) != 23
                     || world.getBlockState(pos.above()).getBlock() != Block.stone)
                 throw new AssertionError("Reload failed at " + pos);
             System.out.println("Live reload verified");

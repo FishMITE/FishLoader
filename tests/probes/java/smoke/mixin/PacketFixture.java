@@ -12,16 +12,13 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 public class PacketFixture {
     @Redirect(method = "<init>(II[SILnet/minecraft/World;)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/World;getChunkFromChunkCoords(II)Lnet/minecraft/Chunk;"))
     private Chunk chunk(World world, int x, int z) {
-        return null;
-    }
-
-    @Redirect(method = "<init>(II[SILnet/minecraft/World;)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/Chunk;getBlockID(III)I"))
-    private int blockId(Chunk chunk, int x, int y, int z) {
-        return (x << 8) | y;
-    }
-
-    @Redirect(method = "<init>(II[SILnet/minecraft/World;)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/Chunk;getBlockMetadata(III)I"))
-    private int metadata(Chunk chunk, int x, int y, int z) {
-        return z;
+        var chunk = new Chunk(world, x, z);
+        var section = new net.minecraft.ExtendedBlockStorage(240, true);
+        chunk.getBlockStorageArray()[15] = section;
+        section.setExtBlockID(0, 15, 1, net.minecraft.Block.stone.blockID);
+        section.setExtBlockMetadata(0, 15, 1, 1);
+        section.setExtBlockID(15, 15, 15, net.minecraft.Block.stone.blockID);
+        section.setExtBlockMetadata(15, 15, 15, 15);
+        return chunk;
     }
 }

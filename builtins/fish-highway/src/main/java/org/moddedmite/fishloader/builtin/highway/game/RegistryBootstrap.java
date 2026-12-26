@@ -119,11 +119,13 @@ public final class RegistryBootstrap {
             BuiltInRegistries.BLOCK_ENTITY_TYPE.freeze();
             BuiltInRegistries.POTION.freeze();
             BuiltInRegistries.ENCHANTMENT.freeze();
+            var tags = new TagLoader.Startup();
+            BuiltInRegistries.bindStartupTags(tags);
             StatSerialization.initialize();
             RuntimeStates.initialize();
             RegistryLayout.initialize();
             state = State.FROZEN;
-            report.publish();
+            report.publish(tags);
         } catch (RuntimeException | Error error) {
             fail(error);
             throw error;

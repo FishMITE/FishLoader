@@ -169,7 +169,7 @@ final class RegistryReport {
         return result;
     }
 
-    void publish() {
+    void publish(TagLoader.Startup tags) {
         if (!unresolved.isEmpty()) {
             LOGGER.log(System.Logger.Level.WARNING, "Keeping " + unresolved.size()
                     + " numeric-only slots without registry keys: " + unresolved.keySet().stream().limit(10).toList()
@@ -179,6 +179,7 @@ final class RegistryReport {
         try {
             var dir = Files.createDirectories(Path.of(System.getProperty("user.dir"), "debug", "registries"));
             var gson = new GsonBuilder().setPrettyPrinting().create();
+            Files.writeString(dir.resolve("tags.json"), gson.toJson(tags.report));
             Files.writeString(dir.resolve("block.json"), gson.toJson(entries(BLOCK)));
             Files.writeString(dir.resolve("item.json"), gson.toJson(entries(ITEM)));
             Files.writeString(dir.resolve("entity_type.json"), gson.toJson(types(ENTITY_TYPE, EntityListAccessor.classes())));

@@ -10,6 +10,24 @@ import org.moddedmite.fishloader.builtin.highway.game.Highway;
 /** Opt-in, headless registration benchmark. No reserved slots or texture loading. */
 public final class HighwayCapacityProbe {
     public static void main(String[] args) throws Exception {
+        if (Boolean.getBoolean("probe.capacityTags")) {
+            int count = Integer.parseInt(args[1]);
+            var root = java.nio.file.Files.createTempDirectory(java.nio.file.Path.of("."), "tag-pack-").toAbsolutePath();
+            java.nio.file.Files.writeString(root.resolve("fish.mod.json"),
+                    """
+                    {"schemaVersion":1,"id":"capacity_tags","version":"1.0.0"}
+                    """);
+            var folder = java.nio.file.Files.createDirectories(root.resolve("data/capacity/tags/item"));
+            try (var writer = java.nio.file.Files.newBufferedWriter(folder.resolve("ingots.json"))) {
+                writer.write("{\"values\":[");
+                for (int i = 0; i < count; i++) {
+                    if (i > 0) writer.write(',');
+                    writer.write("\"capacity:ingot_" + i + "\"");
+                }
+                writer.write("]}");
+            }
+            System.setProperty("fabric.addMods", root.toString());
+        }
         Bootstrap.launch("smoke.HighwayCapacityProbe$Target", args, true);
     }
 
@@ -46,6 +64,19 @@ public final class HighwayCapacityProbe {
             BuiltInRegistries.freeze();
             long frozen = System.nanoTime();
             long after = heap();
+            var tag = net.minecraft.tags.TagKey.create(BuiltInRegistries.ITEM.key(), Identifier.parse("capacity:ingots"));
+            boolean tagged = Boolean.getBoolean("probe.capacityTags");
+            if (tagged && BuiltInRegistries.ITEM.getTag(tag).orElseThrow().size() != items)
+                throw new AssertionError("Tag size mismatch");
+            if (items > 0) {
+                var ref = BuiltInRegistries.ITEM.getHolder(Identifier.parse("capacity:ingot_0")).orElseThrow();
+                int hits = 0;
+                long query = System.nanoTime();
+                for (int i = 0; i < 1_000_000; i++) if (ref.is(tag)) hits++;
+                long elapsed = System.nanoTime() - query;
+                if (hits != (tagged ? 1_000_000 : 0)) throw new AssertionError("Tag query mismatch");
+                System.out.println("Highway tagged=" + tagged + " millionQueriesMs=" + elapsed / 1e6);
+            }
             int highest = 0;
             for (int i = 0; i < blocks; i++) {
                 var key = Identifier.parse("capacity:ore_" + i);
@@ -59,7 +90,8 @@ public final class HighwayCapacityProbe {
             for (int i = 0; i < items; i++) {
                 var key = Identifier.parse("capacity:ingot_" + i);
                 var item = BuiltInRegistries.ITEM.getValue(key);
-                if (!(item instanceof Ingot) || Item.itemsList[item.itemID] != item) throw new AssertionError(key);
+                if (!(item instanceof Ingot) || Item.itemsList[item.itemID] != item
+                        || BuiltInRegistries.ITEM.wrapAsHolder(item).is(tag) != tagged) throw new AssertionError(key);
             }
             System.out.println(String.format(java.util.Locale.ROOT,
                     "Highway blocks=%d standaloneItems=%d forms=%d highestBlock=%d arrays=%d/%d registerMs=%.2f freezeMs=%.2f heapDeltaMiB=%.2f",
