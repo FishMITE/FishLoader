@@ -20,6 +20,7 @@ public class LaunchClassBlocker {
         loader.blockClassPrefix("com.google.gson.");
         loader.blockClassPrefix("com.mojang.serialization.");
         loader.blockClassPrefix("com.mojang.datafixers.");
+        loader.blockClassPrefix("com.mojang.brigadier.");
         loader.blockClassPrefix("net.fabricmc.loader.");
         loader.blockClassPrefix("net.fabricmc.api.");
         loader.blockClassPrefix("com.chocohead.mm.");

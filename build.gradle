@@ -231,6 +231,7 @@ dependencies {
     shaded(libs.datafixerupper) {
         exclude group: 'it.unimi.dsi', module: 'fastutil'
     }
+    shaded libs.brigadier
     shaded libs.gson
     shaded libs.guava
     shaded libs.jsr305

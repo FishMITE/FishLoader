@@ -226,3 +226,10 @@ fish-events-client	org.moddedmite.fishloader.builtin.events.game.mixin.TooltipEv
 fish-events	org.moddedmite.fishloader.builtin.events.game.mixin.FoodEvents	net.minecraft.FoodStats	applied
 fish-events	org.moddedmite.fishloader.builtin.events.game.mixin.InsulinEvents	net.minecraft.EntityPlayer	applied
 fish-events	org.moddedmite.fishloader.builtin.events.game.mixin.CommandEvents	net.minecraft.CommandHandler	applied
+fish-commands	org.moddedmite.fishloader.builtin.commands.game.mixin.CommandHandlerMixin	net.minecraft.CommandHandler	applied
+fish-commands	org.moddedmite.fishloader.builtin.commands.game.mixin.NetServerHandlerMixin	net.minecraft.NetServerHandler	applied
+fish-commands	org.moddedmite.fishloader.builtin.commands.game.mixin.ServerConfigurationManagerMixin	net.minecraft.ServerConfigurationManager	applied
+fish-commands-client	org.moddedmite.fishloader.builtin.commands.game.mixin.NetClientHandlerMixin	net.minecraft.NetClientHandler	applied
+fish-commands-client	org.moddedmite.fishloader.builtin.commands.game.mixin.GuiTextFieldMixin	net.minecraft.GuiTextField	applied
+fish-commands-client	org.moddedmite.fishloader.builtin.commands.game.mixin.GuiChatMixin	net.minecraft.GuiChat	applied
+fish-commands-client	org.moddedmite.fishloader.builtin.commands.game.mixin.EntityClientPlayerMPMixin	net.minecraft.EntityClientPlayerMP	applied

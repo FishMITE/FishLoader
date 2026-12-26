@@ -133,6 +133,9 @@ public final class BuiltInRegistries {
 
     static {
         RegistryBootstrap.initialize(BLOCK, ITEM);
+        net.minecraft.core.HolderLookup.Provider.bindBuiltins(() -> net.minecraft.core.HolderLookup.Provider.create(
+                BLOCK, ITEM, ENTITY_TYPE, BLOCK_ENTITY_TYPE, POTION, ENCHANTMENT, DATA_COMPONENT_TYPE
+        ));
     }
 
     /** Class initialization performs the binding on first use, including direct field access. */

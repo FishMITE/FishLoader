@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "id": "fish-commands",
+  "kind": "mod",
+  "required": true,
+  "environment": "*",
+  "depends": {"fish-mite": "*", "fish-events": "*", "fish-highway": "*"},
+  "mixins": ["fish.commands.mixins.json"],
+  "entrypoints": {}
+}

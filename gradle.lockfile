@@ -13,6 +13,7 @@ com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava=comp
 com.google.j2objc:j2objc-annotations:3.1=compileClasspath,runtimeClasspath,shaded,testCompileClasspath,testRuntimeClasspath
 com.ibm.icu:icu4j:79.1=launchLibs,legacyRuntime
 com.mojang:authlib:1.5.21=launchLibs,legacyRuntime
+com.mojang:brigadier:1.3.11=compileClasspath,runtimeClasspath,shaded,testCompileClasspath,testRuntimeClasspath
 com.mojang:datafixerupper:8.0.16=compileClasspath,runtimeClasspath,shaded,testCompileClasspath,testRuntimeClasspath
 com.mojang:patchy:1.1=legacyRuntime
 com.mojang:text2speech:1.11.3=legacyRuntime

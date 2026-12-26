@@ -1,0 +1,241 @@
+package net.minecraft.commands;
+
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.ParseResults;
+import com.mojang.brigadier.StringReader;
+import com.mojang.brigadier.arguments.ArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
+import com.mojang.brigadier.context.ContextChain;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import java.util.OptionalInt;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+import javax.annotation.Nullable;
+import net.minecraft.ChatMessageComponent;
+import net.minecraft.EnumChatFormatting;
+import net.minecraft.ServerPlayer;
+import net.minecraft.server.commands.EffectCommands;
+import net.minecraft.server.commands.EnchantCommand;
+import net.minecraft.server.commands.GameModeCommand;
+import net.minecraft.server.commands.GiveCommand;
+import net.minecraft.server.commands.HelpCommand;
+import net.minecraft.server.commands.KillCommand;
+import net.minecraft.server.commands.SetBlockCommand;
+import net.minecraft.server.commands.SummonCommand;
+import net.minecraft.server.commands.TeleportCommand;
+import net.minecraft.server.commands.TimeCommand;
+import net.minecraft.server.permissions.PermissionCheck;
+import net.minecraft.server.permissions.PermissionProviderCheck;
+import net.minecraft.server.permissions.PermissionSetSupplier;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import org.moddedmite.fishloader.builtin.commands.game.network.ServerCommandNetwork;
+
+public class Commands {
+    public static final String COMMAND_PREFIX = "/";
+    private final CommandBuildContext buildContext;
+    private final CommandDispatcher<CommandSourceStack> dispatcher;
+    private final SuggestionBox suggestionBox;
+    private final ParseBox parseBox;
+
+    public Commands(CommandBuildContext buildContext, Consumer<CommandDispatcher<CommandSourceStack>> commandRegistration) {
+        this.buildContext = buildContext;
+        this.dispatcher = new CommandDispatcher<>();
+        commandRegistration.accept(this.dispatcher);
+        this.suggestionBox = SuggestionBox.fromFullTree(this.dispatcher);
+        this.parseBox = ParseBox.fromFullTree(this.dispatcher);
+    }
+
+    public Commands(CommandSelection selection, CommandBuildContext buildContext) {
+        this(buildContext, dispatcher -> registerAll(dispatcher, selection, buildContext));
+    }
+
+    public static void registerAll(
+            CommandDispatcher<CommandSourceStack> dispatcher,
+            CommandSelection selection,
+            CommandBuildContext buildContext
+    ) {
+        registerBuiltinCommands(dispatcher, selection, buildContext);
+        NeoForge.EVENT_BUS.post(new RegisterCommandsEvent(dispatcher, selection, buildContext));
+    }
+
+    public static void registerBuiltinCommands(
+            CommandDispatcher<CommandSourceStack> dispatcher,
+            CommandSelection selection,
+            CommandBuildContext buildContext
+    ) {
+        EffectCommands.register(dispatcher);
+        EnchantCommand.register(dispatcher);
+        GameModeCommand.register(dispatcher);
+        GiveCommand.register(dispatcher);
+        HelpCommand.register(dispatcher);
+        KillCommand.register(dispatcher);
+        SetBlockCommand.register(dispatcher);
+        SummonCommand.register(dispatcher);
+        TeleportCommand.register(dispatcher);
+        TimeCommand.register(dispatcher);
+    }
+
+    public static String trimOptionalPrefix(String command) {
+        String trimmed = command.trim();
+        return trimmed.startsWith(COMMAND_PREFIX) ? trimmed.substring(1) : trimmed;
+    }
+
+    public int performPrefixedCommand(CommandSourceStack sender, String command) {
+        String clean = trimOptionalPrefix(command);
+        return performCommand(sender, this.parseBox.parse(clean, ParseContext.of(sender, this.buildContext.registries())), clean);
+    }
+
+    /**
+     * Attempts to execute a Brigadier command. Returns {@link OptionalInt#empty()} when the root
+     * command is unknown so the caller can fall back to legacy MITE command handling.
+     */
+    public OptionalInt tryPerformPrefixedCommand(CommandSourceStack sender, String command) {
+        String clean = trimOptionalPrefix(command);
+        if (clean.isEmpty()) {
+            return OptionalInt.empty();
+        }
+        ParseBox.Result parsed = this.parseBox.parse(clean, ParseContext.of(sender, this.buildContext.registries()));
+        if (parsed.isEmpty()) {
+            return OptionalInt.empty();
+        }
+        return OptionalInt.of(performCommand(sender, parsed, clean));
+    }
+
+    public static int performCommand(CommandSourceStack sender, ParseBox.Result parsed, String commandString) {
+        ContextChain<CommandSourceStack> chain = finishParsing(parsed, sender);
+        if (chain == null) {
+            return 0;
+        }
+        try {
+            return chain.executeAll(sender, (context, success, result) -> {});
+        } catch (CommandSyntaxException e) {
+            reportSyntaxException(sender, e);
+            return 0;
+        } catch (Exception e) {
+            String detail = e.getMessage() == null ? e.getClass().getName() : e.getMessage();
+            sender.sendFailure("Command failed: " + detail);
+            return 0;
+        }
+    }
+
+    @Nullable
+    private static ContextChain<CommandSourceStack> finishParsing(ParseBox.Result command, CommandSourceStack sender) {
+        try {
+            return command.unpack();
+        } catch (CommandSyntaxException e) {
+            reportSyntaxException(sender, e);
+            return null;
+        }
+    }
+
+    private static void reportSyntaxException(CommandSourceStack sender, CommandSyntaxException e) {
+        sender.sendFailure(e.getRawMessage().getString());
+        if (e.getInput() != null && e.getCursor() >= 0) {
+            int cursor = Math.min(e.getInput().length(), e.getCursor());
+            StringBuilder snippet = new StringBuilder();
+            if (cursor > 10) {
+                snippet.append("...");
+            }
+            snippet.append(e.getInput(), Math.max(0, cursor - 10), cursor);
+            ChatMessageComponent context = ChatMessageComponent.createFromText(snippet.toString())
+                    .setColor(EnumChatFormatting.GRAY);
+            if (cursor < e.getInput().length()) {
+                context.appendComponent(ChatMessageComponent.createFromText(e.getInput().substring(cursor))
+                        .setColor(EnumChatFormatting.RED)
+                        .setUnderline(true));
+            }
+            context.appendComponent(ChatMessageComponent.createFromText("<--[HERE]")
+                    .setColor(EnumChatFormatting.RED)
+                    .setItalic(true));
+            sender.sendSystemMessage(context);
+        }
+    }
+
+    public static LiteralArgumentBuilder<CommandSourceStack> literal(String literal) {
+        return LiteralArgumentBuilder.literal(literal);
+    }
+
+    public static <T> RequiredArgumentBuilder<CommandSourceStack, T> argument(String name, ArgumentType<T> type) {
+        return RequiredArgumentBuilder.argument(name, type);
+    }
+
+    public static <T extends PermissionSetSupplier> PermissionProviderCheck<T> hasPermission(PermissionCheck permission) {
+        return new PermissionProviderCheck<>(permission);
+    }
+
+    public static <T extends PermissionSetSupplier> PermissionProviderCheck<T> hasPermission(int level) {
+        return hasPermission(CommandPermissionLevels.forLevel(level));
+    }
+
+    public static Predicate<String> createValidator(ParseFunction parser) {
+        return value -> {
+            try {
+                parser.parse(new StringReader(value));
+                return true;
+            } catch (CommandSyntaxException ignored) {
+                return false;
+            }
+        };
+    }
+
+    public static void validateParseResults(ParseResults<?> command) throws CommandSyntaxException {
+        CommandSyntaxException parseException = getParseException(command);
+        if (parseException != null) {
+            throw parseException;
+        }
+    }
+
+    @Nullable
+    public static CommandSyntaxException getParseException(ParseResults<?> parse) {
+        if (!parse.getReader().canRead()) {
+            return null;
+        }
+        if (parse.getExceptions().size() == 1) {
+            return parse.getExceptions().values().iterator().next();
+        }
+        return parse.getContext().getRange().isEmpty()
+                ? CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownCommand().createWithContext(parse.getReader())
+                : CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownArgument().createWithContext(parse.getReader());
+    }
+
+    public void sendCommands(ServerPlayer player) {
+        ServerCommandNetwork.sendCommands(player);
+    }
+
+    public CommandDispatcher<CommandSourceStack> getDispatcher() {
+        return this.dispatcher;
+    }
+
+    public SuggestionBox suggestionBox() {
+        return this.suggestionBox;
+    }
+
+    public ParseBox parseBox() {
+        return this.parseBox;
+    }
+
+    public CommandBuildContext buildContext() {
+        return this.buildContext;
+    }
+
+    @FunctionalInterface
+    public interface ParseFunction {
+        void parse(StringReader reader) throws CommandSyntaxException;
+    }
+
+    public enum CommandSelection {
+        ALL(true, true),
+        DEDICATED(true, false),
+        INTEGRATED(false, true);
+
+        public final boolean includeDedicated;
+        public final boolean includeIntegrated;
+
+        CommandSelection(boolean includeDedicated, boolean includeIntegrated) {
+            this.includeDedicated = includeDedicated;
+            this.includeIntegrated = includeIntegrated;
+        }
+    }
+}
