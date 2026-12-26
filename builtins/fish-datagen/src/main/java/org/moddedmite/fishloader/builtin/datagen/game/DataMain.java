@@ -47,8 +47,10 @@ public final class DataMain {
         for (var entry : mods.values()) {
             String id = entry.modId();
             if (mod != null && !mod.equals(id)) continue;
-            if (server) entry.gatherData(new GatherDataEvent.Server(generator,id,lookup));
-            if (client) entry.gatherData(new GatherDataEvent.Client(generator,id,lookup));
+            var bus = org.moddedmite.fishloader.api.event.ModEvents.createBus();
+            entry.registerDataListeners(bus);
+            if (server) bus.post(new GatherDataEvent.Server(generator,id,lookup));
+            if (client) bus.post(new GatherDataEvent.Client(generator,id,lookup));
             if (server) generator.completeScope(id + "/server");
             if (client) generator.completeScope(id + "/client");
         }

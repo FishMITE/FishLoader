@@ -274,6 +274,7 @@ public final class HighwayMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        EventProbe.verify();
         // This fixture intentionally uses a resource domain different from its mod ID.
         if (!net.xiaoyu233.fml.FishLoader.isServer())
             net.xiaoyu233.fml.ModResourceManager.addResourcePackDomain("example");

@@ -132,7 +132,7 @@ public final class MixinProbe {
                     != FishLoader.getModContainer("fish-highway").orElseThrow()) {
                 throw new AssertionError("Legacy dependency did not resolve to fish-highway");
             }
-            var modules = new TreeSet<>(List.of("fish-mite", "fish-highway", "fish-handshake",
+            var modules = new TreeSet<>(List.of("fish-mite", "fish-events", "fish-dimensions", "fish-highway", "fish-handshake",
                     "fish-fixes", "fish-debug", "fish-performance"));
             var clientModules = List.of("fish-resource", "fish-config-ui", "fish-video", "fish-skin", "fish-menu");
             boolean legacy = !Boolean.getBoolean("probe.noLegacy");

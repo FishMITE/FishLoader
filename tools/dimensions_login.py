@@ -53,12 +53,16 @@ for attempt in range(4):
                     break
                 time.sleep(.5)
             expected = ['Dimension login verified','Dimension login verified','Refusal verified','Recovery verified'][attempt]
+            if attempt == 0 and 'HUD events verified' not in output.read_text(errors='replace'):
+                raise RuntimeError(output)
             if client.poll()!=0 or expected not in output.read_text(errors='replace'):
                 raise RuntimeError(output)
             if observer is not None:
                 if observer.wait(10)!=0 or 'Isolation verified' not in observer_log.read_text(errors='replace'):
                     raise RuntimeError(observer_log)
             trace = log.read_text(errors='replace')
+            if attempt==0 and 'Player interactions verified' not in trace:
+                raise RuntimeError(log)
             if attempt>0 and 'Restored dimension from player data' not in trace:
                 raise RuntimeError(log)
             if 'updateSkylight_do' in trace or 'AssertionError' in trace:

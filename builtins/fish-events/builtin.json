@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "id": "fish-events",
+  "kind": "mod",
+  "required": true,
+  "environment": "*",
+  "depends": {"fish-mite": "*"},
+  "mixins": ["fish.events.mixins.json"],
+  "entrypoints": {"fishloader:events": ["org.moddedmite.fishloader.builtin.events.game.EventBootstrap"]}
+}

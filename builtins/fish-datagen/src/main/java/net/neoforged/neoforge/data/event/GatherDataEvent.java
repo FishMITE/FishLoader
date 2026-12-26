@@ -5,7 +5,7 @@ import java.util.function.Function;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.data.*;
 
-public abstract class GatherDataEvent {
+public abstract class GatherDataEvent extends net.neoforged.bus.api.Event implements net.neoforged.fml.event.IModBusEvent {
     private final DataGenerator generator;
     private final String scope;
     private final CompletableFuture<HolderLookup.Provider> lookup;

@@ -82,7 +82,12 @@ public final class ModEntrypoints {
         }
     }
 
+    @SuppressWarnings("unchecked")
     private static void initializeCommon() {
+        for (var hook : FishLoader.getEntrypointContainers("fishloader:events", java.util.function.Consumer.class)) {
+            if ("builtin".equals(hook.getProvider().getMetadata().getType()))
+                hook.getEntrypoint().accept(FishLoader.eventMods());
+        }
         FishLoader.invokeEntrypoints("main", ModInitializer.class, mod -> {
             mod.createModConfig().ifPresentOrElse(config -> config.register(), () -> mod.createConfig().ifPresent(config -> {
                 FishLoader.addConfigRegistry(config);

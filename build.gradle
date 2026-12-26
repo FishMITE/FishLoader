@@ -78,6 +78,10 @@ repositories {
         }
         filter { includeModule 'org.moddedmite', 'mite-installer' }
     }
+    exclusiveContent {
+        forRepository { maven { url = 'https://maven.neoforged.net/releases/' } }
+        filter { includeModule 'net.neoforged', 'bus' }
+    }
     mavenCentral()
     maven {
         name = "Spongepowered"
@@ -236,6 +240,8 @@ dependencies {
     miteTools libs.tinyRemapper
     miteTools libs.mappingIo
 
+    shaded('net.neoforged:bus:8.0.5') { transitive = false }
+    shaded('net.jodah:typetools:0.6.3') { transitive = false }
     shaded libs.log4jApi
     shaded libs.log4jCore
     shaded libs.commonsLang3

@@ -20,6 +20,8 @@ public class ServerProbe {
         if (++dimensions$ticks != 25) return;
         var server = (MinecraftServer)(Object)this;
         smoke.DimensionLive.verifyLogin();
+        smoke.InteractionLive.world(server.worldServerForDimension(0));
+        smoke.EventLive.combat(server.worldServerForDimension(0));
 
         if (server.worldServers.length != 6) throw new AssertionError("Expected six worlds");
         try {

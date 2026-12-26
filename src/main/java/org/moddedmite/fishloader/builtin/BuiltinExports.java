@@ -14,6 +14,59 @@ public record BuiltinExports(String module, boolean parent) {
 
     private static Map<String, BuiltinExports> owners() {
         var owners = new HashMap<String, BuiltinExports>();
+        add(owners, "fish-highway", false, Set.of(
+                "net.neoforged.neoforge.event.level.BlockEvent",
+                "net.neoforged.neoforge.event.level.block.BreakBlockEvent",
+                "net.neoforged.neoforge.event.level.block.CropGrowEvent",
+                "net.neoforged.neoforge.event.level.PistonEvent"));
+        add(owners, "fish-events", false, Set.of(
+                "net.neoforged.neoforge.client.event.ClientTickEvent",
+                "net.neoforged.neoforge.client.event.RenderHudEvent",
+                "net.neoforged.neoforge.client.event.RenderHudLayerEvent",
+                "net.neoforged.neoforge.client.event.RegisterHudLayersEvent",
+                "net.neoforged.neoforge.client.event.ScreenEvent",
+                "net.neoforged.neoforge.event.entity.player.ItemTooltipEvent",
+                "net.neoforged.neoforge.event.CommandEvent",
+                "net.neoforged.neoforge.event.level.LevelEvent",
+                "net.neoforged.neoforge.event.level.ChunkDataEvent",
+                "net.neoforged.neoforge.event.level.ChunkEvent",
+                "net.neoforged.neoforge.event.level.ExplosionEvent",
+                "net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent",
+                "net.neoforged.neoforge.event.entity.player.PlayerInteractEvent"));
+        add(owners, "fish-events", false, Set.of(
+                "net.neoforged.neoforge.event.server.ServerLifecycleEvent",
+                "net.neoforged.neoforge.event.server.ServerAboutToStartEvent",
+                "net.neoforged.neoforge.event.server.ServerStartingEvent",
+                "net.neoforged.neoforge.event.server.ServerStartedEvent",
+                "net.neoforged.neoforge.event.server.ServerStoppingEvent",
+                "net.neoforged.neoforge.event.server.ServerStoppedEvent",
+                "net.neoforged.neoforge.event.entity.EntityEvent",
+                "net.neoforged.neoforge.event.entity.living.LivingEvent",
+                "net.neoforged.neoforge.event.entity.player.PlayerEvent",
+                "net.neoforged.neoforge.event.tick.ServerTickEvent",
+                "net.neoforged.neoforge.event.tick.LevelTickEvent",
+                "net.neoforged.neoforge.event.tick.PlayerTickEvent",
+                "net.neoforged.neoforge.event.tick.EntityTickEvent",
+                "net.neoforged.neoforge.event.entity.EntityTravelToDimensionEvent",
+                "net.neoforged.neoforge.event.entity.EntityJoinLevelEvent",
+                "net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent",
+                "net.neoforged.neoforge.event.entity.player.AttackEntityEvent",
+                "net.neoforged.neoforge.event.entity.living.LivingDeathEvent",
+                "net.neoforged.neoforge.event.entity.living.LivingHealEvent",
+                "net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent",
+                "net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent",
+                "net.neoforged.neoforge.event.entity.living.LivingDamageEvent",
+                "net.neoforged.neoforge.event.entity.living.LivingDropsEvent"));
+        add(owners, "fish-events", true, Set.of(
+                "net.neoforged.fml.event.IModBusEvent",
+                "net.neoforged.fml.common.EventBusSubscriber",
+                "net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent",
+                "net.neoforged.fml.event.lifecycle.FMLClientSetupEvent",
+                "net.neoforged.fml.event.lifecycle.FMLDedicatedServerSetupEvent",
+                "net.neoforged.fml.event.lifecycle.FMLLoadCompleteEvent",
+                "net.neoforged.neoforge.common.NeoForge",
+                "org.moddedmite.fishloader.api.event.ModEvents"));
+        add(owners, "fish-highway", false, Set.of("net.neoforged.neoforge.registries.RegisterEvent"));
         add(owners, "fish-highway", true, HighwayExports.PARENT);
         add(owners, "fish-highway", false, HighwayExports.KNOT);
         add(owners, "fish-datagen", false, Set.of(

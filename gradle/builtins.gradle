@@ -178,3 +178,17 @@ def boundaries = tasks.register('checkBuiltinBoundaries') {
     dependsOn index, pluginTests
 }
 tasks.named('checkBuiltinBaseline') { dependsOn boundaries }
+
+def eventIndex = tasks.register('generateEventIndex', JavaExec) {
+    group = 'documentation'
+    description = 'Index concrete game and mod events, JVM methods and legacy counterparts.'
+    classpath = sourceSets.builtinIndex.runtimeClasspath
+    mainClass = 'org.moddedmite.fishloader.builtin.GenerateEventIndex'
+    def roots = files(runtimeProjects.collect { it.sourceSets.main.output.classesDirs }, exportedClasses)
+    inputs.files(roots).withPathSensitivity(PathSensitivity.RELATIVE)
+    def output = layout.buildDirectory.file('reports/events/index.json')
+    outputs.file(output)
+    args output.get().asFile.absolutePath
+    args roots.files.collect { it.absolutePath }
+}
+checkIndex.configure { dependsOn eventIndex }

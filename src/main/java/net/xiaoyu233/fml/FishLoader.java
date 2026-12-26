@@ -183,6 +183,10 @@ public final class FishLoader {
       return mods.dataRoots();
    }
 
+   public static List<ModContainer> eventMods() {
+      return List.copyOf(mods.registrationOrder());
+   }
+
    public static ImmutableMap<String, ModContainerImpl> getModsMap() {
       return mods.snapshot();
    }

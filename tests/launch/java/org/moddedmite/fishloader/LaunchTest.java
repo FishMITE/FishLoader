@@ -218,7 +218,7 @@ class LaunchTest {
                 "fabric.addMods", System.getProperty("probe.highwayMod")
         ), "smoke.HighwayProbe", side);
         if (side.equals("client")) output.expect("Unified achievements verified 62 dual 1");
-        output.expect("Highway verified minecraft:block slots=221", "Highway verified minecraft:item slots=667",
+        output.expect("EVENT_SETUP_COMPLETE", "Highway verified minecraft:block slots=221", "Highway verified minecraft:item slots=667",
                 "Highway custom item verified", "Highway external mod verified", "Highway registration safeguards verified", "Generated smelting verified");
     }
 

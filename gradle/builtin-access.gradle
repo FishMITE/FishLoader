@@ -99,6 +99,17 @@ allow 'fish-handshake', fml + 'util.RemoteModInfo',
 ext.configureBuiltinAccess = { Project mod ->
     def inputs = mod.fishBuiltin
     inputs.sharedApi.from(shared)
+    if (mod.name == 'fish-events') {
+        // javac must resolve the enhanced MITE ItemStack superinterface for copy() and stackSize.
+        // Only compile the game adapter against those signatures. No Highway implementation dependency.
+        inputs.compileLibraries.from(providers.provider {
+            project(':builtins:fish-highway').sourceSets.api.output.classesDirs
+        })
+
+        inputs.sharedApi.from(configurations.shaded.incoming.artifactView {
+            componentFilter { id -> id instanceof ModuleComponentIdentifier && id.module == 'bus' }
+        }.files)
+    }
     if (mod.name == 'fish-highway') {
         inputs.sharedApi.from(configurations.shaded.incoming.artifactView {
             componentFilter { id -> id instanceof ModuleComponentIdentifier && id.module in ['datafixerupper', 'gson'] }

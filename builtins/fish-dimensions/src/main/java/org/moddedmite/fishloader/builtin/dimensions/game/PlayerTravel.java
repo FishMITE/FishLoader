@@ -76,7 +76,7 @@ public final class PlayerTravel {
         if (player.playerNetServerHandler.isConnectionClosed()) return Result.INVALID_PLAYER;
         if (player.openContainer!=player.inventoryContainer) player.closeScreen();
         ScopedValue.where(MOVE,new Move(player,from,to,landing)).run(() -> manager.transferPlayerToDimension(player,id));
-        return Result.MOVED;
+        return player.dimension == id && player.worldObj == to ? Result.MOVED : Result.DENIED;
     }
 
     private static boolean inside(WorldServer world, Position p) {

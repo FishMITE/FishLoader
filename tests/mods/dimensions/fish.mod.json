@@ -3,6 +3,6 @@
   "id": "dimension_live",
   "version": "1.0.0",
   "depends": {"fish-dimensions": "*"},
-  "entrypoints": {"main":["smoke.DimensionLive"]},
+  "entrypoints": {"main":["smoke.DimensionLive"],"client":["smoke.HudLive"]},
   "mixins": ["dimensions.live.json"]
 }

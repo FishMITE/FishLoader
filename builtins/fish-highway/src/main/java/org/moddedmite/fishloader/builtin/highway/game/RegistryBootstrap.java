@@ -3,6 +3,9 @@ package org.moddedmite.fishloader.builtin.highway.game;
 import net.minecraft.Block;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.PreviewReport;
 import net.minecraft.Entity;
+import org.moddedmite.fishloader.api.event.ModEvents;
+import net.neoforged.fml.event.lifecycle.*;
+import net.neoforged.neoforge.registries.RegisterEvent;
 import net.minecraft.Item;
 import net.minecraft.TileEntity;
 import net.minecraft.core.Registry;
@@ -18,7 +21,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /** One lifecycle per game class loader. Numeric constructors may run before either table exists. */
 public final class RegistryBootstrap {
-    private enum State { UNINITIALIZED, BOOTSTRAPPING, REGISTERING, FREEZING, FROZEN, FAILED }
+    private enum State { UNINITIALIZED, BOOTSTRAPPING, REGISTERING, DISPATCHING, FREEZING, FROZEN, FAILED }
 
     private static final AtomicBoolean WRITING = new AtomicBoolean();
     private static volatile State state = State.UNINITIALIZED;
@@ -100,6 +103,18 @@ public final class RegistryBootstrap {
         }
         BuiltInRegistries.bootStrap();
         if (state != State.REGISTERING) throw new IllegalStateException("Cannot freeze during " + state);
+        state = State.DISPATCHING;
+        // Listener factories acquire Highway's write guard themselves.
+        try {
+            for (Registry<?> registry : java.util.List.of(BuiltInRegistries.DATA_COMPONENT_TYPE,
+                    BuiltInRegistries.BLOCK, BuiltInRegistries.ITEM, BuiltInRegistries.ENTITY_TYPE,
+                    BuiltInRegistries.BLOCK_ENTITY_TYPE, BuiltInRegistries.POTION, BuiltInRegistries.ENCHANTMENT)) {
+                ModEvents.broadcast(() -> new RegisterEvent(registry));
+            }
+        } catch (RuntimeException | Error failure) {
+            fail(failure);
+            throw failure;
+        }
         beginWrite();
         try {
             checkWritable();
@@ -136,6 +151,11 @@ public final class RegistryBootstrap {
         } finally {
             endWrite();
         }
+        ModEvents.broadcast(FMLCommonSetupEvent::new);
+        if (loader.getEnvironmentType() == net.fabricmc.api.EnvType.CLIENT)
+            ModEvents.broadcast(FMLClientSetupEvent::new);
+        else ModEvents.broadcast(FMLDedicatedServerSetupEvent::new);
+        ModEvents.broadcast(FMLLoadCompleteEvent::new);
         PreviewReport.requested();
     }
 }

@@ -63,6 +63,11 @@ public final class DimensionLive implements ModInitializer {
             player.inventory.setInventorySlotContents(5,new ItemStack(Block.brick,3));
             for (int x=3;x<=4;x++) for (int z=3;z<=4;z++)
                 server.worldServerForDimension(4).setBlock(x,160,z,Block.stone.blockID,0,2);
+            InteractionLive.player(player);
+            EventLive.cancelTravel(() -> {
+                if (PlayerTravel.scaled(player,ridge,allow) != PlayerTravel.Result.DENIED || player.worldObj != previous)
+                    throw new AssertionError("Canceled travel");
+            });
             var result = PlayerTravel.scaled(player,ridge,allow);
             if (result!=PlayerTravel.Result.MOVED || player.posX!=4.25 || player.posZ!=4.25 || player.posY!=161)
                 throw new AssertionError("Scale "+result+" "+player.posX+","+player.posY+","+player.posZ);
@@ -81,6 +86,7 @@ public final class DimensionLive implements ModInitializer {
         } else {
             player.setHealth(0);
             var replacement = manager.respawnPlayer(player,3,false);
+            EventLive.check(0,1);
             replacement.playerNetServerHandler.playerEntity = replacement;
             if (replacement.dimension!=0 || replacement.worldObj!=server.worldServerForDimension(0))
                 throw new AssertionError("Respawn");
@@ -89,6 +95,7 @@ public final class DimensionLive implements ModInitializer {
         }
         if (previous.playerEntities.contains(player) || !player.worldObj.playerEntities.contains(player)
                 || player.inventory.getInventorySlotContents(5).stackSize!=3) throw new AssertionError("Transfer state");
+        EventLive.check(stage+1,0);
         System.out.println("Transfer verified "+stage++);
     }
 
@@ -116,6 +123,7 @@ public final class DimensionLive implements ModInitializer {
     }
 
     public void onInitialize() {
+        EventLive.install();
         Dimensions.reserve(2);
         var data = Loader.getInstance().getModContainer("dimension_live").orElseThrow().findPath("data").orElseThrow();
         var roots = WorldgenPacks.discover(Map.of("dimension_live",List.of(data)),Set.of("dimension_live"),List.of());

@@ -4,7 +4,7 @@
   "kind": "mod",
   "required": true,
   "environment": "*",
-  "depends": {"fish-mite": "*"},
+  "depends": {"fish-events": "*", "fish-mite": "*"},
   "legacyClasses": {
     "net.xiaoyu233.fml.util.IdUtil": "knot",
     "net.xiaoyu233.fml.reload.utils.IdUtil": "knot",

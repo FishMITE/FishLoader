@@ -24,6 +24,8 @@ for reload in ('false', 'true'):
     text = log.read_text(errors='replace')
     if result.returncode or '/ERROR]' in text or 'Dimension probe verified reload='+reload not in text:
         raise SystemExit(f'Dimension probe failed, see {log}')
+    assert 'World events verified' in text, log
+    assert 'Event lifecycle verified' in text and 'Event combat verified' in text, log
     for name in ('region','DIM3/region','DIM4/region'):
         assert any((run/'world'/name).glob('*.mca')), name
     print('Verified reload='+reload, flush=True)

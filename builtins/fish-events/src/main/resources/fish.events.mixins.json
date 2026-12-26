@@ -1,0 +1,32 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "org.moddedmite.fishloader.builtin.events.game.mixin",
+  "mixins": [
+    "ExplosionEvents",
+    "ChunkEvents",
+    "ChunkDataEvents",
+    "SmeltEvents",
+    "CraftEvents",
+    "PickupEvents",
+    "UseEvents",
+    "ClickEvents",
+    "ServerEvents",
+    "LevelEvents",
+    "PlayerEvents",
+    "WorldEvents",
+    "LivingEvents",
+    "AttackEvents",
+    "FoodEvents",
+    "InsulinEvents",
+    "CommandEvents"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "client": [
+    "HudEvents",
+    "ClientEvents",
+    "TooltipEvents"
+  ]
+}
