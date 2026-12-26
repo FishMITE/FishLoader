@@ -1,8 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game;
 
-import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
-import com.google.gson.stream.JsonToken;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.Identifier;
@@ -15,7 +13,6 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -102,68 +99,20 @@ public final class TagLoader<T> {
 
     private void read(Identifier id, Path file, String source) throws IOException {
         try (var json = new JsonReader(Files.newBufferedReader(file))) {
-            json.setStrictness(Strictness.STRICT);
-            json.beginObject();
-            var fields = new HashSet<String>();
-            var entries = new ArrayList<Entry>();
-            boolean replace = false;
-            while (json.hasNext()) {
-                switch (field(json, fields)) {
-                    case "replace" -> replace = json.nextBoolean();
-                    case "values" -> {
-                        json.beginArray();
-                        while (json.hasNext()) entries.add(entry(json, source + " " + json.getPath()));
-                        json.endArray();
-                    }
-                    default -> throw new IOException("Unknown tag field " + json.getPath());
-                }
-            }
-            json.endObject();
-            if (!fields.contains("values") || json.peek() != JsonToken.END_DOCUMENT) {
-                throw new IOException("Expected one tag object with values");
-            }
+            var definition = TagFile.read(json);
             var merged = definitions.computeIfAbsent(id, ignored -> new ArrayList<>());
             var files = sources.computeIfAbsent(id, ignored -> new ArrayList<>());
-            if (replace) {
+            if (definition.replace()) {
                 merged.clear();
                 files.clear();
             }
             files.add(source);
-            merged.addAll(entries);
-        }
-    }
-
-    private static String field(JsonReader json, Set<String> seen) throws IOException {
-        String name = json.nextName();
-        if (!seen.add(name)) throw new IOException("Duplicate field " + json.getPath());
-        return name;
-    }
-
-    private static Entry entry(JsonReader json, String source) throws IOException {
-        boolean required = true;
-        String name = null;
-        if (json.peek() == JsonToken.STRING) {
-            name = json.nextString();
-        } else {
-            json.beginObject();
-            var fields = new HashSet<String>();
-            while (json.hasNext()) {
-                switch (field(json, fields)) {
-                    case "id" -> {
-                        if (json.peek() != JsonToken.STRING) throw new IOException("Expected string at " + json.getPath());
-                        name = json.nextString();
-                    }
-                    case "required" -> required = json.nextBoolean();
-                    default -> throw new IOException("Unknown entry field " + json.getPath());
-                }
+            int index = 0;
+            for (var entry : definition.values()) {
+                merged.add(new Entry(entry.id(), entry.nested(), entry.required(),
+                        source + " $.values[" + index++ + "]"));
             }
-            json.endObject();
         }
-        if (name == null) throw new IOException("Missing id at " + source);
-        boolean nested = name.startsWith("#");
-        var id = Identifier.parse(nested ? name.substring(1) : name);
-        if (id.getPath().isEmpty()) throw new IOException("Empty reference at " + source);
-        return new Entry(id, nested, required, source);
     }
 
     // Explicit frames keep long chains of nested tags off the JVM call stack.

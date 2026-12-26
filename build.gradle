@@ -223,6 +223,10 @@ dependencies {
     apiProbeCompileOnly project(':loader-api')
     implementation sourceSets.bootstrap.output
 
+    // fastutil is already supplied by launchLibs on both sides.
+    shaded(libs.datafixerupper) {
+        exclude group: 'it.unimi.dsi', module: 'fastutil'
+    }
     shaded libs.gson
     shaded libs.guava
     shaded libs.jsr305

@@ -99,6 +99,11 @@ allow 'fish-handshake', fml + 'util.RemoteModInfo',
 ext.configureBuiltinAccess = { Project mod ->
     def inputs = mod.fishBuiltin
     inputs.sharedApi.from(shared)
+    if (mod.name == 'fish-highway') {
+        inputs.sharedApi.from(configurations.shaded.incoming.artifactView {
+            componentFilter { id -> id instanceof ModuleComponentIdentifier && id.module in ['datafixerupper', 'gson'] }
+        }.files)
+    }
     inputs.compileLibraries.from(mixinApi, configurations.shaded, configurations.gameCompile, sourceSets.lwjgl3.output.classesDirs)
     inputs.internalClasses.from(loaderCoreClasses)
     inputs.checker.from(checker)

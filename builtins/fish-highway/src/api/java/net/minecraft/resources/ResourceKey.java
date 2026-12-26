@@ -1,5 +1,7 @@
 package net.minecraft.resources;
 
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
 import net.minecraft.core.Registry;
 
 import java.lang.ref.WeakReference;
@@ -18,6 +20,11 @@ public final class ResourceKey<T> {
     private ResourceKey(Identifier registry, Identifier identifier) {
         this.registry = Objects.requireNonNull(registry);
         this.identifier = Objects.requireNonNull(identifier);
+    }
+
+    public static <T> Codec<ResourceKey<T>> codec(ResourceKey<? extends Registry<T>> registry) {
+        return Identifier.CODEC.flatComapMap(id -> create(registry, id), key -> key.isFor(registry)
+                ? DataResult.success(key.identifier()) : DataResult.error(() -> "Foreign resource key " + key));
     }
 
     public static <T> ResourceKey<Registry<T>> createRegistryKey(Identifier id) {

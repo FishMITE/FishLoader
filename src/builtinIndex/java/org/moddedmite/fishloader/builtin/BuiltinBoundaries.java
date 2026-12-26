@@ -124,6 +124,10 @@ final class BuiltinBoundaries {
     private String violation(Owner source, String name) {
         var target = classes.get(name);
         if (source.exported) {
+            if (source.module.id().equals("fish-highway") && (name.startsWith("com.mojang.serialization.")
+                    || name.equals("com.mojang.datafixers.util.Pair") || name.equals("com.mojang.datafixers.util.Either"))) {
+                return null;
+            }
             if (target != null && target.exported && source.module == target.module) return null;
             String path = name.replace('.', '/') + ".class";
             if (Files.isRegularFile(shared.resolve(path)) || ClassLoader.getPlatformClassLoader().getResource(path) != null) {

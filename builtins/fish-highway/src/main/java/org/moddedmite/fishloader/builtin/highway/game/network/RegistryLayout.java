@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.network;
 
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.Entity;
 import org.moddedmite.fishloader.builtin.highway.game.BlockItemState;
 import net.minecraft.world.level.block.state.BlockStateAccess;
@@ -39,6 +40,16 @@ import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
 /** A common name order lets Packet1 carry only the server's slot numbers. No peer-supplied lengths. */
 public final class RegistryLayout {
     private static final int MAGIC = 0x46485700 | RegistryHandshake.PROTOCOL;
+    private static final StreamCodec<StreamCodec.IO, Integer> HEADER =
+            StreamCodec.ofIO(DataOutput::writeInt, DataInput::readInt);
+    private static final StreamCodec<StreamCodec.IO, byte[]> DIGEST = StreamCodec.ofIO((output, bytes) -> {
+        if (bytes.length != 32) throw new IOException("Expected SHA-256 registry digest");
+        output.write(bytes);
+    }, input -> {
+        var bytes = new byte[32];
+        input.readFully(bytes);
+        return bytes;
+    });
     private static volatile RegistryLayout local;
 
     private final byte[] digest;
@@ -190,8 +201,9 @@ public final class RegistryLayout {
     }
 
     public void write(DataOutput output) throws IOException {
-        output.writeInt(MAGIC);
-        output.write(digest);
+        var stream = StreamCodec.IO.writing(output);
+        HEADER.encode(stream, MAGIC);
+        DIGEST.encode(stream, digest);
         for (int id : blocks) output.writeInt(id);
         for (int id : items) output.writeInt(id);
         for (int id : stats) output.writeInt(id);
@@ -199,9 +211,9 @@ public final class RegistryLayout {
     }
 
     public ConnectionIds read(DataInput input) throws IOException {
-        if (input.readInt() != MAGIC) throw new IOException("Incompatible Fish Highway protocol");
-        var peer = new byte[digest.length];
-        input.readFully(peer);
+        var stream = StreamCodec.IO.reading(input);
+        if (HEADER.decode(stream) != MAGIC) throw new IOException("Incompatible Fish Highway protocol");
+        var peer = DIGEST.decode(stream);
         if (!Arrays.equals(peer, digest)) throw new IOException("Fish Highway registry names differ");
 
         var fromBlocks = new HashMap<Integer, Integer>();

@@ -2,7 +2,7 @@
 
 设计草案见 [突破方块和物品的固定容量](capacity.md)、[第九阶段规划](stage-9.md) 和 [第十阶段规划](stage-10.md)。下文记录已实现的各阶段行为。
 
-`fish-highway` 是客户端和服务端必选的内置模块，依赖 `fish-mite`。公共 API 使用 [1.21.11 Mojmap 的 Identifier 命名](https://mappings.dev/1.21.11/net/minecraft/resources/Identifier.html)，由父加载器共享。没有引入 Codec、网络流或 Brigadier 依赖。游戏侧转换工具由 Knot 加载。
+`fish-highway` 是客户端和服务端必选的内置模块，依赖 `fish-mite`。公共 API 使用 [1.21.11 Mojmap 的 Identifier 命名](https://mappings.dev/1.21.11/net/minecraft/resources/Identifier.html)，由父加载器共享。分发包包含 Mojang DFU 8.0.16，协议 9 的注册表头使用适配 MITE 数据流的 StreamCodec。尚未引入 Brigadier。游戏侧转换工具由 Knot 加载。
 
 ```java
 import net.minecraft.resources.Identifier;
@@ -1070,3 +1070,20 @@ items.registerBlockItem(ore, ItemBlock::new);
 ## 如何移除 fish-id-extend
 
 这一项已在 [3.8](#id-extend-retirement) 完成。运行时编号和旧接口的迁移过程见 [3.7](#runtime-slots)。
+
+
+## 第十一阶段 · JSON 编解码
+
+注册前可声明 `Identifier.CODEC`、`ResourceKey.codec(key)`、`TagKey.codec(key)` 和带井号的 `TagKey.hashedCodec(key)`。持有具体表时，`registry.byNameCodec()` 与 `registry.holderByNameCodec()` 可配合 `JsonOps.INSTANCE` 直接使用。
+
+仅持有表键时，使用 `RegistryFixedCodec.create(key)` 或 `RegistryCodecs.homogeneousList(key)`。在注册表冻结、标签绑定完成后传入上下文。
+
+```java
+var ops = RegistryOps.json(BuiltInRegistries.ITEM);
+var codec = RegistryCodecs.homogeneousList(Registries.ITEM);
+var json = new JsonPrimitive("#mite:ingots/copper");
+HolderSet<Item> copper = codec.parse(ops, json).getOrThrow();
+JsonElement saved = codec.encodeStart(ops, copper).getOrThrow();
+```
+
+标签按名称保存。显式数组保持顺序，单成员数组写回为单个名称。写入另一个注册表实例前，需要用该实例的上下文重新解析。错误通过 `DataResult` 返回，文件加载方应附加模组、路径和字段名，并拒绝部分结果。完整示例见[外部测试模组](../../tests/mods/highway/HighwayMod.java)和[阶段 11 说明](stage-11.md)。

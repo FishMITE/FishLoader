@@ -112,7 +112,7 @@ public final class HighwayLegacyProbe {
         private Item unnamed;
         private int recipes;
 
-        public static void main(String[] args) {
+        public static void main(String[] args) throws ReflectiveOperationException {
             var listener = new Target();
             listener.mode = args[1];
             if ("server".equals(args[0]) && "main".equals(args[1])) {
@@ -152,6 +152,7 @@ public final class HighwayLegacyProbe {
                 new LegacyItem(4098 - 256);
             }
             BuiltInRegistries.freeze();
+            Class.forName("example.HighwayMod").getMethod("verifyMaterialCodec").invoke(null);
             reject(IdUtil::getNextEntityID);
             reject(() -> listener.entities.register(LateProjectile.class, "compat", "Late", 800));
             if (EntityList.getClassFromID(800) != null) throw new AssertionError("Late mapping");

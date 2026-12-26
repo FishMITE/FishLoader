@@ -1,5 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game;
 
+import com.google.gson.stream.JsonReader;
+import com.mojang.serialization.JsonOps;
 import net.minecraft.core.Holder;
 import net.minecraft.core.MappedRegistry;
 import net.minecraft.core.Registry;
@@ -10,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.io.StringReader;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -94,8 +97,34 @@ class TagLoaderTest {
     }
 
     @Test
+    void unresolvedFileRoundTrip() throws IOException {
+        var file = TagFile.read(new JsonReader(new StringReader("""
+                {"replace":true,"values":["mite:copper_ingot",{"id":"#test:missing","required":false}]}
+                """)));
+        assertTrue(file.replace());
+        assertEquals(List.of(new TagFile.TagEntry(Identifier.parse("mite:copper_ingot"), false, true),
+                new TagFile.TagEntry(Identifier.parse("test:missing"), true, false)), file.values());
+        var saved = TagFile.CODEC.encodeStart(JsonOps.INSTANCE, file).getOrThrow();
+        assertEquals(file, TagFile.read(new JsonReader(new StringReader(saved.toString()))));
+    }
+
+    @Test
+    void invalidSecondEntryIncludesSourceAndIndex() throws IOException {
+        write(temp, "bad", """
+                {"values":["mite:copper_ingot",{"id":"#"}]}
+                """);
+        var failure = assertThrows(IOException.class, () -> TagLoader.load(registry, Map.of("example", List.of(temp))));
+        for (String detail : List.of("example", "bad.json", "$.values[1]")) {
+            assertTrue(failure.getMessage().contains(detail), failure.getMessage());
+        }
+    }
+
+    @Test
     void malformedTagsFailBeforeResolution() throws IOException {
-        for (String json : List.of("{}", "{'values':[]}", "{\"values\":[1]}", "{\"values\":[],\"values\":[]}",
+        for (String json : List.of("{\"values\":[],\"other\":true}", "{\"values\":[]} {}",
+                "{\"values\":[{\"id\":\"x\",\"id\":\"y\"}]}", "{\"values\":[{\"id\":\"x\",\"other\":false}]}",
+                "{\"values\":[{\"id\":\"x\",\"required\":1}]}", "{\"values\":[{}]}", "{\"values\":[\"BAD\"]}",
+                "{\"values\":[],\"replace\":null}", "{}", "{'values':[]}", "{\"values\":[1]}", "{\"values\":[],\"values\":[]}",
                 "{\"values\":[{\"id\":1}]}", "{\"values\":[\"#\"]}", "{\"replace\":\"true\",\"values\":[]}")) {
             write(temp, "bad", json);
             var failure = assertThrows(IOException.class, () -> TagLoader.load(registry, Map.of("test", List.of(temp))), json);

@@ -1,5 +1,8 @@
 package net.minecraft.tags;
 
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.JavaOps;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -15,6 +18,22 @@ public record TagKey<T>(ResourceKey<? extends Registry<T>> registry, Identifier 
         if (identifier.getNamespace().isEmpty() || identifier.getPath().isEmpty()) {
             throw new IllegalArgumentException("Empty tag namespace or path in " + identifier);
         }
+    }
+
+    public static <T> Codec<TagKey<T>> codec(ResourceKey<? extends Registry<T>> registry) {
+        return Identifier.CODEC.flatXmap(id -> id.getNamespace().isEmpty() || id.getPath().isEmpty()
+                ? DataResult.error(() -> "Empty tag name " + id) : DataResult.success(create(registry, id)),
+                key -> key.isFor(registry) ? DataResult.success(key.identifier())
+                        : DataResult.error(() -> "Foreign tag " + key));
+    }
+
+    public static <T> Codec<TagKey<T>> hashedCodec(ResourceKey<? extends Registry<T>> registry) {
+        var names = codec(registry);
+        return Codec.STRING.flatXmap(value -> value.startsWith("#")
+                        ? names.parse(JavaOps.INSTANCE, value.substring(1))
+                        : DataResult.error(() -> "Expected #tag, got " + value),
+                key -> key.isFor(registry) ? DataResult.success("#" + key.identifier())
+                        : DataResult.error(() -> "Foreign tag " + key));
     }
 
     public static <T> TagKey<T> create(ResourceKey<? extends Registry<T>> registry, Identifier id) {

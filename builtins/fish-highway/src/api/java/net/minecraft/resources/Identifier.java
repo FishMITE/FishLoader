@@ -1,5 +1,7 @@
 package net.minecraft.resources;
 
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
 import java.util.function.UnaryOperator;
 
 /**
@@ -10,6 +12,11 @@ public final class Identifier implements Comparable<Identifier> {
     public static final char NAMESPACE_SEPARATOR = ':';
     public static final String DEFAULT_NAMESPACE = "minecraft";
     public static final String REALMS_NAMESPACE = "realms";
+
+    public static final Codec<Identifier> CODEC = Codec.STRING.comapFlatMap(value -> {
+        var id = tryParse(value);
+        return id == null ? DataResult.error(() -> "Invalid identifier: " + value) : DataResult.success(id);
+    }, Identifier::toString);
 
     private final String namespace;
     private final String path;

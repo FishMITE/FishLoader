@@ -18,6 +18,8 @@ public class LaunchClassBlocker {
         loader.blockClassPrefix("org.spongepowered.asm.");
         loader.blockClassPrefix("org.objectweb.asm.");
         loader.blockClassPrefix("com.google.gson.");
+        loader.blockClassPrefix("com.mojang.serialization.");
+        loader.blockClassPrefix("com.mojang.datafixers.");
         loader.blockClassPrefix("net.fabricmc.loader.");
         loader.blockClassPrefix("net.fabricmc.api.");
         loader.blockClassPrefix("com.chocohead.mm.");

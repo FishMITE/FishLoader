@@ -1,5 +1,7 @@
 package net.minecraft.core;
 
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
@@ -10,6 +12,21 @@ import java.util.Set;
 
 public interface Registry<T> extends IdMap<T> {
     ResourceKey<? extends Registry<T>> key();
+
+    default Codec<T> byNameCodec() {
+        return Identifier.CODEC.flatXmap(id -> getOptional(id).map(DataResult::success)
+                        .orElseGet(() -> DataResult.error(() -> "Unknown " + id + " in " + key())),
+                value -> getResourceKey(value).map(ResourceKey::identifier).map(DataResult::success)
+                        .orElseGet(() -> DataResult.error(() -> "Unregistered value in " + key())));
+    }
+
+    default Codec<Holder<T>> holderByNameCodec() {
+        return Identifier.CODEC.flatXmap(id -> getHolder(id).<DataResult<Holder<T>>>map(DataResult::success)
+                        .orElseGet(() -> DataResult.error(() -> "Unknown " + id + " in " + key())),
+                holder -> holder.unwrapKey().filter(k -> getHolder(k).orElse(null) == holder)
+                        .map(ResourceKey::identifier).map(DataResult::success)
+                        .orElseGet(() -> DataResult.error(() -> "Direct or foreign holder in " + key())));
+    }
 
     Optional<Holder.Reference<T>> getHolder(Identifier id);
     Optional<Holder.Reference<T>> getHolder(int id);

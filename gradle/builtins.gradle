@@ -14,8 +14,10 @@ implementations.values().each { mod ->
     if (mod.file('src/test/java').isDirectory()) {
         mod.fishBuiltin.testLibraries.from(loaderCoreClasses)
         if (mod.name == 'fish-highway') {
-            mod.fishBuiltin.testLibraries.from(configurations.shaded.incoming.artifactView {
-                componentFilter { id -> id instanceof ModuleComponentIdentifier && id.module == 'gson' }
+            mod.fishBuiltin.testLibraries.from(configurations.gameCompile.incoming.artifactView {
+                componentFilter { id -> id instanceof ModuleComponentIdentifier && id.module == 'fastutil' }
+            }.files, configurations.shaded.incoming.artifactView {
+                componentFilter { id -> id instanceof ModuleComponentIdentifier && id.module in ['gson', 'guava', 'datafixerupper', 'slf4j-api'] }
             }.files)
         }
         configureModuleTests(mod)

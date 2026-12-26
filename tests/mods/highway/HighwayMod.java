@@ -1,5 +1,13 @@
 package example;
 
+import com.google.gson.JsonParser;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.RegistryCodecs;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.RegistryOps;
 import net.fabricmc.api.ModInitializer;
 import net.minecraft.Block;
 import net.minecraft.EntityList;
@@ -34,6 +42,35 @@ public final class HighwayMod implements ModInitializer {
     private static final CopperOre COPPER_ORE = Highway.registerBlock(Highway.blockKey(ORE), CopperOre::new);
     private static final Identifier INGOT = Identifier.parse("example:copper_ingot");
     private static final Ingot COPPER_INGOT = Highway.registerItem(INGOT, Ingot::new);
+
+    private record MaterialRequirement(HolderSet<Item> input, int count) {
+        static final MapCodec<MaterialRequirement> CODEC = RecordCodecBuilder.mapCodec(instance ->
+                instance.group(
+                        RegistryCodecs.homogeneousList(Registries.ITEM)
+                                .fieldOf("input").forGetter(MaterialRequirement::input),
+                        Codec.intRange(1, 64).fieldOf("count").forGetter(MaterialRequirement::count)
+                ).apply(instance, MaterialRequirement::new));
+    }
+
+    public static void verifyMaterialCodec() {
+        if (Codec.class.getClassLoader() != Identifier.class.getClassLoader()) throw new AssertionError("Split DFU");
+        var ops = RegistryOps.json(ITEM);
+        var json = JsonParser.parseString("{\"input\":\"#mite:ingots/copper\",\"count\":2}");
+        var codec = MaterialRequirement.CODEC.codec();
+        var malformed = json.deepCopy().getAsJsonObject();
+        malformed.remove("count");
+        if (!codec.parse(ops, malformed).isError()) throw new AssertionError("Missing count");
+        malformed.addProperty("count", 65);
+        if (!codec.parse(ops, malformed).isError()) throw new AssertionError("Out of range count");
+        var rule = codec.parse(ops, json).getOrThrow();
+        var saved = codec.encodeStart(ops, rule).getOrThrow();
+        if (!rule.input().contains(ITEM.wrapAsHolder(COPPER_INGOT))
+                || !rule.input().contains(ITEM.wrapAsHolder(Item.ingotCopper))
+                || rule.input().contains(ITEM.wrapAsHolder(Item.ingotIron))
+                || !json.equals(saved) || !rule.equals(codec.parse(ops, saved).getOrThrow())) {
+            throw new AssertionError("Material rule mismatch " + saved);
+        }
+    }
 
     private static final class SamplePotion extends Potion {
         private SamplePotion(int ignoredId) { super(ignoredId, false, 0x123456); setPotionName("potion.example.sample"); }

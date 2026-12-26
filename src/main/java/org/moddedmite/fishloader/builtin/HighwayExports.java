@@ -7,8 +7,12 @@ import java.util.stream.Stream;
 public final class HighwayExports {
     public static final Set<String> PARENT = Set.of(
             "org.moddedmite.fishloader.builtin.id_extend.api.PacketIds",
+            "net.minecraft.network.codec.StreamCodec",
             "net.minecraft.resources.Identifier",
             "net.minecraft.resources.ResourceKey",
+            "net.minecraft.resources.RegistryOps",
+            "net.minecraft.resources.RegistryFixedCodec",
+            "net.minecraft.core.RegistryCodecs",
             "net.minecraft.core.Holder",
             "net.minecraft.core.HolderSet",
             "net.minecraft.tags.TagKey",
