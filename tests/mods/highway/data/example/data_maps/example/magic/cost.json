@@ -1,0 +1,14 @@
+{
+  "values": {
+    "example:fire": 3,
+    "#example:basic": 2,
+    "missing:ice": {
+      "neoforge:conditions": [
+        {
+          "type": "neoforge:never"
+        }
+      ],
+      "value": "invalid"
+    }
+  }
+}

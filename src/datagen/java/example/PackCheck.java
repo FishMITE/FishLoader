@@ -12,10 +12,14 @@ final class PackCheck {
     private static Identifier id(String path) { return Identifier.parse("example:"+path); }
     static final List<String> PALETTE = List.of("air","rock","marker","water","log","leaf","ore");
 
+    static final net.neoforged.neoforge.registries.datamaps.DataMapType<WorldgenRegistries.Biome, Integer> RAIN =
+            net.neoforged.neoforge.registries.datamaps.DataMapType.builder(id("rain"),
+                    WorldgenRegistries.BIOME.key(), com.mojang.serialization.Codec.INT).build();
+
     static WorldgenPacks<String> packs() {
         var states = new HashMap<Identifier,String>();
         PALETTE.forEach(state -> states.put(id(state),state));
-        return new WorldgenPacks<>(states::get,DensityTypes::new,Map.of(),AtHeight.types(),Pillar.types(),SymmetricPair.types(),PaintAbove.types());
+        return new WorldgenPacks<>(states::get,DensityTypes::new,Map.of(),AtHeight.types(),Pillar.types(),SymmetricPair.types(),PaintAbove.types()).withDataMap(RAIN);
     }
 
     static WorldgenPipeline<String,Identifier> wetPipeline(WorldgenPacks.Snapshot<String> snapshot,
@@ -69,6 +73,8 @@ final class PackCheck {
     }
 
     static void verify(WorldgenPacks.Snapshot<String> original) {
+        var plain = original.lookup().registryOrThrow(WorldgenRegistries.BIOME.key()).getHolder(id("plain")).orElseThrow();
+        if (!Integer.valueOf(8).equals(plain.getData(RAIN))) throw new AssertionError("Missing biome data map");
         var blocks = new ChunkTerrainBuilder.Palette<>("air","water","air","rock","rock"::equals,s -> false);
         var basin = new NoiseBasedChunkGenerator<>(original,id("basin"),PALETTE,blocks,-8);
         var ridge = new NoiseBasedChunkGenerator<>(original,id("ridge"),PALETTE,blocks,-8);

@@ -1,6 +1,9 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
 import net.minecraft.BlockFire;
+import org.moddedmite.fishloader.builtin.highway.game.MiteDataMaps;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.moddedmite.fishloader.builtin.highway.game.FireTables;
 import org.spongepowered.asm.mixin.Shadow;
 import java.util.Arrays;
@@ -22,5 +25,25 @@ public abstract class BlockFireMixin implements FireTables {
     @ModifyConstant(method = "<init>", constant = @Constant(intValue = 256), require = 2, allow = 2)
     private int highway$blockCount(int original) {
         return RuntimeSlots.BLOCK_COUNT;
+    }
+
+    @Redirect(method = {"canBlockCatchFire(Lnet/minecraft/IBlockAccess;III)Z", "getChanceToEncourageFire"},
+            at = @At(value = "FIELD", target = "Lnet/minecraft/BlockFire;chanceToEncourageFire:[I", args = {"array=get", "fuzz=12"}), require = 2)
+    private int highway$ignite(int[] table, int slot) {
+        var value = MiteDataMaps.fire(slot);
+        return value == null ? table[slot] : value.igniteOdds();
+    }
+
+    @Redirect(method = "tryToCatchBlockOnFire", at = @At(value = "FIELD",
+            target = "Lnet/minecraft/BlockFire;abilityToCatchFire:[I", args = {"array=get", "fuzz=12"}))
+    private int highway$burn(int[] table, int slot) {
+        return highway$staticBurn(table, slot);
+    }
+
+    @Redirect(method = "canBlockCatchFire(Lnet/minecraft/Block;)Z", at = @At(value = "FIELD",
+            target = "Lnet/minecraft/BlockFire;abilityToCatchFire:[I", args = "array=get"))
+    private static int highway$staticBurn(int[] table, int slot) {
+        var value = MiteDataMaps.fire(slot);
+        return value == null ? table[slot] : value.burnOdds();
     }
 }

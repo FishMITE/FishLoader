@@ -72,6 +72,7 @@ fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.ItemMa
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.RecipeHelperMixin	net.minecraft.RecipeHelper	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.FurnaceRecipeMixin	net.minecraft.TileEntityFurnace	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.WorldMixin	net.minecraft.World	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.network.ServerDataMapsMixin	net.minecraft.ServerConfigurationManager	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.network.TcpRegistryMixin	net.minecraft.TcpConnection	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.network.LoginRegistryMixin	net.minecraft.Packet1Login	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.network.NetworkStatMixin	net.minecraft.Packet91PlayerStat	applied

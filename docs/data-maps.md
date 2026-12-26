@@ -1,0 +1,82 @@
+# FishLoader Data Maps
+
+Data Map 按注册表条目共享属性。同种物品的所有物品堆读取同一份值。需要每个物品堆独立存储的数据时，请使用 Data Component。
+
+## 给已有物品添加燃料属性
+
+在模组资源目录新建 `data/mite/data_maps/item/fuel.json`。以下例子假设模组已注册 `example:carbon`。
+
+```json
+{
+  "values": {
+    "example:carbon": {"burn_time": 3200, "heat_level": 3}
+  }
+}
+```
+
+燃烧时间为正整数，热度取 1 到 4。熔炉找不到映射时沿用原物品逻辑。方块易燃性使用 `data/neoforge/data_maps/block/flammable.json`，值为包含非负整数 `ignite_odds` 和 `burn_odds` 的对象。
+
+## 声明和读取
+
+在模组事件总线上订阅 `RegisterDataMapTypesEvent`，该事件在注册表条目注册完成后触发。
+
+```java
+public static final DataMapType<Item, Integer> COST =
+    DataMapType.builder(Identifier.parse("example:cost"), Registries.ITEM, Codec.INT)
+        .synced(Codec.INT, false).build();
+
+@SubscribeEvent
+public static void registerMaps(RegisterDataMapTypesEvent event) {
+    event.register(COST);
+}
+```
+
+复用同一份 `COST` 实例。通过 `holder.getData(COST)` 获取可空的 Integer，通过 `BuiltInRegistries.ITEM.getDataMap(COST)` 获取只读快照。缓存查询结果的模组应在游戏总线的 `DataMapsUpdatedEvent` 中用 `event.ifRegistry(Registries.ITEM, ...)` 更新缓存。
+
+## 资源与生成
+
+文件路径由映射 ID 和注册表 ID 决定，其他模组也能提供同路径文件。注册表属于 minecraft 时省略其命名空间。
+
+| 映射 | 注册表 | 路径 |
+| --- | --- | --- |
+| example:cost | minecraft:item | data/example/data_maps/item/cost.json |
+| example:cost | example:magic | data/example/data_maps/example/magic/cost.json |
+| example:rain | minecraft:worldgen/biome | data/example/data_maps/worldgen/biome/rain.json |
+
+```json
+{
+  "values": {
+    "#example:metals": 10,
+    "example:carbon": {"value": 15, "replace": true},
+    "extra:ore": {
+      "neoforge:conditions": [{"type": "neoforge:mod_loaded", "modid": "extra"}],
+      "neoforge:value": 20
+    }
+  },
+  "remove": ["example:scrap"]
+}
+```
+
+每层先判断文件条件，再执行文件级 replace、标签赋值、直接 ID 赋值和 remove。同类选择器按名称排序。未通过条件的条目跳过值解码。默认后层覆盖前层。高级类型可通过 merger 和 remover 自定义行为，回调应返回新值，避免修改标签成员共享的数据。
+
+在 `GatherDataEvent.Server` 注册 `net.neoforged.neoforge.common.data.DataMapProvider`，在 gather 中调用 `builder(COST).add(id, 15, false)`。生成阶段保留条件，运行时判断。可参考 [ExampleData](../src/datagen/java/example/ExampleData.java) 和 [PackCheck](../src/datagen/java/example/PackCheck.java)。
+
+## 联机与重载
+
+- 不调用 synced 时只读本地数据。第二个参数为 true 时，服务端要求客户端在登录时声明支持该映射。双方需约定一致的网络 Codec。
+- TCP 登录后与服务端成功重载后会发送同步映射的完整快照，单次上限为 8 MiB。客户端忽略未知映射。只将允许所有连接客户端读取的字段放入网络 Codec。
+- 对服务端未提供的可选映射，高级类型可通过 clientDefaults 提供默认值。断线时恢复本地快照。单人游戏内存连接共享注册表。
+- 在游戏线程调用 `DataMapLoader.reload()` 重读静态注册表映射，标签保持启动时的绑定。加载失败保留旧快照。世界生成映射随 WorldgenPacks 会话加载，不参与静态同步，离线工具可使用 withDataMap 显式声明类型。
+
+## 排查冲突
+
+管理员可以执行以下命令。多个注册表使用同一个映射 ID 时，使用 list 输出的完整名称。
+
+```text
+/fish datamaps list
+/fish datamaps get mite:fuel example:carbon
+/fish datamaps trace minecraft:item/mite:fuel example:carbon
+/fish datamaps dump
+```
+
+dump 在服务端的 `debug/data_maps/` 写入 index.json、values.json 和 history.json，记录静态映射、最终值和来源操作。可用 `-Dfish.debug.dumpDataMaps=true` 开启自动导出，用 `-Dfish.dataMaps.reportDir=路径` 更改目录。文件级条件排查可额外开启 `-Dfish.debug.dumpConditions=true`。

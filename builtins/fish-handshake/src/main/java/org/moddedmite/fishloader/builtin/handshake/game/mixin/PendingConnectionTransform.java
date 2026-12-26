@@ -25,6 +25,10 @@ public abstract class PendingConnectionTransform {
         if (reason.isPresent()) {
             raiseErrorAndDisconnect(reason.get());
             ci.cancel();
+        } else if (!RegistryHandshake.of(Packet.class).missingMaps(protocol.getSignatures()).isEmpty()) {
+            raiseErrorAndDisconnect("Missing required data map " + RegistryHandshake.of(Packet.class)
+                    .missingMaps(protocol.getSignatures()).getFirst());
+            ci.cancel();
         } else if (!protocol.getSignatures().contains(Constants.LOGIN_SIGNATURE)
                 || !RegistryHandshake.of(Packet.class).accepts(protocol.getSignatures())) {
             raiseErrorAndDisconnect("Fish Highway 协议或方块、物品、统计注册表不一致");

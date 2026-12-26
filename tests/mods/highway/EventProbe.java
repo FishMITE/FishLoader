@@ -19,6 +19,9 @@ import net.neoforged.fml.event.lifecycle.*;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.CommandEvent;
 import net.neoforged.neoforge.registries.RegisterEvent;
+import net.neoforged.neoforge.registries.RegistryManager;
+import net.neoforged.neoforge.registries.datamaps.DataMapType;
+import net.neoforged.neoforge.registries.datamaps.RegisterDataMapTypesEvent;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -130,8 +133,66 @@ public final class EventProbe {
                 () -> DataComponentType.<Integer>builder().persistent(Codec.INT).build());
     }
 
+    private static final Identifier COST = Identifier.parse("example:cost");
+    private static final DataMapType<String, Integer> MANA = DataMapType.builder(COST, MAGIC, Codec.INT).build();
+    private static final DataMapType<Item, String> PRICE = DataMapType.builder(COST, Registries.ITEM, Codec.STRING).build();
+    private static RegisterDataMapTypesEvent saved;
+
+    @SubscribeEvent
+    static void maps(RegisterDataMapTypesEvent event) {
+        if (saved != null || !FIRE.isBound() || !CHIP.isBound()) throw new AssertionError("Data map phase");
+        saved = event;
+        event.register(MANA);
+        event.register(PRICE);
+        try {
+            event.register(DataMapType.builder(COST, MAGIC, Codec.STRING).build());
+            throw new AssertionError("Duplicate map type");
+        } catch (IllegalArgumentException expected) {}
+        try {
+            event.register(DataMapType.builder(COST, ResourceKey.createRegistryKey(COST), Codec.STRING).build());
+            throw new AssertionError("Missing registry");
+        } catch (IllegalArgumentException expected) {}
+    }
+
+    private static int updates;
+
+    @SubscribeEvent
+    static void updated(net.neoforged.neoforge.registries.datamaps.DataMapsUpdatedEvent event) {
+        event.ifRegistry(MAGIC, registry -> {
+            if (registry != magic || !"low".equals(CHIP.getData(PRICE)) || !Integer.valueOf(3).equals(FIRE.getData(MANA)))
+                throw new AssertionError("Partial data map update");
+            updates++;
+        });
+    }
+
     @SubscribeEvent
     static void common(FMLCommonSetupEvent event) {
+        try {
+            var diagnostics = org.moddedmite.fishloader.builtin.highway.api.DataMapDiagnostics.of(net.minecraft.Packet.class);
+            var trace = diagnostics.execute("trace", "example:magic/example:cost example:fire");
+            if (trace.size() < 3 || !trace.getLast().endsWith("= 3")
+                    || trace.stream().noneMatch(line -> line.contains("#example:basic")))
+                throw new AssertionError("Missing data map history " + trace);
+            diagnostics.execute("dump", "");
+        } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+        var furnace = new net.minecraft.TileEntityFurnace();
+        var fuel = new net.minecraft.ItemStack(CHIP.get());
+        var nativeFuel = new net.minecraft.ItemStack(Item.ingotCopper);
+        if (furnace.getItemBurnTime(fuel) != 321 || furnace.getItemHeatLevel(fuel) != 2
+                || furnace.getItemBurnTime(nativeFuel) != nativeFuel.getItem().getBurnTime(nativeFuel)
+                || !net.minecraft.BlockFire.canBlockCatchFire(ORE.get()))
+            throw new AssertionError("Fuel or fire data map");
+        if (RegistryManager.getDataMap(MAGIC, COST) != MANA
+                || RegistryManager.getDataMap(Registries.ITEM, COST) != PRICE
+                || updates != 1 || !Integer.valueOf(3).equals(FIRE.getData(MANA))
+                || !"low".equals(CHIP.getData(PRICE))
+                || Loader.getInstance().hasMod("event_peer") && !Integer.valueOf(5).equals(
+                        magic.getHolder(Identifier.parse("event_peer:ice")).orElseThrow().getData(MANA)))
+            throw new AssertionError("Data map lookup");
+        try {
+            saved.register(MANA);
+            throw new AssertionError("Late data map registration");
+        } catch (IllegalStateException expected) {}
         if (CHIP.get() != BuiltInRegistries.ITEM.getValueOrThrow(CHIP.key())
                 || CHIP.getDelegate() != BuiltInRegistries.ITEM.getHolderOrThrow(CHIP.key())
                 || ORE.get() != BuiltInRegistries.BLOCK.byId(ORE.get().blockID)

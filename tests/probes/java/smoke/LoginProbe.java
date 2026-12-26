@@ -90,7 +90,7 @@ final class LoginProbe {
         var outbound = new Packet2ClientProtocol(78, "Player", "localhost", 25565);
         var protocol = (FMLClientProtocol) outbound;
         var signatures = protocol.getSignatures();
-        if (signatures.size() != 2 || !signatures.getFirst().equals("FishModLoader")
+        if (signatures.size() < 4 || !signatures.contains("fish-map/minecraft:item/mite:fuel") || !signatures.getFirst().equals("FishModLoader")
                 || !signatures.get(1).matches("fish-highway/10/[0-9a-f]{64}")) {
             throw new AssertionError("Unexpected login signatures " + signatures);
         }
@@ -102,7 +102,7 @@ final class LoginProbe {
         if (!FishLoader.getModsJson().toString().equals(local)) {
             throw new AssertionError("Unexpected local login list " + FishLoader.getModsJson());
         }
-        var expected = legacyPacket(wire, "FishModLoader", signatures.get(1), "附加标记");
+        var expected = legacyPacket(wire, signatures.toArray(String[]::new));
         if (!Arrays.equals(bytes.toByteArray(), expected)) {
             throw new AssertionError("Login wire format changed");
         }

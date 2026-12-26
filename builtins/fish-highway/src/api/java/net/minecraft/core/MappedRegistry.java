@@ -1,5 +1,6 @@
 package net.minecraft.core;
 
+import net.neoforged.neoforge.registries.datamaps.DataMapType;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
@@ -26,6 +27,8 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
     private final IdentityHashMap<T, Entry<T>> byValue = new IdentityHashMap<>();
     private final ArrayList<T> byId = new ArrayList<>();
     private boolean frozen;
+    private volatile DataMaps dataMaps = new DataMaps();
+
     private final Map<ResourceKey<T>, Holder.Reference<T>> pending = new LinkedHashMap<>();
 
     Holder.Reference<T> reserve(ResourceKey<T> name) {
@@ -47,6 +50,80 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
     @Override
     public ResourceKey<? extends Registry<T>> key() {
         return key;
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public final <A> Map<ResourceKey<T>, A> getDataMap(DataMapType<T, A> type) {
+        if (!key.equals(type.registryKey())) throw new IllegalArgumentException("Foreign data map " + type.id());
+        return (Map<ResourceKey<T>, A>) dataMaps.current.getOrDefault(type, Map.of());
+    }
+
+    /** Single-writer binding for standalone registry implementations. */
+    protected final <A> void bindDataMap(DataMapType<T, A> type, Map<ResourceKey<T>, A> values) {
+        if (dataMaps.managed) throw new IllegalStateException("Managed registry " + key);
+        var next = new DataMaps.Batch();
+        next.values.putAll(dataMaps.current);
+        next.put(this, type, values);
+        dataMaps.publish(next);
+    }
+
+    /** One publication point for an entire set of frozen registries. */
+    public static final class DataMaps {
+        private volatile Map<DataMapType<?, ?>, Map<?, ?>> current = Map.of();
+        private final boolean managed;
+
+        private DataMaps() { managed = false; }
+
+        public DataMaps(Collection<? extends MappedRegistry<?>> registries) {
+            managed = true;
+            var keys = new LinkedHashSet<ResourceKey<?>>();
+            for (var registry : registries) {
+                if (!registry.frozen || registry.dataMaps.managed || !keys.add(registry.key()))
+                    throw new IllegalStateException("Cannot attach data maps to " + registry.key());
+            }
+            for (var registry : registries) registry.dataMaps = this;
+        }
+
+        public static final class Batch {
+            private final Map<DataMapType<?, ?>, Map<?, ?>> values = new IdentityHashMap<>();
+            private final Set<MappedRegistry<?>> owners = Collections.newSetFromMap(new IdentityHashMap<>());
+
+            public Batch copy() {
+                var copy = new Batch();
+                copy.values.putAll(values);
+                copy.owners.addAll(owners);
+                return copy;
+            }
+
+            @SuppressWarnings("unchecked")
+            public <R,A> Map<ResourceKey<R>, A> get(DataMapType<R,A> type) {
+                return (Map<ResourceKey<R>, A>) values.getOrDefault(type, Map.of());
+            }
+
+            public <R, A> void put(MappedRegistry<R> owner, DataMapType<R, A> type, Map<ResourceKey<R>, A> data) {
+                if (!owner.frozen) throw new IllegalStateException("Data maps require frozen registry " + owner.key());
+                if (!owner.key().equals(type.registryKey())) throw new IllegalArgumentException("Foreign data map " + type.id());
+                var copy = Map.copyOf(data);
+                for (var target : copy.keySet()) {
+                    if (!owner.containsKey(target)) throw new IllegalArgumentException("Unknown data map target " + target);
+                }
+                owners.add(owner);
+                values.put(type, copy);
+            }
+        }
+
+        public void publish(Batch next) {
+            for (var owner : next.owners) {
+                if (owner.dataMaps != this) throw new IllegalArgumentException("Foreign registry " + owner.key());
+            }
+            current = Map.copyOf(next.values);
+        }
+    }
+
+    /** One-time startup binding for custom registries created by mods. */
+    public final void bindStartupTags(Map<TagKey<T>, List<Holder.Reference<T>>> definitions) {
+        bindTags(definitions);
     }
 
     /** MITE registries override this to return the already validated game array slot. */

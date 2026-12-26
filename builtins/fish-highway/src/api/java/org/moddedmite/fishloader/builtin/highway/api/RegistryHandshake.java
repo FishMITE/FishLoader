@@ -11,6 +11,20 @@ public final class RegistryHandshake {
     };
 
     private volatile String signature;
+    private List<String> supported = List.of();
+    private List<String> required = List.of();
+
+    public synchronized void maps(java.util.Set<String> available, java.util.Set<String> mandatory) {
+        if (signature != null) throw new IllegalStateException("Handshake frozen");
+        supported = List.copyOf(available);
+        required = List.copyOf(mandatory);
+    }
+
+    public List<String> supportedMaps() { return supported; }
+    public List<String> missingMaps(List<String> remote) {
+        var names = new java.util.HashSet<>(remote);
+        return required.stream().filter(id -> !names.contains(id)).toList();
+    }
 
     private RegistryHandshake() {}
 
@@ -35,6 +49,6 @@ public final class RegistryHandshake {
             if (found || !expected.equals(value)) return false;
             found = true;
         }
-        return found;
+        return found && missingMaps(signatures).isEmpty();
     }
 }

@@ -1,5 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game;
 
+import net.neoforged.neoforge.registries.datamaps.DataMapType;
+import net.neoforged.neoforge.registries.datamaps.RegisterDataMapTypesEvent;
 import net.minecraft.Block;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -62,6 +64,48 @@ public final class RegistryBootstrap {
                 || HolderLookup.Provider.builtins().lookupRegistry(key).isPresent()
                 || custom.putIfAbsent(key.identifier(), registry) != null)
             throw new IllegalArgumentException("Duplicate registry " + key);
+    }
+
+    private static volatile Map<ResourceKey<Registry<?>>, Map<Identifier, DataMapType<?, ?>>> dataMaps = Map.of();
+
+    public static Map<ResourceKey<Registry<?>>, Map<Identifier, DataMapType<?, ?>>> dataMaps() {
+        return dataMaps;
+    }
+
+    private static void registerDataMaps(HolderLookup.Provider lookup) {
+        var types = new LinkedHashMap<ResourceKey<Registry<?>>, Map<Identifier, DataMapType<?, ?>>>();
+        var owner = Thread.currentThread();
+        var open = new AtomicBoolean(true);
+        try {
+            java.util.function.Consumer<DataMapType<?, ?>> register = type -> {
+                if (Thread.currentThread() != owner || !open.get())
+                    throw new IllegalStateException("Data map registration is closed");
+                var id = type.registryKey().identifier();
+                boolean world = id.getNamespace().equals("minecraft") && (id.getPath().equals("dimension")
+                        || id.getPath().equals("dimension_type") || id.getPath().startsWith("worldgen/"));
+                if (!world && lookup.lookupRegistry(type.registryKey()).isEmpty())
+                    throw new IllegalArgumentException("Unknown registry " + type.registryKey() + " for " + type.id());
+                if (world && type.networkCodec() != null)
+                    throw new UnsupportedOperationException("Data map sync is unavailable for " + type.id());
+                @SuppressWarnings("unchecked")
+                var key = (ResourceKey<Registry<?>>) (ResourceKey<?>) type.registryKey();
+                var entries = types.computeIfAbsent(key, ignored -> new LinkedHashMap<>());
+                if (entries.putIfAbsent(type.id(), type) != null)
+                    throw new IllegalArgumentException("Duplicate data map " + type.id() + " in " + key);
+            };
+            register.accept(MiteDataMaps.FUEL);
+            register.accept(net.neoforged.neoforge.registries.datamaps.builtin.NeoForgeDataMaps.FLAMMABLE);
+            ModEvents.broadcast(() -> new RegisterDataMapTypesEvent(register));
+        } finally {
+            open.set(false);
+        }
+        types.replaceAll((key, entries) -> Map.copyOf(entries));
+        dataMaps = Map.copyOf(types);
+    }
+
+    private static <T> void bindCustomTags(Registry<T> registry, TagLoader.Startup tags) {
+        if (registry instanceof net.minecraft.core.MappedRegistry<T> mapped)
+            mapped.bindStartupTags(tags.load(mapped));
     }
 
     private static void preflight(List<Registry<?>> registries) {
@@ -179,6 +223,7 @@ public final class RegistryBootstrap {
             for (Registry<?> registry : registries) {
                 ModEvents.broadcast(() -> new RegisterEvent(registry));
             }
+            registerDataMaps(lookup);
         } catch (RuntimeException | Error failure) {
             RegistrationDiagnostics.finish(state.name(), failure);
             fail(failure);
@@ -208,6 +253,8 @@ public final class RegistryBootstrap {
             custom.values().forEach(Registry::freeze);
             var tags = new TagLoader.Startup();
             BuiltInRegistries.bindStartupTags(tags);
+            custom.values().forEach(registry -> bindCustomTags(registry, tags));
+            DataMapPacks.install();
             LootPacks.install();
             CraftingPacks.install();
             AdvancementPacks.install();

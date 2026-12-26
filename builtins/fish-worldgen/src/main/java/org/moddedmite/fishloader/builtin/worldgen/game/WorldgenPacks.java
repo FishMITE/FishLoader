@@ -9,6 +9,8 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.function.*;
 import net.minecraft.core.*;
+import net.neoforged.neoforge.registries.datamaps.DataMapType;
+import org.moddedmite.fishloader.builtin.highway.api.DataMapLayers;
 import net.minecraft.resources.*;
 import net.neoforged.neoforge.common.conditions.ConditionContext;
 import net.neoforged.neoforge.common.conditions.ConditionalOps;
@@ -80,6 +82,60 @@ public final class WorldgenPacks<S> {
     private final Codec<FeatureTypes.Definition<S>> featureTypes;
     private final Codec<MaterialCondition> conditions;
     private volatile Snapshot<S> current;
+    private final Map<Identifier,DataMapType<?,?>> localMaps = new LinkedHashMap<>();
+
+    /** Explicit declarations also work in offline tools without the game bootstrap. */
+    public synchronized WorldgenPacks<S> withDataMap(DataMapType<?,?> type) {
+        if (TYPES.stream().noneMatch(t -> t.key().equals(type.registryKey())))
+            throw new IllegalArgumentException("Unknown world registry " + type.registryKey());
+        var previous = localMaps.putIfAbsent(DataMapLayers.path(type), type);
+        if (previous != null && previous != type) throw new IllegalArgumentException("Duplicate map " + type.id());
+        return this;
+    }
+
+    private static <R,T> void collectLayer(HolderLookup.Provider lookup, DataMapType<R,T> type,
+            Map<Identifier,DataMapLayers.Layer<?,?>> layers, List<MappedRegistry<?>> owners) {
+        var registry = (MappedRegistry<R>) lookup.registryOrThrow(type.registryKey());
+        if (!owners.contains(registry)) owners.add(registry);
+        layers.put(DataMapLayers.path(type), new DataMapLayers.Layer<>(registry, type));
+    }
+
+    private void applyMaps(HolderLookup.Provider lookup, List<Pack> packs, ICondition.IContext context,
+                           ConditionDiagnostics report) throws IOException {
+        var types = new LinkedHashMap<>(localMaps);
+        for (var type : DataMapLayers.dynamic()) {
+            var old = types.putIfAbsent(DataMapLayers.path(type), type);
+            if (old != null && old != type) throw new IllegalArgumentException("Duplicate map " + type.id());
+        }
+        if (types.isEmpty()) return;
+        var layers = new TreeMap<Identifier,DataMapLayers.Layer<?,?>>();
+        var owners = new ArrayList<MappedRegistry<?>>();
+        types.values().forEach(t -> collectLayer(lookup, t, layers, owners));
+        var combined = lookup.withFallback(context.registries());
+        var ops = new ConditionalOps<>(JsonOps.INSTANCE, combined, new ConditionContext(combined, context::isModLoaded));
+        var storage = new MappedRegistry.DataMaps(owners);
+        for (var pack : packs.stream().sorted(Comparator.comparingInt(Pack::priority)).toList()) {
+            for (var entry : layers.entrySet()) {
+                var id = entry.getKey();
+                Path file = pack.data();
+                for (var part : (id.getNamespace()+"/data_maps/"+id.getPath()+".json").split("/", -1)) {
+                    if (part.isEmpty() || part.equals("..") || part.equals(".")) throw new IOException("Invalid path " + id);
+                    file = file.resolve(part);
+                    if (Files.isSymbolicLink(file)) throw new IOException("Linked data map " + file);
+                }
+                if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) continue;
+                try (var reader = Files.newBufferedReader(file)) {
+                    report.filter(ops, JsonParser.parseReader(reader), pack.name(), "data_maps", id, file.toString())
+                            .ifPresent(body -> entry.getValue().apply(ops, body));
+                } catch (RuntimeException e) {
+                    throw new IllegalArgumentException("Pack " + pack.name() + " " + file + ": " + e.getMessage(), e);
+                }
+            }
+        }
+        var batch = new MappedRegistry.DataMaps.Batch();
+        layers.values().forEach(layer -> layer.stage(batch));
+        storage.publish(batch);
+    }
 
     public WorldgenPacks(Function<Identifier,S> states, Supplier<DensityTypes> types) {
         this(states,types,Map.of());
@@ -284,7 +340,9 @@ public final class WorldgenPacks<S> {
         }
         history.replaceAll((key,list) -> List.copyOf(list));
         try {
-            return new Loaded<>(decode(seed,algorithm,files,binary),history);
+            var snapshot = decode(seed,algorithm,files,binary);
+            applyMaps(snapshot.lookup(), packs, context, report);
+            return new Loaded<>(snapshot, history);
         } catch (RuntimeException e) {
             var message = String.valueOf(e.getMessage());
             for (var origins : history.values()) {

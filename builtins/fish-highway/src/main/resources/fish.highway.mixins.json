@@ -39,6 +39,7 @@
     "runtime.InventoryAdvancementMixin",
     "runtime.FurnaceRecipeMixin",
     "runtime.WorldMixin",
+    "network.ServerDataMapsMixin",
     "network.TcpRegistryMixin",
     "network.LoginRegistryMixin",
     "network.NetworkStatMixin",

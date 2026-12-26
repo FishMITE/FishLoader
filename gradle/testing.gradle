@@ -55,7 +55,7 @@ def worldgenMod = tasks.register('worldgenModJar', Jar) {
     from worldgenClasses
     dependsOn 'generateWorldgenFixture'
     from(layout.buildDirectory.dir('worldgen-pack-test')) {
-        include 'data/example/dimension*/*.json', 'data/example/worldgen/**/*.json', 'assets/example/lang/*.json',
+        include 'data/example/data_maps/**/*.json', 'data/example/dimension*/*.json', 'data/example/worldgen/**/*.json', 'assets/example/lang/*.json',
                 'assets/example/blockstates/**/*.json', 'assets/example/models/**/*.json', 'assets/example/items/**/*.json',
                 'data/example/tags/**/*.json', 'data/example/recipe/**/*.json', 'data/example/loot_table/**/*.json',
                 'data/example/advancement/**/*.json', 'assets/example/sounds.json'
@@ -201,4 +201,10 @@ tasks.register('checkConditionsRelease') {
     group = 'verification'
     description = 'Verify conditional data generation, load decisions, registry integration and live saves.'
     dependsOn ':builtins:fish-highway:test', 'checkRegistriesRelease'
+}
+
+tasks.register('checkDataMapsRelease') {
+    group = 'verification'
+    description = 'Verify data map codecs, world isolation, login, reload and launch integration.'
+    dependsOn 'checkConditionsRelease', ':builtins:fish-worldgen:test', ':builtins:fish-datagen:test'
 }

@@ -5,6 +5,7 @@ import java.util.function.*;
 import org.moddedmite.fishloader.builtin.highway.game.RegistrationDiagnostics;
 import net.minecraft.Block;
 import net.minecraft.Item;
+import net.minecraft.Item$Properties;
 import net.minecraft.ItemBlock;
 import net.minecraft.Material;
 import net.minecraft.Potion;
@@ -137,27 +138,27 @@ public class DeferredRegister<T> {
                     registry -> Highway.registerItem(id, () -> factory.apply(id)));
         }
 
-        public <I extends Item> DeferredItem<I> registerItem(String name, Function<Item.Properties, ? extends I> factory) {
-            return register(name, lazy(() -> id -> factory.apply(new Item.Properties().setId(ResourceKey.create(Registries.ITEM, id)))));
+        public <I extends Item> DeferredItem<I> registerItem(String name, Function<Item$Properties, ? extends I> factory) {
+            return register(name, lazy(() -> id -> factory.apply(new Item$Properties().setId(ResourceKey.create(Registries.ITEM, id)))));
         }
 
         public DeferredItem<Item> registerSimpleItem(String name) {
             return registerItem(name, lazy(() -> Item::new));
         }
 
-        public <I extends Item> DeferredItem<I> registerItem(String name, Function<Item.Properties, ? extends I> factory, UnaryOperator<Item.Properties> properties) {
-            return register(name, lazy(() -> id -> factory.apply(properties.apply(new Item.Properties()).setId(ResourceKey.create(Registries.ITEM, id)))));
+        public <I extends Item> DeferredItem<I> registerItem(String name, Function<Item$Properties, ? extends I> factory, UnaryOperator<Item$Properties> properties) {
+            return register(name, lazy(() -> id -> factory.apply(properties.apply(new Item$Properties()).setId(ResourceKey.create(Registries.ITEM, id)))));
         }
 
-        public DeferredItem<Item> registerSimpleItem(String name, UnaryOperator<Item.Properties> properties) {
+        public DeferredItem<Item> registerSimpleItem(String name, UnaryOperator<Item$Properties> properties) {
             return registerItem(name, lazy(() -> Item::new), properties);
         }
 
-        public <I extends Item> DeferredItem<I> registerItem(String name, Function<Item.Properties, ? extends I> factory, Supplier<Item.Properties> properties) {
+        public <I extends Item> DeferredItem<I> registerItem(String name, Function<Item$Properties, ? extends I> factory, Supplier<Item$Properties> properties) {
             return register(name, lazy(() -> id -> factory.apply(properties.get().setId(ResourceKey.create(Registries.ITEM, id)))));
         }
 
-        public DeferredItem<Item> registerSimpleItem(String name, Supplier<Item.Properties> properties) {
+        public DeferredItem<Item> registerSimpleItem(String name, Supplier<Item$Properties> properties) {
             return registerItem(name, lazy(() -> Item::new), properties);
         }
 

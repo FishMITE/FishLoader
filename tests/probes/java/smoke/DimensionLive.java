@@ -142,6 +142,19 @@ public final class DimensionLive implements ModInitializer {
 
     public void onInitialize() {
         ITEMS.register(ModEvents.get("dimension_live"));
+        var signal = net.neoforged.neoforge.registries.datamaps.DataMapType.builder(
+                Identifier.parse("probe:signal"), net.minecraft.core.registries.Registries.ITEM,
+                com.mojang.serialization.Codec.INT).synced(com.mojang.serialization.Codec.INT, true).build();
+        ModEvents.get("dimension_live").addListener(
+                net.neoforged.neoforge.registries.datamaps.RegisterDataMapTypesEvent.class, e -> e.register(signal));
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                net.neoforged.neoforge.registries.datamaps.DataMapsUpdatedEvent.class, e -> {
+                    if (e.getCause() == net.neoforged.neoforge.registries.datamaps.DataMapsUpdatedEvent.UpdateCause.CLIENT_SYNC)
+                        e.ifRegistry(net.minecraft.core.registries.Registries.ITEM, items -> {
+                            if (!Integer.valueOf(42).equals(TOKEN.getData(signal))) throw new AssertionError("Missing signal");
+                            System.out.println("Data map sync verified");
+                        });
+                });
         EventLive.install();
         Dimensions.reserve(2);
         var data = Loader.getInstance().getModContainer("dimension_live").orElseThrow().findPath("data").orElseThrow();

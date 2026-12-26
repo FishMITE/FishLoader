@@ -1,5 +1,7 @@
 package net.minecraft.core;
 
+import net.neoforged.neoforge.registries.datamaps.DataMapType;
+import net.neoforged.neoforge.registries.datamaps.IWithData;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
@@ -9,12 +11,18 @@ import java.util.Optional;
 import java.util.stream.Stream;
 
 /** Registration creates bound references only. Direct values never acquire a registry identity. */
-public sealed interface Holder<T> {
+public sealed interface Holder<T> extends IWithData<T> {
     enum Kind { DIRECT, REFERENCE }
 
     /** Late references must expose the canonical registry holder for identity checks. */
     non-sealed interface Delegating<T> extends Holder<T> {
         @Override Holder<T> getDelegate();
+
+        @Override
+        default <A> A getData(DataMapType<T, A> type) {
+            var delegate = getDelegate();
+            return delegate == this ? null : delegate.getData(type);
+        }
     }
 
     default Holder<T> getDelegate() { return this; }
@@ -53,6 +61,11 @@ public sealed interface Holder<T> {
             this.owner = owner;
             this.key = key;
             this.value = value;
+        }
+
+        @Override
+        public <A> A getData(DataMapType<T, A> type) {
+            return isBound() ? owner.getDataMap(type).get(key) : null;
         }
 
         public ResourceKey<T> key() { return key; }

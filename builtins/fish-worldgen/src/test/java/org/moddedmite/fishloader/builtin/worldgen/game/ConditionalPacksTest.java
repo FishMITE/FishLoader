@@ -114,4 +114,23 @@ class ConditionalPacksTest {
         assertTrue(error.getMessage().contains("$.type Missing reference extra:sky"), error.getMessage());
         assertThrows(IllegalStateException.class, loader::current);
     }
+
+    @Test void mapsBelongToOneSessionAndFailuresKeepOldData() throws IOException {
+        var cost = net.neoforged.neoforge.registries.datamaps.DataMapType.builder(
+                Identifier.parse("probe:cost"), SETTINGS.key(), com.mojang.serialization.Codec.INT).build();
+        loader.withDataMap(cost);
+        var settings = conditional("probe/data_maps/worldgen/noise_settings/cost.json", "{\"values\":{\"probe:ridge\":42}}");
+        var packs = List.of(new WorldgenPacks.Pack("base", base, 0),
+                new WorldgenPacks.Pack("extra", save.resolve("data"), 1));
+        try (var first = loader.session(1, WorldgenRandom.Algorithm.LEGACY);
+             var second = loader.session(2, WorldgenRandom.Algorithm.LEGACY)) {
+            var old = first.load(packs, enabled, ignored -> {});
+            var other = second.load(packs, ICondition.IContext.EMPTY, ignored -> {});
+            assertNull(other.snapshot().lookup().registryOrThrow(SETTINGS.key()).getHolder(ridge).orElseThrow().getData(cost));
+            Files.writeString(settings, "{\"values\":{\"probe:missing\":1}}");
+            assertThrows(IllegalArgumentException.class, () -> first.load(packs, enabled, ignored -> {}));
+            assertSame(old, first.current());
+            assertEquals(42, old.snapshot().lookup().registryOrThrow(SETTINGS.key()).getHolder(ridge).orElseThrow().getData(cost));
+        }
+    }
 }

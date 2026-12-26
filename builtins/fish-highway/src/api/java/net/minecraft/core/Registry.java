@@ -1,5 +1,6 @@
 package net.minecraft.core;
 
+import net.neoforged.neoforge.registries.IRegistryExtension;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import net.minecraft.resources.Identifier;
@@ -10,7 +11,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-public interface Registry<T> extends IdMap<T> {
+public interface Registry<T> extends IdMap<T>, IRegistryExtension<T> {
     ResourceKey<? extends Registry<T>> key();
 
     default Codec<T> byNameCodec() {

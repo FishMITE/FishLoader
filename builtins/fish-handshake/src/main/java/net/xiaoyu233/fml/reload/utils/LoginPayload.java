@@ -27,8 +27,10 @@ public record LoginPayload(JsonArray mods, List<String> signatures) {
                 break;
             }
         }
-        return new LoginPayload(mods, new ArrayList<>(List.of(Constants.LOGIN_SIGNATURE,
-                RegistryHandshake.of(Packet.class).signature())));
+        var handshake = RegistryHandshake.of(Packet.class);
+        var signatures = new ArrayList<>(List.of(Constants.LOGIN_SIGNATURE, handshake.signature()));
+        signatures.addAll(handshake.supportedMaps());
+        return new LoginPayload(mods, signatures);
     }
 
     public static LoginPayload read(DataInput input) throws IOException {

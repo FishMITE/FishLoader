@@ -65,6 +65,16 @@ public class Commands {
             CommandSelection selection,
             CommandBuildContext buildContext
     ) {
+        var maps = literal("datamaps");
+        for (String action : java.util.List.of("list", "dump", "get", "trace")) {
+            var node = literal(action);
+            if (action.equals("list") || action.equals("dump"))
+                node.executes(ctx -> dataMaps(ctx.getSource(), action, ""));
+            else node.then(argument("query", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
+                    .executes(ctx -> dataMaps(ctx.getSource(), action, ctx.getArgument("query", String.class))));
+            maps.then(node);
+        }
+        dispatcher.register(literal("fish").requires(hasPermission(CommandPermissionLevels.LEVEL_ADMINS)).then(maps));
         EffectCommands.register(dispatcher);
         EnchantCommand.register(dispatcher);
         GameModeCommand.register(dispatcher);
@@ -75,6 +85,18 @@ public class Commands {
         SummonCommand.register(dispatcher);
         TeleportCommand.register(dispatcher);
         TimeCommand.register(dispatcher);
+    }
+
+    private static int dataMaps(CommandSourceStack source, String action, String arguments) {
+        try {
+            var lines = org.moddedmite.fishloader.builtin.highway.api.DataMapDiagnostics.of(net.minecraft.Packet.class)
+                    .execute(action, arguments);
+            for (var line : lines) source.sendSuccess(line, false);
+            return lines.size();
+        } catch (java.io.IOException | RuntimeException error) {
+            source.sendFailure(error.toString());
+            return 0;
+        }
     }
 
     public static String trimOptionalPrefix(String command) {

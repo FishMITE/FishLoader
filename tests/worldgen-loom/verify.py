@@ -46,6 +46,12 @@ for path, types in {
 if "neoforge:conditions" in json.loads(expected["data/example/recipe/shaped.json"]):
     sys.exit("Recipe conditions escaped their scope")
 
+weight = json.loads(expected["data/example/data_maps/example/values/weight.json"])
+if weight["values"]["example:base"] != 7 or weight["values"]["event_peer:extra"]["neoforge:conditions"][0]["modid"] != "event_peer":
+    sys.exit("Missing custom registry data map or guarded entry")
+if json.loads(expected["data/example/data_maps/worldgen/biome/rain.json"])["values"] != {"example:plain": 8}:
+    sys.exit("Unexpected biome data map")
+
 manifest = output.parent / ".datagen.datagen-cache"
 owners = {path: owner for owner, _, path in
           (line.split("\t") for line in manifest.read_text().splitlines())}

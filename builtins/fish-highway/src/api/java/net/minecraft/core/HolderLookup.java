@@ -27,6 +27,12 @@ public interface HolderLookup<T> {
             return builtinSupplier.get();
         }
 
+        public Provider withFallback(Provider fallback) {
+            var all = new LinkedHashMap<>(fallback.registries);
+            all.putAll(registries);
+            return new Provider(all);
+        }
+
         public static Provider create(Registry<?>... registries) {
             var map = new LinkedHashMap<ResourceKey<?>, Registry<?>>();
             for (var registry : registries) {

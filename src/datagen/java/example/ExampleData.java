@@ -52,6 +52,15 @@ public final class ExampleData implements DataEntrypoint {
     }
     public void gatherData(GatherDataEvent.Server event) {
         WorldgenData.gather(event);
+        event.createProvider(output -> new net.neoforged.neoforge.common.data.DataMapProvider(output, event.getLookupProvider()) {
+            protected void gather(HolderLookup.Provider lookup) {
+                var type = net.neoforged.neoforge.registries.datamaps.DataMapType.builder(
+                        Identifier.parse("example:weight"), VALUES, com.mojang.serialization.Codec.INT).build();
+                builder(PackCheck.RAIN).add(Identifier.parse("example:plain"), 8, false);
+                builder(type).conditions(always()).add(VALUE, 7, false).add(Identifier.parse("event_peer:extra"),
+                        3, true, modLoaded("event_peer"));
+            }
+        });
         var peer = Identifier.parse("example:peer");
         var token = Identifier.parse("event_peer:token");
         var installed = modLoaded("event_peer");

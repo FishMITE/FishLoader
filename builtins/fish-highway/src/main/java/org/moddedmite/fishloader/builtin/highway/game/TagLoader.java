@@ -81,11 +81,17 @@ public final class TagLoader<T> {
     }
 
     private void scan(String mod, Path root) throws IOException {
-        String directory = registry.key().identifier().getPath();
+        String directory = net.neoforged.neoforge.registries.DataMapLoader.getFolderLocation(registry.key().identifier());
         try (var namespaces = Files.list(root)) {
             for (var namespace : namespaces.sorted().toList()) {
                 Path tags = namespace.resolve("tags");
-                Path folder = tags.resolve(directory);
+                Path folder = tags;
+                for (String part : directory.split("/", -1)) {
+                    if (part.isEmpty() || part.equals(".") || part.equals(".."))
+                        throw new IOException("Invalid registry folder " + directory);
+                    folder = folder.resolve(part);
+                    if (Files.isSymbolicLink(folder)) throw new IOException("Linked tag directory " + folder);
+                }
                 if (!Files.isDirectory(namespace, LinkOption.NOFOLLOW_LINKS)
                         || !Files.isDirectory(tags, LinkOption.NOFOLLOW_LINKS)
                         || !Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS)) continue;

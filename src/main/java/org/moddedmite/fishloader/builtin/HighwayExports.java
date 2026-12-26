@@ -6,6 +6,14 @@ import java.util.stream.Stream;
 /** Exact external class names provided by fish-highway, never by the MITE jar. */
 public final class HighwayExports {
     public static final Set<String> PARENT = Set.of(
+            "net.neoforged.neoforge.registries.IRegistryExtension",
+            "net.neoforged.neoforge.registries.datamaps.DataMapType",
+            "net.neoforged.neoforge.registries.datamaps.AdvancedDataMapType",
+            "net.neoforged.neoforge.registries.datamaps.DataMapValueMerger",
+            "net.neoforged.neoforge.registries.datamaps.DataMapValueRemover",
+            "net.neoforged.neoforge.registries.datamaps.DataMapEntry",
+            "net.neoforged.neoforge.registries.datamaps.DataMapFile",
+            "net.neoforged.neoforge.registries.datamaps.IWithData",
             "net.neoforged.neoforge.registries.NeoForgeRegistries",
             "net.neoforged.neoforge.common.conditions.AlwaysCondition",
             "net.neoforged.neoforge.common.conditions.AndCondition",

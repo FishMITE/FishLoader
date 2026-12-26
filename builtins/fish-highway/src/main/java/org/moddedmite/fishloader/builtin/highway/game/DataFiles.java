@@ -67,7 +67,11 @@ final class DataFiles {
 
     /** The caller can distinguish a filtered binding from a genuinely missing file. */
     static Set<Identifier> read(String mod, Path root, String directory, Consumer consumer) throws IOException {
-        var ops = conditions(true);
+        return read(mod, root, directory, consumer, conditions(true), REPORT);
+    }
+
+    static Set<Identifier> read(String mod, Path root, String directory, Consumer consumer,
+                                ConditionalOps<JsonElement> ops, ConditionDiagnostics report) throws IOException {
         var skipped = new HashSet<Identifier>();
         try (var namespaces = Files.list(root)) {
             for (Path namespace : namespaces.filter(p -> Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS)).sorted().toList()) {
@@ -80,7 +84,8 @@ final class DataFiles {
                         var id = Identifier.fromNamespaceAndPath(namespace.getFileName().toString(), name.substring(0, name.length()-5));
                         String origin = mod + " " + file;
                         try (var reader = new JsonReader(Files.newBufferedReader(file))) {
-                            var body = REPORT.filter(ops, readObject(reader), mod, directory, id, origin);
+                            var json = readObject(reader);
+                            var body = report == null ? ops.filter(json) : report.filter(ops, json, mod, directory, id, origin);
                             if (body.isPresent()) consumer.accept(id, origin, body.get().getAsJsonObject());
                             else skipped.add(id);
                         } catch (IOException | RuntimeException e) {
