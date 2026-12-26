@@ -47,6 +47,10 @@ public final class WorldgenMod implements ModInitializer {
                 || DensitySampler.class.getClassLoader() == getClass().getClassLoader()) {
             throw new AssertionError("Worldgen API and game class loader ownership");
         }
+        var codecs = net.neoforged.neoforge.registries.DeferredRegister.create(
+                net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.CONDITION_CODECS, "example");
+        codecs.register(SpellRegistered.ID.getPath(), () -> SpellRegistered.CODEC);
+        codecs.register(org.moddedmite.fishloader.api.event.ModEvents.get("worldgen_example"));
         var container = Loader.getInstance().getModContainer("worldgen_example").orElseThrow();
         var root = container.findPath("data").orElseThrow().getParent();
         try {

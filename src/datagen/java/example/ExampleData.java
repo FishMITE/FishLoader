@@ -1,6 +1,10 @@
 package example;
 
 import com.google.gson.JsonObject;
+import com.mojang.serialization.MapCodec;
+import net.neoforged.neoforge.common.conditions.ICondition;
+import net.neoforged.neoforge.common.data.ConditionalOutput;
+import static net.neoforged.neoforge.common.conditions.NeoForgeConditions.*;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -37,6 +41,10 @@ public final class ExampleData implements DataEntrypoint {
     private static final ResourceKey<Alias> LINK = ResourceKey.create(LINKS,Identifier.parse("example:alias"));
 
     public String modId() { return "example"; }
+    @Override public void registerConditions(Registry<MapCodec<? extends ICondition>> registry) {
+        Registry.register(registry, SpellRegistered.ID, SpellRegistered.CODEC);
+    }
+
     public void bootstrap(RegistrySetBuilder builder) {
         WorldgenData.bootstrap(builder);
         builder.add(LINKS,ctx -> ctx.register(LINK,new Alias(ctx.lookup(VALUES).getOrThrow(VALUE))))
@@ -44,6 +52,10 @@ public final class ExampleData implements DataEntrypoint {
     }
     public void gatherData(GatherDataEvent.Server event) {
         WorldgenData.gather(event);
+        var peer = Identifier.parse("example:peer");
+        var token = Identifier.parse("event_peer:token");
+        var installed = modLoaded("event_peer");
+        var spell = new SpellRegistered(Identifier.parse("event_peer:ice"));
         var loot = Identifier.parse("example:copper");
         var copperDrop = Entry.item(Identifier.parse("mite:copper_nugget"), 1, 2);
         event.createProvider(out -> new LootTableProvider(out,
@@ -61,12 +73,15 @@ public final class ExampleData implements DataEntrypoint {
                 },
                 new EntityLootSubProvider() {
                     protected void generate() {
+                        add(peer, new LootDefinition(List.of(new Pool(1, List.of(Entry.item(token, 1, 1)), List.of()))),
+                                itemRegistered(token));
                         add(Identifier.parse("example:zombie"), new LootDefinition(List.of(
                                 new Pool(1, List.of(copperDrop, Entry.empty(1)), List.of(Condition.playerKill())))));
                     }
                 }));
         event.createProvider(out -> new ItemTagsProvider<Object>(out, event.getLookupProvider()) {
             protected void addTags(HolderLookup.Provider lookup) {
+                tag(peer).withConditions(installed, spell).add(token);
                 tag(ExampleContent.COPPER).addTag(net.minecraft.tags.TagKey.create(
                         ResourceKey.createRegistryKey(Identifier.parse("item")), Identifier.parse("mite:ingots/copper")));
             }
@@ -75,6 +90,11 @@ public final class ExampleData implements DataEntrypoint {
             protected void buildRecipes(RecipeOutput recipes) {
                 var copper = TagKey.create(ResourceKey.createRegistryKey(Identifier.parse("item")), ExampleContent.COPPER);
                 var result = Identifier.parse("mite:copper_nugget");
+                var tokens = TagKey.create(ResourceKey.createRegistryKey(Identifier.parse("item")), peer);
+                try (var scope = recipes.withContext(builder -> builder.forMod("example").withConditions(installed))) {
+                    SimpleCookingRecipeBuilder.smelting(tokens, result)
+                            .save(scope.withConditions(not(tagEmpty(tokens))), "peer");
+                }
                 SimpleCookingRecipeBuilder.smelting(copper, result).heatLevel(2).count(2)
                         .save(recipes, Identifier.parse("example:smelt_copper"));
                 ShapedRecipeBuilder.shaped(result, 2).pattern("CS").define('C', copper)
@@ -86,6 +106,11 @@ public final class ExampleData implements DataEntrypoint {
         event.createProvider(out -> new AdvancementProvider(out, event.getGenerator().getExistingFileHelper(), entries -> {
             var root = Identifier.parse("example:copper");
             var shaped = Identifier.parse("example:shaped");
+            ConditionalOutput.withConditions(entries, installed, spell).accept(peer,
+                    new AdvancementDefinition(Optional.of(root),
+                            new Display("Peer token", "Find a token", Optional.empty(), Optional.empty(),
+                                    Frame.TASK, true, true, true),
+                            Map.of("token", Criterion.inventory(token)), List.of(List.of("token")), List.of(peer)));
             entries.accept(root, new AdvancementDefinition(Optional.empty(),
                     new Display("Copper", "Obtain a copper ingot", Optional.of(Identifier.parse("minecraft:iron_ingot")),
                             Optional.of(Identifier.parse("example:block/copper_ore")), Frame.GOAL, true, false, false),

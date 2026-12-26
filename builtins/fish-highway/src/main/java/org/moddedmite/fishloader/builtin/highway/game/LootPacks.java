@@ -18,6 +18,7 @@ import static net.minecraft.core.registries.BuiltInRegistries.*;
 public final class LootPacks {
     private static final Set<String> enabled = new TreeSet<>();
     private static final Map<Identifier,Identifier> blocks = new TreeMap<>(), entities = new TreeMap<>();
+    private static Set<Identifier> filtered = Set.of();
     private static volatile LootTables tables = new LootTables(Map.of());
 
     private LootPacks() {}
@@ -39,12 +40,13 @@ public final class LootPacks {
     static void install() {
         if (enabled.isEmpty() && blocks.isEmpty() && entities.isEmpty()) return;
         var definitions = new TreeMap<Identifier,LootDefinition>();
+        var skipped = new HashSet<Identifier>();
         var roots = FishLoader.dataRoots();
         for (String mod : enabled) {
             if (!roots.containsKey(mod)) throw new IllegalArgumentException("Missing data root " + mod);
             for (var root : roots.get(mod)) {
                 try {
-                    DataFiles.read(mod,root,"loot_table",(id,origin,json) -> {
+                    skipped.addAll(DataFiles.read(mod,root,"loot_table",(id,origin,json) -> {
                         var table = LootDefinition.CODEC.parse(JsonOps.INSTANCE,json).getOrThrow();
                         if (!LootDefinition.CODEC.encodeStart(JsonOps.INSTANCE,table).getOrThrow().equals(json))
                             throw new IllegalArgumentException("Unsupported fields or noncanonical loot table " + id);
@@ -60,19 +62,27 @@ public final class LootPacks {
                                 if (condition.type().equals("fish:killer")) ENTITY_TYPE.getValueOrThrow((Identifier)condition.value());
                             }
                         }
-                    });
+                    }));
                 } catch (IOException e) { throw new UncheckedIOException(e); }
             }
         }
         var compiled = new LootTables(definitions);
+        // A second pack may have supplied an active definition for the same ID.
+        skipped.removeAll(definitions.keySet());
         blocks.forEach((id,table) -> {
+            if (skipped.contains(table)) return;
             BLOCK.getValueOrThrow(id);
             compiled.require(table,Kind.BLOCK);
         });
         entities.forEach((id,table) -> {
+            if (skipped.contains(table)) return;
             ENTITY_TYPE.getValueOrThrow(id);
             compiled.require(table,Kind.ENTITY);
         });
+        // Inactive tables must not claim native drop callbacks.
+        blocks.values().removeAll(skipped);
+        entities.values().removeAll(skipped);
+        filtered = Set.copyOf(skipped);
         tables = compiled;
     }
 
@@ -144,7 +154,7 @@ public final class LootPacks {
     /** Call on the server with the container's persistent data. Never overwrite an occupied slot. */
     public static boolean fillOnce(IInventory inventory, NBTTagCompound data, Identifier table, long seed) {
         String key = "fish:loot_filled";
-        if (data.getBoolean(key)) return false;
+        if (data.getBoolean(key) || filtered.contains(table)) return false;
         var random = new Random(seed);
         var drops = stacks(table,new ChestContext(),random);
         var slots = new ArrayList<Integer>();

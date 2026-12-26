@@ -1,10 +1,15 @@
 package org.moddedmite.fishloader.builtin.highway.game;
 
+import com.google.gson.JsonElement;
 import com.google.gson.stream.JsonReader;
+import com.mojang.serialization.JsonOps;
 import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
+import net.neoforged.neoforge.common.conditions.ConditionContext;
+import net.neoforged.neoforge.common.conditions.ConditionalOps;
 import net.xiaoyu233.fml.FishLoader;
 
 import java.io.IOException;
@@ -25,21 +30,24 @@ public final class TagLoader<T> {
     private record Entry(Identifier id, boolean nested, boolean required, String source) {}
 
     private final Registry<T> registry;
+    private final ConditionalOps<JsonElement> conditions;
     private final Map<Identifier, List<String>> sources = new LinkedHashMap<>();
     private final Map<Identifier, List<Entry>> definitions = new LinkedHashMap<>();
     private final Map<TagKey<T>, List<Holder.Reference<T>>> resolved = new LinkedHashMap<>();
 
-    private TagLoader(Registry<T> registry) {
+    private TagLoader(Registry<T> registry, ConditionalOps<JsonElement> conditions) {
+        this.conditions = conditions;
         this.registry = registry;
     }
 
-    /** One data source order for all six tables. Diagnostics are discarded after startup. */
+    /** One data source order for all tables. Diagnostics are discarded after startup. */
     public static final class Startup {
+        private final ConditionalOps<JsonElement> conditions = DataFiles.conditions(false);
         private final Map<String, List<Path>> roots = FishLoader.dataRoots();
         final Map<String, Object> report = new java.util.TreeMap<>();
 
         public <T> Map<TagKey<T>, List<Holder.Reference<T>>> load(Registry<T> registry) {
-            var loader = new TagLoader<>(registry);
+            var loader = new TagLoader<>(registry, conditions);
             try {
                 var result = loader.readAll(roots);
                 if (Boolean.getBoolean("fish.debug.dumpRegistries")) {
@@ -58,7 +66,10 @@ public final class TagLoader<T> {
 
     static <T> Map<TagKey<T>, List<Holder.Reference<T>>> load(
             Registry<T> registry, Map<String, List<Path>> roots) throws IOException {
-        return new TagLoader<>(registry).readAll(roots);
+        var lookup = HolderLookup.Provider.create(registry);
+        var context = ConditionContext.beforeTags(lookup, roots::containsKey);
+        return new TagLoader<>(registry, new ConditionalOps<>(
+                JsonOps.INSTANCE, lookup, context)).readAll(roots);
     }
 
     private Map<TagKey<T>, List<Holder.Reference<T>>> readAll(Map<String, List<Path>> roots) throws IOException {
@@ -87,7 +98,7 @@ public final class TagLoader<T> {
                             var id = Identifier.fromNamespaceAndPath(namespace.getFileName().toString(),
                                     path.substring(0, path.length() - 5));
                             if (id.getPath().isEmpty()) throw new IllegalArgumentException("Empty tag path");
-                            read(id, file, source);
+                            read(id, file, mod, source);
                         } catch (IOException | RuntimeException e) {
                             throw new IOException("Invalid tag in " + source + ": " + e.getMessage(), e);
                         }
@@ -97,9 +108,12 @@ public final class TagLoader<T> {
         }
     }
 
-    private void read(Identifier id, Path file, String source) throws IOException {
+    private void read(Identifier id, Path file, String mod, String source) throws IOException {
         try (var json = new JsonReader(Files.newBufferedReader(file))) {
-            var definition = TagFileReader.read(json);
+            var active = DataFiles.REPORT.filter(conditions, DataFiles.readObject(json), mod,
+                    "tags/" + registry.key().identifier().getPath(), id, source);
+            if (active.isEmpty()) return;
+            var definition = TagFileReader.read(active.get().getAsJsonObject());
             var merged = definitions.computeIfAbsent(id, ignored -> new ArrayList<>());
             var files = sources.computeIfAbsent(id, ignored -> new ArrayList<>());
             if (definition.replace()) {

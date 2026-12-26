@@ -3,6 +3,8 @@ package net.minecraft.data;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Set;
+import java.util.List;
+import net.neoforged.neoforge.common.conditions.ICondition;
 import java.util.HashSet;
 import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.common.data.ExistingFileHelper;
@@ -33,18 +35,22 @@ public final class DataGenerator {
         complete.add(scope + "/");
     }
 
-    private CachedOutput tracking(String owner, CachedOutput delegate) {
+    private CachedOutput tracking(String owner, CachedOutput delegate, List<ICondition> conditions) {
         return new CachedOutput() {
+            public CachedOutput withConditions(List<ICondition> extra) {
+                return extra.isEmpty() ? this : tracking(owner, delegate,
+                        java.util.stream.Stream.concat(conditions.stream(), extra.stream()).toList());
+            }
             public void writeIfNeeded(Path path, byte[] bytes) { delegate.writeIfNeeded(path, bytes); }
             public void file(Identifier source, String field, Path path) {
-                existing.file(owner + " " + source + " " + field, path);
+                existing.file(owner + " " + source + " " + field, path, conditions);
             }
             public void file(ExistingFileHelper files, Identifier source, String field, Path path) {
                 if (files != existing) files.require(path);
                 file(source, field, path);
             }
             public void registry(Identifier source, String field, String registry, Identifier id, boolean tag, boolean optional) {
-                existing.registry(owner + " " + source + " " + field, registry, id, tag, optional);
+                existing.registry(owner + " " + source + " " + field, registry, id, tag, optional, conditions);
             }
         };
     }
@@ -52,7 +58,7 @@ public final class DataGenerator {
     public void run(boolean check) throws IOException {
         var cache = new HashCache(output);
         existing.resetReferences();
-        providers.forEach((id,provider) -> provider.run(tracking(id,cache.forProvider(id))).join());
+        providers.forEach((id,provider) -> provider.run(tracking(id,cache.forProvider(id), List.of())).join());
         existing.validate(output,cache.generated());
         cache.finish(providers.keySet(),complete,check);
     }

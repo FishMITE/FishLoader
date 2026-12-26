@@ -6,6 +6,7 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.data.PackOutput;
 import net.minecraft.resources.Identifier;
+import net.neoforged.neoforge.common.conditions.*;
 
 /** Validate against the pending batch and explicit dependency roots, never stale output. */
 public final class ExistingFileHelper {
@@ -14,6 +15,7 @@ public final class ExistingFileHelper {
     private final Set<Path> required = ConcurrentHashMap.newKeySet();
     private final Set<Reference> references = ConcurrentHashMap.newKeySet();
     private Set<String> dependencies;
+    private Set<String> knownNamespaces = Set.of();
     private boolean client = true;
     private List<String> diagnostics = List.of();
 
@@ -22,15 +24,19 @@ public final class ExistingFileHelper {
     /** A supplied inventory is complete, including vanilla and the generating mod. */
     public void dependencyList(Path path) throws IOException {
         var keys = new HashSet<String>();
+        var namespaces = new HashSet<String>();
         for (String line : Files.readAllLines(path)) {
             line = line.strip();
             if (line.isEmpty() || line.startsWith("//")) continue;
             String[] parts = line.split("\\s+");
             if (parts.length != 2 || !parts[0].matches("#?[a-z0-9_./-]+"))
                 throw new IOException("Invalid dependency in " + path + ": " + line);
-            keys.add(parts[0] + " " + Identifier.parse(parts[1]));
+            var id = Identifier.parse(parts[1]);
+            keys.add(parts[0] + " " + id);
+            namespaces.add(id.getNamespace());
         }
         dependencies = Set.copyOf(keys);
+        knownNamespaces = Set.copyOf(namespaces);
     }
 
     public void includeClient(boolean enabled) { client = enabled; }
@@ -45,12 +51,45 @@ public final class ExistingFileHelper {
     public void require(Path relative) { required.add(checked(relative)); }
 
     public void file(String source, Path path) {
-        if (client || !path.startsWith("assets")) references.add(new Reference(source, checked(path), null, false));
+        file(source, path, List.of());
+    }
+
+    public void file(String source, Path path, List<ICondition> conditions) {
+        if (!client && path.startsWith("assets")) return;
+        boolean optional = path.getNameCount() > 2 && conditions.stream().anyMatch(condition ->
+                guards(condition, source, path.getName(1).toString(), null, null, false));
+        references.add(new Reference(source, checked(path), null, optional));
     }
 
     public void registry(String source, String registry, Identifier id, boolean tag, boolean optional) {
+        registry(source, registry, id, tag, optional, List.of());
+    }
+
+    public void registry(String source, String registry, Identifier id, boolean tag, boolean optional,
+                         List<ICondition> conditions) {
+        optional |= conditions.stream().anyMatch(condition ->
+                guards(condition, source, id.getNamespace(), registry, id, tag));
         Path file = tag ? checked(Path.of("data", id.getNamespace(), "tags", registry, id.getPath()+".json")) : null;
         references.add(new Reference(source, file, (tag ? "#" : "") + registry + " " + id, optional));
+    }
+
+    // An OR only guarantees a dependency if every successful branch requires it.
+    private boolean guards(ICondition condition, String source, String namespace, String registry, Identifier id, boolean tag) {
+        if (condition instanceof AndCondition and) return and.children().stream()
+                .anyMatch(child -> guards(child, source, namespace, registry, id, tag));
+        if (condition instanceof OrCondition or) return !or.values().isEmpty() && or.values().stream()
+                .allMatch(child -> guards(child, source, namespace, registry, id, tag));
+        if (condition instanceof ModLoadedCondition mod && mod.modid().equals(namespace)) {
+            // A supplied inventory for a present dependency still catches misspelled IDs.
+            return !source.startsWith(namespace + "/") && !namespace.equals("minecraft") && !namespace.equals("mite")
+                    && !knownNamespaces.contains(namespace);
+        }
+        if (id == null) return false;
+        if (!tag && condition instanceof RegisteredCondition<?> entry)
+            return entry.registryKey().registry().equals(Identifier.parse(registry)) && entry.registryKey().identifier().equals(id);
+        if (tag && condition instanceof NotCondition not && not.value() instanceof TagEmptyCondition<?> test)
+            return test.tag().registry().identifier().equals(Identifier.parse(registry)) && test.tag().identifier().equals(id);
+        return false;
     }
 
     private boolean exists(Path path, PackOutput output, Set<Path> generated) {

@@ -3,6 +3,7 @@ package net.minecraft.data.recipes;
 import org.moddedmite.fishloader.builtin.highway.api.CraftingDefinition;
 import org.moddedmite.fishloader.builtin.highway.api.SmeltingDefinition;
 import com.mojang.serialization.JsonOps;
+import net.neoforged.neoforge.common.data.RecipeOutputWrapper;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.concurrent.CompletableFuture;
@@ -22,10 +23,11 @@ public abstract class RecipeProvider implements DataProvider {
     protected abstract void buildRecipes(RecipeOutput output);
     @Override public String getName() { return "Recipes"; }
 
-    @Override public final CompletableFuture<?> run(CachedOutput cache) {
+    @Override public final CompletableFuture<?> run(CachedOutput output) {
         var ids = new HashSet<Identifier>();
         var writes = new ArrayList<CompletableFuture<?>>();
-        buildRecipes((id, recipe) -> {
+        buildRecipes(new RecipeOutputWrapper((id, recipe, conditions) -> {
+            var cache = output.withConditions(conditions);
             if (!ids.add(id)) throw new IllegalArgumentException("Duplicate recipe " + id);
             cache.item(id, "result.id", recipe.result());
             switch (recipe) {
@@ -37,8 +39,8 @@ public abstract class RecipeProvider implements DataProvider {
                 case SmeltingDefinition smelt -> ingredient(cache, id, "ingredient", smelt.ingredient());
             }
             var json = RecipeDefinition.CODEC.encodeStart(JsonOps.INSTANCE, recipe).getOrThrow();
-            writes.add(DataProvider.saveStable(cache, json, paths.json(id)));
-        });
+            writes.add(DataProvider.saveStable(cache, json, paths.json(id), conditions));
+        }));
         return CompletableFuture.allOf(writes.toArray(CompletableFuture[]::new));
     }
     private static void ingredient(CachedOutput cache, Identifier id, String field, CraftingDefinition.Ingredient value) {

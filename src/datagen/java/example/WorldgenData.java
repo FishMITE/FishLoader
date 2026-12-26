@@ -168,6 +168,8 @@ final class WorldgenData {
         var provider = event.createProvider(out -> new DatapackBuiltinEntriesProvider(out,
                 event.getLookupProvider().join(),Set.of("example")));
         for (var type : WorldgenRegistries.TYPES) register(provider,type);
+        provider.withConditions(ResourceKey.create(LEVEL_STEM.key(), id("ridge")),
+                net.neoforged.neoforge.common.conditions.NeoForgeConditions.always());
     }
 
     private static <T> void register(DatapackBuiltinEntriesProvider provider, Type<T> type) {

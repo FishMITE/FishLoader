@@ -14,6 +14,7 @@ import org.moddedmite.fishloader.api.event.ModEvents;
 import net.neoforged.fml.event.lifecycle.*;
 import net.neoforged.neoforge.registries.RegisterEvent;
 import net.neoforged.neoforge.registries.NewRegistryEvent;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.Identifier;
 import net.minecraft.Item;
@@ -57,7 +58,8 @@ public final class RegistryBootstrap {
         var key = registry.key();
         if (!key.equals(ResourceKey.createRegistryKey(key.identifier())))
             throw new IllegalArgumentException("Invalid registry key " + key);
-        if (HolderLookup.Provider.builtins().lookupRegistry(key).isPresent()
+        if (key.equals(NeoForgeRegistries.Keys.CONDITION_CODECS)
+                || HolderLookup.Provider.builtins().lookupRegistry(key).isPresent()
                 || custom.putIfAbsent(key.identifier(), registry) != null)
             throw new IllegalArgumentException("Duplicate registry " + key);
     }
@@ -168,7 +170,8 @@ public final class RegistryBootstrap {
             state = State.DISPATCHING;
             var registries = new ArrayList<>(List.<Registry<?>>of(BuiltInRegistries.DATA_COMPONENT_TYPE,
                     BuiltInRegistries.BLOCK, BuiltInRegistries.ITEM, BuiltInRegistries.ENTITY_TYPE,
-                    BuiltInRegistries.BLOCK_ENTITY_TYPE, BuiltInRegistries.POTION, BuiltInRegistries.ENCHANTMENT));
+                    BuiltInRegistries.BLOCK_ENTITY_TYPE, BuiltInRegistries.POTION, BuiltInRegistries.ENCHANTMENT,
+                    NeoForgeRegistries.CONDITION_SERIALIZERS));
             registries.addAll(custom.values());
             var lookup = HolderLookup.Provider.create(registries.toArray(Registry<?>[]::new));
             HolderLookup.Provider.bindBuiltins(() -> lookup);
@@ -201,6 +204,7 @@ public final class RegistryBootstrap {
             BuiltInRegistries.BLOCK_ENTITY_TYPE.freeze();
             BuiltInRegistries.POTION.freeze();
             BuiltInRegistries.ENCHANTMENT.freeze();
+            NeoForgeRegistries.CONDITION_SERIALIZERS.freeze();
             custom.values().forEach(Registry::freeze);
             var tags = new TagLoader.Startup();
             BuiltInRegistries.bindStartupTags(tags);
@@ -212,8 +216,10 @@ public final class RegistryBootstrap {
             RegistryLayout.initialize();
             state = State.FROZEN;
             report.publish(tags);
+            DataFiles.REPORT.finish(null, new com.google.gson.Gson()::toJson);
             RegistrationDiagnostics.finish(state.name(), null);
         } catch (RuntimeException | Error error) {
+            DataFiles.REPORT.finish(error, new com.google.gson.Gson()::toJson);
             RegistrationDiagnostics.finish(state.name(), error);
             fail(error);
             throw error;

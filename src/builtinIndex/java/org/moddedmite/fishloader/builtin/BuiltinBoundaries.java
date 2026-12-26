@@ -125,6 +125,11 @@ final class BuiltinBoundaries {
         var target = classes.get(name);
         if (source.exported) {
             if (source.module.id().equals("fish-events") && name.startsWith("net.neoforged.bus.api.")) return null;
+            // ICondition exposes JSON helpers shared by game loaders and standalone data providers.
+            if (source.module.id().equals("fish-highway")
+                    && source.reader.getClassName().equals("net/neoforged/neoforge/common/conditions/ICondition")
+                    && (name.equals("com.google.gson.JsonElement") || name.equals("com.google.gson.JsonObject")
+                    || name.equals("com.google.gson.JsonParseException"))) return null;
             if (source.module.id().equals("fish-highway") && (name.startsWith("com.mojang.serialization.")
                     || name.equals("com.mojang.datafixers.util.Pair") || name.equals("com.mojang.datafixers.util.Either"))) {
                 return null;

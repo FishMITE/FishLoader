@@ -41,6 +41,9 @@ public final class DataMain {
         }
         if (mods.isEmpty() || mod != null && !mods.containsKey(mod))
             throw new IllegalArgumentException("No matching datagen entrypoint " + mod);
+        var conditions = net.neoforged.neoforge.registries.NeoForgeRegistries.CONDITION_SERIALIZERS;
+        for (var entry : mods.values()) entry.registerConditions(conditions);
+        conditions.freeze();
         var builder = new RegistrySetBuilder();
         for (var entry : mods.values()) entry.bootstrap(builder);
         var lookup = builder.build();

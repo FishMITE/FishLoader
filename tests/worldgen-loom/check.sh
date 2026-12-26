@@ -15,7 +15,7 @@ cp tests/worldgen-loom/*.gradle tests/worldgen-loom/dependencies.txt "$project/"
 cp tests/mods/worldgen/*.java "$main/java/example/"
 cp -R tests/mods/highway/assets "$main/resources/"
 cp tests/mods/worldgen/fish.mod.json "$main/resources/"
-for name in ExampleContent PackCheck AtHeight Pillar SymmetricPair PaintAbove; do
+for name in ExampleContent SpellRegistered PackCheck AtHeight Pillar SymmetricPair PaintAbove; do
     cp "src/datagen/java/example/$name.java" "$main/java/example/"
 done
 cp src/datagen/java/example/ExampleData.java src/datagen/java/example/WorldgenData.java "$data/java/example/"

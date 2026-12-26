@@ -11,6 +11,8 @@ import net.minecraft.data.tags.BlockItemTagsProvider;
 import net.minecraft.resources.*;
 import net.minecraft.tags.*;
 import net.neoforged.neoforge.common.data.LanguageProvider;
+import net.neoforged.neoforge.common.conditions.ICondition;
+import net.neoforged.neoforge.common.conditions.NeoForgeConditions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.moddedmite.fishloader.builtin.highway.api.CraftingDefinition;
@@ -21,6 +23,15 @@ class ContentProviderTest {
     @TempDir Path root;
     private final Identifier a = Identifier.parse("test:a");
     private final Identifier b = Identifier.parse("test:b");
+
+    @Test void optionalModConditionsSerializeWithoutLoadingGameClasses() {
+        var json = new com.google.gson.JsonObject();
+        var conditions = List.of(NeoForgeConditions.modLoaded("absent"),
+                NeoForgeConditions.itemRegistered("absent:copper"));
+        ICondition.writeConditions(new RegistrySetBuilder().build(), json, conditions);
+        assertEquals(conditions, ICondition.LIST_CODEC.parse(JsonOps.INSTANCE, json.get("neoforge:conditions")).getOrThrow());
+        assertFalse(ICondition.conditionsMatched(JsonOps.INSTANCE, json));
+    }
 
     @Test void localesAndDuplicateKeys() throws Exception {
         var generator = new DataGenerator(new PackOutput(root.resolve("gen")));

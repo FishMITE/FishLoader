@@ -1,6 +1,15 @@
 package example;
 
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.JsonOps;
+import net.neoforged.neoforge.common.conditions.ConditionContext;
+import net.neoforged.neoforge.common.conditions.ConditionalOps;
+import net.neoforged.neoforge.common.conditions.ICondition;
+import org.moddedmite.fishloader.api.Loader;
+import org.moddedmite.fishloader.builtin.highway.game.AdvancementPacks;
+import org.moddedmite.fishloader.builtin.highway.game.CraftingPacks;
+import org.moddedmite.fishloader.builtin.highway.game.LootPacks;
+import org.moddedmite.fishloader.builtin.highway.api.LootDefinition.EntityContext;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
@@ -20,6 +29,8 @@ import net.minecraft.resources.ResourceKey;
 import net.neoforged.neoforge.registries.NewRegistryEvent;
 import net.neoforged.neoforge.registries.RegistryBuilder;
 import net.minecraft.Block;
+
+import static net.neoforged.neoforge.common.conditions.NeoForgeConditions.*;
 
 @EventBusSubscriber(modid = "highway_example")
 public final class EventProbe {
@@ -71,6 +82,9 @@ public final class EventProbe {
         } catch (IllegalStateException expected) {
             if (!expected.getMessage().contains("deferred_chip")) throw expected;
         }
+        var codecs = DeferredRegister.create(net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.CONDITION_CODECS, "example");
+        codecs.register(SpellRegistered.ID.getPath(), () -> SpellRegistered.CODEC);
+        codecs.register(local);
         SPELLS.register(local);
         HighwayMod.deferred(local);
         ITEMS.register(local);
@@ -130,11 +144,28 @@ public final class EventProbe {
         if (HolderLookup.Provider.builtins().registryOrThrow(MAGIC) != magic
                 || !FIRE.get().equals("fire") || magic.getValueOrThrow(FIRE.key()) != FIRE.get())
             throw new AssertionError("Custom registry lookup");
+        var provider = HolderLookup.Provider.builtins();
+        var conditions = new ConditionContext(provider, Loader.getInstance()::hasMod);
+        var ops = new ConditionalOps<>(JsonOps.INSTANCE, provider, conditions);
+        var data = new com.google.gson.JsonObject();
+        ICondition.writeConditions(provider, data, modLoaded("highway_example"), registered(FIRE.key()),
+                itemRegistered(CHIP.getId()), not(itemTagEmpty("example:copper")));
+        if (!ICondition.conditionsMatched(ops, data))
+            throw new AssertionError("Conditions failed after registry freeze: " + data);
         try {
             Registry.register(magic, "example:late", "late");
             throw new AssertionError("Custom registry not frozen");
         } catch (IllegalStateException expected) {}
-        if (phase++ != 7) throw new AssertionError("Registry events");
+        boolean peer = conditions.isModLoaded("event_peer");
+        var id = Identifier.parse("example:peer");
+        var drops = LootPacks.rollEntity(Identifier.parse("minecraft:cow"), new EntityContext(null, true), new java.util.Random(1));
+        if (conditions.isTagLoaded(net.minecraft.tags.TagKey.create(Registries.ITEM, id)) != peer
+                || (CraftingPacks.result(id) != null) != peer || AdvancementPacks.definitions().containsKey(id) != peer
+                || drops.isPresent() != peer || peer && drops.get().getFirst().getItem() !=
+                BuiltInRegistries.ITEM.getValueOrThrow(Identifier.parse("event_peer:token")))
+            throw new AssertionError("Optional data mismatch for event_peer=" + peer);
+        System.out.println("CONDITIONAL_DATA_VERIFIED peer=" + peer);
+        if (phase++ != 8) throw new AssertionError("Registry events");
     }
 
     @SubscribeEvent
@@ -145,7 +176,7 @@ public final class EventProbe {
 
     @SubscribeEvent
     static void complete(FMLLoadCompleteEvent event) {
-        if (phase++ != 9) throw new AssertionError("Setup order");
+        if (phase++ != 10) throw new AssertionError("Setup order");
         System.out.println("EVENT_SETUP_COMPLETE");
     }
 }

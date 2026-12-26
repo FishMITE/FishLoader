@@ -132,6 +132,14 @@ public final class DimensionLive implements ModInitializer {
         } catch (IOException e) { throw new UncheckedIOException(e); }
     }
 
+    private static WorldgenPacks.Snapshot<BlockState> load(WorldgenPacks<BlockState>.Session session,
+                                                            List<WorldgenPacks.Pack> roots, boolean missing) throws IOException {
+        // Simulate an absent optional mod through the same filtering path as a normal reload.
+        if (missing) return session.load(roots, net.neoforged.neoforge.common.conditions.ICondition.IContext.EMPTY,
+                candidate -> {}).snapshot();
+        return session.load(roots, candidate -> {}).snapshot();
+    }
+
     public void onInitialize() {
         ITEMS.register(ModEvents.get("dimension_live"));
         EventLive.install();
@@ -146,13 +154,15 @@ public final class DimensionLive implements ModInitializer {
                     s -> !s.isAir() && s != states.get(3) && s != states.get(4),states.get(2)::equals);
             var names = List.of("air","rock","base","water","lava","plank","brick","dirt");
             var packs = new WorldgenPacks<BlockState>(id -> states.get(names.indexOf(id.getPath())),DensityTypes::new);
+            String live = System.getProperty("probe.liveDir");
+            boolean missing = live != null && java.nio.file.Files.exists(java.nio.file.Path.of(live, "missing"));
             Map<Identifier,Dimensions.Factory> factories = new HashMap<>();
             try (var session = packs.session(0,WorldgenRandom.Algorithm.LEGACY)) {
-                var snapshot = session.load(roots,candidate -> {}).snapshot();
+                var snapshot = load(session, roots, missing);
                 for (var key : snapshot.lookup().registryOrThrow(WorldgenRegistries.LEVEL_STEM.key()).keySet()) {
                     factories.put(key,new GeneratedTerrain<BlockState,Identifier>(seed -> {
                         try (var bound = packs.session(seed,WorldgenRandom.Algorithm.LEGACY)) {
-                            var generator = new NoiseBasedChunkGenerator<>(bound.load(roots,candidate -> {}).snapshot(),key,states,palette,-8);
+                            var generator = new NoiseBasedChunkGenerator<>(load(bound, roots, missing),key,states,palette,-8);
                             generators.put(key,generator);
                             return generator;
                         } catch (IOException e) { throw new UncheckedIOException(e); }
@@ -160,9 +170,6 @@ public final class DimensionLive implements ModInitializer {
                             chunk -> new TerrainPass.Terrain(chunk)::set));
                 }
             }
-            String live = System.getProperty("probe.liveDir");
-            if (live!=null && java.nio.file.Files.exists(java.nio.file.Path.of(live,"missing")))
-                factories.remove(Identifier.parse("probe:basin"));
             return factories;
         });
     }

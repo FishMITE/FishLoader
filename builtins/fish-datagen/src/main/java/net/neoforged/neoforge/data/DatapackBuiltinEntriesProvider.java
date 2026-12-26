@@ -9,11 +9,19 @@ import java.util.concurrent.CompletableFuture;
 import net.minecraft.core.*;
 import net.minecraft.data.*;
 import net.minecraft.resources.*;
+import net.neoforged.neoforge.common.conditions.ICondition;
 
 public final class DatapackBuiltinEntriesProvider implements DataProvider {
     private final PackOutput output;
     private final HolderLookup.Provider lookup;
     private final Set<String> namespaces;
+    private final Map<ResourceKey<?>,List<ICondition>> conditions = new LinkedHashMap<>();
+
+    public DatapackBuiltinEntriesProvider withConditions(ResourceKey<?> key, ICondition... values) {
+        conditions.computeIfAbsent(key, ignored -> new ArrayList<>()).addAll(List.of(values));
+        return this;
+    }
+
     private final Map<ResourceKey<?>,Entry<?>> entries = new LinkedHashMap<>();
 
     public DatapackBuiltinEntriesProvider(PackOutput output, HolderLookup.Provider lookup, Set<String> namespaces) {
@@ -31,6 +39,11 @@ public final class DatapackBuiltinEntriesProvider implements DataProvider {
     public String getName() { return "registry entries"; }
 
     public CompletableFuture<?> run(CachedOutput sink) {
+        for (var key : conditions.keySet()) {
+            if (!entries.containsKey(key.registryKey()) || !namespaces.contains(key.identifier().getNamespace())
+                    || !lookup.registryOrThrow(key.registryKey()).containsKey(key.identifier()))
+                throw new IllegalArgumentException("No generated entry for conditions on " + key);
+        }
         var ops = lookup.jsonOps();
         var tasks = new ArrayList<CompletableFuture<?>>();
         for (var entry : entries.values()) write(entry,ops,sink,tasks);
@@ -48,8 +61,9 @@ public final class DatapackBuiltinEntriesProvider implements DataProvider {
             if (!namespaces.contains(name.getNamespace())) continue;
             var json = entry.codec.encodeStart(ops,registry.getValueOrThrow(name))
                     .getOrThrow(error -> new IllegalArgumentException(entry.key+" ["+name+"]: "+error));
-            if (id.toString().equals("minecraft:dimension")) dimension(sink,name,json.getAsJsonObject());
-            tasks.add(DataProvider.saveStable(sink,json,files.json(name)));
+            var guards = conditions.getOrDefault(ResourceKey.create(entry.key, name), List.of());
+            if (id.toString().equals("minecraft:dimension")) dimension(sink.withConditions(guards),name,json.getAsJsonObject());
+            tasks.add(DataProvider.saveStable(sink,json,files.json(name), guards));
         }
     }
 

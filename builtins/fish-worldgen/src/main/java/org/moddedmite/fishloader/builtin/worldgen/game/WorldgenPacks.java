@@ -10,6 +10,10 @@ import java.util.*;
 import java.util.function.*;
 import net.minecraft.core.*;
 import net.minecraft.resources.*;
+import net.neoforged.neoforge.common.conditions.ConditionContext;
+import net.neoforged.neoforge.common.conditions.ConditionalOps;
+import net.neoforged.neoforge.common.conditions.ICondition;
+import org.moddedmite.fishloader.api.Loader;
 import net.minecraft.world.level.biome.*;
 import net.minecraft.world.level.levelgen.*;
 import net.minecraft.world.level.levelgen.feature.*;
@@ -25,6 +29,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 import net.minecraft.world.level.levelgen.feature.stateproviders.*;
 import net.minecraft.world.level.levelgen.placement.*;
 import org.moddedmite.fishloader.builtin.worldgen.api.HeightRange;
+import org.moddedmite.fishloader.builtin.highway.api.ConditionDiagnostics;
 import static org.moddedmite.fishloader.builtin.worldgen.game.WorldgenRegistries.*;
 import static org.moddedmite.fishloader.builtin.worldgen.game.JsonFields.*;
 
@@ -120,10 +125,22 @@ public final class WorldgenPacks<S> {
         return snapshot;
     }
 
-    public synchronized Snapshot<S> reload(long seed, WorldgenRandom.Algorithm algorithm, List<Path> roots) throws IOException {
+    private static ICondition.IContext runtimeConditions() {
+        var lookup = HolderLookup.Provider.builtins();
+        // Standalone pack checks have no game loader. They can supply their own context.
+        if (lookup == HolderLookup.Provider.EMPTY) return ICondition.IContext.EMPTY;
+        return new ConditionContext(lookup, Loader.getInstance()::hasMod);
+    }
+
+    public Snapshot<S> reload(long seed, WorldgenRandom.Algorithm algorithm, List<Path> roots) throws IOException {
+        return reload(seed, algorithm, roots, runtimeConditions());
+    }
+
+    public synchronized Snapshot<S> reload(long seed, WorldgenRandom.Algorithm algorithm, List<Path> roots,
+                                           ICondition.IContext context) throws IOException {
         var packs = new ArrayList<Pack>();
         for (var root : roots) packs.add(new Pack(root.toString(),root.resolve("data"),packs.size()));
-        var next = build(seed,algorithm,packs).snapshot();
+        var next = build(seed,algorithm,packs,context).snapshot();
         current = next;
         return next;
     }
@@ -166,9 +183,14 @@ public final class WorldgenPacks<S> {
             this.algorithm = Objects.requireNonNull(algorithm);
         }
 
-        public synchronized Loaded<S> load(List<Pack> packs, Consumer<Loaded<S>> validate) throws IOException {
+        public Loaded<S> load(List<Pack> packs, Consumer<Loaded<S>> validate) throws IOException {
+            return load(packs, runtimeConditions(), validate);
+        }
+
+        public synchronized Loaded<S> load(List<Pack> packs, ICondition.IContext context,
+                                           Consumer<Loaded<S>> validate) throws IOException {
             if (closed) throw new IllegalStateException("Closed worldgen session");
-            var candidate = build(seed,algorithm,packs);
+            var candidate = build(seed,algorithm,packs,context);
             validate.accept(candidate);
             if (closed) throw new IllegalStateException("Closed worldgen session");
             active = candidate;
@@ -198,9 +220,26 @@ public final class WorldgenPacks<S> {
         list.add(new Origin(pack,file));
     }
 
-    private synchronized Loaded<S> build(long seed, WorldgenRandom.Algorithm algorithm, List<Pack> packs) throws IOException {
+    private record Document(Path path, JsonElement body) {}
+
+    private synchronized Loaded<S> build(long seed, WorldgenRandom.Algorithm algorithm, List<Pack> packs,
+                                         ICondition.IContext context) throws IOException {
+        var report = new ConditionDiagnostics(true);
+        try {
+            var result = readPacks(seed, algorithm, packs, context, report);
+            report.finish(null, new Gson()::toJson);
+            return result;
+        } catch (IOException | RuntimeException error) {
+            report.finish(error, new Gson()::toJson);
+            throw error;
+        }
+    }
+
+    private Loaded<S> readPacks(long seed, WorldgenRandom.Algorithm algorithm, List<Pack> packs,
+                                ICondition.IContext context, ConditionDiagnostics report) throws IOException {
+        var ops = new ConditionalOps<>(JsonOps.INSTANCE, context.registries(), context);
         var history = new LinkedHashMap<Resource,List<Origin>>();
-        var files = new LinkedHashMap<Type<?>,Map<Identifier,Path>>();
+        var files = new LinkedHashMap<Type<?>,Map<Identifier,Document>>();
         for (var type : TYPES) files.put(type,new TreeMap<>(Comparator.comparing(Identifier::toString)));
         var binary = new LinkedHashMap<Identifier,Path>();
         for (Pack pack : packs.stream().sorted(Comparator.comparingInt(Pack::priority)).toList()) {
@@ -225,11 +264,20 @@ public final class WorldgenPacks<S> {
                     for (var type : TYPES) if (type.key().identifier().getPath().equals(dir)) {
                         String name = relative.subpath(start,relative.getNameCount()).toString().replace('\\','/');
                         var id = Identifier.parse(relative.getName(0)+":"+name.substring(0,name.length()-5));
+                        // Decide eligibility before recording history or replacing a lower-priority JSON/NBT entry.
+                        JsonElement body;
+                        try (var reader = Files.newBufferedReader(file)) {
+                            var active = report.filter(ops, JsonParser.parseReader(reader), pack.name(), dir, id, file.toString());
+                            if (active.isEmpty()) continue;
+                            body = active.get();
+                        } catch (RuntimeException e) {
+                            throw new IllegalArgumentException("Pack "+pack.name()+" "+file+" ["+id+"] "+e.getMessage(),e);
+                        }
                         index(history,type,id,pack,file);
                         if (type == TEMPLATE) {
                             binary.remove(id);
                         }
-                        files.get(type).put(id,file);
+                        files.get(type).put(id,new Document(file,body));
                     }
                 }
             }
@@ -249,7 +297,7 @@ public final class WorldgenPacks<S> {
     }
 
     private Snapshot<S> decode(long seed, WorldgenRandom.Algorithm algorithm,
-                               Map<Type<?>,Map<Identifier,Path>> files, Map<Identifier,Path> binary) throws IOException {
+                               Map<Type<?>,Map<Identifier,Document>> files, Map<Identifier,Path> binary) throws IOException {
         var builder = new RegistrySetBuilder();
         for (var type : TYPES) load(builder,type,files.get(type));
         var lookup = builder.build();
@@ -311,11 +359,11 @@ public final class WorldgenPacks<S> {
         return values.get(id);
     }
 
-    private static <T> void load(RegistrySetBuilder builder, Type<T> type, Map<Identifier,Path> paths) throws IOException {
+    private static <T> void load(RegistrySetBuilder builder, Type<T> type, Map<Identifier,Document> paths) {
         var values = new LinkedHashMap<Identifier,T>();
         for (var entry : paths.entrySet()) {
-            try (var reader = Files.newBufferedReader(entry.getValue())) {
-                var json = JsonParser.parseReader(reader);
+            try {
+                var json = entry.getValue().body();
                 if (type == DIMENSION_TYPE) checkKeys(json.getAsJsonObject(),"min_y","height","logical_height",
                         "has_skylight","has_ceiling","coordinate_scale","ambient_light","skybox","attributes","has_fixed_time");
                 if (type == LEVEL_STEM) {
@@ -332,27 +380,27 @@ public final class WorldgenPacks<S> {
                 }
                 values.put(entry.getKey(),type.codec().parse(JsonOps.INSTANCE,json).getOrThrow(IllegalArgumentException::new));
             } catch (RuntimeException e) {
-                throw new IllegalArgumentException(entry.getValue()+" ["+entry.getKey()+"] "+e.getMessage(),e);
+                throw new IllegalArgumentException(entry.getValue().path()+" ["+entry.getKey()+"] "+e.getMessage(),e);
             }
         }
         builder.add(type.key(),ctx -> values.forEach((id,v) -> ctx.register(ResourceKey.create(type.key(),id),v)));
     }
 
     private static <T,R> Map<Identifier,R> resolve(HolderLookup.Provider lookup, Type<T> type,
-                                                   Map<Identifier,Path> paths, Function<T,R> bind) {
+                                                   Map<Identifier,Document> paths, Function<T,R> bind) {
         var values = new LinkedHashMap<Identifier,R>();
         var registry = lookup.registryOrThrow(type.key());
-        paths.forEach((id,path) -> {
+        paths.forEach((id,document) -> {
             try { values.put(id,bind.apply(registry.getValueOrThrow(id))); }
-            catch (RuntimeException e) { throw new IllegalArgumentException(path+" ["+id+"] "+e.getMessage(),e); }
+            catch (RuntimeException e) { throw new IllegalArgumentException(document.path()+" ["+id+"] "+e.getMessage(),e); }
         });
         return values;
     }
 
     private static <T> List<DensityLibrary.Source> sources(HolderLookup.Provider lookup, Type<T> type,
-                                                           Map<Identifier,Path> paths) {
+                                                           Map<Identifier,Document> paths) {
         var registry = lookup.registryOrThrow(type.key());
-        return paths.entrySet().stream().map(e -> new DensityLibrary.Source(e.getKey(),e.getValue().toString(),
+        return paths.entrySet().stream().map(e -> new DensityLibrary.Source(e.getKey(),e.getValue().path().toString(),
                 type.codec().encodeStart(JsonOps.INSTANCE,registry.getValueOrThrow(e.getKey())).getOrThrow())).toList();
     }
 
@@ -681,7 +729,7 @@ public final class WorldgenPacks<S> {
     }
 
     private List<StructureSet<S,Identifier>> structures(long seed, HolderLookup.Provider lookup,
-                                                         Map<Type<?>,Map<Identifier,Path>> files,
+                                                         Map<Type<?>,Map<Identifier,Document>> files,
                                                          Map<Identifier,Path> binary) throws IOException {
         var available = new HashMap<>(templates);
         for (var entry : binary.entrySet()) available.put(entry.getKey(),TemplateNbt.read(entry.getValue(),states));

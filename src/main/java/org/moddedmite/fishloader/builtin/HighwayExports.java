@@ -6,6 +6,20 @@ import java.util.stream.Stream;
 /** Exact external class names provided by fish-highway, never by the MITE jar. */
 public final class HighwayExports {
     public static final Set<String> PARENT = Set.of(
+            "net.neoforged.neoforge.registries.NeoForgeRegistries",
+            "net.neoforged.neoforge.common.conditions.AlwaysCondition",
+            "net.neoforged.neoforge.common.conditions.AndCondition",
+            "net.neoforged.neoforge.common.conditions.ConditionContext",
+            "net.neoforged.neoforge.common.conditions.ConditionalOps",
+            "net.neoforged.neoforge.common.conditions.ICondition",
+            "net.neoforged.neoforge.common.conditions.ModLoadedCondition",
+            "net.neoforged.neoforge.common.conditions.NeoForgeConditions",
+            "net.neoforged.neoforge.common.conditions.NeverCondition",
+            "net.neoforged.neoforge.common.conditions.NotCondition",
+            "net.neoforged.neoforge.common.conditions.OrCondition",
+            "net.neoforged.neoforge.common.conditions.RegisteredCondition",
+            "net.neoforged.neoforge.common.conditions.TagEmptyCondition",
+            "net.neoforged.neoforge.common.conditions.WithConditions",
             "org.moddedmite.fishloader.builtin.id_extend.api.PacketIds",
             "net.minecraft.network.codec.StreamCodec",
             "net.minecraft.network.codec.ByteBufCodecs",

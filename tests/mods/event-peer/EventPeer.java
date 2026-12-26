@@ -34,6 +34,7 @@ public final class EventPeer implements net.fabricmc.api.ModInitializer {
             default -> ITEMS.registerSimpleItem("token");
         }
         ITEMS.register(bus);
+        org.moddedmite.fishloader.builtin.highway.game.CraftingPacks.enable("event_peer");
     }
 
     private static final ResourceKey<Registry<String>> MAGIC =

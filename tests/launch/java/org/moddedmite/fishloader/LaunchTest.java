@@ -24,9 +24,14 @@ class LaunchTest {
         String peer = System.getProperty("probe.eventPeer");
         String mods = peerFirst ? peer + File.pathSeparator + highway : highway + File.pathSeparator + peer;
         run(dir, classpath(side), Map.of("minecraft.path", GAME, "fabric.addMods", mods,
-                "fish.debug.disableModIds", "fish-legacy", "fish.events.trace", true),
+                "fish.debug.disableModIds", "fish-legacy", "fish.events.trace", true, "fish.debug.dumpConditions", true),
                 "smoke.HighwayProbe", side).expect("EVENT_PEER_VERIFIED", "EVENT_SETUP_COMPLETE",
-                "mod=event_peer bus=game", "mod=highway_example bus=mod");
+                "mod=event_peer bus=game", "mod=highway_example bus=mod", "CONDITIONAL_DATA_VERIFIED peer=true");
+        var reports = dir.resolve("debug/conditions");
+        assertTrue(Files.readString(reports.resolve("applied.json")).contains("example:spell_registered"));
+        assertTrue(Files.readString(reports.resolve("skipped.json")).contains("event_peer"));
+        assertTrue(Files.readString(reports.resolve("dependencies.json")).contains("#minecraft:item example:peer"));
+        assertEquals("[]", Files.readString(reports.resolve("errors.json")));
     }
 
     @ParameterizedTest
@@ -54,8 +59,10 @@ class LaunchTest {
             Path report = first ? dir.resolve("reversed") : output;
             run(dir.resolve("game-" + first), classpath("server"), Map.of("minecraft.path", GAME,
                     "fabric.addMods", mods, "fish.debug.disableModIds", "fish-legacy",
-                    "fish.registries.reportDir", report), "smoke.HighwayProbe", "server").expect("EVENT_PEER_VERIFIED");
+                    "fish.registries.reportDir", report, "fish.conditions.reportDir", report.resolve("conditions")), "smoke.HighwayProbe", "server").expect("EVENT_PEER_VERIFIED");
             assertTrue(Files.readString(report.resolve("deferred.json")).contains("event_peer:token"));
+            assertTrue(Files.readString(report.resolve("index.json")).contains("example:spell_registered"));
+            assertTrue(Files.readString(report.resolve("conditions/index.json")).contains("\"success\":true"));
             assertTrue(Files.readString(report.resolve("dependencies.json")).contains("example:deferred_ore"));
             assertTrue(Files.readString(report.resolve("conflicts.json")).contains("FROZEN"));
         }
@@ -263,7 +270,8 @@ class LaunchTest {
                 "fabric.addMods", System.getProperty("probe.highwayMod")
         ), "smoke.HighwayProbe", side);
         if (side.equals("client")) output.expect("Unified achievements verified 62 dual 1");
-        output.expect("EVENT_SETUP_COMPLETE", "Highway verified minecraft:block slots=221", "Highway verified minecraft:item slots=667",
+        output.expect("EVENT_SETUP_COMPLETE", "CONDITIONAL_DATA_VERIFIED peer=false",
+                "Highway verified minecraft:block slots=221", "Highway verified minecraft:item slots=667",
                 "Highway custom item verified", "Highway external mod verified", "Highway registration safeguards verified", "Generated smelting verified");
     }
 

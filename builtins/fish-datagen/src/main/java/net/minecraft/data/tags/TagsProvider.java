@@ -46,9 +46,11 @@ public abstract class TagsProvider<T> implements DataProvider {
         });
     }
 
-    static <E> CompletableFuture<?> write(PackOutput output, CachedOutput cache, Map<TagKey<E>, TagAppender<E>> entries) {
+    static <E> CompletableFuture<?> write(PackOutput output, CachedOutput sink, Map<TagKey<E>, TagAppender<E>> entries) {
         return CompletableFuture.allOf(entries.entrySet().stream().map(entry -> {
             var key = entry.getKey();
+            var conditions = entry.getValue().conditions();
+            var cache = sink.withConditions(conditions);
             var path = output.createPathProvider(PackOutput.Target.DATA_PACK, "tags/" + key.registry().identifier().getPath());
             var file = entry.getValue().build();
             for (int i = 0; i < file.values().size(); i++) {
@@ -57,7 +59,7 @@ public abstract class TagsProvider<T> implements DataProvider {
                         value.id(), value.nested(), !value.required());
             }
             var json = TagFile.CODEC.encodeStart(JsonOps.INSTANCE, file).getOrThrow();
-            return DataProvider.saveStable(cache, json, path.json(key.identifier()));
+            return DataProvider.saveStable(cache, json, path.json(key.identifier()), conditions);
         }).toArray(CompletableFuture[]::new));
     }
 }

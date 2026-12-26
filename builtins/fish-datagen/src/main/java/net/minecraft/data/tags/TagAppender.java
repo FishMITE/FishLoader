@@ -7,11 +7,30 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagFile;
 import net.minecraft.tags.TagKey;
+import net.neoforged.neoforge.common.conditions.*;
 
 public final class TagAppender<T> {
     private final TagKey<T> key;
     private final List<TagFile.TagEntry> entries = new ArrayList<>();
     private boolean replace;
+    private final List<ICondition> conditions = new ArrayList<>();
+
+    public TagAppender<T> withConditions(ICondition... values) {
+        for (var condition : values) {
+            if (usesTags(condition)) throw new IllegalArgumentException("Tag condition before binding: " + key);
+        }
+        conditions.addAll(List.of(values));
+        return this;
+    }
+
+    private static boolean usesTags(ICondition condition) {
+        if (condition instanceof AndCondition and) return and.children().stream().anyMatch(TagAppender::usesTags);
+        if (condition instanceof OrCondition or) return or.values().stream().anyMatch(TagAppender::usesTags);
+        if (condition instanceof NotCondition not) return usesTags(not.value());
+        return condition instanceof TagEmptyCondition<?>;
+    }
+
+    List<ICondition> conditions() { return List.copyOf(conditions); }
 
     TagAppender(TagKey<T> key) { this.key = key; }
 
@@ -39,6 +58,11 @@ public final class TagAppender<T> {
 
     void copyTo(TagAppender<?> target, Function<Identifier, Identifier> items,
                 Function<Identifier, Identifier> tags) {
+        if (!conditions.isEmpty() && !target.conditions.equals(conditions)) {
+            if (!target.entries.isEmpty() || !target.conditions.isEmpty())
+                throw new IllegalArgumentException("Incompatible conditions for copied tag " + target.key);
+            target.conditions.addAll(conditions);
+        }
         for (var entry : entries) {
             var mapped = (entry.nested() ? tags : items).apply(entry.id());
             if (mapped == null) {

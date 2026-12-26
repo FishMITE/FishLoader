@@ -1,6 +1,8 @@
 package net.minecraft.data.loot;
 
 import com.mojang.serialization.JsonOps;
+import net.neoforged.neoforge.common.conditions.ICondition;
+import net.neoforged.neoforge.common.data.ConditionalOutput;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.data.*;
@@ -19,14 +21,18 @@ public final class LootTableProvider implements DataProvider {
 
     @Override public String getName() { return "Loot Tables"; }
 
-    @Override public CompletableFuture<?> run(CachedOutput cache) {
+    @Override public CompletableFuture<?> run(CachedOutput sink) {
         var definitions = new TreeMap<Identifier,LootDefinition>();
-        for (var provider : providers) provider.generate((id,table) -> {
+        var conditions = new HashMap<Identifier, List<ICondition>>();
+        ConditionalOutput<LootDefinition> collect = (id, table, guards) -> {
             if (definitions.putIfAbsent(id,table) != null) throw new IllegalArgumentException("Duplicate loot table " + id);
-        });
+            conditions.put(id, List.copyOf(guards));
+        };
+        for (var provider : providers) provider.generate(collect);
         var tables = new LootTables(definitions);
         var writes = new ArrayList<CompletableFuture<?>>();
         definitions.forEach((id,table) -> {
+            var cache = sink.withConditions(conditions.get(id));
             String path = id.getPath();
             if (path.startsWith("blocks/")) tables.require(id,LootDefinition.Kind.BLOCK);
             if (path.startsWith("entities/")) tables.require(id,LootDefinition.Kind.ENTITY);
@@ -47,7 +53,7 @@ public final class LootTableProvider implements DataProvider {
                 }
             }
             var json = LootDefinition.CODEC.encodeStart(JsonOps.INSTANCE,table).getOrThrow();
-            writes.add(DataProvider.saveStable(cache,json,paths.json(id)));
+            writes.add(DataProvider.saveStable(cache,json,paths.json(id), conditions.get(id)));
         });
         return CompletableFuture.allOf(writes.toArray(CompletableFuture[]::new));
     }

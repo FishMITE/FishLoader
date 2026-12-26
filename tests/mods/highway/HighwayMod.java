@@ -333,6 +333,7 @@ public final class HighwayMod implements ModInitializer {
         org.moddedmite.fishloader.builtin.highway.game.ModelBindings.bindBlock(ORE);
         org.moddedmite.fishloader.builtin.highway.game.ModelBindings.bindItem(INGOT);
         org.moddedmite.fishloader.builtin.highway.game.LootPacks.enable("highway_example");
+        org.moddedmite.fishloader.builtin.highway.game.LootPacks.bindEntity(Identifier.parse("minecraft:cow"), Identifier.parse("example:entities/peer"));
         org.moddedmite.fishloader.builtin.highway.game.LootPacks.bindBlock(ORE, Identifier.parse("example:blocks/copper_ore"));
         org.moddedmite.fishloader.builtin.highway.game.LootPacks.bindEntity(Identifier.parse("minecraft:zombie"), Identifier.parse("example:entities/zombie"));
         var numericBlock = new LegacyNumericBlock(3000);

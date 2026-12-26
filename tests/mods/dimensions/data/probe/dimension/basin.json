@@ -1,4 +1,8 @@
 {
+  "neoforge:conditions": [
+    {"type":"neoforge:mod_loaded","modid":"dimension_live"},
+    {"type":"neoforge:registered","value":"dimension_live:token"}
+  ],
   "type": "probe:sky",
   "generator": {
     "type": "minecraft:noise",

@@ -5,6 +5,7 @@ sourceSets.launchTest.java.srcDirs = ['tests/launch/java']
 def fixtures = file('tests/mods')
 // An external consumer must compile without the loader source tree, test probes or other mods.
 def highwayClasses = tasks.register('compileHighwayMod', JavaCompile) {
+    source 'src/datagen/java/example/SpellRegistered.java'
     source fileTree('tests/mods/highway') { include '*.java' }
     classpath = files(loaderJar, tasks.named('enhanceHighway'))
     destinationDirectory = layout.buildDirectory.dir('highway-example/classes')
@@ -34,10 +35,12 @@ def peerClasses = tasks.register('compileEventPeer', JavaCompile) {
 def peerJar = tasks.register('eventPeerJar', Jar) {
     from peerClasses
     from 'tests/mods/event-peer/fish.mod.json'
+    from('tests/mods/event-peer/data') { into 'data' }
     archiveFileName = 'event-peer.jar'
     destinationDirectory = layout.buildDirectory.dir('event-peer')
 }
 def worldgenClasses = tasks.register('compileWorldgenMod', JavaCompile) {
+    source 'src/datagen/java/example/SpellRegistered.java'
     source 'src/datagen/java/example/PackCheck.java'
     source 'src/datagen/java/example/AtHeight.java'
     source 'src/datagen/java/example/Pillar.java'
@@ -192,4 +195,10 @@ tasks.register('checkRegistriesRelease') {
     group = 'verification'
     description = 'Check registry conflicts, stable IDs, datagen, events and live save reloads.'
     dependsOn 'registryLaunchTest', 'checkEventsRelease'
+}
+
+tasks.register('checkConditionsRelease') {
+    group = 'verification'
+    description = 'Verify conditional data generation, load decisions, registry integration and live saves.'
+    dependsOn ':builtins:fish-highway:test', 'checkRegistriesRelease'
 }
