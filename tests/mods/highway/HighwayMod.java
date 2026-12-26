@@ -274,6 +274,19 @@ public final class HighwayMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        // This fixture intentionally uses a resource domain different from its mod ID.
+        if (!net.xiaoyu233.fml.FishLoader.isServer())
+            net.xiaoyu233.fml.ModResourceManager.addResourcePackDomain("example");
+        Highway.preserveOnItem(COPPER_ORE, CopperOre.LIT);
+        COPPER_INGOT.setCraftingDifficultyAsComponent(10.0F);
+        org.moddedmite.fishloader.builtin.highway.game.AdvancementPacks.enable("highway_example");
+        org.moddedmite.fishloader.builtin.highway.game.SoundBindings.enable("example");
+        org.moddedmite.fishloader.builtin.highway.game.CraftingPacks.enable("highway_example");
+        org.moddedmite.fishloader.builtin.highway.game.ModelBindings.bindBlock(ORE);
+        org.moddedmite.fishloader.builtin.highway.game.ModelBindings.bindItem(INGOT);
+        org.moddedmite.fishloader.builtin.highway.game.LootPacks.enable("highway_example");
+        org.moddedmite.fishloader.builtin.highway.game.LootPacks.bindBlock(ORE, Identifier.parse("example:blocks/copper_ore"));
+        org.moddedmite.fishloader.builtin.highway.game.LootPacks.bindEntity(Identifier.parse("minecraft:zombie"), Identifier.parse("example:entities/zombie"));
         var numericBlock = new LegacyNumericBlock(3000);
         var numericItem = new LegacyNumericItem(3000);
         if (numericBlock.blockID == 3000 || numericItem.itemID == 3256) {
@@ -347,15 +360,23 @@ public final class HighwayMod implements ModInitializer {
     }
 
     private static final class CopperOre extends Block implements EntityBlock {
+        @Override public int dropBlockAsEntityItem(net.minecraft.BlockBreakInfo info) {
+            if (info.world == null) return 17;
+            return super.dropBlockAsEntityItem(info);
+        }
+
         private static final net.minecraft.world.level.block.state.properties.BooleanProperty POWERED =
                 net.minecraft.world.level.block.state.properties.BooleanProperty.create("powered");
+        private static final net.minecraft.world.level.block.state.properties.BooleanProperty LIT =
+                net.minecraft.world.level.block.state.properties.BooleanProperty.create("lit");
         boolean initialized;
 
         @Override public String getTextureName() { return super.getTextureName(); }
 
         CopperOre() {
             super(BlockBehaviour.Properties.of().material(Material.stone)
-                    .strength(3.0F, 5.0F).lightLevel(10).randomTicks().stateProperties(POWERED));
+                    .strength(3.0F, 5.0F).lightLevel(10).randomTicks().stateProperties(POWERED)
+                    .extendedStateProperties(LIT));
         }
 
         @Override

@@ -1,0 +1,67 @@
+package org.moddedmite.fishloader.builtin.highway.api;
+
+import com.mojang.datafixers.util.Either;
+import com.mojang.datafixers.util.Pair;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.MapCodec;
+import java.util.*;
+import net.minecraft.resources.Identifier;
+import net.minecraft.tags.TagKey;
+
+/** Named references only. Resolve tags after all contributing mods have registered. */
+public record CraftingDefinition(List<String> pattern, Map<String, Ingredient> key,
+                                 List<Ingredient> ingredients, Identifier result, int count) implements RecipeDefinition {
+    public record Ingredient(List<Identifier> choices, boolean tag) {
+        public Ingredient {
+            choices = List.copyOf(choices);
+            if (choices.isEmpty() || tag && choices.size() != 1 || choices.stream().anyMatch(id -> id.getPath().isEmpty()))
+                throw new IllegalArgumentException("Invalid ingredient " + choices);
+        }
+        public static Ingredient of(Identifier... items) { return new Ingredient(List.of(items), false); }
+        public static Ingredient of(TagKey<?> tag) {
+            if (!tag.registry().identifier().equals(Identifier.parse("item"))) throw new IllegalArgumentException("Expected item tag");
+            return new Ingredient(List.of(tag.identifier()), true);
+        }
+        static final Codec<Ingredient> CODEC = Codec.either(Codec.STRING, Identifier.CODEC.listOf()).xmap(
+                either -> either.map(s -> new Ingredient(List.of(Identifier.parse(s.startsWith("#") ? s.substring(1) : s)),
+                        s.startsWith("#")), list -> new Ingredient(list, false)),
+                i -> i.choices.size() == 1 ? Either.left((i.tag ? "#" : "") + i.choices.getFirst()) : Either.right(i.choices));
+    }
+
+    public CraftingDefinition {
+        pattern = List.copyOf(pattern);
+        key = Collections.unmodifiableMap(new TreeMap<>(key));
+        ingredients = List.copyOf(ingredients);
+        if (result.getPath().isEmpty() || count < 1 || count > 64) throw new IllegalArgumentException("Invalid result " + result);
+        if (pattern.isEmpty()) {
+            if (!key.isEmpty() || ingredients.isEmpty() || ingredients.size() > 9)
+                throw new IllegalArgumentException("Expected 1–9 shapeless ingredients");
+        } else {
+            int width = pattern.getFirst().length();
+            if (width < 1 || width > 3 || pattern.size() > 3 || !ingredients.isEmpty())
+                throw new IllegalArgumentException("Expected a 1x1 to 3x3 shaped recipe");
+            var used = new HashSet<String>();
+            for (String row : pattern) {
+                if (row.length() != width) throw new IllegalArgumentException("Unequal row widths");
+                for (char c : row.toCharArray()) if (c != ' ') used.add(String.valueOf(c));
+            }
+            if (used.isEmpty() || !used.equals(key.keySet()))
+                throw new IllegalArgumentException("Pattern uses " + used + " but defines " + key.keySet());
+        }
+    }
+
+    static final MapCodec<Pair<Identifier,Integer>> RESULT = Codec.mapPair(Identifier.CODEC.fieldOf("id"),
+            Codec.intRange(1,64).optionalFieldOf("count", 1)).codec().fieldOf("result");
+    static final MapCodec<CraftingDefinition> SHAPED = Codec.mapPair(Codec.mapPair(
+            Codec.STRING.listOf().fieldOf("pattern"), Codec.unboundedMap(Codec.STRING, Ingredient.CODEC).fieldOf("key")), RESULT)
+            .xmap(p -> new CraftingDefinition(p.getFirst().getFirst(), p.getFirst().getSecond(), List.of(),
+                    p.getSecond().getFirst(), p.getSecond().getSecond()),
+                    d -> Pair.of(Pair.of(d.pattern, d.key), Pair.of(d.result, d.count)));
+    static final MapCodec<CraftingDefinition> SHAPELESS = Codec.mapPair(Ingredient.CODEC.listOf().fieldOf("ingredients"), RESULT)
+            .xmap(p -> new CraftingDefinition(List.of(), Map.of(), p.getFirst(), p.getSecond().getFirst(), p.getSecond().getSecond()),
+                    d -> Pair.of(d.ingredients, Pair.of(d.result, d.count)));
+    public static final Codec<CraftingDefinition> CODEC = RecipeDefinition.CODEC.comapFlatMap(
+            recipe -> recipe instanceof CraftingDefinition craft ? DataResult.success(craft)
+                    : DataResult.error(() -> "Expected a crafting recipe"), craft -> craft);
+}

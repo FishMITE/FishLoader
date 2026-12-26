@@ -99,7 +99,7 @@ public final class TagLoader<T> {
 
     private void read(Identifier id, Path file, String source) throws IOException {
         try (var json = new JsonReader(Files.newBufferedReader(file))) {
-            var definition = TagFile.read(json);
+            var definition = TagFileReader.read(json);
             var merged = definitions.computeIfAbsent(id, ignored -> new ArrayList<>());
             var files = sources.computeIfAbsent(id, ignored -> new ArrayList<>());
             if (definition.replace()) {

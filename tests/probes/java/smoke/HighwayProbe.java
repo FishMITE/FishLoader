@@ -113,6 +113,8 @@ public final class HighwayProbe {
                 ModEntrypoints.initializeClient();
                 checkTranslations();
                 checkAtlas();
+                ModelChecks.verify();
+                SoundChecks.verify();
             }
             StatList.nopInit();
             checkGameSlots();
@@ -138,7 +140,24 @@ public final class HighwayProbe {
                 System.out.println("Highway rejected corrupted registry");
                 return;
             }
+            if (args.length > 1 && "furnaceConflict".equals(args[1])) {
+                SmeltingChecks.conflict();
+                return;
+            }
             checkSafeguards();
+            if ("client".equals(args[0])) AdvancementScreenChecks.verify();
+            if ("server".equals(args[0])) {
+                for (String name : java.util.List.of("org.moddedmite.fishloader.builtin.highway.game.ClientModels",
+                        "org.moddedmite.fishloader.builtin.highway.game.ClientSounds",
+                        "net.minecraft.GuiAchievements",
+                        "net.minecraft.GuiAchievement",
+                        "org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementToast",
+                        "org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementsScreen",
+                        "net.minecraft.TextureMap", "net.minecraft.RenderBlocks")) {
+                    if (net.xiaoyu233.fml.relaunch.Launch.knotLoader.isClassLoaded(name))
+                        throw new AssertionError("Server loaded " + name);
+                }
+            }
         }
     }
 
@@ -193,13 +212,15 @@ public final class HighwayProbe {
         }
     }
 
-    private record TestPack(java.util.Map<String, String> files) implements net.minecraft.ResourcePack {
+    record TestPack(java.util.Map<String, String> files) implements net.minecraft.ResourcePack {
         public String getPackName() { return "example"; }
         public java.util.Set<String> getResourceDomains() { return java.util.Set.of("example"); }
         public boolean resourceExists(net.minecraft.ResourceLocation file) {
             return files.containsKey(file.getResourcePath());
         }
         public java.io.InputStream getInputStream(net.minecraft.ResourceLocation file) {
+            if (file.getResourcePath().equals("sounds/copper.ogg"))
+                return getClass().getClassLoader().getResourceAsStream("assets/example/sounds/copper.ogg");
             return new java.io.ByteArrayInputStream(files.get(file.getResourcePath()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
         }
         public java.awt.image.BufferedImage getPackImage() { return null; }
@@ -238,7 +259,43 @@ public final class HighwayProbe {
         }
     }
 
-    private static void checkTranslations() {
+    private static void checkRecipes(Item ingot) {
+        var recipes = net.minecraft.CraftingManager.getInstance().getRecipeList();
+        var grid = new net.minecraft.InventoryCrafting(null, 3, 3);
+        for (Item[] pair : new Item[][]{{ingot, Item.stick}, {Item.stick, Item.ingotCopper},
+                {Item.ingotCopper, ingot}, {ingot, Item.ingotCopper}, {Item.ingotIron, Item.stick}, {ingot, ingot}}) {
+            var slots = new net.minecraft.ItemStack[9];
+            slots[0] = new net.minecraft.ItemStack(pair[0]);
+            slots[1] = new net.minecraft.ItemStack(pair[1]);
+            grid.setInventory(slots);
+            int count = 0;
+            for (Object entry : recipes.subList(recipes.size() - 4, recipes.size())) {
+                var recipe = (net.minecraft.IRecipe) entry;
+                if (recipe.matches(grid, null)) {
+                    var result = recipe.getCraftingResult(grid);
+                    if (result.item_stack.getItem() != Item.copperNugget || result.getUnmodifiedDifficulty() <= 0)
+                        throw new AssertionError("Incorrect result or missing MITE difficulty");
+                    count += result.item_stack.stackSize;
+                }
+            }
+            int expected = pair[0] == Item.ingotIron || pair[0] == ingot && pair[1] == ingot ? 0
+                    : pair[0] == Item.stick || pair[1] == Item.stick ? 2 : 3;
+            if (count != expected) throw new AssertionError("Crafting output " + count + " expected " + expected);
+        }
+    }
+
+    private static void checkTranslations() throws Exception {
+        var generated = new java.util.HashMap<String, String>();
+        for (String name : java.util.List.of("lang/en_us.json", "lang/zh_cn.json")) {
+            try (var stream = HighwayProbe.class.getClassLoader().getResourceAsStream("assets/example/" + name)) {
+                generated.put(name, new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            }
+        }
+        var resources = new net.minecraft.SimpleReloadableResourceManager(null);
+        resources.reloadResourcePack(new TestPack(generated));
+        var translations = new java.util.HashMap<String,String>();
+        net.xiaoyu233.fml.reload.utils.LanguageLoader.load(resources, java.util.List.of("en_US", "zh_CN"), translations);
+        if (!"基础".equals(translations.get("example.base"))) throw new AssertionError("Generated Chinese translation");
         var base = new java.util.HashMap<String, String>();
         base.put("lang/en_us.json", """
                 {"item.example.copper_ingot":"Copper","block.example.copper_ore":"Ore"}
@@ -370,6 +427,10 @@ public final class HighwayProbe {
                 || !Highway.is(new net.minecraft.ItemStack(ingot), copper)
                 || !Highway.is(new net.minecraft.ItemStack(Item.ingotCopper), copper)
                 || Highway.is(new net.minecraft.ItemStack(Item.ingotIron), copper)) throw new AssertionError("Copper tags");
+        checkRecipes(ingot);
+        SmeltingChecks.verify();
+        LootChecks.verify();
+        AdvancementChecks.verify(ingot);
         BuiltInRegistries.ENTITY_TYPE.freeze();
         BuiltInRegistries.BLOCK_ENTITY_TYPE.freeze();
         reject(() -> new ProbeItem(6001));

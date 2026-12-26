@@ -1,0 +1,16 @@
+package org.moddedmite.fishloader.builtin.highway.game.mixin;
+
+import net.minecraft.*;
+import org.moddedmite.fishloader.builtin.highway.game.ClientModels;
+import org.spongepowered.asm.mixin.*;
+import org.spongepowered.asm.mixin.injection.*;
+import org.spongepowered.asm.mixin.injection.callback.*;
+
+@Mixin(Item.class)
+public abstract class FlatModelMixin {
+    @Inject(method = "getIconFromSubtype", at = @At("HEAD"), cancellable = true)
+    private void highway$item(int subtype, CallbackInfoReturnable<Icon> ci) {
+        var icon = ClientModels.item((Item)(Object)this);
+        if (icon != null) ci.setReturnValue(icon);
+    }
+}

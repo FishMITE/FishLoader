@@ -16,6 +16,8 @@ import net.minecraft.Packet;
 import net.minecraft.network.syncher.SynchedEntityData;
 import org.moddedmite.fishloader.builtin.highway.api.RegistryHandshake;
 import org.moddedmite.fishloader.builtin.highway.game.Highway;
+import org.moddedmite.fishloader.builtin.highway.game.CraftingPacks;
+import org.moddedmite.fishloader.builtin.highway.game.AdvancementPacks;
 import org.moddedmite.fishloader.builtin.highway.game.RuntimeSlots;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.StatSerialization;
 
@@ -136,6 +138,8 @@ public final class RegistryLayout {
         number(hash, synchronizedNames.size());
         names(hash, synchronizedNames);
         tags(hash, components);
+        if (!CraftingPacks.manifest().isEmpty()) names(hash, CraftingPacks.manifest());
+        if (!AdvancementPacks.order().isEmpty()) names(hash, AdvancementPacks.manifest());
         digest = hash.digest();
     }
 

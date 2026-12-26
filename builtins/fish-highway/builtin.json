@@ -16,5 +16,5 @@
     "net.xiaoyu233.fml.reload.utils.MultiBlockChanges": "knot"
   },
   "mixins": ["fish.highway.mixins.json"],
-  "entrypoints": {}
+  "entrypoints": {"languageReload": ["org.moddedmite.fishloader.builtin.highway.game.AdvancementTranslations"]}
 }

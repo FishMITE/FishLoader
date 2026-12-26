@@ -1,5 +1,7 @@
 # 11A–C 数据生成
 
+通用模组内容见[语言、标签、配方、战利品、模型、进度和声音](../datagen/README.md)，后续计划见[阶段 16–21](../datagen/roadmap.md)。下文记录当前可用功能。
+
 在 FishLoader 仓库根目录使用 JDK 25 运行。示例在 [ExampleData](../../src/datagen/java/example/ExampleData.java)，只编译进独立的 datagen 源集。无需启动游戏或创建世界。
 
 ```sh

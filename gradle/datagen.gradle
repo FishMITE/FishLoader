@@ -12,6 +12,7 @@ def generated = providers.gradleProperty('dataOutput').orElse('build/generated/d
         classpath = sourceSets.datagen.runtimeClasspath
         mainClass = 'org.moddedmite.fishloader.builtin.datagen.game.DataMain'
         systemProperty 'java.awt.headless', 'true'
+        args '--existing', file('tests/mods/highway').absolutePath
         args side, '--output', file(generated.get()).absolutePath
         if (providers.gradleProperty('dataExisting').isPresent()) args '--existing', file(providers.gradleProperty('dataExisting').get())
         if (label == 'checkGeneratedResources') args '--validate'
@@ -24,7 +25,8 @@ def fixtureRoot = layout.buildDirectory.dir('worldgen-pack-test')
 def fixtureData = tasks.register('generateWorldgenFixture', JavaExec) {
     classpath = sourceSets.datagen.runtimeClasspath
     mainClass = 'org.moddedmite.fishloader.builtin.datagen.game.DataMain'
-    args '--server', '--mod', 'example', '--output', fixtureRoot.get().asFile.absolutePath
+    args '--existing', file('tests/mods/highway').absolutePath
+    args '--all', '--mod', 'example', '--output', fixtureRoot.get().asFile.absolutePath
 }
 tasks.register('checkWorldgenPacks', JavaExec) {
     group = 'verification'

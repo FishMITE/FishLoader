@@ -122,6 +122,9 @@ public final class RegistryBootstrap {
             BuiltInRegistries.ENCHANTMENT.freeze();
             var tags = new TagLoader.Startup();
             BuiltInRegistries.bindStartupTags(tags);
+            LootPacks.install();
+            CraftingPacks.install();
+            AdvancementPacks.install();
             StatSerialization.initialize();
             RuntimeStates.initialize();
             RegistryLayout.initialize();

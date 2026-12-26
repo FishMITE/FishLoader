@@ -8,6 +8,7 @@ import net.minecraft.core.Registry;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
+import net.minecraft.tags.TagFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -98,14 +99,14 @@ class TagLoaderTest {
 
     @Test
     void unresolvedFileRoundTrip() throws IOException {
-        var file = TagFile.read(new JsonReader(new StringReader("""
+        var file = TagFileReader.read(new JsonReader(new StringReader("""
                 {"replace":true,"values":["mite:copper_ingot",{"id":"#test:missing","required":false}]}
                 """)));
         assertTrue(file.replace());
         assertEquals(List.of(new TagFile.TagEntry(Identifier.parse("mite:copper_ingot"), false, true),
                 new TagFile.TagEntry(Identifier.parse("test:missing"), true, false)), file.values());
         var saved = TagFile.CODEC.encodeStart(JsonOps.INSTANCE, file).getOrThrow();
-        assertEquals(file, TagFile.read(new JsonReader(new StringReader(saved.toString()))));
+        assertEquals(file, TagFileReader.read(new JsonReader(new StringReader(saved.toString()))));
     }
 
     @Test

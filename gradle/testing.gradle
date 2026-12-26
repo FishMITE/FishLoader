@@ -12,6 +12,14 @@ def highwayClasses = tasks.register('compileHighwayMod', JavaCompile) {
 }
 def highwayMod = tasks.register('highwayModJar', Jar) {
     from highwayClasses
+    dependsOn 'generateWorldgenFixture'
+    from(layout.buildDirectory.dir('worldgen-pack-test')) {
+        include 'assets/example/lang/*.json',
+                'assets/example/blockstates/**/*.json', 'assets/example/models/**/*.json', 'assets/example/items/**/*.json',
+                'data/example/tags/**/*.json', 'data/example/recipe/**/*.json', 'data/example/loot_table/**/*.json',
+                'data/example/advancement/**/*.json', 'assets/example/sounds.json'
+    }
+    from('tests/mods/highway/assets') { into 'assets' }
     from 'tests/mods/highway/fish.mod.json'
     from('tests/mods/highway/data') { into 'data' }
     archiveFileName = 'highway-example.jar'
@@ -32,8 +40,12 @@ def worldgenMod = tasks.register('worldgenModJar', Jar) {
     from worldgenClasses
     dependsOn 'generateWorldgenFixture'
     from(layout.buildDirectory.dir('worldgen-pack-test')) {
-        include 'data/example/worldgen/**/*.json'
+        include 'data/example/worldgen/**/*.json', 'assets/example/lang/*.json',
+                'assets/example/blockstates/**/*.json', 'assets/example/models/**/*.json', 'assets/example/items/**/*.json',
+                'data/example/tags/**/*.json', 'data/example/recipe/**/*.json', 'data/example/loot_table/**/*.json',
+                'data/example/advancement/**/*.json', 'assets/example/sounds.json'
     }
+    from('tests/mods/highway/assets') { into 'assets' }
     from 'tests/mods/worldgen/fish.mod.json'
     archiveFileName = 'worldgen-example.jar'
     destinationDirectory = layout.buildDirectory.dir('worldgen-example')

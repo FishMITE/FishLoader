@@ -13,6 +13,7 @@ cp "build/libs/fishloader-$version-all.jar" "$repo/fishloader-$version.jar"
 cp build/publications/loader/pom-default.xml "$repo/fishloader-$version.pom"
 cp tests/worldgen-loom/*.gradle "$project/"
 cp tests/mods/worldgen/*.java "$main/java/example/"
+cp -R tests/mods/highway/assets "$main/resources/"
 cp tests/mods/worldgen/fish.mod.json "$main/resources/"
 for name in PackCheck AtHeight Pillar SymmetricPair PaintAbove; do
     cp "src/datagen/java/example/$name.java" "$main/java/example/"

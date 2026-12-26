@@ -36,7 +36,7 @@ public final class BlockItemState {
 
     public static List<Property<?>> properties(Block block) { return KEPT.getOrDefault(block, List.of()); }
 
-    private static <T extends Comparable<T>> String name(BlockState state, Property<T> property) {
+    static <T extends Comparable<T>> String name(BlockState state, Property<T> property) {
         return property.getName(state.getValue(property));
     }
 

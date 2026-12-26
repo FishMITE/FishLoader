@@ -1,0 +1,39 @@
+package net.minecraft.data.loot;
+
+import com.mojang.serialization.JsonOps;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.data.*;
+import net.minecraft.resources.Identifier;
+import org.moddedmite.fishloader.builtin.highway.api.LootDefinition;
+import org.moddedmite.fishloader.builtin.highway.api.LootTables;
+
+public final class LootTableProvider implements DataProvider {
+    private final PackOutput.PathProvider paths;
+    private final List<LootTableSubProvider> providers;
+
+    public LootTableProvider(PackOutput output, LootTableSubProvider... providers) {
+        paths = output.createPathProvider(PackOutput.Target.DATA_PACK,"loot_table");
+        this.providers = List.of(providers);
+    }
+
+    @Override public String getName() { return "Loot Tables"; }
+
+    @Override public CompletableFuture<?> run(CachedOutput cache) {
+        var definitions = new TreeMap<Identifier,LootDefinition>();
+        for (var provider : providers) provider.generate((id,table) -> {
+            if (definitions.putIfAbsent(id,table) != null) throw new IllegalArgumentException("Duplicate loot table " + id);
+        });
+        var tables = new LootTables(definitions);
+        var writes = new ArrayList<CompletableFuture<?>>();
+        definitions.forEach((id,table) -> {
+            String path = id.getPath();
+            if (path.startsWith("blocks/")) tables.require(id,LootDefinition.Kind.BLOCK);
+            if (path.startsWith("entities/")) tables.require(id,LootDefinition.Kind.ENTITY);
+            if (path.startsWith("chests/")) tables.require(id,LootDefinition.Kind.CHEST);
+            var json = LootDefinition.CODEC.encodeStart(JsonOps.INSTANCE,table).getOrThrow();
+            writes.add(DataProvider.saveStable(cache,json,paths.json(id)));
+        });
+        return CompletableFuture.allOf(writes.toArray(CompletableFuture[]::new));
+    }
+}

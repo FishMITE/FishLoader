@@ -1,0 +1,102 @@
+package net.minecraft.data;
+
+import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
+import java.nio.file.*;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.core.*;
+import net.minecraft.data.recipes.*;
+import net.minecraft.data.tags.BlockItemTagsProvider;
+import net.minecraft.resources.*;
+import net.minecraft.tags.*;
+import net.neoforged.neoforge.common.data.LanguageProvider;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.moddedmite.fishloader.builtin.highway.api.CraftingDefinition;
+import org.moddedmite.fishloader.builtin.highway.api.RecipeDefinition;
+import static org.junit.jupiter.api.Assertions.*;
+
+class ContentProviderTest {
+    @TempDir Path root;
+    private final Identifier a = Identifier.parse("test:a");
+    private final Identifier b = Identifier.parse("test:b");
+
+    @Test void localesAndDuplicateKeys() throws Exception {
+        var generator = new DataGenerator(new PackOutput(root.resolve("gen")));
+        for (var language : List.of("zh_CN", "en_US")) {
+            generator.addProvider("client", new LanguageProvider(generator.getPackOutput(), "test", language) {
+                protected void addTranslations() { add("key", "名称 %1$s"); }
+            });
+        }
+        generator.run(false);
+        generator.run(true);
+        assertTrue(Files.readString(root.resolve("gen/assets/test/lang/zh_cn.json")).contains("名称 %1$s"));
+        generator.addProvider("client", new LanguageProvider(generator.getPackOutput(), "test", "fr_fr") {
+            protected void addTranslations() { add("dup", "1"); add("dup", "2"); }
+        });
+        assertThrows(IllegalArgumentException.class, () -> generator.run(false));
+        assertFalse(Files.exists(root.resolve("gen/assets/test/lang/fr_fr.json")));
+    }
+
+    @Test void pairedTags() throws Exception {
+        var generator = new DataGenerator(new PackOutput(root.resolve("gen")));
+        ResourceKey<Registry<Object>> blocks = ResourceKey.createRegistryKey(Identifier.parse("block"));
+        var lookup = CompletableFuture.completedFuture(new RegistrySetBuilder().build());
+        generator.addProvider("server", new BlockItemTagsProvider<Object,Object>(generator.getPackOutput(), lookup) {
+            protected void addTags(HolderLookup.Provider provider) {
+                tag(a).replace(true).add(a).addOptional(b).addOptionalTag(TagKey.create(blocks, b));
+                copy(a, b, id -> id.equals(a) ? b : null, id -> a);
+            }
+        });
+        generator.run(false);
+        generator.run(true);
+        var tags = root.resolve("gen/data/test/tags");
+        var item = TagFile.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(Files.readString(tags.resolve("item/b.json")))).getOrThrow();
+        assertEquals(List.of(new TagFile.TagEntry(b,false,true), new TagFile.TagEntry(a,true,false)), item.values());
+        assertTrue(Files.readString(tags.resolve("block/a.json")).contains("\"replace\": true"));
+    }
+
+    @Test void smeltingRoundTripAndValidation() {
+        var builder = SimpleCookingRecipeBuilder.smelting(CraftingDefinition.Ingredient.of(a,b), b);
+        var basic = builder.build();
+        assertEquals(1, basic.count());
+        assertEquals(1, basic.heatLevel());
+        var recipe = builder.heatLevel(4).count(3).build();
+        var json = RecipeDefinition.CODEC.encodeStart(JsonOps.INSTANCE, recipe).getOrThrow().getAsJsonObject();
+        assertEquals("minecraft:smelting", json.get("type").getAsString());
+        assertEquals(4, json.get("fish:heat_level").getAsInt());
+        assertEquals(recipe, RecipeDefinition.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow());
+        assertFalse(CraftingDefinition.CODEC.parse(JsonOps.INSTANCE, json).isSuccess());
+        assertThrows(IllegalArgumentException.class, () -> builder.heatLevel(0).build());
+        assertThrows(IllegalArgumentException.class, () -> builder.heatLevel(5).build());
+        assertThrows(IllegalArgumentException.class, () -> builder.heatLevel(1).count(65).build());
+        var generator = new DataGenerator(new PackOutput(root.resolve("gen")));
+        generator.addProvider("server", new RecipeProvider(generator.getPackOutput()) {
+            protected void buildRecipes(RecipeOutput output) {
+                SimpleCookingRecipeBuilder.smelting(a,b).save(output, a);
+                ShapelessRecipeBuilder.shapeless(b).requires(a).save(output, a);
+            }
+        });
+        assertThrows(IllegalArgumentException.class, () -> generator.run(false));
+        assertFalse(Files.exists(root.resolve("gen/data/test/recipe/a.json")));
+    }
+
+    @Test void recipeRoundTripAndValidation() {
+        var recipe = ShapedRecipeBuilder.shaped(a).pattern("C C").define('C', CraftingDefinition.Ingredient.of(a,b)).build();
+        var json = CraftingDefinition.CODEC.encodeStart(JsonOps.INSTANCE, recipe).getOrThrow();
+        assertEquals(recipe, CraftingDefinition.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow());
+        assertThrows(IllegalArgumentException.class, () -> ShapedRecipeBuilder.shaped(a).pattern("X").build());
+        assertThrows(IllegalArgumentException.class, () -> ShapedRecipeBuilder.shaped(a).define('X', b).define('X', a));
+        assertThrows(IllegalArgumentException.class, () -> ShapelessRecipeBuilder.shapeless(b,0).requires(a).build());
+        var generator = new DataGenerator(new PackOutput(root.resolve("gen")));
+        generator.addProvider("server", new RecipeProvider(generator.getPackOutput()) {
+            protected void buildRecipes(RecipeOutput output) {
+                output.accept(a, recipe);
+                output.accept(a, recipe);
+            }
+        });
+        assertThrows(IllegalArgumentException.class, () -> generator.run(false));
+        assertFalse(Files.exists(root.resolve("gen/data/test/recipe/a.json")));
+    }
+}

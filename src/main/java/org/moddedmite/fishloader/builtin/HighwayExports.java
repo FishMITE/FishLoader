@@ -27,6 +27,7 @@ public final class HighwayExports {
             "net.minecraft.data.worldgen.BootstrapContext",
             "net.minecraft.core.HolderSet",
             "net.minecraft.tags.TagKey",
+            "net.minecraft.tags.TagFile",
             "net.minecraft.core.IdMap",
             "net.minecraft.core.Registry",
             "net.minecraft.core.WritableRegistry",

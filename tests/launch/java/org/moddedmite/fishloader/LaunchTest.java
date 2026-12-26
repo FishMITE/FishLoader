@@ -18,9 +18,28 @@ import static org.moddedmite.fishloader.GameProcess.*;
 
 class LaunchTest {
     @Test
+    void highwayFurnaceConflict(@TempDir Path dir) throws Exception {
+        run(dir, classpath("server"), Map.of("minecraft.path", GAME, "fish.debug.disableModIds", "fish-legacy",
+                "fabric.addMods", System.getProperty("probe.highwayMod")),
+                "smoke.HighwayProbe", "server", "furnaceConflict").expect("Furnace conflict rejected");
+    }
+
+    @Test
     void worldgenDistribution() throws Exception {
         try (var jar = new java.util.jar.JarFile(System.getProperty("probe.worldgenMod"))) {
             for (String name : new String[]{"fish.mod.json", "example/WorldgenMod.class",
+                    "assets/example/textures/block/copper_ore.png", "assets/example/textures/block/copper_ore_active.png",
+                    "assets/example/textures/item/copper_ingot.png",
+                    "assets/example/blockstates/copper_ore.json", "assets/example/items/copper_ore.json",
+                    "assets/example/models/block/copper_ore.json", "assets/example/models/block/copper_ore_active.json",
+                    "assets/example/models/item/copper_ingot.json", "assets/example/items/copper_ingot.json",
+                    "assets/example/lang/en_us.json", "assets/example/lang/zh_cn.json",
+                    "data/example/tags/item/copper.json", "data/example/recipe/shaped.json",
+                    "data/example/loot_table/blocks/copper_ore.json", "data/example/loot_table/entities/zombie.json",
+                    "data/example/advancement/copper.json", "data/example/advancement/craft.json",
+                    "assets/example/sounds.json", "assets/example/sounds/copper.ogg",
+                    "data/example/loot_table/chests/sample.json", "data/example/loot_table/copper.json",
+                    "data/example/recipe/shapeless.json", "data/example/recipe/smelt_copper.json",
                     "example/AtHeight.class", "example/Pillar.class", "example/SymmetricPair.class",
                     "example/PaintAbove.class", "data/example/worldgen/noise_settings/wet.json",
                     "data/example/worldgen/feature/pillar.json", "data/example/worldgen/placed_feature/pillar.json",
@@ -198,8 +217,9 @@ class LaunchTest {
                 "minecraft.path", GAME, "fish.debug.disableModIds", "fish-legacy",
                 "fabric.addMods", System.getProperty("probe.highwayMod")
         ), "smoke.HighwayProbe", side);
+        if (side.equals("client")) output.expect("Unified achievements verified 62 dual 1");
         output.expect("Highway verified minecraft:block slots=221", "Highway verified minecraft:item slots=667",
-                "Highway custom item verified", "Highway external mod verified", "Highway registration safeguards verified");
+                "Highway custom item verified", "Highway external mod verified", "Highway registration safeguards verified", "Generated smelting verified");
     }
 
     @ParameterizedTest
@@ -246,7 +266,7 @@ class LaunchTest {
             result.expect("Highway ignored legacy namespace");
             return;
         }
-        result.expect("Highway external mod verified", "Highway and legacy verified " + order);
+        result.expect("Highway external mod verified", "Highway and legacy verified " + order, "Generated smelting verified");
         var report = dir.resolve("debug/registries");
         assertTrue(Files.readString(report.resolve("block.json")).contains("\"example:copper_ore\""));
         assertTrue(Files.readString(report.resolve("item.json")).contains("\"compat:later\""));

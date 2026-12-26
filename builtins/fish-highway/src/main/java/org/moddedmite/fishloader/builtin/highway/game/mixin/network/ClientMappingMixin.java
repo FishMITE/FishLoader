@@ -2,6 +2,7 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin.network;
 
 import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.*;
+import org.moddedmite.fishloader.builtin.highway.game.AdvancementSync;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
 import org.moddedmite.fishloader.builtin.highway.game.StateWrite;
@@ -21,7 +22,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.util.List;
 
 @Mixin(NetClientHandler.class)
-public abstract class ClientMappingMixin {
+public abstract class ClientMappingMixin implements AdvancementSync.Connection {
+    @Unique private final AdvancementSync highway$advancements = new AdvancementSync();
+    public AdvancementSync highway$advancements() { return highway$advancements; }
+
+    @Inject(method = "handleCustomPayload", at = @At("HEAD"), cancellable = true)
+    private void highway$progress(Packet250CustomPayload packet, CallbackInfo ci) {
+        if (highway$advancements.receive(packet)) ci.cancel();
+    }
+
     @Shadow private WorldClient worldClient;
 
     @Redirect(method = "handleMapData", at = @At(value = "FIELD", target = "Lnet/minecraft/Packet131MapData;itemID:S"))

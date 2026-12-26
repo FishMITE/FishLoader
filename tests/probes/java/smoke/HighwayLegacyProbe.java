@@ -111,8 +111,15 @@ public final class HighwayLegacyProbe {
         private Item direct;
         private Item unnamed;
         private int recipes;
+        private int soundEvents;
 
-        public static void main(String[] args) throws ReflectiveOperationException {
+        @Subscribe
+        public void sounds(net.xiaoyu233.fml.reload.event.SoundsRegisterEvent event) {
+            event.registerSound(new net.minecraft.ResourceLocation("example", "legacy.click", false));
+            soundEvents++;
+        }
+
+        public static void main(String[] args) throws Exception {
             var listener = new Target();
             listener.mode = args[1];
             if ("server".equals(args[0]) && "main".equals(args[1])) {
@@ -130,7 +137,13 @@ public final class HighwayLegacyProbe {
                 StatList.nopInit();
             }
             if ("server".equals(args[0])) ModEntrypoints.initializeServer();
-            else ModEntrypoints.initializeClient();
+            else {
+                ModEntrypoints.initializeClient();
+                new net.minecraft.SoundManager(new net.minecraft.SimpleReloadableResourceManager(null),
+                        null, new java.io.File("missing-sound-fixture"));
+                SoundChecks.verify();
+                if (listener.soundEvents != 1) throw new AssertionError("Legacy sounds " + listener.soundEvents);
+            }
             StatList.nopInit();
             listener.checkTypes("mapped".equals(args[1]));
             bus.unregister(listener);
@@ -152,6 +165,13 @@ public final class HighwayLegacyProbe {
                 new LegacyItem(4098 - 256);
             }
             BuiltInRegistries.freeze();
+            SmeltingChecks.verify();
+            LootChecks.verify();
+            if ("client".equals(args[0])) {
+                new net.minecraft.LanguageManager(null, "en_US").onResourceManagerReload(
+                        new net.minecraft.SimpleReloadableResourceManager(null));
+                AdvancementScreenChecks.verify();
+            }
             Class.forName("example.HighwayMod").getMethod("verifyMaterialCodec").invoke(null);
             reject(IdUtil::getNextEntityID);
             reject(() -> listener.entities.register(LateProjectile.class, "compat", "Late", 800));
