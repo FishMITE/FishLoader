@@ -18,6 +18,49 @@ import static org.moddedmite.fishloader.GameProcess.*;
 
 class LaunchTest {
     @Test
+    void worldgenDistribution() throws Exception {
+        try (var jar = new java.util.jar.JarFile(System.getProperty("probe.worldgenMod"))) {
+            for (String name : new String[]{"fish.mod.json", "example/WorldgenMod.class",
+                    "example/AtHeight.class", "example/Pillar.class", "example/SymmetricPair.class",
+                    "example/PaintAbove.class", "data/example/worldgen/noise_settings/wet.json",
+                    "data/example/worldgen/feature/pillar.json", "data/example/worldgen/placed_feature/pillar.json",
+                    "data/example/worldgen/processor_list/paint.json"}) {
+                assertNotNull(jar.getEntry(name),name);
+            }
+            for (String name : new String[]{"example/ExampleData.class", "example/WorldgenData.class",
+                    "example/VerifyWorldgen.class", "example/VerifyRegion.class",
+                    "META-INF/services/org.moddedmite.fishloader.builtin.datagen.game.DataEntrypoint"}) {
+                assertNull(jar.getEntry(name),name);
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"client", "server"})
+    void worldgenExternalMod(String side, @TempDir Path dir) throws Exception {
+        run(dir, classpath(side), Map.of("minecraft.path", GAME,
+                "fabric.addMods", System.getProperty("probe.worldgenMod")), "smoke.WorldgenProbe", side)
+                .expect("Worldgen pack chunk verified", "Worldgen external mod verified", "MITE generator sample verified");
+    }
+
+    @Test
+    void worldgenTwoConsumers(@TempDir Path dir) throws Exception {
+        String mods = System.getProperty("probe.samplerMod") + File.pathSeparator + System.getProperty("probe.worldgenMod");
+        run(dir, classpath("server"), Map.of("minecraft.path", GAME, "fabric.addMods", mods),
+                "smoke.WorldgenProbe", "server")
+                .expect("Worldgen pack chunk verified", "Worldgen external mod verified", "Sampler verified", "MITE generator sample verified");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"client", "server"})
+    void worldgenUnused(String side, @TempDir Path dir) throws Exception {
+        var result = run(dir, classpath(side), Map.of("minecraft.path", GAME), "smoke.WorldgenProbe", side);
+        result.expect("MITE generator sample verified");
+        assertFalse(result.output().contains("Worldgen external mod verified"));
+        assertFalse(result.output().contains("Sampler verified"));
+    }
+
+    @Test
     void highwayWorldRoundTrip(@TempDir Path dir) throws Exception {
         var saves = Files.createDirectory(dir.resolve("saves"));
         var primary = saves.resolve("world/level.dat");

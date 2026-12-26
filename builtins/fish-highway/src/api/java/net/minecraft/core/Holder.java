@@ -35,7 +35,12 @@ public sealed interface Holder<T> {
     final class Reference<T> implements Holder<T> {
         private final MappedRegistry<T> owner;
         private final ResourceKey<T> key;
-        private final T value;
+        private volatile T value;
+        void bind(T value) {
+            if (isBound()) throw new IllegalStateException("Already bound " + key);
+            this.value = Objects.requireNonNull(value);
+        }
+        public boolean isBound() { return value != null; }
 
         Reference(MappedRegistry<T> owner, ResourceKey<T> key, T value) {
             this.owner = owner;
@@ -44,7 +49,10 @@ public sealed interface Holder<T> {
         }
 
         public ResourceKey<T> key() { return key; }
-        public T value() { return value; }
+        public T value() {
+            if (!isBound()) throw new IllegalStateException("Unbound " + key);
+            return value;
+        }
         public Kind kind() { return Kind.REFERENCE; }
         public Optional<ResourceKey<T>> unwrapKey() { return Optional.of(key); }
         public boolean is(TagKey<T> tag) { return owner.tagsOf(this).contains(tag); }

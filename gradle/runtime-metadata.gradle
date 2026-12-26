@@ -66,6 +66,7 @@ def generate = tasks.register('generateFishLoaderRuntimeMetadata') {
                 capabilities: [namedDevelopment: true, intermediaryAccessWidener: true, headlessServer: true],
                 graphics: [backend: 'lwjgl3', windowSystem: 'sdl3'],
                 mixin: [group: 'org.spongepowered', version: mixinVersion.get()],
+                datagen: [version: 1, mainClass: 'org.moddedmite.fishloader.builtin.datagen.game.DataMain'],
                 mainClass: [client: 'net.xiaoyu233.fml.relaunch.client.Main',
                             server: 'net.xiaoyu233.fml.relaunch.server.Main'],
                 libraries: base.get(),
@@ -153,6 +154,7 @@ def verify = tasks.register('checkFishLoaderRuntimeMetadata') {
             assert data.mappings.namespace == 'mcp'
             assert jar.getJarEntry(data.mappings.path) && jar.getJarEntry(data.accessWidener)
             assert data.mainClass.keySet() == ['client', 'server'] as Set
+            assert data.datagen.version == 1 && jar.getJarEntry(data.datagen.mainClass.replace('.', '/') + '.class')
             data.mainClass.values().each { assert jar.getJarEntry(it.replace('.', '/') + '.class') }
             assert data.libraries == base.get()
             assert data.bundledLibraries == bundled.get()

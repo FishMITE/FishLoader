@@ -1,0 +1,27 @@
+package org.moddedmite.fishloader.builtin.worldgen.game;
+
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.MapCodec;
+import java.util.Set;
+import java.util.function.Function;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.levelgen.feature.Feature;
+
+/** Per-loader feature definitions. Resolve state IDs during reload, before publishing the snapshot. */
+public final class FeatureTypes<S> {
+    public interface Definition<S> {
+        MapCodec<? extends Definition<S>> codec();
+        Feature<S> compile(Function<Identifier,S> states);
+    }
+
+    private final InlineTypes<Definition<S>> types = new InlineTypes<>("feature",
+            Set.of("minecraft:simple_block","minecraft:replace_single_block","minecraft:ore","minecraft:tree"),
+            Definition::codec);
+
+    public FeatureTypes<S> register(Identifier id, MapCodec<? extends Definition<S>> codec) {
+        types.register(id,codec);
+        return this;
+    }
+
+    public Codec<Definition<S>> freeze() { return types.freeze(); }
+}

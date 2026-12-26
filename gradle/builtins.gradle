@@ -13,7 +13,7 @@ implementations.values().each { mod ->
     configureBuiltinAccess(mod)
     if (mod.file('src/test/java').isDirectory()) {
         mod.fishBuiltin.testLibraries.from(loaderCoreClasses)
-        if (mod.name == 'fish-highway') {
+        if (mod.name in ['fish-highway', 'fish-worldgen', 'fish-datagen']) {
             mod.fishBuiltin.testLibraries.from(configurations.gameCompile.incoming.artifactView {
                 componentFilter { id -> id instanceof ModuleComponentIdentifier && id.module == 'fastutil' }
             }.files, configurations.shaded.incoming.artifactView {

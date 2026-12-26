@@ -95,6 +95,21 @@ def checkPublication = tasks.register('checkPublication') {
                 throw new GradleException('LWJGL 3 bridge classes leaked into the main loader')
             }
         }
+        [jar, sources].each { file ->
+            new JarFile(file).withCloseable { archive ->
+                def leak = archive.entries().find { entry ->
+                    entry.name.startsWith('example/') || entry.name.startsWith('data/example/') ||
+                            entry.name.startsWith('assets/example/') ||
+                            entry.name == 'META-INF/services/org.moddedmite.fishloader.builtin.datagen.game.DataEntrypoint'
+                }
+                if (leak) throw new GradleException("Example leaked into ${file.name}: ${leak.name}")
+                def suffix = file == jar ? '.class' : '.java'
+                ['worldgen/game/WorldgenPipeline', 'datagen/game/DataMain'].each { type ->
+                    def path = "org/moddedmite/fishloader/builtin/${type}${suffix}"
+                    if (!archive.getEntry(path)) throw new GradleException("Missing ${path} in ${file.name}")
+                }
+            }
+        }
         def constants = 'net.xiaoyu233.fml.util.Constants'
         new URLClassLoader([jar.toURI().toURL()] as URL[], ClassLoader.getPlatformClassLoader()).withCloseable { loader ->
             if (loader.loadClass(constants).getField('VERSION').get(null) != expectedVersion) {

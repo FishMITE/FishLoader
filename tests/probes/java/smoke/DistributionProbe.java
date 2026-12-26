@@ -1,6 +1,6 @@
 package smoke;
 
-import org.moddedmite.fishloader.builtin.HighwayExports;
+import org.moddedmite.fishloader.builtin.BuiltinExports;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -16,12 +16,11 @@ import java.util.zip.ZipEntry;
 
 /** Check the actual upload against all local game variants. */
 public final class DistributionProbe {
-    private static boolean highwayEntry(String name, boolean sources) {
+    private static boolean builtinEntry(String name, boolean sources) {
         String suffix = sources ? ".java" : ".class";
         if (!name.endsWith(suffix)) return false;
         String type = name.substring(0, name.length() - suffix.length()).replace('/', '.');
-        String family = sources ? type : HighwayExports.family(type);
-        return (HighwayExports.PARENT.contains(family) || HighwayExports.KNOT.contains(family))
+        return (sources ? BuiltinExports.names().contains(type) : BuiltinExports.owner(type) != null)
                 && name.equals(type.replace('.', '/') + suffix);
     }
 
@@ -36,8 +35,8 @@ public final class DistributionProbe {
         for (int i = 3; i < args.length; i++) {
             try (var game = new JarFile(args[i])) {
                 for (var entry : game.stream().toList()) {
-                    if (highwayEntry(entry.getName(), false)) {
-                        throw new IOException("Highway would shadow " + entry.getName() + " in " + args[i]);
+                    if (builtinEntry(entry.getName(), false)) {
+                        throw new IOException("Builtin would shadow " + entry.getName() + " in " + args[i]);
                     }
                     if (entry.isDirectory() || entry.getSize() == 0 || entry.getName().startsWith("META-INF/")) continue;
                     gameFiles.add(HexFormat.of().formatHex(sha256.digest(read(game, entry))));
@@ -57,7 +56,7 @@ public final class DistributionProbe {
                     || bundle.getJarEntry("META-INF/THIRD-PARTY.txt") == null)) {
                 throw new IOException("Missing FishLoader or dependency notices in " + file);
             }
-            for (String name : HighwayExports.names().toList()) {
+            for (String name : BuiltinExports.names()) {
                 String path = name.replace('.', '/') + (sources ? ".java" : ".class");
                 if (bundle.getJarEntry(path) == null) throw new IOException("Missing " + path + " in " + file);
             }
@@ -68,7 +67,7 @@ public final class DistributionProbe {
                 String path = name.replace('\\', '/').toLowerCase(Locale.ROOT)
                         .replaceFirst("^meta-inf/versions/[0-9]+/", "");
                 if (!seen.add(name) || FORBIDDEN.matcher(path).find()
-                        || (path.startsWith("net/minecraft/") && !highwayEntry(name, sources))
+                        || (path.startsWith("net/minecraft/") && !builtinEntry(name, sources))
                         || path.startsWith("assets/minecraft/")
                         || path.startsWith("smoke/") || path.startsWith("org/moddedmite/fishloader/smoke/")
                         || path.startsWith("org/moddedmite/fishloader/testing/") || path.startsWith("net/bytebuddy/")

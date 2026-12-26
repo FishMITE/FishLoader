@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "id": "fish-datagen",
+  "kind": "mod",
+  "required": false,
+  "environment": "*",
+  "depends": {"fish-highway": "*"},
+  "mixins": [],
+  "entrypoints": {}
+}

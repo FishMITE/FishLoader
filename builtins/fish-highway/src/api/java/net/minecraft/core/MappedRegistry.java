@@ -26,6 +26,15 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
     private final IdentityHashMap<T, Entry<T>> byValue = new IdentityHashMap<>();
     private final ArrayList<T> byId = new ArrayList<>();
     private boolean frozen;
+    private final Map<ResourceKey<T>, Holder.Reference<T>> pending = new LinkedHashMap<>();
+
+    Holder.Reference<T> reserve(ResourceKey<T> name) {
+        if (!name.isFor(key)) throw new IllegalArgumentException("Foreign key " + name);
+        return getHolder(name.identifier()).orElseGet(() -> {
+            validateWrite(name);
+            return pending.computeIfAbsent(name,k -> new Holder.Reference<>(this,k,null));
+        });
+    }
 
     private record Tags<T>(Map<TagKey<T>, HolderSet.Named<T>> sets,
                            Map<Holder.Reference<T>, Set<TagKey<T>>> reverse) {}
@@ -66,7 +75,10 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
 
         while (byId.size() <= id) byId.add(null);
         byId.set(id, value);
-        byValue.put(value, new Entry<>(new Holder.Reference<>(this, name, value), id));
+        var holder = pending.remove(name);
+        if (holder == null) holder = new Holder.Reference<>(this,name,value);
+        else holder.bind(value);
+        byValue.put(value, new Entry<>(holder,id));
         byName.put(name.identifier(), value);
     }
 
@@ -174,6 +186,7 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
 
     @Override
     public Registry<T> freeze() {
+        if (!pending.isEmpty()) throw new IllegalStateException("Missing entries " + pending.keySet());
         frozen = true;
         return this;
     }

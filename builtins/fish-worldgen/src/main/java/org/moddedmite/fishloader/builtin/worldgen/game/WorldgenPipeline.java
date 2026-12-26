@@ -1,0 +1,210 @@
+package org.moddedmite.fishloader.builtin.worldgen.game;
+
+import java.util.*;
+import net.minecraft.world.level.biome.*;
+import net.minecraft.world.level.levelgen.*;
+import net.minecraft.world.level.levelgen.carver.WorldCarver;
+import net.minecraft.world.level.levelgen.feature.Feature.Pos;
+import net.minecraft.world.level.levelgen.placement.FeaturePlacer;
+import net.minecraft.world.level.levelgen.structure.*;
+import org.moddedmite.fishloader.builtin.worldgen.api.GenerationRegion;
+import org.moddedmite.fishloader.builtin.worldgen.game.ChunkScheduler.*;
+
+/** One synchronous session per seed, immutable configuration and destination. */
+public final class WorldgenPipeline<S,B> {
+    private final long seed, zoom;
+    private final MemoryRegion<S> region;
+    private final NoiseBiomeResolver<B> source;
+    private final ChunkTerrainBuilder<S> base;
+    private final WorldCarver.Sources carvers;
+    private final List<StructureSet<S,B>> sets;
+    private final FeatureSorter<S,B> features;
+    private final ChunkScheduler scheduler = new ChunkScheduler(this::run);
+    private final Map<Chunk,List<StructureStart<S>>> starts = new HashMap<>(), references = new HashMap<>();
+    private final Map<Chunk,List<NoiseBiomeResolver<B>>> coarse = new HashMap<>();
+    private record Biomes<B>(List<List<B>> sections, Set<B> present) {}
+    private final Map<Chunk,Biomes<B>> fine = new HashMap<>();
+    private final Map<Chunk,ChunkTerrainBuilder.Result> results = new HashMap<>();
+
+    public WorldgenPipeline(long seed, MemoryRegion<S> region, NoiseBiomeResolver<B> source,
+                            ChunkTerrainBuilder<S> base, WorldCarver.Sources carvers,
+                            List<StructureSet<S,B>> sets, FeatureSorter<S,B> features) {
+        this.seed = seed;
+        this.zoom = BiomeManager.obfuscateSeed(seed);
+        this.region = region;
+        this.source = source;
+        this.base = base;
+        this.carvers = carvers;
+        this.sets = List.copyOf(sets);
+        this.features = features;
+    }
+    public void request(Collection<Chunk> chunks, Stage target) {
+        int radius = target == Stage.FEATURES ? 1 : 0;
+        var batch = List.copyOf(chunks);
+        for (var c : batch) {
+            if (Math.abs((long)c.x()) > 134217716 || Math.abs((long)c.z()) > 134217716)
+                throw new IllegalArgumentException("Block coordinate overflow");
+            if (target.compareTo(Stage.TERRAIN) >= 0 && (!region.canWriteChunk(c.x()-radius,c.z()-radius)
+                    || !region.canWriteChunk(c.x()+radius,c.z()+radius)))
+                throw new IndexOutOfBoundsException("Missing terrain window " + c);
+        }
+        scheduler.request(batch,target);
+    }
+    public long count(Stage stage) { return scheduler.count(stage); }
+    public Stage status(Chunk c) { return scheduler.status(c); }
+    public Optional<ChunkTerrainBuilder.Result> terrain(Chunk c) { return Optional.ofNullable(results.get(c)); }
+    public List<StructureStart<S>> references(Chunk c) {
+        return Objects.requireNonNull(references.get(c),"References not generated");
+    }
+    public Optional<StructureStart<S>> locate(String id, Chunk from) {
+        return starts.values().stream().flatMap(List::stream).filter(s -> s.id().equals(id))
+                .min(Comparator.<StructureStart<S>>comparingDouble(s -> Math.hypot((double)s.x()-from.x(),(double)s.z()-from.z()))
+                        .thenComparingInt(StructureStart::x).thenComparingInt(StructureStart::z));
+    }
+    public record Resources(CacheStats caches, int startChunks, int referenceChunks,
+                            int allocatedSections, long usedHeapBytes) {}
+    public record StageCost(long chunks, long nanos) {}
+    public record Profile(Resources before, Resources after, long elapsedNanos, Map<Stage,StageCost> stages) {}
+
+    private Resources resources() {
+        var runtime = Runtime.getRuntime();
+        return new Resources(cacheStats(),starts.size(),references.size(),region.allocatedSections(),
+                runtime.totalMemory()-runtime.freeMemory());
+    }
+
+    private long[] timings;
+
+    /** Per-request deltas. Stage time excludes prerequisite stages. Heap usage is JVM-wide. */
+    public Profile profile(Collection<Chunk> chunks, Stage target) {
+        if (scheduler.running() || timings != null) throw new IllegalStateException("Generation in progress");
+        var stages = Stage.values();
+        var counts = new long[stages.length];
+        for (var stage : stages) counts[stage.ordinal()] = count(stage);
+        var before = resources();
+        timings = new long[stages.length];
+        try {
+            long start = System.nanoTime();
+            request(chunks,target);
+            long elapsed = System.nanoTime()-start;
+            var after = resources();
+            var costs = new EnumMap<Stage,StageCost>(Stage.class);
+            for (var stage : stages) {
+                int i = stage.ordinal();
+                costs.put(stage,new StageCost(count(stage)-counts[i],timings[i]));
+            }
+            return new Profile(before,after,elapsed,Collections.unmodifiableMap(costs));
+        } finally {
+            timings = null;
+        }
+    }
+
+    private void run(Chunk c, Stage stage) {
+        if (timings == null) {
+            generate(c,stage);
+            return;
+        }
+        long start = System.nanoTime();
+        generate(c,stage);
+        timings[stage.ordinal()] += System.nanoTime()-start;
+    }
+
+    private void generate(Chunk c, Stage stage) {
+        int x = c.x(), z = c.z();
+        switch (stage) {
+            case EMPTY -> {}
+            case STRUCTURE_STARTS -> {
+                var selected = new LinkedHashMap<String,StructureStart<S>>();
+                for (var set : sets) set.select(seed,x,z,source,(u,v) -> base.getBaseColumn(u,v,region.heights()))
+                        .ifPresent(s -> selected.putIfAbsent(s.id(),s));
+                starts.put(c,List.copyOf(selected.values()));
+            }
+            case STRUCTURE_REFERENCES -> references.put(c,nearby(c,0));
+            case NOISE_BIOMES -> {
+                var samples = new ArrayList<NoiseBiomeResolver<B>>();
+                for (int i = 0; i < region.heights().sectionCount(); i++)
+                    samples.add(CachedChunkBiomeResolver.noiseSection(x,(region.heights().minY() >> 4)+i,z,source));
+                coarse.put(c,samples);
+            }
+            case BIOMES -> resolveBiomes(c);
+            case TERRAIN -> build(c);
+            case FEATURES -> {
+                region.transaction(x,z,1,window -> decorate(c,window));
+                coarse.remove(c);
+            }
+        }
+    }
+    private List<StructureStart<S>> nearby(Chunk c, int margin) {
+        var found = new ArrayList<StructureStart<S>>();
+        for (int i = -8; i <= 8; i++) for (int j = -8; j <= 8; j++)
+            for (var start : starts.get(new Chunk(c.x()+i,c.z()+j)))
+                if (start.intersects(c.x(),c.z(),margin)) found.add(start);
+        return List.copyOf(found);
+    }
+    private B noise(int x, int y, int z) {
+        int i = (y >> 2)-(region.heights().minY() >> 4);
+        var sections = coarse.get(new Chunk(x >> 2,z >> 2));
+        if (sections == null || i < 0 || i >= sections.size()) return source.getNoiseBiome(x,y,z);
+        return sections.get(i).getNoiseBiome(x,y,z);
+    }
+    public record CacheStats(int coarseChunks, int biomeChunks, int terrainChunks) {}
+    public CacheStats cacheStats() { return new CacheStats(coarse.size(),fine.size(),results.size()); }
+
+    /** Between batches only. Rebuilds biome samples on demand from the same deterministic source. */
+    public void clearBiomeCaches() {
+        if (scheduler.running()) throw new IllegalStateException("Generation in progress");
+        coarse.clear();
+        fine.clear();
+    }
+
+    private Biomes<B> resolveBiomes(Chunk c) {
+        return fine.computeIfAbsent(c,key -> {
+            var sections = new ArrayList<List<B>>();
+            var present = new HashSet<B>();
+            for (int i = 0; i < region.heights().sectionCount(); i++) {
+                var section = new CachedChunkBiomeResolver<>(key.x(),(region.heights().minY() >> 4)+i,
+                        key.z(),this::noise,zoom).fillSection();
+                sections.add(section);
+                present.addAll(section);
+            }
+            return new Biomes<>(sections,present);
+        });
+    }
+
+    public B biome(int x, int y, int z) {
+        var c = new Chunk(x >> 4,z >> 4);
+        var data = fine.get(c);
+        if (data == null) {
+            var stage = scheduler.status(c);
+            if (stage == null || stage.compareTo(Stage.BIOMES) < 0) throw new IllegalStateException("Biomes not generated");
+            data = resolveBiomes(c);
+        }
+        return data.sections().get(region.heights().sectionIndex(y)).get(((x&15)*16+(z&15))*16+(y&15));
+    }
+    private void build(Chunk c) {
+        var beard = new Beardifier(nearby(c,12));
+        var builder = new ChunkTerrainBuilder<S>(beard.addTo(base.density()),
+                base.aquifer(),base.palette(),this::biome,base.materials());
+        var mask = WorldCarver.mask(seed,c.x(),c.z(),region.heights(),carvers);
+        var result = new ChunkTerrainBuilder.Result[1];
+        region.transaction(c.x(),c.z(),0,window -> result[0] = builder.fillChunk(window,c.x(),c.z(),mask,null));
+        results.put(c,result[0]);
+    }
+    private void decorate(Chunk c, GenerationRegion<S> window) {
+        var present = new HashSet<B>();
+        for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++)
+            present.addAll(resolveBiomes(new Chunk(c.x()+i,c.z()+j)).present());
+        var steps = new TreeSet<>(features.steps());
+        for (var start : references(c)) steps.add(start.step());
+        var origin = new Pos(c.x()*16,region.heights().minY(),c.z()*16);
+        var random = new WorldgenRandom(WorldgenRandom.Algorithm.XOROSHIRO.newInstance(0));
+        long decoration = random.setDecorationSeed(seed,origin.x(),origin.z());
+        var placer = new FeaturePlacer<>(window);
+        for (int step : steps) {
+            for (var start : references(c)) if (start.step() == step) start.place(window,c.x(),c.z());
+            for (var entry : features.at(step,present)) {
+                random.setFeatureSeed(decoration,entry.index(),step);
+                placer.place(entry.feature(),random,origin);
+            }
+        }
+    }
+}

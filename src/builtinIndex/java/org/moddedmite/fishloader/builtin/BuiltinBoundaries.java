@@ -62,9 +62,10 @@ final class BuiltinBoundaries {
         }
         collect(mod, main, false, grants);
         collect(mod, api, true, grants);
-        if (mod.id().equals("fish-highway")) {
-            HighwayExports.names().filter(name -> !classes.containsKey(name))
-                    .forEach(name -> errors.add("Missing Highway export " + name));
+        for (String name : BuiltinExports.names()) {
+            if (!mod.id().equals(BuiltinExports.owner(name).module())) continue;
+            var owner = classes.get(name);
+            if (owner == null || owner.module != mod) errors.add("Missing " + mod.id() + " export " + name);
         }
     }
 
@@ -78,12 +79,11 @@ final class BuiltinBoundaries {
                 String name = reader.getClassName().replace('/', '.');
                 String location = mod.id() + "/builtin.json: " + name;
                 boolean legacy = mod.legacyClasses().containsKey(name.split("[$]", 2)[0]);
-                String family = HighwayExports.family(name);
-                boolean highway = mod.id().equals("fish-highway");
-                boolean shared = highway && HighwayExports.PARENT.contains(family);
-                boolean game = highway && HighwayExports.KNOT.contains(family);
+                var export = BuiltinExports.owner(name);
+                boolean owned = export != null && export.module().equals(mod.id());
+                boolean shared = owned && export.parent();
                 if (!file.equals(root.resolve(reader.getClassName() + ".class"))
-                        || (!legacy && !shared && !game && !name.startsWith(prefix))
+                        || (!legacy && !owned && !name.startsWith(prefix))
                         || exported != (shared || name.startsWith(prefix + "api."))) {
                     errors.add(location + " in wrong package or source set: " + file);
                 }

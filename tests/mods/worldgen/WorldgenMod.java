@@ -1,0 +1,106 @@
+package example;
+
+import com.google.gson.JsonParser;
+import net.fabricmc.api.ModInitializer;
+import org.moddedmite.fishloader.api.Loader;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.biome.BiomeManager;
+import net.minecraft.world.level.biome.Climate;
+import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
+import net.minecraft.world.level.levelgen.WorldgenRandom;
+import net.minecraft.world.level.levelgen.feature.Feature;
+import net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider;
+import net.minecraft.world.level.levelgen.placement.FeaturePlacer;
+import net.minecraft.world.level.levelgen.placement.PlacedFeature;
+import net.minecraft.world.level.levelgen.placement.PlacementModifier;
+import net.minecraft.world.level.levelgen.densityfunction.DensityFunctions;
+import net.minecraft.world.level.levelgen.densityfunction.DensityFunctionCompiler;
+import net.minecraft.world.level.levelgen.densityfunction.DensitySampler;
+import net.minecraft.world.level.levelgen.synth.NormalNoise;
+import com.mojang.datafixers.util.Pair;
+import org.moddedmite.fishloader.builtin.worldgen.api.HeightRange;
+import org.moddedmite.fishloader.builtin.worldgen.game.BasicTerrain;
+import org.moddedmite.fishloader.builtin.worldgen.game.DensityLibrary;
+import org.moddedmite.fishloader.builtin.worldgen.game.DensityTypes;
+import org.moddedmite.fishloader.builtin.worldgen.game.MemoryRegion;
+
+import java.util.List;
+import net.minecraft.world.level.biome.FeatureSorter;
+import net.minecraft.world.level.levelgen.*;
+import net.minecraft.world.level.levelgen.structure.*;
+import net.minecraft.world.level.levelgen.structure.placement.StructurePlacement;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+import org.moddedmite.fishloader.builtin.worldgen.game.ChunkScheduler.*;
+import org.moddedmite.fishloader.builtin.worldgen.game.WorldgenPipeline;
+import com.mojang.serialization.Codec;
+
+/** Compiled against the distribution alone. No world creation or generator registration. */
+public final class WorldgenMod implements ModInitializer {
+    private record Layer(int top) implements DensitySampler {
+        public float sampleValue(int x,int y,int z) { return top-y; }
+    }
+    @Override public void onInitialize() {
+        if (DensitySampler.class.getClassLoader() != Identifier.class.getClassLoader()
+                || DensityTypes.class.getClassLoader() != getClass().getClassLoader()
+                || DensitySampler.class.getClassLoader() == getClass().getClassLoader()) {
+            throw new AssertionError("Worldgen API and game class loader ownership");
+        }
+        var container = Loader.getInstance().getModContainer("worldgen_example").orElseThrow();
+        var root = container.findPath("data").orElseThrow().getParent();
+        try {
+            PackCheck.verify(PackCheck.packs().reload(123,WorldgenRandom.Algorithm.XOROSHIRO,List.of(root)));
+        } catch (IOException e) {
+            throw new UncheckedIOException("Reading worldgen_example resources",e);
+        }
+        DensitySampler constant = new DensityFunctions.Constant(0.25f);
+        if (constant.sampleValue(1, -1, 2) != 0.25f) throw new AssertionError("Constant sampler");
+        var id = Identifier.parse("example:layer");
+        var snapshot = new DensityTypes().build().reload(List.of(new DensityLibrary.Source(id, "mod", JsonParser.parseString("""
+                {"type":"gradient","axis":"y","from_coordinate":-4,"to_coordinate":4,"from_value":1,"to_value":-1}
+                """))));
+        var area = new MemoryRegion<>(new HeightRange(-16, 32), -1, 0, 0, 0, List.of("air", "stone", "water"));
+        new BasicTerrain<>(2, "stone", "water", "air").fillChunk(area, -1, 0, snapshot.get(id));
+        if (!area.get(-16, -1, 0).equals("stone") || !area.get(-1, 0, 15).equals("water")
+                || !area.get(-1, 2, 15).equals("air")) throw new AssertionError("Unexpected terrain");
+        var single = new PlacedFeature<>(Feature.simpleBlock(BlockStateProvider.simple("stone")),
+                List.of(PlacementModifier.offset(1, 2, 1)));
+        if (!new FeaturePlacer<>(area).place(single, WorldgenRandom.Algorithm.LEGACY.newInstance(7),
+                new Feature.Pos(-16, 0, 0)) || !area.get(-15, 2, 1).equals("stone"))
+            throw new AssertionError("Standalone placement");
+        var noise = NormalNoise.builder().setBaseOctave(-5).setOctaveCount(4)
+                .setAmplitudeModifier(1, 0).setAmplitudeModifier(3, 0.25).build()
+                .create(WorldgenRandom.Algorithm.LEGACY.newInstance(-1234567890123L)
+                        .forkPositional().fromHashOf("test:cloud"));
+        if (Float.floatToRawIntBits(noise.get(0,0,0)) != 1042052998) throw new AssertionError("Noise mismatch");
+        var graph = DensityFunctions.yClampedGradient(-4,4,1,-1).mul(2).clamp(-1,1);
+        var depth = new DensityFunctionCompiler().getSampler(graph);
+        var climate = new Climate.Sampler(constant, constant, constant, constant, depth, constant);
+        var parameters = new Climate.ParameterList<>(List.of(
+                Pair.of(Climate.parameters(0,0,0,0,-1,0,0),"above"),
+                Pair.of(Climate.parameters(0,0,0,0,1,0,0),"below")));
+        var manager = new BiomeManager<>(new MultiNoiseBiomeSource<>(parameters,climate),BiomeManager.obfuscateSeed(42));
+        if (!manager.getBiome(0,16,0).equals("above") || !manager.getBiome(0,-16,0).equals("below")) {
+            throw new AssertionError("3D biome query");
+        }
+        var layer = new DensityTypes().register(id,Layer.class,Codec.INT.fieldOf("top").xmap(Layer::new,Layer::top))
+                .build().reload(42,WorldgenRandom.Algorithm.LEGACY,List.of(),List.of(new DensityLibrary.Source(id,
+                        "region",JsonParser.parseString("{\"type\":\"example:layer\",\"top\":3}")))).get(id);
+        var destination = new MemoryRegion<>(new HeightRange(0,16),0,0,1,1,List.of("air","stone","marker"));
+        var terrain = new ChunkTerrainBuilder<>(layer,Aquifer.createDisabled(Aquifer.FluidPicker.global(0,-10)),
+                new ChunkTerrainBuilder.Palette<>("air","air","air","stone","stone"::equals,s -> false),
+                (x,y,z) -> "plain",ctx -> null);
+        var template = new StructureTemplate<>(List.of(new StructureTemplate.Block<>(new Feature.Pos(0,0,0),"marker")),List.of());
+        var entry = new StructureSet.Entry<String,String>("marker",1,0,false,
+                ctx -> List.of(template.piece(new Feature.Pos(4,ctx.column().apply(4,4).height(true),4),0,false)),List.of());
+        var session = new WorldgenPipeline<>(42,destination,(x,y,z) -> "plain",terrain,(x,z) -> List.of(),
+                List.of(new StructureSet<>(StructurePlacement.origin(),List.of(entry))),
+                new FeatureSorter<>(List.of(new FeatureSorter.Step<>("plain",0,List.of(single)))));
+        session.request(List.of(new Chunk(0,0)),Stage.FEATURES);
+        if (!destination.get(4,3,4).equals("marker") || !destination.get(4,2,4).equals("stone")
+                || !destination.get(4,4,4).equals("air") || !destination.get(1,2,1).equals("stone"))
+            throw new AssertionError("Region generation");
+        System.out.println("Worldgen external mod verified");
+    }
+}

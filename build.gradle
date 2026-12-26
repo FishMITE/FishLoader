@@ -462,3 +462,4 @@ sourceSets.lwjgl3.java.srcDir(legacyUtilities)
     }
     tasks.named('check') { dependsOn verify }
 }
+apply from: 'gradle/datagen.gradle'

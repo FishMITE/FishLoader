@@ -1,0 +1,12 @@
+plugins { id 'fish-loom' }
+
+dependencies {
+    minecraft 'org.moddedmite:minecraft:196'
+    fishloader "org.moddedmite:fishloader:${providers.gradleProperty('loaderVersion').get()}"
+    mappings providers.gradleProperty('mappingCoordinate').get()
+}
+
+fishLoom {
+    clientCompileLibraries = false
+    dataGeneration { modId = 'example' }
+}

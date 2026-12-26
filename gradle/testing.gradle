@@ -17,7 +17,56 @@ def highwayMod = tasks.register('highwayModJar', Jar) {
     archiveFileName = 'highway-example.jar'
     destinationDirectory = layout.buildDirectory.dir('highway-example')
 }
-tasks.named('launchTest', Test) { task ->
+def worldgenClasses = tasks.register('compileWorldgenMod', JavaCompile) {
+    source 'src/datagen/java/example/PackCheck.java'
+    source 'src/datagen/java/example/AtHeight.java'
+    source 'src/datagen/java/example/Pillar.java'
+    source 'src/datagen/java/example/SymmetricPair.java'
+    source 'src/datagen/java/example/PaintAbove.java'
+    source fileTree('tests/mods/worldgen') { include '*.java' }
+    classpath = files(loaderJar)
+    destinationDirectory = layout.buildDirectory.dir('worldgen-example/classes')
+    options.release = 25
+}
+def worldgenMod = tasks.register('worldgenModJar', Jar) {
+    from worldgenClasses
+    dependsOn 'generateWorldgenFixture'
+    from(layout.buildDirectory.dir('worldgen-pack-test')) {
+        include 'data/example/worldgen/**/*.json'
+    }
+    from 'tests/mods/worldgen/fish.mod.json'
+    archiveFileName = 'worldgen-example.jar'
+    destinationDirectory = layout.buildDirectory.dir('worldgen-example')
+}
+def samplerClasses = tasks.register('compileSamplerMod', JavaCompile) {
+    source fileTree('tests/mods/sampler') { include '*.java' }
+    classpath = files(loaderJar)
+    destinationDirectory = layout.buildDirectory.dir('sampler-example/classes')
+    options.release = 25
+}
+def samplerMod = tasks.register('samplerModJar', Jar) {
+    from samplerClasses
+    from 'tests/mods/sampler/fish.mod.json'
+    archiveFileName = 'sampler-example.jar'
+    destinationDirectory = layout.buildDirectory.dir('sampler-example')
+}
+tasks.register('worldgenLaunchTest', Test) {
+    group = 'verification'
+    description = 'Run only packaged worldgen probes, including idle MITE on both sides.'
+    testClassesDirs = sourceSets.launchTest.output.classesDirs
+    classpath = sourceSets.launchTest.runtimeClasspath
+    useJUnitPlatform()
+    filter { includeTestsMatching 'org.moddedmite.fishloader.LaunchTest.worldgen*' }
+}
+
+tasks.withType(Test).matching { it.name in ['launchTest', 'worldgenLaunchTest'] }.configureEach { task ->
+    def externalMod = providers.gradleProperty('worldgenModJar')
+    def fixtureJar = externalMod.isPresent() ? file(externalMod.get()) : worldgenMod.get().archiveFile.get().asFile
+    if (!externalMod.isPresent()) task.dependsOn worldgenMod
+    task.inputs.file(fixtureJar).withPropertyName('worldgenMod')
+    task.systemProperty 'probe.worldgenMod', fixtureJar.absolutePath
+    task.inputs.files(samplerMod).withPropertyName('samplerMod')
+    task.systemProperty 'probe.samplerMod', samplerMod.get().archiveFile.get().asFile.absolutePath
     task.inputs.files(highwayMod).withPropertyName('highwayMod')
     task.systemProperty 'probe.highwayMod', highwayMod.get().archiveFile.get().asFile.absolutePath
     def apiProbe = sourceSets.apiProbe.output.classesDirs

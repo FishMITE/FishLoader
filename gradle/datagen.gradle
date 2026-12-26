@@ -1,0 +1,53 @@
+// Separate from main so providers and their service descriptors never enter the loader jar.
+sourceSets.create('datagen') {
+    compileClasspath = files(tasks.named('shadowJar'))
+    runtimeClasspath = output + compileClasspath + configurations.gameCompile.incoming.artifactView {
+        componentFilter { id -> id instanceof ModuleComponentIdentifier && id.module == 'fastutil' }
+    }.files
+}
+def generated = providers.gradleProperty('dataOutput').orElse('build/generated/datagen')
+[runData: '--all', runServerData: '--server', runClientData: '--client', checkGeneratedResources: '--all'].each { label, side ->
+    tasks.register(label, JavaExec) {
+        group = 'datagen'
+        classpath = sourceSets.datagen.runtimeClasspath
+        mainClass = 'org.moddedmite.fishloader.builtin.datagen.game.DataMain'
+        systemProperty 'java.awt.headless', 'true'
+        args side, '--output', file(generated.get()).absolutePath
+        if (providers.gradleProperty('dataExisting').isPresent()) args '--existing', file(providers.gradleProperty('dataExisting').get())
+        if (label == 'checkGeneratedResources') args '--validate'
+        if (providers.gradleProperty('dataMod').isPresent()) args '--mod', providers.gradleProperty('dataMod').get()
+    }
+}
+
+// Isolate the example from the caller's generated resources and mod filter.
+def fixtureRoot = layout.buildDirectory.dir('worldgen-pack-test')
+def fixtureData = tasks.register('generateWorldgenFixture', JavaExec) {
+    classpath = sourceSets.datagen.runtimeClasspath
+    mainClass = 'org.moddedmite.fishloader.builtin.datagen.game.DataMain'
+    args '--server', '--mod', 'example', '--output', fixtureRoot.get().asFile.absolutePath
+}
+tasks.register('checkWorldgenPacks', JavaExec) {
+    group = 'verification'
+    dependsOn fixtureData
+    classpath = sourceSets.datagen.runtimeClasspath
+    mainClass = 'example.VerifyWorldgen'
+    args fixtureRoot.get().asFile.absolutePath
+}
+
+tasks.register('checkWorldgenRegion', JavaExec) {
+    group = 'verification'
+    dependsOn fixtureData
+    classpath = sourceSets.datagen.runtimeClasspath
+    mainClass = 'example.VerifyRegion'
+    systemProperty 'java.awt.headless', 'true'
+    args fixtureRoot.get().asFile.absolutePath, layout.buildDirectory.dir('reports/worldgen').get().asFile.absolutePath
+}
+tasks.named('checkWorldgenPacks') { dependsOn 'checkWorldgenRegion' }
+
+tasks.register('checkWorldgenRelease') {
+    group = 'verification'
+    description = 'Verify worldgen modules, example packs, region diagnostics and the packaged loader locally.'
+    dependsOn 'checkBuiltinBoundaries', 'checkBuiltinIndex', 'checkPublication',
+            ':builtins:fish-worldgen:test', ':builtins:fish-datagen:test',
+            'checkWorldgenPacks', 'worldgenLaunchTest'
+}
