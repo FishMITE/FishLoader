@@ -27,6 +27,13 @@ public final class RegistrationDiagnostics {
                 holder.getId().toString(), owner, holder.declarationSource()));
     }
 
+    static Map<String,String> attachmentOwners() {
+        var owners = new HashMap<String,String>();
+        for (var entry : declarations.values())
+            if (entry.registry.equals("neoforge:attachment_types")) owners.put(entry.id, entry.mod);
+        return owners;
+    }
+
     static String describe(DeferredHolder<?, ?> holder) {
         if (holder == null) return "existing registry entry";
         var entry = declarations.get(holder);

@@ -41,6 +41,12 @@ public final class EventLive {
         EVENT_BUS.addListener(LevelTickEvent.Pre.class, e -> levels++);
         EVENT_BUS.addListener(LevelTickEvent.Post.class, e -> levelEnds++);
         EVENT_BUS.addListener(PlayerEvent.PlayerLoggedInEvent.class, e -> {
+            var player = e.getEntity();
+            player.setData(DimensionLive.PRIVATE, 17);
+            player.setData(DimensionLive.MARKER, 29);
+            player.worldObj.getSessionData().setData(DimensionLive.MARKER, 91);
+            player.worldObj.setData(DimensionLive.MARKER, 53);
+            player.worldObj.getChunkFromChunkCoords(0, 0).setData(DimensionLive.MARKER, 62);
             if (!online.add(e.getEntity().getCommandSenderName())) throw new AssertionError("Duplicate login");
         });
         EVENT_BUS.addListener(PlayerEvent.PlayerLoggedOutEvent.class, e -> {

@@ -1,0 +1,15 @@
+{
+  "net/minecraft/Entity": [
+    "net/neoforged/neoforge/attachment/IAttachmentHolder"
+  ],
+  "net/minecraft/TileEntity": [
+    "net/neoforged/neoforge/attachment/IAttachmentHolder"
+  ],
+  "net/minecraft/World": [
+    "net/neoforged/neoforge/attachment/SessionData$Provider",
+    "net/neoforged/neoforge/attachment/IAttachmentHolder"
+  ],
+  "net/minecraft/Chunk": [
+    "net/neoforged/neoforge/attachment/IAttachmentHolder"
+  ]
+}

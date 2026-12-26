@@ -1,7 +1,10 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.network;
 
 import com.llamalad7.mixinextras.sugar.Local;
+import org.moddedmite.fishloader.builtin.highway.game.AttachmentNetwork;
 import net.minecraft.*;
+import org.moddedmite.fishloader.builtin.highway.game.ClientAttachmentFile;
+import net.neoforged.neoforge.attachment.SessionData;
 import org.moddedmite.fishloader.builtin.highway.game.DataMapSync;
 import org.moddedmite.fishloader.builtin.highway.game.AdvancementSync;
 import net.minecraft.core.BlockPos;
@@ -23,17 +26,40 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.util.List;
 
 @Mixin(NetClientHandler.class)
-public abstract class ClientMappingMixin implements AdvancementSync.Connection {
+public abstract class ClientMappingMixin implements AdvancementSync.Connection, SessionData.Provider {
+    @Unique private final ClientAttachmentFile highway$session = new ClientAttachmentFile();
+    public SessionData getSessionData() { return highway$session.get(); }
+
+    @Inject(method = "<init>(Lnet/minecraft/Minecraft;Ljava/lang/String;I)V", at = @At("RETURN"))
+    private void highway$remote(Minecraft mc, String host, int port, CallbackInfo ci) {
+        highway$session.bind(mc.mcDataDir.toPath(), "server/" + host + ":" + port);
+    }
+
+    @Inject(method = "<init>(Lnet/minecraft/Minecraft;Ljava/lang/String;ILnet/minecraft/GuiScreen;)V", at = @At("RETURN"))
+    private void highway$remoteScreen(Minecraft mc, String host, int port, GuiScreen screen, CallbackInfo ci) {
+        highway$session.bind(mc.mcDataDir.toPath(), "server/" + host + ":" + port);
+    }
+
+    @Inject(method = "<init>(Lnet/minecraft/Minecraft;Lnet/minecraft/IntegratedServer;)V", at = @At("RETURN"))
+    private void highway$local(Minecraft mc, IntegratedServer server, CallbackInfo ci) {
+        highway$session.bind(mc.mcDataDir.toPath(), "world/" + server.getFolderName());
+    }
+
     @Unique private final DataMapSync highway$maps = new DataMapSync();
 
     @Inject(method = {"cleanup", "disconnect", "handleErrorMessage", "handleKickDisconnect"}, at = @At("HEAD"))
-    private void highway$restore(CallbackInfo ci) { highway$maps.close(); }
+    private void highway$restore(CallbackInfo ci) { highway$session.close(); highway$maps.close(); }
 
     @Unique private final AdvancementSync highway$advancements = new AdvancementSync();
     public AdvancementSync highway$advancements() { return highway$advancements; }
 
     @Inject(method = "handleCustomPayload", at = @At("HEAD"), cancellable = true)
     private void highway$progress(Packet250CustomPayload packet, CallbackInfo ci) {
+        if (AttachmentNetwork.CHANNEL.equals(packet.channel)) {
+            AttachmentNetwork.receive(worldClient, Minecraft.getMinecraft().thePlayer, packet.data);
+            ci.cancel();
+            return;
+        }
         if (highway$maps.receive(packet) || highway$advancements.receive(packet)) ci.cancel();
     }
 

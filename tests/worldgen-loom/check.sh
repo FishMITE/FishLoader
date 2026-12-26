@@ -25,6 +25,15 @@ run_loom() {
         "-PloaderVersion=$version" "-PmappingCoordinate=org.moddedmite:$mapping:v2" "$@"
 }
 for mapping in intermediary:196 yarn:196+build.1; do
+    if [ "$mapping" = intermediary:196 ]; then
+        cp tests/worldgen-loom/AttachmentApi.java "$main/java/example/"
+    else
+        sed -e 's/net.minecraft.Entity /net.minecraft.entity.Entity /g' \
+            -e 's/net.minecraft.World /net.minecraft.world.World /g' \
+            -e 's/net.minecraft.Chunk /net.minecraft.world.chunk.Chunk /g' \
+            -e 's/net.minecraft.TileEntity /net.minecraft.block.entity.BlockEntity /g' \
+            tests/worldgen-loom/AttachmentApi.java > "$main/java/example/AttachmentApi.java"
+    fi
     run_loom "$@" clean runData
     snapshot="$project/snapshot-${mapping%%:*}"
     cp -R "$project/build/generated/datagen" "$snapshot"

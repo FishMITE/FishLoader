@@ -234,3 +234,13 @@ fish-commands-client	org.moddedmite.fishloader.builtin.commands.game.mixin.NetCl
 fish-commands-client	org.moddedmite.fishloader.builtin.commands.game.mixin.GuiTextFieldMixin	net.minecraft.GuiTextField	applied
 fish-commands-client	org.moddedmite.fishloader.builtin.commands.game.mixin.GuiChatMixin	net.minecraft.GuiChat	applied
 fish-commands-client	org.moddedmite.fishloader.builtin.commands.game.mixin.EntityClientPlayerMPMixin	net.minecraft.EntityClientPlayerMP	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.AttachmentMixin	net.minecraft.World	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.AttachmentMixin	net.minecraft.Chunk	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.AttachmentMixin	net.minecraft.Entity	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.AttachmentMixin	net.minecraft.TileEntity	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.AttachmentNbtMixin	net.minecraft.Entity	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.AttachmentNbtMixin	net.minecraft.TileEntity	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.ChunkAttachmentMixin	net.minecraft.AnvilChunkLoader	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.TilePacketAttachmentMixin	net.minecraft.Packet132TileEntityData	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.network.ServerSessionMixin	net.minecraft.WorldServer	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.network.ClientSessionMixin	net.minecraft.WorldClient	applied

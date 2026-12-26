@@ -40,7 +40,7 @@ public class FMLClassTransformer {
         if (node != null) {
             if (applyAccessWidener) ClassDumper.dumpClassStaged(node, name, DumpStage.ACCESS_WIDENER);
             if (packets) HighwayPacketFields.apply(node);
-            else if (highway) HighwayConstructors.apply(node);
+            if (HighwayConstructors.targets(name)) HighwayConstructors.apply(node);
             classModifier.ifPresent(modifier -> modifier.accept(node));
             node.accept(classWriter);
         }

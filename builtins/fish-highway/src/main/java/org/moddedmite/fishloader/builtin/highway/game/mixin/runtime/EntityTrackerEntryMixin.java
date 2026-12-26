@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
+import org.moddedmite.fishloader.builtin.highway.game.AttachmentNetwork;
 import net.minecraft.Entity;
 import net.minecraft.EntityTrackerEntry;
 import net.minecraft.Packet;
@@ -17,5 +18,13 @@ public abstract class EntityTrackerEntryMixin {
     @Inject(method = "getPacketForThisEntity", at = @At("HEAD"), cancellable = true)
     private void highway$spawn(CallbackInfoReturnable<Packet> callback) {
         if (EntitySpawn.handles(myEntity)) callback.setReturnValue(EntitySpawn.packet(myEntity));
+    }
+
+    @Inject(method = "tryStartWachingThis", at = @At(value = "INVOKE", ordinal = 0,
+            target = "Lnet/minecraft/NetServerHandler;sendPacketToPlayer(Lnet/minecraft/Packet;)V",
+            shift = At.Shift.AFTER))
+    private void highway$initial(net.minecraft.ServerPlayer player,
+            org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        AttachmentNetwork.snapshot(player, myEntity);
     }
 }

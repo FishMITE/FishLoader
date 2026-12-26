@@ -6,6 +6,15 @@ import java.util.stream.Stream;
 /** Exact external class names provided by fish-highway, never by the MITE jar. */
 public final class HighwayExports {
     public static final Set<String> PARENT = Set.of(
+            "net.minecraft.world.level.storage.ValueInput",
+            "net.minecraft.world.level.storage.ValueOutput",
+            "net.neoforged.neoforge.attachment.IAttachmentSerializer",
+            "net.neoforged.neoforge.attachment.IAttachmentCopyHandler",
+            "net.neoforged.neoforge.attachment.AttachmentSyncHandler",
+            "net.neoforged.neoforge.attachment.SessionData",
+            "net.neoforged.neoforge.attachment.AttachmentType",
+            "net.neoforged.neoforge.attachment.IAttachmentHolder",
+            "net.neoforged.neoforge.attachment.AttachmentHolder",
             "net.neoforged.neoforge.registries.IRegistryExtension",
             "net.neoforged.neoforge.registries.datamaps.DataMapType",
             "net.neoforged.neoforge.registries.datamaps.AdvancedDataMapType",

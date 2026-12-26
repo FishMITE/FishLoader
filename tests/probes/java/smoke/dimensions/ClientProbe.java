@@ -20,11 +20,19 @@ public class ClientProbe {
                 if (stage>0) throw new AssertionError("Observer chunk changed");
                 return;
             }
+            if (mc.thePlayer.getExistingData(smoke.DimensionLive.PRIVATE).orElse(0) != 17
+                    || mc.theWorld.getSessionData().getExistingData(smoke.DimensionLive.MARKER).orElse(0) != 91
+                    || mc.theWorld.getExistingData(smoke.DimensionLive.MARKER).orElse(0) != 53
+                    || mc.theWorld.getChunkFromChunkCoords(0,0).getExistingData(smoke.DimensionLive.MARKER).orElse(0) != 62)
+                return;
             boolean visible = mc.theWorld.getPlayerEntityByName("LampProbe")!=null;
             if (stage==0) {
                 java.nio.file.Files.createFile(dir.resolve("observer-ready"));
                 stage++;
             } else if (stage==1 && visible) {
+                var remote = mc.theWorld.getPlayerEntityByName("LampProbe");
+                if (remote.hasData(smoke.DimensionLive.PRIVATE)) throw new AssertionError("Private attachment leaked");
+                if (remote.getExistingData(smoke.DimensionLive.MARKER).orElse(0) != 29) return;
                 java.nio.file.Files.createFile(dir.resolve("together"));
                 stage++;
             } else if (stage==2 && !visible && java.nio.file.Files.exists(dir.resolve("seen-1"))) {

@@ -31,9 +31,16 @@ public abstract class ServerMixin {
         ci.setReturnValue(slot+4);
     }
 
+    // R196 can call stopServer again from the shutdown hook after the dimension layout is gone.
+    @org.spongepowered.asm.mixin.Unique private volatile boolean dimensions$closed;
+
     // Failed startup can leave null slots. R196 flushes every entry without a null check.
-    @Inject(method="stopServer",at=@At("HEAD"))
+    @Inject(method="stopServer",at=@At("HEAD"),cancellable=true)
     private void dimensions$abort(CallbackInfo ci) {
+        if (dimensions$closed) {
+            ci.cancel();
+            return;
+        }
         var server = (MinecraftServer)(Object)this;
         var layout = Dimensions.layout();
         if (layout == null || layout.server() != server) return;
@@ -52,6 +59,9 @@ public abstract class ServerMixin {
 
     @Inject(method="stopServer",at=@At("RETURN"))
     private void dimensions$close(CallbackInfo ci) {
-        Dimensions.close((MinecraftServer)(Object)this);
+        var server = (MinecraftServer)(Object)this;
+        var layout = Dimensions.layout();
+        if (layout != null && layout.server() == server) dimensions$closed = true;
+        Dimensions.close(server);
     }
 }

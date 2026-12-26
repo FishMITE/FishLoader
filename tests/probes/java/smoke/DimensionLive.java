@@ -4,6 +4,9 @@ import java.io.*;
 import java.util.*;
 import net.fabricmc.api.ModInitializer;
 import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import net.neoforged.neoforge.attachment.AttachmentType;
+import com.mojang.serialization.Codec;
 import net.neoforged.neoforge.registries.DeferredItem;
 import org.moddedmite.fishloader.api.event.ModEvents;
 import net.minecraft.*;
@@ -20,7 +23,54 @@ public final class DimensionLive implements ModInitializer {
     public static final DeferredItem<Item> TOKEN = ITEMS.registerSimpleItem("token", p -> p.stacksTo(16));
     private static final Map<Identifier,NoiseBasedChunkGenerator<BlockState>> generators = new HashMap<>();
 
+    private static final DeferredRegister<AttachmentType<?>> TYPES =
+            DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, "dimension_live");
+    public static final java.util.function.Supplier<AttachmentType<Integer>> MARKER =
+            TYPES.register("marker", () -> AttachmentType.builder(() -> 0)
+                    .serialize(Codec.INT.fieldOf("value")).copyOnDeath()
+                    .sync(net.minecraft.network.codec.ByteBufCodecs.VAR_INT).build());
+    public static final java.util.function.Supplier<AttachmentType<Integer>> PRIVATE =
+            TYPES.register("private", () -> AttachmentType.builder(() -> 0)
+                    .sync((holder, player) -> holder == player, net.minecraft.network.codec.ByteBufCodecs.VAR_INT).build());
+    private static final java.util.function.Supplier<AttachmentType<Integer>> TEMP =
+            TYPES.register("temporary", () -> AttachmentType.builder(() -> 0)
+                    .serialize(Codec.INT.fieldOf("value")).build());
+
+    public static void clones(net.minecraft.server.MinecraftServer server) {
+        var world = server.worldServerForDimension(0);
+        var local = new org.moddedmite.fishloader.builtin.highway.game.ClientAttachmentFile();
+        local.bind(java.nio.file.Path.of("."), "probe");
+        local.get().setData(MARKER, 77);
+        local.get().setData(TEMP, 33);
+        local.close();
+        var reopened = new org.moddedmite.fishloader.builtin.highway.game.ClientAttachmentFile();
+        reopened.bind(java.nio.file.Path.of("."), "probe");
+        if (reopened.get().hasData(MARKER) || reopened.get().getData(TEMP) != 33)
+            throw new AssertionError("Client session filtering");
+        reopened.close();
+        var original = new ServerPlayer(server, world, "AttachProbe", new ItemInWorldManager(world));
+        original.setData(MARKER, 7);
+        original.setData(TEMP, 8);
+        for (boolean keep : new boolean[]{false, true}) {
+            var next = new ServerPlayer(server, world, "AttachProbe", new ItemInWorldManager(world));
+            next.clonePlayer(original, keep);
+            if (next.getData(MARKER) != 7 || next.hasData(TEMP) != keep || keep && next.getData(TEMP) != 8)
+                throw new AssertionError("Attachment clone keep=" + keep);
+        }
+    }
+
     public static void compare(World world, Chunk chunk, boolean reload) {
+        int id = world.getDimensionId();
+        if (!reload && id == 3) world.getSessionData().setData(MARKER, 91);
+        if (world.getSessionData().getData(MARKER) != 91) throw new AssertionError("Session persistence");
+        if (reload) {
+            if (world.getData(MARKER) != id || chunk.getData(MARKER) != id + 10)
+                throw new AssertionError("Attachment reload " + id);
+        } else {
+            if (world.hasData(MARKER) || chunk.hasData(MARKER)) throw new AssertionError("Shared attachments");
+            world.setData(MARKER, id);
+            chunk.setData(MARKER, id + 10);
+        }
         var key = Dimensions.layout().keys().get(world.getDimensionId());
         var generator = generators.get(key);
         var expected = new BlockState[65536];
@@ -141,6 +191,7 @@ public final class DimensionLive implements ModInitializer {
     }
 
     public void onInitialize() {
+        TYPES.register(ModEvents.get("dimension_live"));
         ITEMS.register(ModEvents.get("dimension_live"));
         var signal = net.neoforged.neoforge.registries.datamaps.DataMapType.builder(
                 Identifier.parse("probe:signal"), net.minecraft.core.registries.Registries.ITEM,

@@ -210,6 +210,7 @@ public final class RegistryBootstrap {
         state = State.CREATING;
         // Listener factories acquire Highway's write guard themselves.
         try {
+            addRegistry(NeoForgeRegistries.ATTACHMENT_TYPES);
             ModEvents.broadcast(NewRegistryEvent::new);
             state = State.DISPATCHING;
             var registries = new ArrayList<>(List.<Registry<?>>of(BuiltInRegistries.DATA_COMPONENT_TYPE,
@@ -254,6 +255,7 @@ public final class RegistryBootstrap {
             var tags = new TagLoader.Startup();
             BuiltInRegistries.bindStartupTags(tags);
             custom.values().forEach(registry -> bindCustomTags(registry, tags));
+            AttachmentReport.install();
             DataMapPacks.install();
             LootPacks.install();
             CraftingPacks.install();

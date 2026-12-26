@@ -23,6 +23,9 @@ import net.neoforged.neoforge.registries.RegistryManager;
 import net.neoforged.neoforge.registries.datamaps.DataMapType;
 import net.neoforged.neoforge.registries.datamaps.RegisterDataMapTypesEvent;
 import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import net.neoforged.neoforge.attachment.AttachmentType;
+import net.neoforged.neoforge.attachment.AttachmentHolder;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.Item;
@@ -75,6 +78,19 @@ public final class EventProbe {
 
     private static Identifier chipId() { return Identifier.parse("example:deferred_chip"); }
 
+    private static final DeferredRegister<AttachmentType<?>> ATTACHMENTS =
+            DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, "example");
+    private static final java.util.function.Supplier<AttachmentType<Integer>> ENERGY =
+            ATTACHMENTS.register("energy", () -> AttachmentType.builder(() -> 100)
+                    .serialize(Codec.INT.fieldOf("value")).copyOnDeath().build());
+
+    private static final java.util.function.Supplier<AttachmentType<Integer>> UNSTABLE =
+            ATTACHMENTS.register("unstable", () -> AttachmentType.builder(() -> 0)
+                    .serialize(Codec.INT.fieldOf("value"), v -> {
+                        if (v < 0) throw new IllegalArgumentException("Probe");
+                        return v > 0;
+                    }).build());
+
     static void verify() {
         var local = org.moddedmite.fishloader.api.event.ModEvents.get("highway_example");
         if (CHIP.isBound() || CHIP.asOptional().isPresent() || !CHIP.getId().equals(chipId()))
@@ -88,6 +104,7 @@ public final class EventProbe {
         var codecs = DeferredRegister.create(net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.CONDITION_CODECS, "example");
         codecs.register(SpellRegistered.ID.getPath(), () -> SpellRegistered.CODEC);
         codecs.register(local);
+        ATTACHMENTS.register(local);
         SPELLS.register(local);
         HighwayMod.deferred(local);
         ITEMS.register(local);
@@ -141,6 +158,9 @@ public final class EventProbe {
     @SubscribeEvent
     static void maps(RegisterDataMapTypesEvent event) {
         if (saved != null || !FIRE.isBound() || !CHIP.isBound()) throw new AssertionError("Data map phase");
+        var holder = new AttachmentHolder() {};
+        if (holder.hasData(ENERGY) || holder.getData(ENERGY) != 100 || holder.setData(ENERGY, 5) != 100
+                || holder.removeData(ENERGY) != 5 || holder.hasAttachments()) throw new AssertionError("Attachments");
         saved = event;
         event.register(MANA);
         event.register(PRICE);
@@ -176,6 +196,47 @@ public final class EventProbe {
             diagnostics.execute("dump", "");
         } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
         var furnace = new net.minecraft.TileEntityFurnace();
+        furnace.setData(ENERGY, 42);
+        var tag = new net.minecraft.NBTTagCompound();
+        furnace.writeToNBT(tag);
+        var restored = new net.minecraft.TileEntityFurnace();
+        restored.readFromNBT(tag);
+        if (restored.getData(ENERGY) != 42 || new net.minecraft.Packet132TileEntityData(1,2,3,1,tag)
+                .data.getTag("neoforge:attachments") != null || tag.getTag("neoforge:attachments") == null)
+            throw new AssertionError("Attachment persistence or packet privacy");
+        var attachmentFields = tag.getCompoundTag("neoforge:attachments");
+        attachmentFields.setString("missing:original", "secret");
+        attachmentFields.getCompoundTag("example:energy").setString("value", "broken");
+        var damaged = new net.minecraft.TileEntityFurnace();
+        damaged.readFromNBT(tag);
+        if (damaged.getData(ENERGY) != 100) throw new AssertionError("Failed decode default");
+        damaged.setData(UNSTABLE, 71);
+        damaged.writeToNBT(tag);
+        attachmentFields = tag.getCompoundTag("neoforge:attachments");
+        if (!"broken".equals(attachmentFields.getCompoundTag("example:energy").getString("value"))
+                || !"secret".equals(attachmentFields.getString("missing:original"))) throw new AssertionError("Raw NBT lost");
+        damaged.setData(UNSTABLE, -1);
+        damaged.setData(ENERGY, 17);
+        damaged.writeToNBT(tag);
+        attachmentFields = tag.getCompoundTag("neoforge:attachments");
+        if (attachmentFields.getCompoundTag("example:energy").getInteger("value") != 17
+                || attachmentFields.getCompoundTag("example:unstable").getInteger("value") != 71)
+            throw new AssertionError("Write isolation");
+        try {
+            var report = org.moddedmite.fishloader.builtin.highway.api.AttachmentDiagnostics.of(net.minecraft.Packet.class);
+            var lines = report.execute("inspect", damaged);
+            if (lines.size() != 3 || lines.stream().anyMatch(line -> line.contains("secret"))
+                    || lines.stream().noneMatch(line -> line.startsWith("missing:original preserved nbtBytes="))
+                    || report.execute("list", null).stream().noneMatch(line -> line.contains("mod=highway_example")))
+                throw new AssertionError("Attachment report " + lines);
+            report.execute("dump", null);
+        } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+        damaged.setData(UNSTABLE, 0);
+        damaged.removeData(ENERGY);
+        damaged.writeToNBT(tag);
+        attachmentFields = tag.getCompoundTag("neoforge:attachments");
+        if (attachmentFields.getTag("example:energy") != null || attachmentFields.getTag("example:unstable") != null)
+            throw new AssertionError("Stale attachment");
         var fuel = new net.minecraft.ItemStack(CHIP.get());
         var nativeFuel = new net.minecraft.ItemStack(Item.ingotCopper);
         if (furnace.getItemBurnTime(fuel) != 321 || furnace.getItemHeatLevel(fuel) != 2
@@ -217,6 +278,10 @@ public final class EventProbe {
             Registry.register(magic, "example:late", "late");
             throw new AssertionError("Custom registry not frozen");
         } catch (IllegalStateException expected) {}
+        try {
+            Registry.register(NeoForgeRegistries.ATTACHMENT_TYPES, "example:late", AttachmentType.builder(() -> 0).build());
+            throw new AssertionError("Attachment registry not frozen");
+        } catch (IllegalStateException expected) {}
         boolean peer = conditions.isModLoaded("event_peer");
         var id = Identifier.parse("example:peer");
         var drops = LootPacks.rollEntity(Identifier.parse("minecraft:cow"), new EntityContext(null, true), new java.util.Random(1));
@@ -226,7 +291,7 @@ public final class EventProbe {
                 BuiltInRegistries.ITEM.getValueOrThrow(Identifier.parse("event_peer:token")))
             throw new AssertionError("Optional data mismatch for event_peer=" + peer);
         System.out.println("CONDITIONAL_DATA_VERIFIED peer=" + peer);
-        if (phase++ != 8) throw new AssertionError("Registry events");
+        if (phase++ != 9) throw new AssertionError("Registry events");
     }
 
     @SubscribeEvent
@@ -237,7 +302,7 @@ public final class EventProbe {
 
     @SubscribeEvent
     static void complete(FMLLoadCompleteEvent event) {
-        if (phase++ != 10) throw new AssertionError("Setup order");
+        if (phase++ != 11) throw new AssertionError("Setup order");
         System.out.println("EVENT_SETUP_COMPLETE");
     }
 }

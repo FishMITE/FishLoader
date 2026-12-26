@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
+import org.moddedmite.fishloader.builtin.highway.game.AttachmentNetwork;
 import net.minecraft.Entity;
 import net.minecraft.EntityTracker;
 import org.moddedmite.fishloader.builtin.highway.game.EntityBindings;
@@ -11,7 +12,20 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
 @Mixin(EntityTracker.class)
-public abstract class EntityTrackerMixin {
+public abstract class EntityTrackerMixin implements AttachmentNetwork.Tracking {
+    @org.spongepowered.asm.mixin.Shadow private net.minecraft.IntHashMap trackedEntityIDs;
+
+    public boolean highway$tracks(Entity entity, net.minecraft.ServerPlayer player) {
+        var entry = (net.minecraft.EntityTrackerEntry) trackedEntityIDs.lookup(entity.entityId);
+        return entry != null && entry.myEntity == entity && entry.trackingPlayers.contains(player);
+    }
+
+    @Inject(method = "func_85172_a", at = @At("HEAD"))
+    private void highway$initial(net.minecraft.ServerPlayer player, net.minecraft.Chunk chunk, CallbackInfo ci) {
+        AttachmentNetwork.snapshot(player, chunk);
+        for (Object tile : chunk.chunkTileEntityMap.values()) AttachmentNetwork.snapshot(player, tile);
+    }
+
     @Inject(method = "addEntityToTracker(Lnet/minecraft/Entity;)V", at = @At("HEAD"), cancellable = true)
     private void highway$track(Entity entity, CallbackInfo callback) {
         if (!EntitySpawn.handles(entity)) return;

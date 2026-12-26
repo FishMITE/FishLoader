@@ -20,6 +20,7 @@ public class ServerProbe {
         if (++dimensions$ticks != 25) return;
         var server = (MinecraftServer)(Object)this;
         smoke.DimensionLive.verifyLogin();
+        smoke.DimensionLive.clones(server);
         smoke.InteractionLive.world(server.worldServerForDimension(0));
         smoke.EventLive.combat(server.worldServerForDimension(0));
 
@@ -58,6 +59,10 @@ public class ServerProbe {
             }
             if (!reload) world.setBlock(x,160,z,marker,0,2);
             if (world.getBlockId(x,160,z)!=marker) throw new AssertionError("Marker "+ids[i]);
+        }
+        for (String action : new String[]{"list", "inspect session", "inspect level", "inspect chunk 0 0", "dump"}) {
+            if (server.getCommandManager().executeCommand(server, "fish attachments " + action, false) <= 0)
+                throw new AssertionError("Attachment command failed " + action);
         }
         System.out.println("Dimension probe verified reload="+reload);
         server.initiateShutdown();

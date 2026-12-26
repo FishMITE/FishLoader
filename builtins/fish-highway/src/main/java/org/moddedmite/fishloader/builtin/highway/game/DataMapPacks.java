@@ -65,6 +65,13 @@ public final class DataMapPacks {
             maps.load(FishLoader.dataRoots(), DataFiles.conditions(true), DataFiles.REPORT, NeoForge.EVENT_BUS::post);
             var supported = new TreeSet<String>();
             var required = new TreeSet<String>();
+            var attachments = net.neoforged.neoforge.registries.NeoForgeRegistries.ATTACHMENT_TYPES;
+            for (var id : attachments.keySet()) if (attachments.getValue(id).syncHandler() != null) {
+                String key = "fish-attachment/" + id;
+                if (key.length() > 255) throw new IllegalArgumentException("Attachment name too long " + key);
+                supported.add(key);
+                required.add(key);
+            }
             for (var type : maps.types) if (type.networkCodec() != null) {
                 String key = "fish-map/" + DataMapSync.name(type);
                 if (key.length() > 255) throw new IllegalArgumentException("Data map name too long " + key);

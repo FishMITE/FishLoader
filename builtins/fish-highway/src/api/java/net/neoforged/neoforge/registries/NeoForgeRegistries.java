@@ -7,6 +7,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.neoforged.neoforge.common.conditions.*;
 
+import net.neoforged.neoforge.attachment.AttachmentType;
 import java.util.Map;
 
 /** Shared by the game registration lifecycle and the standalone data entrypoint. */
@@ -15,11 +16,14 @@ public final class NeoForgeRegistries {
 
     public static final class Keys {
         private Keys() {}
+        public static final ResourceKey<Registry<AttachmentType<?>>> ATTACHMENT_TYPES =
+                ResourceKey.createRegistryKey(Identifier.parse("neoforge:attachment_types"));
         public static final ResourceKey<Registry<MapCodec<? extends ICondition>>> CONDITION_CODECS =
                 ResourceKey.createRegistryKey(Identifier.parse("neoforge:condition_codecs"));
         public static final ResourceKey<Registry<MapCodec<? extends ICondition>>> CONDITION_SERIALIZERS = CONDITION_CODECS;
     }
 
+    public static final Registry<AttachmentType<?>> ATTACHMENT_TYPES = new MappedRegistry<>(Keys.ATTACHMENT_TYPES);
     public static final Registry<MapCodec<? extends ICondition>> CONDITION_SERIALIZERS = createConditionRegistry();
 
     public static Registry<MapCodec<? extends ICondition>> createConditionRegistry() {

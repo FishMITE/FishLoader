@@ -74,7 +74,13 @@ public class Commands {
                     .executes(ctx -> dataMaps(ctx.getSource(), action, ctx.getArgument("query", String.class))));
             maps.then(node);
         }
-        dispatcher.register(literal("fish").requires(hasPermission(CommandPermissionLevels.LEVEL_ADMINS)).then(maps));
+        var attachments = literal("attachments");
+        for (String action : java.util.List.of("list", "dump"))
+            attachments.then(literal(action).executes(ctx -> attachments(ctx.getSource(), action, "")));
+        attachments.then(literal("inspect").then(argument("target", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
+                .executes(ctx -> attachments(ctx.getSource(), "inspect", ctx.getArgument("target", String.class)))));
+        dispatcher.register(literal("fish").requires(hasPermission(CommandPermissionLevels.LEVEL_ADMINS))
+                .then(maps).then(attachments));
         EffectCommands.register(dispatcher);
         EnchantCommand.register(dispatcher);
         GameModeCommand.register(dispatcher);
@@ -85,6 +91,43 @@ public class Commands {
         SummonCommand.register(dispatcher);
         TeleportCommand.register(dispatcher);
         TimeCommand.register(dispatcher);
+    }
+
+    private static int attachments(CommandSourceStack source, String action, String query) {
+        try {
+            Object target = action.equals("inspect") ? attachmentTarget(source, query.trim().split("\\s+")) : null;
+            var lines = org.moddedmite.fishloader.builtin.highway.api.AttachmentDiagnostics.of(net.minecraft.Packet.class)
+                    .execute(action, target);
+            for (String line : lines) source.sendSuccess(line, false);
+            return lines.size();
+        } catch (java.io.IOException | RuntimeException error) {
+            source.sendFailure(error.toString());
+            return 0;
+        }
+    }
+
+    private static Object attachmentTarget(CommandSourceStack source, String[] args) {
+        var server = java.util.Objects.requireNonNull(source.getServer(), "Server unavailable");
+        var world = source.getLevel() != null ? source.getLevel() : server.worldServerForDimension(0);
+        if (args.length == 1 && args[0].equals("level")) return world;
+        if (args.length == 1 && args[0].equals("session")) return world.getSessionData();
+        if (args.length == 2 && args[0].equals("player"))
+            return server.getConfigurationManager().getPlayerForUsername(args[1]);
+        if (args.length == 2 && args[0].equals("entity")) return world.getEntityByID(Integer.parseInt(args[1]));
+        boolean block = args.length == 4 && args[0].equals("block");
+        if (block || args.length == 3 && args[0].equals("chunk")) {
+            int x = Integer.parseInt(args[1]), z = Integer.parseInt(args[args.length - 1]);
+            int cx = block ? x >> 4 : x, cz = block ? z >> 4 : z;
+            if (!world.getChunkProvider().chunkExists(cx, cz)) throw new IllegalArgumentException("Chunk not loaded");
+            var chunk = world.getChunkFromChunkCoords(cx, cz);
+            if (!block) return chunk;
+            int y = Integer.parseInt(args[2]);
+            for (Object value : chunk.chunkTileEntityMap.values())
+                if (value instanceof net.minecraft.TileEntity tile && tile.xCoord == x && tile.yCoord == y && tile.zCoord == z)
+                    return tile;
+            throw new IllegalArgumentException("No loaded block entity");
+        }
+        throw new IllegalArgumentException("Expected player <name>, entity <id>, block <x> <y> <z>, chunk <x> <z>, level or session");
     }
 
     private static int dataMaps(CommandSourceStack source, String action, String arguments) {

@@ -208,3 +208,9 @@ tasks.register('checkDataMapsRelease') {
     description = 'Verify data map codecs, world isolation, login, reload and launch integration.'
     dependsOn 'checkConditionsRelease', ':builtins:fish-worldgen:test', ':builtins:fish-datagen:test'
 }
+
+tasks.register('checkAttachmentsRelease') {
+    group = 'verification'
+    description = 'Verify attachment persistence, recovery, session isolation and two-client visibility.'
+    dependsOn 'checkDataMapsRelease', ':builtins:fish-highway:test', 'eventLaunchTest', 'checkDimensionsRelease'
+}
