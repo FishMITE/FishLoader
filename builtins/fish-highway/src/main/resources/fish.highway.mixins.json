@@ -84,6 +84,7 @@
     "network.ClientMappingMixin",
     "serialization.IntegratedServerMixin",
     "serialization.ClientWorldOpenMixin",
+    "serialization.CreateWorldFolderMixin",
     "serialization.StatFileWriterMixin",
     "serialization.StatsSyncherMixin"
   ],

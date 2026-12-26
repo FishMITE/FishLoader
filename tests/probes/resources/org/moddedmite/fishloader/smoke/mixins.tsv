@@ -96,6 +96,7 @@ fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.serialization.
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.serialization.MinecraftServerMixin	net.minecraft.server.MinecraftServer	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.serialization.IntegratedServerMixin	net.minecraft.IntegratedServer	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.serialization.ClientWorldOpenMixin	net.minecraft.Minecraft	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.serialization.CreateWorldFolderMixin	net.minecraft.GuiCreateWorld	applied
 client	org.moddedmite.fishloader.builtin.highway.game.mixin.ClientRegistryMixin	net.minecraft.Minecraft	applied
 server	org.moddedmite.fishloader.builtin.highway.game.mixin.ServerRegistryMixin	net.minecraft.server.MinecraftServer	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.EntityItemMixin	net.minecraft.EntityItem	applied

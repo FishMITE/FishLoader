@@ -205,6 +205,14 @@ public final class MixinProbe {
             rows.stream().filter(row -> !row.startsWith("PASS\t")).forEach(System.err::println);
             rows.addFirst("status\tmixin\ttarget\tdetail");
             Files.write(report, rows);
+            if (side.equals("client") && report.getFileName().toString().equals("client.tsv")) {
+                Path saves = Files.createTempDirectory(report.getParent(), "folder-test");
+                Files.createDirectory(saves.resolve("New World"));
+                Files.createDirectory(saves.resolve("New World-"));
+                var format = new net.minecraft.AnvilSaveConverter(saves.toFile());
+                String folder = net.minecraft.GuiCreateWorld.func_73913_a(format, "New World");
+                if (!folder.equals("New World--")) throw new AssertionError(folder);
+            }
             if (failed + uncovered != 0) throw new AssertionError(summary);
         }
     }
