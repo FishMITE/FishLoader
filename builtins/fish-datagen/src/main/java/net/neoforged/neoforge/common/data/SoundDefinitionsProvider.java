@@ -37,8 +37,11 @@ public abstract class SoundDefinitionsProvider implements DataProvider {
         SoundDefinition.validate(events);
         var json = new JsonObject();
         events.forEach((id, event) -> {
-            for (var sound : event.sounds()) if (sound.type().equals("file"))
-                files.require(Path.of("assets", sound.name().getNamespace(), "sounds", sound.name().getPath() + ".ogg"));
+            for (int i = 0; i < event.sounds().size(); i++) {
+                var sound = event.sounds().get(i);
+                if (sound.type().equals("file")) cache.file(files, id, "sounds[" + i + "].name",
+                        Path.of("assets", sound.name().getNamespace(), "sounds", sound.name().getPath() + ".ogg"));
+            }
             json.add(id.getPath(), SoundDefinition.CODEC.encodeStart(JsonOps.INSTANCE, event).getOrThrow());
         });
         return DataProvider.saveStable(cache, json, output.getOutputFolder(PackOutput.Target.RESOURCE_PACK)

@@ -1,0 +1,9 @@
+item minecraft:stick
+item minecraft:diamond
+item minecraft:iron_ingot
+item mite:copper_ingot
+item mite:copper_nugget
+item example:copper_ingot
+item example:copper_ore
+block example:copper_ore
+#item mite:ingots/copper

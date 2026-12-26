@@ -71,7 +71,20 @@ tasks.register('worldgenLaunchTest', Test) {
     filter { includeTestsMatching 'org.moddedmite.fishloader.LaunchTest.worldgen*' }
 }
 
-tasks.withType(Test).matching { it.name in ['launchTest', 'worldgenLaunchTest'] }.configureEach { task ->
+tasks.register('datagenLaunchTest', Test) {
+    group = 'verification'
+    testClassesDirs = sourceSets.launchTest.output.classesDirs
+    classpath = sourceSets.launchTest.runtimeClasspath
+    useJUnitPlatform()
+    filter {
+        ['highwayBeforeGameWithoutLegacy', 'highwayWithLegacy', 'highwayFurnaceConflict'].each {
+            includeTestsMatching "org.moddedmite.fishloader.LaunchTest.$it"
+        }
+    }
+    mustRunAfter 'launchTest'
+}
+
+tasks.withType(Test).matching { it.name in ['launchTest', 'worldgenLaunchTest', 'datagenLaunchTest'] }.configureEach { task ->
     def externalMod = providers.gradleProperty('worldgenModJar')
     def fixtureJar = externalMod.isPresent() ? file(externalMod.get()) : worldgenMod.get().archiveFile.get().asFile
     if (!externalMod.isPresent()) task.dependsOn worldgenMod

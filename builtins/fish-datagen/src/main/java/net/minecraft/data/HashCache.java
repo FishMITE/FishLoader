@@ -46,6 +46,10 @@ public final class HashCache {
     synchronized Set<Path> generated() { return Set.copyOf(writes.keySet()); }
 
     public synchronized void finish(Set<String> active, boolean check) throws IOException {
+        finish(active, Set.of(), check);
+    }
+
+    synchronized void finish(Set<String> active, Set<String> complete, boolean check) throws IOException {
         if (Files.isSymbolicLink(manifest)) throw new IOException("Unsafe manifest");
         var lines = new TreeSet<String>();
         var changes = new LinkedHashMap<Path,byte[]>();
@@ -54,8 +58,9 @@ public final class HashCache {
             String[] fields = line.split("\\t",3);
             if (fields.length != 3) throw new IOException("Bad manifest " + manifest);
             Path path = checked(root.resolve(fields[2]));
-            previous.put(path,fields[1]);
-            if (!active.contains(fields[0])) {
+            if (!fields[1].matches("[0-9a-f]{64}") || !root.relativize(path).toString().equals(fields[2])
+                    || previous.put(path,fields[1]) != null) throw new IOException("Bad manifest entry " + line);
+            if (!active.contains(fields[0]) && complete.stream().noneMatch(fields[0]::startsWith)) {
                 if (writes.containsKey(path)) throw new IOException("Owned by " + fields[0] + ": " + path);
                 lines.add(line);
             } else if (!writes.containsKey(path) && Files.exists(path)) {

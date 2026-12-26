@@ -31,6 +31,21 @@ public final class LootTableProvider implements DataProvider {
             if (path.startsWith("blocks/")) tables.require(id,LootDefinition.Kind.BLOCK);
             if (path.startsWith("entities/")) tables.require(id,LootDefinition.Kind.ENTITY);
             if (path.startsWith("chests/")) tables.require(id,LootDefinition.Kind.CHEST);
+            for (int i = 0; i < table.pools().size(); i++) {
+                var pool = table.pools().get(i);
+                String prefix = "pools[" + i + "].";
+                for (int j = 0; j < pool.entries().size(); j++) {
+                    var entry = pool.entries().get(j);
+                    if (entry.type().equals("minecraft:item"))
+                        cache.item(id, prefix + "entries[" + j + "].name", entry.id());
+                }
+                for (int j = 0; j < pool.conditions().size(); j++) {
+                    var condition = pool.conditions().get(j);
+                    if (condition.value() instanceof Identifier target)
+                        cache.registry(id, prefix + "conditions[" + j + "].id",
+                                condition.type().equals("fish:tool") ? "item" : "entity_type", target, false, false);
+                }
+            }
             var json = LootDefinition.CODEC.encodeStart(JsonOps.INSTANCE,table).getOrThrow();
             writes.add(DataProvider.saveStable(cache,json,paths.json(id)));
         });

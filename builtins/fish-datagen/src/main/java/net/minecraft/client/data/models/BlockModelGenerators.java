@@ -36,6 +36,7 @@ public final class BlockModelGenerators {
         if (choices.isEmpty()) throw new IllegalArgumentException("No variants for " + block);
         var variants = new JsonObject();
         choices.forEach((selector, variant) -> {
+            output.reference(block, "variants[" + selector + "].model", variant.model(), false);
             var json = new JsonObject();
             json.addProperty("model", variant.model().toString());
             if (variant.y() != 0) json.addProperty("y", variant.y());

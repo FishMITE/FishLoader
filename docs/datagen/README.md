@@ -191,3 +191,48 @@ entries.accept(Identifier.parse("demo:root"), new AdvancementDefinition(
 | hidden | false | 完成前隐藏本节点和下游分支，隐藏根节点会隐藏整个页签 |
 
 隐藏仅影响界面，不改变条件判定和奖励。打开界面期间，隐藏节点完成后会重新排布。需要静默完成时同时关闭 `show_toast` 与 `announce_to_chat`。示例中的 `example:copper` 只弹窗，`example:craft` 在完成两组合成后出现并只广播。
+
+## 21A–C 引用、缓存与发行验收
+
+从 FishLoader 根目录运行。离线模式需要已缓存依赖。
+
+```sh
+sh gradlew --offline runData checkGeneratedResources -PdataDependencies=tests/worldgen-loom/dependencies.txt
+sh gradlew --offline checkDatagenRelease
+sh tests/worldgen-loom/release.sh --offline
+```
+
+第一条生成并校验示例。第二条独立运行本地 Worldgen 发行检查、严格清单示例生成和 Highway 启动探针，包含 Legacy 开关及熔炼冲突。第三条包含第二条，再运行外部工程，需 Python 3、JDK 25 和同级 fish-loom（可通过 LOOM_DIR 指定）。不会发布到 Maven。
+
+### 引用清单
+
+DataMain 接受 `--dependencies 文件路径`。FishLoader 根工程可用上面的 Gradle 属性。外部 Loom 工程可复制[示例配置](../../tests/worldgen-loom/build.gradle)中给四个 JavaExec 任务追加参数的代码。将[清单](../../tests/worldgen-loom/dependencies.txt)放在模组工程根目录，按实际依赖修改。每行一个注册表路径和 ID，标签在注册表路径前加 #，支持空行和以 // 开头的整行注释。
+
+```text
+item minecraft:stick
+block demo:ore
+item demo:ore
+#item mite:ingots/copper
+```
+
+清单代表所有可用注册项，含 MITE、自身与依赖模组。已生成或在已有资源目录找到的标签无需重复列出。未指定清单时，无法确认的键会显示为 `Unverified external`。指定清单后，缺失的可选标签成员显示为 `Optional missing`，必需引用报错。引用错误按来源和字段排序，在缓存写入前汇总，例如 `demo/server/Recipes demo:torch key.S -> item minecraft:stick`。编解码、父子图及循环错误仍由各提供器直接报告。
+
+| 提供器 | 检查的引用 |
+| --- | --- |
+| 标签、配方 | values 内普通、嵌套和可选项，key、ingredient、ingredients 和 result.id |
+| 掉落表 | 物品条目、工具及击杀者条件，表间引用由 LootTables 检查 |
+| 模型与方块状态 | items 和 blockstates 对应注册项，variants 和物品模型引用，纹理槽。minecraft 自带模型与纹理由客户端提供 |
+| 进度 | display.icon.id、背景、背包物品、合成条件及配方奖励。仅运行服务端生成时跳过客户端背景 |
+| 声音 | 文件型条目的 OGG，事件引用由声音提供器检查 |
+
+文件先查本轮输出和显式资源根，不把上次生成目录当成依赖。自定义提供器可在 run 中调用 CachedOutput.file、item 或 registry 声明引用。任意手写 JSON 不会被自动推断。
+
+### 过期文件
+
+DataMain 对本轮完整收集的每个模组及每一侧分别确认范围。提供器改名或移除后，只有缓存中属于该范围且内容仍与摘要一致的旧文件可清理。未选中的侧、其他模组和未托管文件保留。手改过的过期文件会阻止写入。直接创建 DataGenerator 时默认只清理本次已运行的提供器，完整枚举后才可调用 `completeScope("demo/server")`。单独执行 checkGeneratedResources 仅读取和比较，不清理文件。
+
+### 外部工程
+
+[验收脚本](../../tests/worldgen-loom/check.sh)在 build/worldgen-loom.* 下组装独立工程，可从中复制 src、build.gradle、settings.gradle 和 dependencies.txt。构建参数见脚本中的 run_loom。提供器示例见 [ExampleData](../../src/datagen/java/example/ExampleData.java) 和 [WorldgenData](../../src/datagen/java/example/WorldgenData.java)。
+
+MCP 和 Yarn 各自从 clean 开始，校验后分别运行单侧和全量生成，再比较两套映射的完整输出及重映射 JAR 内 data 和 assets 的路径和字节。外部 JAR 用于客户端、专服和双模组 Worldgen 启动探针，另跑双端无模组对照。外部示例仅启用世界生成示例逻辑，配方、掉落、进度等实际消费由本地 Highway 示例验证。

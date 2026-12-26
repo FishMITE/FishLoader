@@ -15,10 +15,16 @@ def generated = providers.gradleProperty('dataOutput').orElse('build/generated/d
         args '--existing', file('tests/mods/highway').absolutePath
         args side, '--output', file(generated.get()).absolutePath
         if (providers.gradleProperty('dataExisting').isPresent()) args '--existing', file(providers.gradleProperty('dataExisting').get())
+        if (providers.gradleProperty('dataDependencies').isPresent())
+            args '--dependencies', file(providers.gradleProperty('dataDependencies').get())
         if (label == 'checkGeneratedResources') args '--validate'
         if (providers.gradleProperty('dataMod').isPresent()) args '--mod', providers.gradleProperty('dataMod').get()
     }
 }
+
+tasks.named('runClientData') { mustRunAfter 'runServerData' }
+tasks.named('runData') { mustRunAfter 'runServerData', 'runClientData' }
+tasks.named('checkGeneratedResources') { mustRunAfter 'runServerData', 'runClientData', 'runData' }
 
 // Isolate the example from the caller's generated resources and mod filter.
 def fixtureRoot = layout.buildDirectory.dir('worldgen-pack-test')
@@ -26,6 +32,7 @@ def fixtureData = tasks.register('generateWorldgenFixture', JavaExec) {
     classpath = sourceSets.datagen.runtimeClasspath
     mainClass = 'org.moddedmite.fishloader.builtin.datagen.game.DataMain'
     args '--existing', file('tests/mods/highway').absolutePath
+    args '--dependencies', file('tests/worldgen-loom/dependencies.txt')
     args '--all', '--mod', 'example', '--output', fixtureRoot.get().asFile.absolutePath
 }
 tasks.register('checkWorldgenPacks', JavaExec) {
@@ -52,4 +59,10 @@ tasks.register('checkWorldgenRelease') {
     dependsOn 'checkBuiltinBoundaries', 'checkBuiltinIndex', 'checkPublication',
             ':builtins:fish-worldgen:test', ':builtins:fish-datagen:test',
             'checkWorldgenPacks', 'worldgenLaunchTest'
+}
+
+tasks.register('checkDatagenRelease') {
+    group = 'verification'
+    description = 'Verify generated resources, the packaged loader and Highway consumers on both sides.'
+    dependsOn 'checkWorldgenRelease', 'datagenLaunchTest'
 }

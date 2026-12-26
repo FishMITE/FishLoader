@@ -1,5 +1,7 @@
 package net.minecraft.data.recipes;
 
+import org.moddedmite.fishloader.builtin.highway.api.CraftingDefinition;
+import org.moddedmite.fishloader.builtin.highway.api.SmeltingDefinition;
 import com.mojang.serialization.JsonOps;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -25,9 +27,23 @@ public abstract class RecipeProvider implements DataProvider {
         var writes = new ArrayList<CompletableFuture<?>>();
         buildRecipes((id, recipe) -> {
             if (!ids.add(id)) throw new IllegalArgumentException("Duplicate recipe " + id);
+            cache.item(id, "result.id", recipe.result());
+            switch (recipe) {
+                case CraftingDefinition craft -> {
+                    craft.key().forEach((symbol, value) -> ingredient(cache, id, "key." + symbol, value));
+                    for (int i = 0; i < craft.ingredients().size(); i++)
+                        ingredient(cache, id, "ingredients[" + i + "]", craft.ingredients().get(i));
+                }
+                case SmeltingDefinition smelt -> ingredient(cache, id, "ingredient", smelt.ingredient());
+            }
             var json = RecipeDefinition.CODEC.encodeStart(JsonOps.INSTANCE, recipe).getOrThrow();
             writes.add(DataProvider.saveStable(cache, json, paths.json(id)));
         });
         return CompletableFuture.allOf(writes.toArray(CompletableFuture[]::new));
+    }
+    private static void ingredient(CachedOutput cache, Identifier id, String field, CraftingDefinition.Ingredient value) {
+        for (int i = 0; i < value.choices().size(); i++)
+            cache.registry(id, value.choices().size() == 1 ? field : field + "[" + i + "]",
+                    "item", value.choices().get(i), value.tag(), false);
     }
 }

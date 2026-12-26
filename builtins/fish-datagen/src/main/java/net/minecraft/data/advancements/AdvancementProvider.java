@@ -23,11 +23,15 @@ public record AdvancementProvider(PackOutput output, ExistingFileHelper files,
         var writes = new ArrayList<CompletableFuture<?>>();
         values.forEach((id, value) -> {
             value.display().background().filter(texture -> !texture.getNamespace().equals("minecraft"))
-                    .ifPresent(texture -> files.require(Path.of("assets", texture.getNamespace(),
+                    .ifPresent(texture -> cache.file(files, id, "display.background", Path.of("assets", texture.getNamespace(),
                             "textures", texture.getPath() + ".png")));
-            value.recipes().forEach(this::requireRecipe);
-            value.criteria().values().forEach(c -> {
-                if (c.trigger().equals("minecraft:recipe_crafted")) requireRecipe(c.target());
+            value.display().icon().ifPresent(icon -> cache.item(id, "display.icon.id", icon));
+            for (int i = 0; i < value.recipes().size(); i++)
+                cache.file(files, id, "rewards.recipes[" + i + "]", recipe(value.recipes().get(i)));
+            value.criteria().forEach((name,c) -> {
+                String field = "criteria." + name + ".conditions.";
+                if (c.trigger().equals("minecraft:recipe_crafted")) cache.file(files, id, field + "recipe_id", recipe(c.target()));
+                else cache.item(id, field + "items[0].items", c.target());
             });
             var json = AdvancementDefinition.CODEC.encodeStart(JsonOps.INSTANCE, value).getOrThrow();
             writes.add(DataProvider.saveStable(cache, json, paths.json(id)));
@@ -35,7 +39,7 @@ public record AdvancementProvider(PackOutput output, ExistingFileHelper files,
         return CompletableFuture.allOf(writes.toArray(CompletableFuture[]::new));
     }
 
-    private void requireRecipe(Identifier id) {
-        files.require(Path.of("data", id.getNamespace(), "recipe", id.getPath() + ".json"));
+    private static Path recipe(Identifier id) {
+        return Path.of("data", id.getNamespace(), "recipe", id.getPath() + ".json");
     }
 }

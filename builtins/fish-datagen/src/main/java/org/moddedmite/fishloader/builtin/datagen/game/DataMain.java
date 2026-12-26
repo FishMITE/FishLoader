@@ -12,7 +12,7 @@ public final class DataMain {
         boolean server = false, client = false, check = false;
         String mod = null;
         var existing = new ArrayList<Path>();
-        Path output = null;
+        Path output = null, dependencies = null;
         while (!options.isEmpty()) {
             String option = options.remove();
             switch (option) {
@@ -21,6 +21,7 @@ public final class DataMain {
                 case "--all" -> server = client = true;
                 case "--validate" -> check = true;
                 case "--output" -> output = Path.of(options.remove());
+                case "--dependencies" -> dependencies = Path.of(options.remove());
                 case "--existing" -> existing.add(Path.of(options.remove()));
                 case "--mod" -> mod = options.remove();
                 default -> throw new IllegalArgumentException("Unknown option " + option);
@@ -29,6 +30,9 @@ public final class DataMain {
         if (!server && !client) server = client = true;
         var generator = new DataGenerator(new PackOutput(Objects.requireNonNull(output,"--output")),
                 new net.neoforged.neoforge.common.data.ExistingFileHelper(existing));
+        var files = generator.getExistingFileHelper();
+        files.includeClient(client);
+        if (dependencies != null) files.dependencyList(dependencies);
         var mods = new TreeMap<String,DataEntrypoint>();
         for (var entry : ServiceLoader.load(DataEntrypoint.class)) {
             String id = entry.modId();
@@ -45,7 +49,10 @@ public final class DataMain {
             if (mod != null && !mod.equals(id)) continue;
             if (server) entry.gatherData(new GatherDataEvent.Server(generator,id,lookup));
             if (client) entry.gatherData(new GatherDataEvent.Client(generator,id,lookup));
+            if (server) generator.completeScope(id + "/server");
+            if (client) generator.completeScope(id + "/client");
         }
         generator.run(check);
+        files.diagnostics().forEach(System.out::println);
     }
 }

@@ -12,7 +12,8 @@ class ModelProviderTest {
     @TempDir Path root;
 
     @Test void clientResourcesAndCache() throws Exception {
-        var gen = new DataGenerator(new PackOutput(root.resolve("gen")));
+        var gen = new DataGenerator(new PackOutput(root.resolve("gen")),
+                new net.neoforged.neoforge.common.data.ExistingFileHelper(java.util.List.of(root.resolve("base"))));
         gen.addProvider("client", new ModelProvider(gen.getPackOutput(), "test") {
             protected void registerModels(BlockModelGenerators blocks, ItemModelGenerators items) {
                 blocks.createTrivialCube(Identifier.parse("test:brick"));
@@ -21,6 +22,15 @@ class ModelProviderTest {
                 items.generateFlatItem(Identifier.parse("test:sheet"));
             }
         });
+        String errors = assertThrows(IllegalStateException.class, () -> gen.run(false)).getMessage();
+        assertTrue(errors.contains("client/Models/test test:block/machine textures.front"));
+        assertTrue(errors.contains("test:item/sheet textures.layer0"));
+        assertFalse(Files.exists(root.resolve("gen")));
+        for (String name : new String[]{"block/brick","block/front","block/side","block/top","item/sheet"}) {
+            var file = root.resolve("base/assets/test/textures/" + name + ".png");
+            Files.createDirectories(file.getParent());
+            Files.createFile(file);
+        }
         gen.run(false);
         gen.run(true);
         var assets = root.resolve("gen/assets/test");
@@ -34,7 +44,8 @@ class ModelProviderTest {
     }
 
     @Test void duplicateItemDefinition() {
-        var gen = new DataGenerator(new PackOutput(root.resolve("gen")));
+        var gen = new DataGenerator(new PackOutput(root.resolve("gen")),
+                new net.neoforged.neoforge.common.data.ExistingFileHelper(java.util.List.of(root.resolve("base"))));
         gen.addProvider("client", new ModelProvider(gen.getPackOutput(), "test") {
             protected void registerModels(BlockModelGenerators blocks, ItemModelGenerators items) {
                 blocks.createTrivialCube(Identifier.parse("test:brick"));

@@ -50,7 +50,13 @@ public abstract class TagsProvider<T> implements DataProvider {
         return CompletableFuture.allOf(entries.entrySet().stream().map(entry -> {
             var key = entry.getKey();
             var path = output.createPathProvider(PackOutput.Target.DATA_PACK, "tags/" + key.registry().identifier().getPath());
-            var json = TagFile.CODEC.encodeStart(JsonOps.INSTANCE, entry.getValue().build()).getOrThrow();
+            var file = entry.getValue().build();
+            for (int i = 0; i < file.values().size(); i++) {
+                var value = file.values().get(i);
+                cache.registry(key.identifier(), "values[" + i + "]", key.registry().identifier().getPath(),
+                        value.id(), value.nested(), !value.required());
+            }
+            var json = TagFile.CODEC.encodeStart(JsonOps.INSTANCE, file).getOrThrow();
             return DataProvider.saveStable(cache, json, path.json(key.identifier()));
         }).toArray(CompletableFuture[]::new));
     }

@@ -1,11 +1,16 @@
 package net.minecraft.data;
 
 import java.io.IOException;
+import java.nio.file.Path;
+import java.util.Set;
+import java.util.HashSet;
+import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.common.data.ExistingFileHelper;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 public final class DataGenerator {
+    private final Set<String> complete = new HashSet<>();
     private final PackOutput output;
     private final Map<String,DataProvider> providers = new LinkedHashMap<>();
     private final ExistingFileHelper existing;
@@ -21,10 +26,34 @@ public final class DataGenerator {
         if (providers.putIfAbsent(id,provider) != null) throw new IllegalArgumentException("Duplicate provider " + id);
         return provider;
     }
+
+    /** Only an entrypoint which enumerated every provider for this mod and side may declare it complete. */
+    public void completeScope(String scope) {
+        if (!scope.matches("[a-z0-9_-]+/(client|server)")) throw new IllegalArgumentException(scope);
+        complete.add(scope + "/");
+    }
+
+    private CachedOutput tracking(String owner, CachedOutput delegate) {
+        return new CachedOutput() {
+            public void writeIfNeeded(Path path, byte[] bytes) { delegate.writeIfNeeded(path, bytes); }
+            public void file(Identifier source, String field, Path path) {
+                existing.file(owner + " " + source + " " + field, path);
+            }
+            public void file(ExistingFileHelper files, Identifier source, String field, Path path) {
+                if (files != existing) files.require(path);
+                file(source, field, path);
+            }
+            public void registry(Identifier source, String field, String registry, Identifier id, boolean tag, boolean optional) {
+                existing.registry(owner + " " + source + " " + field, registry, id, tag, optional);
+            }
+        };
+    }
+
     public void run(boolean check) throws IOException {
         var cache = new HashCache(output);
-        providers.forEach((id,provider) -> provider.run(cache.forProvider(id)).join());
+        existing.resetReferences();
+        providers.forEach((id,provider) -> provider.run(tracking(id,cache.forProvider(id))).join());
         existing.validate(output,cache.generated());
-        cache.finish(providers.keySet(),check);
+        cache.finish(providers.keySet(),complete,check);
     }
 }

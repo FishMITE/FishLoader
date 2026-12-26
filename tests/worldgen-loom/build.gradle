@@ -10,3 +10,10 @@ fishLoom {
     clientCompileLibraries = false
     dataGeneration { modId = 'example' }
 }
+
+// Complete inventory for this fixture. Keep registry discovery out of the headless JVM.
+tasks.withType(JavaExec).matching {
+    it.name in ['runData', 'runClientData', 'runServerData', 'checkGeneratedResources']
+}.configureEach {
+    args '--dependencies', file('dependencies.txt')
+}
