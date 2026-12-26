@@ -9,10 +9,10 @@ public final class BlockItemSlots {
 
     /** A non-block fails the caller's less-than check and never reaches the array lookup. */
     public static int forComparison(int itemSlot) {
-        if (itemSlot < 0 || itemSlot >= Item.itemsList.length) return RuntimeSlots.BLOCK_COUNT;
+        if (itemSlot < 0 || itemSlot >= Item.itemsList.length) return net.minecraft.Block.blocksList.length;
         Item item = Item.itemsList[itemSlot];
-        if (!(item instanceof ItemBlock form)) return RuntimeSlots.BLOCK_COUNT;
+        if (!(item instanceof ItemBlock form)) return net.minecraft.Block.blocksList.length;
         int block = form.getBlockID();
-        return block > 0 && block < RuntimeSlots.BLOCK_COUNT ? block : RuntimeSlots.BLOCK_COUNT;
+        return block > 0 && block < net.minecraft.Block.blocksList.length ? block : net.minecraft.Block.blocksList.length;
     }
 }

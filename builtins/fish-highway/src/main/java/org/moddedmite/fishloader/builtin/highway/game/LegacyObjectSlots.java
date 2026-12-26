@@ -23,7 +23,8 @@ public final class LegacyObjectSlots {
 
     /** MITE Item constructors add 256 to the supplied value. */
     public static int item(int requested) {
-        if (ConstructionContext.isConstructing() || !modCaller(Item.class)) return requested;
+        if (ConstructionContext.isConstructing()) return ConstructionContext.formArgument(requested);
+        if (!modCaller(Item.class)) return requested;
         var bindings = LegacyBindings.of(Item.class);
         for (int slot = RuntimeSlots.BLOCK_COUNT; slot < RuntimeSlots.ITEM_COUNT && slot < Item.itemsList.length; slot++) {
             if (Item.itemsList[slot] == null && !bindings.unavailable(slot)) {

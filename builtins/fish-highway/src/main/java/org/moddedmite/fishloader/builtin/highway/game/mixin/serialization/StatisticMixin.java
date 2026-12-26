@@ -11,6 +11,12 @@ import org.spongepowered.asm.mixin.injection.ModifyConstant;
 
 @Mixin(StatList.class)
 public abstract class StatisticMixin {
+    @ModifyConstant(method = {"initStats", "initCraftableStats", "initUsableStats", "initBreakStats"},
+            constant = @Constant(intValue = 32000), require = 5, allow = 5)
+    private static int highway$itemCapacity(int original) {
+        return Item.itemsList.length;
+    }
+
     @ModifyConstant(method = {"initBreakableStats", "initStats", "initMinableStats"},
             constant = @Constant(intValue = 256), require = 6, allow = 6)
     private static int highway$blockLimit(int original) {
@@ -19,6 +25,6 @@ public abstract class StatisticMixin {
 
     @ModifyConstant(method = "initUsableStats", constant = @Constant(intValue = 256))
     private static int highway$itemListThreshold(int original, @Local(index = 5) int slot) {
-        return Item.itemsList[slot] instanceof ItemBlock ? RuntimeSlots.BLOCK_COUNT : original;
+        return Item.itemsList[slot] instanceof ItemBlock ? Item.itemsList.length : original;
     }
 }

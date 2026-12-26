@@ -8,6 +8,8 @@ import net.minecraft.Packet;
 import org.moddedmite.fishloader.builtin.highway.game.network.RegistryConnection;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
@@ -15,9 +17,18 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 public abstract class NetworkItemMixin {
     // Translate before constructing ItemStack: type and durability determine the remaining byte count.
     @ModifyExpressionValue(method = "readItemStack", at = @At(value = "INVOKE", ordinal = 0,
-            target = "Ljava/io/DataInput;readShort()S"))
-    private static short highway$readItem(short slot) {
-        return slot < 0 ? slot : (short) RegistryConnection.ids().item(slot);
+            target = "Ljava/io/DataInput;readInt()I"))
+    private static int highway$readItem(int slot) {
+        if (slot == -1) return -1;
+        int local = RegistryConnection.ids().item(slot);
+        if (local < 0 || local >= Item.itemsList.length || Item.itemsList[local] == null)
+            throw new IllegalArgumentException("Unknown network item " + slot);
+        return local;
+    }
+
+    @Inject(method = "getPacketSizeOfItemStack", at = @At("RETURN"), cancellable = true)
+    private static void highway$stackSize(ItemStack stack, CallbackInfoReturnable<Integer> result) {
+        result.setReturnValue(result.getReturnValue() + 2);
     }
 
     @ModifyExpressionValue(method = "writeItemStack", at = @At(value = "FIELD",

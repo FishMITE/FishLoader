@@ -2,7 +2,7 @@ package net.minecraft.network.syncher;
 
 import net.minecraft.DataWatcher;
 import net.minecraft.ItemStack;
-import net.minecraft.core.registries.BuiltInRegistries;
+import org.moddedmite.fishloader.builtin.highway.game.RuntimeStates;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -36,14 +36,8 @@ public final class EntityDataSerializers {
 
     public static final EntityDataSerializer<BlockState> BLOCK_STATE =
             new EntityDataSerializer<>("block_state",
-                    state -> (short) (state.isAir() ? 0 : (state.getBlock().blockID << 4) | state.getMetadata()),
-                    (w, i) -> {
-                        int packed = Short.toUnsignedInt(w.getWatchableObjectShort(i));
-                        if (packed == 0) return BlockState.AIR;
-                        var block = BuiltInRegistries.BLOCK.byId(packed >>> 4);
-                        if (block == null) throw new IllegalArgumentException("Invalid block state " + packed);
-                        return BlockState.of(block, packed & 15);
-                    });
+                    state -> RuntimeStates.get().encode(state),
+                    (watcher, slot) -> RuntimeStates.get().decode(watcher.getWatchableObjectInt(slot)));
 
     public static final EntityDataSerializer<ItemStack> ITEM_STACK =
             new EntityDataSerializer<>("item_stack", ItemStack::copyItemStack,

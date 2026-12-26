@@ -17,9 +17,32 @@ public final class ConstructionContext {
     private static volatile BitSet blockOnly = new BitSet();
     private final Identifier name;
     private final int slot;
+    private final int itemSlot;
+    private static volatile BitSet claimedBlocks = new BitSet();
+    private static int[] forms = new int[RuntimeSlots.BLOCK_COUNT];
+
+    public static int formId(Block block) {
+        int id = block.blockID;
+        return forms[id] == 0 ? id : forms[id];
+    }
+
+    int itemSlot() { return itemSlot; }
+
+    public static int formArgument(int argument) {
+        var context = CURRENT.get();
+        if (context != null && context.step == Step.WRITE_ITEM && context.slot == argument + RuntimeSlots.ITEM_OFFSET) {
+            return context.itemSlot - RuntimeSlots.ITEM_OFFSET;
+        }
+        return argument;
+    }
     private Step step;
 
     ConstructionContext(Identifier name, int slot, boolean block) {
+        this(name, slot, block, slot);
+    }
+
+    ConstructionContext(Identifier name, int slot, boolean block, int itemSlot) {
+        this.itemSlot = itemSlot;
         this.name = name;
         this.slot = slot;
         step = block ? Step.TAKE_BLOCK : Step.TAKE_ITEM;
@@ -29,7 +52,13 @@ public final class ConstructionContext {
         return slot;
     }
 
-    static void claim(BitSet reservations, BitSet unpaired) {
+    static void claim(BitSet reservations, BitSet unpaired, BitSet blocks) {
+        if (blocks.length() > forms.length) {
+            forms = java.util.Arrays.copyOf(forms, RuntimeSlots.grow(forms.length, blocks.length(), RuntimeSlots.BLOCK_LIMIT));
+        }
+        var pending = (BitSet) claimedBlocks.clone();
+        pending.or(blocks);
+        claimedBlocks = pending;
         var next = (BitSet) claimed.clone();
         next.or(reservations);
         claimed = next;
@@ -40,8 +69,12 @@ public final class ConstructionContext {
         }
     }
 
-    static boolean claimed(int slot) {
+    static boolean claimedItem(int slot) {
         return claimed.get(slot);
+    }
+
+    static boolean claimed(int slot) {
+        return claimedBlocks.get(slot);
     }
 
     <T> T construct(Supplier<T> factory) {
@@ -78,6 +111,7 @@ public final class ConstructionContext {
 
     void expectBlockItem() {
         advance(Step.EXPECT_FORM, Step.WRITE_ITEM);
+        forms[slot] = itemSlot;
     }
 
     private static ConstructionContext current() {
@@ -122,15 +156,18 @@ public final class ConstructionContext {
     }
 
     public static void checkBlockWrite(int slot) {
-        if (slot <= 0 || slot >= RuntimeSlots.BLOCK_COUNT) {
+        if (slot <= 0 || slot >= RuntimeSlots.BLOCK_LIMIT || (slot >= RuntimeSlots.BLOCK_COUNT && CURRENT.get() == null)) {
             throw new IllegalArgumentException("Invalid block slot " + slot);
         }
         checkWrite(slot, Step.WRITE_BLOCK, Step.EXPECT_FORM);
     }
 
     public static void checkItemWrite(int argument) {
-        if (argument < -RuntimeSlots.ITEM_OFFSET || argument >= RuntimeSlots.ITEM_COUNT - RuntimeSlots.ITEM_OFFSET) {
+        if (argument < -RuntimeSlots.ITEM_OFFSET || argument >= RuntimeSlots.ITEM_LIMIT - RuntimeSlots.ITEM_OFFSET) {
             throw new IllegalArgumentException("Invalid item constructor argument " + argument);
+        }
+        if (argument >= RuntimeSlots.ITEM_COUNT - RuntimeSlots.ITEM_OFFSET && CURRENT.get() == null) {
+            throw new IllegalArgumentException("Extended item slots require Highway registration");
         }
         checkWrite(argument + RuntimeSlots.ITEM_OFFSET, Step.WRITE_ITEM, Step.DONE);
     }
@@ -139,9 +176,9 @@ public final class ConstructionContext {
         RegistryBootstrap.checkNumericWrite(slot);
         var context = CURRENT.get();
         if (context != null) {
-            if (context.slot != slot) throw new IllegalStateException("Unexpected slot " + slot + " for " + context.name);
+            if ((expected == Step.WRITE_BLOCK ? context.slot : context.itemSlot) != slot) throw new IllegalStateException("Unexpected slot " + slot + " for " + context.name);
             context.advance(expected, next);
-        } else if (claimed.get(slot)) {
+        } else if ((expected == Step.WRITE_BLOCK ? claimedBlocks : claimed).get(slot)) {
             throw new IllegalStateException("Highway already reserved slot " + slot);
         }
     }

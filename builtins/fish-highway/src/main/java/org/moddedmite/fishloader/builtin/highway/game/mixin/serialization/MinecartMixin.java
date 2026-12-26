@@ -26,7 +26,7 @@ public abstract class MinecartMixin {
             target = "Lnet/minecraft/NBTTagCompound;setInteger(Ljava/lang/String;I)V"))
     private void highway$writeBlock(NBTTagCompound tag, String key, int display) {
         // getDisplayTile() also returns null for invalid slots. Only slot zero means air.
-        int slot = ((EntityMinecart) (Object) this).getDataWatcher().getWatchableObjectInt(20) & 0xffff;
+        int slot = ((EntityMinecart) (Object) this).getDataWatcher().getWatchableObjectInt(20) & org.moddedmite.fishloader.builtin.highway.game.RuntimeSlots.BLOCK_MASK;
         tag.setString(key, BlockSerialization.name(slot));
     }
 

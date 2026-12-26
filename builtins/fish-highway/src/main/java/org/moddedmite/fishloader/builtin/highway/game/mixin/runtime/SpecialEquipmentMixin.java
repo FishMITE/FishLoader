@@ -4,7 +4,6 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.minecraft.RenderSnowMan;
 import net.minecraft.RenderWitch;
 import org.moddedmite.fishloader.builtin.highway.game.BlockItemSlots;
-import org.moddedmite.fishloader.builtin.highway.game.RuntimeSlots;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;
@@ -16,7 +15,7 @@ public abstract class SpecialEquipmentMixin {
     @ModifyConstant(method = {"renderSnowmanPumpkin", "func_82411_a"}, constant = @Constant(intValue = 256),
             require = 1, allow = 1)
     private int highway$blockLimit(int original) {
-        return RuntimeSlots.BLOCK_COUNT;
+        return net.minecraft.Block.blocksList.length;
     }
 
     // Snowmen test Item.itemID, witches test ItemStack.itemID. Both index with the stack.

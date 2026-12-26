@@ -1,10 +1,16 @@
 package org.moddedmite.fishloader.builtin.highway.game.network;
 
 import net.minecraft.Entity;
+import org.moddedmite.fishloader.builtin.highway.game.BlockItemState;
+import net.minecraft.world.level.block.state.BlockStateAccess;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.EntityList;
 import net.minecraft.EntityLiving;
 import net.minecraft.ItemBlock;
 import net.minecraft.ItemMonsterPlacer;
+import net.minecraft.ItemMap;
 import net.minecraft.Packet;
 import net.minecraft.network.syncher.SynchedEntityData;
 import org.moddedmite.fishloader.builtin.highway.api.RegistryHandshake;
@@ -48,10 +54,27 @@ public final class RegistryLayout {
         for (var item : ITEM) {
             String shape = item instanceof ItemBlock form ? "block/" + BLOCK.getKey(form.getBlock()) :
                     item.isDamageable() ? "damageable/" + item.getMaxDamage((net.minecraft.EnumQuality) null) : "item";
+            // The map shape also separates builds using the old short packet-131 field.
+            if (item instanceof ItemMap) shape += "/map32";
             if (item instanceof ItemMonsterPlacer) shape += "/spawn_egg";
             itemIds.put(ITEM.getKey(item) + "|" + shape, item.itemID);
         }
         blocks = table(hash, blockIds);
+        for (int slot : blocks) {
+            var block = BLOCK.byId(slot);
+            var definition = StateDefinition.forBlock(block);
+            if (definition == null || definition.getProperties().isEmpty()) {
+                number(hash, 0);
+                continue;
+            }
+            number(hash, definition.getProperties().size());
+            number(hash, definition.getLegacyPropertyCount());
+            number(hash, ((BlockStateAccess) block).defaultBlockState().getStateIndex());
+            for (var property : definition.getProperties()) describe(hash, property);
+            var kept = BlockItemState.properties(block);
+            number(hash, kept.size());
+            for (var property : kept) text(hash, property.getName());
+        }
         items = table(hash, itemIds);
         stats = table(hash, StatSerialization.networkEntries());
         var entityIds = new TreeMap<String, Integer>();
@@ -93,6 +116,29 @@ public final class RegistryLayout {
         names(hash, entries);
     }
 
+    private static void number(MessageDigest hash, int value) {
+        for (int shift = 24; shift >= 0; shift -= 8) hash.update((byte) (value >>> shift));
+    }
+
+    private static void text(MessageDigest hash, String value) {
+        byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
+        number(hash, bytes.length);
+        hash.update(bytes);
+    }
+
+    private static <T extends Comparable<T>> void describe(MessageDigest hash, Property<T> property) {
+        text(hash, property.getName());
+        text(hash, property.getValueClass().getName());
+        if (property instanceof IntegerProperty range) {
+            number(hash, -1);
+            number(hash, range.getPossibleValues().getFirst());
+            number(hash, range.getPossibleValues().getLast());
+        } else {
+            number(hash, property.getPossibleValues().size());
+            for (T value : property.getPossibleValues()) text(hash, property.getName(value));
+        }
+    }
+
     private static int[] table(MessageDigest hash, Map<String, Integer> sorted) {
         names(hash, sorted.keySet());
         return sorted.values().stream().mapToInt(Integer::intValue).toArray();
@@ -123,14 +169,14 @@ public final class RegistryLayout {
     }
 
     public int size() {
-        return 4 + digest.length + 2 * (blocks.length + items.length + entities.length) + 4 * stats.length;
+        return 4 + digest.length + 2 * entities.length + 4 * (blocks.length + items.length + stats.length);
     }
 
     public void write(DataOutput output) throws IOException {
         output.writeInt(MAGIC);
         output.write(digest);
-        for (int id : blocks) output.writeShort(id);
-        for (int id : items) output.writeShort(id);
+        for (int id : blocks) output.writeInt(id);
+        for (int id : items) output.writeInt(id);
         for (int id : stats) output.writeInt(id);
         for (int id : entities) output.writeShort(id);
     }
@@ -141,22 +187,26 @@ public final class RegistryLayout {
         input.readFully(peer);
         if (!Arrays.equals(peer, digest)) throw new IOException("Fish Highway registry names differ");
 
-        int[] fromBlocks = empty(RuntimeSlots.BLOCK_COUNT);
-        fromBlocks[0] = 0;
-        int[] fromItems = empty(RuntimeSlots.ITEM_COUNT);
-        int[] toItems = empty(RuntimeSlots.ITEM_COUNT);
+        var fromBlocks = new HashMap<Integer, Integer>();
+        fromBlocks.put(0, 0);
+        var fromItems = new HashMap<Integer, Integer>();
+        var toItems = new HashMap<Integer, Integer>();
         boolean changed = false;
         for (int id : blocks) {
-            int wire = readSlot(input, fromBlocks, id);
+            int wire = input.readInt();
+            if (wire <= 0 || wire >= RuntimeSlots.BLOCK_LIMIT || fromBlocks.put(wire, id) != null) {
+                throw new IOException("Invalid network block " + wire);
+            }
             changed |= id != wire;
         }
+        // The digest includes the owning block key. Item and block wire slots are independent.
         for (int id : items) {
-            int wire = readSlot(input, fromItems, id);
-            toItems[id] = wire;
-            changed |= id != wire;
-            if (ITEM.byId(id) instanceof ItemBlock && (wire >= fromBlocks.length || fromBlocks[wire] != id)) {
-                throw new IOException("Inconsistent network ItemBlock slot " + wire);
+            int wire = input.readInt();
+            if (wire < 0 || wire >= RuntimeSlots.ITEM_LIMIT || fromItems.put(wire, id) != null) {
+                throw new IOException("Invalid network item " + wire);
             }
+            toItems.put(id, wire);
+            changed |= id != wire;
         }
         var fromStats = new HashMap<Integer, Integer>();
         for (int id : stats) {
@@ -176,18 +226,5 @@ public final class RegistryLayout {
         }
         return changed ? new ConnectionIds(fromBlocks, fromItems, toItems, fromStats, fromEntities, toEntities)
                 : ConnectionIds.IDENTITY;
-    }
-
-    private static int[] empty(int size) {
-        var ids = new int[size];
-        Arrays.fill(ids, -1);
-        return ids;
-    }
-
-    private static int readSlot(DataInput input, int[] mapping, int local) throws IOException {
-        int wire = input.readUnsignedShort();
-        if (wire >= mapping.length || mapping[wire] != -1) throw new IOException("Invalid network slot " + wire);
-        mapping[wire] = local;
-        return wire;
     }
 }

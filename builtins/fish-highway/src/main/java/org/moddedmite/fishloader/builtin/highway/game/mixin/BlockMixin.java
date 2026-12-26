@@ -1,6 +1,15 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin;
 
 import net.minecraft.Block;
+import net.minecraft.ItemStack;
+import net.minecraft.Entity;
+import net.minecraft.EnumFace;
+import net.minecraft.core.BlockPos;
+import com.llamalad7.mixinextras.sugar.Local;
+import org.moddedmite.fishloader.builtin.highway.game.StateWrite;
+import org.moddedmite.fishloader.builtin.highway.game.BlockItemState;
+import java.util.Arrays;
+import org.spongepowered.asm.mixin.Mutable;
 import net.minecraft.EnumDirection;
 import net.minecraft.Explosion;
 import net.minecraft.BlockBreakInfo;
@@ -25,6 +34,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.moddedmite.fishloader.builtin.highway.game.LegacyObjectSlots;
 
 @Mixin(Block.class)
@@ -37,11 +47,19 @@ public abstract class BlockMixin implements BlockInitialization {
     @Unique private StateDefinition<?, ?> highway$stateDefinition;
     @Unique private BlockState highway$defaultState;
 
-    @Override public void highway$stateDefinition(Property<?>... properties) {
+    @Override public void highway$stateDefinition(Property<?>[] properties, Property<?>[] extended) {
         Block block = (Block) (Object) this;
-        highway$stateDefinition = StateDefinition.builder(block).add(properties).create();
-        highway$defaultState = BlockState.of(block, 0);
+        highway$stateDefinition = StateDefinition.builder(block).add(properties).addExtended(extended).create();
+        highway$defaultState = BlockState.fromIndex(block, 0);
     }
+    // R196 checks this before deriving the item subtype, including during creative pick.
+    @Inject(method = "isValidMetadata", at = @At("HEAD"), cancellable = true)
+    private void highway$validMetadata(int metadata, CallbackInfoReturnable<Boolean> cir) {
+        var definition = highway$stateDefinition;
+        if (definition != null && !definition.getProperties().isEmpty())
+            cir.setReturnValue(metadata >= 0 && metadata < definition.getStateCount() / definition.getExtensionCount());
+    }
+
     @Override public StateDefinition<?, ?> getStateDefinition() {
         return highway$stateDefinition;
     }
@@ -50,14 +68,50 @@ public abstract class BlockMixin implements BlockInitialization {
         return highway$defaultState;
     }
     @Override public void registerDefaultState(BlockState state) {
+        if (net.minecraft.core.registries.BuiltInRegistries.isFrozen())
+            throw new IllegalStateException("Block states already frozen");
         if (state == null || state.getBlock() != (Object) this) throw new IllegalArgumentException("Default state belongs to another block");
-        if (highway$stateDefinition == null || state.getMetadata() >= highway$stateDefinition.getStateCount())
+        if (highway$stateDefinition == null || state.getStateIndex() >= highway$stateDefinition.getStateCount())
             throw new IllegalArgumentException("Default state is outside this block state definition");
         highway$defaultState = state;
     }
+    @Redirect(method = "tryPlaceFromHeldItem(IIILnet/minecraft/EnumFace;Lnet/minecraft/ItemStack;Lnet/minecraft/EntityPlayer;FFFZZZ)Z",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/Block;tryPlaceBlock(Lnet/minecraft/World;IIILnet/minecraft/EnumFace;ILnet/minecraft/Entity;ZZZ)Z"))
+    private boolean highway$place(Block block, World world, int x, int y, int z, EnumFace face, int meta,
+                                  Entity entity, boolean a, boolean b, boolean c, @Local(argsOnly = true) ItemStack stack) {
+        if (BlockItemState.properties(block).isEmpty())
+            return block.tryPlaceBlock(world, x, y, z, face, meta, entity, a, b, c);
+        BlockState state;
+        try {
+            state = BlockItemState.restore(block, stack, meta);
+        } catch (IllegalArgumentException invalid) {
+            return false;
+        }
+        return StateWrite.apply(world, new BlockPos(x, y, z), state,
+                () -> block.tryPlaceBlock(world, x, y, z, face, meta, entity, a, b, c));
+    }
+
     @Inject(method = "breakBlock", at = @At("HEAD"))
     private void highway$removeTile(World world, int x, int y, int z, int id, int meta, CallbackInfo ci) {
         if ((Object) this instanceof EntityBlock) world.removeBlockTileEntity(x, y, z);
+    }
+
+    @Shadow @Final @Mutable public static boolean[] opaqueCubeLookup;
+    @Shadow @Final @Mutable public static int[] lightOpacity;
+    @Shadow @Final @Mutable public static boolean[] canHaveLightValue;
+    @Shadow @Final @Mutable public static int[] lightValue;
+    @Shadow public static boolean[] useNeighborBrightness;
+    @Shadow @Final @Mutable public static boolean[] is_normal_cube_lookup;
+    @Shadow @Final @Mutable public static Block[] blocksList;
+
+    @Override public void highway$growBlocks(int size) {
+        opaqueCubeLookup = Arrays.copyOf(opaqueCubeLookup, size);
+        lightOpacity = Arrays.copyOf(lightOpacity, size);
+        canHaveLightValue = Arrays.copyOf(canHaveLightValue, size);
+        lightValue = Arrays.copyOf(lightValue, size);
+        useNeighborBrightness = Arrays.copyOf(useNeighborBrightness, size);
+        is_normal_cube_lookup = Arrays.copyOf(is_normal_cube_lookup, size);
+        blocksList = Arrays.copyOf(blocksList, size);
     }
 
     // R196 already allocates the other block tables for all 12 bits.
@@ -91,6 +145,13 @@ public abstract class BlockMixin implements BlockInitialization {
             at = @At("HEAD"), cancellable = true, require = 2)
     private void highway$selfDrop(BlockBreakInfo info, CallbackInfoReturnable<Integer> result) {
         if (highway$blockOnly()) result.setReturnValue(0);
+    }
+
+    @Redirect(method = {"idPicked", "getItemStacks()Ljava/util/List;",
+            "dropBlockAsEntityItem(Lnet/minecraft/BlockBreakInfo;Lnet/minecraft/Block;)I"},
+            at = @At(value = "FIELD", target = "Lnet/minecraft/Block;blockID:I"), require = 3)
+    private int highway$formId(Block block) {
+        return ConstructionContext.formId(block);
     }
 
     @Shadow protected abstract Block setHardness(float hardness);

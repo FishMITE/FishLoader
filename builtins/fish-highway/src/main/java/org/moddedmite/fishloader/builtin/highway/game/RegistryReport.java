@@ -50,20 +50,20 @@ final class RegistryReport {
         for (Block block : BLOCK) {
             int slot = block.blockID;
             if (ConstructionContext.isBlockOnly(slot)) {
-                if (ITEM.byId(slot) != null || Item.itemsList[slot] != null) {
+                if (Highway.getBlockItem(block).isPresent()) {
                     throw new IllegalStateException("Unexpected item in block-only slot " + slot);
                 }
                 continue;
             }
-            if (ConstructionContext.claimed(slot) && (!(ITEM.byId(slot) instanceof ItemBlock form)
+            if (ConstructionContext.claimed(slot) && (!(ITEM.byId(ConstructionContext.formId(block)) instanceof ItemBlock form)
                     || form.getBlock() != block || !BLOCK.getKey(block).equals(ITEM.getKey(form)))) {
                 throw new IllegalStateException("Missing or mismatched ItemBlock for " + BLOCK.getKey(block)
                         + " in slot " + slot);
             }
         }
         for (Item item : ITEM) {
-            if (item instanceof ItemBlock form && (item.itemID >= Block.blocksList.length
-                    || Block.blocksList[item.itemID] == null || form.getBlock() != Block.blocksList[item.itemID])) {
+            if (item instanceof ItemBlock form && (form.getBlock() == null
+                    || ConstructionContext.formId(form.getBlock()) != item.itemID)) {
                 throw new IllegalStateException("Mismatched block for " + ITEM.getKey(item) + " in slot " + item.itemID);
             }
         }

@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "highway_live",
+  "version": "1.0.0",
+  "depends": {"fish-highway": "*"},
+  "entrypoints": {"main": ["smoke.HighwayLive"]},
+  "mixins": ["live.mixins.json"]
+}

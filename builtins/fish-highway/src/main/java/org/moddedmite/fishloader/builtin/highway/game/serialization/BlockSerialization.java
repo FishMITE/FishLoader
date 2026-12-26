@@ -18,12 +18,12 @@ public final class BlockSerialization {
 
     private static boolean canonical(Block block) {
         int id = block.blockID;
-        return id > 0 && id < RuntimeSlots.BLOCK_COUNT && id < Block.blocksList.length
+        return id > 0 && id < RuntimeSlots.BLOCK_LIMIT && id < Block.blocksList.length
                 && Block.blocksList[id] == block && BLOCK.getId(block) == id;
     }
 
     private static boolean valid(int slot) {
-        if (slot < 0 || slot >= RuntimeSlots.BLOCK_COUNT || slot >= Block.blocksList.length) return false;
+        if (slot < 0 || slot >= RuntimeSlots.BLOCK_LIMIT || slot >= Block.blocksList.length) return false;
         Block block = Block.blocksList[slot];
         if (slot == 0) return block == null;
         Block registered = BLOCK.byId(slot);

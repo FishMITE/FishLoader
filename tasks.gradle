@@ -588,3 +588,35 @@ tasks.withType(JavaExec).configureEach {
         }
     }
 }
+
+tasks.register('benchmarkHighway', JavaExec) {
+    group = 'verification'
+    description = 'Register and verify real block, block item and standalone item instances in an isolated server JVM.'
+    dependsOn shadowJar, smokeTestClasses, prepareMite
+    workingDir = layout.buildDirectory.dir('benchmark/highway').get().asFile
+    doFirst { workingDir.mkdirs() }
+    classpath = probeClasspaths.server
+    mainClass = 'smoke.HighwayCapacityProbe'
+    systemProperty 'minecraft.path', namedGame.absolutePath
+    systemProperty 'java.awt.headless', true
+    args providers.gradleProperty('highwayBlocks').getOrElse('5000'),
+            providers.gradleProperty('highwayItems').getOrElse('10000')
+}
+
+// Keep the live fixture out of normal launch tasks and the user's run directory.
+tasks.register('prepareHighwayLive') {
+    group = 'verification'
+    dependsOn shadowJar, smokeTestClasses, lwjgl3Jar, prepareMite
+    def folder = layout.buildDirectory.dir('benchmark/highway-live')
+    def paths = project.probeClasspaths
+    def legacyAssets = project.assetsDir
+    doLast {
+        def dir = folder.get().asFile
+        dir.mkdirs()
+        ['server', 'client'].each { side ->
+            new File(dir, side + '.cp').text = paths[side].asPath
+        }
+        new File(dir, 'game.path').text = namedGame.absolutePath
+        new File(dir, 'assets.path').text = legacyAssets.absolutePath
+    }
+}

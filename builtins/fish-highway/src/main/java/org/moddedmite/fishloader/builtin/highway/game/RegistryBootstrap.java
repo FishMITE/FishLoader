@@ -1,6 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game;
 
 import net.minecraft.Block;
+import org.moddedmite.fishloader.builtin.highway.game.serialization.PreviewReport;
 import net.minecraft.Entity;
 import net.minecraft.Item;
 import net.minecraft.TileEntity;
@@ -31,7 +32,7 @@ public final class RegistryBootstrap {
         try {
             // Attach both tables before Block.<clinit> can re-enter the legacy recipe events.
             LegacyBindings.of(Block.class).attach(blocks, ConstructionContext::claimed);
-            LegacyBindings.of(Item.class).attach(items, ConstructionContext::claimed);
+            LegacyBindings.of(Item.class).attach(items, ConstructionContext::claimedItem);
             VanillaBindings.bootstrap(blocks, items);
             VanillaEntityBindings.bootstrap();
             VanillaEffectBindings.bootstrap();
@@ -119,6 +120,7 @@ public final class RegistryBootstrap {
             BuiltInRegistries.POTION.freeze();
             BuiltInRegistries.ENCHANTMENT.freeze();
             StatSerialization.initialize();
+            RuntimeStates.initialize();
             RegistryLayout.initialize();
             state = State.FROZEN;
             report.publish();
@@ -128,5 +130,6 @@ public final class RegistryBootstrap {
         } finally {
             endWrite();
         }
+        PreviewReport.requested();
     }
 }

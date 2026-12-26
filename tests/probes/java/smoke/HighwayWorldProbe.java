@@ -99,7 +99,7 @@ public final class HighwayWorldProbe {
             var data = root.getCompoundTag("Data");
             var format = format(root);
             if (data.getInteger("version") != 19133 || data.getInteger("fml_version") != 1
-                    || format.getInteger("DataVersion") != 7 || format.getTags().size() != 3) {
+                    || format.getInteger("DataVersion") != 8 || format.getTags().size() != 3) {
                 throw new AssertionError("Wrong storage version");
             }
             var tables = format.getCompoundTag("Registries");
@@ -145,6 +145,10 @@ public final class HighwayWorldProbe {
         }
 
         private void missing() throws Exception {
+            var preview = org.moddedmite.fishloader.builtin.highway.game.serialization.WorldPreview.open(base.resolve("world"));
+            if (preview.missing().stream().noneMatch(group -> group.registry().equals("minecraft:block")
+                    && group.namespace().equals("probe") && group.keys().contains("probe:tin")))
+                throw new AssertionError("Missing block diagnostics");
             // This process could read the older snapshot. It must not use it to bypass the primary.
             var save = handler("world");
             reject(save::loadWorldInfo, "minecraft:block", "probe:tin", "minecraft:item", "probe:ingot",
@@ -184,6 +188,7 @@ public final class HighwayWorldProbe {
             malformed(root, r -> format(r).setInteger("DataVersion", 4), "DataVersion 4");
             malformed(root, r -> format(r).setInteger("DataVersion", 5), "DataVersion 5");
             malformed(root, r -> format(r).setByte("DataVersion", (byte) 6), "DataVersion");
+            malformed(root, r -> format(r).setInteger("DataVersion", 7), "DataVersion 7");
             malformed(root, r -> format(r).getCompoundTag("Registries").removeTag("minecraft:item"), "tables");
             malformed(root, r -> blocks(r).appendTag(blocks(r).tagAt(0).copy()), "duplicate");
             malformed(root, r -> ((NBTTagString) blocks(r).tagAt(0)).data = "stone", "stone");

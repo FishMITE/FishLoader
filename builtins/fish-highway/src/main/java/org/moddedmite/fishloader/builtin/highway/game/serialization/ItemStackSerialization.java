@@ -47,23 +47,23 @@ public final class ItemStackSerialization {
         return slot >= 0 && slot == item.itemID && slot < Item.itemsList.length && Item.itemsList[slot] == item;
     }
 
-    public static short readId(NBTTagCompound tag) {
-        short slot = readId(tag, "id");
+    public static int readId(NBTTagCompound tag) {
+        int slot = readId(tag, "id");
         if (Item.itemsList[slot] instanceof ItemMonsterPlacer && !(tag.getTag("subtype") instanceof NBTTagString)) {
             throw new MissingRegistryEntryException("Missing or invalid spawn egg subtype");
         }
         return slot;
     }
 
-    public static short readId(NBTTagCompound tag, String key) {
+    public static int readId(NBTTagCompound tag, String key) {
         if (!(tag.getTag(key) instanceof NBTTagString value)) {
             throw new MissingRegistryEntryException("Expected a string item key in " + key + ". Numeric saves are unsupported");
         }
         Item item = RegistrySerialization.resolve(ITEM, value.data);
-        if (!canonical(item) || item.itemID > Short.MAX_VALUE) {
+        if (!canonical(item)) {
             throw new MissingRegistryEntryException("Invalid runtime slot for " + value.data);
         }
-        return (short) item.itemID;
+        return item.itemID;
     }
 
     public static void validateInventory(NBTTagList inventory) {

@@ -7,80 +7,128 @@ import java.util.Map;
 import java.util.Objects;
 import net.minecraft.world.level.block.state.properties.Property;
 
-/** Finite, deterministic property combinations backed by R196 metadata values. */
+/** Finite, deterministic property combinations with a legacy prefix and an extended suffix. */
 public final class StateDefinition<O, S> {
     private static final Map<Object, StateDefinition<?, ?>> DEFINITIONS = java.util.Collections.synchronizedMap(new java.util.IdentityHashMap<>());
     private final O owner;
     private final List<Property<?>> properties;
-    private final List<Map<Property<?>, Comparable<?>>> valuesByMetadata;
-    private final Map<Map<Property<?>, Comparable<?>>, Integer> metadataByValues;
+    private final List<List<?>> domains = new ArrayList<>();
+    private final int[] strides;
+    private final int count;
+    private final int extensions;
+    private final int legacySize;
 
-    private StateDefinition(O owner, List<Property<?>> properties) {
+    private StateDefinition(O owner, List<Property<?>> properties, int legacySize) {
         this.owner = owner;
         this.properties = List.copyOf(properties);
-        List<Map<Property<?>, Comparable<?>>> combinations = new ArrayList<>();
-        combinations.add(Map.of());
-        for (Property<?> property : properties) {
-            List<Map<Property<?>, Comparable<?>>> next = new ArrayList<>();
-            for (Map<Property<?>, Comparable<?>> prior : combinations) {
-                for (Object value : property.getPossibleValues()) {
-                    Map<Property<?>, Comparable<?>> map = new LinkedHashMap<>(prior);
-                    map.put(property, (Comparable<?>) value);
-                    next.add(Map.copyOf(map));
-                }
-            }
-            combinations = next;
+        this.legacySize = legacySize;
+        strides = new int[properties.size()];
+        for (var property : properties) domains.add(domain(property));
+        long product = 1;
+        for (int i = strides.length - 1; i >= 0; i--) {
+            strides[i] = (int) product;
+            product *= domains.get(i).size();
+            if (product > Integer.MAX_VALUE) throw new IllegalArgumentException("Too many states at " + properties.get(i).getName());
         }
-        if (combinations.size() > 16) throw new IllegalArgumentException("R196 block state has " + combinations.size() + " combinations, maximum is 16");
-        valuesByMetadata = List.copyOf(combinations);
-        Map<Map<Property<?>, Comparable<?>>, Integer> reverse = new LinkedHashMap<>();
-        for (int i = 0; i < combinations.size(); i++) reverse.put(combinations.get(i), i);
-        metadataByValues = Map.copyOf(reverse);
-        if (owner instanceof net.minecraft.Block) DEFINITIONS.put(owner, this);
+        extensions = legacySize == 0 ? (int) product : strides[legacySize - 1];
+        count = (int) product;
+        if (count / extensions > 16) throw new IllegalArgumentException("Use extendedStateProperties beyond 16 metadata values");
+        if (owner instanceof net.minecraft.Block) {
+            if (net.minecraft.core.registries.BuiltInRegistries.isFrozen())
+                throw new IllegalStateException("Block states already frozen");
+            if (DEFINITIONS.putIfAbsent(owner, this) != null) throw new IllegalStateException("Duplicate state definition");
+        }
+    }
+
+    private static <T extends Comparable<T>> List<T> domain(Property<T> property) {
+        var values = property.getPossibleValues();
+        if (values.isEmpty()) throw new IllegalArgumentException("Empty property " + property.getName());
+        if (property instanceof net.minecraft.world.level.block.state.properties.IntegerProperty) return (List<T>) values;
+        var names = new java.util.HashSet<String>();
+        for (T value : values) {
+            if (!names.add(Objects.requireNonNull(property.getName(value))))
+                throw new IllegalArgumentException("Duplicate value name for " + property.getName());
+        }
+        return List.copyOf(values);
     }
 
     public O getOwner() { return owner; }
     public List<Property<?>> getProperties() { return properties; }
-    public int getStateCount() { return valuesByMetadata.size(); }
+    public int getLegacyPropertyCount() { return legacySize; }
+    public int getExtensionCount() { return extensions; }
+    public int getStateCount() { return count; }
+
+    private int position(Property<?> property) {
+        int i = properties.indexOf(property);
+        if (i < 0) throw new IllegalArgumentException("Unknown property " + property.getName());
+        return i;
+    }
+
+    private int digit(int index, int i) {
+        if (index < 0 || index >= count) throw new IllegalArgumentException("Invalid state index " + index);
+        return index / strides[i] % domains.get(i).size();
+    }
+
+    public int getStateIndex(Map<Property<?>, ? extends Comparable<?>> values) {
+        if (values.size() != properties.size()) throw new IllegalArgumentException("Incomplete state");
+        int index = 0;
+        for (var entry : values.entrySet()) index = withValue(entry.getKey(), entry.getValue(), index);
+        return index;
+    }
+
     public int getMetadata(Map<Property<?>, ? extends Comparable<?>> values) {
-        Integer metadata = metadataByValues.get(Map.copyOf(values));
-        if (metadata == null) throw new IllegalArgumentException("Invalid state values " + values);
-        return metadata;
+        return getStateIndex(values) / extensions;
     }
+
     public int getMetadataFor(Property<?> property, Comparable<?> value, int current) {
-        Map<Property<?>, Comparable<?>> values = new LinkedHashMap<>(getValues(current));
-        if (!properties.contains(property) || !property.isValidValue(value)) throw new IllegalArgumentException("Invalid value for property " + property.getName() + ": " + value);
-        values.put(property, value);
-        return getMetadata(values);
+        return withValue(property, value, current) / extensions;
     }
+
+    public int withValue(Property<?> property, Comparable<?> value, int current) {
+        int i = position(property);
+        int next = domains.get(i).indexOf(Objects.requireNonNull(value));
+        if (next < 0) throw new IllegalArgumentException("Invalid " + property.getName() + " value: " + value);
+        return current + (next - digit(current, i)) * strides[i];
+    }
+
     public int cycle(Property<?> property, int current) {
-        if (!properties.contains(property)) throw new IllegalArgumentException("Property " + property.getName() + " is not defined by this state");
-        List<?> possible = List.copyOf(property.getPossibleValues());
-        Object present = getValues(current).get(property);
-        int next = (possible.indexOf(present) + 1) % possible.size();
-        return getMetadataFor(property, (Comparable<?>) possible.get(next), current);
+        int i = position(property);
+        int next = (digit(current, i) + 1) % domains.get(i).size();
+        return withValue(property, (Comparable<?>) domains.get(i).get(next), current);
     }
-    @SuppressWarnings("unchecked") public <T extends Comparable<T>> T getValue(int metadata, Property<T> property) {
-        if (!properties.contains(property)) throw new IllegalArgumentException("Property " + property.getName() + " is not defined by this state");
-        if (metadata < 0 || metadata >= valuesByMetadata.size()) throw new IllegalArgumentException("Invalid metadata " + metadata);
-        return (T) valuesByMetadata.get(metadata).get(property);
+
+    public <T extends Comparable<T>> T getValue(int index, Property<T> property) {
+        int i = position(property);
+        return property.getValueClass().cast(domains.get(i).get(digit(index, i)));
     }
-    public Map<Property<?>, Comparable<?>> getValues(int metadata) {
-        if (metadata < 0 || metadata >= valuesByMetadata.size()) throw new IllegalArgumentException("Invalid metadata " + metadata);
-        return valuesByMetadata.get(metadata);
+
+    public Map<Property<?>, Comparable<?>> getValues(int index) {
+        if (index < 0 || index >= count) throw new IllegalArgumentException("Invalid state index " + index);
+        Map<Property<?>, Comparable<?>> result = new LinkedHashMap<>();
+        for (var property : properties) result.put(property, getValue(index, property));
+        return Map.copyOf(result);
     }
     public static StateDefinition<?, ?> forBlock(net.minecraft.Block block) { return DEFINITIONS.get(block); }
-    public BlockState state(int metadata) {
+    public BlockState state(int index) {
         if (!(owner instanceof net.minecraft.Block block)) throw new IllegalStateException("State owner is not a block");
-        return BlockState.of(block, metadata);
+        return BlockState.fromIndex(block, index);
     }
 
     public static <O, S> Builder<O, S> builder(O owner) { return new Builder<>(owner); }
     public static final class Builder<O, S> {
         private final O owner;
         private final List<Property<?>> properties = new ArrayList<>();
+        private int boundary = -1;
+        public Builder<O, S> addExtended(Property<?>... additions) {
+            if (boundary < 0) boundary = properties.size();
+            return append(additions);
+        }
         private Builder(O owner) { this.owner = Objects.requireNonNull(owner); }
         public Builder<O, S> add(Property<?>... additions) {
+            if (boundary >= 0) throw new IllegalStateException("Legacy properties must precede extensions");
+            return append(additions);
+        }
+        private Builder<O, S> append(Property<?>[] additions) {
             for (Property<?> property : additions) {
                 Objects.requireNonNull(property);
                 if (properties.stream().anyMatch(existing -> existing == property || existing.getName().equals(property.getName())))
@@ -89,6 +137,6 @@ public final class StateDefinition<O, S> {
             }
             return this;
         }
-        public StateDefinition<O, S> create() { return new StateDefinition<>(owner, properties); }
+        public StateDefinition<O, S> create() { return new StateDefinition<>(owner, properties, boundary < 0 ? properties.size() : boundary); }
     }
 }

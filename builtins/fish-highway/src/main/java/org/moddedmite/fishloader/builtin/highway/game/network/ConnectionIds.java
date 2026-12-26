@@ -1,12 +1,14 @@
 package org.moddedmite.fishloader.builtin.highway.game.network;
 
 import net.minecraft.Entity;
+import org.moddedmite.fishloader.builtin.highway.game.RuntimeSlots;
+import org.moddedmite.fishloader.builtin.highway.game.WideSection;
 import net.minecraft.EntityEnderman;
 import net.minecraft.EntityMinecart;
 import net.minecraft.ExtendedBlockStorage;
 import net.minecraft.Item;
 import net.minecraft.WatchableObject;
-import net.xiaoyu233.fml.reload.utils.MultiBlockChanges;
+import org.moddedmite.fishloader.builtin.highway.game.RuntimeStates;
 
 import java.util.List;
 import java.util.Map;
@@ -14,29 +16,23 @@ import java.util.Map;
 /** Only remote clients translate. The server, memory connections and local serialization keep native IDs. */
 public final class ConnectionIds {
     static final ConnectionIds IDENTITY = new ConnectionIds(null, null, null, null, null, null);
-    private final int[] blocks;
-    private final int[] items;
-    private final int[] outgoingItems;
+    private final Map<Integer, Integer> blocks;
+    private final boolean promote;
+    private final Map<Integer, Integer> items;
+    private final Map<Integer, Integer> outgoingItems;
     private final Map<Integer, Integer> stats;
     private final Map<Integer, Integer> entities;
     private final Map<Integer, Integer> outgoingEntities;
 
-    ConnectionIds(int[] blocks, int[] items, int[] outgoingItems, Map<Integer, Integer> stats,
+    ConnectionIds(Map<Integer, Integer> blocks, Map<Integer, Integer> items, Map<Integer, Integer> outgoingItems, Map<Integer, Integer> stats,
                   Map<Integer, Integer> entities, Map<Integer, Integer> outgoingEntities) {
         this.blocks = blocks;
+        promote = blocks != null && blocks.entrySet().stream().anyMatch(e -> e.getKey() < 4096 && e.getValue() >= 4096);
         this.items = items;
         this.outgoingItems = outgoingItems;
         this.stats = stats;
         this.entities = entities;
         this.outgoingEntities = outgoingEntities;
-    }
-
-    private static int lookup(int[] table, int slot, String kind) {
-        if (table == null) return slot;
-        if (slot < 0 || slot >= table.length || table[slot] < 0) {
-            throw new IllegalArgumentException("Unmapped " + kind + " slot " + slot);
-        }
-        return table[slot];
     }
 
     public int block(int wire) { return lookup(blocks, wire, "server block"); }
@@ -62,6 +58,17 @@ public final class ConnectionIds {
     /** Called once after both arrays arrive, before removeInvalidBlocks counts or discards any slots. */
     public void section(ExtendedBlockStorage section) {
         if (blocks == null) return;
+        if (promote) {
+            for (int i = 0; i < 4096; i++) {
+                if (block(section.getExtBlockID(i & 15, i >>> 8, i >> 4 & 15)) < 4096) continue;
+                int[] mapped = new int[4096];
+                for (int j = 0; j < mapped.length; j++) {
+                    mapped[j] = block(section.getExtBlockID(j & 15, j >>> 8, j >> 4 & 15));
+                }
+                ((WideSection) (Object) section).highway$load(mapped);
+                return;
+            }
+        }
         byte[] low = section.getBlockLSBArray();
         var high = section.getBlockMSBArray();
         for (int i = 0; i < low.length; i += 2) {
@@ -81,22 +88,15 @@ public final class ConnectionIds {
         for (Object entry : entries) {
             var value = (WatchableObject) entry;
             if (entity.getEntityData().isBlockStateSlot(value.getDataValueId())) {
-                if (!(value.getObject() instanceof Short raw)) throw new IllegalArgumentException("Expected block state short");
-                int packed = Short.toUnsignedInt(raw);
-                if (packed > 0 && packed < 16) throw new IllegalArgumentException("Invalid air metadata " + packed);
-                value.setObject((short) ((block(packed >>> 4) << 4) | (packed & 15)));
+                if (!(value.getObject() instanceof Integer packed) || packed < 0) throw new IllegalArgumentException("Invalid block state");
+                RuntimeStates.get().decode(packed);
             } else if (entity instanceof EntityEnderman && value.getDataValueId() == 16) {
-                value.setObject((short) block((Short) value.getObject()));
+                value.setObject(block((Integer) value.getObject()));
             } else if (entity instanceof EntityMinecart && value.getDataValueId() == 20) {
                 int packed = (Integer) value.getObject();
-                value.setObject((packed & 0xffff0000) | block(packed & 65535));
+                value.setObject((packed & ~RuntimeSlots.BLOCK_MASK) | block(packed & RuntimeSlots.BLOCK_MASK));
             }
         }
         return entries;
-    }
-
-    public void changes(byte[] data, int count, int chunkX, int chunkZ, MultiBlockChanges.Update update) {
-        MultiBlockChanges.decode(data, count, chunkX, chunkZ,
-                (x, y, z, id, meta) -> update.apply(x, y, z, block(id), meta));
     }
 }

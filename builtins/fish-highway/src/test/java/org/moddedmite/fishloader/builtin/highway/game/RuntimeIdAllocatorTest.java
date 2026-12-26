@@ -25,16 +25,27 @@ class RuntimeIdAllocatorTest {
         assertEquals(4097, allocator.reserveItem());
         assertEquals(259, allocator.reserveBlock());
         assertEquals(4098, allocator.reserveItem());
-        assertEquals(4, allocator.reservations().cardinality());
+        assertEquals(2, allocator.reservations().cardinality());
+        assertEquals(2, allocator.blockReservations().cardinality());
     }
 
     @Test
-    void neverWalksPastStorageLimits() {
-        var allocator = new RuntimeIdAllocator(id -> id < 4095, id -> id >= 4096 && id < 31999);
+    void separatesFormsWhenOnlyOccupiedItemSlotsRemain() {
+        var allocator = new RuntimeIdAllocator(id -> id != 300, id -> id < 4096);
+        assertEquals(300, allocator.reserveBlock());
+        assertEquals(4096, allocator.reserveForm(300));
+        assertEquals(4097, allocator.reserveItem());
+        assertThrows(IllegalStateException.class, allocator::reserveBlock);
+    }
+
+    @Test
+    void keepsBlockLimitAndCrossesSignedShortBoundary() {
+        var allocator = new RuntimeIdAllocator(id -> id != 4095, id -> id >= 4096 && id < 32767);
         assertEquals(4095, allocator.reserveBlock());
         assertThrows(IllegalStateException.class, allocator::reserveBlock);
-        assertEquals(31999, allocator.reserveItem());
-        assertThrows(IllegalStateException.class, allocator::reserveItem);
+        assertEquals(32767, allocator.reserveItem());
+        assertEquals(32768, allocator.reserveItem());
+        assertEquals(RuntimeSlots.ITEM_LIMIT, RuntimeSlots.grow(1_800_000_000, 1_900_000_000, RuntimeSlots.ITEM_LIMIT));
     }
 
     @Test

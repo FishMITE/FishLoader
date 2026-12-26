@@ -65,8 +65,8 @@ record RegistrySnapshot(List<String> blocks, List<String> items,
         if (!(format.getTag(TABLES) instanceof NBTTagCompound tables) || tables.getTags().size() != 6) {
             throw new RegistrySerializationException("Expected six registry tables in FishHighway.Registries");
         }
-        var snapshot = new RegistrySnapshot(readKeys(tables, BLOCK, RuntimeSlots.BLOCK_COUNT - 1),
-                readKeys(tables, ITEM, RuntimeSlots.ITEM_COUNT),
+        var snapshot = new RegistrySnapshot(readKeys(tables, BLOCK, RuntimeSlots.BLOCK_LIMIT - 1),
+                readKeys(tables, ITEM, RuntimeSlots.ITEM_LIMIT),
                 readKeys(tables, ENTITY_TYPE, Integer.MAX_VALUE),
                 readKeys(tables, BLOCK_ENTITY_TYPE, Integer.MAX_VALUE),
                 readKeys(tables, POTION, Potion.potionTypes.length),
@@ -96,24 +96,25 @@ record RegistrySnapshot(List<String> blocks, List<String> items,
         return List.copyOf(names);
     }
 
-    void validateAgainst(RegistrySnapshot current) {
-        if (equals(current)) return;
-        var missing = new ArrayList<String>();
+    List<WorldPreview.Missing> missingFrom(RegistrySnapshot current) {
+        if (equals(current)) return List.of();
+        var missing = new ArrayList<WorldPreview.Missing>();
         collectMissing(missing, table(BLOCK), blocks, current.blocks);
         collectMissing(missing, table(ITEM), items, current.items);
         collectMissing(missing, table(ENTITY_TYPE), entities, current.entities);
         collectMissing(missing, table(BLOCK_ENTITY_TYPE), blockEntities, current.blockEntities);
         collectMissing(missing, table(POTION), potions, current.potions);
         collectMissing(missing, table(ENCHANTMENT), enchantments, current.enchantments);
-        if (!missing.isEmpty()) {
-            throw new MissingRegistryEntryException("Missing registry entries: " + String.join(", ", missing));
-        }
+        return List.copyOf(missing);
     }
 
-    private static void collectMissing(List<String> missing, String table, List<String> saved, List<String> live) {
+    private static void collectMissing(List<WorldPreview.Missing> missing, String table, List<String> saved, List<String> live) {
         var removed = new TreeSet<>(saved);
         removed.removeAll(live);
-        if (!removed.isEmpty()) missing.add(table + " " + removed);
+        var groups = new java.util.TreeMap<String, List<String>>();
+        for (String key : removed)
+            groups.computeIfAbsent(key.substring(0, key.indexOf(':')), ignored -> new ArrayList<>()).add(key);
+        groups.forEach((namespace, keys) -> missing.add(new WorldPreview.Missing(table, namespace, List.copyOf(keys))));
     }
 
     // Delimit each canonical ASCII name and each table so moving a key across tables changes the checksum.

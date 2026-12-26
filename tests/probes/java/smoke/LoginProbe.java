@@ -91,7 +91,7 @@ final class LoginProbe {
         var protocol = (FMLClientProtocol) outbound;
         var signatures = protocol.getSignatures();
         if (signatures.size() != 2 || !signatures.getFirst().equals("FishModLoader")
-                || !signatures.get(1).matches("fish-highway/5/[0-9a-f]{64}")) {
+                || !signatures.get(1).matches("fish-highway/8/[0-9a-f]{64}")) {
             throw new AssertionError("Unexpected login signatures " + signatures);
         }
         protocol.getSignatures().add("附加标记");

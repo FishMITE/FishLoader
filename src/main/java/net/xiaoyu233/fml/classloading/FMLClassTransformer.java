@@ -6,6 +6,7 @@ import net.xiaoyu233.fml.FishLoader;
 import net.xiaoyu233.fml.classloading.dump.ClassDumper;
 import net.xiaoyu233.fml.classloading.dump.DumpStage;
 import org.moddedmite.fishloader.builtin.HighwayConstructors;
+import org.moddedmite.fishloader.builtin.HighwayPacketFields;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -20,7 +21,8 @@ public class FMLClassTransformer {
         var classModifier = asmTransformer.getClassModifier(name);
         boolean applyAccessWidener = isMinecraftClass && FishLoader.getAccessWidener().getTargets().contains(name);
 
-        boolean highway = HighwayConstructors.targets(name);
+        boolean packets = HighwayPacketFields.targets(name);
+        boolean highway = packets || HighwayConstructors.targets(name);
         if (!applyAccessWidener && !highway && classModifier.isEmpty()) {
             return bytes;
         }
@@ -37,7 +39,8 @@ public class FMLClassTransformer {
         classReader.accept(visitor, 0);
         if (node != null) {
             if (applyAccessWidener) ClassDumper.dumpClassStaged(node, name, DumpStage.ACCESS_WIDENER);
-            if (highway) HighwayConstructors.apply(node);
+            if (packets) HighwayPacketFields.apply(node);
+            else if (highway) HighwayConstructors.apply(node);
             classModifier.ifPresent(modifier -> modifier.accept(node));
             node.accept(classWriter);
         }

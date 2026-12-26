@@ -62,7 +62,7 @@ public final class BlockReferenceChecks {
                     inspectTicks(world);
                     saveVillage(maps, start);
                     checkInvalidCrops(tag);
-                    QUEUE.get(1).blockID = 4096;
+                    QUEUE.get(1).blockID = 4097;
                     rejectSave(loader, chunk);
                 }
             }
@@ -95,7 +95,7 @@ public final class BlockReferenceChecks {
             loader.saveChunk(null, chunk);
             throw new AssertionError("Bad tick reached the write queue");
         } catch (RegistrySerializationException failure) {
-            if (!failure.getMessage().contains("4096") || loader.writeNextIO()) throw failure;
+            if (!failure.getMessage().contains("4097") || loader.writeNextIO()) throw failure;
         }
     }
 

@@ -131,9 +131,9 @@ public final class LegacyRegistryBridge {
 
     private static void bindBlock(Block block, Identifier name) {
         int slot = block.blockID;
-        if (slot <= 0 || slot > 4095 || Block.blocksList[slot] != block) return;
+        if (slot <= 0 || slot >= Block.blocksList.length || Block.blocksList[slot] != block) return;
         BLOCKS.bind(block, name);
-        if (Item.itemsList[slot] instanceof ItemBlock form && form.getBlock() == block && form.itemID == slot) {
+        if (slot < Item.itemsList.length && Item.itemsList[slot] instanceof ItemBlock form && form.getBlock() == block && form.itemID == slot) {
             ITEMS.bind(form, name);
         }
     }

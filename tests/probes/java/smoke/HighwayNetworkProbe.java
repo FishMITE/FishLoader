@@ -1,7 +1,13 @@
 package smoke;
 
 import net.minecraft.*;
+import org.moddedmite.fishloader.builtin.highway.game.BlockItemState;
+import net.minecraft.world.level.block.state.properties.*;
+import org.moddedmite.fishloader.builtin.highway.game.BlockInitialization;
+import org.moddedmite.fishloader.builtin.highway.game.WideSection;
+import org.moddedmite.fishloader.builtin.highway.game.network.StateChanges;
 import net.minecraft.core.Registry;
+import org.moddedmite.fishloader.builtin.highway.api.LegacyBindings;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -14,7 +20,10 @@ import net.xiaoyu233.fml.relaunch.Bootstrap;
 import net.xiaoyu233.fml.relaunch.ModEntrypoints;
 import org.moddedmite.fishloader.builtin.highway.api.RegistryHandshake;
 import org.moddedmite.fishloader.builtin.highway.game.Highway;
+import org.moddedmite.fishloader.builtin.highway.game.ConstructionContext;
+import org.moddedmite.fishloader.builtin.highway.game.network.MapItemSlot;
 import org.moddedmite.fishloader.builtin.highway.game.network.RegistryConnection;
+import org.moddedmite.fishloader.builtin.highway.game.network.ChunkPalettes;
 import org.moddedmite.fishloader.builtin.highway.game.network.RegistryLayout;
 
 import org.moddedmite.fishloader.builtin.highway.game.network.EntitySpawn;
@@ -42,6 +51,14 @@ public final class HighwayNetworkProbe {
 
     private static final class Pick extends ItemPickaxe {
         Pick(int slot) { super(slot - 256, Material.iron); }
+    }
+
+    private static final class ProbeMap extends ItemMap {
+        ProbeMap() { super(ConstructionContext.takeItemId(), "probe"); }
+    }
+
+    private static final class ExtraItem extends Item {
+        ExtraItem() { super("probe", 1); }
     }
 
     private static class BaseBolt extends EntitySnowball {
@@ -112,8 +129,31 @@ public final class HighwayNetworkProbe {
                     && !hidden.canBeCarried() && !hidden.canSilkHarvest(0) && hidden.getItemStacks().isEmpty()
                     && hidden.idPicked(null, 0, 0, 0) == 0 && hidden.dropBlockAsItself(null) == 0, "Block only");
             Registry.register(BuiltInRegistries.BLOCK, "probe:high", new Ore(server ? 4095 : 1024));
+            var bindings = LegacyBindings.of(Item.class);
+            for (int id = 256; id < 4096; id++) bindings.reserveSlot(id);
+            if (server) for (int id = 4096; id < 32000; id++) bindings.reserveSlot(id);
+            var split = Highway.registerBlock(Identifier.parse("probe:split"), Ore::new);
+            var splitForm = Highway.getBlockItem(split).orElseThrow();
+            check((!server || splitForm.itemID == 32000) && splitForm.itemID != split.blockID && splitForm.getBlock() == split
+                    && split.createStackedBlock(0).getItem() == splitForm
+                    && split.idPicked(null, 0, 0, 0) == splitForm.itemID, "Independent form");
             var pick = Registry.register(BuiltInRegistries.ITEM, "probe:pick", new Pick(server ? 5000 : 5001));
             Registry.register(BuiltInRegistries.ITEM, "probe:arrow", new ItemArrow((server ? 5001 : 5000) - 256, Material.iron));
+            var reserved = LegacyBindings.of(Block.class);
+            // Simulate a populated registry without constructing 70,000 blocks or changing legacy limits.
+            var reservations = LegacyBindings.class.getDeclaredField("reserved");
+            reservations.setAccessible(true);
+            ((java.util.BitSet) reservations.get(reserved)).set(256, 70000);
+            var batch = Highway.batch();
+            for (int i = 0; i < 768; i++) batch.item(Identifier.parse("probe:extra_" + i), ExtraItem::new);
+            batch.register();
+            if (!server) Highway.registerBlockOnly(Identifier.parse("probe:before_wide"), Ore::new);
+            var wide = Highway.registerBlock(Identifier.parse("probe:wide"), Ore::new);
+            if (server) Highway.registerBlockOnly(Identifier.parse("probe:before_wide"), Ore::new);
+            check(wide.blockID == (server ? 70000 : 70001) && (!server || Highway.getBlockItem(wide).orElseThrow().itemID > 32767),
+                    "Wide test slots");
+            var map = Highway.registerItem(Identifier.parse("probe:map"), ProbeMap::new);
+            check(!server || map.itemID > 32767, "Wide map fixture");
             var award = new Achievement(server ? 400 : 401, "probe:network", 0, 0, pick, null).registerAchievement();
             if (!server) registerGuard();
             var scout = Highway.registerEntityType(Identifier.parse("probe:scout"), Scout.class,
@@ -122,6 +162,11 @@ public final class HighwayNetworkProbe {
                     EntityType.Builder.of(Bolt::new, MobCategory.MISC));
             if (server) registerGuard();
             int scoutId = BuiltInRegistries.ENTITY_TYPE.getId(scout);
+            var color = IntegerProperty.create("color", 0, Boolean.getBoolean("probe.otherColors") ? 30 : 31);
+            var init = (BlockInitialization) (Object) wide;
+            init.highway$stateDefinition(new Property<?>[]{IntegerProperty.create("variant", 0, 15)}, new Property<?>[]{color});
+            init.registerDefaultState(init.defaultBlockState().setValue(color, 7));
+            Highway.preserveOnItem(wide, color);
             BuiltInRegistries.freeze();
             var dir = Path.of(args[1]);
             var hello = RegistryHandshake.of(Packet.class);
@@ -136,7 +181,7 @@ public final class HighwayNetworkProbe {
                     Packet.writePacket(new Packet1Login(7, WorldType.DEFAULT, EnumGameType.SURVIVAL, false, 0,
                             1, 128, 8, (byte) 0, awards, 196, 196, false, 1L, 2L), out);
                     Packet.writePacket(new Packet103SetSlot(1, 2, new ItemStack(pick)), out);
-                    Packet.writePacket(new Packet103SetSlot(1, 3, new ItemStack(ore)), out);
+                    Packet.writePacket(new Packet103SetSlot(1, 3, new ItemStack(split)), out);
                     Packet.writePacket(new Packet103SetSlot(1, 4, null), out);
                     var mob = new Packet24MobSpawn(scout.create(null));
                     mob.entity_id = 78901;
@@ -158,6 +203,7 @@ public final class HighwayNetworkProbe {
                     shot.charge = 0;
                     int start = out.size();
                     Packet.writePacket(packet, out);
+            System.out.println("Highway " + packet.getClass().getSimpleName() + " bytes=" + (out.size() - start));
                     check(out.size() - start == packet.getPacketSize() + 1, "Spawn packet size");
                     var data = shot.getEntityData();
                     var stack = new ItemStack(pick);
@@ -165,7 +211,7 @@ public final class HighwayNetworkProbe {
                     stack.stackSize = 8;
                     data.get(Bolt.STACK).stackSize = 9;
                     data.set(Bolt.OWNER, Optional.of(new UUID(4L, 5L)));
-                    data.set(Bolt.STATE, BlockState.of(BuiltInRegistries.BLOCK.byId(4095), 15));
+                    data.set(Bolt.STATE, BlockState.of(wide, 15).setValue(color, 23));
                     data.set(Bolt.RAW, (short) -1);
                     data.set(Bolt.SKIN, Identifier.parse("probe:skins/bolt"));
                     data.set(Bolt.ACTIVE, true);
@@ -188,28 +234,64 @@ public final class HighwayNetworkProbe {
                     spawner.getSpawnerLogic().setMobID("probe:scout");
                     Packet.writePacket(spawner.getDescriptionPacket(), out);
                     var change = new Packet53BlockChange();
-                    change.type = hidden.blockID;
-                    change.metadata = 11;
+                    ((StateChanges.Single) change).highway$state(BlockState.of(wide, 11).setValue(color, 19));
+                    int changeStart = out.size();
                     Packet.writePacket(change, out);
+                    System.out.println("Highway Packet53 bytes=" + (out.size() - changeStart));
                     var arrow = new Packet23VehicleSpawn();
                     arrow.type = 60;
                     arrow.throwerEntityId = 1;
                     arrow.arrow_item_id = 5001;
-                    arrow.arrow_in_tile = ore.blockID;
+                    arrow.arrow_in_tile = wide.blockID;
                     arrow.arrow_in_data = 12;
                     Packet.writePacket(arrow, out);
+                    var effect = new Packet61DoorChange(2001, 1, 2, 3, wide.blockID | 13 << 23 | 1 << 28, false);
+                    Packet.writePacket(effect, out);
                     Packet.writePacket(new Packet91PlayerStat(StatList.mineBlockStatArray[ore.blockID], 37), out);
                     Packet.writePacket(new Packet93WorldAchievement(award, "Alex", 9), out);
+                    var plain = new ItemStack(wide);
+                    var colored = BlockItemState.capture(plain, BlockState.of(wide, 13).setValue(color, 21));
+                    var saved = new NBTTagCompound();
+                    colored.writeToNBT(saved);
+                    check(!plain.hasTagCompound() && BlockItemState.restore(wide, plain, 0).getValue(color) == 7,
+                            "Preserve source and defaults");
+                    Packet.writePacket(new Packet103SetSlot(1, 7, ItemStack.loadItemStackFromNBT(saved)), out);
+                    var mapPacket = new Packet131MapData((short) 0, (short) 321, new byte[]{9, 8, 7});
+                    ((MapItemSlot) mapPacket).highway$mapItem(map.itemID);
+                    writeSized(mapPacket, out);
+                    var source = new Chunk(null, 2, 3);
+                    var normal = new Chunk(null, 3, 3);
+                    source.has_had_lighting_checked = normal.has_had_lighting_checked = true;
+                    var promoted = source.getBlockStorageArray()[0] = new ExtendedBlockStorage(0, true);
+                    normal.getBlockStorageArray()[0] = new ExtendedBlockStorage(0, true);
+                    normal.getBlockStorageArray()[0].setExtBlockID(0, 0, 0, ore.blockID);
+                    promoted.setExtBlockID(1, 0, 0, ore.blockID);
+                    promoted.setExtBlockID(15, 15, 15, wide.blockID);
+                    promoted.setExtBlockMetadata(15, 15, 15, 13);
+                    ((WideSection) (Object) promoted).highway$store(15, 15, 15, BlockState.of(wide, 13).setValue(color, 21));
+                    Files.write(dir.resolve("changes.bin"), StateChanges.encode(source, new short[]{(short) 0xff0f}, 1));
+                    promoted.setExtBlocklightValue(15, 15, 15, 7);
+                    var single = new Packet51MapChunk(source, false, 1);
+                    single.compressPayload();
+                    writeSized(single, out);
+                    var bulk = new Packet56MapChunks(List.of(normal, source));
+                    bulk.compressPayload();
+                    writeSized(bulk, out);
                     out.writeInt(196);
                 }
             } else {
                 var sig = Files.readString(dir.resolve("hello"));
+                if (Boolean.getBoolean("probe.otherColors")) {
+                    check(!hello.accepts(List.of(sig)), "Incompatible state definition accepted");
+                    System.out.println("Highway rejected incompatible state definition");
+                    return;
+                }
                 if (Boolean.getBoolean("probe.extraField")) {
                     check(!hello.accepts(List.of(sig)), "Incompatible entity layout accepted");
                     System.out.println("Highway rejected incompatible entity layout");
                     return;
                 }
-                check(sig.startsWith("fish-highway/5/") && !hello.accepts(List.of(sig.replace("/5/", "/4/"))),
+                check(sig.startsWith("fish-highway/8/") && !hello.accepts(List.of(sig.replace("/8/", "/7/"))),
                         "Protocol version");
                 check(hello.accepts(List.of("FishModLoader", sig)) && !hello.accepts(List.of(sig, sig))
                         && !hello.accepts(List.of("FishModLoader")) && !hello.accepts(List.of(sig + "0")), "Handshake");
@@ -225,7 +307,7 @@ public final class HighwayNetworkProbe {
                     var stack = (Packet103SetSlot) connection.read(null, in, socket);
                     check(stack.myItemStack.getItem() == pick, "Damageable item");
                     var form = (Packet103SetSlot) connection.read(null, in, socket);
-                    check(form.myItemStack.itemID == ore.blockID, "Block item");
+                    check(form.myItemStack.getItem() == splitForm, "Block item");
                     check(((Packet103SetSlot) connection.read(null, in, socket)).myItemStack == null, "Empty slot");
                     var mob = (Packet24MobSpawn) connection.read(null, in, socket);
                     check(mob.type == scoutId && mob.entity_id == 78901
@@ -245,8 +327,8 @@ public final class HighwayNetworkProbe {
                     check(data.get(Bolt.STATE).isAir(), "Initial air");
                     var full = (Packet40EntityMetadata) connection.read(null, in, socket);
                     applyMetadata(connection, shot, full);
-                    check(data.get(Bolt.STATE).getBlock().blockID == 1024 && data.get(Bolt.STATE).getMetadata() == 15
-                            && data.get(Bolt.STATE).identifier().equals(Identifier.parse("probe:high"))
+                    check(data.get(Bolt.STATE).getBlock() == wide && data.get(Bolt.STATE).getMetadata() == 15 && data.get(Bolt.STATE).getValue(color) == 23
+                            && data.get(Bolt.STATE).identifier().equals(Identifier.parse("probe:wide"))
                             && data.get(Bolt.RAW) == -1 && data.get(Bolt.SKIN).equals(Identifier.parse("probe:skins/bolt")),
                             "Mapped block state and identifier");
                     check(full.entityId == shot.entityId && data.get(Bolt.ACTIVE) && data.get(Bolt.POWER) == 77
@@ -285,10 +367,12 @@ public final class HighwayNetworkProbe {
                             && TileEntity.createAndLoadEntity(tile.data) instanceof TileEntityMobSpawner,
                             "Spawner update");
                     var change = (Packet53BlockChange) connection.read(null, in, socket);
-                    check(change.type == hidden.blockID && change.metadata == 11, "Block-only change");
+                    check(change.type == wide.blockID && change.metadata == 11 && ((StateChanges.Single) change).highway$state().getValue(color) == 19, "Block-only change");
                     var arrow = (Packet23VehicleSpawn) connection.read(null, in, socket);
-                    check(arrow.arrow_item_id == 5000 && arrow.arrow_in_tile == ore.blockID && arrow.arrow_in_data == 12,
+                    check(arrow.arrow_item_id == 5000 && arrow.arrow_in_tile == wide.blockID && arrow.arrow_in_data == 12,
                             "Arrow spawn");
+                    var effect = (Packet61DoorChange) connection.read(null, in, socket);
+                    check(effect.auxData == (wide.blockID | 13 << 23 | 1 << 28), "Break effect flags and metadata");
                     var stat = (Packet91PlayerStat) connection.read(null, in, socket);
                     var bytes = new ByteArrayOutputStream();
                     stat.writePacketData(new DataOutputStream(bytes));
@@ -296,7 +380,26 @@ public final class HighwayNetworkProbe {
                     check(statData.readInt() == StatList.mineBlockStatArray[ore.blockID].statId && statData.readInt() == 37,
                             "Mined statistic");
                     var won = (Packet93WorldAchievement) connection.read(null, in, socket);
+                    var wideStack = ((Packet103SetSlot) connection.read(null, in, socket)).myItemStack;
+                    var placed = BlockItemState.restore(wide, wideStack, 3);
+                    check(placed.getMetadata() == 3 && placed.getValue(color) == 21, "Item placement state");
+                    var invalid = wideStack.copy();
+                    invalid.getTagCompound().getCompoundTag(BlockItemState.TAG).getCompoundTag("Properties").setString("color", "42");
+                    try {
+                        BlockItemState.restore(wide, invalid, 3);
+                        throw new AssertionError("Invalid carried property");
+                    } catch (IllegalArgumentException expected) {
+                        check(placed.getValue(color) == 21, "Invalid item changed state");
+                    }
+                    check(wideStack.getItem() == Highway.getBlockItem(wide).orElseThrow()
+                            && reply(connection, wideStack) > 32767, "Wide item mapping");
+                    var mapPacket = (Packet131MapData) connection.read(null, in, socket);
+                    check(((MapItemSlot) mapPacket).highway$mapItem() == map.itemID && mapPacket.uniqueID == 321
+                            && java.util.Arrays.equals(mapPacket.itemData, new byte[]{9, 8, 7}), "Wide map item");
+                    var single = (Packet51MapChunk) connection.read(null, in, socket);
+                    var bulk = (Packet56MapChunks) connection.read(null, in, socket);
                     check(won.achievement == award && won.day == 9 && in.readInt() == 196 && in.read() == -1, "Packet framing");
+                    byte[] updates = Files.readAllBytes(dir.resolve("changes.bin"));
                     connection.process(new Packet53BlockChange() {
                         @Override public void processPacket(NetHandler unused) {
                             var ids = RegistryConnection.ids();
@@ -306,13 +409,20 @@ public final class HighwayNetworkProbe {
                             ids.section(section);
                             check(section.getExtBlockID(0, 0, 0) == ore.blockID
                                     && section.getExtBlockID(1, 0, 0) == 1024, "Chunk nibbles");
-                            byte[] data = {2, 3, 4, (byte) (remote >>> 8), (byte) remote, 13};
-                            int[] received = new int[2];
-                            ids.changes(data, 1, 0, 0, (x, y, z, id, meta) -> {
-                                received[0] = id;
-                                received[1] = meta;
-                            });
-                            check(received[0] == ore.blockID && received[1] == 13 && data[4] == (byte) remote, "Packet97");
+                            var target = new Chunk(null, 2, 3);
+                            ((ChunkPalettes.Carrier) single).highway$palettes(0).fill(target,
+                                    single.getUncompressedChunkData(), single.yChMin, single.yChMax, single.includeInitialize);
+                            checkChunk(target, ore, wide);
+                            for (int i = 0; i < 2; i++) {
+                                ((ChunkPalettes.Carrier) bulk).highway$palettes(i).fill(target, bulk.getChunkCompressedData(i),
+                                        bulk.field_73590_a[i], bulk.field_73588_b[i], true);
+                                if (i == 0) check(target.getBlockID(0, 0, 0) == ore.blockID
+                                        && target.getBlockID(15, 15, 15) == 0, "Reset promoted section");
+                                else checkChunk(target, ore, wide);
+                            }
+                            StateChanges.decode(updates, 1, 2, 3, (x, y, z, state) ->
+                                    check(x == 47 && y == 15 && z == 63 && state.getBlock() == wide
+                                            && state.getValue(color) == 21, "Multi-block change"));
                         }
                     }, null);
                     check(RegistryConnection.ids().block(remote) == remote, "Leaked packet scope");
@@ -337,10 +447,25 @@ public final class HighwayNetworkProbe {
                 bad[4] ^= 1;
                 reject(bad);
                 bad[4] ^= 1;
-                bad[36] = bad[37] = 0;
+                java.util.Arrays.fill(bad, 36, 40, (byte) 0);
                 reject(bad);
             }
             System.out.println("Highway network " + args[0] + " verified");
+        }
+
+        private static void checkChunk(Chunk chunk, Block ore, Block wide) {
+            var section = chunk.getBlockStorageArray()[0];
+            check(chunk.getBlockID(1, 0, 0) == ore.blockID && chunk.getBlockID(15, 15, 15) == wide.blockID
+                    && ((WideSection) (Object) section).highway$state(15, 15, 15).extension() == 21
+                    && section.getExtBlockMetadata(15, 15, 15) == 13 && section.getExtBlocklightValue(15, 15, 15) == 7,
+                    "Wide chunk contents");
+        }
+
+        private static void writeSized(Packet packet, DataOutputStream out) throws IOException {
+            int start = out.size();
+            Packet.writePacket(packet, out);
+            System.out.println("Highway " + packet.getClass().getSimpleName() + " bytes=" + (out.size() - start));
+            check(out.size() - start == packet.getPacketSize() + 1, packet.getClass().getSimpleName() + " size");
         }
 
         private static int replySubtype(RegistryConnection connection, ItemStack stack) throws IOException {
@@ -356,7 +481,7 @@ public final class HighwayNetworkProbe {
             connection.write(new Packet107CreativeSetSlot(3, stack), new DataOutputStream(bytes));
             var in = new DataInputStream(new ByteArrayInputStream(bytes.toByteArray()));
             check(in.readUnsignedByte() == 107 && in.readShort() == 3, "Outgoing packet");
-            return in.readShort();
+            return in.readInt();
         }
 
         private static void rejectSpawn(byte[] raw, Class<? extends IOException> expected) throws IOException {

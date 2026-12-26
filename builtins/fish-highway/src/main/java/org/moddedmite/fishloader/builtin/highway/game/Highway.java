@@ -3,6 +3,11 @@ package org.moddedmite.fishloader.builtin.highway.game;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.Block;
+import net.minecraft.IBlockAccess;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.WorldBlockStateAccess;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.Entity;
 import net.minecraft.TileEntity;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -31,6 +36,39 @@ import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
 /** Register MITE content on the game initialization thread. Blocks include an item form unless registered with blockOnly. */
 public final class Highway {
     private Highway() {}
+
+    public interface CachedStates {
+        BlockState highway$cachedState(int x, int y, int z);
+    }
+
+    /** Read full state from the current rendering cache without requesting neighboring chunks. */
+    public static BlockState getBlockState(IBlockAccess view, int x, int y, int z) {
+        if (view instanceof CachedStates cache) return cache.highway$cachedState(x, y, z);
+        if (view instanceof WorldBlockStateAccess world) return world.getBlockState(new BlockPos(x, y, z));
+        var block = view.getBlock(x, y, z);
+        return block == null ? BlockState.AIR : BlockState.of(block, view.getBlockMetadata(x, y, z));
+    }
+
+    /** Call after block registration, before freeze. Placement still decides the legacy metadata. */
+    public static void preserveOnItem(Block block, Property<?>... properties) {
+        BlockItemState.register(block, properties);
+    }
+
+    private static final TreeMap<String, TerrainPass> TERRAIN = new TreeMap<>();
+
+    /** Register a deterministic terrain pass before registry freeze. */
+    public static void registerTerrainPass(Identifier name, TerrainPass pass) {
+        RegistryBootstrap.checkWritable();
+        if (TERRAIN.putIfAbsent(name.toString(), Objects.requireNonNull(pass)) != null) {
+            throw new IllegalArgumentException("Duplicate terrain pass " + name);
+        }
+    }
+
+    public static void generateTerrain(net.minecraft.Chunk chunk) {
+        if (TERRAIN.isEmpty() || !BuiltInRegistries.isFrozen()) return;
+        var terrain = new TerrainPass.Terrain(chunk);
+        for (var pass : TERRAIN.values()) pass.generate(chunk.worldObj, terrain);
+    }
 
     /** Exact class lookup. Subclasses must have their own binding. */
     public static Optional<EntityType<?>> getEntityType(Class<? extends Entity> type) {
@@ -137,7 +175,7 @@ public final class Highway {
     /** A same-named standalone item is not a block form. Vanilla forms can have different names. */
     public static Optional<ItemBlock> getBlockItem(Block block) {
         int slot = BLOCK.getId(Objects.requireNonNull(block));
-        if (slot >= 0 && ITEM.byId(slot) instanceof ItemBlock form && form.getBlock() == block) {
+        if (slot >= 0 && ITEM.byId(ConstructionContext.formId(block)) instanceof ItemBlock form && form.getBlock() == block) {
             return Optional.of(form);
         }
         return Optional.empty();
@@ -262,7 +300,7 @@ public final class Highway {
                 }
                 context.expectBlockItem();
                 ItemBlock item = form.apply(block);
-                verifyItem(slot, item, name);
+                verifyItem(context.itemSlot(), item, name);
                 if (item.getBlock() != block) throw new IllegalStateException("Wrong ItemBlock for " + name);
                 init.highway$initializeBrightness();
                 item.setCraftingDifficultyAsComponent(block.getCraftingDifficultyAsComponent(0));
@@ -295,19 +333,22 @@ public final class Highway {
                 var legacyBlocks = LegacyBindings.of(Block.class);
                 var legacyItems = LegacyBindings.of(Item.class);
                 var allocator = new RuntimeIdAllocator(
-                        id -> id >= Block.blocksList.length || Block.blocksList[id] != null || BLOCK.byId(id) != null
+                        id -> (id < Block.blocksList.length && Block.blocksList[id] != null) || BLOCK.byId(id) != null
                                 || legacyBlocks.reserved(id),
-                        id -> id >= Item.itemsList.length || Item.itemsList[id] != null || ITEM.byId(id) != null
+                        id -> (id < Item.itemsList.length && Item.itemsList[id] != null) || ITEM.byId(id) != null
                                 || legacyItems.reserved(id));
                 var blockOnly = new BitSet();
                 for (var entry : entries.values()) {
                     if (entry.block) validate(BLOCK, entry.name);
                     if (entry.hasItem) validate(ITEM, entry.name);
                     entry.slot = entry.block ? allocator.reserveBlock() : allocator.reserveItem();
+                    entry.itemSlot = entry.block && entry.hasItem ? allocator.reserveForm(entry.slot) : entry.slot;
                     if (!entry.hasItem) blockOnly.set(entry.slot);
                 }
-                ConstructionContext.claim(allocator.reservations(), blockOnly);
+                ConstructionContext.claim(allocator.reservations(), blockOnly, allocator.blockReservations());
                 try {
+                    RuntimeTables.ensureBlocks(allocator.blockReservations().length());
+                    RuntimeTables.ensureItems(allocator.reservations().length());
                     for (var entry : entries.values()) entry.construct();
                     // Another factory may have changed a public game array. Check the whole batch first.
                     for (var entry : entries.values()) entry.verify();
@@ -340,6 +381,7 @@ public final class Highway {
         final boolean hasItem;
         final Function<ConstructionContext, T> factory;
         int slot;
+        int itemSlot;
         T value;
         Item item;
 
@@ -351,17 +393,16 @@ public final class Highway {
         }
 
         void construct() {
-            if (Item.itemsList[slot] != null || (block && Block.blocksList[slot] != null)) {
+            if ((hasItem && Item.itemsList[itemSlot] != null) || (block && Block.blocksList[slot] != null)) {
                 throw new IllegalStateException("Reserved slot changed for " + name);
             }
-            var context = new ConstructionContext(name, slot, block);
+            var context = new ConstructionContext(name, slot, block, itemSlot);
             value = context.construct(() -> factory.apply(context));
-            item = Item.itemsList[slot];
+            item = hasItem ? Item.itemsList[itemSlot] : null;
         }
 
         void verify() {
-            if (hasItem) verifyItem(slot, item, name);
-            else if (Item.itemsList[slot] != null) throw new IllegalStateException("Unexpected item for " + name);
+            if (hasItem) verifyItem(itemSlot, item, name);
             if (block && Block.blocksList[slot] != value) {
                 throw new IllegalStateException("Block replaced before registration of " + name);
             }

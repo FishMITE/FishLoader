@@ -48,8 +48,8 @@ public final class BuiltInRegistries {
         @Override
         protected int idForRegistration(Block block) {
             int id = block.blockID;
-            // Air is a null slot and the current section format stores only 12 bits.
-            if (id <= 0 || id >= RuntimeSlots.BLOCK_COUNT || id >= Block.blocksList.length || Block.blocksList[id] != block) {
+            // Air is a null slot.
+            if (id <= 0 || id >= RuntimeSlots.BLOCK_LIMIT || id >= Block.blocksList.length || Block.blocksList[id] != block) {
                 throw new IllegalArgumentException("Not the registered MITE block in slot " + id);
             }
             return id;
@@ -60,7 +60,7 @@ public final class BuiltInRegistries {
         @Override
         protected int idForRegistration(Item item) {
             int id = item.itemID;
-            if (id < 0 || id >= RuntimeSlots.ITEM_COUNT || id >= Item.itemsList.length || Item.itemsList[id] != item) {
+            if (id < 0 || id >= RuntimeSlots.ITEM_LIMIT || id >= Item.itemsList.length || Item.itemsList[id] != item) {
                 throw new IllegalArgumentException("Not the registered MITE item in slot " + id);
             }
             return id;

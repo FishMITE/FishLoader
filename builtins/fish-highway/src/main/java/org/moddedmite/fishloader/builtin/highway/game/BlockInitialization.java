@@ -9,8 +9,9 @@ import net.minecraft.world.level.block.state.BlockStateAccess;
 public interface BlockInitialization extends BlockStateAccess {
     String getDescriptionId();
     void highway$properties(float hardness, float resistance, int light, boolean randomTicks);
+    void highway$growBlocks(int size);
     void highway$initializeBlock();
     void highway$initializeBrightness();
-    void highway$stateDefinition(Property<?>... properties);
+    void highway$stateDefinition(Property<?>[] properties, Property<?>[] extended);
     @Override StateDefinition<?, ?> getStateDefinition();
 }

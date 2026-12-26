@@ -11,8 +11,8 @@ import java.nio.file.Path;
 /** Only the world IO boundary owns the Highway data version. Save-list previews stay read-only. */
 public final class WorldRegistryValidator {
     private static final String FORMAT = "FishHighway";
-    // Version 7 snapshots potion and enchantment registries alongside block and entity registries.
-    private static final int DATA_VERSION = 7;
+    // Version 8 requires complete section state palettes.
+    private static final int DATA_VERSION = 8;
 
     private WorldRegistryValidator() {}
 
@@ -35,6 +35,12 @@ public final class WorldRegistryValidator {
     }
 
     public static NBTTagCompound validate(NBTTagCompound root) {
+        var missing = missing(root);
+        if (!missing.isEmpty()) throw new MissingRegistryEntryException("Missing registry entries: " + missing);
+        return root.getCompoundTag("Data");
+    }
+
+    static java.util.List<WorldPreview.Missing> missing(NBTTagCompound root) {
         requireReady();
         if (!(root.getTag("Data") instanceof NBTTagCompound data)
                 || !(data.getTag(FORMAT) instanceof NBTTagCompound format)) {
@@ -47,8 +53,7 @@ public final class WorldRegistryValidator {
             throw new RegistrySerializationException("Unsupported FishHighway.DataVersion " + version.data
                     + " (expected " + DATA_VERSION + ")");
         }
-        RegistrySnapshot.read(format).validateAgainst(Frozen.SNAPSHOT);
-        return data;
+        return RegistrySnapshot.read(format).missingFrom(Frozen.SNAPSHOT);
     }
 
     /** SaveHandler creates session.lock and empty data/players directories even for a fresh world. */

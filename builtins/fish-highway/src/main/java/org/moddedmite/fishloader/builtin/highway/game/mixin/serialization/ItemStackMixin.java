@@ -1,6 +1,8 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.serialization;
 
 import net.minecraft.Item;
+import net.minecraft.Block;
+import org.moddedmite.fishloader.builtin.highway.game.ConstructionContext;
 import net.minecraft.ItemMonsterPlacer;
 import net.minecraft.ItemStack;
 import net.minecraft.NBTTagCompound;
@@ -16,6 +18,12 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 public abstract class ItemStackMixin {
     @Shadow public int itemID;
 
+    @Redirect(method = {"<init>(Lnet/minecraft/Block;I)V", "<init>(Lnet/minecraft/Block;II)V"},
+            at = @At(value = "FIELD", target = "Lnet/minecraft/Block;blockID:I"), require = 2)
+    private static int highway$formId(Block block) {
+        return ConstructionContext.formId(block);
+    }
+
     @Redirect(method = "writeToNBT", at = @At(value = "INVOKE", ordinal = 0,
             target = "Lnet/minecraft/NBTTagCompound;setShort(Ljava/lang/String;S)V"), require = 1)
     private void highway$writeItemId(NBTTagCompound tag, String key, short ignored) {
@@ -27,7 +35,14 @@ public abstract class ItemStackMixin {
             target = "Lnet/minecraft/NBTTagCompound;getShort(Ljava/lang/String;)S"), require = 1)
     private short highway$readItemId(NBTTagCompound tag, String key) {
         if (!"id".equals(key)) throw new IllegalStateException("Unexpected stack field " + key);
-        return ItemStackSerialization.readId(tag);
+        // R196 immediately writes this short to itemID. Resolve the full slot at that write.
+        return 0;
+    }
+
+    @Redirect(method = "readFromNBT", at = @At(value = "FIELD", opcode = org.objectweb.asm.Opcodes.PUTFIELD,
+            target = "Lnet/minecraft/ItemStack;itemID:I", ordinal = 0), require = 1)
+    private void highway$restoreItemId(ItemStack stack, int ignored, NBTTagCompound tag) {
+        stack.itemID = ItemStackSerialization.readId(tag);
     }
 
     @Redirect(method = "writeToNBT", at = @At(value = "INVOKE", ordinal = 1,

@@ -59,7 +59,14 @@ fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.serialization.
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.serialization.ArrowSpawnMixin	net.minecraft.Packet23VehicleSpawn	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.serialization.SpawnPayloadMixin	net.minecraft.Packet23VehicleSpawn	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.BlockFireMixin	net.minecraft.BlockFire	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.EnchantmentMixin	net.minecraft.Enchantment	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.ItemMixin	net.minecraft.Item	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.PotionMixin	net.minecraft.Potion	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.ChunkMixin	net.minecraft.Chunk	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.ChunkCacheStateMixin	net.minecraft.ChunkCache	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.BreakStateMixin	net.minecraft.BlockBreakInfo	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.BlockFallingStateMixin	net.minecraft.BlockFalling	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.BlockPistonBaseStateMixin	net.minecraft.BlockPistonBase	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.ExtendedBlockStorageMixin	net.minecraft.ExtendedBlockStorage	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.ItemMapMixin	net.minecraft.ItemMap	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.RecipeHelperMixin	net.minecraft.RecipeHelper	applied
@@ -71,6 +78,13 @@ fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.network.Networ
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.network.NetworkItemMixin	net.minecraft.Packet	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.network.RightClickMixin	net.minecraft.Packet81RightClick	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.network.NetworkChunkMixin	net.minecraft.Chunk	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.network.MapDataMixin	net.minecraft.Packet131MapData	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.network.PackedChangesMixin	net.minecraft.Packet52MultiBlockChange	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.network.SingleChangeMixin	net.minecraft.Packet53BlockChange	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.network.BulkChunkMixin	net.minecraft.Packet56MapChunks	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.network.SingleChunkMixin	net.minecraft.Packet51MapChunk	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.network.NoteBlockMixin	net.minecraft.Packet54PlayNoteBlock	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.network.PlayerSpawnSizeMixin	net.minecraft.Packet20NamedEntitySpawn	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.network.BlockEffectsMixin	net.minecraft.Block	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.network.MultiChangeMixin	net.minecraft.Packet97MultiBlockChange	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.RenderItemMixin	net.minecraft.RenderItem	applied
@@ -139,6 +153,8 @@ fish-legacy-client	org.moddedmite.fishloader.builtin.legacy.game.mixin.registry.
 fish-legacy-client	org.moddedmite.fishloader.builtin.legacy.game.mixin.registry.EntityRendererRegisterMixin	net.minecraft.RenderManager	applied
 fish-legacy-client	org.moddedmite.fishloader.builtin.legacy.game.mixin.client.TileEntityRendererMixin	net.minecraft.TileEntityRenderer	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.BlockDescriptionMixin	net.minecraft.Block	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.ItemTooltipMixin	net.minecraft.ItemStack	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.PickStateMixin	net.minecraft.Minecraft	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.ItemDescriptionMixin	net.minecraft.Item	applied
 fish-resource	org.moddedmite.fishloader.builtin.resource.game.mixin.TextureMapMixin	net.minecraft.TextureMap	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.EntityListAccessor	net.minecraft.EntityList	accessor

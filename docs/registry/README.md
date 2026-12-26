@@ -1,5 +1,7 @@
 # fish-highway 资源标识符与注册表
 
+设计草案见 [突破方块和物品的固定容量](capacity.md) 和 [第九阶段规划](stage-9.md)。下文记录已实现的各阶段行为。
+
 `fish-highway` 是客户端和服务端必选的内置模块，依赖 `fish-mite`。公共 API 使用 [1.21.11 Mojmap 的 Identifier 命名](https://mappings.dev/1.21.11/net/minecraft/resources/Identifier.html)，由父加载器共享。没有引入 Codec、网络流或 Brigadier 依赖。游戏侧转换工具由 Knot 加载。
 
 ```java
@@ -773,6 +775,206 @@ Potion ID 仍受 256 个槽位和 R196 药水物品编码约束，Enchantment ID
 旧实体事件传入的数字 ID 被忽略，运行时槽位由内部分配器选择；旧 ItemBlock 重载的 `itemId` 被忽略，物品形式仍绑定在所属方块的规范槽位。Block、Item、Potion、Enchantment 的模组侧旧数字构造器保留原描述符；Loader 能识别调用类所属模组时，Mixin 在写入 MITE 数组前改成空闲内部槽位。原版和 MITE 自有类的固定槽位构造保持不变。生成且无法识别来源的类需要显式映射，不能依赖旧数字自动变成现代键。`IdUtil`、`IdAllocator`、附魔注册事件、namespace 接口和旧内容注册事件均标记弃用。
 
 兼容事件只有在取得稳定路径时才创建现代键。Item/Block 的纯贴图路径不作为注册键猜测，只有旧分配器已记录的命名映射或显式 `fish-highway/legacy-*.json` 映射可导入；没有稳定名称的注册会报错并要求映射。旧实体名的 path 可以转换，namespace 从配置映射或所属模组身份获得。纹理、翻译名、CreativeTab、刷怪蛋颜色等仍然按原义生效。
+
+## 第八阶段 8.0　方块与物品形式独立分配
+
+Highway 优先选择同号空槽。配对槽耗尽时，分配器回收此前因物品槽占用而跳过的空方块槽，物品形式单独从 4096 起分配。无物品形式的方块只预留方块槽。方块和物品数组的初始容量分别为 4096 和 32000。
+
+用 `Highway.getBlockItem(block)` 查询物品形式，用 `ItemBlock.getBlock()` 反查。旧模组直接使用 `Item.itemsList[block.blockID]` 可能取到无关物品。注册表摘要包含所属方块键，联机两端分别映射方块和物品。使用独立槽位的服务器需要更新客户端，旧客户端仍会检查同号。
+
+## 第八阶段 8.1–8.4　注册期间扩容和本地存档
+
+Highway 批次在调用工厂前扩容。方块表、照明、火焰、挖掘统计和物品相关统计按索引类型同步增长。普通物品仍从 4096 起分配。扩展方块槽从 4096 起分配，其物品形式独立分配。物品槽使用 int，实际可用数量受堆、资源和其他游戏路径限制。旧数字构造器仍沿用原有范围。模组不能跨注册批次缓存旧数组引用。
+
+物品栈从资源名直接解析为 int。区块节第一次写入大于 4095 的编号时转为 4096 项 int 数组，磁盘继续保存节内资源名调色板。使用 `getExtBlockID` 访问升级后的节，旧 LSB/MSB 数组不再表示完整内容。超过原容量的新统计从独立编号区间分配，按统计类别和资源名还原。
+
+旧加载器不保证能打开扩容后的世界，试用前保留存档副本。
+
+## 第八阶段 8.5　联机同步（已更新至协议 7）
+
+**服务端和客户端需要一起升级。** 登录签名以 `fish-highway/7/` 开头。双方沿用相同的资源名及结构摘要。服务端传自己的编号，客户端在每条 TCP 连接上分别建立方块、物品、统计和实体映射。物品映射按注册项存储，收到的编号不会用来决定数组大小。内存连接继续使用本地编号。
+
+| 路径 | 协议 7 的编码 |
+| --- | --- |
+| 登录表 | 方块槽和物品槽均为 32 位。物品形式按所属方块键校验。 |
+| 物品栈、玩家手持、箭矢物品 | 物品字段使用 32 位。空栈为 -1，物品子类型和损耗编码沿用原格式。 |
+| 131 号地图包 | 物品槽使用 32 位，地图存档编号仍为 short，数据长度仍为无符号 16 位。使用实际物品栈的地图类型。握手摘要包含地图类型标记，旧版协议 6 构建也需同步更新。 |
+| 51、56 号区块包 | 原压缩数据后每个区块追加 16 位升级节掩码。每个升级节按 Y 升序发送调色板项数、32 位方块编号、按项数推导长度的局部索引。单值节省略索引。元数据和光照仍取自原包。 |
+| 增量更新 | 53、54 号包使用 32 位方块编号。52 号包每条 7 字节，依次为坐标、方块和元数据。97 号包发送 5 或 8 字节记录，并可读取旧的 6 字节记录。 |
+| 实体 | 同步方块状态使用 int，低 4 位为元数据。箭矢嵌入的方块用 32 位，元数据独立传输。 |
+| 破坏特效 | 2001 的低 23 位为方块，位 23–26 为元数据，位 27–31 为标志。替换特效在 int 中保存两个方块的低 16 位，在 short 中保存两组高 7 位，另用一个字节保存两份元数据。 |
+
+**兼容边界**　旧模组若自行读写 Packet 字节、缓存注册数组、读取区块底层窄数组或按旧布局打包特效，需要适配。131 号包保留旧构造器和 short 字段。超过 32767 的物品在旧字段中显示为 `Short.MIN_VALUE`，读取完整编号使用 `((MapItemSlot) packet).highway$mapItem()`。
+
+## 第八阶段 8.6　定向验证
+
+`HighwayNetworkProbe` 在独立服务端和客户端进程间交换包流，覆盖 70000 → 70001 方块映射、超过 32767 的物品双向换号、高编号地图物品、方块状态和破坏特效。区块测试使用模拟的世界服务，经过 51 和 56 号包的实际压缩、解压和 `Chunk.fillChunk`，检查方块、光照、元数据和复用区块时的旧数据清理。`HighwayEntityProbe` 覆盖箭矢包的 65535 和 70000 编号。上述探针没有运行完整游戏中的区块流送，也没有验证十万种物品的内存和贴图开销。
+
+## 第八阶段 8.7–8.9　高编号与地形生成
+
+协议 7 解除 65535 的限制。下落方块仍需要把编号和 8 位元数据放在一个正 int 内，破坏特效还需要 5 个标志位，因此全局运行时编号范围为 1–8388607，0 为空气。此数为编码上限，实际数量仍受内存和资源限制。测试通过预留空槽验证跨边界换号，没有构造七万种方块。
+
+新模组可在注册表冻结前调用 `Highway.registerTerrainPass`。以下示例仅演示如何替换一个方块，`ore` 为已经注册的方块。
+
+```java
+Highway.registerTerrainPass(Identifier.parse("example:ore_patch"), (world, terrain) -> {
+    if (world.isOverworld() && terrain.get(8, 32, 8).getBlock() == Block.stone) {
+        terrain.set(8, 32, 8, BlockState.of(ore, 0));
+    }
+});
+```
+
+回调按资源名排序，在 R196 的 `Chunk(World, byte[], int, int)` 构造完成时运行，先于提供器的光照计算。读档和网络接收不会触发。横向坐标为区块内的 0–15，Y 为 0–255。回调直接操作区块节，不触发邻居更新，不创建方块实体，避免访问相邻区块。旧模组直接写 byte 数组仍会丢失高位，应迁移到此入口。R196 的 `WorldGenMinable` 已通过 `World.setBlock` 传递整数编号。
+
+地图选色的计数空间按像素采样范围分配，频率相同时保留较小的编号。旧式数字构造器和旧配置沿用原有取值范围。方块与物品的预留检查分别查询自己的表。
+
+## 第九阶段 9.0a–b　状态定义、运行时编号和区块读写
+
+[方块状态、区块内存与存档兼容](stage-9.md) 规划了 9.0–9.5。首项是让同一种方块拥有超过 16 种状态，并在只改扩展属性时正确保存和同步。当前世界版本为 8，区块节格式为 2，联机协议为 8。
+
+9.0a 已实现按步长计算组合索引、惰性整数区间和按资源名排序的运行时状态区间。普通属性通过 `stateProperties` 声明，仍最多 16 种组合。探针可用 `StateDefinition.Builder.addExtended` 验证扩展属性。完整索引使用 `getStateIndex()`，`getMetadata()` 只返回兼容部分。运行时状态号 0 表示空气，其他编号只在冻结后有效。
+
+9.0b 已接入 World、Chunk 和 TerrainPass。每节首次写非默认扩展值时分配 4096 个 int，0 代表默认值。只改扩展值时标脏并沿用 World 的通知逻辑。同种方块只改 metadata 保留扩展值，替换方块时清除。探针在冻结前验证高编号方块的地形读写、改色、重复写入和替换，没有运行完整世界或渲染测试。
+
+## 第九阶段 9.0c　完整状态调色板
+
+**使用新测试世界。** 世界版本 8 拒绝版本 7，未提供原地转换。保留原档和对应的旧模组环境。区块节格式 2 按完整状态去重，空气只写 `Name`，未声明属性的方块写 `Name` 和字节 `Meta`，有属性的方块写 `Name` 和字符串字典 `Properties`。磁盘不再保存独立的 `Data` 数组。读档时先检查调色板、索引、光照和校验和，再以属性名和值还原当前定义下的状态。未知属性或值会拒绝加载。
+
+`highwayExtendedSection` 在冻结前用 Anvil 写入并重读同一高编号方块的颜色 0 和 23，覆盖非零默认色、重复状态和属性篡改。普通方块换号和版本检查分别由区块与世界探针验证。此处只覆盖区块节，物品保留扩展属性见 9.4。
+
+## 第九阶段 9.0d　完整状态联机同步
+
+协议 8 要求客户端和服务端一起更新。已解除扩展方块的冻结限制。注册时用 `stateProperties` 声明兼容属性，用 `extendedStateProperties` 声明扩展属性。在冻结前设置默认状态。以下示例中 `properties` 为待传入方块构造器的 `BlockBehaviour.Properties`。
+
+```java
+var facing = IntegerProperty.create("facing", 0, 3);
+var lit = BooleanProperty.create("lit");
+var color = IntegerProperty.create("color", 0, 31);
+properties.stateProperties(facing, lit).extendedStateProperties(color);
+```
+
+握手摘要包含属性分组、声明顺序、名称、值类型、取值顺序或整数范围以及默认状态。两端按资源名排序得到相同的运行时状态号。状态号只在当前布局下有效，不写入磁盘。普通方块 ID 和物品 ID 继续使用连接映射。
+
+| 路径 | 协议 8 行为 |
+| --- | --- |
+| 51、56 | 高编号节或分配了扩展表的节追加完整状态调色板。填充前校验与主数据中 metadata 的一致性 |
+| 53 | 写入完整状态号和兼容 metadata，读取时恢复客户端本地方块和完整状态 |
+| 52、97 | 每格 2 字节局部位置和 4 字节状态号，整批解码后再逐格应用 |
+| 实体同步 | `EntityDataSerializers.BLOCK_STATE` 使用一个 int 状态号，无需再次换号 |
+
+**搬运限制。** 扩展属性存在多个取值时，R196 活塞、BlockFalling 下落和末影人自然拾取会跳过这类方块。破坏特效仍使用兼容 metadata。物品栈从 9.4 起可显式保留扩展属性。旧模组直接操作原始数组或自行搬运方块时也可能丢失扩展值。
+
+`highwayNetworkRoundTrip` 用不同进程验证 70000 和 70001 两个本地槽位之间的完整状态同步。覆盖 51、56、53 号包流、实体状态、52 和 97 共用的记录编码，以及颜色取值范围不一致和协议 7 的拒绝。Mixin 探针检查两端注入。尚未运行完整游戏中的客户端更新、搬运和渲染流程。
+
+## 第九阶段 9.1　区块节内存调色板
+
+普通节保持原有存储。升级节的方块 ID 和扩展值分别使用 `SectionIntStorage`，兼容 metadata 继续使用 R196 的 4 位数组。这样旧接口单独改 metadata 时无需重新编码扩展值。只写入非默认扩展值时也可保留原有窄方块数组。世界版本 8、区块节格式 2 和协议 8 均保持不变。
+
+每份存储在单一值时省略索引。新增值先复用引用计数为零的位置，确实需要扩容时将容量翻倍，重建 `SimpleBitStorage`。为限制写入时线性查找的成本，暂定每份调色板最多 256 项。出现第 257 个同时存在的值时转为直接数组，后续逐格修改不自动降级。重载时重新构建。Anvil 写盘取独立快照，网络采集直接取状态。
+
+| 单份存储 | 数组有效载荷 |
+| --- | ---: |
+| 未分配 | 0 B |
+| 单值 | 6 B |
+| 容量 2 | 524 B |
+| 容量 4 | 1,048 B |
+| 容量 256 | 5,632 B |
+| 直接数组 | 16,384 B |
+
+`highwayExtendedSection` 的样本包含空气和一种高编号方块，扩展值包含默认值和两种非默认颜色。两份数组原共占 32,768 B，现为 1,572 B，保存重载前后相同。该数字只计新增数组的元素，不含对象头、引用、原版数组及序列化临时分配。注册堆增量与服务端每刻耗时见 9.5。
+
+## 第九阶段 9.2　缺失模组只读预览
+
+正常加载和保存仍会拒绝缺失注册项。诊断按注册表、命名空间列出缺失资源名。快照记录世界保存时的全部注册键，清单中的方块不一定实际放置过。
+
+关闭世界并复制存档目录。启动客户端时添加以下 JVM 参数，将第一行换成副本的路径。只给第一行会生成世界注册表清单。第二行可选，依次指定维度、区块 X 和区块 Z。
+
+```text
+-Dfish.highway.preview=/path/to/world-copy
+-Dfish.highway.previewChunk=0,2,3
+```
+
+注册表冻结后，日志会给出游戏工作目录下 `debug/highway-preview-*.html` 的路径。打开本地报告，选择高度并点击橙色占位格查看坐标、原始方块资源名、属性或 Meta 和关联方块实体类型。示例区块覆盖主世界 X 32–47、Z 48–63。负坐标用向下取整除以 16 换算。预览参数只触发报告，不改变游戏正常启动流程。专用服务器的正常启动仍会加载其配置的世界。
+
+预览使用版本 8 的主文件 `level.dat`，直接以只读模式访问指定维度的区域文件，校验快照、区块位置、区块节掩码、光照、索引和调色板校验和。没有主文件或指定区块未生成时会报告错误，不回退备份或生成区块。报告只展示缺失方块或方块实体的位置，不生成游戏内替代方块。不会加载玩家背包、实体和计划刻，也不验证这些内容或方块实体内部数据是否能恢复。
+
+模组可在冻结后调用 `WorldPreview.open(path)`，用 `missing()` 获取分组清单，或用 `chunk(dimension, chunkX, chunkZ)` 查询占位格。每个占位格的 `tile()` 返回关联 NBT 副本或 null。报告不导出 NBT 正文。重新装回原模组后，再次预览同一副本并正常加载检查。预览没有改写原始记录，缺失项清单为空也不代表整个存档已通过校验。
+
+## 第九阶段 9.3　资源名与属性迁移
+
+这是给模组和维护工具调用的离线 Java API。关闭源世界，在目标模组完成注册并冻结后调用。只支持 Highway 世界版本 8 和区块节格式 2。迁移不会向全局注册表安装别名，也不会在正常加载时自动执行。
+
+```java
+import java.nio.file.Path;
+import net.minecraft.core.registries.BuiltInRegistries;
+import org.moddedmite.fishloader.builtin.highway.game.serialization.MigrationPlan;
+import org.moddedmite.fishloader.builtin.highway.game.serialization.WorldMigration;
+
+// 在抛出或处理 IOException 的方法中运行
+var plan = new MigrationPlan("example:lamp_v2")
+        .rename(BuiltInRegistries.BLOCK, "example:lamp", "example:lantern")
+        .rename(BuiltInRegistries.ITEM, "example:lamp", "example:lantern")
+        .property("example:lamp", "color", "hue")
+        .value("example:lamp", "color", "0", "23")
+        .added("example:lamp", "lit", "true");
+var source = Path.of("saves/old-world");
+var preview = WorldMigration.inspect(source, plan);
+var result = WorldMigration.copy(source, Path.of("saves/new-world"), plan);
+```
+
+- 版本标识用完整资源名。方块、物品、实体类型和方块实体类型分别声明。方块没有物品形式时省略对应物品规则。属性规则使用旧方块名和值所在的旧属性名，新增属性使用目标属性名。只接受一步映射，拒绝循环、链式改名、重复目标、未知目标和会合并不同调色板项的转换。
+- `inspect` 只读试跑，`copy` 自带试跑。报告返回版本、区块数及变更记录数。计数按调色板项或引用字段计算，不按方块格数计算。目标必须是源目录外尚不存在的目录。写入临时目录后重读比较 NBT，确认通过再发布。失败时查看异常中的文件名、坐标或临时目录。新副本不继承会话锁和旧版 `level.dat_old`。迁移历史写入副本的 `fish-highway-migrations.txt`，同一版本不能重复应用。
+- 处理世界快照、区块调色板、计划刻、村庄农田、实体与方块实体类型、常见物品栈以及玩家 NBT 内的采掘、制作、使用和损坏统计。原始区块节校验通过后才转换属性并更新校验和。新旧注册顺序可以不同。
+- 若带 `nanotime` 校验的玩家主背包或盔甲需要物品改名，当前版本会拒绝迁移。不能验证的容器校验布局也会中止。不会推断旧数字 metadata 对应的属性，不处理模组私有 NBT、外部客户端统计或药水和附魔改名。未识别的普通文件按原样复制。应保留原档，并在新副本中检查实际游戏行为。
+
+## 第九阶段 9.4　物品携带属性和兼容性诊断
+
+注册方块并创建物品形式后，在冻结前调用一次 `Highway.preserveOnItem`。属性必须是定义时使用的扩展属性实例。双端应声明相同的保留集合，握手会校验该集合。未声明的方块沿用原来的行为。
+
+```java
+// lamp 已注册，COLOR 是传给 extendedStateProperties 的同一个属性
+Highway.preserveOnItem(lamp, COLOR);
+```
+
+| 游戏路径 | 支持范围 |
+| --- | --- |
+| 默认掉落 | 创建带世界坐标的 BlockBreakInfo 时捕获原状态。通过 createEntityItem 掉落该方块自身的 ItemBlock 时，在物品副本上写入选中属性，其他掉落物不受影响 |
+| 中键拾取 | 按物品、适用的子类型和 NBT 匹配快捷栏。创造模式找不到匹配物品时优先使用空位，满栏时替换当前格。生存模式只选择已有匹配项 |
+| 手持放置 | R196 先计算放置 metadata。再从物品标签恢复选中的扩展属性。其他扩展属性取默认值。标签缺失时使用默认值，标签存在但方块名、属性或取值不符时拒绝放置 |
+| 资源迁移 | 9.3 的物品栈迁移同步转换 `tag.FishHighwayState.Name` 和 `Properties`。只把目标方块声明随物品保留的新增属性写入物品。原始物品本身的改名仍需单独声明 |
+| 外观 | 模组可在 `getBlockTexture` 内调用 `Highway.getBlockState(view, x, y, z)` 选择图标。World 和 ChunkCache 支持完整属性，缓存外返回空气，其他 IBlockAccess 实现只提供兼容 metadata 和默认扩展值 |
+| 活塞、下落、末影人 | 继续执行 9.0d 的搬运限制。方块实体 NBT 不会自动复制到物品。自定义掉落、放置或搬运若绕过上述入口，需要由模组接入 |
+
+自定义掉落可用 `BlockItemState.capture(stack, state)` 取得携带属性的栈，注意使用返回值。自定义放置可用 `BlockItemState.restore(block, stack, metadata)` 解析，在写入世界前处理无效标签抛出的 `IllegalArgumentException`。旧模组直接写数组、缓存已替换数组引用或自定义数字打包仍可能丢失数据。
+
+```java
+var info = BlockDiagnostics.describe(Identifier.parse("example:lamp"));
+var defaultMeta = info.defaultState().getMetadata();
+var properties = info.attributes();
+var layout = BlockDiagnostics.section(chunk.getBlockStorageArray()[y >> 4]);
+```
+
+`describe` 返回物品形式、状态数量、默认状态、每个属性的可选值数量、默认值、兼容 metadata 标记、物品保留标记及搬运限制。未声明属性的旧方块按 16 种原始 metadata 报告，默认值为 0。`section` 只检查传入节，显示原生 8/12 位、单值、调色板容量或直接数组，以及 9.1 的额外数组有效载荷。
+
+探针验证了物品 NBT、跨进程同步、越界值拒绝、物品属性迁移和区块诊断。Mixin 检查覆盖双端注入。游戏方法的实机验收见 9.5。
+
+## 第九阶段 9.5　实机与容量基线
+
+[实测与复现](stage-9.md#95-实测与复现) 记录了独立客户端、服务端及批量注册结果。容量验证最高一档实注册 10,000 种方块、对应的 10,000 种方块物品及 50,000 种独立物品。编号可动态扩容，仍有以下边界。
+
+- 方块槽 0 留给空气，最大编号 8,388,607。物品数组长度上限为 `Integer.MAX_VALUE - 8`。原版和其他模组已占用的槽位也计入容量。
+- 所有方块非空气状态组合累计不超过 `Integer.MAX_VALUE`，每种方块兼容 metadata 组合不超过 16。实际资源量还受堆、贴图和模组自身限制。
+- 声明状态属性后，基础 Block 的 `isValidMetadata` 按兼容属性组合数校验，避免选取有效朝向时误报。子类自行重写该方法时需保持一致。未声明属性的旧方块保持原校验。
+
+批量注册用同一个 batch 提交，待注册完成再取对象。下例的 Lamp 使用 9.0d 的属性定义，Ingot 使用普通物品构造器。
+
+```java
+var batch = Highway.batch();
+var lamp = batch.block(Identifier.parse("example:lamp"), Lamp::new);
+var ingot = batch.item(Identifier.parse("example:ingot"), Ingot::new);
+batch.register();
+Highway.preserveOnItem(lamp.get(), Lamp.COLOR);
+```
 
 ## 早期设计记录
 

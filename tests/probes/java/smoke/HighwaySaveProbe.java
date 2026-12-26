@@ -44,7 +44,18 @@ public final class HighwaySaveProbe {
             }
             Item copper = missing ? null : Highway.registerItem(Identifier.parse("probe:copper"), Ingot::new);
             Block ore = Highway.registerBlock(Identifier.parse("probe:copper_ore"), Ore::new);
+            var reserved = org.moddedmite.fishloader.builtin.highway.api.LegacyBindings.of(Item.class);
+            for (int id = 4098; id < 32000; id++) reserved.reserveSlot(id);
+            var batch = Highway.batch();
+            for (int i = 0; i < 769; i++) batch.item(Identifier.parse("probe:extra_" + i), Ingot::new);
+            var wide = batch.item(Identifier.parse("probe:wide"), Ingot::new);
+            batch.register();
             BuiltInRegistries.freeze();
+            var encoded = new NBTTagCompound();
+            new ItemStack(wide.get()).writeToNBT(encoded);
+            if (wide.get().itemID < 32768 || ItemStack.loadItemStackFromNBT(encoded).getItem() != wide.get()) {
+                throw new AssertionError("Wide stack lost its item slot");
+            }
             ItemStackSerialization.requireWorldReady();
             Path path = Path.of(args[2]);
             if (missing) {
@@ -176,7 +187,7 @@ public final class HighwaySaveProbe {
             var packet = new ByteArrayOutputStream();
             Packet.writeItemStack(stack, new DataOutputStream(packet));
             var input = new DataInputStream(new ByteArrayInputStream(packet.toByteArray()));
-            if (input.readShort() != copper.itemID) throw new AssertionError("Changed packet format");
+            if (input.readInt() != copper.itemID) throw new AssertionError("Changed packet format");
             input.reset();
             if (Packet.readItemStack(input).getItem() != copper) throw new AssertionError("Packet round trip failed");
             stack.stackSize--;

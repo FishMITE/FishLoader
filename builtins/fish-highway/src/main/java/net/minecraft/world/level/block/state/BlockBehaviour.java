@@ -27,6 +27,7 @@ public final class BlockBehaviour {
         private float resistance = Float.NaN;
         private int light = -1;
         private boolean ticks;
+        private final List<Property<?>> extended = new ArrayList<>();
         private final List<Property<?>> stateProperties = new ArrayList<>();
 
         public static Properties of() {
@@ -90,6 +91,11 @@ public final class BlockBehaviour {
             return this;
         }
 
+        public Properties extendedStateProperties(Property<?>... properties) {
+            extended.addAll(List.of(properties));
+            return this;
+        }
+
         public Properties texture(Identifier value) {
             texture = Objects.requireNonNull(value);
             return this;
@@ -112,7 +118,7 @@ public final class BlockBehaviour {
         /** Apply before initializeBlock and the paired ItemBlock construction. */
         public void apply(Block block) {
             ((BlockInitialization) block).highway$properties(hardness, resistance, light, ticks);
-            ((BlockInitialization) block).highway$stateDefinition(stateProperties.toArray(Property<?>[]::new));
+            ((BlockInitialization) block).highway$stateDefinition(stateProperties.toArray(Property<?>[]::new), extended.toArray(Property<?>[]::new));
             if (texture != null) block.setTextureName(texture.toString());
         }
     }

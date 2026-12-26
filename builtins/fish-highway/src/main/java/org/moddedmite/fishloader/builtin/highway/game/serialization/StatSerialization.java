@@ -15,6 +15,16 @@ public final class StatSerialization {
     private static final String ACHIEVEMENT = "mite:achievement";
     private static volatile Map<Key, StatBase> named = Map.of();
 
+    // The four vanilla categories each own 65536 IDs. Allocate additions outside those ranges.
+    private static int nextStat = 0x1040000;
+
+    private static int allocateStat() {
+        while (StatList.getStat(nextStat) != null) nextStat = Math.incrementExact(nextStat);
+        int id = nextStat;
+        nextStat = Math.incrementExact(nextStat);
+        return id;
+    }
+
     private StatSerialization() {}
 
     private record Key(String category, String name) {
@@ -44,7 +54,9 @@ public final class StatSerialization {
             // Preserve vanilla's shared statistics for related blocks (lit/unlit etc.).
             if (stats[slot] != null) return;
             String display = this == MINED ? Block.blocksList[slot].getLocalizedName() : Item.itemsList[slot].getStatName();
-            var stat = new StatCrafting(base + slot, StatCollector.translateToLocalFormatted(translation, display), slot);
+            int legacyLimit = this == MINED ? 4096 : 32000;
+            int id = slot < legacyLimit && StatList.getStat(base + slot) == null ? base + slot : allocateStat();
+            var stat = new StatCrafting(id, StatCollector.translateToLocalFormatted(translation, display), slot);
             stats[slot] = stat.registerStat();
             if (this == MINED) StatList.objectMineStats.add(stat);
             if (this == USED && !(Item.itemsList[slot] instanceof ItemBlock)) StatList.itemStats.add(stat);
@@ -114,7 +126,7 @@ public final class StatSerialization {
         if (stat instanceof StatCrafting crafting) {
             int slot = crafting.getItemID();
             for (Action action : Action.values()) {
-                if (stat.statId == action.base + slot && slot >= 0 && slot < action.stats.length
+                if (slot >= 0 && slot < action.stats.length
                         && action.stats[slot] == stat) {
                     return new Key(action.category, action.name(slot));
                 }
@@ -155,7 +167,8 @@ public final class StatSerialization {
         for (Action action : Action.values()) {
             for (int slot = 0; slot < action.stats.length; slot++) {
                 var stat = action.stats[slot];
-                if (stat == null || stat.statId != action.base + slot) continue;
+                if (!(stat instanceof StatCrafting crafting) || crafting.getItemID() != slot
+                        || StatList.getStat(stat.statId) != stat) continue;
                 if (action == Action.MINED ? BuiltInRegistries.BLOCK.byId(slot) == null :
                         BuiltInRegistries.ITEM.byId(slot) == null) continue;
                 entries.put(action.category + "|" + action.name(slot), stat.statId);

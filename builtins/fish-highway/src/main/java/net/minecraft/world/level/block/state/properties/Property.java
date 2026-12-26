@@ -19,6 +19,14 @@ public abstract class Property<T extends Comparable<T>> {
     public abstract Collection<T> getPossibleValues();
     public abstract String getName(T value);
     public final Optional<T> getValue(String name) {
+        if (this instanceof IntegerProperty) {
+            try {
+                T value = valueClass.cast(Integer.valueOf(name));
+                return isValidValue(value) && getName(value).equals(name) ? Optional.of(value) : Optional.empty();
+            } catch (NumberFormatException invalid) {
+                return Optional.empty();
+            }
+        }
         return getPossibleValues().stream().filter(v -> getName(v).equals(name)).findFirst();
     }
     public final boolean isValidValue(Object value) { return valueClass.isInstance(value) && getPossibleValues().contains(value); }

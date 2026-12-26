@@ -293,7 +293,7 @@ public final class HighwayEntityProbe {
 
         private static byte[] encodePackets() throws IOException {
             var sender = new EntityEnderman(null);
-            sender.setCarried(4095);
+            sender.setCarried(70000);
             sender.setCarryingData(15);
             var buffer = new ByteArrayOutputStream();
             var out = new DataOutputStream(buffer);
@@ -303,7 +303,7 @@ public final class HighwayEntityProbe {
             packet.throwerEntityId = 1;
             packet.arrow_stuck_in_block = true;
             packet.arrow_in_data = 13;
-            for (int slot : new int[]{0, 128, 255, 256, 0xa5c, 4095}) {
+            for (int slot : new int[]{0, 128, 255, 256, 0xa5c, 4095, 4096, 65535, 70000}) {
                 packet.arrow_in_tile = slot;
                 packet.writePacketData(out);
                 check(packet.arrow_in_tile == slot && packet.arrow_in_data == 13, "Packet mutated");
@@ -316,8 +316,8 @@ public final class HighwayEntityProbe {
             var in = new DataInputStream(new ByteArrayInputStream(bytes));
             var receiver = new EntityEnderman(null);
             receiver.getDataWatcher().updateWatchedObjectsFromList(DataWatcher.readWatchableObjects(in));
-            check(receiver.getCarried() == 4095 && receiver.getCarryingData() == 15, "Watcher");
-            for (int slot : new int[]{0, 128, 255, 256, 0xa5c, 4095}) {
+            check(receiver.getCarried() == 70000 && receiver.getCarryingData() == 15, "Watcher");
+            for (int slot : new int[]{0, 128, 255, 256, 0xa5c, 4095, 4096, 65535, 70000}) {
                 var read = new Packet23VehicleSpawn();
                 read.readPacketData(in);
                 check(read.arrow_in_tile == slot && read.arrow_in_data == 13, "Arrow packet " + slot);

@@ -3,7 +3,6 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.minecraft.RenderItem;
 import org.moddedmite.fishloader.builtin.highway.game.BlockItemSlots;
-import org.moddedmite.fishloader.builtin.highway.game.RuntimeSlots;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
@@ -14,6 +13,6 @@ public abstract class RenderItemMixin {
             target = "Lnet/minecraft/ItemStack;itemID:I"))
     private int highway$blockTextureSlot(int slot) {
         int block = BlockItemSlots.forComparison(slot);
-        return block < RuntimeSlots.BLOCK_COUNT ? block : 0;
+        return block < net.minecraft.Block.blocksList.length ? block : 0;
     }
 }

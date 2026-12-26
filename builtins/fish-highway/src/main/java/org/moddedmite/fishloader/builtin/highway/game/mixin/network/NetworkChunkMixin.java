@@ -1,6 +1,8 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.network;
 
 import net.minecraft.Chunk;
+import org.moddedmite.fishloader.builtin.highway.game.WideSection;
+import org.moddedmite.fishloader.builtin.highway.game.network.ChunkPalettes;
 import net.minecraft.ExtendedBlockStorage;
 import org.moddedmite.fishloader.builtin.highway.game.network.RegistryConnection;
 import org.spongepowered.asm.mixin.Mixin;
@@ -13,6 +15,7 @@ public abstract class NetworkChunkMixin {
     @Redirect(method = "fillChunk", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/ExtendedBlockStorage;getBlockLSBArray()[B"))
     private byte[] highway$startSection(ExtendedBlockStorage section, byte[] data, int primary, int extra, boolean full) {
+        ((WideSection) (Object) section).highway$reset();
         if (!full && section.getBlockMSBArray() != null && (extra & (1 << (section.getYLocation() >> 4))) == 0) {
             section.clearMSBArray();
         }
@@ -22,6 +25,7 @@ public abstract class NetworkChunkMixin {
     @Redirect(method = "fillChunk", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/ExtendedBlockStorage;removeInvalidBlocks()V"))
     private void highway$translateSection(ExtendedBlockStorage section) {
+        if (ChunkPalettes.restore(section)) return;
         RegistryConnection.ids().section(section);
         section.removeInvalidBlocks();
     }

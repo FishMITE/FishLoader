@@ -43,6 +43,12 @@ class LaunchTest {
     }
 
     @Test
+    void highwayExtendedSection(@TempDir Path dir) throws Exception {
+        run(dir, classpath("server"), Map.of("minecraft.path", GAME, "fabric.addMods", FIXTURES.resolve("stack")),
+                "smoke.HighwaySectionProbe", "server", "extended").expect("Extended section verified");
+    }
+
+    @Test
     void highwaySectionRoundTrip(@TempDir Path dir) throws Exception {
         var world = Files.createDirectory(dir.resolve("world"));
         var properties = Map.of("minecraft.path", GAME, "fabric.addMods", FIXTURES.resolve("stack"));
@@ -52,11 +58,13 @@ class LaunchTest {
         for (String mode : new String[]{"write", "missing", "read", "reload"}) {
             String side = mode.equals("read") ? "client" : "server";
             byte[] before = mode.equals("missing") ? Files.readAllBytes(region) : null;
+            byte[] metadata = mode.equals("missing") ? Files.readAllBytes(world.resolve("level.dat")) : null;
             byte[] structures = mode.equals("missing") ? Files.readAllBytes(village) : null;
             var result = run(dir.resolve(mode), classpath(side), properties, "smoke.HighwaySectionProbe",
                     side, mode, world.toString());
             result.expect("Highway section " + mode + " verified", "Highway block references " + mode + " verified");
             if (before != null) {
+                assertArrayEquals(metadata, Files.readAllBytes(world.resolve("level.dat")));
                 assertArrayEquals(before, Files.readAllBytes(region));
                 assertArrayEquals(structures, Files.readAllBytes(village));
             } else {
@@ -70,9 +78,12 @@ class LaunchTest {
     @Test
     void highwayNetworkRoundTrip(@TempDir Path dir) throws Exception {
         for (String side : new String[]{"server", "client"}) {
-            run(dir.resolve(side), classpath(side), Map.of("minecraft.path", GAME), "smoke.HighwayNetworkProbe",
+            run(dir.resolve(side), classpath(side), Map.of("minecraft.path", GAME, "fabric.addMods", FIXTURES.resolve("stack")),
+                    "smoke.HighwayNetworkProbe",
                     side, dir.toString()).expect("Highway network " + side + " verified");
         }
+        run(dir.resolve("colors"), classpath("client"), Map.of("minecraft.path", GAME, "probe.otherColors", true),
+                "smoke.HighwayNetworkProbe", "client", dir.toString()).expect("Highway rejected incompatible state definition");
         run(dir.resolve("mismatch"), classpath("client"), Map.of("minecraft.path", GAME, "probe.extraField", true),
                 "smoke.HighwayNetworkProbe", "client", dir.toString()).expect("Highway rejected incompatible entity layout");
     }

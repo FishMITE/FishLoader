@@ -8,15 +8,42 @@ import net.minecraft.world.level.block.state.properties.Property;
 
 import static net.minecraft.core.registries.BuiltInRegistries.BLOCK;
 
-/** R196 state: a registered block and its four metadata bits. Air has no backing Block. */
-public record BlockState(Block block, int metadata) {
+/** A registered block, legacy metadata and extended properties. Air has no backing Block. */
+public record BlockState(Block block, int metadata, int extension) {
+    public BlockState(Block block, int metadata) {
+        this(block, metadata, defaultExtension(block));
+    }
+
+    private static int defaultExtension(Block block) {
+        var definition = StateDefinition.forBlock(block);
+        if (definition == null || definition.getExtensionCount() == 1) return 0;
+        return ((BlockStateAccess) block).defaultBlockState().extension();
+    }
+
+    public static BlockState fromIndex(Block block, int index) {
+        var definition = StateDefinition.forBlock(Objects.requireNonNull(block));
+        int width = definition == null ? 1 : definition.getExtensionCount();
+        return new BlockState(block, index / width, index % width);
+    }
+
+    public int getStateIndex() {
+        var definition = StateDefinition.forBlock(block);
+        return definition == null ? metadata : metadata * definition.getExtensionCount() + extension;
+    }
+
     public static final BlockState AIR = new BlockState(null, 0);
 
     public BlockState {
         if ((metadata & ~15) != 0 || (block == null && metadata != 0)) {
             throw new IllegalArgumentException("Invalid block metadata " + metadata);
         }
-        if (block != null && (block.blockID <= 0 || block.blockID > 4095
+        var definition = StateDefinition.forBlock(block);
+        int width = definition == null ? 1 : definition.getExtensionCount();
+        if (extension < 0 || extension >= width || (definition != null && !definition.getProperties().isEmpty()
+                && metadata >= definition.getStateCount() / width)) {
+            throw new IllegalArgumentException("Invalid block state combination");
+        }
+        if (block != null && (block.blockID <= 0 || block.blockID >= Block.blocksList.length
                 || (BLOCK.byId(block.blockID) != block && Block.blocksList[block.blockID] != block))) {
             throw new IllegalArgumentException("Unregistered block at slot " + block.blockID);
         }
@@ -34,19 +61,19 @@ public record BlockState(Block block, int metadata) {
         if (isAir()) throw new IllegalStateException("Air has no block properties");
         var definition = StateDefinition.forBlock(block);
         if (definition == null) throw new IllegalStateException("No state definition for " + identifier());
-        return (T) definition.getValue(metadata, property);
+        return (T) definition.getValue(getStateIndex(), property);
     }
     public <T extends Comparable<T>> BlockState setValue(Property<T> property, T value) {
         if (isAir()) throw new IllegalStateException("Air has no block properties");
         var definition = StateDefinition.forBlock(block);
         if (definition == null) throw new IllegalStateException("No state definition for " + identifier());
-        return of(block, definition.getMetadataFor(property, value, metadata));
+        return definition.state(definition.withValue(property, value, getStateIndex()));
     }
     public BlockState cycle(Property<?> property) {
         if (isAir()) throw new IllegalStateException("Air has no block properties");
         var definition = StateDefinition.forBlock(block);
         if (definition == null) throw new IllegalStateException("No state definition for " + identifier());
-        return of(block, definition.cycle(property, metadata));
+        return definition.state(definition.cycle(property, getStateIndex()));
     }
     public Identifier identifier() {
         return isAir() ? Identifier.withDefaultNamespace("air") : BLOCK.getKey(block);

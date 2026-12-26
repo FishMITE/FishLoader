@@ -4,7 +4,6 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.minecraft.RenderBiped;
 import net.minecraft.RenderPlayer;
 import org.moddedmite.fishloader.builtin.highway.game.BlockItemSlots;
-import org.moddedmite.fishloader.builtin.highway.game.RuntimeSlots;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;
@@ -16,7 +15,7 @@ public abstract class EquipmentMixin {
     @ModifyConstant(method = {"func_130005_c", "renderSpecials"}, constant = @Constant(intValue = 256),
             require = 2, allow = 2)
     private int highway$blockLimit(int original) {
-        return RuntimeSlots.BLOCK_COUNT;
+        return net.minecraft.Block.blocksList.length;
     }
 
     // Only the first Item.itemID is the helmet test. The other two compare skull items.

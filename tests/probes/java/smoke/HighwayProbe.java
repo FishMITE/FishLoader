@@ -61,7 +61,18 @@ public final class HighwayProbe {
             if (properties.getMetadata(java.util.Map.of(powered, true, age, 2)) != 6) {
                 throw new AssertionError("Deterministic property metadata mapping");
             }
-            reject(() -> net.minecraft.world.level.block.state.properties.IntegerProperty.create("wide", 0, 16));
+            var color = net.minecraft.world.level.block.state.properties.IntegerProperty.create("color", 0, 31);
+            var lamp = net.minecraft.world.level.block.state.StateDefinition.builder(new Object())
+                    .add(powered, age).addExtended(color).create();
+            int blue = lamp.withValue(color, 23, 6 * 32);
+            if (lamp.getStateCount() != 256 || blue != 215 || lamp.getMetadata(lamp.getValues(blue)) != 6
+                    || lamp.getStateIndex(lamp.getValues(blue)) != blue || lamp.cycle(color, 255) != 224)
+                throw new AssertionError("Extended property indexing");
+            reject(() -> lamp.withValue(color, 32, blue));
+            reject(() -> net.minecraft.world.level.block.state.StateDefinition.builder(new Object()).add(color).create());
+            var large = net.minecraft.world.level.block.state.properties.IntegerProperty.create("large", 0, 100000000);
+            reject(() -> net.minecraft.world.level.block.state.StateDefinition.builder(new Object())
+                    .addExtended(color, large).create());
             var typeName = Identifier.parse("probe:shared");
             var entityKey = Highway.entityTypeKey(typeName);
             var builder = EntityType.Builder.of((type, world) -> {
@@ -269,6 +280,10 @@ public final class HighwayProbe {
             throw new AssertionError("Missing startup boundary fixture");
         } catch (StartupBoundary expected) {
             if (!BuiltInRegistries.isFrozen()) throw new AssertionError("Automatic registry freeze missing");
+            var states = org.moddedmite.fishloader.builtin.highway.game.RuntimeStates.get();
+            var stone = net.minecraft.world.level.block.state.BlockState.of(Block.stone, 15);
+            if (!states.decode(0).isAir() || !states.decode(states.encode(stone)).equals(stone))
+                throw new AssertionError("Frozen state ranges");
             checkGameSlots();
             reject(() -> new ProbeItem(6001));
             System.out.println("Highway automatic freeze verified on " + side);

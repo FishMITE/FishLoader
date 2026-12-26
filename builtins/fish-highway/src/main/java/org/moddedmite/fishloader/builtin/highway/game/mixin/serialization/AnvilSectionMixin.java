@@ -3,6 +3,8 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin.serialization;
 import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.AnvilChunkLoader;
 import net.minecraft.Chunk;
+import net.minecraft.ExtendedBlockStorage;
+import org.moddedmite.fishloader.builtin.highway.game.WideSection;
 import net.minecraft.CompressedStreamTools;
 import net.minecraft.NBTBase;
 import net.minecraft.NBTTagCompound;
@@ -47,6 +49,30 @@ public abstract class AnvilSectionMixin {
         if (!(level.getTag("xPos") instanceof NBTTagInt savedX) || savedX.data != x
                 || !(level.getTag("zPos") instanceof NBTTagInt savedZ) || savedZ.data != z) {
             throw new RegistrySerializationException("Wrong chunk coordinates at [" + x + ", " + z + "]");
+        }
+    }
+
+    @Redirect(method = "writeChunkToNBT", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/ExtendedBlockStorage;getBlockLSBArray()[B", ordinal = 1))
+    private byte[] highway$captureWide(ExtendedBlockStorage section, @Local(index = 10) NBTTagCompound tag) {
+        int[] wide = ((WideSection) (Object) section).highway$blocks();
+        if (wide != null) tag.setIntArray(SectionSerialization.WIDE, wide);
+        int[] extensions = ((WideSection) (Object) section).highway$extensions();
+        if (extensions != null) tag.setIntArray(SectionSerialization.EXTENSIONS, extensions);
+        return section.getBlockLSBArray();
+    }
+
+    @Redirect(method = "readChunkFromNBT", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/ExtendedBlockStorage;removeInvalidBlocks()V"))
+    private void highway$restoreWide(ExtendedBlockStorage section, @Local(index = 12) NBTTagCompound tag) {
+        if (tag.hasKey(SectionSerialization.WIDE)) {
+            ((WideSection) (Object) section).highway$load(tag.getIntArray(SectionSerialization.WIDE));
+        } else section.removeInvalidBlocks();
+        if (tag.hasKey(SectionSerialization.EXTENSIONS)) {
+            int[] extensions = tag.getIntArray(SectionSerialization.EXTENSIONS);
+            var access = (WideSection) (Object) section;
+            for (int i = 0; i < extensions.length; i++)
+                if (extensions[i] != 0) access.highway$extension(i, extensions[i]);
         }
     }
 

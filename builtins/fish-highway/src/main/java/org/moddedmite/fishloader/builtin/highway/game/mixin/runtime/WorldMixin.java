@@ -1,9 +1,10 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
 import com.llamalad7.mixinextras.sugar.Local;
+import org.moddedmite.fishloader.builtin.highway.game.StateWrite;
+import org.moddedmite.fishloader.builtin.highway.game.WideSection;
 import net.minecraft.ExtendedBlockStorage;
 import net.minecraft.World;
-import net.minecraft.Block;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.WorldBlockStateAccess;
 import net.minecraft.world.level.block.state.BlockState;
@@ -16,15 +17,21 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class WorldMixin implements WorldBlockStateAccess {
     @Override public BlockState getBlockState(BlockPos pos) {
         World world = (World) (Object) this;
-        Block block = world.getBlock(pos.getX(), pos.getY(), pos.getZ());
-        return block == null ? BlockState.AIR : BlockState.of(block, world.getBlockMetadata(pos.getX(), pos.getY(), pos.getZ()));
+        int x = pos.getX(), y = pos.getY(), z = pos.getZ();
+        if (!world.isWithinBlockBounds(x, y, z)) return BlockState.AIR;
+        var chunk = world.getChunkFromChunkCoords(x >> 4, z >> 4);
+        if (chunk.isEmpty()) return BlockState.AIR;
+        var section = chunk.getBlockStorageArray()[y >> 4];
+        return section == null ? BlockState.AIR :
+                ((WideSection) (Object) section).highway$state(x & 15, y & 15, z & 15);
     }
 
     @Override public boolean setBlock(BlockPos pos, BlockState state, int flags) {
         World world = (World) (Object) this;
         if (state == null) throw new NullPointerException("state");
         int id = state.isAir() ? 0 : state.getBlock().blockID;
-        return world.setBlock(pos.getX(), pos.getY(), pos.getZ(), id, state.getMetadata(), flags);
+        return StateWrite.apply(world, pos, state, () ->
+                world.setBlock(pos.getX(), pos.getY(), pos.getZ(), id, state.getMetadata(), flags));
     }
 
     @Inject(method = "getBlockId", cancellable = true, at = @At(value = "FIELD",

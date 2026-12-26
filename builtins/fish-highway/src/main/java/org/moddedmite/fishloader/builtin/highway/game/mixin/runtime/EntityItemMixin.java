@@ -3,7 +3,6 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.minecraft.EntityItem;
 import org.moddedmite.fishloader.builtin.highway.game.BlockItemSlots;
-import org.moddedmite.fishloader.builtin.highway.game.RuntimeSlots;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;
@@ -15,7 +14,7 @@ public abstract class EntityItemMixin {
     @ModifyConstant(method = {"isImmuneToExplosion", "handleExplosion"},
             constant = @Constant(intValue = 256), require = 2, allow = 2)
     private int highway$blockLimit(int original) {
-        return RuntimeSlots.BLOCK_COUNT;
+        return net.minecraft.Block.blocksList.length;
     }
 
     @ModifyExpressionValue(method = "isImmuneToExplosion", allow = 1,
