@@ -30,4 +30,14 @@ with zipfile.ZipFile(jar) as archive:
         if name.startswith(("example/ExampleData", "example/WorldgenData", "net/minecraft/data/")) or \
                 name.endswith((".DataEntrypoint", ".datagen-cache")):
             sys.exit(f"Unexpected datagen entry in {jar}: {name}")
+manifest = output.parent / ".datagen.datagen-cache"
+owners = {path: owner for owner, _, path in
+          (line.split("\t") for line in manifest.read_text().splitlines())}
+
+for folder, keys in {"dimension": {"ridge", "basin"}, "dimension_type": {"sky", "midnight"}}.items():
+    found = {name for name in expected if f"/{folder}/" in name}
+    if found != {f"data/example/{folder}/{key}.json" for key in keys}:
+        sys.exit(f"Unexpected dimension resources: {found}")
+    if any(owners.get(path) != "example/server/registry entries" for path in found):
+        sys.exit(f"Wrong provider or side for {folder}")
 print(f"Verified {len(expected)} fixture files in {jar.name}")

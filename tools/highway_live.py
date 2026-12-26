@@ -10,14 +10,15 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 BASE = ROOT / 'build/benchmark/highway-live'
 
 
-def launch(side, run, port, attempt=0):
+def launch(side, run, port, attempt=0, fixture="live", extra=(), username="LampProbe"):
     reload_world = side == 'server' and attempt == 1
     folder = run / (side + str(0 if reload_world else attempt))
     folder.mkdir(exist_ok=reload_world)
     args = ['java', '-Xmx2G', '-Djava.awt.headless=true', '-Dfabric.development=true',
             '-Dminecraft.client.jar=' + (BASE / 'game.path').read_text(),
-            '-Dfabric.addMods=' + str(ROOT / 'tests/mods/live'), '-Dprobe.liveDir=' + str(run),
+            '-Dfabric.addMods=' + str(ROOT / 'tests/mods' / fixture), '-Dprobe.liveDir=' + str(run),
             '-cp', (BASE / (side + '.cp')).read_text()]
+    args.extend(extra)
     if side == 'server':
         if reload_world:
             args += ['-Dprobe.reverse=true', '-Dprobe.reload=true']
@@ -31,7 +32,7 @@ def launch(side, run, port, attempt=0):
         args += ['--enable-native-access=ALL-UNNAMED', '-Dprobe.reverse=true', '-Dfish.renderer=opengl',
                  'net.xiaoyu233.fml.relaunch.client.Main', '--version', '1.6.4', '--gameDir', str(folder),
                  '--assetsDir', (BASE / 'assets.path').read_text(), '--accessToken', '0', '--userProperties', '{}',
-                 '--username', 'LampProbe', '--session', 'a.a.a.a', '--server', '127.0.0.1', '--port', str(port)]
+                 '--username', username, '--session', 'a.a.a.a', '--server', '127.0.0.1', '--port', str(port)]
     log = folder / ('reload.log' if reload_world else 'launch.log')
     with log.open('w') as out:
         return subprocess.Popen(args, cwd=folder, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL), log
@@ -91,6 +92,9 @@ def main():
             raise RuntimeError(log)
         if restart and ('Live reload verified' not in trace or 'Live persisted components verified' not in trace):
             raise RuntimeError(log)
+        world = run / 'server0/world'
+        if not (world / 'level.dat').is_file() or (world / 'fish-dimensions.tsv').exists():
+            raise RuntimeError(f'Unexpected legacy save layout: {world}')
         print('\n'.join(line for line in trace.splitlines() if 'Live ' in line), flush=True)
         (run / 'stop').unlink()
     print('Live sync, reconnect and reload verified')

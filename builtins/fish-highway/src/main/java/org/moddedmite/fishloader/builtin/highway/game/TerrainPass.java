@@ -16,7 +16,7 @@ public interface TerrainPass {
     final class Terrain {
         private final Chunk chunk;
 
-        Terrain(Chunk chunk) { this.chunk = chunk; }
+        public Terrain(Chunk chunk) { this.chunk = Objects.requireNonNull(chunk); }
 
         public int chunkX() { return chunk.xPosition; }
         public int chunkZ() { return chunk.zPosition; }

@@ -58,3 +58,9 @@ processDatagenResources ─────────┴→ datagenClasses → run
 每轮用 -PworldgenModJar 指定本次打包的模组执行 worldgen 启动测试。检查 JAR 包含四个扩展及对应 JSON，排除数据提供器和服务声明。客户端、服务端和双模组探针通过 ModContainer 读取资源并生成内存区块。无模组探针检查 MITE 原生成器采样。这里没有建立游戏存档，采样也不代表完整存档对比。
 
 日常可用 `sh gradlew checkWorldgenPacks launchTest --tests 'org.moddedmite.fishloader.LaunchTest.worldgen*'` 验证目录重载和本地测试模组。该命令无需独立 Loom 工程。
+
+## 双维度示例
+
+[WorldgenData](../../src/datagen/java/example/WorldgenData.java) 将两个类型和两个维度交给同一个服务端注册表提供器。每个注册表调用一次 `builder.add`，在回调内部调用多次 `ctx.register`。生成路径为 `data/example/dimension/{basin,ridge}.json` 和 `data/example/dimension_type/{midnight,sky}.json`。打包时需要包含这两个顶层目录以及 `worldgen/`。环境色、天体角和环境亮度由登录协议同步。
+
+`sh tests/worldgen-loom/check.sh --offline` 会比较两种映射的输出字节、检查服务端提供器归属，并在双端运行重映射后的模组。要验证真实区块、传送和重连，使用[完整发行检查](release.md)。要让模组实际创建维度，请按[维度接入说明](dimensions.md) 注册存档工厂。

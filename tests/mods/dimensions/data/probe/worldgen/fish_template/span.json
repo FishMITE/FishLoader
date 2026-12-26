@@ -1,0 +1,16 @@
+{
+  "blocks": [
+    {
+      "x": 7,
+      "y": 0,
+      "z": 0,
+      "state": "probe:brick"
+    },
+    {
+      "x": 8,
+      "y": 0,
+      "z": 0,
+      "state": "probe:brick"
+    }
+  ]
+}

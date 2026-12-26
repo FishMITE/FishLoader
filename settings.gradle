@@ -31,3 +31,4 @@ include 'builtins:fish-raytracing'
 include 'builtins:fish-skin', 'builtins:fish-fixes', 'builtins:fish-debug', 'builtins:fish-performance', 'builtins:fish-menu'
 
 include 'builtins:fish-highway', 'builtins:fish-handshake', 'builtins:fish-worldgen', 'builtins:fish-datagen'
+include 'builtins:fish-dimensions'

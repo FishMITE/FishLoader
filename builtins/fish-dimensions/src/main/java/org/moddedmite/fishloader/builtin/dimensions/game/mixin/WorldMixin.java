@@ -1,0 +1,34 @@
+package org.moddedmite.fishloader.builtin.dimensions.game.mixin;
+
+import net.minecraft.*;
+import org.moddedmite.fishloader.builtin.dimensions.game.Dimensions;
+import org.spongepowered.asm.mixin.*;
+import org.spongepowered.asm.mixin.injection.*;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+@Mixin(World.class)
+public abstract class WorldMixin {
+    @Shadow @Final public WorldProvider provider;
+
+    @Shadow protected java.util.Set<ChunkCoordIntPair> activeChunkSet;
+
+    // R196 schedules a fixed radius of seven even at view distance three. Avoid
+    // synchronously generating the rest of that square before sending the first chunk.
+    @Inject(method="setActivePlayerChunks",at=@At("RETURN"))
+    private void dimensions$resident(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        var world = (World)(Object)this;
+        if (!world.isRemote && provider instanceof Dimensions.Provider)
+            activeChunkSet.removeIf(pos -> !world.canUpdateLightByType(pos.chunkXPos<<4,pos.chunkZPos<<4));
+    }
+
+    @Inject(method="getSkyColor",at=@At("HEAD"),cancellable=true)
+    private void dimensions$color(Entity viewer, float partial, CallbackInfoReturnable<Vec3> ci) {
+        if (provider instanceof Dimensions.Provider custom && custom.environment().skyColor()>=0)
+            ci.setReturnValue(custom.color(custom.environment().skyColor()));
+    }
+
+    @Inject(method="hasSkylight", at=@At("HEAD"), cancellable=true)
+    private void dimensions$sky(CallbackInfoReturnable<Boolean> ci) {
+        if (provider instanceof Dimensions.Provider) ci.setReturnValue(!provider.hasNoSky);
+    }
+}

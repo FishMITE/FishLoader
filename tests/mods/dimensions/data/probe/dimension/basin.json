@@ -1,0 +1,8 @@
+{
+  "type": "probe:sky",
+  "generator": {
+    "type": "minecraft:noise",
+    "settings": "probe:basin",
+    "biome_source": {"type":"minecraft:fixed","biome":"probe:plain"}
+  }
+}

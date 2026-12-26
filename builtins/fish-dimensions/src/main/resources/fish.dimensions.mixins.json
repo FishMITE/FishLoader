@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "org.moddedmite.fishloader.builtin.dimensions.game.mixin",
+  "mixins": ["WorldMixin","TimeMixin","ServerMixin","ProviderMixin","StorageMixin","DirectoryAccess","LoginMixin","LightMixin","TravelMixin","SpawningMixin"],
+  "client": ["IntegratedMixin","ClientMixin","ClientWorldMixin"],
+  "injectors": {"defaultRequire":1}
+}

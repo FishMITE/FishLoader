@@ -1,6 +1,9 @@
 package net.neoforged.neoforge.data;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.mojang.serialization.Codec;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.core.*;
@@ -45,7 +48,37 @@ public final class DatapackBuiltinEntriesProvider implements DataProvider {
             if (!namespaces.contains(name.getNamespace())) continue;
             var json = entry.codec.encodeStart(ops,registry.getValueOrThrow(name))
                     .getOrThrow(error -> new IllegalArgumentException(entry.key+" ["+name+"]: "+error));
+            if (id.toString().equals("minecraft:dimension")) dimension(sink,name,json.getAsJsonObject());
             tasks.add(DataProvider.saveStable(sink,json,files.json(name)));
+        }
+    }
+
+    private static void reference(CachedOutput sink, Identifier owner, String field, String kind, JsonElement value) {
+        if (value==null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString())
+            throw new IllegalArgumentException("registry entries "+owner+" "+field+" requires a resource ID");
+        var target = Identifier.tryParse(value.getAsString());
+        if (target==null) throw new IllegalArgumentException("registry entries "+owner+" "+field+" invalid ID "+value);
+        sink.file(owner,field,Path.of("data",target.getNamespace(),kind,target.getPath()+".json"));
+    }
+
+    private static void dimension(CachedOutput sink, Identifier owner, JsonObject stem) {
+        reference(sink,owner,"$.type","dimension_type",stem.get("type"));
+        var generator = stem.getAsJsonObject("generator");
+        if (!Identifier.parse(generator.get("type").getAsString()).toString().equals("minecraft:noise")) return;
+        reference(sink,owner,"$.generator.settings","worldgen/noise_settings",generator.get("settings"));
+        var source = generator.getAsJsonObject("biome_source");
+        String field = "$.generator.biome_source.";
+        switch (Identifier.parse(source.get("type").getAsString()).toString()) {
+            case "minecraft:fixed" -> reference(sink,owner,field+"biome","worldgen/biome",source.get("biome"));
+            case "minecraft:multi_noise" -> {
+                if (source.has("preset")) {
+                    reference(sink,owner,field+"preset","worldgen/multi_noise_biome_source_parameter_list",source.get("preset"));
+                } else {
+                    int i = 0;
+                    for (var entry : source.getAsJsonArray("biomes"))
+                        reference(sink,owner,field+"biomes["+(i++)+"].biome","worldgen/biome",entry.getAsJsonObject().get("biome"));
+                }
+            }
         }
     }
 }

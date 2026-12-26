@@ -1,6 +1,7 @@
 package org.moddedmite.fishloader.builtin.worldgen.game;
 
 import java.util.*;
+import org.moddedmite.fishloader.builtin.worldgen.api.HeightRange;
 import net.minecraft.world.level.biome.*;
 import net.minecraft.world.level.levelgen.*;
 import net.minecraft.world.level.levelgen.carver.WorldCarver;
@@ -180,7 +181,10 @@ public final class WorldgenPipeline<S,B> {
         }
         return data.sections().get(region.heights().sectionIndex(y)).get(((x&15)*16+(z&15))*16+(y&15));
     }
+    private TerrainCache<S> baseCache;
+
     private void build(Chunk c) {
+        if (baseCache != null && baseCache.restore(c,region)) return;
         var beard = new Beardifier(nearby(c,12));
         var builder = new ChunkTerrainBuilder<S>(beard.addTo(base.density()),
                 base.aquifer(),base.palette(),this::biome,base.materials());
@@ -188,7 +192,54 @@ public final class WorldgenPipeline<S,B> {
         var result = new ChunkTerrainBuilder.Result[1];
         region.transaction(c.x(),c.z(),0,window -> result[0] = builder.fillChunk(window,c.x(),c.z(),mask,null));
         results.put(c,result[0]);
+        if (baseCache != null) baseCache.capture(c,region);
     }
+    /**
+     * One fresh session per destination. Every decoration origin reads its own 3x3
+     * terrain snapshot. Merge writes in absolute origin order, never reading a
+     * previously decorated neighbor or an existing player chunk.
+     */
+    public void finishTarget(Chunk target, TerrainCache<S> cache) {
+        if (count(Stage.EMPTY) != 0) throw new IllegalStateException("Requires a fresh terrain session");
+        int radius = features.steps().isEmpty() ? 0 : 1;
+        var terrain = new ArrayList<Chunk>();
+        for (int x=-2*radius;x<=2*radius;x++) for (int z=-2*radius;z<=2*radius;z++)
+            terrain.add(new Chunk(target.x()+x,target.z()+z));
+        baseCache = cache;
+        try {
+            request(terrain,Stage.TERRAIN);
+        } finally {
+            baseCache = null;
+        }
+        var output = new LinkedHashMap<Pos,S>();
+        for (int x=-radius;x<=radius;x++) for (int z=-radius;z<=radius;z++) {
+            var origin = new Chunk(target.x()+x,target.z()+z);
+            var changes = new LinkedHashMap<Pos,S>();
+            decorate(origin,new GenerationRegion<S>() {
+                public HeightRange heights() { return region.heights(); }
+                public boolean canWriteChunk(int cx,int cz) {
+                    return Math.abs((long)cx-origin.x()) <= radius && Math.abs((long)cz-origin.z()) <= radius;
+                }
+                private Pos checked(int x,int y,int z) {
+                    if (!canWriteChunk(x>>4,z>>4) || !heights().contains(y))
+                        throw new IndexOutOfBoundsException("Decoration outside window "+origin+" at "+x+","+y+","+z);
+                    return new Pos(x,y,z);
+                }
+                public S get(int x,int y,int z) {
+                    var state = changes.get(checked(x,y,z));
+                    return state == null ? region.get(x,y,z) : state;
+                }
+                public void set(int x,int y,int z,S state) {
+                    changes.put(checked(x,y,z),Objects.requireNonNull(state));
+                }
+            });
+            changes.forEach((pos,state) -> {
+                if ((pos.x()>>4)==target.x() && (pos.z()>>4)==target.z()) output.put(pos,state);
+            });
+        }
+        output.forEach((pos,state) -> region.set(pos.x(),pos.y(),pos.z(),state));
+    }
+
     private void decorate(Chunk c, GenerationRegion<S> window) {
         var present = new HashSet<B>();
         for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++)

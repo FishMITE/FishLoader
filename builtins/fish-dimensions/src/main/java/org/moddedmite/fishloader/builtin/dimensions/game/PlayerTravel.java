@@ -1,0 +1,140 @@
+package org.moddedmite.fishloader.builtin.dimensions.game;
+
+import java.util.Objects;
+import java.util.function.BiPredicate;
+import net.minecraft.*;
+import net.minecraft.resources.Identifier;
+
+/** Server thread only. The calling mod supplies its server-side access policy. */
+public final class PlayerTravel {
+    private PlayerTravel() {}
+    public static final Identifier OVERWORLD = Identifier.parse("minecraft:overworld");
+    public record Position(double x, double y, double z) {}
+    public enum Result { MOVED, DENIED, UNKNOWN, SAME_WORLD, INVALID_PLAYER, BUSY, MOUNTED, OUTSIDE, UNSAFE, LOAD_FAILED }
+
+    private record Move(ServerPlayer player, WorldServer from, WorldServer to, Position position) {}
+    private static final ScopedValue<Move> MOVE = ScopedValue.newInstance();
+
+    public static Result teleport(ServerPlayer player, Identifier key, Position position,
+                                  BiPredicate<ServerPlayer,Identifier> allowed) {
+        return move(player,key,Objects.requireNonNull(position),allowed);
+    }
+
+    /** Preserve fractional X/Z, then search vertically for the nearest safe floor. */
+    public static Result scaled(ServerPlayer player, Identifier key, BiPredicate<ServerPlayer,Identifier> allowed) {
+        return move(player,key,null,allowed);
+    }
+
+    private static double scale(Dimensions.Layout layout, int id) {
+        if (id==0) return 1;
+        double value = layout.factories().get(layout.keys().get(id)).coordinateScale();
+        if (!(value>=1e-5 && value<=3e7)) throw new IllegalStateException("Invalid coordinate scale "+value);
+        return value;
+    }
+
+    private static Result move(ServerPlayer player, Identifier key, Position target,
+                               BiPredicate<ServerPlayer,Identifier> allowed) {
+        var layout = Dimensions.layout();
+        if (layout==null || layout.owner()!=Thread.currentThread() || MOVE.isBound()) return Result.BUSY;
+        var manager = layout.server().getConfigurationManager();
+        if (player==null || !manager.playerEntityList.contains(player) || !player.isEntityAlive()
+                || player.playerNetServerHandler==null || player.playerNetServerHandler.isConnectionClosed()
+                || player.isSleeping()) return Result.INVALID_PLAYER;
+        if (!allowed.test(player,key)) return Result.DENIED;
+        if (player.ridingEntity!=null || player.riddenByEntity!=null) return Result.MOUNTED;
+        int source = player.dimension;
+        if (source!=0 && !layout.keys().containsKey(source)) return Result.UNKNOWN;
+        int id = OVERWORLD.equals(key) ? 0 : layout.ids().stream()
+                .filter(i -> layout.keys().get(i).equals(key)).findFirst().orElse(-1);
+        if (id<0) return Result.UNKNOWN;
+        if (id==source) return Result.SAME_WORLD;
+        var from = layout.server().worldServerForDimension(source);
+        var to = layout.server().worldServerForDimension(id);
+        if (player.worldObj!=from || !from.playerEntities.contains(player)) return Result.INVALID_PLAYER;
+        Position landing;
+        try {
+            boolean scaled = target==null;
+            if (scaled) {
+                double ratio = scale(layout,source)/scale(layout,id);
+                target = new Position(player.posX*ratio,player.posY,player.posZ*ratio);
+            }
+            if (!inside(to,target)) return Result.OUTSIDE;
+            landing = scaled ? nearest(to,target) : safe(to,target) ? target : null;
+            if (landing==null) return Result.UNSAFE;
+            // PlayerManager.addPlayer synchronously opens the entire watch square.
+            int radius = manager.getViewDistance();
+            int cx = (int)Math.floor(landing.x)>>4, cz = (int)Math.floor(landing.z)>>4;
+            for (int x=cx-radius;x<=cx+radius;x++) for (int z=cz-radius;z<=cz+radius;z++) {
+                if (!to.isChunkWithinBlockDomain(x,z)) return Result.OUTSIDE;
+                var chunk = to.theChunkProviderServer.loadChunk(x,z);
+                if (chunk==null || chunk.isEmpty()) return Result.LOAD_FAILED;
+            }
+        } catch (RuntimeException e) {
+            System.getLogger(PlayerTravel.class.getName()).log(System.Logger.Level.WARNING,"Preparing "+key,e);
+            return Result.LOAD_FAILED;
+        }
+        if (player.playerNetServerHandler.isConnectionClosed()) return Result.INVALID_PLAYER;
+        if (player.openContainer!=player.inventoryContainer) player.closeScreen();
+        ScopedValue.where(MOVE,new Move(player,from,to,landing)).run(() -> manager.transferPlayerToDimension(player,id));
+        return Result.MOVED;
+    }
+
+    private static boolean inside(WorldServer world, Position p) {
+        return p.y>=1 && p.y<=254 && Math.abs(p.x)<29999872 && Math.abs(p.z)<29999872
+                && world.isWithinBlockDomain((int)Math.floor(p.x-.3),(int)Math.floor(p.z-.3))
+                && world.isWithinBlockDomain((int)Math.floor(p.x+.3),(int)Math.floor(p.z+.3));
+    }
+
+    private static boolean safe(WorldServer world, Position p) {
+        if (p.y!=Math.floor(p.y)) return false;
+        int y = (int)p.y;
+        for (int x=(int)Math.floor(p.x-.3);x<=Math.floor(p.x+.3);x++)
+            for (int z=(int)Math.floor(p.z-.3);z<=Math.floor(p.z+.3);z++) {
+                if (!Block.isNormalCube(world.getBlockId(x,y-1,z)) || !world.isAirBlock(x,y,z)
+                        || !world.isAirBlock(x,y+1,z)) return false;
+            }
+        return true;
+    }
+
+    private static Position nearest(WorldServer world, Position p) {
+        int y = (int)Math.floor(p.y);
+        for (int delta=0;delta<254;delta++) {
+            for (int sign : new int[]{1,-1}) {
+                int candidate = y+sign*delta;
+                if (candidate<1 || candidate>254) continue;
+                var point = new Position(p.x,candidate,p.z);
+                if (safe(world,point)) return point;
+            }
+        }
+        return null;
+    }
+
+    public static Position spawn(WorldServer world) {
+        var spawn = world.getSpawnPoint();
+        for (int r=0;r<=16;r++) for (int dx=-r;dx<=r;dx++) for (int dz=-r;dz<=r;dz++) {
+            if (Math.max(Math.abs(dx),Math.abs(dz))!=r) continue;
+            int x=spawn.posX+dx, z=spawn.posZ+dz;
+            if (!world.isWithinBlockDomain(x,z)) continue;
+            world.getChunkFromChunkCoords(x>>4,z>>4);
+            var p = new Position(x+.5,world.getHeightValue(x,z),z+.5);
+            if (inside(world,p) && safe(world,p)) return p;
+        }
+        return null;
+    }
+
+    public static boolean place(Entity entity, WorldServer from, WorldServer to) {
+        if (!MOVE.isBound()) return false;
+        var move = MOVE.get();
+        if (move.player!=entity || move.from!=from || move.to!=to) return false;
+        var p = move.position;
+        entity.setWorld(to);
+        entity.setLocationAndAngles(p.x,p.y,p.z,entity.rotationYaw,entity.rotationPitch);
+        entity.fallDistance = 0;
+        entity.motionX = entity.motionY = entity.motionZ = 0;
+        move.player.loadedChunks.clear();
+        if (!to.spawnEntityInWorld(entity)) throw new IllegalStateException("Could not attach player");
+        to.updateEntityWithOptionalForce(entity,false);
+        entity.onTransferToWorld();
+        return true;
+    }
+}

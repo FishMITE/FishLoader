@@ -1,6 +1,7 @@
 package org.moddedmite.fishloader.builtin.worldgen.game;
 
 import com.google.gson.*;
+import net.minecraft.world.level.dimension.*;
 import com.mojang.serialization.*;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.List;
@@ -148,5 +149,9 @@ public final class WorldgenRegistries {
     public static final Type<SetDefinition> SET = new Type<>("structure_set",RecordCodecBuilder.create(i -> i.group(
             WEIGHTED.listOf().fieldOf("structures").forGetter(SetDefinition::structures),
             Node.CODEC.fieldOf("placement").forGetter(SetDefinition::placement)).apply(i,SetDefinition::new)));
-    public static final List<Type<?>> TYPES = List.of(NOISE,DENSITY,PARAMETERS,FEATURE,PLACED,CARVER,BIOME,SETTINGS,TEMPLATE,POOL,PROCESSORS,STRUCTURE,SET);
+    public static final Type<DimensionType> DIMENSION_TYPE = new Type<>(
+            ResourceKey.createRegistryKey(Identifier.parse("minecraft:dimension_type")),DimensionType.DIRECT_CODEC);
+    public static final Type<LevelStem> LEVEL_STEM = new Type<>(
+            ResourceKey.createRegistryKey(Identifier.parse("minecraft:dimension")),LevelStem.CODEC);
+    public static final List<Type<?>> TYPES = List.of(NOISE,DENSITY,PARAMETERS,FEATURE,PLACED,CARVER,BIOME,SETTINGS,TEMPLATE,POOL,PROCESSORS,STRUCTURE,SET,DIMENSION_TYPE,LEVEL_STEM);
 }

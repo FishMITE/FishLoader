@@ -186,3 +186,4 @@ fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.SoundEv
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.InventoryAdvancementMixin	net.minecraft.InventoryPlayer	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.AdvancementsScreenMixin	net.minecraft.GuiAchievements	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.AdvancementToastMixin	net.minecraft.GuiAchievement	applied
+fish-mite	org.moddedmite.fishloader.builtin.mite.game.mixin.DimensionGuardMixin	net.minecraft.SaveHandler	applied

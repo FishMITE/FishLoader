@@ -1,0 +1,11 @@
+{
+  "structures": [
+    {
+      "structure": "probe:span",
+      "weight": 1
+    }
+  ],
+  "placement": {
+    "type": "origin"
+  }
+}

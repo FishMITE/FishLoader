@@ -1,0 +1,10 @@
+{
+  "skybox": "none",
+  "ambient_light": 0.0,
+  "coordinate_scale": 1.0,
+  "has_ceiling": false,
+  "has_skylight": true,
+  "height": 256,
+  "logical_height": 256,
+  "min_y": 0
+}

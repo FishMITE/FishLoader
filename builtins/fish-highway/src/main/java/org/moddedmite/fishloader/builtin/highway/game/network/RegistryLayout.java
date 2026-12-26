@@ -140,6 +140,14 @@ public final class RegistryLayout {
         tags(hash, components);
         if (!CraftingPacks.manifest().isEmpty()) names(hash, CraftingPacks.manifest());
         if (!AdvancementPacks.order().isEmpty()) names(hash, AdvancementPacks.manifest());
+        if (org.moddedmite.fishloader.api.Loader.getInstance().hasMod("fish-dimensions")) {
+            text(hash, "fish-dimensions/2");
+            // Custom chunks carry R196 biome slots unchanged. Reject different slot layouts.
+            for (int i=0;i<255;i++) {
+                var biome = net.minecraft.BiomeGenBase.biomeList[i];
+                text(hash, biome == null ? "" : i+"/"+biome.biomeName);
+            }
+        }
         digest = hash.digest();
     }
 

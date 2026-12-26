@@ -43,6 +43,32 @@ class WorldgenPipelineTest {
                 new FeatureSorter<>(List.of(new FeatureSorter.Step<>("plain",0,features))));
     }
 
+    @Test void isolatedOriginsOnlyCommitTarget() {
+        var cross = new PlacedFeature<String>((window,random,pos) -> {
+            window.set(pos.x()+16,12,pos.z(),"plant");
+            assertEquals("plant",window.get(pos.x()+16,12,pos.z()));
+            assertEquals("air",window.get(pos.x(),12,pos.z()));
+            return true;
+        },List.of());
+        var pipeline = session(List.of(cross));
+        pipeline.finishTarget(CENTER,new TerrainCache<>());
+        assertEquals("plant",region.get(0,12,0));
+        assertEquals("air",region.get(16,12,0));
+        assertEquals("brick",region.get(15,8,15));
+        assertThrows(IllegalStateException.class,() -> pipeline.finishTarget(CENTER,new TerrainCache<>()));
+    }
+
+    @Test void rejectsUnboundedDecoration() {
+        var invalid = new PlacedFeature<String>((window,random,pos) -> {
+            window.set(pos.x(),12,pos.z(),"plant");
+            window.set(pos.x()+32,12,pos.z(),"plant");
+            return true;
+        },List.of());
+        assertThrows(IndexOutOfBoundsException.class,() ->
+                session(List.of(invalid)).finishTarget(CENTER,new TerrainCache<>()));
+        assertEquals("air",region.get(0,12,0));
+    }
+
     @Test void verticalJointsRequireOppositeFaces() {
         var origin = new Pos(0,0,0);
         var blocks = List.of(new Block<>(origin,"brick"));

@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "dimension_live",
+  "version": "1.0.0",
+  "depends": {"fish-dimensions": "*"},
+  "entrypoints": {"main":["smoke.DimensionLive"]},
+  "mixins": ["dimensions.live.json"]
+}

@@ -66,3 +66,38 @@ tasks.register('checkDatagenRelease') {
     description = 'Verify generated resources, the packaged loader and Highway consumers on both sides.'
     dependsOn 'checkWorldgenRelease', 'datagenLaunchTest'
 }
+
+// Use the exact same dimension definitions for offline comparisons and the live R196 probe.
+project(':builtins:fish-worldgen').tasks.named('test', Test) {
+    def fixture = rootProject.file('tests/mods/dimensions')
+    inputs.dir(fixture)
+    systemProperty 'fish.test.dimensions', fixture.absolutePath
+}
+
+// Use independent disposable saves and run the graphical probes sequentially.
+tasks.register('checkDimensionStorage', Exec) {
+    group = 'verification'
+    dependsOn 'prepareHighwayLive', 'checkDatagenRelease'
+    commandLine 'python3', '-B', 'tools/dimensions_live.py'
+}
+tasks.register('checkLegacyDimensionSave', Exec) {
+    group = 'verification'
+    dependsOn 'checkDimensionStorage'
+    commandLine 'python3', '-B', 'tools/highway_live.py'
+}
+tasks.register('checkDimensionsRelease', Exec) {
+    group = 'verification'
+    description = 'Run local release checks, reopen a dedicated save and verify two clients on loopback.'
+    dependsOn 'checkLegacyDimensionSave'
+    commandLine 'python3', '-B', 'tools/dimensions_login.py'
+}
+
+tasks.named('checkDimensionStorage') {
+    def distribution = tasks.named('shadowJar').flatMap { it.archiveFile }
+    doFirst {
+        def leaked = zipTree(distribution.get()).matching {
+            include 'data/probe/**', 'data/example/dimension*/**', 'smoke/**', 'dimensions.live.json'
+        }.files
+        if (!leaked.empty) throw new GradleException("Dimension test resources in distribution: $leaked")
+    }
+}

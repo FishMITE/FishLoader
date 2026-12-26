@@ -1,0 +1,12 @@
+{
+  "ambient_light": 0.35,
+  "skybox": "overworld",
+  "has_fixed_time": true,
+  "attributes": {"minecraft:visual/sky_color":"#305080","minecraft:visual/fog_color":"#203040","minecraft:visual/sun_angle":180},
+  "coordinate_scale": 2.0,
+  "has_ceiling": false,
+  "has_skylight": true,
+  "height": 256,
+  "logical_height": 256,
+  "min_y": 0
+}

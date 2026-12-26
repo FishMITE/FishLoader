@@ -1,0 +1,10 @@
+{
+  "type": "cave",
+  "probability": 1,
+  "count": 2,
+  "vertical_radius_multiplier": 1,
+  "floor_level": -1,
+  "y": {
+    "absolute": 18
+  }
+}

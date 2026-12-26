@@ -1,0 +1,150 @@
+package smoke;
+
+import java.io.*;
+import java.util.*;
+import net.fabricmc.api.ModInitializer;
+import net.minecraft.*;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.*;
+import org.moddedmite.fishloader.api.Loader;
+import org.moddedmite.fishloader.builtin.worldgen.game.*;
+import org.moddedmite.fishloader.builtin.dimensions.game.*;
+import org.moddedmite.fishloader.builtin.highway.game.TerrainPass;
+
+public final class DimensionLive implements ModInitializer {
+    private static final Map<Identifier,NoiseBasedChunkGenerator<BlockState>> generators = new HashMap<>();
+
+    public static void compare(World world, Chunk chunk, boolean reload) {
+        var key = Dimensions.layout().keys().get(world.getDimensionId());
+        var generator = generators.get(key);
+        var expected = new BlockState[65536];
+        Arrays.fill(expected,BlockState.AIR);
+        generator.generate(0,0,(x,y,z,state) -> expected[(z*16+x)*256+y] = state);
+        var terrain = new TerrainPass.Terrain(chunk);
+        for (int z=0;z<16;z++) for (int x=0;x<16;x++) {
+            int top = 0;
+            for (int y=0;y<256;y++) {
+                var state = expected[(z*16+x)*256+y];
+                if (reload && x==8 && z==8 && y==160) { top=161; continue; }
+                if (!terrain.get(x,y,z).equals(state))
+                    throw new AssertionError("Block mismatch "+key+" "+x+","+y+","+z);
+                if (!state.isAir()) top=y+1;
+            }
+            if (chunk.getHeightValue(x,z)!=top) throw new AssertionError("Height "+key+" "+chunk.getHeightValue(x,z)+" expected "+top);
+            if (chunk.getSavedLightValue(EnumSkyBlock.Sky,x,200,z)!=15) throw new AssertionError("Skylight "+key);
+            if ((chunk.getBiomeArray()[z*16+x]&255)!=BiomeGenBase.plains.biomeID) throw new AssertionError("Biome "+key);
+        }
+        System.out.println("Dimension comparison "+key+" "+generator.lastGeneration().orElseThrow());
+    }
+
+    private static int stage = Boolean.getBoolean("probe.reload") ? 3 : 0;
+    public static void travel(net.minecraft.server.MinecraftServer server) {
+        var dir = java.nio.file.Path.of(System.getProperty("probe.liveDir"));
+        if (java.nio.file.Files.exists(dir.resolve("stop"))) { server.initiateShutdown(); return; }
+        if (java.nio.file.Files.exists(dir.resolve("missing"))) return;
+        var manager = server.getConfigurationManager();
+        if (manager.playerEntityList.isEmpty() || stage>=4) return;
+        var player = manager.getPlayerForUsername("LampProbe");
+        if (player==null) return;
+        if (stage==0 && !java.nio.file.Files.exists(dir.resolve("together"))) return;
+        if (stage==1 && !java.nio.file.Files.exists(dir.resolve("separated"))) return;
+        if (!java.nio.file.Files.exists(dir.resolve("seen-"+stage))) return;
+        var ridge = Identifier.parse("probe:ridge");
+        var basin = Identifier.parse("probe:basin");
+        java.util.function.BiPredicate<ServerPlayer,Identifier> allow = (p,k) -> true;
+        var at = new PlayerTravel.Position(8.5,161,8.5);
+        var previous = player.worldObj;
+        if (stage==0) {
+            if (PlayerTravel.scaled(player,ridge,(p,k)->false)!=PlayerTravel.Result.DENIED
+                    || PlayerTravel.teleport(player,ridge,new PlayerTravel.Position(Double.NaN,161,8),allow)!=PlayerTravel.Result.OUTSIDE
+                    || PlayerTravel.teleport(player,ridge,at,allow)!=PlayerTravel.Result.UNSAFE
+                    || player.dimension!=3 || player.worldObj!=previous) throw new AssertionError("Preflight");
+            player.inventory.setInventorySlotContents(5,new ItemStack(Block.brick,3));
+            for (int x=3;x<=4;x++) for (int z=3;z<=4;z++)
+                server.worldServerForDimension(4).setBlock(x,160,z,Block.stone.blockID,0,2);
+            var result = PlayerTravel.scaled(player,ridge,allow);
+            if (result!=PlayerTravel.Result.MOVED || player.posX!=4.25 || player.posZ!=4.25 || player.posY!=161)
+                throw new AssertionError("Scale "+result+" "+player.posX+","+player.posY+","+player.posZ);
+        } else if (stage==1 || stage==2) {
+            if (stage==1) {
+                var home = server.worldServerForDimension(0);
+                var spawn = home.getSpawnPoint();
+                home.setBlock(spawn.posX,160,spawn.posZ,Block.planks.blockID,0,2);
+                at = new PlayerTravel.Position(spawn.posX+.5,161,spawn.posZ+.5);
+                try { java.nio.file.Files.writeString(dir.resolve("spawn"),spawn.posX+" "+spawn.posZ); }
+                catch (IOException e) { throw new UncheckedIOException(e); }
+            }
+            var result = PlayerTravel.teleport(player,stage==1 ? PlayerTravel.OVERWORLD : basin,at,allow);
+            if (result!=PlayerTravel.Result.MOVED || player.posX!=at.x() || player.posZ!=at.z() || player.posY!=161)
+                throw new AssertionError("Explicit "+result);
+        } else {
+            player.setHealth(0);
+            var replacement = manager.respawnPlayer(player,3,false);
+            replacement.playerNetServerHandler.playerEntity = replacement;
+            if (replacement.dimension!=0 || replacement.worldObj!=server.worldServerForDimension(0))
+                throw new AssertionError("Respawn");
+            stage++;
+            return;
+        }
+        if (previous.playerEntities.contains(player) || !player.worldObj.playerEntities.contains(player)
+                || player.inventory.getInventorySlotContents(5).stackSize!=3) throw new AssertionError("Transfer state");
+        System.out.println("Transfer verified "+stage++);
+    }
+
+    public static void verifyLogin() {
+        try {
+            var out = new ByteArrayOutputStream();
+            var table = DimensionLogin.snapshot();
+            table.write(new DataOutputStream(out));
+            byte[] data = out.toByteArray();
+            if (data.length!=table.size()) throw new AssertionError();
+            DimensionLogin.read(new DataInputStream(new ByteArrayInputStream(data)));
+            for (int index : new int[]{0,1,2,data.length-1,data.length-19,data.length-18,data.length-22-"probe:ridge".length()}) {
+                byte[] bad = data.clone();
+                bad[index] = (byte)(index==data.length-22-"probe:ridge".length()?3:255);
+                try {
+                    DimensionLogin.read(new DataInputStream(new ByteArrayInputStream(bad)));
+                    throw new AssertionError("Accepted bad login "+index);
+                } catch (IOException expected) {}
+            }
+            try {
+                DimensionLogin.read(new DataInputStream(new ByteArrayInputStream(data,0,data.length-1)));
+                throw new AssertionError("Accepted truncated login");
+            } catch (IOException expected) {}
+        } catch (IOException e) { throw new UncheckedIOException(e); }
+    }
+
+    public void onInitialize() {
+        Dimensions.reserve(2);
+        var data = Loader.getInstance().getModContainer("dimension_live").orElseThrow().findPath("data").orElseThrow();
+        var roots = WorldgenPacks.discover(Map.of("dimension_live",List.of(data)),Set.of("dimension_live"),List.of());
+        Dimensions.register(save -> {
+            var states = List.of(BlockState.AIR,BlockState.of(Block.stone,0),BlockState.of(Block.bedrock,0),
+                    BlockState.of(Block.waterStill,0),BlockState.of(Block.lavaStill,0),
+                    BlockState.of(Block.planks,2),BlockState.of(Block.brick,0),BlockState.of(Block.dirt,0));
+            var palette = new ChunkTerrainBuilder.Palette<>(states.get(0),states.get(3),states.get(4),states.get(1),
+                    s -> !s.isAir() && s != states.get(3) && s != states.get(4),states.get(2)::equals);
+            var names = List.of("air","rock","base","water","lava","plank","brick","dirt");
+            var packs = new WorldgenPacks<BlockState>(id -> states.get(names.indexOf(id.getPath())),DensityTypes::new);
+            Map<Identifier,Dimensions.Factory> factories = new HashMap<>();
+            try (var session = packs.session(0,WorldgenRandom.Algorithm.LEGACY)) {
+                var snapshot = session.load(roots,candidate -> {}).snapshot();
+                for (var key : snapshot.lookup().registryOrThrow(WorldgenRegistries.LEVEL_STEM.key()).keySet()) {
+                    factories.put(key,new GeneratedTerrain<BlockState,Identifier>(seed -> {
+                        try (var bound = packs.session(seed,WorldgenRandom.Algorithm.LEGACY)) {
+                            var generator = new NoiseBasedChunkGenerator<>(bound.load(roots,candidate -> {}).snapshot(),key,states,palette,-8);
+                            generators.put(key,generator);
+                            return generator;
+                        } catch (IOException e) { throw new UncheckedIOException(e); }
+                    },Map.of(Identifier.parse("probe:plain"),BiomeGenBase.plains),
+                            chunk -> new TerrainPass.Terrain(chunk)::set));
+                }
+            }
+            String live = System.getProperty("probe.liveDir");
+            if (live!=null && java.nio.file.Files.exists(java.nio.file.Path.of(live,"missing")))
+                factories.remove(Identifier.parse("probe:basin"));
+            return factories;
+        });
+    }
+}

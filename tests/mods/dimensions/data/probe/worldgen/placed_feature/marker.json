@@ -1,0 +1,11 @@
+{
+  "feature": "probe:marker",
+  "placement": [
+    {
+      "type": "height_range",
+      "height": {
+        "absolute": 12
+      }
+    }
+  ]
+}

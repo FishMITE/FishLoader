@@ -1,0 +1,10 @@
+{
+  "features": [
+    [
+      "probe:marker"
+    ]
+  ],
+  "carvers": [
+    "probe:cave"
+  ]
+}

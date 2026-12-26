@@ -1,0 +1,83 @@
+"""Join a disposable dedicated server directly in a custom dimension."""
+from highway_live import BASE, launch, finish
+import pathlib
+import socket
+import tempfile
+import time
+
+run = pathlib.Path(tempfile.mkdtemp(prefix='login-',dir=BASE))
+print(run,flush=True)
+with socket.socket() as sock:
+    sock.bind(('127.0.0.1',0))
+    port = sock.getsockname()[1]
+player = run/'server0/world/players/LampProbe.dat'
+for attempt in range(4):
+    (run/'stop').unlink(missing_ok=True)
+    if attempt==1:
+        saved = player.read_bytes()
+        (run/"restart").touch()
+        for i in range(3):
+            (run/f"seen-{i}").rename(run/f"done-{i}")
+    if attempt==2:
+        (run/'missing').touch()
+        player.write_bytes(saved)
+    if attempt==3:
+        (run/'recover').touch()
+    extra = ['-Dfish.dimensions.recoverPlayer=LampProbe'] if attempt==3 else []
+    server, log = launch('server',run,port,min(1,attempt),fixture='dimensions',extra=extra)
+    observer = None
+    try:
+        for _ in range(120):
+            if 'Done (' in log.read_text(errors='replace'):
+                break
+            if server.poll() is not None:
+                raise RuntimeError(log)
+            time.sleep(.5)
+        else:
+            raise TimeoutError(log)
+        if attempt==0:
+            observer, observer_log = launch('client',run,port,4,fixture='dimensions',
+                                             extra=['-Dprobe.observer=true'],username='BasinProbe')
+            for _ in range(100):
+                if (run/'observer-ready').exists():
+                    break
+                if observer.poll() is not None:
+                    raise RuntimeError(observer_log)
+                time.sleep(.5)
+            else:
+                raise TimeoutError(observer_log)
+        client, output = launch('client',run,port,attempt,fixture='dimensions')
+        try:
+            for _ in range(120):
+                if server.poll() is not None or client.poll() is not None or "unexpected exception" in log.read_text(errors="replace"):
+                    break
+                time.sleep(.5)
+            expected = ['Dimension login verified','Dimension login verified','Refusal verified','Recovery verified'][attempt]
+            if client.poll()!=0 or expected not in output.read_text(errors='replace'):
+                raise RuntimeError(output)
+            if observer is not None:
+                if observer.wait(10)!=0 or 'Isolation verified' not in observer_log.read_text(errors='replace'):
+                    raise RuntimeError(observer_log)
+            trace = log.read_text(errors='replace')
+            if attempt>0 and 'Restored dimension from player data' not in trace:
+                raise RuntimeError(log)
+            if 'updateSkylight_do' in trace or 'AssertionError' in trace:
+                raise RuntimeError(log)
+            print(expected,attempt,flush=True)
+        finally:
+            if client.poll() is None:
+                client.terminate()
+            finish(client)
+    finally:
+        if observer is not None and observer.poll() is None:
+            observer.terminate()
+            finish(observer)
+        if server.poll() is None:
+            (run/'stop').touch()
+        finish(server)
+        log.rename(run/f"server-{attempt}.log")
+        log = run/f"server-{attempt}.log"
+    if server.returncode!=0 or 'ConcurrentModificationException' in log.read_text(errors='replace'):
+        raise RuntimeError(log)
+    if attempt==2 and player.read_bytes()!=saved:
+        raise RuntimeError('Refused login changed player data')

@@ -1,0 +1,57 @@
+package org.moddedmite.fishloader.builtin.dimensions.game.mixin;
+
+import java.io.IOException;
+import net.minecraft.*;
+import net.minecraft.server.MinecraftServer;
+import org.moddedmite.fishloader.builtin.dimensions.game.Dimensions;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.*;
+import org.spongepowered.asm.mixin.injection.callback.*;
+
+@Mixin(MinecraftServer.class)
+public abstract class ServerMixin {
+    @ModifyVariable(method="loadAllWorlds",at=@At("STORE"),ordinal=0)
+    private ISaveHandler dimensions$open(ISaveHandler storage) throws IOException {
+        Dimensions.open((MinecraftServer)(Object)this,storage);
+        return storage;
+    }
+
+    @Inject(method="getWorldDimensionIdFromIndex",at=@At("HEAD"),cancellable=true)
+    private static void dimensions$id(int index, CallbackInfoReturnable<Integer> ci) {
+        var layout = Dimensions.layout();
+        if (layout != null && index >= 4) ci.setReturnValue(layout.ids().get(index-4));
+    }
+
+    @Inject(method="getWorldIndexForDimensionId",at=@At("HEAD"),cancellable=true)
+    private static void dimensions$index(int id, CallbackInfoReturnable<Integer> ci) {
+        var layout = Dimensions.layout();
+        if (layout == null || id >= -2 && id <= 1) return;
+        int slot = layout.ids().indexOf(id);
+        if (slot < 0) throw new IllegalArgumentException("Unknown dimension "+id);
+        ci.setReturnValue(slot+4);
+    }
+
+    // Failed startup can leave null slots. R196 flushes every entry without a null check.
+    @Inject(method="stopServer",at=@At("HEAD"))
+    private void dimensions$abort(CallbackInfo ci) {
+        var server = (MinecraftServer)(Object)this;
+        var layout = Dimensions.layout();
+        if (layout == null || layout.server() != server) return;
+        for (var world : server.worldServers) {
+            if (world != null) continue;
+            try {
+                layout.storage().flush();
+            } finally {
+                server.worldServers = new WorldServer[0];
+                server.timeOfLastDimensionTick = new long[0][100];
+                Dimensions.close(server);
+            }
+            break;
+        }
+    }
+
+    @Inject(method="stopServer",at=@At("RETURN"))
+    private void dimensions$close(CallbackInfo ci) {
+        Dimensions.close((MinecraftServer)(Object)this);
+    }
+}

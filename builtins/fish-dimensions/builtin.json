@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "id": "fish-dimensions",
+  "kind": "mod",
+  "required": false,
+  "environment": "*",
+  "depends": {"fish-worldgen": "*", "fish-highway": "*"},
+  "mixins": ["fish.dimensions.mixins.json"],
+  "entrypoints": {}
+}

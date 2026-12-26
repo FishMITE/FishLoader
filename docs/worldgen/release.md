@@ -31,7 +31,7 @@ var state = region.get(3, 12, 6);
 | 地物与结构 | 地物排序、放置修饰器、矿石、树、模板池、拼图、处理器 | 部分树形与刚性池元素。NBT 限单调色板，未接入实体、方块实体、完整属性与 NBT 拼图 |
 | 资源与扩展 | 13 类 worldgen 目录、显式快照重载、密度及四类内联扩展 | 参照[字段清单](datagen.md)。部分格式为 Fish 扩展，未绑定游戏资源重载事件 |
 | 区域调度 | 同步执行到 FEATURES、失败阶段重试、区域诊断 | 竞争写入受分批顺序影响。未提供无限滚动窗口、光照、实体生成或存档写回 |
-| 宿主与工具 | 双端按需调用、独立数据入口、Loom MCP 与 Yarn 示例 | 保留 MITE 世界高度和生成入口。没有注册世界类型、维度或预设，也不提供完整 NeoForge 事件总线 |
+| 宿主与工具 | 双端按需调用、独立数据入口、Loom MCP 与 Yarn 示例 | 保留 MITE 世界高度和生成入口。可选模块 [fish-dimensions](dimensions.md) 支持显式注册维度，也不提供完整 NeoForge 事件总线 |
 
 ## 发布前检查
 
@@ -42,7 +42,9 @@ var state = region.get(3, 12, 6);
 | `sh gradlew --offline worldgenLaunchTest` | 仅运行六个发行包探针，包括示例包内容、双端有模组、双端无示例模组及服务端双消费者 |
 | `sh gradlew --offline checkWorldgenRelease` | 上述探针、两个模块单测、Builtin 边界与索引、发行与源码包、示例数据生成、重载、区域和接缝 |
 | `sh gradlew --offline checkDatagenRelease` | 上述 Worldgen 检查及 Highway 数据消费探针，见[数据生成验收](../datagen/README.md) |
-| `sh tests/worldgen-loom/release.sh --offline` | 本地 Datagen 验收后，用 Python 3 校验资源，再从独立 Loom 工程分别构建两套映射的模组并运行相同探针。默认使用同级 fish-loom，可设置 LOOM_DIR 为绝对路径 |
+| `sh gradlew --offline checkDimensionStorage` | Datagen 验收、发行包隔离、临时专服创建和重载两个世界。需 Python 3 |
+| `sh gradlew --offline checkDimensionsRelease` | 加上未启用维度模块的普通存档重载、双客户端、环境切换、玩家隔离、重连、重生、拒绝和恢复。需桌面会话与本机回环网络 |
+| `sh tests/worldgen-loom/release.sh --offline` | 本地维度验收后，用 Python 3 校验资源，再从独立 Loom 工程分别构建两套映射的模组并运行相同探针。默认使用同级 fish-loom，可设置 LOOM_DIR 为绝对路径 |
 
 这些命令不发布 Maven 制品。发行主包和源码包必须包含 WorldgenPipeline 与 DataMain，且不得包含示例包、示例命名空间资源或示例服务声明。独立模组的运行包必须包含扩展及所需 JSON，并排除数据提供器与验证工具。
 

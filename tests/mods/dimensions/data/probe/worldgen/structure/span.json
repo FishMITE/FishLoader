@@ -1,0 +1,6 @@
+{
+  "start_pool": "probe:span",
+  "processors": "probe:empty",
+  "size": 0,
+  "step": 1
+}

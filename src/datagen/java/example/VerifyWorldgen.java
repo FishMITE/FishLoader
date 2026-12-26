@@ -2,6 +2,7 @@ package example;
 
 import java.nio.file.*;
 import java.util.*;
+import org.moddedmite.fishloader.builtin.worldgen.game.DimensionIds;
 import net.minecraft.world.level.levelgen.*;
 import static example.WorldgenData.id;
 
@@ -52,6 +53,33 @@ public final class VerifyWorldgen {
         var packs = PackCheck.packs();
         var algorithm = WorldgenRandom.Algorithm.XOROSHIRO;
         var original = packs.reload(123,algorithm,List.of(root));
+        Path save = Files.createTempDirectory("fish-dimension-check");
+        try {
+            if (!DimensionIds.bind(save,original,Set.of()).equals(Map.of(id("basin"),2,id("ridge"),3)))
+                throw new AssertionError("Generated dimension was not bound");
+        } finally {
+            Files.deleteIfExists(save.resolve("fish-dimensions.tsv"));
+            Files.deleteIfExists(save);
+        }
+        // Emit only stems to verify diagnostics, then satisfy all links from an explicit pack root.
+        var output = new net.minecraft.data.PackOutput(root.resolveSibling("dimension-links-test"));
+        var stem = org.moddedmite.fishloader.builtin.worldgen.game.WorldgenRegistries.LEVEL_STEM;
+        var provider = new net.neoforged.neoforge.data.DatapackBuiltinEntriesProvider(output,original.lookup(),Set.of("example"))
+                .add(stem.key(),stem.codec());
+        var incomplete = new net.minecraft.data.DataGenerator(output);
+        incomplete.addProvider("example/server",provider);
+        try {
+            incomplete.run(false);
+            throw new AssertionError("Accepted missing dimension references");
+        } catch (IllegalStateException expected) {
+            for (var field : List.of("example/server/registry entries example:basin $.type",
+                    "$.generator.settings","$.generator.biome_source.biome"))
+                if (!expected.getMessage().contains(field)) throw expected;
+        }
+        var complete = new net.minecraft.data.DataGenerator(output,
+                new net.neoforged.neoforge.common.data.ExistingFileHelper(List.of(root)));
+        complete.addProvider("example/server",provider);
+        complete.run(false);
         PackCheck.verify(original);
         var terrain = original.settings(id("test"));
         Path override = Files.createTempDirectory("fish-override");

@@ -69,6 +69,13 @@ final class PackCheck {
     }
 
     static void verify(WorldgenPacks.Snapshot<String> original) {
+        var blocks = new ChunkTerrainBuilder.Palette<>("air","water","air","rock","rock"::equals,s -> false);
+        var basin = new NoiseBasedChunkGenerator<>(original,id("basin"),PALETTE,blocks,-8);
+        var ridge = new NoiseBasedChunkGenerator<>(original,id("ridge"),PALETTE,blocks,-8);
+        if (basin.environment().sunAngle()!=180 || basin.environment().skyColor()!=0x305080
+                || basin.environment().fogColor()!=0x203040 || basin.environment().ambient()!=0.35f
+                || basin.coordinateScale()!=2 || ridge.environment().sunAngle()!=-1)
+            throw new AssertionError("Dimension environment binding");
         var terrain = original.settings(id("test"));
         wetSession(original,7).run();
         var source = JsonParser.parseString("""

@@ -1,0 +1,8 @@
+{
+  "type": "probe:scaled",
+  "generator": {
+    "type": "minecraft:noise",
+    "settings": "probe:ridge",
+    "biome_source": {"type":"minecraft:fixed","biome":"probe:plain"}
+  }
+}

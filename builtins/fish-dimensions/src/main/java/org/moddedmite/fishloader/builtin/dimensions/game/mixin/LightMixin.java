@@ -1,0 +1,19 @@
+package org.moddedmite.fishloader.builtin.dimensions.game.mixin;
+
+import net.minecraft.Chunk;
+import org.moddedmite.fishloader.builtin.dimensions.game.Dimensions;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.*;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+@Mixin(Chunk.class)
+public abstract class LightMixin {
+    // Leave gap updates pending until the full neighborhood is resident.
+    @Inject(method="updateSkylight",at=@At("HEAD"),cancellable=true)
+    private void dimensions$defer(boolean force, CallbackInfoReturnable<Boolean> ci) {
+        var chunk = (Chunk)(Object)this;
+        if (!force && chunk.isGapLightingUpdated && chunk.worldObj.provider instanceof Dimensions.Provider
+                && !chunk.worldObj.canUpdateLightByType(chunk.xPosition<<4,chunk.zPosition<<4))
+            ci.setReturnValue(false);
+    }
+}

@@ -35,7 +35,21 @@ public final class MemoryRegion<S> implements GenerationRegion<S> {
 
     @Override public HeightRange heights() { return heights; }
 
-    int allocatedSections() { return sections.size(); }
+    public int allocatedSections() { return sections.size(); }
+
+    int[][] capture(int x,int z) {
+        int[][] result = new int[heights.sectionCount()][];
+        for (int i=0;i<result.length;i++) {
+            var data = sections.get(new Section(x,i,z));
+            if (data != null) result[i] = data.clone();
+        }
+        return result;
+    }
+
+    void restore(int x,int z,int[][] data) {
+        for (int i=0;i<data.length;i++)
+            if (data[i] != null) sections.put(new Section(x,i,z),data[i].clone());
+    }
 
     private boolean within(int chunkX, int chunkZ, int radius) {
         return Math.abs((long) chunkX - centerX) <= radius && Math.abs((long) chunkZ - centerZ) <= radius;

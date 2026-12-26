@@ -121,31 +121,112 @@ public final class WorldgenPacks<S> {
     }
 
     public synchronized Snapshot<S> reload(long seed, WorldgenRandom.Algorithm algorithm, List<Path> roots) throws IOException {
+        var packs = new ArrayList<Pack>();
+        for (var root : roots) packs.add(new Pack(root.toString(),root.resolve("data"),packs.size()));
+        var next = build(seed,algorithm,packs).snapshot();
+        current = next;
+        return next;
+    }
+
+    public record Pack(String name, Path data, int priority) {
+        public Pack {
+            Objects.requireNonNull(name);
+            Objects.requireNonNull(data);
+        }
+    }
+
+    /** Mod roots from FishLoader.dataRoots() share priority. Save pack roots are ordered low to high. */
+    public static List<Pack> discover(Map<String,List<Path>> roots, Set<String> enabled, List<Path> savePacks) {
+        var packs = new ArrayList<Pack>();
+        for (String mod : new TreeSet<>(enabled)) {
+            var paths = roots.get(mod);
+            if (paths == null) throw new IllegalArgumentException("Missing data root for "+mod);
+            for (Path data : paths) packs.add(new Pack(mod,data,0));
+        }
+        int priority = 0;
+        for (Path root : savePacks) packs.add(new Pack(root.toString(),root.resolve("data"),++priority));
+        return List.copyOf(packs);
+    }
+
+    public record Resource(Type<?> type, Identifier id) {}
+    public record Origin(Pack pack, Path file) {}
+    public record Loaded<S>(Snapshot<S> snapshot, Map<Resource,List<Origin>> history) {
+        public Loaded { history = Collections.unmodifiableMap(new LinkedHashMap<>(history)); }
+    }
+
+    /** One instance per save. Validation runs before publication, independently of the legacy current(). */
+    public final class Session implements AutoCloseable {
+        private final long seed;
+        private final WorldgenRandom.Algorithm algorithm;
+        private Loaded<S> active;
+        private boolean closed;
+
+        private Session(long seed, WorldgenRandom.Algorithm algorithm) {
+            this.seed = seed;
+            this.algorithm = Objects.requireNonNull(algorithm);
+        }
+
+        public synchronized Loaded<S> load(List<Pack> packs, Consumer<Loaded<S>> validate) throws IOException {
+            if (closed) throw new IllegalStateException("Closed worldgen session");
+            var candidate = build(seed,algorithm,packs);
+            validate.accept(candidate);
+            if (closed) throw new IllegalStateException("Closed worldgen session");
+            active = candidate;
+            return candidate;
+        }
+
+        public synchronized Loaded<S> current() {
+            if (active == null) throw new IllegalStateException("No active worldgen snapshot");
+            return active;
+        }
+
+        @Override public synchronized void close() {
+            closed = true;
+            active = null;
+        }
+    }
+
+    public Session session(long seed, WorldgenRandom.Algorithm algorithm) {
+        return new Session(seed,algorithm);
+    }
+
+    private static void index(Map<Resource,List<Origin>> history, Type<?> type, Identifier id,
+                              Pack pack, Path file) throws IOException {
+        var list = history.computeIfAbsent(new Resource(type,id),key -> new ArrayList<>());
+        if (!list.isEmpty() && list.getLast().pack().priority() == pack.priority())
+            throw new IOException("Duplicate "+type.key()+" ["+id+"] "+list.getLast()+" and "+pack.name()+" "+file);
+        list.add(new Origin(pack,file));
+    }
+
+    private synchronized Loaded<S> build(long seed, WorldgenRandom.Algorithm algorithm, List<Pack> packs) throws IOException {
+        var history = new LinkedHashMap<Resource,List<Origin>>();
         var files = new LinkedHashMap<Type<?>,Map<Identifier,Path>>();
         for (var type : TYPES) files.put(type,new TreeMap<>(Comparator.comparing(Identifier::toString)));
         var binary = new LinkedHashMap<Identifier,Path>();
-        for (Path root : roots) {
-            Path data = root.resolve("data");
-            var localTemplates = new HashSet<Identifier>();
+        for (Pack pack : packs.stream().sorted(Comparator.comparingInt(Pack::priority)).toList()) {
+            Path data = pack.data();
+            if (!Files.isDirectory(data,LinkOption.NOFOLLOW_LINKS)) throw new IOException("Missing data directory "+pack);
             try (var paths = Files.walk(data)) {
-                for (Path file : paths.filter(p -> Files.isRegularFile(p,LinkOption.NOFOLLOW_LINKS)).toList()) {
+                for (Path file : paths.filter(p -> Files.isRegularFile(p,LinkOption.NOFOLLOW_LINKS)).sorted().toList()) {
                     Path relative = data.relativize(file);
                     if (relative.getNameCount() >= 3 && relative.getName(1).toString().equals("structure")
                             && relative.toString().endsWith(".nbt")) {
                         String name = relative.subpath(2,relative.getNameCount()).toString().replace('\\','/');
                         var id = Identifier.parse(relative.getName(0)+":"+name.substring(0,name.length()-4));
-                        if (!localTemplates.add(id)) throw new IOException("Duplicate template "+id+" in "+root);
+                        index(history,TEMPLATE,id,pack,file);
                         binary.put(id,file);
                         files.get(TEMPLATE).remove(id);
                         continue;
                     }
-                    if (relative.getNameCount() < 4 || !relative.toString().endsWith(".json")) continue;
-                    String dir = relative.subpath(1,3).toString().replace('\\','/');
+                    if (relative.getNameCount() < 3 || !relative.toString().endsWith(".json")) continue;
+                    int start = relative.getName(1).toString().equals("worldgen") ? 3 : 2;
+                    if (relative.getNameCount() <= start) continue;
+                    String dir = relative.subpath(1,start).toString().replace('\\','/');
                     for (var type : TYPES) if (type.key().identifier().getPath().equals(dir)) {
-                        String name = relative.subpath(3,relative.getNameCount()).toString().replace('\\','/');
+                        String name = relative.subpath(start,relative.getNameCount()).toString().replace('\\','/');
                         var id = Identifier.parse(relative.getName(0)+":"+name.substring(0,name.length()-5));
+                        index(history,type,id,pack,file);
                         if (type == TEMPLATE) {
-                            if (!localTemplates.add(id)) throw new IOException("Duplicate template "+id+" in "+root);
                             binary.remove(id);
                         }
                         files.get(type).put(id,file);
@@ -153,6 +234,22 @@ public final class WorldgenPacks<S> {
                 }
             }
         }
+        history.replaceAll((key,list) -> List.copyOf(list));
+        try {
+            return new Loaded<>(decode(seed,algorithm,files,binary),history);
+        } catch (RuntimeException e) {
+            var message = String.valueOf(e.getMessage());
+            for (var origins : history.values()) {
+                var origin = origins.getLast();
+                if (message.contains(origin.file().toString()))
+                    throw new IllegalArgumentException("Pack "+origin.pack().name()+" "+message,e);
+            }
+            throw e;
+        }
+    }
+
+    private Snapshot<S> decode(long seed, WorldgenRandom.Algorithm algorithm,
+                               Map<Type<?>,Map<Identifier,Path>> files, Map<Identifier,Path> binary) throws IOException {
         var builder = new RegistrySetBuilder();
         for (var type : TYPES) load(builder,type,files.get(type));
         var lookup = builder.build();
@@ -166,8 +263,9 @@ public final class WorldgenPacks<S> {
         var carvers = resolve(lookup,CARVER,files.get(CARVER),WorldgenPacks::carver);
         var byBiome = new LinkedHashMap<Identifier,List<WorldCarver>>();
         var biomes = resolve(lookup,BIOME,files.get(BIOME),b -> {
-            b.features().forEach(step -> step.forEach(id -> require(placed,id)));
-            b.carvers().forEach(id -> require(carvers,id));
+            for (int i = 0; i < b.features().size(); i++)
+                checkReferences(placed,b.features().get(i),"$.features["+i+"]");
+            checkReferences(carvers,b.carvers(),"$.carvers");
             return b;
         });
         var steps = new ArrayList<FeatureSorter.Step<S,Identifier>>();
@@ -177,9 +275,35 @@ public final class WorldgenPacks<S> {
                 steps.add(new FeatureSorter.Step<>(id,i,b.features().get(i).stream().map(placed::get).toList()));
         });
         var library = new BiomeLibrary<>(biomes,sources(lookup,PARAMETERS,files.get(PARAMETERS)));
-        var next = new Snapshot<>(lookup,density,library,new FeatureSorter<>(steps),terrain,structures(seed,lookup,files,binary),byBiome);
-        current = next;
-        return next;
+        var dimensions = resolve(lookup,DIMENSION_TYPE,files.get(DIMENSION_TYPE),type -> {
+            type.validateHost();
+            return type;
+        });
+        resolve(lookup,LEVEL_STEM,files.get(LEVEL_STEM),stem -> {
+            var type = dimensions.get(stem.type());
+            if (type==null) throw new IllegalArgumentException("$.type Missing reference "+stem.type());
+            var generator = stem.generator();
+            if (!generator.type().equals(Identifier.parse("minecraft:noise")))
+                throw new IllegalArgumentException("Unsupported $.generator.type "+generator.type());
+            var config = terrain.get(generator.settings());
+            if (config==null) throw new IllegalArgumentException("$.generator.settings Missing reference "+generator.settings());
+            var noise = config.settings().noise();
+            if (noise.minY() != type.minY() || noise.height() != type.height())
+                throw new IllegalArgumentException("$.generator.settings height mismatch "+generator.settings());
+            var source = generator.biomeSource().json().getAsJsonObject();
+            try { library.decode(source,config.router().createClimateSampler()); }
+            catch (RuntimeException e) {
+                throw new IllegalArgumentException("$.generator.biome_source "+e.getMessage(),e);
+            }
+            return stem;
+        });
+        return new Snapshot<>(lookup,density,library,new FeatureSorter<>(steps),terrain,structures(seed,lookup,files,binary),byBiome);
+    }
+
+    private static void checkReferences(Map<Identifier,?> values, List<Identifier> ids, String field) {
+        for (int i = 0; i < ids.size(); i++)
+            if (!values.containsKey(ids.get(i)))
+                throw new IllegalArgumentException(field+"["+i+"] Missing reference "+ids.get(i));
     }
 
     private static <T> T require(Map<Identifier,T> values, Identifier id) {
@@ -192,6 +316,20 @@ public final class WorldgenPacks<S> {
         for (var entry : paths.entrySet()) {
             try (var reader = Files.newBufferedReader(entry.getValue())) {
                 var json = JsonParser.parseReader(reader);
+                if (type == DIMENSION_TYPE) checkKeys(json.getAsJsonObject(),"min_y","height","logical_height",
+                        "has_skylight","has_ceiling","coordinate_scale","ambient_light","skybox","attributes","has_fixed_time");
+                if (type == LEVEL_STEM) {
+                    var stem = json.getAsJsonObject();
+                    checkKeys(stem,"type","generator");
+                    var generator = field(stem,"generator").getAsJsonObject();
+                    checkKeys(generator,"type","biome_source","settings");
+                    var source = field(generator,"biome_source").getAsJsonObject();
+                    switch (Identifier.parse(field(source,"type").getAsString()).toString()) {
+                        case "minecraft:fixed" -> checkKeys(source,"type","biome");
+                        case "minecraft:multi_noise" -> checkKeys(source,"type","preset","biomes");
+                        default -> throw new IllegalArgumentException("Unsupported $.generator.biome_source.type");
+                    }
+                }
                 values.put(entry.getKey(),type.codec().parse(JsonOps.INSTANCE,json).getOrThrow(IllegalArgumentException::new));
             } catch (RuntimeException e) {
                 throw new IllegalArgumentException(entry.getValue()+" ["+entry.getKey()+"] "+e.getMessage(),e);
@@ -476,7 +614,7 @@ public final class WorldgenPacks<S> {
     private static void checkKeys(JsonObject o, String... keys) {
         var allowed = Set.of(keys);
         for (String key : o.keySet()) if (!allowed.contains(key))
-            throw new IllegalArgumentException("Unsupported carver field "+key);
+            throw new IllegalArgumentException("Unsupported field "+key);
     }
 
     private static HeightProvider height(JsonObject o) {

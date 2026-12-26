@@ -1,0 +1,54 @@
+{
+  "noise": {
+    "min_y": 0,
+    "height": 256
+  },
+  "noise_router": {
+    "chunk_surface_level": 76,
+    "continents": 0,
+    "depth": 0,
+    "erosion": 0,
+    "final_density": {
+      "type": "add",
+      "left": {
+        "type": "gradient",
+        "axis": "y",
+        "from_coordinate": 64,
+        "to_coordinate": 88,
+        "from_value": 1,
+        "to_value": -1
+      },
+      "right": {
+        "type": "mul",
+        "left": 0.45,
+        "right": {
+          "type": "noise",
+          "noise": "probe:relief",
+          "xz_scale": 1,
+          "y_scale": 0
+        }
+      }
+    },
+    "ridges": 0,
+    "temperature": 0,
+    "vegetation": 0
+  },
+  "sea_level": 48,
+  "material_rule": {
+    "type": "condition",
+    "if_true": {
+      "type": "vertical_gradient",
+      "random_name": "probe:base",
+      "true_at_and_below": {
+        "absolute": 0
+      },
+      "false_at_and_above": {
+        "absolute": 1
+      }
+    },
+    "then_run": {
+      "type": "block",
+      "result_state": "probe:base"
+    }
+  }
+}

@@ -68,6 +68,9 @@ public final class WorldRegistryValidator {
             for (Path entry : entries.toList()) {
                 String name = entry.getFileName().toString();
                 if (name.equals("session.lock") || name.equals(".DS_Store")) continue;
+                // The dimension module validates and reserves slots before the first WorldServer opens.
+                if (name.equals("fish-dimensions.tsv") && org.moddedmite.fishloader.api.Loader.getInstance()
+                        .hasMod("fish-dimensions") && Files.isRegularFile(entry,java.nio.file.LinkOption.NOFOLLOW_LINKS)) continue;
                 if (name.equals("players") || name.equals("data")) {
                     try (var files = Files.list(entry)) {
                         if (files.findAny().isEmpty()) continue;

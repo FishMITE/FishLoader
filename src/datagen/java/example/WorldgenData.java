@@ -2,6 +2,7 @@ package example;
 
 import com.google.gson.JsonParser;
 import java.util.*;
+import net.minecraft.world.level.dimension.*;
 import net.minecraft.core.RegistrySetBuilder;
 import net.minecraft.resources.*;
 import net.minecraft.world.level.levelgen.NoiseSettings;
@@ -55,7 +56,23 @@ final class WorldgenData {
         var layer = AtHeight.types().freeze().encodeStart(com.mojang.serialization.JsonOps.INSTANCE,
                 new AtHeight(1)).getOrThrow();
         var noise = new NoiseSettings(0,16);
+        builder.add(DIMENSION_TYPE.key(),ctx -> {
+            ctx.register(ResourceKey.create(DIMENSION_TYPE.key(),id("sky")),new DimensionType(0,256,256,true,false,1,0));
+            ctx.register(ResourceKey.create(DIMENSION_TYPE.key(),id("midnight")),
+                    new DimensionType(0,256,256,true,false,2,0.35f,"overworld",true,Map.of(
+                            "minecraft:visual/sun_angle",com.mojang.datafixers.util.Either.right(180f),
+                            "minecraft:visual/sky_color",com.mojang.datafixers.util.Either.left("#305080"),
+                            "minecraft:visual/fog_color",com.mojang.datafixers.util.Either.left("#203040"))));
+        });
+        builder.add(LEVEL_STEM.key(),ctx -> {
+            var generator = new LevelStem.Generator(Identifier.parse("minecraft:noise"),id("ridge"),node("""
+                    {"type":"minecraft:fixed","biome":"example:plain"}
+                    """));
+            ctx.register(ResourceKey.create(LEVEL_STEM.key(),id("basin")),new LevelStem(id("midnight"),generator));
+            ctx.register(ResourceKey.create(LEVEL_STEM.key(),id("ridge")),new LevelStem(id("sky"),generator));
+        });
         builder.add(SETTINGS.key(),ctx -> {
+            ctx.register(ResourceKey.create(SETTINGS.key(),id("ridge")),new Settings(new NoiseSettings(0,256),0,router));
             ctx.register(ResourceKey.create(SETTINGS.key(),id("test")),new Settings(noise,0,router));
             ctx.register(ResourceKey.create(SETTINGS.key(),id("wet")),new Settings(noise,7,router,
                     Optional.of(node("""
