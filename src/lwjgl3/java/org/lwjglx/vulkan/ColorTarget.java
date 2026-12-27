@@ -9,19 +9,24 @@ import static org.lwjgl.vulkan.VK14.*;
 import static org.lwjglx.vulkan.VulkanContext.check;
 
 /** A frame-local render target. Both copy experiments use exactly the same source. */
-final class ColorTarget {
+public final class ColorTarget {
+    public static long exportTexture(MemoryStack stack) {
+        return VkExportMetalObjectCreateInfoEXT.calloc(stack).sType$Default()
+                .exportObjectType(EXTMetalObjects.VK_EXPORT_METAL_OBJECT_TYPE_METAL_TEXTURE_BIT_EXT).address();
+    }
+
     long image, view;
     private long allocation;
 
-    void create(VulkanContext vk, int width, int height, int format) {
+    public void create(VulkanContext vk, int width, int height, int format) {
         create(vk, width, height, format, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
     }
 
-    void create(VulkanContext vk, int width, int height, int format, int usage) {
+    public void create(VulkanContext vk, int width, int height, int format, int usage) {
         create(vk, width, height, format, usage, 0);
     }
 
-    void create(VulkanContext vk, int width, int height, int format, int usage, long next) {
+    public void create(VulkanContext vk, int width, int height, int format, int usage, long next) {
         try (var stack = MemoryStack.stackPush()) {
             var info = VkImageCreateInfo.calloc(stack).sType$Default().imageType(VK_IMAGE_TYPE_2D)
                     .format(format).mipLevels(1).arrayLayers(1).samples(VK_SAMPLE_COUNT_1_BIT)
@@ -57,9 +62,12 @@ final class ColorTarget {
         }
     }
 
-    void close(VulkanContext vk) {
+    public void close(VulkanContext vk) {
         if (view != 0) vkDestroyImageView(vk.device, view, null);
         if (image != 0) vmaDestroyImage(vk.allocator, image, allocation);
         view = image = allocation = 0;
     }
+
+    public long image() { return image; }
+    public long view() { return view; }
 }

@@ -9,7 +9,7 @@ import static org.lwjgl.vulkan.KHRSurface.*;
 import static org.lwjgl.vulkan.KHRSwapchain.*;
 import static org.lwjgl.vulkan.VK14.*;
 import static org.lwjglx.vulkan.VulkanContext.check;
-import org.lwjglx.vulkan.GraphicsPipeline.Variant;
+import org.lwjglx.graphics.LightingProgram.Variant;
 
 /** All resources bound to a particular surface extent. Rebuilt only at a frame boundary. */
 final class Swapchain implements AutoCloseable {

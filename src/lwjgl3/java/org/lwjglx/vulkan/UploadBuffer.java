@@ -11,11 +11,12 @@ import static org.lwjgl.util.vma.Vma.*;
 import static org.lwjglx.vulkan.VulkanContext.check;
 
 /** Host-writable VMA allocation. The owning frame or display list controls reuse. */
-final class UploadBuffer implements AutoCloseable {
-    final long allocator, buffer, allocation;
-    final ByteBuffer data;
+public final class UploadBuffer implements AutoCloseable {
+    final long allocator, allocation;
+    public final long buffer;
+    public final ByteBuffer data;
 
-    UploadBuffer(VulkanContext vk, int capacity, int usage) {
+    public UploadBuffer(VulkanContext vk, int capacity, int usage) {
         allocator = vk.allocator;
         try (var stack = MemoryStack.stackPush()) {
             var info = VkBufferCreateInfo.calloc(stack).sType$Default().size(capacity).usage(usage);
@@ -35,11 +36,11 @@ final class UploadBuffer implements AutoCloseable {
         }
     }
 
-    void flush(int bytes) {
+    public void flush(int bytes) {
         flush(0, bytes);
     }
 
-    void flush(int offset, int bytes) {
+    public void flush(int offset, int bytes) {
         if (bytes > 0) vmaFlushAllocation(allocator, allocation, offset, bytes);
     }
 

@@ -419,7 +419,6 @@ dependencies.add('gameCompile', files(internalGame))
 
 apply from: 'tasks.gradle'
 apply from: 'gradle/builtins.gradle'
-apply from: 'gradle/rtx.gradle'
 apply from: 'gradle/runtime-metadata.gradle'
 apply from: 'publishing.gradle'
 apply from: 'reproducibility.gradle'

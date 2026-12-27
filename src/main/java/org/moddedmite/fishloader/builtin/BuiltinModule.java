@@ -15,7 +15,7 @@ import static org.moddedmite.fishloader.builtin.BuiltinCatalog.*;
 
 /** Declarative only. No game or entrypoint classes are resolved while planning. */
 record BuiltinModule(String id, String version, List<String> provides, boolean required, ModEnvironment environment,
-                     Set<Integer> releases, Condition condition, Map<String, ClassOwner> legacyClasses,
+                     Set<Integer> releases, Map<String, ClassOwner> legacyClasses,
                      List<Setting> settings, Map<String, String> depends, List<String> mixins,
                      Map<String, List<String>> entrypoints) {
     private static final Set<String> FIELDS = Set.of("schema", "kind", "id", "required", "environment",
@@ -34,7 +34,6 @@ record BuiltinModule(String id, String version, List<String> provides, boolean r
     }
 
     enum ClassOwner { PARENT, KNOT }
-    enum Condition { ALWAYS, TERRAIN_BUDGET_REQUESTED, RAY_TRACING_REQUESTED }
 
     String gamePackage() {
         return "org.moddedmite.fishloader.builtin." + id.replaceFirst("^fish-", "").replace('-', '_') + ".game.";
@@ -45,7 +44,6 @@ record BuiltinModule(String id, String version, List<String> provides, boolean r
         fields.remove("version");
         fields.remove("provides");
         fields.remove("miteReleases");
-        fields.remove("condition");
         fields.remove("legacyClasses");
         fields.remove("settings");
         require(fields.equals(FIELDS), "Invalid builtin fields " + fields);
@@ -73,15 +71,6 @@ record BuiltinModule(String id, String version, List<String> provides, boolean r
             case "server" -> ModEnvironment.SERVER;
             default -> throw new IllegalArgumentException("Invalid environment " + doc.get("environment"));
         };
-        Condition condition = Condition.ALWAYS;
-        if (doc.has("condition")) {
-            require(environment == ModEnvironment.CLIENT, "Invalid client condition " + doc.get("condition"));
-            condition = switch (string(doc.get("condition"))) {
-                case "terrainBudgetRequested" -> Condition.TERRAIN_BUDGET_REQUESTED;
-                case "rayTracingRequested" -> Condition.RAY_TRACING_REQUESTED;
-                default -> throw new IllegalArgumentException("Invalid client condition " + doc.get("condition"));
-            };
-        }
         var releases = new HashSet<Integer>();
         if (doc.has("miteReleases")) {
             for (var value : doc.getAsJsonArray("miteReleases")) {
@@ -131,7 +120,7 @@ record BuiltinModule(String id, String version, List<String> provides, boolean r
             entries.put(entry.getKey(), List.copyOf(classes));
         }
         var module = new BuiltinModule(id, version, List.copyOf(provides), doc.get("required").getAsBoolean(),
-                environment, Set.copyOf(releases), condition, Collections.unmodifiableMap(legacyClasses),
+                environment, Set.copyOf(releases), Collections.unmodifiableMap(legacyClasses),
                 List.copyOf(settings), Collections.unmodifiableMap(dependencies), List.copyOf(configs),
                 Collections.unmodifiableMap(entries));
         entries.values().forEach(names -> names.forEach(name ->

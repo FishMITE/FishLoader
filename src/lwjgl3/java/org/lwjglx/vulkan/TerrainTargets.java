@@ -7,8 +7,8 @@ import static org.lwjgl.vulkan.VK14.*;
 import static org.lwjglx.vulkan.VulkanContext.check;
 
 /** Extent-owned surfaces. The single graphics queue orders reuse, including across frame slots. */
-final class TerrainTargets implements AutoCloseable {
-    static final int GEOMETRY = VK_FORMAT_R32G32B32A32_SFLOAT;
+public final class TerrainTargets implements AutoCloseable {
+    public static final int GEOMETRY = VK_FORMAT_R32G32B32A32_SFLOAT;
     static final int ENERGY = VK_FORMAT_R8G8B8A8_UNORM;
     static final int HDR = VK_FORMAT_R16G16B16A16_SFLOAT;
     private static final int HISTORY = VK_FORMAT_R32G32B32A32_UINT;
@@ -117,7 +117,7 @@ final class TerrainTargets implements AutoCloseable {
                                 : i == 0 ? GEOMETRY : full ? ENERGY : HISTORY,
                         full ? VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT
                                 | (i == 5 && rtxStorage ? VK_IMAGE_USAGE_STORAGE_BIT : 0) : VK_IMAGE_USAGE_STORAGE_BIT,
-                        i == 0 && vk.nativeRays && VulkanContext.MAC ? MetalRayScene.exportTexture(stack) : 0);
+                        i == 0 && vk.nativeRays && VulkanContext.MAC ? ColorTarget.exportTexture(stack) : 0);
                 bindings.get(i).binding(i).descriptorCount(1).descriptorType(full ? SAMPLED : STORAGE)
                         .stageFlags(VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT);
             }
@@ -188,14 +188,14 @@ final class TerrainTargets implements AutoCloseable {
                 VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT);
     }
 
-    long hdrView() { return images[5].view; }
+    public long hdrView() { return images[5].view; }
 
-    void beginRtx(VkCommandBuffer cmd) {
+    public void beginRtx(VkCommandBuffer cmd) {
         Frame.transition(cmd, images[5].image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL,
                 READERS, VK_ACCESS_2_SHADER_READ_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT);
     }
 
-    void endRtx(VkCommandBuffer cmd) {
+    public void endRtx(VkCommandBuffer cmd) {
         Frame.transition(cmd, images[5].image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                 VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT, READERS, VK_ACCESS_2_SHADER_READ_BIT);
     }
@@ -225,9 +225,9 @@ final class TerrainTargets implements AutoCloseable {
                 VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT);
     }
 
-    long geometry() { return images[0].image; }
+    public long geometry() { return images[0].image; }
 
-    long set() { return sets[next]; }
+    public long set() { return sets[next]; }
 
     void attach(VkCommandBuffer cmd, VkRenderingAttachmentInfo.Buffer attachments) {
         for (int i = 0; i < 3; i++) {
@@ -297,4 +297,8 @@ final class TerrainTargets implements AutoCloseable {
         for (var image : images) image.close(vk);
         for (var image : temporal) image.close(vk);
     }
+
+    public int lightWidth() { return lightWidth; }
+    public int lightHeight() { return lightHeight; }
+    public long layout() { return layout; }
 }

@@ -78,7 +78,7 @@ def allow = { String id, String owner, String... members ->
     allow it, settings, 'flag(java.lang.String,java.lang.String)'
 }
 allow 'fish-fixes', fml + 'util.ReflectHelper', 'dyCast(java.lang.Object)'
-['fish-highway', 'fish-terrain', 'fish-performance'].each { allow it, video, 'FPS_LIMIT' }
+allow 'fish-highway', video, 'FPS_LIMIT'
 
 allow 'fish-debug', loader, 'isDevelopmentEnvironment()'
 allow 'fish-debug', fml + 'config.LoaderConfig', 'DEBUG'

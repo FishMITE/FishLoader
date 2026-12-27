@@ -133,7 +133,7 @@ public final class MixinProbe {
                 throw new AssertionError("Legacy dependency did not resolve to fish-highway");
             }
             var modules = new TreeSet<>(List.of("fish-mite", "fish-highway", "fish-handshake",
-                    "fish-fixes", "fish-debug", "fish-performance"));
+                    "fish-fixes", "fish-debug"));
             var clientModules = List.of("fish-resource");
             boolean legacy = !Boolean.getBoolean("probe.noLegacy");
             verifyModule("fish-legacy", legacy);
@@ -141,12 +141,6 @@ public final class MixinProbe {
             for (var id : modules) verifyModule(id, true);
             for (var id : clientModules) verifyModule(id, !FishLoader.isServer());
             if (!FishLoader.isServer()) modules.addAll(clientModules);
-            boolean terrain = !FishLoader.isServer() && !"opengl".equals(System.getProperty("fish.renderer"));
-            verifyModule("fish-terrain", terrain);
-            if (terrain) modules.add("fish-terrain");
-            boolean rayTracing = Boolean.getBoolean("probe.expectRayTracing");
-            verifyModule("fish-raytracing", rayTracing);
-            if (rayTracing) modules.add("fish-raytracing");
             var targets = new TreeMap<String, List<Declaration>>();
             for (var row : baseline) {
                 // Load even targets with no active entry to catch unwanted client injections.

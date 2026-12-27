@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
 /** Render-thread mirror. Unchanged pages retain their versions across frames and swapchain rebuilds. */
-final class TerrainLightingData {
+public final class TerrainLightingData {
     private static final AtomicLong IDS = new AtomicLong();
     long sessionId = IDS.incrementAndGet();
 
@@ -35,7 +35,7 @@ final class TerrainLightingData {
     static final boolean FOLIAGE_AA = FOLIAGE && !"false".equalsIgnoreCase(System.getProperty("fish.rt.foliageAA"));
     static final boolean WIND = FOLIAGE && !VulkanContext.RTX && !"false".equalsIgnoreCase(System.getProperty("fish.rt.wind"));
     static final boolean CONTACTS = FOLIAGE && !"false".equalsIgnoreCase(System.getProperty("fish.rt.contactShadows"));
-    static final boolean MATERIALS = VulkanContext.CINEMATIC && !"false".equalsIgnoreCase(System.getProperty("fish.rt.materials"));
+    public static final boolean MATERIALS = VulkanContext.CINEMATIC && !"false".equalsIgnoreCase(System.getProperty("fish.rt.materials"));
     static final boolean REFLECTION_HISTORY = MATERIALS && !"false".equalsIgnoreCase(System.getProperty("fish.rt.reflectionHistory"));
     static final boolean SKY_TRANSPORT = VulkanContext.CINEMATIC && Boolean.getBoolean("fish.rt.skyTransport");
     static final boolean SECOND_BOUNCE = VulkanContext.CINEMATIC && !"false".equalsIgnoreCase(System.getProperty("fish.rt.secondBounce"))
@@ -43,9 +43,9 @@ final class TerrainLightingData {
     static final boolean THIRD_BOUNCE = SKY_TRANSPORT && SECOND_BOUNCE && Boolean.getBoolean("fish.rt.thirdBounce")
             && !"false".equalsIgnoreCase(System.getProperty("fish.rt.spatialLights"));
     static final boolean DEEP_BOUNCE = THIRD_BOUNCE && Boolean.getBoolean("fish.rt.deepBounce");
-    static final boolean MATERIAL_MAPS = MATERIALS && !"false".equalsIgnoreCase(System.getProperty("fish.rt.materialMaps"));
+    public static final boolean MATERIAL_MAPS = MATERIALS && !"false".equalsIgnoreCase(System.getProperty("fish.rt.materialMaps"));
     static final boolean ROUGH_REFLECTIONS = MATERIALS && Boolean.getBoolean("fish.rt.roughReflections");
-    static final int MAP_WORDS = 32 * 32 * 32;
+    public static final int MAP_WORDS = 32 * 32 * 32;
     static final int MAX_MAP_WORDS = VulkanContext.RTX ? MAP_WORDS * 51 : MAP_WORDS;
     static final int LIGHT_WORDS = 4096 * 12;
     private static final int EXTRA = VulkanContext.CINEMATIC ? (LIGHT_WORDS + SLOTS) * 4 : 0;
@@ -160,9 +160,13 @@ final class TerrainLightingData {
         return SKY_TRANSPORT && emitters != null && reflections && VulkanContext.GI;
     }
 
-    boolean hasSpatialEmitters() { return emitters != null && hasLights; }
+    public boolean hasSpatialEmitters() { return emitters != null && hasLights; }
 
-    boolean indirect() {
+    public List<Instance> instances() { return instances; }
+    public int solidInstances() { return solidInstances; }
+    public Vector4f sun() { return sun; }
+
+    public boolean indirect() {
         // The first light follows four leaf UV rectangles. Its W component is zero for an empty list.
         return VulkanContext.GI && reflections && (sun.w > 0 || skyTransport()
                 || (emitters != null ? hasLights : detail[16 + 3] > 0));
@@ -222,7 +226,7 @@ final class TerrainLightingData {
         reflections = true;
     }
 
-    TerrainLightingData(boolean detailed) {
+    public TerrainLightingData(boolean detailed) {
         this.detailed = detailed;
         detail = detailed ? new float[32] : null;
         headerSize = HEADER + (detailed ? 128 : 0);
@@ -238,7 +242,7 @@ final class TerrainLightingData {
         System.arraycopy(lights, 0, detail, 16, 16);
     }
 
-    boolean begin(Matrix4f view, double x, double y, double z) {
+    public boolean begin(Matrix4f view, double x, double y, double z) {
         instances = null;
         solidInstances = 0;
         compute = reset = reflections = false;
@@ -335,4 +339,18 @@ final class TerrainLightingData {
         versions[slot]++;
         revision++;
     }
+
+    public double x() { return x; }
+    public double y() { return y; }
+    public double z() { return z; }
+    public Matrix4f clip() { return clip; }
+    public Matrix4f inverse() { return inverse; }
+    public Vector4f glass() { return glass; }
+    public Vector4f environment() { return environment; }
+    public float[] palette() { return palette; }
+    public int[] maps() { return maps; }
+    public int[] emitters() { return emitters; }
+    public boolean reset() { return reset; }
+    public long environmentRevision() { return environmentRevision; }
+    public long sessionId() { return sessionId; }
 }

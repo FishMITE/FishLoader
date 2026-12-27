@@ -1,5 +1,7 @@
 package org.lwjglx.vulkan;
 
+import org.lwjglx.graphics.LightingProgram.Variant;
+
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 import org.lwjgl.system.MemoryStack;
@@ -9,12 +11,12 @@ import static org.lwjgl.vulkan.VK14.*;
 import static org.lwjglx.vulkan.VulkanContext.check;
 
 /** Shadows, optional diffuse bounce and reprojection share a dispatch and a pair of history images. */
-final class ComputePipeline implements AutoCloseable {
+public final class ComputePipeline implements AutoCloseable {
     private final VulkanContext vk;
     final TerrainTargets targets;
     private final GraphicsPipeline composite, finalPass;
     // Extent at 96, probe flags at 104/108, then the atmosphere vector at 112.
-    static final int LIGHT_PUSH_SIZE = VulkanContext.CINEMATIC ? 128 : 96;
+    public static final int LIGHT_PUSH_SIZE = VulkanContext.CINEMATIC ? 128 : 96;
     private long layout, pipeline, meter, probes, shafts, diffuseFilter;
     static final boolean EXPOSURE_RAMP = !"false".equalsIgnoreCase(System.getProperty("fish.rt.exposureRamp"));
     private static final boolean FIXED_EXPOSURE = Boolean.getBoolean("fish.rt.fixedExposure")
@@ -44,15 +46,15 @@ final class ComputePipeline implements AutoCloseable {
     private int sequence;
     private double x, y, z;
     boolean usedHistory, usedNative;
-    private NativeSun nativeSun;
-    private RtxPathTracer rtx;
+    private RayPipeline.Sun nativeSun;
+    private RayPipeline rtx;
     private long reflectionSet;
 
     void prepareRtxWater(boolean available) {
         if (rtx != null) rtx.prepareWater(available);
     }
 
-    boolean tracesWater() { return rtx != null && rtx.water; }
+    boolean tracesWater() { return rtx != null && rtx.water(); }
 
     NativeWater water() { return nativeSun == null ? null : nativeSun.water(); }
 
@@ -72,11 +74,11 @@ final class ComputePipeline implements AutoCloseable {
         targets.create(width, height, format);
         if (VulkanContext.CINEMATIC) {
             srgb = format == VK_FORMAT_B8G8R8A8_SRGB || format == VK_FORMAT_R8G8B8A8_SRGB;
-            composite.create(TerrainTargets.HDR, null, textures, GraphicsPipeline.Variant.RELIGHT, targets.layout);
-            finalPass.create(format, null, textures, GraphicsPipeline.Variant.TONEMAP, targets.layout);
+            composite.create(TerrainTargets.HDR, null, textures, Variant.RELIGHT, targets.layout);
+            finalPass.create(format, null, textures, Variant.TONEMAP, targets.layout);
         } else {
-            composite.create(format, null, textures, GraphicsPipeline.Variant.COMPOSITE, targets.layout);
-            if (finalPass != null) finalPass.create(format, null, textures, GraphicsPipeline.Variant.BOUNCE, targets.layout);
+            composite.create(format, null, textures, Variant.COMPOSITE, targets.layout);
+            if (finalPass != null) finalPass.create(format, null, textures, Variant.BOUNCE, targets.layout);
         }
         try (var stack = MemoryStack.stackPush()) {
             var constants = VkPushConstantRange.calloc(1, stack);
@@ -90,32 +92,29 @@ final class ComputePipeline implements AutoCloseable {
             if (TerrainTargets.SUN_SHAFTS) shafts = compile(vk, layout, "shafts-cinematic.comp.spv");
             if (TerrainLightingData.SKY_TRANSPORT)
                 diffuseFilter = compile(vk, layout, targets.splitDenoise ? "diffuse_filter-split.comp.spv" : "diffuse_filter.comp.spv");
-            String variant = targets.cache.subcellProbes ? "-subcell-cinematic.comp.spv"
-                    : targets.cache.nearAO ? "-ao-cinematic.comp.spv"
-                    : targets.cache.nearProbes ? "-near-cinematic.comp.spv" : "-cinematic.comp.spv";
-            if (targets.cache.probes) probes = compile(vk, layout, "probe" + variant);
-            if (targets.splitDenoise) variant = "-split" + variant;
-            pipeline = compile(vk, layout, VulkanContext.CINEMATIC ? "shadow" + variant
-                    : VulkanContext.QUALITY ? "shadow-quality.comp.spv"
-                    : finalPass == null ? "shadow.comp.spv" : "shadow-gi.comp.spv");
+            var shaders = org.lwjglx.graphics.LightingProgram.provider().compute(VulkanContext.CINEMATIC,
+                    VulkanContext.QUALITY, finalPass != null, targets.cache.subcellProbes, targets.cache.nearAO,
+                    targets.cache.nearProbes, targets.splitDenoise);
+            if (targets.cache.probes) probes = compile(vk, layout, shaders.probe());
+            pipeline = compile(vk, layout, shaders.shadow());
         }
         if (targets.rtxStorage) {
-            var candidate = new RtxPathTracer(vk);
+            var candidate = org.lwjglx.graphics.LightingProgram.provider().newPipeline(vk);
             try {
-                candidate.create(textures, targets);
+                candidate.create(textures.layout, textures.stateLayout, targets);
                 rtx = candidate;
             } catch (Throwable failure) {
                 candidate.close();
-                NativeSun.disable(vk, failure);
+                vk.disableNativeRays(failure);
             }
         } else if (vk.nativeRays && !VulkanContext.RTX) {
-            var candidate = new NativeSun(vk);
+            var candidate = org.lwjglx.graphics.LightingProgram.provider().newSun(vk);
             try {
-                candidate.create(textures, targets, width, height);
+                candidate.create(textures.layout, textures.stateLayout, targets, width, height);
                 nativeSun = candidate;
             } catch (Throwable failure) {
                 candidate.close();
-                NativeSun.disable(vk, failure);
+                vk.disableNativeRays(failure);
             }
         }
         System.out.println("FishLoader compute shadows " + (targets.lightWidth + 1) / 2 + "x" + (targets.lightHeight + 1) / 2
@@ -124,7 +123,7 @@ final class ComputePipeline implements AutoCloseable {
                 + " splitDenoise=" + targets.splitDenoise : finalPass == null ? "" : " + diffuse bounce"));
     }
 
-    static long compile(VulkanContext vk, long layout, String name) {
+    public static long compile(VulkanContext vk, long layout, String name) {
         long module = GraphicsPipeline.shader(vk.device, name);
         try (var stack = MemoryStack.stackPush()) {
             var out = stack.mallocLong(1);
@@ -168,7 +167,7 @@ final class ComputePipeline implements AutoCloseable {
         if (rtx != null) {
             if (vk.nativeRays && rtx.trace(frame, slot, scene.rtx, scene.actors, data, atlas, grid, targets, alpha, capture)) {
                 usedNative = true;
-                usedHistory = rtx.reused;
+                usedHistory = rtx.reused();
                 targets.afterTrace(frame.cmd);
                 frame.lightingMarker();
                 cinematic(frame, data, grid, view, width, height);
@@ -181,7 +180,7 @@ final class ComputePipeline implements AutoCloseable {
         var cmd = frame.cmd;
         boolean switched = usedNative != (extra != 0);
         usedNative = extra != 0;
-        long activeLayout = usedNative ? nativeSun.layout : layout;
+        long activeLayout = usedNative ? nativeSun.layout() : layout;
         usedHistory = !switched && !data.reset && data.sessionId == session && spatial == (data.emitters != null)
                 && (spatial ? environmentRevision == data.environmentRevision : revision == data.revision)
                 && Math.abs(x - data.x) < 4 && Math.abs(y - data.y) < 4 && Math.abs(z - data.z) < 4
@@ -215,7 +214,7 @@ final class ComputePipeline implements AutoCloseable {
                 vkCmdDispatch(cmd, groups, groups, groups * LightingCache.FACES * layers);
                 LightingCache.barrier(cmd, stack);
             }
-            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, usedNative ? nativeSun.pipeline : pipeline);
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, usedNative ? nativeSun.pipeline() : pipeline);
             vkCmdDispatch(cmd, (targets.lightWidth + 15) / 16, (targets.lightHeight + 15) / 16, 1);
             if (data.skyTransport()) {
                 targets.beforeDiffuseFilter(cmd);
@@ -246,7 +245,7 @@ final class ComputePipeline implements AutoCloseable {
             long now = System.nanoTime();
             boolean reset = lastExposure == 0 || data.reset || data.sessionId != session;
             boolean pathTraced = rtx != null && usedNative;
-            boolean post = pathTraced && rtx.post != null;
+            boolean post = pathTraced && rtx.post() != null;
             boolean sunlight = !pathTraced && shafts != 0 && data.sun.w > 0 && data.environment.y < 1 && Math.cos(data.environment.x) > 0;
             // Motion supplies the change in sample position. Once the
             // jitter sequence ends rotate receivers on the first center frame.
@@ -280,7 +279,7 @@ final class ComputePipeline implements AutoCloseable {
             vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, constants);
             vkCmdDispatch(cmd, 1, 1, 1);
             frame.lightingMarker();
-            if (post) rtx.post.apply(cmd, targets, srgb);
+            if (post) rtx.post().apply(cmd, srgb);
             targets.atmosphereReady(cmd);
             constants.limit(GraphicsPipeline.PUSH_SIZE);
             long history = 0;

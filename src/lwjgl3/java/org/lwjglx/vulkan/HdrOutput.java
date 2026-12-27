@@ -1,5 +1,7 @@
 package org.lwjglx.vulkan;
 
+import org.lwjglx.graphics.LightingProgram.Variant;
+
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.*;
 
@@ -57,7 +59,7 @@ final class HdrOutput implements AutoCloseable {
                         .descriptorCount(1).pImageInfo(image);
                 vkUpdateDescriptorSets(vk.device,writes,null);
             }
-            pipeline.create(format,null,null,GraphicsPipeline.Variant.HDR10,layout);
+            pipeline.create(format,null,null,Variant.HDR10,layout);
         }
     }
 

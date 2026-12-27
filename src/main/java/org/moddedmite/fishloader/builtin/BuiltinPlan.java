@@ -19,17 +19,10 @@ public final class BuiltinPlan {
     private final List<String> gamePackages;
     private final List<String> legacyGameClasses;
 
-    private static boolean nativeMode(String mode) {
-        return "rtx".equalsIgnoreCase(mode) || "native".equalsIgnoreCase(mode) || "native-water".equalsIgnoreCase(mode) || "native-gi".equalsIgnoreCase(mode);
-    }
-
     public static BuiltinPlan load(EnvType side, List<BuiltinMod> platform) {
         int release = platform.stream().map(mod -> mod.metadata).filter(mod -> mod.getId().equals("mite"))
                 .mapToInt(mod -> Integer.parseInt(mod.getVersion().getFriendlyString())).findFirst().orElse(0);
-        var plan = new BuiltinPlan(BuiltinCatalog.load(), side, release, DiscoveryPolicy.disabledIds());
-        if (side == EnvType.CLIENT && nativeMode(System.getProperty("fish.rt.mode", "").strip()))
-            System.setProperty("fish.rt.nativeActive", Boolean.toString("active".equals(plan.decisions.get("fish-raytracing"))));
-        return plan;
+        return new BuiltinPlan(BuiltinCatalog.load(), side, release, DiscoveryPolicy.disabledIds());
     }
 
     BuiltinPlan(BuiltinCatalog catalog, EnvType side, int release, Set<String> disabled) {
@@ -37,25 +30,11 @@ public final class BuiltinPlan {
         for (String id : PLATFORM) {
             if (disabled.contains(id)) throw new IllegalArgumentException("Cannot disable platform mod " + id);
         }
-        // VideoOption has applied saved preferences. Auto can still fall back after Mixin setup.
-        String renderer = System.getProperty("fish.renderer", "opengl").strip();
-        boolean vulkanRequested = side == EnvType.CLIENT
-                && ("auto".equalsIgnoreCase(renderer) || "vulkan".equalsIgnoreCase(renderer));
-        boolean terrainBudgetRequested = vulkanRequested && Boolean.getBoolean("fish.vulkan.terrainBudget");
-        String mode = System.getProperty("fish.rt.mode", "off").strip();
-        boolean rayTracingRequested = vulkanRequested && ("debug".equalsIgnoreCase(mode) || "grid".equalsIgnoreCase(mode)
-                || "voxel".equalsIgnoreCase(mode) || "auto".equalsIgnoreCase(mode) || "lighting".equalsIgnoreCase(mode)
-                || "quality".equalsIgnoreCase(mode) || "cinematic".equalsIgnoreCase(mode)
-                || nativeMode(mode) || "compute".equalsIgnoreCase(mode) || "water".equalsIgnoreCase(mode) || "gi".equalsIgnoreCase(mode));
-        if (vulkanRequested && !rayTracingRequested && !"off".equalsIgnoreCase(mode))
-            System.err.println("FishLoader: unsupported fish.rt.mode=" + mode + ", using off (expected off, debug, grid, voxel, lighting, compute, water, gi, quality, cinematic, rtx, native, native-water, native-gi or auto)");
         var states = new TreeMap<String, String>();
         for (var mod : catalog.modules()) {
             String state;
             if (!mod.environment().matches(side)) state = "wrong-side";
             else if (!mod.releases().isEmpty() && !mod.releases().contains(release)) state = "unsupported-release";
-            else if (mod.condition() == BuiltinModule.Condition.TERRAIN_BUDGET_REQUESTED && !terrainBudgetRequested) state = "condition-false";
-            else if (mod.condition() == BuiltinModule.Condition.RAY_TRACING_REQUESTED && !rayTracingRequested) state = "condition-false";
             else if (!disabled.contains(mod.id())) state = "active";
             else if (mod.required()) throw new IllegalArgumentException("Cannot disable required module " + mod.id() + "/builtin.json");
             else state = "disabled";

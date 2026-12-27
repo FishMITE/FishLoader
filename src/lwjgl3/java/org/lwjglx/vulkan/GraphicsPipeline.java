@@ -1,5 +1,8 @@
 package org.lwjglx.vulkan;
 
+import org.lwjglx.graphics.LightingProgram;
+import org.lwjglx.graphics.LightingProgram.Variant;
+
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.vulkan.*;
@@ -24,7 +27,8 @@ final class GraphicsPipeline implements AutoCloseable {
     GraphicsPipeline(VulkanContext vk) { this.device = vk.device; this.batch = vk.maxBatch > 1; }
 
     static long shader(VkDevice device, String name) {
-        try (var stream = GraphicsPipeline.class.getResourceAsStream(name);
+        var core = GraphicsPipeline.class.getResourceAsStream(name);
+        try (var stream = core != null ? core : org.lwjglx.graphics.LightingProgram.open(name);
              var stack = MemoryStack.stackPush()) {
             if (stream == null) throw new IllegalStateException("Missing shader " + name);
             byte[] bytes = stream.readAllBytes();
@@ -62,8 +66,6 @@ final class GraphicsPipeline implements AutoCloseable {
         };
     }
 
-    enum Variant { BASE, GRID, DETAILED, WATER, WATER_POSITION, WATER_NATIVE, WATER_HDR, GBUFFER, COMPOSITE, BOUNCE, RELIGHT, TONEMAP, HDR10 }
-
     void create(int format, LegacyScene.Style style, LegacyTextures textures, Variant variant, long targetsLayout) {
         boolean temporal = variant == Variant.TONEMAP && TerrainTargets.TAA;
         boolean additive = variant == Variant.BOUNCE;
@@ -83,21 +85,10 @@ final class GraphicsPipeline implements AutoCloseable {
             if (style != null && batch) vertex += "-batch";
             if (deferred && VulkanContext.CINEMATIC) vertex += "-cinematic";
             vert = shader(device, vertex + ".vert.spv");
-            frag = shader(device, switch (variant) {
-                case HDR10 -> "hdr10.frag.spv";
-                case RELIGHT -> "relight.frag.spv";
-                case TONEMAP -> "tonemap" + (temporal ? "-taa" : "")
-                        + (TerrainTargets.SCALE < 1 ? "-scaled" : "") + ".frag.spv";
-                case BOUNCE -> "bounce.frag.spv";
-                case COMPOSITE -> VulkanContext.QUALITY ? "composite-quality.frag.spv" : "composite.frag.spv";
-                case WATER -> VulkanContext.QUALITY ? "legacy-water-quality.frag.spv" : "legacy-water.frag.spv";
-                case WATER_POSITION -> "legacy-water-position.frag.spv";
-                case WATER_HDR -> "legacy-water-cinematic.frag.spv";
-                case WATER_NATIVE -> VulkanContext.MAC ? "legacy-water-metal.frag.spv" : "legacy-water-khr.frag.spv";
-                case DETAILED -> "legacy-lighting.frag.spv";
-                case GBUFFER -> VulkanContext.CINEMATIC ? "legacy-gbuffer-cinematic.frag.spv" : "legacy-gbuffer.frag.spv";
-                default -> name + ".frag.spv";
-            });
+            String fragment = variant == Variant.BASE ? name + ".frag.spv"
+                    : LightingProgram.provider().fragment(variant, VulkanContext.CINEMATIC, VulkanContext.QUALITY,
+                            VulkanContext.MAC, temporal, TerrainTargets.SCALE < 1);
+            frag = shader(device, fragment);
             var stages = VkPipelineShaderStageCreateInfo.calloc(2, stack);
             var entry = stack.UTF8("main");
             stages.get(0).sType$Default().stage(VK_SHADER_STAGE_VERTEX_BIT).module(vert).pName(entry);

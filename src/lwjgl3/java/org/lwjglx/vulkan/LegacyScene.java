@@ -1,5 +1,7 @@
 package org.lwjglx.vulkan;
 
+import org.lwjglx.graphics.RayScene;
+
 import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
 import org.joml.Vector4f;
@@ -131,8 +133,8 @@ final class LegacyScene implements AutoCloseable {
     final LegacyTextures textures;
     final VulkanContext vk;
     final TerrainPages pages;
-    final RtxScene rtx;
-    final RtxDynamicScene actors;
+    final RayScene rtx;
+    final DynamicGeometry actors;
     private final boolean budgetUploads = VulkanContext.CINEMATIC && Boolean.getBoolean("fish.vulkan.terrainBudget");
     private long frameNumber, promotedBytes, temporaryBytes;
     private final int stride;
@@ -168,8 +170,8 @@ final class LegacyScene implements AutoCloseable {
     LegacyScene(VulkanContext vk, VulkanRenderer renderer) {
         this.renderer = renderer;
         this.vk = vk;
-        rtx = VulkanContext.RTX && vk.nativeRays ? new RtxScene() : null;
-        actors = rtx == null ? null : new RtxDynamicScene();
+        rtx = VulkanContext.RTX && vk.nativeRays ? org.lwjglx.graphics.LightingProgram.provider().newScene() : null;
+        actors = rtx == null ? null : org.lwjglx.graphics.LightingProgram.provider().newGeometry();
         pages = vk.maxBatch > 1 ? new TerrainPages() : null;
         stride = WorldState.STRIDE + (pages == null ? 0 : 64);
         try { textures = new LegacyTextures(this); }
@@ -406,7 +408,7 @@ final class LegacyScene implements AutoCloseable {
                     textures.descriptor(0), textures.descriptor(1), draws.size(), world.factor, world.units,
                     outline ? world.lineWidth : 0, pass));
             if (actors != null && actors.capturing() && gridPass != 0 && pass == 0)
-                actors.capture(this, draws.getLast());
+                captureGeometry(draws.getLast());
         });
     }
 
@@ -514,5 +516,22 @@ final class LegacyScene implements AutoCloseable {
         lists.values().forEach(this::release);
         retired.forEach(Runnable::run);
         textures.close();
+    }
+
+    private void captureGeometry(Draw draw) {
+        if (actors.shadow(draw.index())) return;
+        var mesh = draw.mesh();
+        var style = draw.style();
+        if (mesh.chunk || mesh.indices != null || mesh.count == 0 || draw.clip() != null || draw.lineWidth() != 0
+                || !style.writeDepth() || style.selection() || style.bias() || style.colorMask() != 15
+                || style.depth() == GL_EQUAL - GL_NEVER || draw.color().w < .99f
+                || !(style.blend().equals(Blend.REPLACE) || style.blend().equals(Blend.ALPHA))
+                || (mesh.mode != GL_QUADS && mesh.mode != GL_TRIANGLES)
+                || enabled.contains(GL_TEXTURE_GEN_S)) return;
+        var bytes = mesh.dynamic != null ? mesh.dynamic : mesh.modelVertices;
+        var skin = textures.modelSkin();
+        if (bytes == null || skin == null || mesh.count % (mesh.mode == GL_QUADS ? 4 : 3) != 0) return;
+        actors.capture(grid, draw.index(), mesh.mode, mesh.count, bytes, skin,
+                model, projection, texture[0], draw.color(), draw.alpha());
     }
 }

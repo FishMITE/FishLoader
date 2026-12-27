@@ -2,7 +2,7 @@ package org.lwjglx.vulkan;
 
 import org.joml.Vector4f;
 import org.lwjgl.system.MemoryStack;
-import org.lwjglx.vulkan.GraphicsPipeline.Variant;
+import org.lwjglx.graphics.LightingProgram.Variant;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -10,7 +10,7 @@ import java.util.Map;
 import static org.lwjgl.vulkan.VK14.*;
 
 /** Metal needs the reflected rays before its dispatch. KHR queries directly during the translucent draw. */
-final class NativeWater implements AutoCloseable {
+public final class NativeWater implements AutoCloseable {
     private static final Vector4f CLEAR = new Vector4f();
     private final VulkanContext vk;
     private final int width, height;
@@ -19,18 +19,21 @@ final class NativeWater implements AutoCloseable {
     final ColorTarget positions = new ColorTarget(), distances = new ColorTarget();
     private boolean disabled;
 
-    NativeWater(VulkanContext vk, int width, int height, long layout) {
+    public ColorTarget positions() { return positions; }
+    public ColorTarget distances() { return distances; }
+
+    public NativeWater(VulkanContext vk, int width, int height, long layout) {
         this.vk = vk;
         this.width = width;
         this.height = height;
         this.layout = layout;
     }
 
-    void create(MemoryStack stack) {
+    public void create(MemoryStack stack) {
         positions.create(vk, width, height, TerrainTargets.GEOMETRY,
-                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, MetalRayScene.exportTexture(stack));
+                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, ColorTarget.exportTexture(stack));
         distances.create(vk, width, height, VK_FORMAT_R32_SFLOAT,
-                VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, MetalRayScene.exportTexture(stack));
+                VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, ColorTarget.exportTexture(stack));
     }
 
     private GraphicsPipeline pipeline(LegacyScene.Style style, LegacyTextures textures, Variant variant, int format) {

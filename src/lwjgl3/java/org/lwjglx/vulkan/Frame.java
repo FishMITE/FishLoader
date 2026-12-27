@@ -9,7 +9,7 @@ import static org.lwjgl.vulkan.VK14.*;
 import static org.lwjglx.vulkan.VulkanContext.check;
 
 /** Resources reused together after the graphics submission fence signals. */
-final class Frame {
+public final class Frame {
     final ColorTarget hudless = new ColorTarget();
     final ColorTarget color = new ColorTarget();
     final DepthTarget depth = new DepthTarget();
@@ -29,7 +29,7 @@ final class Frame {
     private boolean timedStructures, acquiredConsumed;
     private int structureFrames;
 
-    void markStructures(boolean begin) {
+    public void markStructures(boolean begin) {
         if (structureQueries == 0) return;
         vkCmdWriteTimestamp2(cmd, begin ? VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT : VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT,
                 structureQueries, begin ? 0 : 1);
@@ -147,7 +147,7 @@ final class Frame {
         }
     }
 
-    static void transition(VkCommandBuffer cmd, long image, int from, int to,
+    public static void transition(VkCommandBuffer cmd, long image, int from, int to,
                            long srcStage, long srcAccess, long dstStage, long dstAccess) {
         try (var stack = MemoryStack.stackPush()) {
             var barrier = VkImageMemoryBarrier2.calloc(1, stack);
@@ -160,7 +160,7 @@ final class Frame {
     }
 
     /** Submit the G-buffer, then resume recording into the same frame slot. Only the final submit owns the fence. */
-    void split(VulkanContext vk, boolean acquiredImage, long timeline, long value) {
+    public void split(VulkanContext vk, boolean acquiredImage, long timeline, long value) {
         try (var stack = MemoryStack.stackPush()) {
             if (continuation == null) {
                 var allocate = VkCommandBufferAllocateInfo.calloc(stack).sType$Default().commandPool(pool)
@@ -191,11 +191,11 @@ final class Frame {
     }
 
     // Only wait on the Metal signal once dispatch succeeds. Otherwise the regular DDA waits on the prefix.
-    void metalSubmitted() { externalValue++; }
+    public void metalSubmitted() { externalValue++; }
 
     // Photo readbacks only. Split long exposures into bounded submissions
     // without advancing the world or re-recording the G-buffer and TLAS.
-    void flushPhoto(VulkanContext vk) {
+    public void flushPhoto(VulkanContext vk) {
         try (var stack = MemoryStack.stackPush()) {
             check(vkEndCommandBuffer(cmd), "End photo batch");
             var commands = VkCommandBufferSubmitInfo.calloc(1, stack);
@@ -269,4 +269,17 @@ final class Frame {
         if (acquired != 0) vkDestroySemaphore(vk.device, acquired, null);
         if (fence != 0) vkDestroyFence(vk.device, fence, null);
     }
+
+    public VkCommandBuffer cmd() { return cmd; }
+    public ColorTarget hudless() { return hudless; }
+
+    public static void barrier(VkCommandBuffer cmd) {
+        try (var stack = MemoryStack.stackPush()) {
+            var b = VkMemoryBarrier2.calloc(1, stack);
+            b.get(0).sType$Default().srcStageMask(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT).srcAccessMask(VK_ACCESS_2_MEMORY_WRITE_BIT)
+                    .dstStageMask(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT).dstAccessMask(VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+            vkCmdPipelineBarrier2(cmd, VkDependencyInfo.calloc(stack).sType$Default().pMemoryBarriers(b));
+        }
+    }
+
 }

@@ -7,6 +7,8 @@ import org.lwjgl.system.Platform;
 import org.lwjglx.LWJGLException;
 import org.lwjglx.graphics.FrameMetrics;
 import org.lwjglx.graphics.Renderer;
+import org.lwjglx.graphics.RenderExtension;
+import java.util.function.Supplier;
 import org.lwjglx.graphics.RendererMode;
 import org.lwjglx.graphics.TerrainLightingScope;
 import org.lwjglx.input.Keyboard;
@@ -266,7 +268,14 @@ public final class Display {
         if (renderer instanceof org.lwjglx.vulkan.VulkanRenderer vk) vk.rtxSection(list, x, y, z, empty, translucent);
     }
 
+    private static final RenderExtensions extensions = new RenderExtensions();
+
+    public static void registerRenderExtension(Supplier<? extends RenderExtension> factory) {
+        extensions.register(factory);
+    }
+
     public static void releaseChunks() {
+        extensions.releaseChunks();
         renderFrame += 2; // Break consecutive-frame history across world changes.
         if (renderer instanceof org.lwjglx.vulkan.VulkanRenderer vk) vk.releaseChunks();
     }
@@ -305,6 +314,7 @@ public final class Display {
 
     private static void openWindow(PixelFormat format, RendererMode policy, boolean game) throws LWJGLException {
         renderer = policy.newRenderer();
+        extensions.prepare(renderer);
         long flags = renderer.prepareWindow(format) | (resizable ? SDL_WINDOW_RESIZABLE : 0)
                 | (fullscreen ? SDL_WINDOW_FULLSCREEN : 0);
         if (Platform.get() == Platform.MACOSX && Boolean.parseBoolean(System.getProperty("fish.lwjgl3.hidpi", "true"))) {
@@ -314,6 +324,7 @@ public final class Display {
         if (window == 0) throw new LWJGLException("SDL window: " + SDL_GetError());
         if (!fullscreen && (x != -1 || y != -1)) SDL_SetWindowPosition(window, x, y);
         renderer.create(window);
+        extensions.ready(window);
         if (game && renderer instanceof org.lwjglx.vulkan.VulkanRenderer vulkan) vulkan.beginLegacy();
         if ((flags & SDL_WINDOW_HIDDEN) != 0 && !SDL_ShowWindow(window))
             throw new LWJGLException("SDL show window: " + SDL_GetError());
@@ -346,13 +357,14 @@ public final class Display {
                 framebufferWidth = w.get(0);
                 framebufferHeight = h.get(0);
                 renderer.resize(framebufferWidth, framebufferHeight);
+                extensions.resize(framebufferWidth, framebufferHeight);
             }
         }
     }
 
     public static void swapBuffers() throws LWJGLException {
         if (!isCurrent()) throw new LWJGLException("Display context is not current");
-        if (!renderer.present()) throw new LWJGLException(SDL_GetError());
+        if (!extensions.present(renderer)) throw new LWJGLException(SDL_GetError());
         if (FrameMetrics.ENABLED) FrameMetrics.presented();
     }
 
@@ -361,7 +373,7 @@ public final class Display {
     public static void update(boolean pumpEvents) {
         if (window == 0) return;
         renderFrame++;
-        if (renderer.present() && FrameMetrics.ENABLED) FrameMetrics.presented();
+        if (extensions.present(renderer) && FrameMetrics.ENABLED) FrameMetrics.presented();
         if (pumpEvents) processMessages();
     }
 
@@ -436,7 +448,11 @@ public final class Display {
     private static void closeWindow() {
         width = height = framebufferWidth = framebufferHeight = 0;
         try {
-            if (renderer != null) renderer.close();
+            try {
+                extensions.close();
+            } finally {
+                if (renderer != null) renderer.close();
+            }
         } finally {
             renderer = null;
             if (window != 0) {

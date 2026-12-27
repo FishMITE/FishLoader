@@ -21,7 +21,7 @@ import static org.lwjgl.vulkan.KHRSwapchain.VK_KHR_SWAPCHAIN_EXTENSION_NAME;
 import static org.lwjgl.vulkan.VK14.*;
 
 /** Owns the SDL Vulkan library reference, instance, surface and logical device, in that order. */
-final class VulkanContext implements AutoCloseable {
+public final class VulkanContext implements AutoCloseable {
     private static final boolean VALIDATE = Boolean.getBoolean("fish.vulkan.validation");
     private VkDebugUtilsMessengerCallbackEXT callback;
     private long messenger;
@@ -32,19 +32,18 @@ final class VulkanContext implements AutoCloseable {
     long maxStorageBufferRange;
     boolean metalObjects, supportsMetal, supportsBatch, supportsGrid, supportsCompute, supportsHdrWater;
     int maxBatch, vertexAlignment;
-    private static final String MODE = System.getProperty("fish.rt.mode", "").strip();
-    static final boolean NATIVE_WATER = "native-water".equalsIgnoreCase(MODE) || "native-gi".equalsIgnoreCase(MODE);
-    static final boolean RTX = "rtx".equalsIgnoreCase(MODE)
+    private static final String MODE = org.lwjglx.graphics.LightingProgram.mode();
+    public static final boolean NATIVE_WATER = "native-water".equalsIgnoreCase(MODE) || "native-gi".equalsIgnoreCase(MODE);
+    public static final boolean RTX = "rtx".equalsIgnoreCase(MODE)
             && org.lwjgl.system.Platform.get() == org.lwjgl.system.Platform.WINDOWS;
-    private static final boolean NATIVE = (RTX || "native".equalsIgnoreCase(MODE) || NATIVE_WATER)
-            && Boolean.getBoolean("fish.rt.nativeActive");
+    private static final boolean NATIVE = RTX || "native".equalsIgnoreCase(MODE) || NATIVE_WATER;
     private static final List<String> RAY_EXTENSIONS = List.of("VK_KHR_acceleration_structure",
             "VK_KHR_deferred_host_operations", "VK_KHR_ray_query");
     static final boolean CINEMATIC = RTX || "cinematic".equalsIgnoreCase(MODE);
     static final boolean QUALITY = CINEMATIC || "quality".equalsIgnoreCase(MODE);
-    static final boolean GI = QUALITY || "gi".equalsIgnoreCase(MODE) || "native-gi".equalsIgnoreCase(MODE);
+    public static final boolean GI = QUALITY || "gi".equalsIgnoreCase(MODE) || "native-gi".equalsIgnoreCase(MODE);
     static final boolean BATCH = Boolean.getBoolean("fish.vulkan.terrainBatch");
-    static final boolean MAC = org.lwjgl.system.Platform.get() == org.lwjgl.system.Platform.MACOSX;
+    public static final boolean MAC = org.lwjgl.system.Platform.get() == org.lwjgl.system.Platform.MACOSX;
     static final boolean LAYER = MAC && Boolean.getBoolean("fish.vulkan.macPresenter");
     static final boolean COPY = MAC && Boolean.getBoolean("fish.vulkan.offscreen");
     private VkInstance instance;
@@ -56,11 +55,11 @@ final class VulkanContext implements AutoCloseable {
     int graphicsFamily, presentFamily, maxTextureSize;
     String adapter, version;
 
-    static final class DeviceLost extends IllegalStateException {
+    public static final class DeviceLost extends IllegalStateException {
         DeviceLost(String operation) { super(operation + " failed (VK_ERROR_DEVICE_LOST)"); }
     }
 
-    static void check(int result, String operation) {
+    public static void check(int result, String operation) {
         if (result == VK_ERROR_DEVICE_LOST) throw new DeviceLost(operation);
         if (result != VK_SUCCESS) throw new IllegalStateException(operation + " failed (VkResult " + result + ")");
     }
@@ -69,7 +68,8 @@ final class VulkanContext implements AutoCloseable {
         return VK_API_VERSION_MAJOR(api) + "." + VK_API_VERSION_MINOR(api) + "." + VK_API_VERSION_PATCH(api);
     }
 
-    final RtxReconstruction reconstruction = new RtxReconstruction();
+    final RayPipeline.Reconstruction reconstruction = RTX
+            ? org.lwjglx.graphics.LightingProgram.provider().newReconstruction() : RayPipeline.Reconstruction.NONE;
 
     void load() {
         reconstruction.load();
@@ -334,4 +334,19 @@ final class VulkanContext implements AutoCloseable {
         if (loaded) SDL_Vulkan_UnloadLibrary();
         if (validationError) throw new AssertionError("Vulkan validation reported errors");
     }
+
+    public void disableNativeRays(Throwable failure) {
+        if (failure instanceof VulkanContext.DeviceLost lost) throw lost;
+        if (failure instanceof VirtualMachineError error) throw error;
+        nativeRays = false;
+        System.err.println("FishLoader native tracing disabled, using voxels: " + failure);
+    }
+
+    public long allocator() { return allocator; }
+    public boolean nativeRays() { return nativeRays; }
+    public RayPipeline.Reconstruction reconstruction() { return reconstruction; }
+    public VkDevice device() { return device; }
+    public VkPhysicalDevice physical() { return physical; }
+    public int maxTextureSize() { return maxTextureSize; }
+    public long maxStorageBufferRange() { return maxStorageBufferRange; }
 }

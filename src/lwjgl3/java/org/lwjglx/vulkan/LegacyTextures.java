@@ -84,7 +84,7 @@ final class LegacyTextures implements AutoCloseable {
 
     private final class Image implements AutoCloseable {
         final MipChain mips;
-        RtxDynamicScene.Skin skin;
+        DynamicGeometry.Skin skin;
         boolean gpuCopy;
 
         void releaseMirror() {
@@ -247,7 +247,7 @@ final class LegacyTextures implements AutoCloseable {
         return map != white && (!requireVanillaSize || map.image.mips.width == 16 && map.image.mips.height == 16);
     }
 
-    RtxDynamicScene.Skin modelSkin() {
+    DynamicGeometry.Skin modelSkin() {
         var tex = sampled(0);
         return tex == white ? null : tex.image.skin;
     }
@@ -310,7 +310,7 @@ final class LegacyTextures implements AutoCloseable {
             if (dst.skin == null && !dst.gpuCopy) {
                 int area = dst.mips.width * dst.mips.height;
                 if (mirroredTexels + area <= MIRROR_TEXELS) {
-                    dst.skin = new RtxDynamicScene.Skin(dst.mips.width, dst.mips.height);
+                    dst.skin = new DynamicGeometry.Skin(dst.mips.width, dst.mips.height);
                     mirroredTexels += area;
                 } else dst.gpuCopy = true; // Require a complete upload before retrying.
             }

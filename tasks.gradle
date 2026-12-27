@@ -63,22 +63,6 @@ def shaderSources = fileTree('src/lwjgl3/shaders') { include '**/*.vert', '**/*.
 def shaderOutput = layout.buildDirectory.dir('generated/spirv')
 def shaderPaths = shaderSources.files.collect { shaderSources.dir.toPath().relativize(it.toPath()).toString().replace('\\', '/') }.sort()
 shaderPaths.add('org/lwjglx/vulkan/legacy-batch.vert')
-def voxelShaders = project(':builtins:fish-raytracing').fileTree('src/main/shaders') {
-    include '*.glsl', '*.comp', '*.vert', '*.frag'
-}
-shaderPaths.addAll(['legacy-grid.vert', 'legacy-grid-batch.vert', 'legacy-grid.frag', 'legacy-lighting.frag',
-                    'legacy-gbuffer-cinematic.vert', 'legacy-gbuffer-batch-cinematic.vert',
-                    'legacy-gbuffer.frag', 'legacy-water.frag', 'shadow.comp', 'shadow-gi.comp', 'shadow-metal.comp', 'shadow-khr.comp',
-                    'shadow-cinematic.comp', 'probe-cinematic.comp', 'probe-near-cinematic.comp', 'shadow-near-cinematic.comp',
-                    'probe-ao-cinematic.comp', 'shadow-ao-cinematic.comp',
-                    'probe-subcell-cinematic.comp', 'shadow-subcell-cinematic.comp', 'shadow-split-subcell-cinematic.comp',
-                    'shadow-split-cinematic.comp', 'shadow-split-near-cinematic.comp', 'shadow-split-ao-cinematic.comp',
-                    'diffuse_filter.comp', 'diffuse_filter-split.comp', 'shafts-cinematic.comp', 'legacy-water-cinematic.frag', 'legacy-gbuffer-cinematic.frag', 'relight.frag', 'exposure.comp', 'tonemap.frag', 'tonemap-taa.frag',
-                    'tonemap-scaled.frag', 'tonemap-taa-scaled.frag',
-                    'shadow-quality.comp', 'legacy-water-quality.frag', 'composite-quality.frag',
-                    'shadow-gi-metal.comp', 'shadow-gi-khr.comp', 'legacy-water-metal.frag', 'legacy-water-khr.frag',
-                    'rtx.comp', 'rtx-sdk.comp', 'rtx_resolve.comp', 'rtx_post.comp', 'hdr10.frag', 'rtx_filter.comp', 'legacy-water-position.frag', 'composite.vert', 'composite.frag',
-                    'bounce.frag'].collect { 'org/lwjglx/vulkan/' + it })
 def compileShaders = tasks.register('compileVulkanShaders', JavaExec) {
     group = 'build'
     classpath = files(sourceSets.shaderCompiler.runtimeClasspath,
@@ -87,17 +71,11 @@ def compileShaders = tasks.register('compileVulkanShaders', JavaExec) {
     mainClass = 'ShaderCompiler'
     jvmArgs '--enable-native-access=ALL-UNNAMED'
     inputs.files(shaderSources).withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.files(voxelShaders).withPathSensitivity(PathSensitivity.RELATIVE)
     args shaderSources.dir, shaderOutput.get().asFile
-    args voxelShaders.dir
     args shaderPaths
     outputs.dir(shaderOutput)
 }
 tasks.named('processLwjgl3Resources') {
-    from(voxelShaders.dir) {
-        include 'shadow.metal'
-        into 'org/lwjglx/vulkan'
-    }
     from(compileShaders) { include shaderPaths.collect { it + '.spv' } }
 }
 def lwjgl3Jar = tasks.register('lwjgl3Jar', Jar) {
@@ -145,6 +123,13 @@ tasks.register('runClient', JavaExec) {
     systemProperty 'fish.lwjgl3.hidpi', providers.gradleProperty('hidpi').getOrElse('true')
     systemProperty 'log.file.prefix', 'client-lwjgl3'
     if (providers.systemProperty('fish.renderer').isPresent()) systemProperty 'fish.renderer', renderer
+    // Forward the renderer namespaces without duplicating the mod's option list.
+    for (prefix in ['fish.rt.', 'fish.rtx.', 'fish.vulkan.']) {
+        systemProperties providers.systemPropertiesPrefixedBy(prefix).get()
+    }
+    providers.systemProperty('fish.debug.disableModIds').getOrNull()?.with { value ->
+        systemProperty 'fish.debug.disableModIds', value
+    }
     args(runConfig.gameArgs)
     workingDir = runConfig.workingDir
 }
@@ -243,71 +228,7 @@ def checkRendererModes = tasks.register('checkRendererModes', JavaExec) {
     mainClass = 'org.lwjglx.graphics.RendererModeProbe'
     systemProperty 'fish.renderer', 'vulkan'
 }
-def checkRtxScene = tasks.register('checkRtxScene', JavaExec) {
-    group = 'verification'
-    description = 'Verify RTX section lifecycle, primitive order, and shader material offsets without a GPU.'
-    classpath = files(sourceSets.lwjgl3Test.output, sourceSets.lwjgl3.runtimeClasspath, vulkanFiles)
-    mainClass = 'org.lwjglx.vulkan.RtxSceneProbe'
-}
-tasks.named('check') { dependsOn checkRendererModes, checkRtxScene }
-
-// Native probes and the opt-in Metal bridge. Ordinary builds do not require Xcode.
-def raySources = project(':builtins:fish-raytracing').file('src/test/shaders')
-def rayOutput = layout.buildDirectory.dir('ray-probe')
-def rayShaders = tasks.register('compileRayProbeShaders', JavaExec) {
-    classpath = compileShaders.get().classpath
-    mainClass = 'ShaderCompiler'
-    jvmArgs '--enable-native-access=ALL-UNNAMED'
-    inputs.files(fileTree(raySources) { include '*.comp' })
-    def out = rayOutput.get().dir('spirv/org/lwjglx/vulkan')
-    inputs.files(voxelShaders)
-    args raySources, out.asFile, voxelShaders.dir
-    outputs.dir(out)
-}
-def metalLib = rayOutput.get().file('libMetalRays.dylib').asFile
-if (platform == 'macos') {
-    tasks.register('compileMetalRays', Exec) {
-        def source = file('src/lwjgl3/native/MetalRays.m')
-        inputs.file(source)
-        outputs.file(metalLib)
-        commandLine 'xcrun', 'clang', '-dynamiclib', '-fobjc-arc', '-O2', '-framework', 'Foundation',
-                '-framework', 'Metal', source, '-o', metalLib
-    }
-}
-tasks.register('probeNativeRays', JavaExec) {
-    group = 'verification'
-    description = 'Test GPU ray queries on independent offscreen targets without loading the client.'
-    dependsOn rayShaders
-    classpath = files(sourceSets.lwjgl3Test.output, sourceSets.lwjgl3.runtimeClasspath, hostNatives,
-            vulkanFiles, rayOutput.get().dir('spirv'), project(':builtins:fish-raytracing').sourceSets.main.output)
-    mainClass = 'org.lwjglx.vulkan.NativeRayProbe'
-    jvmArgs '--enable-native-access=ALL-UNNAMED'
-    timeout = Duration.ofSeconds(60)
-    def khr = providers.systemProperty('fish.probe.khr').map { it.toBoolean() }.getOrElse(false)
-    systemProperty 'fish.probe.khr', khr
-    if (platform == 'macos' && !khr) {
-        dependsOn 'compileMetalRays'
-        args metalLib, new File(raySources, 'trace.metal')
-    }
-}
-
-// Requires a real display and GPU. Keep this outside the headless verification lifecycle.
-tasks.register('probeTerrainLighting', JavaExec) {
-    group = 'verification'
-    description = 'Read back terrain colors, shadows, reflections and diffuse bounce, including opt-in native rays.'
-    classpath = files(sourceSets.lwjgl3Test.output, sourceSets.lwjgl3.runtimeClasspath, hostNatives)
-    if (useVulkanLibraries) classpath += vulkanFiles
-    classpath += files(project(':builtins:fish-raytracing').sourceSets.main.output)
-    mainClass = 'org.lwjglx.vulkan.TerrainLightingProbe'
-    systemProperty 'fish.profile', 'true'
-    systemProperty 'fish.rt.nativeActive', true
-    systemProperty 'fish.rt.mode', providers.systemProperty('fish.rt.mode').getOrElse('off')
-    systemProperty 'fish.vulkan.validation', providers.systemProperty('fish.vulkan.validation').getOrElse('false')
-    jvmArgs '--enable-native-access=ALL-UNNAMED'
-    if (platform == 'macos') jvmArgs '-XstartOnFirstThread'
-    systemProperty 'fish.renderer', providers.systemProperty('fish.renderer').getOrElse('vulkan')
-    systemProperty 'fish.vulkan.terrainBatch', providers.systemProperty('fish.vulkan.terrainBatch').getOrElse('false')
-}
+tasks.named('check') { dependsOn checkRendererModes }
 
 // The test worker must never be on the game's classpath.
 ext.probeClasspaths = [client: files(sourceSets.smokeTest.output, clientFiles),
@@ -381,214 +302,6 @@ tasks.register('smokeJavaCompatibility', JavaExec) {
     [8, 17, 21].each { version ->
         def home = providers.gradleProperty("java${version}Home").orElse(providers.environmentVariable("JAVA${version}_HOME"))
         if (home.present) args version.toString(), file(home.get()).absolutePath
-    }
-}
-
-// Terrain profiling is opt-in and uses a disposable copy of a fixed save.
-['benchmarkVulkanTerrain', 'benchmarkOpenGLTerrain'].each { taskName ->
-    def vulkan = taskName.contains('Vulkan')
-    def folder = layout.buildDirectory.dir("world/${taskName}").get().asFile
-    def game = providers.gradleProperty('worldGameJar').map { file(it) }.getOrElse(namedGame)
-    def pack = providers.gradleProperty('worldPackDir').map { file(it) }.getOrElse(packDir)
-    def save = providers.gradleProperty('worldFixture').map { file(it) }
-    tasks.register(taskName, JavaExec) {
-        group = 'verification'
-        description = 'Benchmark terrain with ' + (vulkan ? 'Vulkan' : 'OpenGL')
-        dependsOn benchmarkClasses, shadowJar, prepareLwjgl3Resources, 'prepareLegacyAudio'
-        classpath = files(clientFiles.minus(vulkanFiles).filter { it != namedGame }, game)
-        if (vulkan) classpath vulkanFiles
-        mainClass = 'net.xiaoyu233.fml.relaunch.client.Main'
-        workingDir = folder
-        jvmArgs(runConfig.jvmArgs)
-        systemProperty 'minecraft.client.jar', game.absolutePath
-        jvmArgs '--enable-native-access=ALL-UNNAMED'
-        if (platform == 'macos') jvmArgs '-XstartOnFirstThread', '-Djava.awt.headless=true'
-        systemProperty 'fish.renderer', vulkan ? 'vulkan' : 'opengl'
-        systemProperty 'probe.expectVulkan', vulkan
-        systemProperty 'fish.lwjgl3.hidpi', providers.gradleProperty('hidpi').getOrElse('false')
-        def gameArgs = runConfig.gameArgs.collect { it == runDir ? folder : it }
-        def resolution = providers.gradleProperty('profileResolution')
-        if (resolution.isPresent()) {
-            if (!(resolution.get() ==~ /[1-9][0-9]{2,3}x[1-9][0-9]{2,3}/))
-                throw new GradleException('Expected -PprofileResolution=1920x1080')
-            def (width, height) = resolution.get().split('x')
-            gameArgs[gameArgs.indexOf('--width') + 1] = width
-            gameArgs[gameArgs.indexOf('--height') + 1] = height
-        }
-        args gameArgs
-        def budget = providers.gradleProperty('chunkBudgetUs')
-        if (!budget.isPresent() && providers.gradleProperty('chunkTail').isPresent())
-            throw new GradleException('chunkTail requires -PchunkBudgetUs')
-        def policy = providers.gradleProperty('profileWorld').getOrElse(budget.isPresent() ? 'capped' : 'paired')
-        if (!(policy in ['', 'true', 'paired', 'reverse', 'capped', 'bypass']))
-            throw new GradleException('Expected -PprofileWorld or one of paired, reverse, capped, bypass')
-        def order = policy in ['', 'true'] ? 'legacy' : policy
-        int count = providers.gradleProperty('profileFrames').getOrElse(order == 'legacy' ? '180' : '3000').toInteger()
-        if (count < 100 || count > 30000) throw new GradleException('profileFrames must be 100..30000')
-        timeout = java.time.Duration.ofSeconds(300 + (long) (count / 10))
-        systemProperty 'fish.profile', 'true'
-        systemProperty 'fish.profile.minimal', providers.gradleProperty('profileMinimal').isPresent()
-        def route = providers.gradleProperty('profileRoute').getOrElse(budget.isPresent() ? 'travel' : 'static')
-        if (budget.isPresent()) {
-            int micros = budget.get().toInteger()
-            if (order != 'capped' || route != 'travel' || providers.gradleProperty('profileMinimal').isPresent())
-                throw new GradleException('chunkBudgetUs requires a detailed, capped terrain benchmark with the travel route')
-            if (micros < 0 || micros > 16000) throw new GradleException('chunkBudgetUs must be 0..16000')
-            systemProperty 'probe.chunkBudgetUs', micros
-            systemProperty 'probe.chunkTail', providers.gradleProperty('chunkTail').isPresent()
-        }
-        if (!(route in ['static', 'travel', 'turn', 'player', 'shadow', 'lighting', 'torches', 'water', 'pool', 'grove', 'gi', 'landscape', 'actors', 'rainyard', 'mine', 'cabin', 'window', 'street', 'gallery', 'cornell', 'alcove']))
-            throw new GradleException('profileRoute must be static, travel, turn, player, shadow, lighting, torches, water, pool, grove, gi, landscape, actors, rainyard, mine, cabin, window, street, gallery, cornell or alcove')
-        systemProperty 'probe.route', route
-        if (providers.gradleProperty('profileRtxFixedExposure').isPresent()) systemProperty 'probe.fixedExposure', true
-        if (providers.gradleProperty('profileRtxMotion').isPresent()) systemProperty 'probe.rtxMotion', true
-        if (providers.gradleProperty('profileRtxGlass').isPresent()) systemProperty 'probe.rtxGlass', true
-        def materialPack = providers.gradleProperty('profileMaterialPack').map { file(it) }
-        if (materialPack.isPresent()) {
-            if (!vulkan || route != 'gallery' || order != 'capped' || providers.gradleProperty('profileLightSequence').isPresent())
-                throw new GradleException('profileMaterialPack needs Vulkan, gallery, capped mode and normal screenshots')
-            systemProperty 'probe.materialPack', 'FishMaterialProbe.zip'
-        }
-        if (providers.gradleProperty('profileLightSequence').isPresent()) {
-            if (taskName != 'benchmarkVulkanTerrain' || !(route in ['mine','cabin','window','street','gallery','cornell','alcove','grove']) || order != 'capped')
-                throw new GradleException('profileLightSequence needs Vulkan, a local lighting route or grove, and capped mode')
-            systemProperty 'probe.lightSequence', true
-            if (providers.gradleProperty('profileLightSequence').get() == 'recovery') {
-                if (!(route in ['alcove', 'cornell']))
-                    throw new GradleException('profileLightSequence=recovery requires alcove or cornell')
-                systemProperty 'probe.recoveryFrames', true
-            }
-            if (providers.gradleProperty('profileLightSequence').get() in ['fixed', 'recovery'])
-                systemProperty 'probe.fixedExposure', true
-            if (route == 'grove' && providers.gradleProperty('profileGroveFrames').isPresent())
-                systemProperty 'probe.groveFrames', true
-            if (providers.gradleProperty('profileLightSequence').get() == 'motion') {
-                if (route != 'grove') throw new GradleException('profileLightSequence=motion requires the grove route')
-                systemProperty 'probe.groveMotion', true
-            }
-        }
-        if (systemProperties['probe.fixedExposure']) {
-            systemProperty(systemProperties['probe.lightSequence'] ? 'fish.rt.fixedExposure' : 'fish.rtx.fixedExposure', true)
-        }
-        systemProperty 'probe.meshCoverage', providers.gradleProperty('meshCoverage').isPresent()
-        if (providers.gradleProperty('profileJfr').isPresent()) {
-            def recording = new File(folder, 'profile.jfr')
-            doFirst { project.delete(recording) }
-            jvmArgs '-XX:StartFlightRecording=settings=profile,filename=profile.jfr,dumponexit=true'
-            doLast { assert recording.length() > 0 }
-        }
-        int cap = providers.gradleProperty('profileCap').getOrElse('120').toInteger()
-        int distance = providers.gradleProperty('profileDistance').getOrElse('2').toInteger()
-        if (!(cap in [60, 120]) || !(distance in 0..3)) throw new GradleException('Invalid profileCap or profileDistance')
-        systemProperty 'probe.cap', cap
-        // At 60 Hz even vanilla can get new work before six consecutive idle frames.
-        systemProperty 'probe.requireRecovery', cap == 120 || providers.gradleProperty('requireRecovery').isPresent()
-        systemProperty 'probe.distance', distance
-        doFirst {
-            def config = new File(folder, 'config/fish-video.json')
-            config.parentFile.mkdirs()
-            def values = config.exists() ? new groovy.json.JsonSlurper().parse(config) : [:]
-            values.fpsLimit = cap
-            config.text = groovy.json.JsonOutput.toJson(values)
-        }
-        systemProperty 'probe.frames', count
-        systemProperty 'probe.order', order
-        doLast {
-            assert new File(folder, 'profile.txt').isFile()
-            assert new File(folder, 'frames.csv').isFile()
-            assert new File(folder, 'trace.csv').isFile()
-            def archive = java.nio.file.Files.createTempDirectory(
-                    file("${layout.buildDirectory.get()}/reports/vulkan").tap { mkdirs() }.toPath(),
-                    "${taskName}-${route}-").toFile()
-            project.copy {
-                from folder
-                include 'frames.csv', 'trace.csv', 'rtx.csv', 'profile.txt', 'screenshots/*.png', 'options.txt', 'logs/latest.log'
-                if (systemProperties['probe.groveFrames']) include 'grove-*.bin'
-                into archive
-            }
-            def revision = providers.exec { commandLine 'git', 'describe', '--always', '--dirty' }.standardOutput.asText.get().trim()
-            new File(archive, 'run.txt').text = "${revision}\n${systemProperties.findAll { k,v -> k.startsWith('probe.') || k.startsWith('fish.') }}\n"
-            println "Archived ${archive}"
-        }
-        def probe = new File(folder, 'probe')
-        classpath probe
-        systemProperty 'fabric.addMods', probe.absolutePath
-        doFirst {
-            if (providers.gradleProperty('vulkanValidation').isPresent())
-                throw new GradleException('Run validation and profiling separately')
-            if (!save.isPresent()) throw new GradleException('Profiling requires -PworldFixture=<fixed save>')
-            project.delete(new File(folder, 'rtx.csv'), new File(folder, 'frames.csv'), new File(folder, 'profile.txt'), new File(folder, 'trace.csv'))
-            project.sync {
-                from(sourceSets.benchmark.output.classesDirs) { include 'worldprobe/**' }
-                from('tests/benchmark/mod') {
-                    if (providers.gradleProperty('meshCoverage').isPresent()) {
-                        filesMatching('worldprobe.mixins.json') {
-                            filter { line -> line.replace('"ChunkProbe"', '"ChunkProbe", "MeshProbe"') }
-                        }
-                    }
-                }
-                into probe
-            }
-            def target = new File(folder, 'MITE/saves/1.6.4/WorldProbe')
-            assert new File(save.get(), 'level.dat').isFile()
-            assert !save.get().canonicalFile.toPath().startsWith(folder.canonicalFile.toPath())
-            project.sync { from save.get(); into target }
-            project.copy {
-                from pack
-                include packName + '.zip', packName + '/**'
-                into new File(folder, 'resourcepacks')
-            }
-            if (materialPack.isPresent()) {
-                def overlay = materialPack.get()
-                if (!overlay.isFile() || !overlay.name.endsWith('.zip'))
-                    throw new GradleException('Expected -PprofileMaterialPack=/path/to/pack.zip')
-                project.copy {
-                    from overlay
-                    into new File(folder, 'resourcepacks')
-                    rename { 'FishMaterialProbe.zip' }
-                }
-            }
-            project.delete(new File(folder, 'screenshots'))
-            def fancy = providers.gradleProperty('profileFancy').getOrElse('true').toBoolean()
-            new File(folder, 'options.txt').text = "lang:en_US\nfancyGraphics:${fancy}\nviewDistance:${systemProperties['probe.distance']}\nmusic:0.0\nsound:0.0\nenableVsync:false\nfpsLimit:3\n"
-        }
-    }
-}
-
-// Pass only explicitly requested renderer experiments to client JVMs.
-tasks.withType(JavaExec).configureEach {
-    if (platform == 'macos' && name in ['runClient', 'benchmarkVulkanTerrain', 'probeTerrainLighting']
-            && useVulkanLibraries && providers.systemProperty('fish.rt.mode').getOrElse('').trim().toLowerCase(Locale.ROOT) in ['native', 'native-water', 'native-gi']) {
-        dependsOn 'compileMetalRays'
-        systemProperty 'fish.rt.metalLibrary', metalLib.absolutePath
-    }
-    if (name in ['runClient', 'benchmarkVulkanTerrain', 'probeTerrainLighting']) {
-        ['fish.rt.reservoirs', 'fish.rt.probes', 'fish.rt.secondBounce', 'fish.rt.thirdBounce', 'fish.rt.materials', 'fish.rt.materialMaps',
-         'fish.rt.roughReflections', 'fish.rt.reflectionHistory', 'fish.rt.highlightCompression',
-         'fish.rt.sunShafts', 'fish.rt.exposureRamp', 'fish.rt.waterOptics', 'fish.rt.caustics', 'fish.rt.refraction',
-         'fish.rt.foliage', 'fish.rt.wind', 'fish.rt.contactShadows', 'fish.rt.foliageAA', 'fish.rt.taa', 'fish.rt.renderScale',
-         'fish.rt.temporalUpscale', 'fish.rt.skyTransport', 'fish.rt.nearProbes', 'fish.rt.nearAO', 'fish.rt.splitDenoise', 'fish.rt.fastProbes',
-         'fish.rt.subcellProbes', 'fish.rt.adaptiveProbes', 'fish.rt.deepBounce'].each { key ->
-            def value = providers.systemProperty(key)
-            if (value.isPresent()) systemProperty key, value.get()
-        }
-    }
-    if (name == 'runClient' || name in ['benchmarkVulkanTerrain', 'benchmarkOpenGLTerrain']) {
-        ['fish.rt.mode', 'fish.rtx.preset', 'fish.rtx.spp', 'fish.rtx.depth', 'fish.rtx.samples', 'fish.rtx.captureSamples',
-         'fish.rtx.denoise', 'fish.rtx.debug', 'fish.rtx.lights', 'fish.rtx.glass', 'fish.rtx.water', 'fish.rtx.atmosphere',
-         'fish.rtx.library', 'fish.rtx.streamline', 'fish.rtx.nrd', 'fish.rtx.dlss', 'fish.rtx.rr', 'fish.rtx.frameGeneration',
-         'fish.rtx.hdr10', 'fish.rtx.post', 'fish.rtx.bloom', 'fish.rtx.grade', 'fish.rtx.ev',
-         'fish.rtx.streaming', 'fish.rtx.builds', 'fish.rtx.buildTriangles', 'fish.rtx.sceneMiB', 'fish.rtx.lod',
-         'fish.rtx.motion', 'fish.rtx.nrdSpecular', 'fish.rtx.reflex', 'fish.rtx.autoExposure', 'fish.rtx.aperture', 'fish.rtx.focus',
-         'fish.rtx.weather', 'fish.rtx.wetness', 'fish.rtx.transmission', 'fish.rtx.localFog',
-         'fish.rtx.pbr', 'fish.rtx.materialResolution', 'fish.rtx.parallax', 'fish.rtx.restir', 'fish.rtx.giReuse',
-         'fish.rtx.entities', 'fish.rtx.hand', 'fish.rtx.dynamicLights', 'fish.rtx.dynamicStats',
-         'fish.rtx.clouds', 'fish.rtx.shafts', 'fish.rtx.caustics', 'fish.rtx.adaptiveFilter',
-         'fish.rt.spatialLights', 'fish.debug.disableModIds', 'fish.vulkan.terrainBudget', 'fish.vulkan.macPresenter',
-         'fish.vulkan.offscreen', 'fish.vulkan.terrainBatch'].each { key ->
-            def value = providers.systemProperty(key)
-            if (value.isPresent()) systemProperty key, value.get()
-        }
     }
 }
 

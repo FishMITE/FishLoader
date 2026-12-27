@@ -6,7 +6,7 @@ import static org.lwjgl.opengl.GL11.*;
 
 /** Snapshot the active client arrays before the next Tessellator batch reuses them. */
 final class VertexArrays implements Cloneable {
-    static final int STRIDE = 32;
+    static final int STRIDE = org.lwjglx.graphics.RayScene.VERTEX_BYTES;
     FloatBuffer positions, uv;
     ShortBuffer light;
     ByteBuffer colors, normals;

@@ -44,6 +44,7 @@ public final class VideoScreen extends GuiVideoSettings {
             ? new String[]{"off", "voxel", "water", "gi", "quality", "cinematic", "rtx"}
             : new String[]{"off", "voxel", "water", "gi", "quality", "cinematic"};
     private static final int[] RT_SCALES = {50, 67, 75, 85, 100};
+    private static final boolean LIGHTING = org.lwjglx.graphics.LightingProgram.installed();
     private static final boolean MAC = System.getProperty("os.name", "").startsWith("Mac");
 
     private static final int HEADER_H = 33;
@@ -195,7 +196,7 @@ public final class VideoScreen extends GuiVideoSettings {
         addLoaderOption(BATCH, 1, y, "batch", "tip.batch");
         y += ROW_H;
 
-        addLoaderOption(BUDGET, 0, y, "budget", "tip.budget");
+        if (LIGHTING) addLoaderOption(BUDGET, 0, y, "budget", "tip.budget");
         if (MAC) {
             addLoaderOption(METAL, 1, y, "metal", "tip.metal");
             y += ROW_H;
@@ -208,33 +209,35 @@ public final class VideoScreen extends GuiVideoSettings {
         }
         y += ROW_H;
 
-        // 4. Ray Tracing
-        y = addSection(tr("section.raytracing"), y + 4);
-        boolean rtVulkan = draft.contains(VULKAN);
-        String rtModeTip = VideoOption.rtModeLocked() ? tr("tip.locked")
-                : !rtVulkan ? tr("tip.rt.requires_vulkan")
-                : "rtx".equals(rtMode) ? tr("tip.rt.rtx") : tr("tip.rt.mode");
-        GuiButton rtModeBtn = addWideButton(RT_MODE, y,
-                tr("rt.mode") + ": " + formatRtMode(rtMode), rtModeTip);
-        rtModeBtn.enabled = !VideoOption.rtModeLocked() && rtVulkan;
-        y += ROW_H;
-
-        if (rtVulkan && "cinematic".equalsIgnoreCase(rtMode)) {
-            GuiButton rtScaleBtn = addWideButton(RT_SCALE, y,
-                    tr("rt.render_scale") + ": " + rtScale + "%",
-                    VideoOption.rtScaleLocked() ? tr("tip.locked") : tr("tip.rt.render_scale"));
-            rtScaleBtn.enabled = !VideoOption.rtScaleLocked();
+        if (LIGHTING) {
+            // 4. Ray Tracing
+            y = addSection(tr("section.raytracing"), y + 4);
+            boolean rtVulkan = draft.contains(VULKAN);
+            String rtModeTip = VideoOption.rtModeLocked() ? tr("tip.locked")
+                    : !rtVulkan ? tr("tip.rt.requires_vulkan")
+                    : "rtx".equals(rtMode) ? tr("tip.rt.rtx") : tr("tip.rt.mode");
+            GuiButton rtModeBtn = addWideButton(RT_MODE, y,
+                    tr("rt.mode") + ": " + formatRtMode(rtMode), rtModeTip);
+            rtModeBtn.enabled = !VideoOption.rtModeLocked() && rtVulkan;
             y += ROW_H;
 
-            List<VideoOption> rtOptions = VideoOption.rayTracingOptions();
-            for (int i = 0; i < rtOptions.size(); i++) {
-                VideoOption option = rtOptions.get(i);
-                addLoaderOption(option, i % 2, y, option.key(), "tip." + option.key());
-                if (i % 2 == 1 || i == rtOptions.size() - 1) y += ROW_H;
-            }
-        }
+            if (rtVulkan && "cinematic".equalsIgnoreCase(rtMode)) {
+                GuiButton rtScaleBtn = addWideButton(RT_SCALE, y,
+                        tr("rt.render_scale") + ": " + rtScale + "%",
+                        VideoOption.rtScaleLocked() ? tr("tip.locked") : tr("tip.rt.render_scale"));
+                rtScaleBtn.enabled = !VideoOption.rtScaleLocked();
+                y += ROW_H;
 
-        if (rtVulkan && RtxOption.INSTALLED && "rtx".equalsIgnoreCase(rtMode)) y = addRtxOptions(y);
+                List<VideoOption> rtOptions = VideoOption.rayTracingOptions();
+                for (int i = 0; i < rtOptions.size(); i++) {
+                    VideoOption option = rtOptions.get(i);
+                    addLoaderOption(option, i % 2, y, option.key(), "tip." + option.key());
+                    if (i % 2 == 1 || i == rtOptions.size() - 1) y += ROW_H;
+                }
+            }
+
+            if (rtVulkan && RtxOption.INSTALLED && "rtx".equalsIgnoreCase(rtMode)) y = addRtxOptions(y);
+        }
 
         // 5. Interface
         y = addSection(tr("section.interface"), y + 4);
@@ -342,11 +345,11 @@ public final class VideoScreen extends GuiVideoSettings {
     }
 
     private boolean showRtxStats() {
-        return RtxOption.INSTALLED && Display.isVulkan() && "rtx".equalsIgnoreCase(VideoOption.rtModeRequested());
+        return LIGHTING && RtxOption.INSTALLED && Display.isVulkan() && "rtx".equalsIgnoreCase(VideoOption.rtModeRequested());
     }
 
     private int diagnosticRows() {
-        return (Display.fallbackReason() == null ? 7 : 8) + (showRtxStats() ? 3 : 0);
+        return (Display.fallbackReason() == null ? 6 : 7) + (LIGHTING ? 1 : 0) + (showRtxStats() ? 3 : 0);
     }
 
     private void refreshState() {
@@ -640,12 +643,20 @@ public final class VideoScreen extends GuiVideoSettings {
             if (!draft.remove(option)) draft.add(option);
         } else switch (id) {
             case RESET -> {
-                draft = VideoOption.defaults();
+                var defaults = VideoOption.defaults();
+                if (!LIGHTING) {
+                    for (var option : VideoOption.values()) {
+                        if (option != BUDGET && !option.isRayTracing()) continue;
+                        if (draft.contains(option)) defaults.add(option);
+                        else defaults.remove(option);
+                    }
+                }
+                draft = defaults;
                 lastProfile = null;
-                rtxDraft = RtxOption.selection(true);
+                if (LIGHTING) rtxDraft = RtxOption.selection(true);
                 cap = VideoSettings.FPS_LIMIT.defaultValue();
-                rtMode = VideoOption.rtModeDefault();
-                rtScale = VideoOption.rtScaleDefault();
+                if (LIGHTING) rtMode = VideoOption.rtModeDefault();
+                if (LIGHTING) rtScale = VideoOption.rtScaleDefault();
             }
             case APPLY -> {
                 if (apply()) settings.saveOptions();
@@ -860,7 +871,7 @@ public final class VideoScreen extends GuiVideoSettings {
         drawRect(left + 1, cardY + 1, left + LIST_W - 1, cardY + cardH - 1, 0x44222222);
 
         String backend = Display.isVulkan() ? "Vulkan" : "OpenGL";
-        String activeRt = Display.isVulkan() ? formatRtMode(VideoOption.rtModeRequested()) : I18n.getString("options.off");
+        String activeRt = LIGHTING && Display.isVulkan() ? formatRtMode(VideoOption.rtModeRequested()) : I18n.getString("options.off");
         drawDiagRow(cardY, 0, tr("active"), backend + " " + Display.getVersion(), TEXT_WHITE);
         drawDiagRow(cardY, 1, tr("device"), Display.getAdapter(), TEXT_WHITE);
         drawDiagRow(cardY, 2, tr("framebuffer"),
@@ -868,8 +879,8 @@ public final class VideoScreen extends GuiVideoSettings {
         drawDiagRow(cardY, 3, tr("presentation"), Display.presenter(), TEXT_WHITE);
         drawDiagRow(cardY, 4, tr("batch"),
                 I18n.getString(Display.terrainBatching() ? "options.on" : "options.off"), TEXT_WHITE);
-        drawDiagRow(cardY, 5, tr("rt.mode"), activeRt, TEXT_WHITE);
-        drawDiagRow(cardY, 6, tr("timing"), frameTiming, TEXT_WHITE);
+        if (LIGHTING) drawDiagRow(cardY, 5, tr("rt.mode"), activeRt, TEXT_WHITE);
+        drawDiagRow(cardY, LIGHTING ? 6 : 5, tr("timing"), frameTiming, TEXT_WHITE);
         if (showRtxStats()) {
             String state = Display.rtxStatus();
             drawDiagRow(cardY, 7, tr("rtx.backend"), state.isEmpty() ? tr("rtx.inactive") : state, TEXT_WHITE);
