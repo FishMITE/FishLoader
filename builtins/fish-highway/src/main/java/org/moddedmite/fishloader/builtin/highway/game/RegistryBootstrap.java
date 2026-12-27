@@ -96,7 +96,7 @@ public final class RegistryBootstrap {
                 if (entries.putIfAbsent(type.id(), type) != null)
                     throw new IllegalArgumentException("Duplicate data map " + type.id() + " in " + key);
             };
-            register.accept(MiteDataMaps.FUEL);
+            MiteDataMaps.TYPES.forEach(register);
             register.accept(net.neoforged.neoforge.registries.datamaps.builtin.NeoForgeDataMaps.FLAMMABLE);
             ModEvents.broadcast(() -> new RegisterDataMapTypesEvent(register));
         } finally {

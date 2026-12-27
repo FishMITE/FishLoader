@@ -84,13 +84,18 @@ public final class CraftingPacks {
 
     public static int requiredHeat(int slot, int original) {
         var smelt = state().furnaceInputs.get(slot);
-        return smelt == null ? original : Math.max(original, smelt.definition().heatLevel());
+        if (smelt != null) return Math.max(original, smelt.definition().heatLevel());
+        var rule = MiteDataMaps.recycling(slot);
+        return rule == null ? original : Math.max(original, rule.heatLevel());
     }
 
     public static boolean fits(ItemStack input, ItemStack output, int limit) {
         if (output == null || input == null) return true;
         var smelt = state().furnaceInputs.get(input.itemID);
-        return smelt == null || smelt.definition().count() <= Math.min(limit, output.getMaxStackSize()) - output.stackSize;
+        int remaining = Math.min(limit, output.getMaxStackSize()) - output.stackSize;
+        if (smelt != null) return smelt.definition().count() <= remaining;
+        var rule = MiteDataMaps.recycling(input.itemID);
+        return rule == null || rule.count() <= remaining;
     }
 
     private static final Set<String> NATIVE = Set.of("minecraft:crafting_shaped",

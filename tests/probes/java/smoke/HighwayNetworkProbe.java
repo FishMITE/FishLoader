@@ -39,6 +39,7 @@ import java.io.*;
 import java.net.Socket;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
@@ -190,7 +191,10 @@ public final class HighwayNetworkProbe {
             var hello = RegistryHandshake.of(Packet.class);
             var wire = dir.resolve("play.bin");
             if (server) {
-                Files.writeString(dir.resolve("hello"), hello.signature());
+                var signatures = new ArrayList<>(hello.supportedMaps());
+                signatures.addFirst(hello.signature());
+                signatures.addFirst("FishModLoader");
+                Files.write(dir.resolve("hello"), signatures);
                 try (var out = new DataOutputStream(Files.newOutputStream(wire))) {
                     out.writeInt(ore.blockID);
                     out.writeInt(scoutId);
@@ -310,31 +314,46 @@ public final class HighwayNetworkProbe {
                     out.writeInt(196);
                 }
             } else {
-                var sig = Files.readString(dir.resolve("hello"));
+                var signatures = Files.readAllLines(dir.resolve("hello"));
+                var sig = signatures.get(1);
+                check(hello.missingMaps(signatures).isEmpty(), "Missing mandatory registry declarations");
                 if (Boolean.getBoolean("probe.otherComponents") || Boolean.getBoolean("probe.otherDefaults")) {
-                    check(!hello.accepts(List.of(sig)), "Incompatible components accepted");
+                    check(!hello.accepts(signatures), "Incompatible components accepted");
                     System.out.println("Highway rejected incompatible components");
                     return;
                 }
                 if (Boolean.getBoolean("probe.otherTags")) {
-                    check(!hello.accepts(List.of(sig)), "Incompatible tags accepted");
+                    check(!hello.accepts(signatures), "Incompatible tags accepted");
                     System.out.println("Highway rejected incompatible tags");
                     return;
                 }
                 if (Boolean.getBoolean("probe.otherColors")) {
-                    check(!hello.accepts(List.of(sig)), "Incompatible state definition accepted");
+                    check(!hello.accepts(signatures), "Incompatible state definition accepted");
                     System.out.println("Highway rejected incompatible state definition");
                     return;
                 }
                 if (Boolean.getBoolean("probe.extraField")) {
-                    check(!hello.accepts(List.of(sig)), "Incompatible entity layout accepted");
+                    check(!hello.accepts(signatures), "Incompatible entity layout accepted");
                     System.out.println("Highway rejected incompatible entity layout");
                     return;
                 }
-                check(sig.startsWith("fish-highway/10/") && !hello.accepts(List.of(sig.replace("/10/", "/9/"))),
-                        "Protocol version");
-                check(hello.accepts(List.of("FishModLoader", sig)) && !hello.accepts(List.of(sig, sig))
-                        && !hello.accepts(List.of("FishModLoader")) && !hello.accepts(List.of(sig + "0")), "Handshake");
+                check(hello.accepts(signatures), "Handshake");
+                var optional = List.of("fish-map/minecraft:block/mite:beacon_base",
+                        "fish-map/minecraft:item/mite:beacon_payment", "fish-map/minecraft:item/mite:compostable",
+                        "fish-map/minecraft:item/mite:recycling", "fish-map/minecraft:item/mite:tool_material",
+                        "fish-map/minecraft:item/mite:nutrition", "fish-map/minecraft:item/mite:shelf_life");
+                check(signatures.containsAll(optional) && hello.supportedMaps().containsAll(optional), "Missing MITE maps");
+                var peer = new ArrayList<>(signatures);
+                peer.removeAll(optional);
+                check(hello.accepts(peer), "Optional MITE maps required");
+                peer.set(1, sig.replace("/10/", "/9/"));
+                check(sig.startsWith("fish-highway/10/") && !hello.accepts(peer), "Protocol version");
+                peer.set(1, sig + "0");
+                check(!hello.accepts(peer), "Malformed handshake");
+                peer.remove(1);
+                check(!hello.accepts(peer), "Missing handshake");
+                peer.addAll(List.of(sig, sig));
+                check(!hello.accepts(peer), "Duplicate handshake");
                 var connection = new RegistryConnection();
                 try (var socket = new Socket(); var in = new DataInputStream(Files.newInputStream(wire))) {
                     int remote = in.readInt();

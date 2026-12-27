@@ -25,6 +25,56 @@ Data Map 按注册表条目共享属性。同种物品的所有物品堆读取�
 
 燃烧时间为正整数，热度取 1 到 127。参见[工作台与熔炉等级](workbench-heat.md)。熔炉找不到映射时沿用原物品逻辑。方块易燃性使用 `data/fish/data_maps/block/flammable.json`，值为包含非负整数 `ignite_odds` 和 `burn_odds` 的对象。
 
+## MITE 内置映射
+
+以下路径相对 `data/mite/data_maps/`。每个文件都使用 `{"values":{...}}`，表中给出单个条目的值。可以用物品或方块标签批量配置。映射均随服务端同步，支持 `/reload`。没有映射时沿用 MITE 逻辑。
+
+| 映射 | 文件 | 值示例 |
+| --- | --- | --- |
+| `mite:compostable` | `item/compostable.json` | `{"composting_value":0.6,"byproducts":["minecraft:bowl"]}` |
+| `mite:beacon_base` | `block/beacon_base.json` | `true` |
+| `mite:beacon_payment` | `item/beacon_payment.json` | `true` |
+| `mite:recycling` | `item/recycling.json` | `{"result":"mite:copper_nugget","count":2,"heat_level":2}` |
+| `mite:tool_material` | `item/tool_material.json` | `{"harvest_efficiency":2.5,"harvest_level":3}` |
+| `mite:nutrition` | `item/nutrition.json` | `{"nutrition":3,"satiation":2}` |
+| `mite:shelf_life` | `item/shelf_life.json` | `24000` |
+
+### 蚯蚓堆肥
+
+在 `item/compostable.json` 中调整箱内蚯蚓能吃的物品。这个例子让蘑菇煲保留原来的碗，指定南瓜灯产出两种副产物，并禁止纸参与堆肥。
+
+```json
+{
+  "values": {
+    "minecraft:mushroom_stew": {"composting_value": 0.8},
+    "minecraft:jack_o_lantern": {
+      "composting_value": 2.5,
+      "byproducts": ["minecraft:pumpkin_seeds", "minecraft:torch"]
+    },
+    "minecraft:paper": {"composting_value": 0}
+  }
+}
+```
+
+`composting_value` 取 0 或 0.01 到 64。正值沿用 R196 的随机转化公式，累计每满 1 生成一份粪肥，余数留在箱中。省略 `byproducts` 保留原副产物，显式列表替换全部副产物，空列表取消副产物。列表最多 64 项，每项生成一个物品。箱子放不下本次全部产物时保留原料。生成 `item_composting.txt` 时会读取当时生效的映射。
+
+### 信标
+
+底座按方块判断，供品按物品判断。显式映射优先于标签。没有映射时，除原版条目外，还接受标签 `minecraft:beacon_base_blocks` 和 `minecraft:beacon_payment_items` 中的对应条目。设为 `true` 允许使用，设为 `false` 可禁用原版条目。`remove` 清除映射后恢复原判断。例如在 `item/beacon_payment.json` 中允许秘银锭并禁用铁锭。
+
+```json
+{"values":{"mite:mithril_ingot":true,"minecraft:iron_ingot":false}}
+```
+
+供品槽和自动输入使用同一套规则。界面每页显示四种供品，服务端确认时再次检查，重载前放入且已失效的供品不会被扣除。
+
+### 回收、工具与食物
+
+- 回收使用熔炉，每次消耗一个输入物品。原有熔炼配方、数据包配方和沙子的特殊处理优先。`heat_level` 取 1 到 127，仍需满足原料最低热度和炉子的最高热度。`count` 默认 1，最多 64 且不得超过产物堆叠上限。
+- 工具按物品 ID 或物品标签覆盖材质提供的采掘效率和等级。两个字段均为非负数，等级为整数，至少填写一项。省略的字段保留原值。
+- `nutrition` 和可选的 `satiation` 取 0 到 32767。饱食度仍受玩家糖分代谢影响。映射不会让普通物品变成食物。部分物品的原版堆肥值由食物属性计算，需要固定堆肥值时可另设 `compostable`。
+- `shelf_life` 是供模组读取的保质时长，单位为游戏刻，取正整数。通过 `holder.getData(MiteDataMaps.SHELF_LIFE)` 读取，未配置时返回 `null`。每堆物品的生产时间和过期行为由模组管理，加载器不会自动销毁食物。
+
 ## 声明和读取
 
 在模组事件总线上订阅 `RegisterDataMapTypesEvent`，该事件在注册表条目注册完成后触发。

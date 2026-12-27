@@ -1,6 +1,9 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import net.minecraft.Item;
+import org.moddedmite.fishloader.builtin.highway.game.MiteDataMaps;
 import org.moddedmite.fishloader.builtin.highway.game.NativeRecipes;
 import org.spongepowered.asm.mixin.Shadow;
 import org.moddedmite.fishloader.builtin.highway.game.LegacyObjectSlots;
@@ -20,6 +23,26 @@ public abstract class ItemMixin implements NativeRecipes.Access {
     public void highway$restore(boolean product, float difficulty) {
         is_crafting_product = product;
         crafting_difficulty_as_component = difficulty;
+    }
+
+    @ModifyReturnValue(method = "getNutrition", at = @At("RETURN"))
+    private int highway$nutrition(int original) {
+        var food = MiteDataMaps.item(((Item)(Object)this).itemID, MiteDataMaps.NUTRITION);
+        return food == null ? original : food.nutrition();
+    }
+
+    // Replace the base value before the player's sugar penalty, including tooltip checks.
+    @ModifyExpressionValue(method = {"getSatiation", "addInformation"},
+            at = @At(value = "FIELD", target = "Lnet/minecraft/Item;satiation:I"))
+    private int highway$satiation(int original) {
+        var food = MiteDataMaps.item(((Item)(Object)this).itemID, MiteDataMaps.NUTRITION);
+        return food == null ? original : food.satiation().orElse(original);
+    }
+
+    @ModifyExpressionValue(method = "canBeCompostedByWorms",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/Item;getCompostingValue()F"))
+    private float highway$wormFood(float original) {
+        return MiteDataMaps.compostingValue((Item)(Object)this, original);
     }
 
     @ModifyVariable(method = {

@@ -55,9 +55,10 @@ class LaunchTest {
         Files.writeString(modPack.resolve("reload.json"), "{\"values\":[\"example:tin\"]}");
         String mods = System.getProperty("probe.eventPeer") + File.pathSeparator + System.getProperty("probe.highwayMod");
         run(dir.resolve("game"), classpath("server"), Map.of("minecraft.path", GAME,
-                "fabric.addMods", mods, "fish.debug.disableModIds", "fish-legacy,fish-dimensions",
+                "fabric.addMods", mods + File.pathSeparator + FIXTURES.resolve("data-maps"),
+                "fish.debug.disableModIds", "fish-legacy,fish-dimensions",
                 "probe.packRoot", dir.resolve("mod-pack")), "smoke.HighwayProbe", "server")
-                .expect("Technology chain verified", "Server data sessions verified", "Peer reload dependency verified",
+                .expect("MITE data maps verified", "Technology chain verified", "Server data sessions verified", "Peer reload dependency verified",
                         "Reloaded game data 100 times and verified rollback");
     }
 
