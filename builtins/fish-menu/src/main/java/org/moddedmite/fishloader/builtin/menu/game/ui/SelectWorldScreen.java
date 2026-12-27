@@ -550,14 +550,8 @@ public final class SelectWorldScreen extends GuiSelectWorld {
                 && mouseX >= x && mouseX < x + LIST_W
                 && mouseY >= y && mouseY < y + cardH;
 
-        if (selected) {
-            drawRect(x, y, x + LIST_W, y + cardH, 0x70000000);
-            drawRect(x, y, x + LIST_W, y + 1, 0xffffffff);
-            drawRect(x, y + cardH - 1, x + LIST_W, y + cardH, 0xffffffff);
-            drawRect(x, y, x + 1, y + cardH, 0xffffffff);
-            drawRect(x + LIST_W - 1, y, x + LIST_W, y + cardH, 0xffffffff);
-        } else if (hovered) {
-            drawRect(x, y, x + LIST_W, y + cardH, 0x38ffffff);
+        if (selected || hovered) {
+            chrome.drawRowHighlight(x, y, LIST_W, cardH, selected);
         }
 
         int textX = x + 6;

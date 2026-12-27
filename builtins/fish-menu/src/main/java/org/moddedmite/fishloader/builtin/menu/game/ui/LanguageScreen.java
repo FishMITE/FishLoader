@@ -178,15 +178,8 @@ public final class LanguageScreen extends GuiLanguage {
             boolean hovered = inList && mouseX >= chrome.left && mouseX < chrome.left + ModernChrome.LIST_W
                     && mouseY >= rowY && mouseY < rowY + ITEM_H;
 
-            if (selected) {
-                drawRect(chrome.left, rowY, chrome.left + ModernChrome.LIST_W, rowY + ITEM_H, 0xaa000000);
-                // Crisp 1px white selection frame (MC 26.1 list entry selection)
-                drawRect(chrome.left, rowY, chrome.left + ModernChrome.LIST_W, rowY + 1, 0xffffffff);
-                drawRect(chrome.left, rowY + ITEM_H - 1, chrome.left + ModernChrome.LIST_W, rowY + ITEM_H, 0xffffffff);
-                drawRect(chrome.left, rowY, chrome.left + 1, rowY + ITEM_H, 0xffffffff);
-                drawRect(chrome.left + ModernChrome.LIST_W - 1, rowY, chrome.left + ModernChrome.LIST_W, rowY + ITEM_H, 0xffffffff);
-            } else if (hovered) {
-                drawRect(chrome.left, rowY, chrome.left + ModernChrome.LIST_W, rowY + ITEM_H, 0x33ffffff);
+            if (selected || hovered) {
+                chrome.drawRowHighlight(chrome.left, rowY, ModernChrome.LIST_W, ITEM_H, selected);
             }
 
             drawCenteredString(fontRenderer, lang.toString(), width / 2, rowY + 6, ModernChrome.TEXT_WHITE);

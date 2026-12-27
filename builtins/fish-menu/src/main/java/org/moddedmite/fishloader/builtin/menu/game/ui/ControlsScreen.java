@@ -285,7 +285,7 @@ public final class ControlsScreen extends GuiControls {
             int by = row.button.yPosition;
             if (by + 20 < chrome.listTop || by > chrome.listBottom) continue;
             if (inList && mouseX >= chrome.left && mouseX < chrome.left + ModernChrome.LIST_W && mouseY >= by - 1 && mouseY < by + 21) {
-                drawRect(chrome.left - 2, by - 1, chrome.left + ModernChrome.LIST_W + 2, by + 21, 0x22ffffff);
+                chrome.drawRowHighlight(chrome.left - 2, by - 1, ModernChrome.LIST_W + 4, 22, false);
             }
             String desc = ModernChrome.fit(fontRenderer, settings.getKeyBindingDescription(row.index), labelMaxW);
             drawString(fontRenderer, desc, chrome.left + 4, by + 6, ModernChrome.TEXT_WHITE);

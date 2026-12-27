@@ -578,7 +578,9 @@ public final class MultiplayerScreen extends GuiMultiplayer {
         boolean selected = (index == selectedIndex);
         boolean hovered = inList && mouseX >= x && mouseX < x + LIST_W && mouseY >= y && mouseY < y + ROW_H;
 
-        drawRowFrame(x, y, selected, hovered);
+        if (selected || hovered) {
+            chrome.drawRowHighlight(x, y, LIST_W, ROW_H, selected);
+        }
 
         int iconX = x + 2;
         int iconY = y + 2;
@@ -661,7 +663,9 @@ public final class MultiplayerScreen extends GuiMultiplayer {
         boolean selected = (index == selectedIndex);
         boolean hovered = inList && mouseX >= x && mouseX < x + LIST_W && mouseY >= y && mouseY < y + ROW_H;
 
-        drawRowFrame(x, y, selected, hovered);
+        if (selected || hovered) {
+            chrome.drawRowHighlight(x, y, LIST_W, ROW_H, selected);
+        }
 
         int iconX = x + 2;
         int iconY = y + 2;
@@ -682,18 +686,6 @@ public final class MultiplayerScreen extends GuiMultiplayer {
                 ? I18n.getString("selectServer.hiddenAddress")
                 : lan.getServerIpPort();
         fontRenderer.drawString(ModernChrome.fit(fontRenderer, addr, textMaxW), textX, y + 24, 0x606060);
-    }
-
-    private void drawRowFrame(int x, int y, boolean selected, boolean hovered) {
-        if (selected) {
-            drawRect(x, y, x + LIST_W, y + ROW_H, 0x99000000);
-            drawRect(x, y, x + LIST_W, y + 1, 0xffffffff);
-            drawRect(x, y + ROW_H - 1, x + LIST_W, y + ROW_H, 0xffffffff);
-            drawRect(x, y, x + 1, y + ROW_H, 0xffffffff);
-            drawRect(x + LIST_W - 1, y, x + LIST_W, y + ROW_H, 0xffffffff);
-        } else if (hovered) {
-            drawRect(x, y, x + LIST_W, y + ROW_H, 0x44ffffff);
-        }
     }
 
     private void drawServerIcon(int x, int y, boolean lan) {

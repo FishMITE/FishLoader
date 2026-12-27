@@ -490,7 +490,7 @@ public final class StatsScreen extends GuiStats {
 
             boolean hover = inList && mouseX >= left && mouseX < right && mouseY >= rowTop && mouseY < rowBottom;
             if (hover) {
-                drawRect(left, rowTop, right, rowBottom, 0x33ffffff);
+                chrome.drawRowHighlight(left, rowTop, LIST_W, GENERAL_ROW_H, false);
             } else if ((i & 1) == 0) {
                 drawRect(left, rowTop, right, rowBottom, 0x22000000);
             }
@@ -576,7 +576,7 @@ public final class StatsScreen extends GuiStats {
 
             boolean hover = inList && mouseX >= left && mouseX < right && mouseY >= rowTop && mouseY < rowBottom;
             if (hover) {
-                drawRect(left, rowTop, right, rowBottom, 0x33ffffff);
+                chrome.drawRowHighlight(left, rowTop, LIST_W, ITEM_ROW_H, false);
             } else if ((i & 1) == 0) {
                 drawRect(left, rowTop, right, rowBottom, 0x22000000);
             }

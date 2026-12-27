@@ -187,6 +187,11 @@ public final class ModernChrome extends Gui {
         drawSectionHeader(font, title, y, LIST_W);
     }
 
+    public void drawRowHighlight(int x, int y, int w, int h, boolean selected) {
+        drawRect(x, y, x + w, y + h, selected ? 0xffffffff : 0xff808080);
+        drawRect(x + 1, y + 1, x + w - 1, y + h - 1, 0xff000000);
+    }
+
     public void drawScrollbar(int mouseX, int mouseY, int listWidth) {
         int max = maxScroll();
         if (max <= 0) return;

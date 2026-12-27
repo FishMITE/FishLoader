@@ -677,8 +677,7 @@ public final class ResourcePackScreen extends GuiScreenTemporaryResourcePackSele
                               boolean hovered, boolean canRemove, boolean canUp, boolean canDown, int mouseX, int mouseY) {
         int cardH = ENTRY_H - 2;
         if (hovered) {
-            drawRect(x, rowY, x + paneW, rowY + cardH, 0x44ffffff);
-            drawFrame(x, rowY, paneW, cardH, 0x99ffffff);
+            chrome.drawRowHighlight(x, rowY, paneW, cardH, false);
         } else {
             drawRect(x, rowY, x + paneW, rowY + cardH, isSelectedPane ? 0x66000000 : 0x33000000);
         }
