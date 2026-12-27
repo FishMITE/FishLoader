@@ -75,6 +75,13 @@ public final class DimensionLive implements ModInitializer {
             world.setBlockToAir(q.getX(),215,q.getZ());
         world.setBlockToAir(10,215,8);
         world.setBlockToAir(8,214,8);
+        world.setBlock(8,215,8,block.blockID,ACID.get().getPour().metadata(),3);
+        tank.set(0,resource,0);
+        if (FluidUtil.tryPickupFluid(tank,world,p)) throw new AssertionError("Collectible temporary pour");
+        block.updateTick(world,8,215,8,world.rand);
+        block.updateTick(world,8,215,8,world.rand);
+        if (!world.isAirBlock(8,215,8)) throw new AssertionError("Temporary pour persisted");
+        world.setBlockToAir(8,214,8);
         System.out.println("Liquid column verified");
     }
 
@@ -210,6 +217,7 @@ public final class DimensionLive implements ModInitializer {
         var original = new ServerPlayer(server, world, "AttachProbe", new ItemInWorldManager(world));
         if (Boolean.getBoolean("probe.craftingReload")) checkCraftingReload(original);
         checkMemoryPayload(original);
+        gameplay(world,original);
         original.setData(MARKER, 7);
         original.setData(TEMP, 8);
         if (!Integer.valueOf(7).equals(((IEntityExtension) (Object) original).getCapability(PLAYER_MARKER)))
@@ -271,6 +279,142 @@ public final class DimensionLive implements ModInitializer {
             if (next.getData(MARKER) != 7 || next.hasData(TEMP) != keep || keep && next.getData(TEMP) != 8)
                 throw new AssertionError("Attachment clone keep=" + keep);
         }
+    }
+
+    private static void gameplay(World world,ServerPlayer player) {
+        var bus = net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
+        var stand = new TileEntityBrewingStand();
+        stand.setWorldObj(world);
+        int[] attempts = {0};
+        bus.addListener(net.neoforged.neoforge.event.brewing.PotionBrewEvent.Pre.class, e -> {
+            if (e.getStand() == stand && attempts[0]++ == 0) e.setCanceled(true);
+        });
+        stand.setInventorySlotContents(0,new ItemStack(Item.potion,1,0));
+        stand.setInventorySlotContents(3,new ItemStack(Item.stick));
+        for (int i=0;i<7;i++) stand.updateEntity();
+        if (attempts[0]!=1 || stand.getStackInSlot(3)==null || stand.getStackInSlot(0).getItem()!=Item.potion)
+            throw new AssertionError("Cancelled brew consumed inputs or looped "+attempts[0]);
+        stand.setInventorySlotContents(1,new ItemStack(Item.potion,1,0));
+        for (int i=0;i<3;i++) stand.updateEntity();
+        if (attempts[0]!=2 || stand.getStackInSlot(3)!=null || stand.getStackInSlot(0).getItem()!=Item.ingotIron
+                || stand.getStackInSlot(1).getItem()!=Item.ingotIron) throw new AssertionError("Brew batch");
+
+        world.setBlock(8,200,8,Block.stone.blockID,0,2);
+        world.setBlock(8,201,8,Block.anvil.blockID,0,2);
+        player.setPosition(8,201,9);
+        var connection = new MemoryConnection(null,null);
+        connection.pairWith(new MemoryConnection(null,new NetHandler() {
+            public boolean isServerHandler() { return false; }
+            public INetworkManager getNetManager() { return connection.getPairedConnection(); }
+        }));
+        player.playerNetServerHandler = new NetServerHandler(player.mcServer,connection,player);
+        var vanilla = new TileEntityBrewingStand();
+        vanilla.setWorldObj(world);
+        vanilla.setInventorySlotContents(0,new ItemStack(Item.potion,1,0));
+        vanilla.setInventorySlotContents(3,new ItemStack(Item.netherStalkSeeds));
+        vanilla.updateEntity();
+        vanilla.setInventorySlotContents(1,new ItemStack(Item.potion,1,0));
+        vanilla.updateEntity();
+        if (vanilla.getBrewTime()!=399) throw new AssertionError("Refill reset "+vanilla.getBrewTime());
+
+        var running = new TileEntityBrewingStand();
+        running.setWorldObj(world);
+        running.setInventorySlotContents(0,new ItemStack(Item.potion,1,0));
+        running.setInventorySlotContents(3,new ItemStack(Item.stick));
+        running.updateEntity();
+        running.updateEntity();
+        var inProgress = new NBTTagCompound();
+        running.writeToNBT(inProgress);
+        var resumed = new TileEntityBrewingStand();
+        resumed.readFromNBT(inProgress);
+        resumed.setWorldObj(world);
+        resumed.updateEntity();
+        if (resumed.getStackInSlot(0).getItem()!=Item.ingotIron) throw new AssertionError("Brew resume");
+        var tag = new NBTTagCompound();
+        stand.writeToNBT(tag);
+        var restored = new TileEntityBrewingStand();
+        restored.readFromNBT(tag);
+        restored.setWorldObj(world);
+        int[] claims = {0}, posts = {0};
+        bus.addListener(net.neoforged.neoforge.event.brewing.PlayerBrewedPotionEvent.class,e -> {
+            if (e.getEntity()==player) claims[0]++;
+        });
+        var bottles = new ContainerBrewingStand(player,restored);
+        player.openContainer = bottles;
+        bottles.transferStackInSlot(player,0);
+        restored.decrStackSize(1,1);
+        restored.setInventorySlotContents(1,new ItemStack(Item.ingotIron));
+        bottles.transferStackInSlot(player,1);
+        if (claims[0]!=1) throw new AssertionError("Brew claim count "+claims[0]);
+        var menu = new ContainerRepair(player,8,201,8);
+        int xp = player.experience;
+        bus.addListener(net.neoforged.neoforge.event.entity.player.AnvilCraftEvent.Post.class,e -> {
+            if (e.getEntity()==player && e.getMaterialCost()==1) posts[0]++;
+        });
+        player.openContainer = menu;
+        bus.addListener(net.neoforged.neoforge.event.AnvilUpdateEvent.class,e -> {
+            if (e.getEntity()!=player || e.getRight()==null || e.getRight().getItem()!=Item.ingotIron) return;
+            e.setOutput(e.getLeft().copy().setItemDamage(0));
+            e.setMaterialCost(1);
+            e.setRemainder(new ItemStack(Item.glassBottle));
+        });
+        bus.addListener(net.neoforged.neoforge.event.entity.player.AnvilCraftEvent.class,e -> {
+            if (e.getEntity()==player && attempts[0]++==2) e.setCanceled(true);
+        });
+        menu.getSlot(0).putStack(new ItemStack(Item.fishingRodIron).setItemDamage(1));
+        menu.getSlot(1).putStack(stand.getStackInSlot(0));
+        menu.updateRepairOutput();
+        menu.slotClick(2,0,0,false,player);
+        if (menu.getSlot(2).getStack()==null || player.inventory.getItemStack()!=null || attempts[0]!=3)
+            throw new AssertionError("Anvil cancellation "+attempts[0]);
+        menu.slotClick(2,0,0,false,player);
+        if (menu.getSlot(0).getStack()!=null || menu.getSlot(1).getStack().getItem()!=Item.glassBottle
+                || player.inventory.getItemStack().getItemDamage()!=0) throw new AssertionError("Anvil commit");
+        player.inventory.setItemStack(null);
+        menu.getSlot(1).putStack(null);
+        menu.getSlot(0).putStack(new ItemStack(Item.fishingRodIron).setItemDamage(1));
+        menu.getSlot(1).putStack(new ItemStack(Item.ingotIron));
+        menu.updateRepairOutput();
+        var inventory = player.inventory.mainInventory.clone();
+        for (int i=0;i<inventory.length;i++) player.inventory.mainInventory[i] = new ItemStack(Item.stick,64);
+        if (menu.transferStackInSlot(player,2)!=null || menu.getSlot(0).getStack()==null || posts[0]!=1)
+            throw new AssertionError("Full inventory anvil");
+        System.arraycopy(inventory,0,player.inventory.mainInventory,0,inventory.length);
+        menu.slotClick(2,0,1,false,player);
+        if (posts[0]!=2 || player.experience!=xp || menu.getSlot(0).getStack()!=null
+                || menu.getSlot(1).getStack().getItem()!=Item.glassBottle) throw new AssertionError("Anvil shift "+posts[0]);
+        menu.getSlot(1).putStack(null);
+        player.openContainer = player.inventoryContainer;
+        player.setHeldItemStack(new ItemStack(Item.fishingRodIron));
+        var hook = new EntityFishHook(world,player);
+        bus.addListener(net.neoforged.neoforge.event.entity.player.ItemFishedEvent.class,e -> {
+            if (e.getHookEntity()==hook) { e.setRodDamage(4); e.setCanceled(true); }
+        });
+        try {
+            var bite = EntityFishHook.class.getDeclaredField("ticksCatchable");
+            bite.setAccessible(true);
+            bite.setInt(hook,10);
+        } catch (ReflectiveOperationException ex) { throw new AssertionError(ex); }
+        if (hook.catchFish()!=4 || player.fishEntity!=null) throw new AssertionError("Fish cancellation");
+        var replacement = new EntityFishHook(world,player);
+        bus.addListener(net.neoforged.neoforge.event.entity.player.ItemFishedEvent.class,e -> {
+            if (e.getHookEntity()!=replacement) return;
+            e.getDrops().clear();
+            e.getDrops().add(new ItemStack(Item.stick));
+            e.damageRodBy(3);
+            e.setExperience(0);
+        });
+        try {
+            var bite = EntityFishHook.class.getDeclaredField("ticksCatchable");
+            bite.setAccessible(true);
+            bite.setInt(replacement,10);
+        } catch (ReflectiveOperationException ex) { throw new AssertionError(ex); }
+        if (replacement.catchFish()!=3 || player.fishEntity!=null) throw new AssertionError("Fish replacement");
+        player.setHeldItemStack(null);
+        player.playerNetServerHandler = null;
+        world.setBlockToAir(8,201,8);
+        world.setBlockToAir(8,200,8);
+        System.out.println("Gameplay brew and anvil verified");
     }
 
     private static void checkCraftingReload(ServerPlayer player) {
@@ -685,6 +829,7 @@ public final class DimensionLive implements ModInitializer {
     }
 
     public void onInitialize() {
+        org.moddedmite.fishloader.builtin.highway.game.CraftingPacks.enable("dimension_live");
         var attributeBus = ModEvents.get("dimension_live");
         STATS.register(attributeBus);
         attributeBus.addListener(net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent.class,

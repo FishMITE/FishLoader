@@ -35,7 +35,7 @@ public final class HighwayConstructors {
     private HighwayConstructors() {}
 
     public static boolean targets(String name) {
-        return name.equals("net.minecraft.ServerPlayer") || name.equals("net.minecraft.DamageSource")
+        return name.equals("net.minecraft.Enchantment") || name.equals("net.minecraft.ServerPlayer") || name.equals("net.minecraft.DamageSource")
                 || name.equals("net.minecraft.EntityLivingBase") || name.equals("net.minecraft.World")
                 || name.equals("net.minecraft.Chunk") || name.equals("net.minecraft.ItemStack")
                 || name.equals("net.minecraft.Entity") || name.equals("net.minecraft.TileEntity")
@@ -96,6 +96,7 @@ public final class HighwayConstructors {
         String extension = switch (node.name) {
             case "net/minecraft/EntityLivingBase" -> "net/neoforged/neoforge/common/extensions/ILivingEntityExtension";
             case "net/minecraft/DamageSource" -> "net/neoforged/neoforge/common/extensions/IDamageSourceExtension";
+            case "net/minecraft/Enchantment" -> "net/neoforged/neoforge/common/extensions/IEnchantmentExtension";
             case ITEM -> "net/neoforged/neoforge/common/extensions/IItemExtension";
             case BLOCK -> "net/neoforged/neoforge/common/extensions/IBlockExtension";
             case "net/minecraft/ServerPlayer" -> "net/neoforged/neoforge/common/extensions/IPlayerExtension";
@@ -106,7 +107,7 @@ public final class HighwayConstructors {
         };
         if (extensions && extension != null && !node.interfaces.contains(extension)) node.interfaces.add(extension);
         if (node.name.equals("net/minecraft/EntityLivingBase")) return;
-        if (node.name.equals("net/minecraft/DamageSource")) return;
+        if (node.name.equals("net/minecraft/DamageSource") || node.name.equals("net/minecraft/Enchantment")) return;
         if (node.name.equals("net/minecraft/ServerPlayer")) return;
         if (Set.of("net/minecraft/World", "net/minecraft/Chunk", "net/minecraft/Entity", "net/minecraft/TileEntity").contains(node.name)) {
             String holder = "net/neoforged/neoforge/attachment/IAttachmentHolder";
@@ -294,7 +295,7 @@ public final class HighwayConstructors {
 
     private static void enhance(Path input, Path output) throws IOException {
         var missing = new HashSet<>(Set.of(BLOCK + ".class", ITEM + ".class", ITEM + "Stack.class",
-                "net/minecraft/EntityLivingBase.class", "net/minecraft/DamageSource.class", "net/minecraft/ServerPlayer.class",
+                "net/minecraft/EntityLivingBase.class", "net/minecraft/DamageSource.class", "net/minecraft/Enchantment.class", "net/minecraft/ServerPlayer.class",
                 "net/minecraft/World.class", "net/minecraft/Chunk.class", "net/minecraft/Entity.class", "net/minecraft/TileEntity.class"));
         try (var in = new ZipInputStream(Files.newInputStream(input));
              var out = new ZipOutputStream(Files.newOutputStream(output))) {

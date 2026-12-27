@@ -99,7 +99,7 @@ public BlockState getToolModifiedState(BlockState state, ToolUseContext context,
 - **42K　剪切目标。** 新增独立的 `net.neoforged.neoforge.common.IShearable`，先覆盖实体。由 `EntitySheep` 实现。两端可调用 `isShearable(player, stack, world, pos)`，成年、存活且未剪毛才允许操作。服务端调用 `onSheared(...)` 设置标记并返回掉落栈，由 `spawnShearedDrop(...)` 生成掉落，保留原色、1–3 个羊毛、抛出速度与一次 `mob.sheep.shear`。目标不扣工具耐久，普通实体无需实现该接口。
 - **42L　一次剪切。** 保留 `EntityPlayer.checkForEntityInteraction` 的存活和距离检查，先走 `ItemStack.tryEntityInteraction`。在 `ItemShears.tryEntityInteraction` 内把剪羊分支接到共享逻辑，其他物品仅在自身交互返回 `false` 后尝试同一逻辑。原版剪刀及子类不再进第二次回退。未处理时继续 `Entity.onEntityRightClicked`。不构造临时剪刀，不把通用剪切写进所有实体。
 
-**与上游的差异**　NeoForge 26.4.x 的 `ShearsItem` 主动调用 `IShearable`。Fish 将 `SHEARS_HARVEST` 也用于非剪刀物品触发实体剪切。两条路径都要验证真实手持栈的动作和目标资格，允许剪刀子类按模式关闭动作。客户端只返回预测结果，由 R196 挥手。服务端成功后对原工具调用一次 `player.tryDamageHeldItem(DamageSource.generic, 50)`，沿用 R196 创造模式豁免和原生耐久规则。
+**与上游的差异**　NeoForge 26.4.x 的 `ShearsItem` 主动调用 `IShearable`。Fish 将 `SHEARS_HARVEST` 也用于非剪刀物品触发实体剪切。两条路径都要验证真实手持栈的动作和目标资格，允许剪刀子类按模式关闭动作。客户端只返回预测结果，由 R196 挥手。服务端用 `IShearable.getShearingDamage(player, tool)` 查询磨损，羊返回 50，自定义实体默认返回 0。正值由原工具调用一次 `player.tryDamageHeldItem`，沿用 R196 创造模式豁免和原生耐久规则。
 
 **验收**　原版剪刀和双模式工具各剪一只成年羊，均只掉落一批。再次剪同一只羊、剪幼羊、切到维护模式、事件被取消或交互中换手，均无新增掉落和磨损。已有物品交互成功时不能再剪一次。
 

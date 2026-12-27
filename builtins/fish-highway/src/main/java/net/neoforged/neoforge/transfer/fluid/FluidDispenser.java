@@ -24,7 +24,7 @@ public final class FluidDispenser extends BehaviorDefaultDispenseItem {
         var slots=new ItemStacksResourceHandler(java.util.List.of(stack.copy()));
         var container=ItemAccess.forHandlerIndexStrict(slots,0).oneByOne().getCapability(Capabilities.Fluid.ITEM);
         if (container==null) return stack;
-        boolean changed=fluid instanceof FlowingFluid flowing ? FluidUtil.tryPlaceFluid(container,w,p,flowing)
+        boolean changed=fluid instanceof FlowingFluid flowing ? FluidUtil.pour(container,w,p,flowing)
                 : BucketResourceHandler.empty(stack.getItem()) && FluidUtil.tryPickupFluid(container,w,p);
         return changed ? slots.getResource(0).toStack(slots.getAmountAsInt(0)) : stack;
     }

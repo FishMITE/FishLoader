@@ -96,6 +96,22 @@ public final class EventProbe {
     static void afterReload(net.neoforged.neoforge.event.TagsUpdatedEvent.ServerDataLoad event) {
         if (System.getProperty("probe.packRoot") == null || event.getServerResources() == null) return;
         var resources = net.minecraft.server.ReloadableServerResources.current();
+        var treasure = BuiltInRegistries.ENCHANTMENT.getValueOrThrow(Identifier.parse("example:treasure"));
+        var rod = new net.minecraft.ItemStack(BuiltInRegistries.ITEM.getValueOrThrow(Identifier.parse("example:river_rod")));
+        rod.addEnchantment(treasure,1);
+        rod.setItemDamage(1);
+        var bus = net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
+        var drops = new java.util.ArrayList<net.minecraft.ItemStack>();
+        bus.post(new net.neoforged.neoforge.event.entity.player.ItemFishedEvent(null,null,rod,drops,1,1));
+        if (drops.size() != 1 || rod.getAllEnchantments().get(treasure) != 1) throw new AssertionError("Treasure");
+        var input = new net.minecraft.world.item.crafting.BrewingRecipe.Input(new net.minecraft.ItemStack(Item.potion,1,0),drops.getFirst());
+        var brew = resources.getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.BrewingRecipe.TYPE,input,null)
+                .orElseThrow().value();
+        var repair = bus.post(new net.neoforged.neoforge.event.AnvilUpdateEvent(null,rod.copy(),brew.assemble(input),
+                "",null,null,0,null));
+        if (repair.getOutput() == null || repair.getOutput().getItemDamage() != 0 || rod.getItemDamage() != 1
+                || repair.getOutput().getEnchantmentLevel(treasure) != 1 || repair.getMaterialCost() != 1
+                || repair.getRemainder().getItem() != Item.glassBottle) throw new AssertionError("Rod repair");
         var tanks=new FluidStacksResourceHandler(1,1000);
         var cells=new ItemStacksResourceHandler(1);
         var held=ItemAccess.forHandlerIndex(cells,0);

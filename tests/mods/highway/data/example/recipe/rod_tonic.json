@@ -1,0 +1,8 @@
+{
+  "type": "fish:brewing",
+  "bottle": "minecraft:potion",
+  "subtype": 0,
+  "ingredient": "example:salt_crystal",
+  "result": "example:rod_tonic",
+  "time": 200
+}

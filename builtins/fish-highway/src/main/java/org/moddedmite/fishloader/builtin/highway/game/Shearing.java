@@ -19,7 +19,8 @@ public final class Shearing {
         if (!world.isRemote) {
             for (var drop : shearable.onSheared(player, stack, world, pos))
                 shearable.spawnShearedDrop(world, pos, drop);
-            if (player.getHeldItemStack() == stack) player.tryDamageHeldItem(DamageSource.generic, 50);
+            int wear = shearable.getShearingDamage(player,stack);
+            if (wear > 0 && player.getHeldItemStack() == stack) player.tryDamageHeldItem(DamageSource.generic,wear);
         }
         return true;
     }

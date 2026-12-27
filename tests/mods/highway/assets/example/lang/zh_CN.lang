@@ -1,3 +1,7 @@
 block.example.etchant=蚀刻液
 item.example.iron_etchant_bucket=铁桶（蚀刻液）
 block.example.etching_basin=蚀刻槽
+item.example.salt_crystal=盐晶
+item.example.river_rod=溪流钓竿
+item.example.rod_tonic=钓具养护剂
+enchantment.treasure=寻宝

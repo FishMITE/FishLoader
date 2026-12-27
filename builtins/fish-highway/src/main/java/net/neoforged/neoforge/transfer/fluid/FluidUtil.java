@@ -19,13 +19,16 @@ import net.neoforged.neoforge.transfer.access.ItemAccess;
 public final class FluidUtil {
 
     public static boolean tryPickupFluid(ResourceHandler<FluidResource> destination, World w, BlockPos p) {
-        return exchange(destination,w,p,null,false);
+        return exchange(destination,w,p,null,false,false);
     }
     public static boolean tryPlaceFluid(ResourceHandler<FluidResource> source, World w, BlockPos p, FlowingFluid fluid) {
-        return exchange(source,w,p,java.util.Objects.requireNonNull(fluid),false);
+        return exchange(source,w,p,java.util.Objects.requireNonNull(fluid),false,true);
+    }
+    static boolean pour(ResourceHandler<FluidResource> source, World w, BlockPos p, FlowingFluid fluid) {
+        return exchange(source,w,p,fluid,false,false);
     }
     private static boolean exchange(ResourceHandler<FluidResource> handler, World w, BlockPos p,
-                                    FlowingFluid placed, boolean creative) {
+                                    FlowingFluid placed, boolean creative, boolean source) {
         int x=p.getX(), y=p.getY(), z=p.getZ();
         if (w.isRemote || !w.blockExists(x,y,z) || Transaction.getCurrentOpenedTransaction()!=null) return false;
         var world=(WorldBlockStateAccess)w;
@@ -34,12 +37,13 @@ public final class FluidUtil {
         boolean pickup=placed==null;
         if (pickup && (!state.isSource() || !(state.getType() instanceof FlowingFluid))) return false;
         if (!pickup && !state.isEmpty()) return false;
+        var placement = pickup ? null : source ? placed.getSource() : placed.getPour();
         var next=pickup ? old.block() instanceof BucketPickup container ? container.afterPickup(old)
                 : old.block() instanceof LiquidBlock ? net.minecraft.world.level.block.state.BlockState.AIR : null
-                : old.block() instanceof LiquidBlockContainer container ? container.withLiquid(old,placed.getSource())
-                : old.isAir() ? placed.getSource().createLegacyBlock() : null;
+                : old.block() instanceof LiquidBlockContainer container ? source ? container.withLiquid(old,placement) : null
+                : old.isAir() ? placement.createLegacyBlock() : null;
         if (next==null || next.equals(old) || (pickup ? !next.getFluidState().isEmpty()
-                : !next.getFluidState().equals(placed.getSource()))) return false;
+                : !next.getFluidState().equals(placement))) return false;
         var resource=FluidResource.of(pickup ? state.getType() : placed);
         try (var tx=Transaction.openRoot()) {
             if (!creative && (handler==null || (pickup ? handler.insert(resource,1000,tx)
@@ -54,6 +58,9 @@ public final class FluidUtil {
     }
     /** Null passes control to the original item. */
     public static Boolean useBucket(EntityPlayer player, float partial) {
+        return useBucket(player,partial,false);
+    }
+    public static Boolean useBucket(EntityPlayer player, float partial, boolean ctrl) {
         var stack=player.getHeldItemStack();
         var item=stack.getItem();
         var content=BucketResourceHandler.contents(item);
@@ -83,7 +90,12 @@ public final class FluidUtil {
         if (w.isRemote) return true;
         var held=ItemAccess.forPlayerInteraction(player).oneByOne().getCapability(Capabilities.Fluid.ITEM);
         if (empty && (held==null || !held.isValid(0,FluidResource.of(target.getFluidState().getType())))) return false;
-        return exchange(held,w,p,(FlowingFluid)content,player.inCreativeMode());
+        boolean creative = player.inCreativeMode();
+        boolean source = !empty && net.minecraft.ItemBucket.shouldContainedLiquidBePlacedAsSourceBlock(player,ctrl);
+        boolean success = exchange(held,w,p,(FlowingFluid)content,creative,source);
+        if (success && source && !creative && !(content.settings.evaporates() && w.provider.isHellWorld))
+            player.addExperience(-100);
+        return success;
     }
 
     private FluidUtil() {}

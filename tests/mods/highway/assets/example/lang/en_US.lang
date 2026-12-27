@@ -1,3 +1,7 @@
 block.example.etchant=Etchant
 item.example.iron_etchant_bucket=Iron Bucket of Etchant
 block.example.etching_basin=Etching Basin
+item.example.salt_crystal=Salt Crystal
+item.example.river_rod=River Rod
+item.example.rod_tonic=Rod Tonic
+enchantment.treasure=Treasure Hunter

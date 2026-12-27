@@ -23,4 +23,6 @@ abstract class ShearTarget implements IShearable {
         sheep.playSound("mob.sheep.shear", 1, 1);
         return drops;
     }
+
+    @Override public int getShearingDamage(EntityPlayer player, ItemStack tool) { return 50; }
 }

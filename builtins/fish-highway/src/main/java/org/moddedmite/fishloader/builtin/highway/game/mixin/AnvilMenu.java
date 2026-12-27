@@ -1,0 +1,146 @@
+package org.moddedmite.fishloader.builtin.highway.game.mixin;
+
+import net.minecraft.*;
+import net.neoforged.neoforge.event.entity.player.*;
+import org.spongepowered.asm.mixin.*;
+import org.spongepowered.asm.mixin.injection.*;
+import org.spongepowered.asm.mixin.injection.callback.*;
+import static net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
+import org.moddedmite.fishloader.builtin.highway.game.AnvilWork;
+import net.neoforged.neoforge.event.AnvilUpdateEvent;
+import static net.minecraft.ItemStack.copyItemStack;
+import static net.minecraft.ItemStack.areItemStacksEqual;
+
+@Mixin(ContainerRepair.class)
+public abstract class AnvilMenu implements AnvilWork {
+    @Shadow private IInventory inputSlots, outputSlot;
+    @Shadow private String repairedItemName;
+    @Shadow private int stackSizeToBeUsedInRepair;
+    @Shadow private int field_82861_i, field_82858_j, field_82859_k;
+    @Unique private AnvilWork.Offer fish$offer;
+    @Unique private int fish$wear = -1;
+    @Unique private boolean fish$checking;
+
+    @Inject(method="updateRepairOutput",at=@At("RETURN"))
+    private void fish$preview(CallbackInfo ci) {
+        var menu = (ContainerRepair)(Object)this;
+        if (menu.world.isRemote) return;
+        fish$offer = null;
+        var left = inputSlots.getStackInSlot(0);
+        if (left == null) return;
+        var right = inputSlots.getStackInSlot(1);
+        var original = outputSlot.getStackInSlot(0);
+        int count = right == null ? 0 : stackSizeToBeUsedInRepair > 0 ? stackSizeToBeUsedInRepair : right.stackSize;
+        var event = EVENT_BUS.post(new AnvilUpdateEvent(menu.player,left.copy(),copyItemStack(right),repairedItemName,
+                menu.getBlockAnvil(),copyItemStack(original),count,null));
+        var result = event.getOutput();
+        if (event.isCanceled() || result == null) {
+            outputSlot.setInventorySlotContents(0,null);
+            menu.detectAndSendChanges();
+            return;
+        }
+        if (areItemStacksEqual(result,original) && count == event.getMaterialCost()
+                && event.getRemainder() == null) return;
+        if (left.stackSize != 1 || result.stackSize != 1 || event.getMaterialCost() < 0
+                || event.getMaterialCost() > (right == null ? 0 : right.stackSize)
+                || (event.getRemainder() != null && event.getMaterialCost() == 0)) {
+            outputSlot.setInventorySlotContents(0,null);
+            menu.detectAndSendChanges();
+            return;
+        }
+        fish$offer = new AnvilWork.Offer(left.copy(),copyItemStack(right),result.copy(),repairedItemName,
+                event.getMaterialCost(),copyItemStack(event.getRemainder()));
+        outputSlot.setInventorySlotContents(0,result.copy());
+        menu.detectAndSendChanges();
+    }
+
+    @Unique private AnvilCraftEvent.Pre fish$pending;
+    @Unique private int fish$count;
+    @Unique private ItemStack fish$return;
+
+    @Unique private boolean fish$space(EntityPlayer p,boolean quick) {
+        if (!quick) return true; // Container handles cursor merges, hotbar swaps and throwing.
+        var menu = (ContainerRepair)(Object)this;
+        var result = outputSlot.getStackInSlot(0);
+        int needed = result.stackSize;
+        for (int i=3;i<39;i++) {
+            var stack = menu.getSlot(i).getStack();
+            if (stack == null) return true;
+            var copy = stack.copy();
+            copy.stackSize = result.stackSize;
+            if (ItemStack.areItemStacksEqual(copy,result)) needed -= Math.max(0,stack.getMaxStackSize()-stack.stackSize);
+            if (needed <= 0) return true;
+        }
+        return false;
+    }
+
+    @Inject(method="transferStackInSlot",at=@At("HEAD"),cancellable=true)
+    private void fish$shift(EntityPlayer p,int index,CallbackInfoReturnable<ItemStack> ci) {
+        if (index == 2 && !fish$approve(p,true)) ci.setReturnValue(null);
+    }
+
+    public boolean fish$approve(EntityPlayer p,boolean quick) {
+        var menu = (ContainerRepair)(Object)this;
+        if (menu.world.isRemote) return true;
+        if (fish$checking || menu.player != p || p.openContainer != menu || !menu.canInteractWith(p)) return false;
+        fish$pending = null;
+        fish$nativeWear = false;
+        var left = copyItemStack(inputSlots.getStackInSlot(0));
+        var right = copyItemStack(inputSlots.getStackInSlot(1));
+        var output = copyItemStack(outputSlot.getStackInSlot(0));
+        if (left == null || output == null || !fish$space(p,quick)) return false;
+        var offer = fish$offer;
+        if (offer != null && (!areItemStacksEqual(left,offer.left()) || !areItemStacksEqual(right,offer.right())
+                || !areItemStacksEqual(output,offer.output()) || !java.util.Objects.equals(repairedItemName,offer.name()))) return false;
+        fish$checking = true;
+        try {
+            var event = EVENT_BUS.post(new AnvilCraftEvent.Pre(p,left.copy(),copyItemStack(right),output.copy(),-1));
+            fish$wear = event.getAnvilDamage();
+            boolean valid = !event.isCanceled() && fish$space(p,quick) && fish$offer == offer && menu == p.openContainer && menu.canInteractWith(p)
+                    && areItemStacksEqual(left,inputSlots.getStackInSlot(0)) && areItemStacksEqual(right,inputSlots.getStackInSlot(1))
+                    && areItemStacksEqual(output,outputSlot.getStackInSlot(0));
+            if (valid) {
+                fish$pending = new AnvilCraftEvent.Pre(p,left,right,output,fish$wear);
+                fish$count = offer != null ? offer.count() : right == null ? 0
+                        : stackSizeToBeUsedInRepair > 0 ? stackSizeToBeUsedInRepair : right.stackSize;
+                fish$return = offer == null ? null : copyItemStack(offer.remainder());
+            }
+            return valid;
+        } finally { fish$checking = false; }
+    }
+
+    @Unique private boolean fish$nativeWear;
+    public int fish$damage(int original) {
+        fish$nativeWear = true;
+        if (fish$wear < 0) fish$wear = original;
+        return fish$wear;
+    }
+
+    public boolean fish$finish(EntityPlayer p) {
+        var offer = fish$offer;
+        if (offer == null) return false;
+        fish$offer = null;
+        var right = offer.right();
+        if (right != null && (right.stackSize -= offer.count()) == 0) right = null;
+        inputSlots.setInventorySlotContents(0,null);
+        inputSlots.setInventorySlotContents(1,right == null ? offer.remainder() : right);
+        if (right != null && offer.remainder() != null) p.inventory.addItemStackToInventoryOrDropIt(offer.remainder());
+        int x = field_82861_i, y = field_82858_j, z = field_82859_k;
+        if (!fish$nativeWear && fish$wear > 0 && p.worldObj.getBlockTileEntity(x,y,z) instanceof TileEntityAnvil anvil)
+            anvil.addDamage(p.worldObj,x,y,z,fish$wear);
+        p.worldObj.playAuxSFX(1021,x,y,z,0);
+        return true;
+    }
+
+    @Redirect(method="transferStackInSlot",at=@At(value="INVOKE",target="Lnet/minecraft/ItemStack;isRepairItem()Z"))
+    private boolean fish$material(ItemStack item) {
+        return item.isRepairItem() || item.getItem() instanceof net.neoforged.neoforge.common.extensions.IItemExtension ext
+                && ext.isAnvilIngredient(item);
+    }
+
+    public void fish$done() {
+        var pending = fish$pending;
+        fish$pending = null;
+        if (pending != null) EVENT_BUS.post(new AnvilCraftEvent.Post(pending,fish$count,Math.max(0,fish$wear),fish$return));
+    }
+}

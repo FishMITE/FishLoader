@@ -120,7 +120,11 @@ public class LiquidBlock extends BlockFluid {
         if (FluidInteractionRegistry.react(w,p,state)) return true;
         int drop=fluid.settings.drop(), level=state.metadata();
         boolean changed=false;
-        if (!state.isSource()) {
+        if (state.equals(fluid.getPour())) {
+            if (!write(w,p,8)) return false;
+            level = 8;
+            changed = true;
+        } else if (!state.isSource()) {
             int strongest=0, sources=0;
             for (var q:sides(p)) {
                 if (!loaded(w,q)) return false;

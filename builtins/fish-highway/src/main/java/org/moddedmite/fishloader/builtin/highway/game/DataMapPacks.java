@@ -22,6 +22,10 @@ import org.moddedmite.fishloader.builtin.highway.api.DataMapLayers.Layer;
 import org.moddedmite.fishloader.builtin.highway.api.DataMapLayers;
 
 public final class DataMapPacks {
+    public static net.minecraft.world.item.crafting.RecipeManager currentRecipes() {
+        var session = active;
+        return session == null || session.listeners() == null ? null : session.listeners().getRecipeManager();
+    }
     private static volatile DataMapPacks active;
     private record Snapshot(MappedRegistry.DataMaps.Batch batch, byte[] encoded, DataMapReport diagnostics,
                             List<PackResources.Root> selection, long version, boolean changedTags,

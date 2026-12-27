@@ -97,6 +97,8 @@ public final class CraftingPacks {
             "minecraft:crafting_shapeless", "minecraft:smelting");
 
     static void bootstrap() {
+        Registry.register(RECIPE_TYPE, "fish:brewing", net.minecraft.world.item.crafting.BrewingRecipe.TYPE);
+        Registry.register(RECIPE_SERIALIZER, "fish:brewing", net.minecraft.world.item.crafting.BrewingRecipe.SERIALIZER);
         Registry.register(RECIPE_TYPE, "minecraft:crafting", RecipeType.CRAFTING);
         Registry.register(RECIPE_TYPE, "minecraft:smelting", RecipeType.SMELTING);
         Registry.register(RECIPE_SERIALIZER, "minecraft:crafting_shaped", new RecipeSerializer<>(CraftingDefinition.SHAPED));

@@ -9,6 +9,8 @@ public interface IShearable {
     boolean isShearable(EntityPlayer player, ItemStack stack, World world, BlockPos pos);
     List<ItemStack> onSheared(EntityPlayer player, ItemStack stack, World world, BlockPos pos);
 
+    default int getShearingDamage(EntityPlayer player, ItemStack tool) { return 0; }
+
     default void spawnShearedDrop(World world, BlockPos pos, ItemStack stack) {
         var entity = (Entity) this;
         var drop = entity.dropItemStack(stack, 1F);

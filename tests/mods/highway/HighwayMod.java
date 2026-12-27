@@ -390,6 +390,25 @@ public final class HighwayMod implements ModInitializer {
         var shot = entities.registerEntityType("new_shot", DeferredShot.class, DeferredShot::new, MobCategory.MISC);
         var tile = tiles.registerBlockEntityType("new_storage", ConflictingStorage.class, ConflictingStorage::new, ore);
         var potion = potions.registerPotion("new_potion", SamplePotion::new);
+        var treasure = enchants.registerEnchantment("treasure", Treasure::new);
+        var salt = items.registerSimpleItem("salt_crystal", p -> p.texture(Identifier.parse("example:shared")));
+        items.registerItem("river_rod", RiverRod::new);
+        var tonic = items.registerItem("rod_tonic", RodTonic::new);
+        NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.entity.player.ItemFishedEvent.class, event -> {
+            var rod = event.getRod();
+            if (rod != null && rod.getEnchantmentLevel(treasure.get()) > 0)
+                event.getDrops().add(new ItemStack(salt.get()));
+        });
+        NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.AnvilUpdateEvent.class, event -> {
+            var left = event.getLeft();
+            if (left == null || event.getRight() == null || event.getRight().getItem() != tonic.get()
+                    || !left.canPerformAction(ItemAbilities.FISHING_ROD_CAST) || left.getItemDamage() <= 0) return;
+            var repaired = left.copy();
+            repaired.setItemDamage(0);
+            event.setOutput(repaired);
+            event.setMaterialCost(1);
+            event.setRemainder(new ItemStack(Item.glassBottle));
+        });
         var enchant = enchants.registerEnchantment("new_enchant", SampleEnchantment::new);
         items.register(bus);
         blocks.register(bus);
@@ -420,6 +439,31 @@ public final class HighwayMod implements ModInitializer {
 
     private static final class SamplePotion extends Potion {
         private SamplePotion(int ignoredId) { super(ignoredId, false, 0x123456); setPotionName("potion.example.sample"); }
+    }
+
+    private static final class RiverRod extends Item implements net.minecraft.IDamageableItem {
+        RiverRod(Item.Properties properties) { super(properties.durability(192).texture(Identifier.parse("example:shared"))); }
+        @Override public int getNumComponentsForDurability() { return 1; }
+        @Override public int getRepairCost() { return 1; }
+        @Override public int getItemEnchantability() { return Item.fishingRodIron.getItemEnchantability(); }
+        @Override public boolean canPerformAction(ItemStack stack,ItemAbility action) {
+            return action == ItemAbilities.FISHING_ROD_CAST || super.canPerformAction(stack,action);
+        }
+        @Override public boolean onItemRightClick(net.minecraft.EntityPlayer player,float partial,boolean ctrl) {
+            return useFishingRod(player,partial,ctrl);
+        }
+    }
+
+    private static final class RodTonic extends Item {
+        RodTonic(Item.Properties properties) { super(properties.stacksTo(1).texture(Identifier.parse("example:shared"))); }
+        @Override public boolean isAnvilIngredient(ItemStack stack) { return true; }
+    }
+
+    private static final class Treasure extends Enchantment {
+        Treasure(int id) { super(id, EnumRarity.common, 1); }
+        @Override public String getNameSuffix() { return "treasure"; }
+        @Override public boolean canEnchantItem(Item item) { return item instanceof net.minecraft.ItemFishingRod || item instanceof RiverRod; }
+        @Override public boolean isOnCreativeTab(CreativeTabs tab) { return false; }
     }
 
     private static final class SampleEnchantment extends Enchantment {

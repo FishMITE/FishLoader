@@ -3,6 +3,12 @@
   "minVersion": "0.8",
   "package": "org.moddedmite.fishloader.builtin.events.game.mixin",
   "mixins": [
+    "DestroyItem",
+    "ItemLifetime",
+    "BowActions",
+    "EffectLifecycle",
+    "PlayerActions",
+    "OrbPickup",
     "BlockDamageEvents",
     "ArmorEvents",
     "ExplosionEvents",

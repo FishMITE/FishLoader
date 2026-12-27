@@ -62,7 +62,7 @@ public final class FluidContact {
         var v=best.state.getFlow(e.worldObj,best.pos);
         e.motionX=e.motionX*settings.drag()+v.x()*settings.push();
         e.motionZ=e.motionZ*settings.drag()+v.z()*settings.push();
-        e.motionY=e.motionY*settings.drag()+.04*Math.min(1,best.depth);
-        e.fallDistance*=.5f;
+        e.motionY=e.motionY*settings.drag()+settings.buoyancy()*Math.min(1,best.depth);
+        e.fallDistance*=settings.fallMultiplier();
     }
 }

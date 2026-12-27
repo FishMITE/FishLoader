@@ -7,7 +7,7 @@ public class Fluid {
     public static final class Properties {
         int delay = 5, drop = 1, distance = 4, light;
         boolean sources, evaporates, extinguishes, drowns;
-        double drag = .8, push = .014;
+        double drag = .8, push = .014, buoyancy, fallMultiplier = 1;
         public static Properties of() { return new Properties(); }
         public Properties tickDelay(int v) { delay = v; return this; }
         public Properties dropOff(int v) { drop = v; return this; }
@@ -17,21 +17,24 @@ public class Fluid {
         public Properties evaporatesInHell() { evaporates = true; return this; }
         public Properties extinguishes() { extinguishes = true; return this; }
         public Properties drowns() { drowns = true; return this; }
+        public Properties buoyancy(double value) { buoyancy = value; return this; }
+        public Properties fallDistanceMultiplier(double value) { fallMultiplier = value; return this; }
         public Properties movement(double drag, double push) { this.drag = drag; this.push = push; return this; }
     }
 
     public record Settings(int delay, int drop, int distance, int light, boolean sources,
-                           boolean evaporates, boolean extinguishes, boolean drowns, double drag, double push) {}
+                           boolean evaporates, boolean extinguishes, boolean drowns, double drag, double push, double buoyancy, double fallMultiplier) {}
     public final Settings settings;
     private final FluidState[] states = new FluidState[16];
 
     public Fluid() { this(Properties.of()); }
     protected Fluid(Properties p) {
         if (p.delay < 1 || p.drop < 1 || p.drop > 7 || p.distance < 0 || p.distance > 8
-                || p.light < 0 || p.light > 15 || !(p.drag >= 0 && p.drag <= 1) || !Double.isFinite(p.push))
+                || p.light < 0 || p.light > 15 || !(p.drag >= 0 && p.drag <= 1) || !Double.isFinite(p.push)
+                || !Double.isFinite(p.buoyancy) || !(p.fallMultiplier >= 0 && p.fallMultiplier <= 1))
             throw new IllegalArgumentException("Invalid fluid properties");
         settings = new Settings(p.delay,p.drop,p.distance,p.light,p.sources,p.evaporates,
-                p.extinguishes,p.drowns,p.drag,p.push);
+                p.extinguishes,p.drowns,p.drag,p.push,p.buoyancy,p.fallMultiplier);
         for (int i=0;i<16;i++) states[i] = new FluidState(this,i);
     }
     public boolean isEmpty() { return this == Fluids.EMPTY; }
