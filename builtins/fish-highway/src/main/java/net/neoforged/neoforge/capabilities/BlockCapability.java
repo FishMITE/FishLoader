@@ -34,6 +34,9 @@ public final class BlockCapability<T, C> extends BaseCapability<T, C> {
 
     public static List<BlockCapability<?, ?>> getAll() { return REGISTRY.getAll(); }
 
+    private record Query(BlockCapability<?, ?> capability, World world, BlockPos pos, Object context) {}
+    private static final ThreadLocal<ArrayDeque<Query>> ACTIVE = ThreadLocal.withInitial(ArrayDeque::new);
+
     private boolean allowed;
     private boolean denied;
 
@@ -52,13 +55,22 @@ public final class BlockCapability<T, C> extends BaseCapability<T, C> {
         var candidates = providers.get(state.getBlock());
         if (candidates == null) return null;
         if (tile == null) tile = level.getBlockTileEntity(x, y, z);
-        for (var provider : candidates) {
-            try {
-                T result = provider.getCapability(level, pos, state, tile, context);
-                if (result != null) return result;
-            } catch (RuntimeException ex) {
-                throw providerFailure(provider, pos, ex);
+        var active = ACTIVE.get();
+        var query = new Query(this, level, pos, context);
+        if (active.size() >= 64 || active.contains(query))
+            throw new IllegalStateException("Recursive capability provider " + name() + " at " + pos);
+        active.push(query);
+        try {
+            for (var provider : candidates) {
+                try {
+                    T result = provider.getCapability(level, pos, state, tile, context);
+                    if (result != null) return result;
+                } catch (RuntimeException ex) {
+                    throw providerFailure(provider, pos, ex);
+                }
             }
+        } finally {
+            active.pop();
         }
         return null;
     }

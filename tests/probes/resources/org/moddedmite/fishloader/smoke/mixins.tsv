@@ -244,3 +244,6 @@ fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.ChunkA
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.TilePacketAttachmentMixin	net.minecraft.Packet132TileEntityData	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.network.ServerSessionMixin	net.minecraft.WorldServer	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.network.ClientSessionMixin	net.minecraft.WorldClient	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.LargeChestAccessor	net.minecraft.InventoryLargeChest	accessor
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.HopperTransferMixin	net.minecraft.TileEntityHopper	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.DropperTransferMixin	net.minecraft.BlockDropper	applied

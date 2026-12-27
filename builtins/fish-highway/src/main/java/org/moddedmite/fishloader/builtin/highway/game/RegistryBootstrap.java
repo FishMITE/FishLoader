@@ -23,6 +23,7 @@ import net.minecraft.Item;
 import net.minecraft.TileEntity;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.level.material.Fluids;
 import net.xiaoyu233.fml.LifecyclePhase;
 import org.moddedmite.fishloader.api.Loader;
 import org.moddedmite.fishloader.builtin.highway.api.LegacyBindings;
@@ -143,6 +144,10 @@ public final class RegistryBootstrap {
             VanillaBindings.bootstrap(blocks, items);
             VanillaEntityBindings.bootstrap();
             VanillaEffectBindings.bootstrap();
+            Registry.register(BuiltInRegistries.FLUID, "minecraft:empty", Fluids.EMPTY);
+            Registry.register(BuiltInRegistries.FLUID, "minecraft:water", Fluids.WATER);
+            Registry.register(BuiltInRegistries.FLUID, "minecraft:lava", Fluids.LAVA);
+            Registry.register(BuiltInRegistries.FLUID, "neoforge:milk", Fluids.MILK);
             EntitySlots.attach(BuiltInRegistries.ENTITY_TYPE);
             LegacyEntityBindings.attach();
             checkWritable();
@@ -213,7 +218,7 @@ public final class RegistryBootstrap {
             addRegistry(NeoForgeRegistries.ATTACHMENT_TYPES);
             ModEvents.broadcast(NewRegistryEvent::new);
             state = State.DISPATCHING;
-            var registries = new ArrayList<>(List.<Registry<?>>of(BuiltInRegistries.DATA_COMPONENT_TYPE,
+            var registries = new ArrayList<>(List.<Registry<?>>of(BuiltInRegistries.DATA_COMPONENT_TYPE, BuiltInRegistries.FLUID,
                     BuiltInRegistries.BLOCK, BuiltInRegistries.ITEM, BuiltInRegistries.ENTITY_TYPE,
                     BuiltInRegistries.BLOCK_ENTITY_TYPE, BuiltInRegistries.POTION, BuiltInRegistries.ENCHANTMENT,
                     NeoForgeRegistries.CONDITION_SERIALIZERS));
@@ -248,6 +253,7 @@ public final class RegistryBootstrap {
             BuiltInRegistries.DATA_COMPONENT_TYPE.freeze();
             BuiltInRegistries.ENTITY_TYPE.freeze();
             BuiltInRegistries.BLOCK_ENTITY_TYPE.freeze();
+            BuiltInRegistries.FLUID.freeze();
             BuiltInRegistries.POTION.freeze();
             BuiltInRegistries.ENCHANTMENT.freeze();
             NeoForgeRegistries.CONDITION_SERIALIZERS.freeze();

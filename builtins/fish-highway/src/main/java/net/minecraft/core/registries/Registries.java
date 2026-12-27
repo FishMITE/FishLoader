@@ -6,6 +6,7 @@ import net.minecraft.Enchantment;
 import net.minecraft.Potion;
 import net.minecraft.Block;
 import net.minecraft.Item;
+import net.minecraft.world.level.material.Fluid;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.resources.Identifier;
@@ -14,6 +15,7 @@ import net.minecraft.resources.ResourceKey;
 /** Type keys only. Accessing these constants must not initialize the game arrays. */
 public final class Registries {
     public static final ResourceKey<Registry<Block>> BLOCK = ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("block"));
+    public static final ResourceKey<Registry<Fluid>> FLUID = ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("fluid"));
     public static final ResourceKey<Registry<Item>> ITEM = ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("item"));
 
     public static final ResourceKey<Registry<EntityType<?>>> ENTITY_TYPE =

@@ -53,6 +53,15 @@ public final class CapabilityReport {
     }
 
     private List<String> query(String action, Object target) throws IOException {
+        if (action.equals("transfer_inspect")) return TransferReport.inspect(target);
+        if (action.equals("transfer_dump")) {
+            var dir = Files.createDirectories(Path.of(System.getProperty("fish.transfer.reportDir", "debug/transfer")));
+            var gson = new GsonBuilder().setPrettyPrinting().create();
+            var transfer = bindings.stream().filter(b -> TransferReport.IDS.contains(b.id)).toList();
+            Files.writeString(dir.resolve("providers.json"), gson.toJson(transfer));
+            Files.writeString(dir.resolve("conflicts.json"), gson.toJson(transfer.stream().filter(b -> b.order > 1).toList()));
+            return List.of("Transfer reports " + dir);
+        }
         if (action.equals("dump")) {
             var dir = Files.createDirectories(Path.of(System.getProperty("fish.capabilities.reportDir", "debug/capabilities")));
             var gson = new GsonBuilder().setPrettyPrinting().create();

@@ -74,6 +74,10 @@ public class Commands {
                     .executes(ctx -> dataMaps(ctx.getSource(), action, ctx.getArgument("query", String.class))));
             maps.then(node);
         }
+        var transfer = literal("transfer");
+        transfer.then(literal("dump").executes(ctx -> capabilities(ctx.getSource(), "transfer_dump", "")));
+        transfer.then(literal("inspect").then(argument("target", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
+                .executes(ctx -> capabilities(ctx.getSource(), "transfer_inspect", ctx.getArgument("target", String.class)))));
         var caps = literal("capabilities");
         for (String action : java.util.List.of("list", "dump"))
             caps.then(literal(action).executes(ctx -> capabilities(ctx.getSource(), action, "")));
@@ -86,7 +90,7 @@ public class Commands {
         attachments.then(literal("inspect").then(argument("target", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
                 .executes(ctx -> attachments(ctx.getSource(), "inspect", ctx.getArgument("target", String.class)))));
         dispatcher.register(literal("fish").requires(hasPermission(CommandPermissionLevels.LEVEL_ADMINS))
-                .then(maps).then(attachments).then(caps));
+                .then(maps).then(attachments).then(caps).then(transfer));
         EffectCommands.register(dispatcher);
         EnchantCommand.register(dispatcher);
         GameModeCommand.register(dispatcher);
@@ -102,7 +106,7 @@ public class Commands {
     private static int capabilities(CommandSourceStack source, String action, String query) {
         try {
             Object target = query.trim();
-            if (action.equals("inspect")) {
+            if (action.equals("inspect") || action.equals("transfer_inspect")) {
                 String[] args = query.trim().split("\\s+");
                 if (args.length == 1 && args[0].equals("hand")) {
                     if (source.getPlayer() == null) throw new IllegalArgumentException("Player required");
@@ -112,7 +116,9 @@ public class Commands {
                     int x = Integer.parseInt(args[1]), y = Integer.parseInt(args[2]), z = Integer.parseInt(args[3]);
                     if (!world.isWithinBlockBounds(x, y, z) || !world.blockExists(x, y, z))
                         throw new IllegalArgumentException("Position not loaded");
-                    target = world.getBlock(x, y, z);
+                    target = action.equals("transfer_inspect")
+                            ? new org.moddedmite.fishloader.builtin.highway.api.CapabilityDiagnostics.Position(world, x, y, z)
+                            : world.getBlock(x, y, z);
                 } else if (args.length == 2 && (args[0].equals("player") || args[0].equals("entity"))) {
                     target = attachmentTarget(source, args);
                 } else throw new IllegalArgumentException("Expected hand, player <name>, entity <id> or block <x> <y> <z>");

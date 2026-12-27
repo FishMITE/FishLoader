@@ -11,9 +11,18 @@ import org.moddedmite.fishloader.builtin.highway.game.CraftingPacks;
 import org.moddedmite.fishloader.builtin.highway.game.LootPacks;
 import org.moddedmite.fishloader.builtin.highway.api.LootDefinition.EntityContext;
 import net.minecraft.core.component.DataComponentType;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.capabilities.*;
+import net.neoforged.neoforge.transfer.item.*;
+import net.minecraft.world.level.material.*;
+import net.neoforged.neoforge.transfer.energy.*;
+import net.neoforged.neoforge.transfer.fluid.*;
+import net.neoforged.neoforge.transfer.ResourceHandlerUtil;
+import net.neoforged.neoforge.fluids.SimpleFluidContent;
+import net.neoforged.neoforge.transfer.access.ItemAccess;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 import net.neoforged.bus.api.*;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.*;
@@ -144,8 +153,17 @@ public final class EventProbe {
         if (event.getCommand().equals("probe deny")) event.setCanceled(true);
     }
 
+    private static final Fluid OIL = new Fluid();
+    private static final DataComponentType<SimpleFluidContent> TANK =
+            DataComponentType.<SimpleFluidContent>builder().persistent(SimpleFluidContent.CODEC).build();
+    private static final DataComponentType<ItemContainerContents> BAG =
+            DataComponentType.<ItemContainerContents>builder().persistent(ItemContainerContents.CODEC).build();
+
     @SubscribeEvent
     static void register(RegisterEvent event) {
+        event.register(Registries.FLUID, Identifier.parse("example:oil"), () -> OIL);
+        event.register(Registries.DATA_COMPONENT_TYPE, Identifier.parse("example:tank"), () -> TANK);
+        event.register(Registries.DATA_COMPONENT_TYPE, Identifier.parse("example:bag"), () -> BAG);
         if (event.getRegistry(MAGIC) == null) phase++;
         event.register(Registries.DATA_COMPONENT_TYPE, Identifier.parse("example:event_probe"),
                 () -> DataComponentType.<Integer>builder().persistent(Codec.INT).build());
@@ -195,6 +213,10 @@ public final class EventProbe {
     @SubscribeEvent
     static void capabilities(RegisterCapabilitiesEvent event) {
         capabilities = event;
+        event.registerItem(Capabilities.Fluid.ITEM, (stack, access) ->
+                new ItemAccessFluidHandler(access, TANK, 2000), Item.ingotGold);
+        event.registerItem(Capabilities.Item.ITEM, (stack, access) ->
+                access.getAmount() == 2 ? new ItemAccessItemHandler(access, BAG, 3) : null, Item.ingotCopper);
         if (LABEL != ItemCapability.createVoid(CAP_ID, String.class)) throw new AssertionError("Capability identity");
         try {
             ItemCapability.createVoid(CAP_ID, Integer.class);
@@ -297,6 +319,7 @@ public final class EventProbe {
             capabilities.registerItem(LABEL, (stack, context) -> "late", CHIP.get());
             throw new AssertionError("Capability freeze");
         } catch (IllegalStateException expected) {}
+        checkTransfer();
         var fuel = new net.minecraft.ItemStack(CHIP.get());
         var nativeFuel = new net.minecraft.ItemStack(Item.ingotCopper);
         if (furnace.getItemBurnTime(fuel) != 321 || furnace.getItemHeatLevel(fuel) != 2
@@ -351,7 +374,7 @@ public final class EventProbe {
                 BuiltInRegistries.ITEM.getValueOrThrow(Identifier.parse("event_peer:token")))
             throw new AssertionError("Optional data mismatch for event_peer=" + peer);
         System.out.println("CONDITIONAL_DATA_VERIFIED peer=" + peer);
-        if (phase++ != 9) throw new AssertionError("Registry events");
+        if (phase++ != 10) throw new AssertionError("Registry events");
     }
 
     @SubscribeEvent
@@ -362,7 +385,157 @@ public final class EventProbe {
 
     @SubscribeEvent
     static void complete(FMLLoadCompleteEvent event) {
-        if (phase++ != 11) throw new AssertionError("Setup order");
+        if (phase++ != 12) throw new AssertionError("Setup order");
         System.out.println("EVENT_SETUP_COMPLETE");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void checkTransfer() {
+        var source = new net.minecraft.ItemStack(Item.ingotCopper, 2);
+        source.stackTagCompound = new net.minecraft.NBTTagCompound();
+        source.stackTagCompound.setInteger("test", 7);
+        var copper = ItemResource.of(source);
+        var menuInventory = new ItemStacksResourceHandler(2);
+        var slot = new ResourceHandlerSlot(menuInventory, 1, 8, 18);
+        slot.putStack(copper.toStack(4));
+        slot.getStack().stackSize--;
+        slot.onSlotChanged();
+        if (!slot.canTakeStack(null) || menuInventory.getAmountAsInt(1) != 3
+                || slot.decrStackSize(2).stackSize != 2 || slot.getStack().stackSize != 1)
+            throw new AssertionError("Menu slot writeback");
+        slot.getStack().stackSize = 0;
+        menuInventory.set(1, copper, 5);
+        slot.onSlotChanged();
+        if (slot.getStack().stackSize != 5) throw new AssertionError("Stale menu write");
+        source.stackTagCompound.setInteger("test", 8);
+        if (copper.matches(source) || !copper.matches(copper.toStack(5))) throw new AssertionError("Stack alias");
+        var blade = new net.minecraft.ItemStack(Item.swordIron).setQuality(net.minecraft.EnumQuality.fine);
+        var sword = ItemResource.of(blade);
+        if (sword.matches(blade.copy().setItemDamage(1)) || sword.matches(blade.copy().setAsArtifact())
+                || sword.matches(blade.copy().setQuality(net.minecraft.EnumQuality.poor)))
+            throw new AssertionError("MITE identity");
+        var key = (DataComponentType<Integer>) BuiltInRegistries.DATA_COMPONENT_TYPE.getValue(
+                Identifier.parse("example:event_probe"));
+        checkFluidsAndEnergy(key);
+        var tagged = copper.with(key, 42);
+        var inv = new ItemStacksResourceHandler(3);
+        inv.set(0, tagged, 2);
+        var access = ItemAccess.forHandlerIndex(inv, 0);
+        if (access.getCapability(Capabilities.Item.ITEM).size() != 3 || !Capabilities.Item.BLOCK.isProxyable()
+                || Capabilities.Item.ENTITY.contextClass() != Void.class
+                || Capabilities.Item.ENTITY_AUTOMATION.contextClass() != net.minecraft.core.Direction.class)
+            throw new AssertionError("Standard item capabilities");
+        try (var tx = Transaction.openRoot()) {
+            if (inv.insert(0, copper, 1, tx) != 0 || ItemAccess.forHandlerIndexStrict(inv, 0).exchange(sword, 1, tx) != 0
+                    || access.oneByOne().exchange(sword, 2, tx) != 1 || !inv.getResource(1).equals(sword))
+                throw new AssertionError("Exchange rules");
+        }
+        if (access.getAmount() != 2 || !inv.getResource(1).isEmpty()) throw new AssertionError("Exchange rollback");
+        var bag = access.getCapability(Capabilities.Item.ITEM);
+        try (var tx = Transaction.openRoot()) {
+            if (bag.insert(sword, 2, tx) != 2 || bag.getAmountAsInt(0) != 2)
+                throw new AssertionError("Bag insert");
+        }
+        if (!access.getResource().equals(tagged)) throw new AssertionError("Bag rollback");
+        try (var tx = Transaction.openRoot()) {
+            if (bag.insert(sword, 2, tx) != 2) throw new AssertionError("Bag commit");
+            tx.commit();
+        }
+        var raw = copper.toStack();
+        if (ItemAccess.forStack(raw).exchange(sword, 1, null) != 0 || !copper.matches(raw))
+            throw new AssertionError("Stack replacement");
+        try (var tx = Transaction.openRoot()) {
+            if (ItemAccess.forStack(raw).exchange(tagged, 1, tx) != 1 || !tagged.matches(raw))
+                throw new AssertionError("In-place component exchange");
+            ItemAccess.forStack(raw).extract(tagged, 1, tx);
+        }
+        if (!copper.matches(raw)) throw new AssertionError("Shared stack rollback");
+        var fields = new TransferFields();
+        inv.set(1, sword, 1);
+        inv.serialize(fields);
+        var restored = new ItemStacksResourceHandler(3);
+        restored.deserialize(fields);
+        if (!restored.getResource(0).equals(access.getResource()) || restored.getAmountAsInt(0) != 2
+                || !restored.getResource(1).equals(sword) || !restored.getResource(2).isEmpty()) throw new AssertionError("Inventory roundtrip");
+    }
+
+    private static final class TransferFields implements net.minecraft.world.level.storage.ValueInput,
+            net.minecraft.world.level.storage.ValueOutput {
+        private net.minecraft.NBTBase data;
+        public <T> void store(com.mojang.serialization.MapCodec<T> codec, T value) {
+            data = codec.codec().encodeStart(net.minecraft.nbt.NbtOps.INSTANCE, value).getOrThrow();
+        }
+        public <T> java.util.Optional<T> read(com.mojang.serialization.MapCodec<T> codec) {
+            return java.util.Optional.of(codec.codec().parse(net.minecraft.nbt.NbtOps.INSTANCE, data).getOrThrow());
+        }
+    }
+
+    private static void checkFluidsAndEnergy(DataComponentType<Integer> key) {
+        var water = FluidResource.of(Fluids.WATER);
+        var oil = FluidResource.of(OIL).with(key, 17);
+        var codec = net.neoforged.neoforge.fluids.FluidStack.CODEC;
+        var json = codec.encodeStart(JsonOps.INSTANCE, oil.toStack(500)).getOrThrow();
+        var roundTrip = codec.parse(JsonOps.INSTANCE, json).getOrThrow();
+        if (!json.getAsJsonObject().get("id").getAsString().equals("example:oil")
+                || !oil.matches(roundTrip.split(100)) || roundTrip.getAmount() != 400)
+            throw new AssertionError("Fluid stack codec");
+        var tanks = new FluidStacksResourceHandler(3, 2000);
+        tanks.set(0, oil, 1100);
+        var power = new SimpleEnergyHandler(500, 60, 40, 200);
+        var cells = new ItemStacksResourceHandler(2);
+        cells.set(0, ItemResource.of(Item.ingotGold), 1);
+        var access = ItemAccess.forHandlerIndex(cells, 0);
+        var battery = new ItemAccessEnergyHandler(access, key, 100, 30);
+        var tank = access.getCapability(Capabilities.Fluid.ITEM);
+        for (boolean commit : new boolean[]{false, true}) {
+            try (var tx = Transaction.openRoot()) {
+                if (EnergyHandlerUtil.move(power, battery, 100, tx) != 30
+                        || tanks.insert(0, water, 1, tx) != 0
+                        || ResourceHandlerUtil.move(tanks, tank, oil::equals, 1000, tx) != 1000)
+                    throw new AssertionError("Mixed transfer");
+                if (commit) tx.commit();
+            }
+            if (power.getAmountAsInt() != (commit ? 170 : 200) || battery.getAmountAsInt() != (commit ? 30 : 0)
+                    || tanks.getAmountAsInt(0) != (commit ? 100 : 1100)
+                    || tank.getAmountAsInt(0) != (commit ? 1000 : 0))
+                throw new AssertionError("Mixed rollback");
+        }
+        var fields = new TransferFields();
+        tanks.serialize(fields);
+        var restored = new FluidStacksResourceHandler(3, 2000);
+        restored.deserialize(fields);
+        if (!restored.getResource(0).equals(oil) || restored.getAmountAsInt(0) != 100
+                || !restored.getResource(2).isEmpty()) throw new AssertionError("Fluid persistence");
+        power.serialize(fields);
+        var loaded = new SimpleEnergyHandler(500);
+        loaded.deserialize(fields);
+        if (loaded.getAmountAsInt() != 170) throw new AssertionError("Energy persistence");
+        cells.serialize(fields);
+        var decoded = new ItemStacksResourceHandler(2);
+        decoded.deserialize(fields);
+        if (!decoded.getResource(0).equals(cells.getResource(0))) throw new AssertionError("Tank component");
+        cells.set(0, ItemResource.of(Item.bucketIronEmpty), 1);
+        tanks.set(1, water, 1300);
+        if (!FluidUtil.interactWithFluidHandler(access, tanks, null) || tanks.getAmountAsInt(1) != 300
+                || !access.getResource().is(Item.bucketIronWater)
+                || !FluidUtil.interactWithFluidHandler(access, tanks, null) || tanks.getAmountAsInt(1) != 1300)
+            throw new AssertionError("Bucket and tank exchange");
+        for (Item empty : new Item[]{Item.bucketIronEmpty, Item.bucketCopperEmpty, Item.bucketSilverEmpty,
+                Item.bucketGoldEmpty, Item.bucketAncientMetalEmpty, Item.bucketMithrilEmpty, Item.bucketAdamantiumEmpty}) {
+            for (var fluid : new Fluid[]{Fluids.WATER, Fluids.LAVA, Fluids.MILK}) {
+                cells.set(0, ItemResource.of(empty).with(key, 19), 1);
+                var bucket = access.getCapability(Capabilities.Fluid.ITEM);
+                var resource = FluidResource.of(fluid);
+                try (var tx = Transaction.openRoot()) {
+                    if (bucket.insert(oil, 1000, tx) != 0 || bucket.insert(resource, 999, tx) != 0
+                            || bucket.insert(resource, 1000, tx) != 1000
+                            || FluidUtil.getFirstStackContained(access.getResource().toStack()).getFluid() != fluid
+                            || bucket.extract(resource, 1, tx) != 0 || bucket.extract(resource, 1000, tx) != 1000
+                            || !access.getResource().is(empty) || access.getResource().get(key) != 19)
+                        throw new AssertionError("Bucket exchange " + empty);
+                    tx.commit();
+                }
+            }
+        }
     }
 }

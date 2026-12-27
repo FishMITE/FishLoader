@@ -2,6 +2,7 @@ package net.neoforged.neoforge.attachment;
 
 import com.mojang.serialization.MapCodec;
 import java.util.Objects;
+import net.neoforged.neoforge.common.util.ValueIOSerializable;
 import java.io.IOException;
 import net.minecraft.network.codec.StreamCodec;
 import java.util.function.*;
@@ -22,6 +23,25 @@ public final class AttachmentType<T> {
         serializer = builder.serializer;
         copyHandler = builder.copyHandler;
         copyOnDeath = builder.copyOnDeath;
+    }
+
+    public static <T extends ValueIOSerializable> Builder<T> serializable(Supplier<T> factory) {
+        Objects.requireNonNull(factory);
+        return serializable(holder -> factory.get());
+    }
+
+    public static <T extends ValueIOSerializable> Builder<T> serializable(Function<IAttachmentHolder, T> factory) {
+        return builder(factory).serialize(new IAttachmentSerializer<T>() {
+            public T read(IAttachmentHolder holder, ValueInput input) {
+                T value = Objects.requireNonNull(factory.apply(holder));
+                value.deserialize(input);
+                return value;
+            }
+            public boolean write(T value, ValueOutput output) {
+                value.serialize(output);
+                return true;
+            }
+        });
     }
 
     public static <T> Builder<T> builder(Supplier<T> factory) {

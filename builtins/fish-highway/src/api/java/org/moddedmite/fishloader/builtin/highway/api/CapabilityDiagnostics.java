@@ -6,6 +6,8 @@ import java.util.Objects;
 
 /** Command bridge scoped to the game class loader. */
 public final class CapabilityDiagnostics {
+    public record Position(Object world, int x, int y, int z) {}
+
     @FunctionalInterface
     public interface Query { List<String> run(String action, Object target) throws IOException; }
 

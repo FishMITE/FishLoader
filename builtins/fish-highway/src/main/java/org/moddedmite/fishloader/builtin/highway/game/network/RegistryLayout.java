@@ -122,6 +122,8 @@ public final class RegistryLayout {
         // Block entity updates use names in NBT. Packet132.actionType is a protocol opcode.
         names(hash, definitions);
         names(hash, BLOCK_ENTITY_TYPE.keySet().stream().map(Object::toString).sorted().toList());
+        fixedIds(hash, net.minecraft.core.registries.BuiltInRegistries.FLUID);
+        tags(hash, net.minecraft.core.registries.BuiltInRegistries.FLUID);
         fixedIds(hash, net.minecraft.core.registries.BuiltInRegistries.POTION);
         fixedIds(hash, net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT);
         tags(hash, BLOCK);

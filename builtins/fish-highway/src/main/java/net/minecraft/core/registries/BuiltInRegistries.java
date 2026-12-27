@@ -5,6 +5,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.Block;
 import net.minecraft.Item;
+import net.minecraft.world.level.material.Fluid;
 import net.minecraft.Potion;
 import net.minecraft.Enchantment;
 import org.moddedmite.fishloader.builtin.highway.game.EntityBindings;
@@ -65,6 +66,8 @@ public final class BuiltInRegistries {
             return id;
         }
     };
+
+    public static final Registry<Fluid> FLUID = new GameRegistry<>(Registries.FLUID) {};
 
     public static final Registry<Item> ITEM = new GameRegistry<>(Registries.ITEM) {
         @Override
@@ -134,7 +137,7 @@ public final class BuiltInRegistries {
     static {
         RegistryBootstrap.initialize(BLOCK, ITEM);
         net.minecraft.core.HolderLookup.Provider.bindBuiltins(() -> net.minecraft.core.HolderLookup.Provider.create(
-                BLOCK, ITEM, ENTITY_TYPE, BLOCK_ENTITY_TYPE, POTION, ENCHANTMENT, DATA_COMPONENT_TYPE
+                BLOCK, ITEM, ENTITY_TYPE, BLOCK_ENTITY_TYPE, POTION, ENCHANTMENT, DATA_COMPONENT_TYPE, FLUID
         ));
     }
 
@@ -143,7 +146,7 @@ public final class BuiltInRegistries {
 
     public static void bindStartupTags(TagLoader.Startup startup) {
         if (!RegistryBootstrap.freezing()) throw new IllegalStateException("Not freezing registries");
-        var bindings = java.util.List.<Registry<?>>of(BLOCK, BLOCK_ENTITY_TYPE, DATA_COMPONENT_TYPE, ENCHANTMENT, ENTITY_TYPE, ITEM, POTION)
+        var bindings = java.util.List.<Registry<?>>of(BLOCK, BLOCK_ENTITY_TYPE, DATA_COMPONENT_TYPE, ENCHANTMENT, ENTITY_TYPE, ITEM, POTION, FLUID)
                 .stream().map(table -> ((GameRegistry<?>) table).prepareTags(startup)).toList();
         bindings.forEach(Runnable::run);
     }

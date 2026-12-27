@@ -15,6 +15,11 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.entity.EntityTypes;
 import net.neoforged.neoforge.common.extensions.*;
 import net.neoforged.neoforge.capabilities.*;
+import net.neoforged.neoforge.transfer.item.*;
+import net.neoforged.neoforge.transfer.energy.SimpleEnergyHandler;
+import net.neoforged.neoforge.transfer.fluid.*;
+import net.minecraft.world.level.material.Fluids;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.*;
@@ -41,10 +46,101 @@ public final class DimensionLive implements ModInitializer {
             TYPES.register("temporary", () -> AttachmentType.builder(() -> 0)
                     .serialize(Codec.INT.fieldOf("value")).build());
 
+    private static final java.util.function.Supplier<AttachmentType<SimpleEnergyHandler>> BATTERY =
+            TYPES.register("battery", () -> AttachmentType.serializable(() -> new SimpleEnergyHandler(1000)).build());
+    private static final java.util.function.Supplier<AttachmentType<FluidStacksResourceHandler>> TANKS =
+            TYPES.register("tanks", () -> AttachmentType.serializable(() -> new FluidStacksResourceHandler(2, 2000)).build());
+    private static final java.util.function.Supplier<AttachmentType<ItemStacksResourceHandler>> INVENTORY =
+            TYPES.register("inventory", () -> AttachmentType.serializable(() -> new ItemStacksResourceHandler(4)).build());
+
     private static final EntityCapability<Integer, Void> PLAYER_MARKER =
             EntityCapability.createVoid(Identifier.parse("dimension_live:marker"), Integer.class);
     private static final BlockCapability<String, Direction> FURNACE_SIDE =
             BlockCapability.createSided(Identifier.parse("dimension_live:side"), String.class);
+
+    private static int queries;
+    private static final ItemStacksResourceHandler machine = new ItemStacksResourceHandler(1);
+
+    private static void transfers(World world, ServerPlayer player) {
+        var level = (ILevelExtension) world;
+        var item = ItemResource.of(Item.ingotCopper);
+        var slot = new ResourceHandlerSlot(machine, 0, 8, 18);
+        var menu = new Container(player) {
+            { addSlotToContainer(slot); }
+            public boolean canInteractWith(EntityPlayer who) { return who == player; }
+        };
+        slot.setLocked(true);
+        if (!menu.slot_was_locked_this_tick || slot.canTakeStack(player) || slot.isItemValid(item.toStack())
+                || slot.decrStackSize(1) != null) throw new AssertionError("Locked menu slot");
+        slot.setLocked(false);
+        var playerView = Capabilities.Item.ENTITY.getCapability(player, null);
+        if (playerView.size() != player.inventory.getSizeInventory()
+                || Capabilities.Item.ENTITY_AUTOMATION.getCapability(player, Direction.DOWN) != null)
+            throw new AssertionError("Player automation");
+        var cart = new EntityMinecartChest(world);
+        if (Capabilities.Item.ENTITY_AUTOMATION.getCapability(cart, Direction.UP).size() != cart.getSizeInventory())
+            throw new AssertionError("Cart automation");
+        var pos = new BlockPos(8, 192, 8);
+        world.setBlock(8, 192, 8, Block.chest.blockID, 0, 2);
+        var chest = level.getCapability(Capabilities.Item.BLOCK, pos, Direction.UP);
+        int single = chest.size();
+        world.setBlock(9, 192, 8, Block.chest.blockID, 0, 2);
+        if (single == 0 || chest.size() != single * 2) throw new AssertionError("Double chest");
+        try (var tx = Transaction.openRoot()) {
+            var other = level.getCapability(Capabilities.Item.BLOCK, pos.offset(1,0,0), Direction.DOWN);
+            if (chest.insert(item, 1, tx) != 1 || other.extract(item, 1, tx) != 1)
+                throw new AssertionError("Shared chest journals");
+        }
+        world.setBlock(9, 192, 8, 0, 0, 2);
+        if (chest.size() != single) throw new AssertionError("Chest split");
+        world.setBlock(8, 192, 8, Block.furnaceIdle.blockID, 2, 2);
+        var bottom = level.getCapability(Capabilities.Item.BLOCK, pos, Direction.DOWN);
+        var furnace = (TileEntityFurnace) world.getBlockTileEntity(8,192,8);
+        furnace.setInventorySlotContents(2, item.toStack(2));
+        try (var tx = Transaction.openRoot()) {
+            if (bottom.extract(item, 1, tx) != 1 || furnace.getStackInSlot(2).stackSize != 2
+                    || bottom.insert(0, item, 1, tx) != 0) throw new AssertionError("Furnace simulation");
+        }
+        if (bottom.getAmountAsInt(0) != 2) throw new AssertionError("Furnace rollback");
+        world.setBlock(8, 191, 8, Block.hopperBlock.blockID, 0, 2);
+        var hopper = (TileEntityHopper) world.getBlockTileEntity(8,191,8);
+        var xpBox = AxisAlignedBB.getAABBPool().getAABB(8,192,7,9,193,8);
+        int priorOrbs = world.getEntitiesWithinAABB(EntityXPOrb.class, xpBox).size();
+        if (!hopper.updateHopper() || !hopper.isCoolingDown() || hopper.updateHopper()
+                || bottom.getAmountAsInt(0) != 1 || !item.matches(hopper.getStackInSlot(0)))
+            throw new AssertionError("Hopper pull");
+        if (world.getEntitiesWithinAABB(EntityXPOrb.class, xpBox).size() != priorOrbs + 1)
+            throw new AssertionError("Expected one furnace XP orb");
+        furnace.setInventorySlotContents(2, null);
+        world.setBlock(8, 192, 8, 0, 0, 2);
+        world.setBlock(8, 190, 8, Block.stone.blockID, 0, 2);
+        hopper.setTransferCooldown(0);
+        if (!hopper.updateHopper() || machine.getAmountAsInt(0) != 1 || hopper.getStackInSlot(0) != null)
+            throw new AssertionError("Hopper to capability " + machine.getAmountAsInt(0) + " " + hopper.getStackInSlot(0));
+        int before = queries;
+        hopper.setTransferCooldown(0);
+        hopper.updateHopper();
+        if (before != 1 || queries != before) throw new AssertionError("Hopper cache " + queries);
+        level.invalidateCapabilities(new BlockPos(8,190,8));
+        hopper.updateHopper();
+        if (queries != before + 1) throw new AssertionError("Hopper invalidation");
+        world.setBlock(8, 191, 8, Block.dropper.blockID, 0, 2);
+        var dropper = (TileEntityDispenser) world.getBlockTileEntity(8,191,8);
+        dropper.setInventorySlotContents(0, item.toStack());
+        world.setBlockMetadataWithNotify(8,191,8,0,2);
+        Block.dropper.updateTick(world,8,191,8, world.rand);
+        if (machine.getAmountAsInt(0) != 2 || dropper.getStackInSlot(0) != null)
+            throw new AssertionError("Dropper to capability");
+        world.setBlock(8,190,8,Block.dispenser.blockID,2,2);
+        dropper.setInventorySlotContents(0, item.toStack());
+        Block.dropper.updateTick(world,8,191,8,world.rand);
+        if (!item.matches(dropper.getStackInSlot(0))
+                || ((IInventory) world.getBlockTileEntity(8,190,8)).getStackInSlot(0) != null)
+            throw new AssertionError("Denied transfer bypassed via legacy inventory");
+        dropper.setInventorySlotContents(0, null);
+        world.setBlock(8,191,8,0,0,2);
+        world.setBlock(8,190,8,0,0,2);
+    }
 
     public static void clones(net.minecraft.server.MinecraftServer server) {
         var world = server.worldServerForDimension(0);
@@ -63,6 +159,7 @@ public final class DimensionLive implements ModInitializer {
         original.setData(TEMP, 8);
         if (!Integer.valueOf(7).equals(((IEntityExtension) (Object) original).getCapability(PLAYER_MARKER)))
             throw new AssertionError("Player capability");
+        transfers(world, original);
         var level = (ILevelExtension) world;
         var pos = new BlockPos(8, 190, 8);
         int[] notices = {0};
@@ -109,6 +206,20 @@ public final class DimensionLive implements ModInitializer {
 
     public static void compare(World world, Chunk chunk, boolean reload) {
         int id = world.getDimensionId();
+        if (!reload) {
+            try (var tx = Transaction.openRoot()) {
+                world.getData(BATTERY).insert(id * 10, tx);
+                world.getData(TANKS).insert(1, FluidResource.of(Fluids.WATER), id * 100, tx);
+                chunk.getData(INVENTORY).insert(2, ItemResource.of(Item.ingotCopper), id, tx);
+                tx.commit();
+            }
+        }
+        if (world.getData(BATTERY).getAmountAsInt() != id * 10
+                || world.getData(TANKS).getAmountAsInt(1) != id * 100
+                || !world.getData(TANKS).getResource(1).is(Fluids.WATER)
+                || chunk.getData(INVENTORY).getAmountAsInt(2) != id
+                || !chunk.getData(INVENTORY).getResource(2).is(Item.ingotCopper))
+            throw new AssertionError("Transfer attachment persistence " + id);
         if (!reload && id == 3) world.getSessionData().setData(MARKER, 91);
         if (world.getSessionData().getData(MARKER) != 91) throw new AssertionError("Session persistence");
         if (reload) {
@@ -240,6 +351,14 @@ public final class DimensionLive implements ModInitializer {
 
     public void onInitialize() {
         ModEvents.get("dimension_live").addListener(RegisterCapabilitiesEvent.class, event -> {
+            event.registerBlock(Capabilities.Item.BLOCK, (world, pos, state, tile, side) -> {
+                if (side != Direction.UP || !pos.equals(new BlockPos(8,190,8))) return null;
+                queries++;
+                return machine;
+            }, Block.stone);
+            event.registerBlock(Capabilities.Item.BLOCK, (world, pos, state, tile, side) ->
+                    pos.equals(new BlockPos(8,190,8)) ? net.neoforged.neoforge.transfer.EmptyResourceHandler.instance()
+                            : null, Block.dispenser);
             event.registerEntity(PLAYER_MARKER, EntityTypes.PLAYER, (player, ignored) -> player.getData(MARKER));
             var furnace = net.minecraft.core.registries.BuiltInRegistries.BLOCK_ENTITY_TYPE
                     .getValueOrThrow(Identifier.parse("minecraft:furnace"));

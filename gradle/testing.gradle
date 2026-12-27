@@ -220,3 +220,9 @@ tasks.register('checkCapabilitiesRelease') {
     description = 'Verify capability dispatch, diagnostics and cache invalidation on a dedicated server.'
     dependsOn 'checkAttachmentsRelease', 'checkBuiltinBoundaries', 'registryLaunchTest'
 }
+
+tasks.register('checkTransferRelease') {
+    group = 'verification'
+    description = 'Verify transfer transactions, menu slots, storage reload, automation and diagnostics.'
+    dependsOn 'checkCapabilitiesRelease'
+}

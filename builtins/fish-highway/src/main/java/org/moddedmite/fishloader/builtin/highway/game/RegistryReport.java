@@ -184,6 +184,7 @@ final class RegistryReport {
             Files.writeString(dir.resolve("item.json"), gson.toJson(entries(ITEM)));
             Files.writeString(dir.resolve("entity_type.json"), gson.toJson(types(ENTITY_TYPE, EntityListAccessor.classes())));
             Files.writeString(dir.resolve("block_entity_type.json"), gson.toJson(types(BLOCK_ENTITY_TYPE, TileEntityAccessor.classes())));
+            Files.writeString(dir.resolve("fluid.json"), gson.toJson(entries(net.minecraft.core.registries.BuiltInRegistries.FLUID)));
             Files.writeString(dir.resolve("potion.json"), gson.toJson(entries(POTION)));
             Files.writeString(dir.resolve("enchantment.json"), gson.toJson(entries(ENCHANTMENT)));
             Files.writeString(dir.resolve("unresolved.json"), gson.toJson(unresolved));

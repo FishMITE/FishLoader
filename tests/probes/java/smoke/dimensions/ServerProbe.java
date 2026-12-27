@@ -68,6 +68,10 @@ public class ServerProbe {
             if (server.getCommandManager().executeCommand(server, "fish capabilities " + action, false) <= 0)
                 throw new AssertionError("Capability command failed " + action);
         }
+        for (String action : new String[]{"inspect block 8 190 8", "dump"}) {
+            if (server.getCommandManager().executeCommand(server, "fish transfer " + action, false) <= 0)
+                throw new AssertionError("Transfer command failed " + action);
+        }
         System.out.println("Dimension probe verified reload="+reload);
         server.initiateShutdown();
     }
