@@ -50,6 +50,17 @@ public final class ConfigAccess {
 
     public static void detach(ConfigRegistry view) { views.removeIf(v -> v == view); }
 
+    /** Only legacy files with a known owner. Registrations outside an entrypoint remain in files(). */
+    public static List<ConfigRegistry> legacyFiles(String modId) {
+        return ConfigRegistries.legacyFiles(modId);
+    }
+
+    /** The client editor must never write a remote copy or a server-owned file. */
+    public static Optional<ConfigRegistry> clientFile(ModConfigSpec spec) {
+        return views.stream().filter(v -> v.spec == spec && !v.synced)
+                .map(ConfigRegistry.class::cast).findFirst();
+    }
+
     public static List<ConfigRegistry> files() {
         var all = new ArrayList<>(ConfigRegistries.snapshot());
         all.addAll(views);

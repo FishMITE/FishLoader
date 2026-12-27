@@ -11,7 +11,19 @@ import java.util.List;
 public final class ConfigRegistries {
     private static final List<ConfigRegistry> registries = new ArrayList<>();
 
+    private static final ScopedValue<String> owner = ScopedValue.newInstance();
+    private static final java.util.Map<String, List<ConfigRegistry>> byOwner = new java.util.HashMap<>();
+
     private ConfigRegistries() {}
+
+    /** Legacy declarations have no mod ID. Capture the provider, including during class initialization. */
+    public static void withOwner(String id, Runnable initializer) {
+        ScopedValue.where(owner, id).run(initializer);
+    }
+
+    public static synchronized List<ConfigRegistry> legacyFiles(String id) {
+        return List.copyOf(byOwner.getOrDefault(id, List.of()));
+    }
 
     private static final java.util.Set<Path> reserved = new java.util.HashSet<>();
 
@@ -31,6 +43,7 @@ public final class ConfigRegistries {
             }
         }
         registries.add(registry);
+        if (owner.isBound()) byOwner.computeIfAbsent(owner.get(), ignored -> new ArrayList<>()).add(registry);
     }
 
     private static Path normalizedPath(ConfigRegistry registry) {

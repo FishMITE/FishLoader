@@ -29,5 +29,8 @@ public enum RuntimeLoader implements Loader {
     public Optional<ModContainer> getModContainer(String id) { return FishLoader.getModContainer(id); }
 
     @Override
+    public java.util.List<ModContainer> getAllMods() { return FishLoader.eventMods(); }
+
+    @Override
     public MappingResolver getMappingResolver() { return FishLoader.getMappingResolver(); }
 }

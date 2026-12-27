@@ -6,6 +6,7 @@ import net.fabricmc.loader.api.metadata.ModDependency;
 import net.fabricmc.loader.api.metadata.ModEnvironment;
 import net.fabricmc.loader.impl.discovery.ModCandidate;
 import net.fabricmc.loader.impl.metadata.BuiltinModMetadata;
+import net.fabricmc.loader.impl.metadata.ContactInformationImpl;
 import net.fabricmc.loader.impl.metadata.ModDependencyImpl;
 import net.xiaoyu233.fml.relaunch.JavaVersionCheck;
 import net.xiaoyu233.fml.util.Constants;
@@ -31,6 +32,7 @@ final class BuiltinMods {
          throw new RuntimeException(e);
       }
 
+      String project = "https://github.com/FishMITE/FishLoader";
       return Lists.newArrayList(
               new ModCandidate.BuiltinMod(
                       BuiltinPlan.loaderPaths(),
@@ -39,10 +41,8 @@ final class BuiltinMods {
                               .setEnvironment(ModEnvironment.UNIVERSAL)
                               .setName("FishLoader")
                               .setDescription("A mod loader for Minecraft is Too Easy Mod")
-                              .addAuthor("Fish MITE",
-                                      Map.of(
-                                              "github",
-                                              "https://github.com/FishMITE/FishLoader"))
+                              .addAuthor("Fish MITE", Map.of("github", project))
+                              .setContact(new ContactInformationImpl(Map.of("homepage", project, "issues", project + "/issues")))
                               .addLicense("GPL v3")
                               .addIcon(256, "assets/fishloader/icon.png")
                               .addDependency(javaDep)

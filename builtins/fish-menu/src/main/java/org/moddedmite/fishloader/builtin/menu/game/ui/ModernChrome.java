@@ -5,6 +5,7 @@ import net.minecraft.Gui;
 import net.minecraft.GuiButton;
 import net.minecraft.GuiScreen;
 import net.minecraft.Minecraft;
+import net.minecraft.Tessellator;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
@@ -46,11 +47,16 @@ public final class ModernChrome extends Gui {
     private double dragStartScrollY;
 
     public void layout(int screenWidth, int screenHeight, int listWidth) {
+        layoutPane(screenWidth, screenHeight, (screenWidth - listWidth) / 2,
+                HEADER_H, Math.max(HEADER_H + 40, screenHeight - FOOTER_H));
+    }
+
+    void layoutPane(int screenWidth, int screenHeight, int left, int top, int bottom) {
         this.width = screenWidth;
         this.height = screenHeight;
-        this.left = (screenWidth - listWidth) / 2;
-        this.listTop = HEADER_H;
-        this.listBottom = Math.max(listTop + 40, screenHeight - FOOTER_H);
+        this.left = left;
+        this.listTop = top;
+        this.listBottom = bottom;
         clampScroll();
     }
 
@@ -185,6 +191,18 @@ public final class ModernChrome extends Gui {
 
     public void drawSectionHeader(FontRenderer font, String title, int y) {
         drawSectionHeader(font, title, y, LIST_W);
+    }
+
+    static void drawIconQuad(int x, int y, int w, int h) {
+        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+        Tessellator t = Tessellator.instance;
+        t.startDrawingQuads();
+        t.setColorOpaque_I(0xffffff);
+        t.addVertexWithUV(x, y + h, 0.0, 0.0, 1.0);
+        t.addVertexWithUV(x + w, y + h, 0.0, 1.0, 1.0);
+        t.addVertexWithUV(x + w, y, 0.0, 1.0, 0.0);
+        t.addVertexWithUV(x, y, 0.0, 0.0, 0.0);
+        t.draw();
     }
 
     public void drawRowHighlight(int x, int y, int w, int h, boolean selected) {

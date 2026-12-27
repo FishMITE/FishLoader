@@ -224,7 +224,7 @@ public final class FishLoader {
    }
 
    public static void loadConfig() {
-      LoaderConfig.INSTANCE.register();
+      ConfigRegistries.withOwner(MOD_ID, LoaderConfig.INSTANCE::register);
    }
 
    public static void setup(Path gameJarPath) throws ModResolutionException {

@@ -97,6 +97,13 @@ public final class LaunchProbe {
             } else {
                 LoaderProbe.verify();
                 LifecycleProbe.verify(side);
+                var owned = net.xiaoyu233.fml.config.ConfigAccess.legacyFiles("fishloader_lifecycle_probe");
+                if (!owned.stream().map(r -> r.getPathToConfigFile().getName()).toList()
+                        .equals(List.of("api-probe.json", "probe.json"))
+                        || !net.xiaoyu233.fml.config.ConfigAccess.legacyFiles("fishloader").contains(FishLoader.CONFIG_REGISTRY)) {
+                    throw new AssertionError("Wrong legacy config owner " + owned);
+                }
+                if (!FishLoader.isServer()) org.moddedmite.fishloader.builtin.menu.game.ui.ModListChecks.verify();
                 SaveBaseline.verify();
                 LegacyApiProbe.verify();
                 HighwayProbe.checkGameSlots();
@@ -168,6 +175,7 @@ public final class LaunchProbe {
             checkGameClass("net.minecraft.ResourceLocation");
             if (!FishLoader.isServer()) {
                 checkGameClass("net.xiaoyu233.fml.video.VideoScreen");
+                checkGameClass("net.neoforged.neoforge.client.gui.IConfigScreenFactory");
                 checkGameClass("net.xiaoyu233.fml.reload.utils.ModResourcePack");
             }
         }

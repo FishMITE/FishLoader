@@ -52,6 +52,8 @@ public final class ModConfigSpec {
         remote = Map.copyOf(batch);
     }
 
+    public List<ConfigValue<?>> getValues() { return keys; }
+
     public boolean isLoaded() { return running != null || remote.containsKey(this); }
 
     private String wireKey(ConfigValue<?> key) {
@@ -204,6 +206,10 @@ public final class ModConfigSpec {
         private final RestartType restart;
         private final ValueCodec<T> codec;
         private final T initial;
+        String range;
+        private Object elementExample;
+        public String getRange() { return range; }
+        public Object getElementExample() { return elementExample; }
         private ModConfigSpec spec;
         private net.xiaoyu233.fml.config.ConfigValue<T> entry;
 
@@ -257,18 +263,21 @@ public final class ModConfigSpec {
     public static final class IntValue extends ConfigValue<Integer> implements IntSupplier {
         IntValue(Builder b, String name, int value, int min, int max) {
             super(b, name, value, checked(ValueCodec.INT, v -> v >= min && v <= max));
+            range = min + " .. " + max;
         }
         public int getAsInt() { return get(); }
     }
     public static final class LongValue extends ConfigValue<Long> implements LongSupplier {
         LongValue(Builder b, String name, long value, long min, long max) {
             super(b, name, value, checked(ValueCodec.LONG, v -> v >= min && v <= max));
+            range = min + " .. " + max;
         }
         public long getAsLong() { return get(); }
     }
     public static final class DoubleValue extends ConfigValue<Double> implements DoubleSupplier {
         DoubleValue(Builder b, String name, double value, double min, double max) {
             super(b, name, value, checked(ValueCodec.DOUBLE, v -> v >= min && v <= max));
+            range = min + " .. " + max;
         }
         public double getAsDouble() { return get(); }
     }
@@ -356,7 +365,9 @@ public final class ModConfigSpec {
                 for (T item : items) array.add(scalar(item).encode(item));
                 return array;
             });
-            return new ConfigValue<>(this, name, values, codec);
+            var list = new ConfigValue<List<? extends T>>(this, name, values, codec);
+            list.elementExample = example;
+            return list;
         }
         @SuppressWarnings("unchecked")
         private static <T> T infer(JsonElement item) {

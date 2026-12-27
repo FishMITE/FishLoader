@@ -4,7 +4,7 @@
   "kind": "mod",
   "required": false,
   "environment": "client",
-  "depends": {"fish-mite": "*", "fish-highway": "*", "fishloader": "*"},
+  "depends": {"fish-mite": "*", "fish-events": "*", "fish-highway": "*", "fishloader": "*"},
   "legacyClasses": {
     "net.xiaoyu233.fml.video.VideoScreen": "knot"
   },

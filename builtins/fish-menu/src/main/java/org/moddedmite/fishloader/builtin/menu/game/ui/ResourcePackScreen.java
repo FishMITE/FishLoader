@@ -13,12 +13,10 @@ import net.minecraft.ResourceLocation;
 import net.minecraft.ResourcePack;
 import net.minecraft.ResourcePackRepository;
 import net.minecraft.ResourcePackRepositoryEntry;
-import net.minecraft.Tessellator;
 import net.minecraft.TextureManager;
 import net.minecraft.Util;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
-import org.lwjgl.opengl.GL11;
 
 import java.awt.Desktop;
 import java.io.File;
@@ -685,7 +683,7 @@ public final class ResourcePackScreen extends GuiScreenTemporaryResourcePackSele
         int iconX = x + 3;
         int iconY = rowY + 2;
         entry.bindTexturePackIcon(mc.getTextureManager());
-        drawIconQuad(iconX, iconY, 32, 32);
+        ModernChrome.drawIconQuad(iconX, iconY, 32, 32);
 
         if (hovered) {
             drawRect(iconX, iconY, iconX + 32, iconY + 32, 0xa0000000);
@@ -731,7 +729,7 @@ public final class ResourcePackScreen extends GuiScreenTemporaryResourcePackSele
         int iconX = x + 3;
         int iconY = rowY + 2;
         entry.bindTexturePackIcon(mc.getTextureManager());
-        drawIconQuad(iconX, iconY, 32, 32);
+        ModernChrome.drawIconQuad(iconX, iconY, 32, 32);
 
         int textX = iconX + 36;
         String badge = OptionsScreen.tr("fish.options.pack.builtin", "Built-in");
@@ -772,7 +770,7 @@ public final class ResourcePackScreen extends GuiScreenTemporaryResourcePackSele
         }
         if (defaultPackIcon != null) {
             textures.bindTexture(defaultPackIcon);
-            drawIconQuad(iconX, iconY, 32, 32);
+            ModernChrome.drawIconQuad(iconX, iconY, 32, 32);
         }
 
         int textX = iconX + 36;
@@ -837,17 +835,5 @@ public final class ResourcePackScreen extends GuiScreenTemporaryResourcePackSele
     private static String buildTooltip(String name, String description) {
         if (description == null || description.isEmpty()) return name;
         return name + "\n" + description;
-    }
-
-    private static void drawIconQuad(int x, int y, int w, int h) {
-        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-        Tessellator t = Tessellator.instance;
-        t.startDrawingQuads();
-        t.setColorOpaque_I(0xffffff);
-        t.addVertexWithUV(x, y + h, 0.0, 0.0, 1.0);
-        t.addVertexWithUV(x + w, y + h, 0.0, 1.0, 1.0);
-        t.addVertexWithUV(x + w, y, 0.0, 1.0, 0.0);
-        t.addVertexWithUV(x, y, 0.0, 0.0, 0.0);
-        t.draw();
     }
 }

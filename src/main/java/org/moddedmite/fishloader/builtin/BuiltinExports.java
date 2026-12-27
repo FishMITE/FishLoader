@@ -70,7 +70,9 @@ public record BuiltinExports(String module, boolean parent) {
                 "net.neoforged.neoforge.event.entity.living.ArmorHurtEvent",
                 "net.neoforged.neoforge.event.entity.living.LivingDamageEvent",
                 "net.neoforged.neoforge.event.entity.living.LivingDropsEvent"));
+        add(owners, "fish-menu", false, Set.of("net.neoforged.neoforge.client.gui.IConfigScreenFactory"));
         add(owners, "fish-events", true, Set.of(
+                "net.neoforged.fml.IExtensionPoint",
                 "net.neoforged.fml.ModContainer",
                 "net.neoforged.fml.config.ModConfig",
                 "net.neoforged.fml.event.config.ModConfigEvent",

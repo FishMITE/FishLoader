@@ -27,5 +27,8 @@ public interface Loader {
     /** An alias resolves to the same container as its primary ID. */
     Optional<ModContainer> getModContainer(String id);
 
+    /** Active mods in registration order, each listed once under its primary ID. */
+    java.util.List<ModContainer> getAllMods();
+
     MappingResolver getMappingResolver();
 }

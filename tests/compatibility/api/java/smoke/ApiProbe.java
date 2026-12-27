@@ -20,6 +20,11 @@ public final class ApiProbe implements ModInitializer {
     public void onInitialize() {
         Loader loader = Loader.getInstance();
         var container = loader.getModContainer("fishloader").orElseThrow();
+        var all = loader.getAllMods();
+        if (all.stream().distinct().count() != all.size() || !all.contains(container)
+                || all.stream().anyMatch(mod -> mod.getMetadata().getId().equals("fishmodloader"))) {
+            throw new AssertionError("Public mod enumeration must use canonical containers");
+        }
         if (!configured || loader.getLifecyclePhase() != LifecyclePhase.MAIN
                 || !loader.hasMod("fishloader_lifecycle_probe")
                 || loader.getModContainer("fishmodloader").orElseThrow() != container

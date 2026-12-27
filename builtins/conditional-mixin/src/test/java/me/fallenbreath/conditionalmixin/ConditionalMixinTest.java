@@ -50,6 +50,7 @@ class ConditionalMixinTest {
             @Override public boolean isDevelopmentEnvironment() { return true; }
             @Override public LifecyclePhase getLifecyclePhase() { return LifecyclePhase.DISCOVERED; }
             @Override public boolean hasMod(String id) { return mods.containsKey(id); }
+            @Override public List<ModContainer> getAllMods() { return List.copyOf(mods.values()); }
             @Override public Optional<ModContainer> getModContainer(String id) { return Optional.ofNullable(mods.get(id)); }
             @Override public MappingResolver getMappingResolver() { throw new UnsupportedOperationException(); }
         };

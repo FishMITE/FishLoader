@@ -11,6 +11,7 @@ import net.fabricmc.loader.impl.util.ExceptionUtil;
 import net.fabricmc.loader.impl.util.log.Log;
 import net.fabricmc.loader.impl.util.log.LogCategory;
 import net.xiaoyu233.fml.relaunch.StartupProfiler;
+import org.moddedmite.fishloader.config.ConfigRegistries;
 
 import java.util.Collection;
 import java.util.HashMap;
@@ -74,7 +75,8 @@ final class EntrypointManager {
       for (EntrypointContainer<T> container : entrypoints) {
          long start = StartupProfiler.active() ? System.nanoTime() : 0;
          try {
-            invoker.accept(container.getEntrypoint());
+            ConfigRegistries.withOwner(container.getProvider().getMetadata().getId(),
+                    () -> invoker.accept(container.getEntrypoint()));
          } catch (Throwable t) {
             exception = ExceptionUtil.gatherExceptions(t,
                     exception,

@@ -1,6 +1,7 @@
 package org.moddedmite.fishloader.builtin.menu.game.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import net.minecraft.GuiButton;
 import net.minecraft.GuiLanguage;
 import net.minecraft.GuiMainMenu;
 import net.minecraft.GuiMultiplayer;
@@ -8,6 +9,8 @@ import net.minecraft.GuiOptions;
 import net.minecraft.GuiScreen;
 import net.minecraft.GuiSelectWorld;
 import org.moddedmite.fishloader.builtin.menu.game.ui.LanguageScreen;
+import org.moddedmite.fishloader.builtin.menu.game.ui.ModListScreen;
+import org.moddedmite.fishloader.builtin.menu.game.ui.ModsButton;
 import org.moddedmite.fishloader.builtin.menu.game.ui.MultiplayerScreen;
 import org.moddedmite.fishloader.builtin.menu.game.ui.OptionsScreen;
 import org.moddedmite.fishloader.builtin.menu.game.ui.PanoramaBridge;
@@ -25,14 +28,34 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(GuiMainMenu.class)
 public abstract class MainMenuPanoramaMixin extends GuiScreen implements PanoramaBridge {
     @Shadow private int panoramaTimer;
+    @Shadow private GuiButton minecraftRealmsButton;
+
+    // Realms can become visible asynchronously. Keep its half of the row available.
+    @ModifyExpressionValue(method = "addSingleplayerMultiplayerButtons",
+            at = @At(value = "NEW", target = "net/minecraft/GuiButton", ordinal = 2), require = 1)
+    private GuiButton fish$onlineButton(GuiButton online) {
+        return new GuiButton(online.id, online.xPosition, online.yPosition, 98, 20, online.displayString);
+    }
+
+    @Inject(method = "actionPerformed", at = @At("HEAD"), cancellable = true, require = 1)
+    private void fish$mods(GuiButton button, CallbackInfo ci) {
+        if (button instanceof ModsButton) {
+            mc.displayGuiScreen(new ModListScreen(this));
+            ci.cancel();
+        }
+    }
 
     @Shadow
     private void renderSkybox(int mouseX, int mouseY, float partialTick) {
         throw new AssertionError();
     }
 
-    @Inject(method = "initGui", at = @At("RETURN"))
+    @SuppressWarnings("unchecked")
+    @Inject(method = "initGui", at = @At("RETURN"), require = 1)
     private void fish$trackMainMenu(CallbackInfo ci) {
+        if (minecraftRealmsButton != null && buttonList.contains(minecraftRealmsButton)) {
+            buttonList.add(new ModsButton(minecraftRealmsButton));
+        }
         PanoramaBridge.Holder.track((GuiMainMenu) (Object) this);
     }
 

@@ -97,6 +97,11 @@ public final class ModConfig {
         }
     }
 
+    /** Includes declared but inactive SYNCED files. Listing never loads or creates files. */
+    public static synchronized List<ModConfig> forMod(String id) {
+        return configs.stream().filter(file -> file.getModId().equals(id)).toList();
+    }
+
     public static List<String> describe(String target) {
         var lines = new ArrayList<String>();
         for (var c : configs) {
