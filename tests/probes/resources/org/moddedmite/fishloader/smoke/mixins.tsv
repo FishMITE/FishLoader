@@ -216,6 +216,14 @@ fish-dimensions	org.moddedmite.fishloader.builtin.dimensions.game.mixin.StorageM
 fish-dimensions	org.moddedmite.fishloader.builtin.dimensions.game.mixin.TimeMixin	net.minecraft.WorldInfoShared	applied
 fish-dimensions	org.moddedmite.fishloader.builtin.dimensions.game.mixin.TravelMixin	net.minecraft.ServerConfigurationManager	applied
 fish-dimensions	org.moddedmite.fishloader.builtin.dimensions.game.mixin.WorldMixin	net.minecraft.World	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.TicketLifecycle	net.minecraft.server.MinecraftServer	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.TicketProvider	net.minecraft.ChunkProviderServer	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.TicketWatchers	net.minecraft.PlayerManager	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.TicketUpdates	net.minecraft.WorldServer	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.TicketActivity	net.minecraft.World	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.TicketSpawning	net.minecraft.SpawnerAnimals	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.FakeIdentity	net.minecraft.Entity	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.FakeSpawn	net.minecraft.ServerPlayer	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.HarvestEvents	net.minecraft.ItemInWorldManager	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.PlaceEvents	net.minecraft.Block	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.CropEvents	net.minecraft.BlockCrops	applied

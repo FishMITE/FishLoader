@@ -6,3 +6,4 @@ accessible method net/minecraft/CraftingManager addRecipe (Lnet/minecraft/ItemSt
 accessible method net/minecraft/EntityLivestock setFood (F)V
 accessible method net/minecraft/EntityLivestock setWater (F)V
 accessible class net/minecraft/LongHashMapEntry
+extendable class net/minecraft/ServerPlayer

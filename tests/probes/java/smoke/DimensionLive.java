@@ -1,6 +1,8 @@
 package smoke;
 
 import java.io.*;
+import net.neoforged.neoforge.common.world.chunk.*;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import java.util.*;
 import net.fabricmc.api.ModInitializer;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -514,7 +516,47 @@ public final class DimensionLive implements ModInitializer {
         System.out.println("Biome modifiers verified " + world.getDimensionId());
     }
 
+    private static final BlockPos MACHINE = new BlockPos(-8, 180, 8);
+    private static final TicketController LOADER = new TicketController(Identifier.parse("dimension_live:machine"),
+            (level, helper) -> helper.removeAllTickets(MACHINE.above()));
+
+    private static void tickets(WorldServer level, boolean reload) {
+        if (ForcedChunkManager.requests(level).size() != (reload ? 1 : 0)) throw new AssertionError("Restored tickets");
+        if (LOADER.forceChunk(level, MACHINE, -1, 0, true, false) == reload
+                || LOADER.forceChunk(level, MACHINE, -1, 0, true, false)) throw new AssertionError("Duplicate ticket");
+        LOADER.forceChunk(level, MACHINE.above(), -1, 0, true, true);
+        try (var lease = LOADER.acquire(level, 0, 0, 0, false)) {
+            if (ForcedChunkManager.residentCount(level) != 30 || ForcedChunkManager.targets(level,true).size() != 1)
+                throw new AssertionError("Overlapping tickets");
+        }
+        if (ForcedChunkManager.residentCount(level) != 25) throw new AssertionError("Lease close");
+        int online = level.playerEntities.size();
+        var player = FakePlayerFactory.getMinecraft(level);
+        if (!player.isFakePlayer() || player != FakePlayerFactory.getMinecraft(level) || level.playerEntities.size() != online)
+            throw new AssertionError("Fake player identity");
+        player.setPosition(-8,181,8);
+        level.setBlock(-8,180,8,Block.dirt.blockID,0,2);
+        if (!player.harvest(MACHINE) || !level.isAirBlock(-8,180,8)) throw new AssertionError("Fake harvest");
+        int[] breaks = {0};
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.level.block.BreakBlockEvent.class, event -> {
+            if (event.getPlayer() == player) { breaks[0]++; event.setCanceled(true); }
+        });
+        level.setBlock(-8,180,8,Block.dirt.blockID,0,2);
+        var returned = new ArrayList<ItemStack>();
+        if (player.operate(MACHINE.above(), new ItemStack(Item.ingotCopper), p -> p.harvest(MACHINE), returned::add)
+                || breaks[0] != 1 || level.isAirBlock(-8,180,8) || returned.size() != 1 || player.getHeldItemStack() != null)
+            throw new AssertionError("Cancelled machine harvest");
+        level.setBlockToAir(-8,180,8);
+        if (reload) {
+            LOADER.forceChunk(level, MACHINE, -1, 0, false, false);
+            LOADER.forceChunk(level, MACHINE.above(), -1, 0, false, true);
+            if (ForcedChunkManager.hasForcedChunks(level)) throw new AssertionError("Leaked tickets");
+        } else LOADER.acquire(level, -1, 0, 0, false);
+        System.out.println("Ticket probe verified reload=" + reload);
+    }
+
     public static void compare(World world, Chunk chunk, boolean reload) {
+        if (world.getDimensionId() == 3) tickets((WorldServer)world, reload);
         int id = world.getDimensionId();
         if (!reload) {
             try (var tx = Transaction.openRoot()) {
@@ -831,6 +873,7 @@ public final class DimensionLive implements ModInitializer {
     public void onInitialize() {
         org.moddedmite.fishloader.builtin.highway.game.CraftingPacks.enable("dimension_live");
         var attributeBus = ModEvents.get("dimension_live");
+        attributeBus.addListener(RegisterTicketControllersEvent.class, e -> e.register(LOADER));
         STATS.register(attributeBus);
         attributeBus.addListener(net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent.class,
                 event -> net.neoforged.neoforge.fluids.FluidInteractionRegistry.addInteraction(ACID.get(),

@@ -248,6 +248,7 @@ public final class RegistryBootstrap {
                 net.minecraft.client.core.registries.BuiltInClientRegistries.validate();
             }
             DATAPACKS.collect(registries);
+            net.neoforged.neoforge.common.world.chunk.ForcedChunkManager.init();
             registerDataMaps(lookup);
         } catch (RuntimeException | Error failure) {
             RegistrationDiagnostics.finish(state.name(), failure);

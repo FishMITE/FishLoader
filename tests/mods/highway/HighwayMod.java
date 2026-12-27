@@ -73,6 +73,8 @@ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraft.ItemStack;
 import net.minecraft.Material;
 import net.minecraft.resources.Identifier;
+import net.neoforged.neoforge.common.world.chunk.*;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import org.moddedmite.fishloader.builtin.highway.game.Highway;
 
 import static net.minecraft.core.registries.BuiltInRegistries.BLOCK;
@@ -379,7 +381,21 @@ public final class HighwayMod implements ModInitializer {
         }
     }
 
+    private static final TicketController MACHINE = new TicketController(Identifier.parse("example:machine"));
+
+    // Invoke on start and on shutdown/removal, never on ordinary chunk unload.
+    static boolean machineEnabled(net.minecraft.WorldServer level, net.minecraft.core.BlockPos pos, boolean enabled) {
+        return MACHINE.forceChunk(level, pos, pos.getX() >> 4, pos.getZ() >> 4, enabled, false);
+    }
+
+    static boolean mineBelow(net.minecraft.WorldServer level, net.minecraft.core.BlockPos pos, ItemStack tool,
+                             java.util.function.Consumer<ItemStack> output) {
+        var id = java.util.UUID.nameUUIDFromBytes(("example:machine/" + pos.asLong()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return FakePlayerFactory.get(level, id, "[Excavator]").operate(pos, tool, player -> player.harvest(pos.below()), output);
+    }
+
     static void deferred(net.neoforged.bus.api.IEventBus bus) {
+        bus.addListener(RegisterTicketControllersEvent.class, e -> e.register(MACHINE));
         registerCombat(bus);
         ExampleFluids.register(bus);
         var items = DeferredRegister.createItems("example");

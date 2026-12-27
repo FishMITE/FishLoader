@@ -136,6 +136,9 @@ ext.configureBuiltinAccess = { Project mod ->
         }.files)
     }
     if (mod.name == 'fish-highway') {
+        inputs.compileLibraries.from(configurations.launchLibs.incoming.artifactView {
+            componentFilter { id -> id instanceof ModuleComponentIdentifier && id.module == 'authlib' }
+        }.files)
         inputs.sharedApi.from(configurations.shaded.incoming.artifactView {
             componentFilter { id -> id instanceof ModuleComponentIdentifier && id.module in ['datafixerupper', 'gson'] }
         }.files)
