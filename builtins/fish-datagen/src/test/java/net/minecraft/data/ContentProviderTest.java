@@ -68,6 +68,16 @@ class ContentProviderTest {
         assertTrue(Files.readString(tags.resolve("block/a.json")).contains("\"replace\": true"));
     }
 
+    @Test void tierRoundTrip() {
+        for (var recipe : List.of(ShapedRecipeBuilder.shaped(b).pattern("A").define('A', a).workbenchTier(a).build(),
+                ShapelessRecipeBuilder.shapeless(b).requires(a).workbenchTier(a).build())) {
+            var json = RecipeDefinition.CODEC.encodeStart(JsonOps.INSTANCE, recipe).getOrThrow();
+            assertEquals(a.toString(), json.getAsJsonObject().get("fish:workbench_tier").getAsString());
+            assertEquals(recipe, RecipeDefinition.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow());
+        }
+        assertEquals(127, SimpleCookingRecipeBuilder.smelting(a, b).heatLevel(127).build().heatLevel());
+    }
+
     @Test void smeltingRoundTripAndValidation() {
         var builder = SimpleCookingRecipeBuilder.smelting(CraftingDefinition.Ingredient.of(a,b), b);
         var basic = builder.build();
@@ -80,7 +90,7 @@ class ContentProviderTest {
         assertEquals(recipe, RecipeDefinition.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow());
         assertFalse(CraftingDefinition.CODEC.parse(JsonOps.INSTANCE, json).isSuccess());
         assertThrows(IllegalArgumentException.class, () -> builder.heatLevel(0).build());
-        assertThrows(IllegalArgumentException.class, () -> builder.heatLevel(5).build());
+        assertThrows(IllegalArgumentException.class, () -> builder.heatLevel(128).build());
         assertThrows(IllegalArgumentException.class, () -> builder.heatLevel(1).count(65).build());
         var generator = new DataGenerator(new PackOutput(root.resolve("gen")));
         generator.addProvider("server", new RecipeProvider(generator.getPackOutput()) {

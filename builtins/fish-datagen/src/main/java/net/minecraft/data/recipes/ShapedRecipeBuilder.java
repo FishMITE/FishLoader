@@ -23,5 +23,10 @@ public final class ShapedRecipeBuilder implements RecipeBuilder {
             throw new IllegalArgumentException("Reserved or duplicate key " + key);
         return this;
     }
-    public CraftingDefinition build() { return new CraftingDefinition(rows, keys, List.of(), result, count); }
+    private Optional<Identifier> tier = Optional.empty();
+    public ShapedRecipeBuilder workbenchTier(Identifier id) {
+        tier = Optional.of(id);
+        return this;
+    }
+    public CraftingDefinition build() { return new CraftingDefinition(rows, keys, List.of(), result, count, tier); }
 }

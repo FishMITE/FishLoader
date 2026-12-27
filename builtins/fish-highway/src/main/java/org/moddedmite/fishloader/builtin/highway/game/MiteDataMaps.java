@@ -16,7 +16,7 @@ public final class MiteDataMaps {
 
     public record Fuel(int burnTime, int heatLevel) {
         public static final Codec<Fuel> CODEC = Codec.mapPair(Codec.intRange(1, Integer.MAX_VALUE).fieldOf("burn_time"),
-                Codec.intRange(1, 4).fieldOf("heat_level")).codec().xmap(
+                Codec.intRange(1, 127).fieldOf("heat_level")).codec().xmap(
                 p -> new Fuel(p.getFirst(), p.getSecond()), f -> Pair.of(f.burnTime, f.heatLevel));
     }
     public static final DataMapType<Item, Fuel> FUEL = DataMapType.builder(

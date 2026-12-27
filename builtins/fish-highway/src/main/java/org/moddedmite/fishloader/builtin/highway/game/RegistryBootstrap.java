@@ -224,6 +224,7 @@ public final class RegistryBootstrap {
             addRegistry(BuiltInRegistries.PARTICLE_TYPE);
             addRegistry(BuiltInRegistries.ATTRIBUTE);
             net.minecraft.world.entity.ai.attributes.Attributes.bootstrap();
+            addRegistry(BuiltInRegistries.WORKBENCH_TIER);
             addRegistry(BuiltInRegistries.RECIPE_TYPE);
             addRegistry(BuiltInRegistries.RECIPE_SERIALIZER);
             addRegistry(NeoForgeRegistries.INGREDIENT_TYPES);
@@ -248,6 +249,10 @@ public final class RegistryBootstrap {
             if (client) {
                 registries.subList(commonCount, registries.size()).clear();
                 net.minecraft.client.core.registries.BuiltInClientRegistries.validate();
+            }
+            for (Block block : BuiltInRegistries.BLOCK) {
+                if (block instanceof net.minecraft.world.level.block.WorkbenchBlock bench) bench.tier();
+                if (block instanceof net.minecraft.world.level.block.FurnaceBlock furnace) furnace.validatePair();
             }
             DATAPACKS.collect(registries);
             net.neoforged.neoforge.common.world.chunk.ForcedChunkManager.init();

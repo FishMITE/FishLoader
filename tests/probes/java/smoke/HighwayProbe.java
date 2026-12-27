@@ -195,6 +195,7 @@ public final class HighwayProbe {
         var tin = items.getHolder(Identifier.parse("example:tin")).orElseThrow();
         var zinc = items.getHolder(Identifier.parse("example:zinc")).orElseThrow();
         if (!handle.contains(tin) || handle.contains(zinc)) throw new AssertionError("Extra mod pack");
+        SmeltingChecks.technology();
         var save = Path.of("world-a");
         var data = save.resolve("datapacks/overlay/data");
         var tag = Files.createDirectories(data.resolve("probe/tags/item")).resolve("reload.json");

@@ -1,5 +1,7 @@
 package net.minecraft.core.registries;
 
+import net.minecraft.world.level.block.WorkbenchTier;
+
 import org.moddedmite.fishloader.builtin.highway.game.TagLoader;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -22,6 +24,8 @@ import org.moddedmite.fishloader.builtin.highway.game.serialization.BlockSeriali
 import net.minecraft.core.particles.ParticleType;
 
 public final class BuiltInRegistries {
+    public static final Registry<WorkbenchTier> WORKBENCH_TIER =
+            new GameRegistry<>(Registries.WORKBENCH_TIER) {};
     public static final Registry<CreativeModeTab> CREATIVE_MODE_TAB = new GameRegistry<>(Registries.CREATIVE_MODE_TAB) {};
     public static final Registry<net.minecraft.Attribute> ATTRIBUTE = new GameRegistry<>(Registries.ATTRIBUTE) {};
     public static final Registry<net.minecraft.world.inventory.MenuType<?>> MENU =

@@ -1,5 +1,10 @@
 package smoke;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import net.minecraft.WorkbenchRules;
+import net.minecraft.world.level.block.WorkbenchBlock;
+import org.moddedmite.fishloader.builtin.highway.game.DataMapPacks;
 import net.minecraft.Block;
 import net.minecraft.BlockFurnace;
 import net.minecraft.FurnaceRecipes;
@@ -11,6 +16,93 @@ import net.minecraft.resources.Identifier;
 
 /** Real R196 smelting and slot logic, with just the world lookup replaced. */
 final class SmeltingChecks {
+    static void technology() throws Exception {
+        var owner = new Object();
+        var root = Path.of("technology");
+        var data = root.resolve("datapacks/test/data");
+        var recipes = Files.createDirectories(data.resolve("example/recipe"));
+        Files.writeString(Files.createDirectories(data.resolve("mite/data_maps/item")).resolve("fuel.json"), """
+                {"values":{"example:zinc":{"burn_time":90000,"heat_level":5}}}
+                """);
+        Files.writeString(recipes.resolve("titanium.json"), """
+                {"type":"minecraft:smelting","ingredient":"example:tin","fish:heat_level":5,
+                 "result":{"id":"example:titanium"}}
+                """);
+        Files.writeString(recipes.resolve("bench.json"), """
+                {"type":"minecraft:crafting_shapeless","ingredients":["example:titanium","minecraft:stick"],
+                 "result":{"id":"example:bench"}}
+                """);
+        var hammer = recipes.resolve("hammer.json");
+        String tool = """
+                {"type":"minecraft:crafting_shaped","pattern":["TT"," S"],
+                 "key":{"T":"example:titanium","S":"minecraft:stick"},
+                 "fish:workbench_tier":"example:titanium","result":{"id":"example:hammer"}}
+                """;
+        Files.writeString(hammer, tool);
+        DataMapPacks.open(owner, root);
+        try {
+            var kiln = (BlockFurnace)BuiltInRegistries.BLOCK.getValueOrThrow(Identifier.parse("example:kiln"));
+            var lit = (BlockFurnace)BuiltInRegistries.BLOCK.getValueOrThrow(Identifier.parse("example:lit_kiln"));
+            if (kiln.getActiveBlockID() != lit.blockID || lit.getIdleBlockID() != kiln.blockID)
+                throw new AssertionError("Furnace state pair");
+            var furnace = new TileEntityFurnace() {
+                @Override public BlockFurnace getFurnaceBlock() { return kiln; }
+            };
+            var fuel = new ItemStack(BuiltInRegistries.ITEM.getValueOrThrow(Identifier.parse("example:zinc")));
+            var input = new ItemStack(BuiltInRegistries.ITEM.getValueOrThrow(Identifier.parse("example:tin")));
+            furnace.setInventorySlotContents(0, input);
+            if (!furnace.canInsertItem(1, fuel, 2) || furnace.getItemHeatLevel(fuel) != 5
+                    || furnace.getItemBurnTime(fuel) != 90000) throw new AssertionError("Fuel");
+            furnace.smeltItem(4);
+            furnace.smeltItem(6);
+            if (furnace.getOutputItemStack() != null || input.stackSize != 1) throw new AssertionError("Heat limits");
+            furnace.smeltItem(furnace.getItemHeatLevel(fuel));
+            var metal = furnace.getOutputItemStack();
+            if (metal == null || metal.getItem() != BuiltInRegistries.ITEM.getValueOrThrow(Identifier.parse("example:titanium")))
+                throw new AssertionError("Hot smelt");
+            var bench = (WorkbenchBlock)BuiltInRegistries.BLOCK.getValueOrThrow(Identifier.parse("example:bench"));
+            var stick = new ItemStack(Item.stick);
+            match("bench", metal, stick);
+            var recipe = match("hammer", metal, metal.copy(), null, null, stick);
+            var required = recipe.getMaterialToCheckToolBenchHardnessAgainst();
+            if (required != bench.tier().material() || !WorkbenchRules.meets(bench.tier().material(), required)
+                    || WorkbenchRules.meets(net.minecraft.Material.iron, required) || WorkbenchRules.meets(null, required))
+                throw new AssertionError("Workbench gating");
+            var tile = new TileEntityFurnace();
+            tile.heat_level = 5;
+            tile.furnaceBurnTime = 80000;
+            tile.currentItemBurnTime = 90000;
+            var tag = new net.minecraft.NBTTagCompound();
+            tile.writeToNBT(tag);
+            tile = new TileEntityFurnace();
+            tile.readFromNBT(tag);
+            if (tile.heat_level != 5 || tile.furnaceBurnTime != 80000 || tile.currentItemBurnTime != 90000)
+                throw new AssertionError("Furnace save");
+            Files.writeString(hammer, tool.replace("example:titanium\",\"result", "example:missing\",\"result"));
+            try {
+                ReloadChecks.reload(owner);
+                throw new AssertionError("Missing tier accepted");
+            } catch (java.io.IOException | IllegalArgumentException expected) {
+                if (match("hammer", metal, metal.copy(), null, null, stick) != recipe)
+                    throw new AssertionError("Lost recipe after failed reload");
+            }
+            System.out.println("Technology chain verified");
+        } finally {
+            DataMapPacks.close(owner);
+        }
+    }
+
+    private static net.minecraft.IRecipe match(String output, ItemStack... inputs) {
+        var item = BuiltInRegistries.ITEM.getValueOrThrow(Identifier.parse("example:" + output));
+        var grid = new net.minecraft.InventoryCrafting(null, 3, 3);
+        grid.setInventory(java.util.Arrays.copyOf(inputs, 9));
+        for (int i = 0; i < item.num_recipes; i++) {
+            var recipe = item.recipes[i];
+            if (recipe.matches(grid, null) && recipe.getCraftingResult(grid).item_stack.getItem() == item) return recipe;
+        }
+        throw new AssertionError("Cannot craft " + output);
+    }
+
     static void conflict() {
         var recipes = FurnaceRecipes.smelting();
         var custom = BuiltInRegistries.ITEM.getValueOrThrow(Identifier.parse("example:copper_ingot"));

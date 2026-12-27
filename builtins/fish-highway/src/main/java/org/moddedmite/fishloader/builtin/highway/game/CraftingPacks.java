@@ -97,6 +97,7 @@ public final class CraftingPacks {
             "minecraft:crafting_shapeless", "minecraft:smelting");
 
     static void bootstrap() {
+        net.minecraft.world.level.block.WorkbenchTier.bootstrap();
         Registry.register(RECIPE_TYPE, "fish:brewing", net.minecraft.world.item.crafting.BrewingRecipe.TYPE);
         Registry.register(RECIPE_SERIALIZER, "fish:brewing", net.minecraft.world.item.crafting.BrewingRecipe.SERIALIZER);
         Registry.register(RECIPE_TYPE, "minecraft:crafting", RecipeType.CRAFTING);
@@ -250,6 +251,7 @@ public final class CraftingPacks {
     }
 
     private void expand(Identifier id, CraftingDefinition recipe, Item output, List<Variant> pending, int available) {
+        var tier = recipe.workbenchTier().map(WORKBENCH_TIER::getValueOrThrow).orElse(null);
         var slots = new ArrayList<List<Item>>();
         int width = 0;
         if (recipe.pattern().isEmpty()) {
@@ -274,14 +276,17 @@ public final class CraftingPacks {
                 if (item != null) inputs[j] = new ItemStack(item);
                 index /= slot.size();
             }
-            pending.add(new Variant(id, width, inputs, new ItemStack(output, recipe.count())));
+            pending.add(new Variant(id, width, inputs, new ItemStack(output, recipe.count()), tier));
         }
     }
 
-    record Variant(Identifier id, int width, ItemStack[] inputs, ItemStack output) {
+    record Variant(Identifier id, int width, ItemStack[] inputs, ItemStack output,
+                   net.minecraft.world.level.block.WorkbenchTier tier) {
         IRecipe construct() {
-            return width == 0 ? new ShapelessRecipes(output, new ArrayList<>(Arrays.asList(inputs)), false)
+            IRecipe recipe = width == 0 ? new ShapelessRecipes(output, new ArrayList<>(Arrays.asList(inputs)), false)
                     : new ShapedRecipes(width, inputs.length / width, inputs, output, false);
+            if (tier != null) recipe.setMaterialToCheckToolBenchHardnessAgainst(tier.material());
+            return recipe;
         }
     }
 }

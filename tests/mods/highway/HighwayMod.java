@@ -80,6 +80,9 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraft.ItemStack;
 import net.minecraft.Material;
+import net.minecraft.world.level.block.WorkbenchBlock;
+import net.minecraft.world.level.block.WorkbenchTier;
+import net.minecraft.world.level.block.FurnaceBlock;
 import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.common.world.chunk.*;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
@@ -449,6 +452,17 @@ public final class HighwayMod implements ModInitializer {
         ExampleFluids.register(bus);
         var items = DeferredRegister.createItems("example");
         var blocks = DeferredRegister.createBlocks("example");
+        if (System.getProperty("probe.packRoot") != null) {
+            var tiers = DeferredRegister.create(Registries.WORKBENCH_TIER, "example");
+            tiers.register("titanium", () -> new WorkbenchTier(new Material("titanium").setDurability(100000), .8f));
+            tiers.register(bus);
+            var pair = new FurnaceBlock.Pair(Identifier.parse("example:kiln"), Identifier.parse("example:lit_kiln"), 5);
+            items.registerSimpleBlockItem(blocks.register("kiln", pair::idleBlock));
+            blocks.register("lit_kiln", pair::litBlock);
+            items.registerSimpleBlockItem(blocks.register("bench", () -> new WorkbenchBlock(Identifier.parse("example:titanium"))));
+            items.registerSimpleItem("titanium", p -> p.craftingDifficulty(10));
+            items.registerSimpleItem("hammer", p -> p.craftingDifficulty(10));
+        }
         var components = DeferredRegister.createDataComponents("example");
         var entities = DeferredRegister.createEntities("example");
         var tiles = DeferredRegister.createBlockEntities("example");

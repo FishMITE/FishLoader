@@ -1,5 +1,7 @@
 package net.minecraft.core.registries;
 
+import net.minecraft.world.level.block.WorkbenchTier;
+
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.Enchantment;
@@ -17,6 +19,8 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.core.particles.ParticleType;
 
 public final class Registries {
+    public static final ResourceKey<Registry<WorkbenchTier>> WORKBENCH_TIER =
+            ResourceKey.createRegistryKey(Identifier.parse("mite:workbench_tier"));
     public static final ResourceKey<Registry<CreativeModeTab>> CREATIVE_MODE_TAB =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("creative_mode_tab"));
     public static final ResourceKey<Registry<Block>> BLOCK = ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("block"));

@@ -46,6 +46,9 @@ fish-fixes	org.moddedmite.fishloader.builtin.fixes.game.mixin.RecipeHelperMixin	
 fish-skin	org.moddedmite.fishloader.builtin.skin.game.mixin.SkinFixTransform	net.minecraft.ThreadDownloadImageData	applied
 fish-skin	net.xiaoyu233.fml.reload.transform.fix.skin.ThreadDownloadImageDataAccessor	net.minecraft.ThreadDownloadImageData	accessor
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.EquipmentMixin	net.minecraft.RenderBiped	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.WorkbenchTitleMixin	net.minecraft.GuiCrafting	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.WorkbenchTooltipMixin	net.minecraft.GuiContainer	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.WorkbenchSpeedMixin	net.minecraft.ClientPlayer	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.BlockMixin	net.minecraft.Block	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.serialization.ItemStackMixin	net.minecraft.ItemStack	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.serialization.AnvilItemChecksumMixin	net.minecraft.AnvilChunkLoader	applied
@@ -65,6 +68,8 @@ fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.serialization.
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.serialization.ArrowSpawnMixin	net.minecraft.Packet23VehicleSpawn	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.serialization.SpawnPayloadMixin	net.minecraft.Packet23VehicleSpawn	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.BlockFireMixin	net.minecraft.BlockFire	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.WorkbenchSlotMixin	net.minecraft.SlotCrafting	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.WorkbenchMenuMixin	net.minecraft.ContainerWorkbench	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.EnchantmentMixin	net.minecraft.Enchantment	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.ItemMixin	net.minecraft.Item	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.PotionMixin	net.minecraft.Potion	applied
@@ -77,6 +82,7 @@ fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.Extend
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.ItemMapMixin	net.minecraft.ItemMap	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.RecipeHelperMixin	net.minecraft.RecipeHelper	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.FurnaceRecipeMixin	net.minecraft.TileEntityFurnace	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.FurnaceProgressMixin	net.minecraft.ContainerFurnace	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.WorldMixin	net.minecraft.World	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.network.ServerDataMapsMixin	net.minecraft.ServerConfigurationManager	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.network.TcpRegistryMixin	net.minecraft.TcpConnection	applied

@@ -17,5 +17,10 @@ public final class ShapelessRecipeBuilder implements RecipeBuilder {
     public ShapelessRecipeBuilder requires(Identifier item) { return requires(Ingredient.of(item)); }
     public ShapelessRecipeBuilder requires(TagKey<?> tag) { return requires(Ingredient.of(tag)); }
     public ShapelessRecipeBuilder requires(Ingredient input) { inputs.add(input); return this; }
-    public CraftingDefinition build() { return new CraftingDefinition(List.of(), Map.of(), inputs, result, count); }
+    private Optional<Identifier> tier = Optional.empty();
+    public ShapelessRecipeBuilder workbenchTier(Identifier id) {
+        tier = Optional.of(id);
+        return this;
+    }
+    public CraftingDefinition build() { return new CraftingDefinition(List.of(), Map.of(), inputs, result, count, tier); }
 }

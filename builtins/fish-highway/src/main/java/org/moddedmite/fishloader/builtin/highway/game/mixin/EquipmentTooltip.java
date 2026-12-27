@@ -31,6 +31,14 @@ abstract class EquipmentTooltip {
                               @Share("tooltip") LocalRef<TooltipContext> ref) {
         var stack = (ItemStack)(Object)this;
         var context = ref.get();
+        var fuel = org.moddedmite.fishloader.builtin.highway.game.MiteDataMaps.fuel(stack);
+        if (fuel != null) lines.add(Translator.getFormatted("fish.fuel.heat", fuel.heatLevel(), fuel.burnTime()));
+        if (stack.getItem() instanceof net.minecraft.ItemBlock form) {
+            if (form.getBlock() instanceof net.minecraft.world.level.block.WorkbenchBlock bench)
+                lines.add(Translator.getFormatted("fish.bench.tier", bench.tierId, Math.round(100 * bench.tier().speedBonus())));
+            if (form.getBlock() instanceof net.minecraft.world.level.block.FurnaceBlock furnace)
+                lines.add(Translator.getFormatted("fish.furnace.max", furnace.getMaxHeatLevel()));
+        }
         RegisterTooltipAppendersEvent.append(POST_CUSTOM, stack, context, lines);
         var skip = new GatherSkippedAttributeTooltipsEvent(stack, context);
         EVENT_BUS.post(skip);

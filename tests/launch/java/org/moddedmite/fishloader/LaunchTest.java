@@ -57,7 +57,7 @@ class LaunchTest {
         run(dir.resolve("game"), classpath("server"), Map.of("minecraft.path", GAME,
                 "fabric.addMods", mods, "fish.debug.disableModIds", "fish-legacy,fish-dimensions",
                 "probe.packRoot", dir.resolve("mod-pack")), "smoke.HighwayProbe", "server")
-                .expect("Server data sessions verified", "Peer reload dependency verified",
+                .expect("Technology chain verified", "Server data sessions verified", "Peer reload dependency verified",
                         "Reloaded game data 100 times and verified rollback");
     }
 

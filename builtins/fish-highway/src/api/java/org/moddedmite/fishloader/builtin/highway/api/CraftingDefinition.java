@@ -11,7 +11,12 @@ import net.minecraft.tags.TagKey;
 
 /** Named references only. Resolve tags after all contributing mods have registered. */
 public record CraftingDefinition(List<String> pattern, Map<String, Ingredient> key,
-                                 List<Ingredient> ingredients, Identifier result, int count) implements RecipeDefinition {
+                                 List<Ingredient> ingredients, Identifier result, int count,
+                                 Optional<Identifier> workbenchTier) implements RecipeDefinition {
+    public CraftingDefinition(List<String> pattern, Map<String, Ingredient> key,
+                              List<Ingredient> ingredients, Identifier result, int count) {
+        this(pattern, key, ingredients, result, count, Optional.empty());
+    }
     public record Ingredient(List<Identifier> choices, boolean tag) {
         public Ingredient {
             choices = List.copyOf(choices);
@@ -30,6 +35,7 @@ public record CraftingDefinition(List<String> pattern, Map<String, Ingredient> k
     }
 
     public CraftingDefinition {
+        Objects.requireNonNull(workbenchTier);
         pattern = List.copyOf(pattern);
         key = Collections.unmodifiableMap(new TreeMap<>(key));
         ingredients = List.copyOf(ingredients);
@@ -53,14 +59,19 @@ public record CraftingDefinition(List<String> pattern, Map<String, Ingredient> k
 
     static final MapCodec<Pair<Identifier,Integer>> RESULT = Codec.mapPair(Identifier.CODEC.fieldOf("id"),
             Codec.intRange(1,64).optionalFieldOf("count", 1)).codec().fieldOf("result");
+    private static final MapCodec<Pair<Pair<Identifier,Integer>,Optional<Identifier>>> OUTPUT =
+            Codec.mapPair(RESULT, Identifier.CODEC.optionalFieldOf("fish:workbench_tier"));
+    private Pair<Pair<Identifier,Integer>,Optional<Identifier>> output() {
+        return Pair.of(Pair.of(result, count), workbenchTier);
+    }
     public static final MapCodec<CraftingDefinition> SHAPED = Codec.mapPair(Codec.mapPair(
-            Codec.STRING.listOf().fieldOf("pattern"), Codec.unboundedMap(Codec.STRING, Ingredient.CODEC).fieldOf("key")), RESULT)
+            Codec.STRING.listOf().fieldOf("pattern"), Codec.unboundedMap(Codec.STRING, Ingredient.CODEC).fieldOf("key")), OUTPUT)
             .xmap(p -> new CraftingDefinition(p.getFirst().getFirst(), p.getFirst().getSecond(), List.of(),
-                    p.getSecond().getFirst(), p.getSecond().getSecond()),
-                    d -> Pair.of(Pair.of(d.pattern, d.key), Pair.of(d.result, d.count)));
-    public static final MapCodec<CraftingDefinition> SHAPELESS = Codec.mapPair(Ingredient.CODEC.listOf().fieldOf("ingredients"), RESULT)
-            .xmap(p -> new CraftingDefinition(List.of(), Map.of(), p.getFirst(), p.getSecond().getFirst(), p.getSecond().getSecond()),
-                    d -> Pair.of(d.ingredients, Pair.of(d.result, d.count)));
+                    p.getSecond().getFirst().getFirst(), p.getSecond().getFirst().getSecond(), p.getSecond().getSecond()),
+                    d -> Pair.of(Pair.of(d.pattern, d.key), d.output()));
+    public static final MapCodec<CraftingDefinition> SHAPELESS = Codec.mapPair(Ingredient.CODEC.listOf().fieldOf("ingredients"), OUTPUT)
+            .xmap(p -> new CraftingDefinition(List.of(), Map.of(), p.getFirst(), p.getSecond().getFirst().getFirst(), p.getSecond().getFirst().getSecond(), p.getSecond().getSecond()),
+                    d -> Pair.of(d.ingredients, d.output()));
     public static final Codec<CraftingDefinition> CODEC = RecipeDefinition.CODEC.comapFlatMap(
             recipe -> recipe instanceof CraftingDefinition craft ? DataResult.success(craft)
                     : DataResult.error(() -> "Expected a crafting recipe"), craft -> craft);

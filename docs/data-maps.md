@@ -23,7 +23,7 @@ Data Map 按注册表条目共享属性。同种物品的所有物品堆读取�
 }
 ```
 
-燃烧时间为正整数，热度取 1 到 4。熔炉找不到映射时沿用原物品逻辑。方块易燃性使用 `data/neoforge/data_maps/block/flammable.json`，值为包含非负整数 `ignite_odds` 和 `burn_odds` 的对象。
+燃烧时间为正整数，热度取 1 到 127。参见[工作台与熔炉等级](workbench-heat.md)。熔炉找不到映射时沿用原物品逻辑。方块易燃性使用 `data/neoforge/data_maps/block/flammable.json`，值为包含非负整数 `ignite_odds` 和 `burn_odds` 的对象。
 
 ## 声明和读取
 
