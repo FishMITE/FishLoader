@@ -42,8 +42,8 @@ fish-fixes	org.moddedmite.fishloader.builtin.fixes.game.mixin.EntityMinecartChes
 fish-fixes	org.moddedmite.fishloader.builtin.fixes.game.mixin.EntityMinecartContainerMixin	net.minecraft.EntityMinecartContainer	applied
 fish-fixes	org.moddedmite.fishloader.builtin.fixes.game.mixin.ItemMixin	net.minecraft.Item	applied
 fish-fixes	org.moddedmite.fishloader.builtin.fixes.game.mixin.RecipeHelperMixin	net.minecraft.RecipeHelper	applied
-fish-skin	org.moddedmite.fishloader.builtin.skin.game.mixin.SkinFixTransform	net.minecraft.ThreadDownloadImageData	applied
-fish-skin	net.xiaoyu233.fml.reload.transform.fix.skin.ThreadDownloadImageDataAccessor	net.minecraft.ThreadDownloadImageData	accessor
+fish-fixes-client	org.moddedmite.fishloader.builtin.fixes.game.mixin.SkinFixTransform	net.minecraft.ThreadDownloadImageData	applied
+fish-fixes-client	org.moddedmite.fishloader.builtin.fixes.game.mixin.ThreadDownloadImageDataAccessor	net.minecraft.ThreadDownloadImageData	accessor
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.EquipmentMixin	net.minecraft.RenderBiped	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.WorkbenchTitleMixin	net.minecraft.GuiCrafting	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.WorkbenchTooltipMixin	net.minecraft.GuiContainer	applied

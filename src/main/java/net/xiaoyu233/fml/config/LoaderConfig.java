@@ -12,7 +12,6 @@ public final class LoaderConfig {
 
     private static final BuiltinSettings SETTINGS = BuiltinSettings.instance();
     public static final ModConfig INSTANCE = SETTINGS.config;
-    public static final ConfigValue<Boolean> TNT_FIX = SETTINGS.tntFix;
     public static final ConfigValue<Boolean> ALLOW_CLIENT_MODS = SETTINGS.allowClientMods;
     // Video settings are edited in-game. Keep the Java handle shared with legacy mods.
     static final ModConfig VIDEO = VideoSettings.VIDEO;

@@ -1,9 +1,9 @@
-package net.xiaoyu233.fml.reload.utils;
+package org.moddedmite.fishloader.builtin.fixes.game.skin;
 
 import net.minecraft.Minecraft;
 import net.minecraft.ThreadDownloadImageData;
 import net.xiaoyu233.fml.relaunch.Launch;
-import net.xiaoyu233.fml.reload.transform.fix.skin.ThreadDownloadImageDataAccessor;
+import org.moddedmite.fishloader.builtin.fixes.game.mixin.ThreadDownloadImageDataAccessor;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;

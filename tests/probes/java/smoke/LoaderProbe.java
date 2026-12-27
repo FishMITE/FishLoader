@@ -59,8 +59,7 @@ public final class LoaderProbe implements PreLaunchEntrypoint {
         if (domains != net.xiaoyu233.fml.ModResourceManager.resourceDomains
                 || domains != net.xiaoyu233.fml.ModResourceManager.jsonNamespaces
                 || domains != net.xiaoyu233.fml.ModResourceManager.getResourceDomains()
-                || net.xiaoyu233.fml.config.Configs.Debug.DEVENV != net.xiaoyu233.fml.config.Configs.Debug.DEV_ENV
-                || net.xiaoyu233.fml.config.Configs.Fix.TNTFix != net.xiaoyu233.fml.config.Configs.Fix.TNT_FIX) {
+                || net.xiaoyu233.fml.config.Configs.Debug.DEVENV != net.xiaoyu233.fml.config.Configs.Debug.DEV_ENV) {
             throw new AssertionError("Legacy fields must share loader state");
         }
         var knot = Launch.knotLoader;

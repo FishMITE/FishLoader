@@ -1,4 +1,4 @@
-package net.xiaoyu233.fml.reload.utils;
+package org.moddedmite.fishloader.builtin.fixes.game.skin;
 
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;

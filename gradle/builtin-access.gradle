@@ -74,10 +74,10 @@ def allow = { String id, String owner, String... members ->
 ['fish-debug', 'fish-highway', 'fish-menu', 'fish-resource'].each {
     allow it, loader, 'LOGGER'
 }
-['fish-fixes', 'fish-handshake', 'fish-debug'].each {
+['fish-handshake', 'fish-debug'].each {
     allow it, settings, 'flag(java.lang.String,java.lang.String)'
 }
-['fish-fixes', 'fish-skin'].each { allow it, fml + 'util.ReflectHelper', 'dyCast(java.lang.Object)' }
+allow 'fish-fixes', fml + 'util.ReflectHelper', 'dyCast(java.lang.Object)'
 ['fish-menu', 'fish-terrain', 'fish-performance'].each { allow it, video, 'FPS_LIMIT' }
 
 allow 'fish-debug', loader, 'isDevelopmentEnvironment()'
@@ -101,8 +101,8 @@ allow 'fish-resource', loader, 'invokeEntrypoints(java.lang.String,java.lang.Cla
 allow 'fish-resource', fml + 'ModResourceManager', 'getNamespaces()', 'resourceSources()',
         'assetDirectory(net.fabricmc.loader.api.ModContainer)'
 allow 'fish-resource', fml + 'relaunch.StartupProfiler', 'active()', 'resourceQuery(long)'
-allow 'fish-skin', fml + 'relaunch.Launch', 'knotLoader'
-allow 'fish-skin', fml + 'classloading.KnotClassLoaderInterface', 'getClassLoader()'
+allow 'fish-fixes', fml + 'relaunch.Launch', 'knotLoader'
+allow 'fish-fixes', fml + 'classloading.KnotClassLoaderInterface', 'getClassLoader()'
 allow 'fish-menu', fml + 'config.VideoOption', 'VULKAN', 'BATCH', 'BUDGET', 'METAL',
         'values()', 'saved()', 'defaults()', 'locked()', 'requested()', 'forcedVulkan()',
         'isRayTracing()', 'key()', 'rayTracingOptions()',

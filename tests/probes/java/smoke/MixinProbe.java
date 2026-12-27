@@ -134,7 +134,7 @@ public final class MixinProbe {
             }
             var modules = new TreeSet<>(List.of("fish-mite", "fish-events", "fish-commands", "fish-dimensions", "fish-highway", "fish-handshake",
                     "fish-fixes", "fish-debug", "fish-performance"));
-            var clientModules = List.of("fish-resource", "fish-skin", "fish-menu");
+            var clientModules = List.of("fish-resource", "fish-menu");
             boolean legacy = !Boolean.getBoolean("probe.noLegacy");
             verifyModule("fish-legacy", legacy);
             if (legacy) modules.add("fish-legacy");

@@ -40,10 +40,10 @@ public final class JarServerProbe implements PreLaunchEntrypoint {
                 || Configs.class.getClassLoader() != bootstrap) {
             throw new AssertionError("Inconsistent legacy facade or alias");
         }
-        boolean original = LoaderConfig.TNT_FIX.get();
-        Configs.Fix.TNTFix.set(!original);
-        if (LoaderConfig.TNT_FIX.get() == original) throw new AssertionError("Disconnected legacy config");
-        Configs.Fix.TNTFix.set(original);
+        boolean original = LoaderConfig.ALLOW_CLIENT_MODS.get();
+        Configs.Server.ALLOW_CLIENT_MODS.set(!original);
+        if (LoaderConfig.ALLOW_CLIENT_MODS.get() == original) throw new AssertionError("Disconnected legacy config");
+        Configs.Server.ALLOW_CLIENT_MODS.set(original);
         try {
             Files.writeString(Path.of(marker), FishLoader.getModsJson().toString());
         } catch (IOException e) {

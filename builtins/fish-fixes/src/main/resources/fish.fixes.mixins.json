@@ -28,7 +28,9 @@
     "FixRender",
     "ContainerCreativeMixin",
     "GuiCreativeMixin",
-    "SlotCreativeInvMixin"
+    "SlotCreativeInvMixin",
+    "SkinFixTransform",
+    "ThreadDownloadImageDataAccessor"
   ],
   "injectors": {
     "defaultRequire": 0

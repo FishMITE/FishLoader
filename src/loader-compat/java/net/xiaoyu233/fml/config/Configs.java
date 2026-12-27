@@ -16,12 +16,6 @@ public class Configs {
     }
 
     @Deprecated(since = "4.0.0")
-    public static class Fix {
-        public static final FieldReference<Boolean> TNT_FIX = LoaderConfig.TNT_FIX.entry.configRef;
-        @Deprecated public static final FieldReference<Boolean> TNTFix = TNT_FIX;
-    }
-
-    @Deprecated(since = "4.0.0")
     public static class Server {
         public static final FieldReference<Boolean> ALLOW_CLIENT_MODS = LoaderConfig.ALLOW_CLIENT_MODS.entry.configRef;
     }

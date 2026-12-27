@@ -1,4 +1,4 @@
-package net.xiaoyu233.fml.reload.transform.fix.skin;
+package org.moddedmite.fishloader.builtin.fixes.game.mixin;
 
 import net.minecraft.IImageBuffer;
 import net.minecraft.ThreadDownloadImageData;

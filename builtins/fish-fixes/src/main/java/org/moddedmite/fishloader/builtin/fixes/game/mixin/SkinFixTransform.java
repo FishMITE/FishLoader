@@ -1,10 +1,10 @@
-package org.moddedmite.fishloader.builtin.skin.game.mixin;
+package org.moddedmite.fishloader.builtin.fixes.game.mixin;
 
 import net.minecraft.AbstractTexture;
 import net.minecraft.ResourceManager;
 import net.minecraft.SimpleTexture;
 import net.minecraft.ThreadDownloadImageData;
-import net.xiaoyu233.fml.reload.utils.SkinDownloadThread;
+import org.moddedmite.fishloader.builtin.fixes.game.skin.SkinDownloadThread;
 import net.xiaoyu233.fml.util.ReflectHelper;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;

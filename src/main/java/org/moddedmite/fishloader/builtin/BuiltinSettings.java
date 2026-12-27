@@ -26,7 +26,6 @@ public final class BuiltinSettings {
     private record Bound(String owner, ConfigValue<Boolean> value) {}
     private final Map<String, Bound> flags = new LinkedHashMap<>();
     public final ModConfig config = ModConfig.create("fishmodloader.json", Constants.FML_CONFIG_VERSION);
-    public final ConfigValue<Boolean> tntFix;
     public final ConfigValue<Boolean> allowClientMods;
     public final ConfigValue<Boolean> debug;
     public final ConfigValue<Boolean> profileStartup;
@@ -47,7 +46,6 @@ public final class BuiltinSettings {
                 });
 
         // Bind the compatibility fields in their original file and editor order.
-        tntFix = bindRequired(pending, "fish-fixes", "Fix.TNTFix");
         allowClientMods = bindRequired(pending, "fish-handshake", "Server.allowClientMods");
         debug = config.define("Debug.debug", false, ValueCodec.BOOLEAN)
                 .comment("开启调试模式");
