@@ -10,6 +10,10 @@ import static net.minecraft.core.registries.BuiltInRegistries.BLOCK;
 
 /** A registered block, legacy metadata and extended properties. Air has no backing Block. */
 public record BlockState(Block block, int metadata, int extension) {
+    public net.minecraft.world.level.material.FluidState getFluidState() {
+        return isAir() ? net.minecraft.world.level.material.Fluids.EMPTY.defaultFluidState()
+                : ((net.neoforged.neoforge.common.extensions.IBlockExtension) block).getFluidState(this);
+    }
     public BlockState(Block block, int metadata) {
         this(block, metadata, defaultExtension(block));
     }

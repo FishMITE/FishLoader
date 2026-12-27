@@ -59,6 +59,12 @@ public abstract class ChunkMixin implements StructureIndex.Holder {
         highway$invalidate(x, y, z);
     }
 
+    @Inject(method="onChunkLoad", at=@At("RETURN"))
+    private void highway$fluidEdges(CallbackInfo ci) {
+        if (net.neoforged.neoforge.fluids.FluidContact.enabled())
+            net.minecraft.world.level.block.LiquidBlock.wakeEdges((Chunk)(Object)this);
+    }
+
     @Inject(method = {"onChunkLoad", "onChunkUnload"}, at = @At("RETURN"))
     private void highway$chunkChanged(CallbackInfo ci) {
         var chunk = (Chunk) (Object) this;

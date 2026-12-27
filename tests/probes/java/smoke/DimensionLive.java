@@ -34,6 +34,50 @@ import org.moddedmite.fishloader.builtin.dimensions.game.*;
 import org.moddedmite.fishloader.builtin.highway.game.TerrainPass;
 
 public final class DimensionLive implements ModInitializer {
+    private static final DeferredRegister<net.minecraft.world.level.material.Fluid> LIQUIDS =
+            DeferredRegister.create(net.minecraft.core.registries.Registries.FLUID,"dimension_live");
+    private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks("dimension_live");
+    private static final java.util.function.Supplier<net.neoforged.neoforge.fluids.BaseFlowingFluid> ACID =
+            LIQUIDS.register("acid", () -> new net.neoforged.neoforge.fluids.BaseFlowingFluid(
+                    net.minecraft.world.level.material.Fluid.Properties.of(),DimensionLive::acidBlock));
+    private static final java.util.function.Supplier<net.minecraft.world.level.block.LiquidBlock> LIQUID =
+            BLOCKS.register("acid", () -> new net.minecraft.world.level.block.LiquidBlock(ACID.get()));
+    static net.minecraft.world.level.block.LiquidBlock acidBlock() { return LIQUID.get(); }
+
+    static void fluids(World world) {
+        var tank=new FluidStacksResourceHandler(1,1000);
+        var resource=FluidResource.of(ACID.get());
+        var p=new BlockPos(8,215,8);
+        tank.set(0,resource,999);
+        if (FluidUtil.tryPlaceFluid(tank,world,p,ACID.get())) throw new AssertionError("Partial bucket");
+        tank.set(0,resource,1000);
+        if (!FluidUtil.tryPlaceFluid(tank,world,p,ACID.get())) throw new AssertionError("Liquid placement");
+        var block=acidBlock();
+        block.updateTick(world,8,215,8,world.rand);
+        if (world.getBlock(8,214,8)!=block || world.getBlockMetadata(8,214,8)!=8
+                || FluidUtil.tryPickupFluid(tank,world,p.below())) throw new AssertionError("Falling column");
+        if (!FluidUtil.tryPickupFluid(tank,world,p) || tank.getAmountAsInt(0)!=1000)
+            throw new AssertionError("Recover liquid");
+        block.updateTick(world,8,214,8,world.rand);
+        if (!world.isAirBlock(8,214,8)) throw new AssertionError("Liquid decay");
+        world.setBlock(8,214,8,Block.stone.blockID,0,3);
+        if (!FluidUtil.tryPlaceFluid(tank,world,p,ACID.get())) throw new AssertionError("Second source");
+        block.updateTick(world,8,215,8,world.rand);
+        world.setBlock(10,215,8,Block.obsidian.blockID,0,3);
+        for (var q : List.of(p.offset(1,0,0),p.offset(-1,0,0),p.offset(0,0,1),p.offset(0,0,-1))) {
+            if (world.getBlock(q.getX(),215,q.getZ())!=block || world.getBlockMetadata(q.getX(),215,q.getZ())!=1)
+                throw new AssertionError("Horizontal flow "+q);
+        }
+        block.updateTick(world,9,215,8,world.rand);
+        if (world.getBlock(9,215,8)!=Block.cobblestone) throw new AssertionError("Contact conversion");
+        if (!FluidUtil.tryPickupFluid(tank,world,p)) throw new AssertionError("Source after reaction");
+        for (var q : List.of(p.offset(1,0,0),p.offset(-1,0,0),p.offset(0,0,1),p.offset(0,0,-1)))
+            world.setBlockToAir(q.getX(),215,q.getZ());
+        world.setBlockToAir(10,215,8);
+        world.setBlockToAir(8,214,8);
+        System.out.println("Liquid column verified");
+    }
+
     private static final DeferredRegister<Attribute> STATS =
             DeferredRegister.create(net.minecraft.core.registries.Registries.ATTRIBUTE, "dimension_live");
     public static final net.neoforged.neoforge.registries.DeferredHolder<Attribute, Attribute> GUARD =
@@ -643,6 +687,12 @@ public final class DimensionLive implements ModInitializer {
     public void onInitialize() {
         var attributeBus = ModEvents.get("dimension_live");
         STATS.register(attributeBus);
+        attributeBus.addListener(net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent.class,
+                event -> net.neoforged.neoforge.fluids.FluidInteractionRegistry.addInteraction(ACID.get(),
+                        c -> c.world().getBlock(c.neighbor().getX(),c.neighbor().getY(),c.neighbor().getZ())==Block.obsidian,
+                        BlockState.of(Block.cobblestone,0)));
+        LIQUIDS.register(attributeBus);
+        BLOCKS.register(attributeBus);
         attributeBus.addListener(net.neoforged.neoforge.event.entity.EntityAttributeModificationEvent.class, e -> {
             e.add(EntityTypes.PLAYER, GUARD);
             e.add(net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getValueOrThrow(Identifier.parse("minecraft:pig")), GUARD, 1);

@@ -6,6 +6,21 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.bus.api.*;
 
 public abstract class BlockEvent extends Event {
+    public static final class FluidPlaceBlockEvent extends BlockEvent implements ICancellableEvent {
+        private final BlockPos source;
+        private final BlockState original;
+        private BlockState result;
+        public FluidPlaceBlockEvent(World w, BlockPos pos, BlockPos source, BlockState original, BlockState result) {
+            super(w,pos,result);
+            this.source = source;
+            this.original = original;
+            this.result = result;
+        }
+        public BlockPos getLiquidPos() { return source; }
+        public BlockState getOriginalState() { return original; }
+        public BlockState getNewState() { return result; }
+        public void setNewState(BlockState state) { result = java.util.Objects.requireNonNull(state); }
+    }
     private final World level;
     private final BlockPos pos;
     private final BlockState state;

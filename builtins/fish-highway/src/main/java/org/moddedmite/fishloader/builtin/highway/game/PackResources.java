@@ -72,6 +72,13 @@ final class PackResources implements ResourceManager {
     List<Root> selection() { return List.copyOf(selection); }
 
     private void damageDefaults() throws IOException {
+        for (var name : List.of("water","lava")) {
+            var json = new JsonObject();
+            var values = new com.google.gson.JsonArray();
+            values.add("minecraft:" + name);
+            json.add("values",values);
+            add("fish-highway","minecraft/tags/fluid/" + name + ".json",json.toString().getBytes(StandardCharsets.UTF_8));
+        }
         for (var entry : net.minecraft.world.damagesource.DamageTypes.builtins().entrySet()) {
             var id = entry.getKey().identifier();
             var json = new JsonObject();

@@ -9,6 +9,9 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.capabilities.BlockCapability;
 
 public interface ILevelExtension {
+    default net.minecraft.world.level.material.FluidState getFluidState(BlockPos pos) {
+        return ((net.minecraft.world.level.WorldBlockStateAccess)this).getBlockState(pos).getFluidState();
+    }
     default void registerCapabilityListener(BlockPos pos, ICapabilityInvalidationListener listener) {
         CapabilityListenerHolder.of((World) this).addListener(pos, listener);
     }

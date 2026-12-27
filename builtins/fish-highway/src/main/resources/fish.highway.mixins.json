@@ -3,6 +3,11 @@
   "minVersion": "0.8",
   "package": "org.moddedmite.fishloader.builtin.highway.game.mixin",
   "mixins": [
+    "LiquidDispense",
+    "LiquidConversion",
+    "FluidBreathing",
+    "LiquidContact",
+    "LiquidBarrier",
     "DamageFactory",
     "ArmorTransfer",
     "ArmorUse",
@@ -109,6 +114,10 @@
     "serialization.MinecraftServerMixin"
   ],
   "client": [
+    "LiquidSurface",
+    "LiquidOverlay",
+    "LiquidFog",
+    "LiquidRender",
     "RiderPose",
     "MenuClient",
     "ClientRegistryMixin",

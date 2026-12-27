@@ -116,9 +116,9 @@ SimpleEnergyHandler 的后两个参数限制每次输入和输出。储罐构造
 event.register(Registries.FLUID, Identifier.parse("example:oil"), Fluid::new);
 ```
 
-内置 minecraft:empty、minecraft:water、minecraft:lava 和 neoforge:milk。流体身份包括注册对象与数据组件，数量由 FluidStack 或处理器保存。联机双方的流体注册及标签需要一致。流体注册只提供存储和传输身份，世界方块、流动、渲染由游戏或模组处理。
+内置 minecraft:empty、minecraft:water、minecraft:lava 和 neoforge:milk。流体身份包括注册对象与数据组件，数量由 FluidStack 或处理器保存。联机双方的流体注册及标签需要一致。旧的 `new Fluid()` 仍只提供储运身份。需要世界流动时，按[阶段 44 示例](fluids-plan.md) 注册 `BaseFlowingFluid` 和一个无物品形态的 `LiquidBlock`。
 
-一桶为 FluidInstance.BUCKET_VOLUME（1000）。铁、铜、银、金、古代金属、秘银、艾德曼桶支持水、岩浆和牛奶。石桶内容物、带额外流体组件的液体和自定义流体不会被内置桶接受。模组可以通过 RegisterCapabilitiesEvent 注册自己的处理器。
+一桶为 FluidInstance.BUCKET_VOLUME（1000）。铁、铜、银、金、古代金属、秘银、艾德曼桶支持水、岩浆和牛奶。石桶内容物与带额外流体组件的液体不会被普通桶接受。自定义流体通过模组总线 `RegisterFluidBucketsEvent.register(empty, fluid, filled)` 逐个指定支持的材质，未配对的桶拒绝接收。模组可以通过 RegisterCapabilitiesEvent 注册自己的处理器。
 
 ```java
 var access = ItemAccess.forHandlerIndex(inventory, slot);
@@ -126,6 +126,17 @@ boolean exchanged = FluidUtil.interactWithFluidHandler(access, tanks, null);
 ```
 
 每次操作一个容器，优先装入，再尝试排空。换桶需要支持替换物品的槽位，裸 ItemStack 不支持改变物品类型。模组可在服务端交互事件中调用带玩家、世界、位置、方向及事务参数的重载。它不会自动接管右键行为。
+
+## 世界流体
+
+`world.getFluidState(pos)` 和 `blockState.getFluidState()` 读取源头、横流和下落形态。水、岩浆保留原生取放和经验规则。机器使用以下方法操作自定义流体。世界操作在服务端自行打开根事务，拒绝已有事务，单次只处理一桶。可取的自定义源头和实现 `BucketPickup` 的含液方块可以被抽取。下落和横流不能装桶。
+
+```java
+boolean placed = FluidUtil.tryPlaceFluid(tanks, world, pos, ETCHANT.get());
+boolean recovered = FluidUtil.tryPickupFluid(tanks, world, pos);
+```
+
+机器配方可用 `SizedFluidIngredient.CODEC` 读取 `{"ingredient":{"tag":"example:etchants"},"amount":250}`。精确资源匹配时把 `tag` 改为 `id`，可附加组件。用 `cost.test(stack)` 预览，生产时在同一个事务中执行 `cost.extract(tanks, index, tx)` 和产物插入，全部成功后提交。见 [ExampleFluids.process](../tests/mods/highway/HighwayMod.java)。
 
 ## 存档和菜单槽位
 

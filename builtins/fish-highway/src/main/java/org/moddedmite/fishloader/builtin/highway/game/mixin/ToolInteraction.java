@@ -16,7 +16,10 @@ abstract class ToolInteraction {
             target = "Lnet/minecraft/Item;onItemRightClick(Lnet/minecraft/EntityPlayer;FZ)Z"))
     private boolean highway$use(Item item, EntityPlayer player, float partial, boolean ctrl,
                                Operation<Boolean> original, @Local(argsOnly = true) RaycastCollision hit) {
-        if (hit != null && hit.isBlock() && player.getHeldItemStack() != null) {
+        if (player.getHeldItemStack() != null) {
+            Boolean bucket = net.neoforged.neoforge.transfer.fluid.FluidUtil.useBucket(player,partial);
+            if (bucket != null) return bucket;
+            if (hit == null || !hit.isBlock()) return original.call(item,player,partial,ctrl);
             switch (ToolUseContext.dispatch(player, hit, partial)) {
                 case SUCCESS -> { return true; }
                 case DENY -> { player.cancelRightClick(); return true; }

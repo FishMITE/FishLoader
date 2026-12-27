@@ -279,6 +279,7 @@ public final class RegistryBootstrap {
             BuiltInRegistries.bindStartupTags(tags);
             custom.values().forEach(registry -> bindCustomTags(registry, tags));
             LivingAttributes.initialize();
+            net.neoforged.neoforge.transfer.fluid.BucketResourceHandler.initialize();
             AttachmentReport.install();
             DataMapPacks.install(tags);
             DataMapPacks.installGame(tags.resources);
@@ -303,6 +304,7 @@ public final class RegistryBootstrap {
         }
         net.neoforged.fml.config.ModConfig.loadLocal(loader.getEnvironmentType() == net.fabricmc.api.EnvType.CLIENT);
         ModEvents.broadcast(FMLCommonSetupEvent::new);
+        net.neoforged.neoforge.fluids.FluidInteractionRegistry.freeze();
         if (loader.getEnvironmentType() == net.fabricmc.api.EnvType.CLIENT)
             ModEvents.broadcast(FMLClientSetupEvent::new);
         else ModEvents.broadcast(FMLDedicatedServerSetupEvent::new);

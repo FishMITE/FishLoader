@@ -277,3 +277,12 @@ fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.ArmorTransfer	
 fish-events	org.moddedmite.fishloader.builtin.events.game.mixin.ArmorEvents	net.minecraft.InventoryPlayer	applied
 fish-events	org.moddedmite.fishloader.builtin.events.game.mixin.BlockDamageEvents	net.minecraft.Damage	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.DamageFactory	net.minecraft.DamageSource	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.LiquidRender	net.minecraft.BlockFluid	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.LiquidBarrier	net.minecraft.BlockFlowing	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.LiquidContact	net.minecraft.Entity	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.FluidBreathing	net.minecraft.EntityLivingBase	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.LiquidConversion	net.minecraft.World	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.LiquidDispense	net.minecraft.DispenserBehaviorEmptyBucket	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.LiquidFog	net.minecraft.EntityRenderer	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.LiquidOverlay	net.minecraft.ItemRenderer	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.LiquidSurface	net.minecraft.RenderBlocks	applied

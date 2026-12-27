@@ -1,6 +1,41 @@
 package net.minecraft.world.level.material;
 
-/** Registry identity for transfer. World simulation remains owned by MITE. */
+import net.minecraft.tags.TagKey;
+import net.minecraft.core.registries.BuiltInRegistries;
+
 public class Fluid {
+    public static final class Properties {
+        int delay = 5, drop = 1, distance = 4, light;
+        boolean sources, evaporates, extinguishes, drowns;
+        double drag = .8, push = .014;
+        public static Properties of() { return new Properties(); }
+        public Properties tickDelay(int v) { delay = v; return this; }
+        public Properties dropOff(int v) { drop = v; return this; }
+        public Properties slopeFindDistance(int v) { distance = v; return this; }
+        public Properties lightLevel(int v) { light = v; return this; }
+        public Properties renewable() { sources = true; return this; }
+        public Properties evaporatesInHell() { evaporates = true; return this; }
+        public Properties extinguishes() { extinguishes = true; return this; }
+        public Properties drowns() { drowns = true; return this; }
+        public Properties movement(double drag, double push) { this.drag = drag; this.push = push; return this; }
+    }
+
+    public record Settings(int delay, int drop, int distance, int light, boolean sources,
+                           boolean evaporates, boolean extinguishes, boolean drowns, double drag, double push) {}
+    public final Settings settings;
+    private final FluidState[] states = new FluidState[16];
+
+    public Fluid() { this(Properties.of()); }
+    protected Fluid(Properties p) {
+        if (p.delay < 1 || p.drop < 1 || p.drop > 7 || p.distance < 0 || p.distance > 8
+                || p.light < 0 || p.light > 15 || !(p.drag >= 0 && p.drag <= 1) || !Double.isFinite(p.push))
+            throw new IllegalArgumentException("Invalid fluid properties");
+        settings = new Settings(p.delay,p.drop,p.distance,p.light,p.sources,p.evaporates,
+                p.extinguishes,p.drowns,p.drag,p.push);
+        for (int i=0;i<16;i++) states[i] = new FluidState(this,i);
+    }
     public boolean isEmpty() { return this == Fluids.EMPTY; }
+    public boolean is(TagKey<Fluid> tag) { return BuiltInRegistries.FLUID.wrapAsHolder(this).is(tag); }
+    public FluidState defaultFluidState() { return states[0]; }
+    public FluidState state(int metadata) { return states[metadata]; }
 }

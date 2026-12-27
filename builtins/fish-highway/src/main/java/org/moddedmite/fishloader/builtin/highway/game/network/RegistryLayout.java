@@ -123,6 +123,16 @@ public final class RegistryLayout {
         names(hash, definitions);
         names(hash, BLOCK_ENTITY_TYPE.keySet().stream().map(Object::toString).sorted().toList());
         fixedIds(hash, net.minecraft.core.registries.BuiltInRegistries.FLUID);
+        for (var fluid : net.minecraft.core.registries.BuiltInRegistries.FLUID) {
+            if (fluid instanceof net.minecraft.world.level.material.FlowingFluid flowing) {
+                net.neoforged.neoforge.fluids.FluidContact.enable();
+                var block = flowing.block();
+                if (block.fluid != flowing || BLOCK.getKey(block)==null)
+                    throw new IllegalStateException("Invalid liquid block " + block);
+                text(hash, "fluid/1/" + BLOCK.getKey(block) + "/" + flowing.settings);
+            }
+        }
+        for (String bucket : net.neoforged.neoforge.transfer.fluid.BucketResourceHandler.layout()) text(hash,bucket);
         tags(hash, net.minecraft.core.registries.BuiltInRegistries.FLUID);
         fixedIds(hash, net.minecraft.core.registries.BuiltInRegistries.POTION);
         fixedIds(hash, net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT);

@@ -74,6 +74,7 @@ public final class EventLive {
     }
 
     public static void combat(World world) {
+        DimensionLive.fluids(world);
         EntityPig test = new EntityPig(world);
         test.setPosition(8.5, 161, 8.5);
         DamageSource melee = DamageSource.causeMobDamage(test);

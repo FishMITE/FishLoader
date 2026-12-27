@@ -96,6 +96,21 @@ public final class EventProbe {
     static void afterReload(net.neoforged.neoforge.event.TagsUpdatedEvent.ServerDataLoad event) {
         if (System.getProperty("probe.packRoot") == null || event.getServerResources() == null) return;
         var resources = net.minecraft.server.ReloadableServerResources.current();
+        var tanks=new FluidStacksResourceHandler(1,1000);
+        var cells=new ItemStacksResourceHandler(1);
+        var held=ItemAccess.forHandlerIndex(cells,0);
+        tanks.set(0,FluidResource.of(HighwayMod.ExampleFluids.acid.get()),1000);
+        cells.set(0,ItemResource.of(Item.bucketCopperEmpty),1);
+        if (FluidUtil.interactWithFluidHandler(held,tanks,null)) throw new AssertionError("Unpaired bucket");
+        cells.set(0,ItemResource.of(Item.bucketIronEmpty),1);
+        if (!FluidUtil.interactWithFluidHandler(held,tanks,null)
+                || !held.getResource().is(HighwayMod.ExampleFluids.bucket.get())
+                || !FluidUtil.interactWithFluidHandler(held,tanks,null)) throw new AssertionError("Etchant bucket");
+        var output=new ItemStacksResourceHandler(1);
+        for (int n=0;n<4;n++) if (!HighwayMod.ExampleFluids.process(tanks,output))
+            throw new AssertionError("Etching "+n);
+        if (HighwayMod.ExampleFluids.process(tanks,output) || output.getAmountAsInt(0)!=4)
+            throw new AssertionError("Fluid recipe cost");
         if (event.getServerResources() != resources || resources.getListener(RELOAD_INDEX).pack == null)
             throw new AssertionError("Reload index not committed with tags");
     }

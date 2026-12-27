@@ -55,6 +55,18 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import static net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.Item;
+import net.neoforged.neoforge.fluids.crafting.SizedFluidIngredient;
+import net.neoforged.neoforge.transfer.fluid.*;
+import net.neoforged.neoforge.transfer.item.*;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
+import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.item.crafting.RecipeSerializer;
+import net.minecraft.world.item.crafting.RecipeInput;
+import net.minecraft.world.level.material.*;
+import net.minecraft.world.level.block.LiquidBlock;
+import net.neoforged.neoforge.fluids.*;
+import net.neoforged.neoforge.transfer.fluid.RegisterFluidBucketsEvent;
 import net.minecraft.ItemBlock;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
@@ -262,8 +274,102 @@ public final class HighwayMod implements ModInitializer {
                         })));
     }
 
+    static final class ExampleFluids {
+        static final RecipeType<Etch> ETCHING = new RecipeType<>() {};
+        static RecipeSerializer<Etch> serializer;
+        record Input(FluidStack fluid) implements RecipeInput {
+            public int size() { return 0; }
+            public ItemStack getItem(int index) { throw new IndexOutOfBoundsException(index); }
+            public boolean isEmpty() { return fluid.isEmpty(); }
+        }
+        record Etch(SizedFluidIngredient cost) implements Recipe<Input> {
+            public RecipeType<Etch> getType() { return ETCHING; }
+            public RecipeSerializer<Etch> getSerializer() { return serializer; }
+            public boolean matches(Input input, net.minecraft.World world) { return cost.test(input.fluid); }
+            public ItemStack assemble(Input input) { return new ItemStack(Item.copperNugget); }
+        }
+        static boolean process(FluidStacksResourceHandler tank,ItemStacksResourceHandler output) {
+            var input=new Input(FluidUtil.getStack(tank,0));
+            var match=net.minecraft.server.ReloadableServerResources.current().getRecipeManager()
+                    .getRecipeFor(ETCHING,input,null);
+            if (match.isEmpty()) return false;
+            var recipe=match.get().value();
+            try (var tx=Transaction.openRoot()) {
+                if (!recipe.cost.extract(tank,0,tx) ||
+                        output.insert(ItemResource.of(recipe.assemble(input)),1,tx)!=1) return false;
+                tx.commit();
+                return true;
+            }
+        }
+
+        static final DeferredRegister<Fluid> fluids = DeferredRegister.create(Registries.FLUID,"example");
+        static final DeferredRegister.Blocks blocks = DeferredRegister.createBlocks("example");
+        static final DeferredRegister.Items items = DeferredRegister.createItems("example");
+        static final DeferredHolder<Fluid, BaseFlowingFluid> acid = fluids.register("etchant", () ->
+                new BaseFlowingFluid(Fluid.Properties.of().tickDelay(8).dropOff(2).slopeFindDistance(3),
+                        ExampleFluids::block) {
+                    @Override public void entityInside(net.minecraft.Entity entity,double depth) {
+                        if (entity instanceof net.minecraft.EntityLivingBase living && entity.ticksExisted%20==0)
+                            living.attackEntityFrom(new Damage(DamageSources.forWorld(entity.worldObj).source(CORROSION),6));
+                    }
+                });
+        static final net.neoforged.neoforge.registries.DeferredBlock<LiquidBlock> liquid =
+                blocks.register("etchant", () -> new LiquidBlock(acid.get()).textures("example:etchant_still","example:etchant_flow",0x95df31));
+        static final class Basin extends Block implements net.minecraft.world.level.block.LiquidBlockContainer {
+            static final net.minecraft.world.level.block.state.properties.BooleanProperty FILLED =
+                    net.minecraft.world.level.block.state.properties.BooleanProperty.create("filled");
+            Basin() {
+                super(BlockBehaviour.Properties.of().material(Material.stone).strength(2)
+                        .extendedStateProperties(FILLED).texture(Identifier.parse("example:copper_ore")));
+            }
+            @Override public FluidState getFluidState(BlockState state) {
+                return state.getValue(FILLED) ? acid.get().getSource() : Fluids.EMPTY.defaultFluidState();
+            }
+            public BlockState afterPickup(BlockState state) {
+                return state.getValue(FILLED) ? state.setValue(FILLED,false) : null;
+            }
+            public BlockState withLiquid(BlockState state,FluidState source) {
+                return !state.getValue(FILLED) && source.isSource() && source.is(acid.get())
+                        ? state.setValue(FILLED,true) : null;
+            }
+        }
+        static final net.neoforged.neoforge.registries.DeferredBlock<Basin> basin =
+                blocks.register("etching_basin",Basin::new);
+        static LiquidBlock block() { return liquid.get(); }
+        static final net.neoforged.neoforge.registries.DeferredItem<FluidBucketItem> bucket =
+                items.registerItem("iron_etchant_bucket", p -> new FluidBucketItem(acid,p));
+        static void register(net.neoforged.bus.api.IEventBus bus) {
+            var kinds=DeferredRegister.create(Registries.RECIPE_TYPE,"example");
+            kinds.register("etching", () -> ETCHING);
+            kinds.register(bus);
+            var serializers=DeferredRegister.create(Registries.RECIPE_SERIALIZER,"example");
+            serializers.register("etching", () -> serializer=new RecipeSerializer<>(
+                    SizedFluidIngredient.CODEC.fieldOf("cost").xmap(Etch::new,Etch::cost)));
+            serializers.register(bus);
+            items.registerSimpleBlockItem(basin);
+            fluids.register(bus);
+            blocks.register(bus);
+            items.register(bus);
+            bus.addListener(RegisterFluidBucketsEvent.class, e ->
+                    e.register(Item.bucketIronEmpty,acid.get(),bucket.get()));
+            bus.addListener(FMLCommonSetupEvent.class, e -> {
+                FluidInteractionRegistry.addInteraction(acid.get(), c -> c.other().is(Fluids.LAVA),
+                        BlockState.of(net.minecraft.Block.cobblestone,0));
+                var dry=BlockState.of(basin.get(),0);
+                var full=basin.get().withLiquid(dry,acid.get().getSource());
+                if (!full.getFluidState().is(acid.get()) || !dry.equals(basin.get().afterPickup(full)))
+                    throw new AssertionError("Contained source");
+                for (int i=0;i<16;i++) {
+                    var state = BlockState.of(block(),i);
+                    if (!state.getFluidState().createLegacyBlock().equals(state)) throw new AssertionError("Fluid level "+i);
+                }
+            });
+        }
+    }
+
     static void deferred(net.neoforged.bus.api.IEventBus bus) {
         registerCombat(bus);
+        ExampleFluids.register(bus);
         var items = DeferredRegister.createItems("example");
         var blocks = DeferredRegister.createBlocks("example");
         var components = DeferredRegister.createDataComponents("example");
