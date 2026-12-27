@@ -12,6 +12,6 @@ public abstract class TooltipEvents {
     @Inject(method="getTooltip", at=@At("RETURN"))
     private void fish$tooltip(EntityPlayer player, boolean advanced, Slot slot,
                               CallbackInfoReturnable<java.util.List<String>> cir) {
-        EVENT_BUS.post(new ItemTooltipEvent(player, (ItemStack)(Object)this, cir.getReturnValue(), advanced));
+        EVENT_BUS.post(new ItemTooltipEvent(player, (ItemStack)(Object)this, cir.getReturnValue(), advanced, slot));
     }
 }

@@ -41,6 +41,13 @@ public interface DataComponentMap extends Iterable<TypedDataComponent<?>> {
             return this;
         }
 
+        @SuppressWarnings("unchecked")
+        public <T> T get(DataComponentType<T> type) { return (T) values.get(type); }
+        public Builder remove(DataComponentType<?> type) {
+            values.remove(type);
+            return this;
+        }
+
         public Builder addAll(DataComponentMap source) {
             for (var entry : source) values.put(entry.type(), entry.value());
             return this;

@@ -50,7 +50,8 @@ public final class GenerateEventIndex {
                 }, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
             }
             String name = c.getClassName().replace('/', '.');
-            String side = name.contains(".client.") || name.endsWith(".ItemTooltipEvent") || name.endsWith(".FMLClientSetupEvent")
+            String side = name.contains(".client.") || name.endsWith("TooltipEvent") || name.endsWith("TooltipsEvent")
+                    || name.endsWith(".RegisterTooltipAppendersEvent") || name.endsWith(".FMLClientSetupEvent")
                     ? "client" : name.endsWith(".FMLDedicatedServerSetupEvent") ? "dedicated_server" : "common";
             String legacy = switch (name) {
                 case "net.neoforged.neoforge.event.CommandEvent" -> "net.xiaoyu233.fml.reload.event.HandleChatCommandEvent";

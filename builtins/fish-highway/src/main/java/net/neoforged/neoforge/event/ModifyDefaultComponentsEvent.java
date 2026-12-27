@@ -1,0 +1,86 @@
+package net.neoforged.neoforge.event;
+
+import java.util.*;
+import net.minecraft.Item;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.component.DataComponentMap;
+import net.neoforged.bus.api.Event;
+import net.neoforged.fml.event.IModBusEvent;
+import org.moddedmite.fishloader.api.event.ModEvents;
+import static net.minecraft.core.registries.BuiltInRegistries.*;
+
+/** Collect direct rules first, then evaluate predicates against the evolving defaults. */
+public final class ModifyDefaultComponentsEvent extends Event implements IModBusEvent {
+    @FunctionalInterface public interface Initializer {
+        void run(DataComponentMap.Builder components, HolderLookup.Provider context, Item item);
+        default Initializer andThen(Initializer next) {
+            return (b, c, i) -> { run(b, c, i); next.run(b, c, i); };
+        }
+    }
+    @FunctionalInterface public interface ItemWithComponentsPredicate {
+        boolean test(Item item, DataComponentMap components);
+    }
+
+    private record Rule(String owner, ItemWithComponentsPredicate predicate, Initializer patch) {}
+    private static final class Rules {
+        final Map<Item, List<Rule>> direct = new IdentityHashMap<>();
+        final List<Rule> matching = new ArrayList<>();
+        boolean closed;
+    }
+    private final Rules rules;
+    private final String owner;
+    private ModifyDefaultComponentsEvent(Rules rules, String owner) {
+        this.rules = rules;
+        this.owner = owner;
+    }
+    private Rule rule(ItemWithComponentsPredicate predicate, Initializer patch) {
+        if (rules.closed) throw new IllegalStateException("Default components already bound");
+        return new Rule(owner, Objects.requireNonNull(predicate), Objects.requireNonNull(patch));
+    }
+    public void modify(Item item, Initializer patch) {
+        if (ITEM.getKey(item) == null) throw new IllegalArgumentException("Unregistered item " + item);
+        var rule = rule((i, c) -> true, patch);
+        rules.direct.computeIfAbsent(item, i -> new ArrayList<>()).add(rule);
+    }
+    public void modifyMatching(ItemWithComponentsPredicate predicate, Initializer patch) {
+        rules.matching.add(rule(predicate, patch));
+    }
+
+    private static volatile Map<Item, DataComponentMap> bound;
+    public static DataComponentMap resolve(Item item, DataComponentMap original) {
+        var map = bound;
+        return map == null ? original : map.getOrDefault(item, original);
+    }
+    public static void bind(HolderLookup.Provider lookup) {
+        if (bound != null) throw new IllegalStateException("Defaults already bound");
+        var rules = new Rules();
+        try {
+            ModEvents.broadcastWithOwner(id -> new ModifyDefaultComponentsEvent(rules, id));
+        } finally {
+            rules.closed = true;
+        }
+        var result = new IdentityHashMap<Item, DataComponentMap>();
+        for (Item item : ITEM) {
+            var original = item.getComponents();
+            var current = original;
+            for (var group : List.of(rules.direct.getOrDefault(item, List.of()), rules.matching)) {
+                for (Rule rule : group) {
+                    try {
+                        if (!rule.predicate.test(item, current)) continue;
+                        var builder = DataComponentMap.builder().addAll(current);
+                        rule.patch.run(builder, lookup, item);
+                        current = builder.build();
+                        for (var type : current.keySet())
+                            if (DATA_COMPONENT_TYPE.getKey(type) == null)
+                                throw new IllegalArgumentException("Unregistered component " + type);
+                    } catch (RuntimeException failure) {
+                        throw new IllegalStateException(rule.owner + " modifying " + ITEM.getKey(item)
+                                + " via " + rule.patch, failure);
+                    }
+                }
+            }
+            if (!original.equals(current)) result.put(item, current);
+        }
+        bound = result;
+    }
+}

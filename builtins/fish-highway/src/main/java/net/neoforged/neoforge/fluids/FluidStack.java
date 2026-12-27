@@ -51,6 +51,16 @@ public final class FluidStack implements FluidInstance, MutableDataComponentHold
     }
 
     public boolean isEmpty() { return fluid.isEmpty() || amount == 0; }
+    public java.util.List<String> getTooltip(net.neoforged.neoforge.common.tooltip.TooltipContext context) {
+        var lines = new java.util.ArrayList<String>();
+        if (!isEmpty()) {
+            lines.add(net.minecraft.core.registries.BuiltInRegistries.FLUID.getKey(fluid) + " " + getAmount() + " mB");
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(
+                    new net.neoforged.neoforge.event.entity.player.FluidTooltipEvent(this, context, lines));
+        }
+        return lines;
+    }
+
     public Fluid getFluid() { return isEmpty() ? Fluids.EMPTY : fluid; }
     public int getAmount() { return isEmpty() ? 0 : amount; }
     public void setAmount(int value) {

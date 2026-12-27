@@ -280,7 +280,11 @@ public final class RegistryBootstrap {
             BuiltInRegistries.ENCHANTMENT.freeze();
             NeoForgeRegistries.CONDITION_SERIALIZERS.freeze();
             custom.values().forEach(Registry::freeze);
-            if (loader.getEnvironmentType() == net.fabricmc.api.EnvType.CLIENT) ClientCreativeTabs.install();
+            net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.bind(HolderLookup.Provider.builtins());
+            if (loader.getEnvironmentType() == net.fabricmc.api.EnvType.CLIENT) {
+                net.neoforged.neoforge.event.RegisterTooltipAppendersEvent.install();
+                ClientCreativeTabs.install();
+            }
             var tags = new TagLoader.Startup();
             BuiltInRegistries.bindStartupTags(tags);
             custom.values().forEach(registry -> bindCustomTags(registry, tags));

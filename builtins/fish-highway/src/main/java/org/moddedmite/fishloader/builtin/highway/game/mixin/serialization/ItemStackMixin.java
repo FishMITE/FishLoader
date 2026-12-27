@@ -38,7 +38,7 @@ public abstract class ItemStackMixin implements MutableDataComponentHolder {
     @Override
     public DataComponentMap highway$view() {
         if (highway$componentItem != itemID) highway$components = null;
-        return highway$components == null ? highway$defaults() : highway$components;
+        return highway$components == null ? highway$defaults() : highway$mutable();
     }
 
     @Override
@@ -46,6 +46,8 @@ public abstract class ItemStackMixin implements MutableDataComponentHolder {
         if (highway$components == null || highway$componentItem != itemID) {
             highway$components = new PatchedDataComponentMap(highway$defaults());
             highway$componentItem = itemID;
+        } else {
+            highway$components = highway$components.rebase(highway$defaults());
         }
         return highway$components;
     }

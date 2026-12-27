@@ -1,5 +1,10 @@
 package example;
 
+import net.neoforged.neoforge.common.tooltip.TooltipContext;
+import net.neoforged.neoforge.common.tooltip.TooltipLocation;
+import net.neoforged.neoforge.event.RegisterTooltipAppendersEvent;
+import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.Attribute;
 import net.minecraft.RangedAttribute;
@@ -398,6 +403,47 @@ public final class HighwayMod implements ModInitializer {
     }
 
     static void deferred(net.neoforged.bus.api.IEventBus bus) {
+        var early = new java.util.concurrent.atomic.AtomicReference<ItemStack>();
+        bus.addListener(net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.class, event -> {
+            var silver = new ItemStack(Item.ingotSilver);
+            silver.set(MAINTENANCE, true);
+            early.set(silver);
+            event.modifyMatching((item, defaults) -> item == Item.ingotSilver && defaults.has(LEVEL),
+                    (builder, lookup, item) -> builder.set(LEVEL, builder.get(LEVEL) + 1));
+            event.modify(Item.ingotSilver, (builder, lookup, item) -> builder.set(LEVEL, 1));
+        });
+        bus.addListener(RegisterTooltipAppendersEvent.class, event -> {
+            event.registerComponentAppenderAfterAll(LEVEL, (stack, context, out) ->
+                    out.accept("Level " + stack.get(LEVEL)));
+            event.registerComponentAppenderBefore(MAINTENANCE, LEVEL, (stack, context, out) -> {
+                if (stack.get(MAINTENANCE)) out.accept("Maintenance");
+            });
+        });
+        bus.addListener(FMLClientSetupEvent.class, event -> {
+            var silver = new ItemStack(Item.ingotSilver);
+            silver.set(MAINTENANCE, true);
+            var lines = new java.util.ArrayList<String>();
+            var context = new TooltipContext(null, true, null);
+            RegisterTooltipAppendersEvent.append(TooltipLocation.POST_CUSTOM, silver, context, lines);
+            if (!lines.equals(java.util.List.of("Maintenance", "Level 2"))) throw new AssertionError(lines);
+            lines.clear();
+            context.hide(LEVEL);
+            RegisterTooltipAppendersEvent.append(TooltipLocation.POST_CUSTOM, silver, context, lines);
+            if (!lines.equals(java.util.List.of("Maintenance")) || silver.get(LEVEL) != 2)
+                throw new AssertionError("Tooltip visibility " + lines);
+        });
+        NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.entity.player.ItemTooltipEvent.class, event -> {
+            if (event.isAdvanced() && event.getItemStack().getItem() == Item.ingotSilver)
+                event.getToolTip().replaceAll(line -> "Level 2".equals(line) ? "Silver level 2" : line);
+        });
+        bus.addListener(FMLCommonSetupEvent.class, event -> {
+            var silver = early.getAndSet(null);
+            if (silver.get(LEVEL) != 2 || !silver.get(MAINTENANCE)) throw new AssertionError("Default rebase");
+            silver.remove(LEVEL);
+            var saved = silver.writeToNBT(new NBTTagCompound());
+            if (ItemStack.loadItemStackFromNBT(saved).has(LEVEL) || new ItemStack(Item.ingotSilver).get(LEVEL) != 2)
+                throw new AssertionError("Default removal");
+        });
         bus.addListener(RegisterTicketControllersEvent.class, e -> e.register(MACHINE));
         registerCombat(bus);
         ExampleFluids.register(bus);

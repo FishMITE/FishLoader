@@ -72,6 +72,13 @@ public final class PatchedDataComponentMap implements DataComponentMap {
         applyPatch(patch);
     }
 
+    public PatchedDataComponentMap rebase(DataComponentMap defaults) {
+        if (prototype == defaults) return this;
+        var result = new PatchedDataComponentMap(defaults);
+        result.applyPatch(asPatch());
+        return result;
+    }
+
     public PatchedDataComponentMap copy() {
         var copy = new PatchedDataComponentMap(prototype);
         copy.changes.putAll(changes);

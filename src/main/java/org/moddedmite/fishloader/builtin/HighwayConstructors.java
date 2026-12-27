@@ -230,13 +230,16 @@ public final class HighwayConstructors {
         node.fields.add(new FieldNode(ACC_PRIVATE | ACC_FINAL, "highway$defaults", MAP, null, null));
         var getter = new MethodNode(ACC_PUBLIC, "getComponents", "()" + MAP, null, null);
         getter.visitVarInsn(ALOAD, 0);
+        getter.visitVarInsn(ALOAD, 0);
         getter.visitFieldInsn(GETFIELD, ITEM, "highway$defaults", MAP);
         getter.visitFieldInsn(GETSTATIC, COMPONENT + "DataComponentMap", "EMPTY", MAP);
         getter.visitMethodInsn(INVOKESTATIC, "java/util/Objects", "requireNonNullElse",
                 "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", false);
         getter.visitTypeInsn(CHECKCAST, COMPONENT + "DataComponentMap");
+        getter.visitMethodInsn(INVOKESTATIC, "net/neoforged/neoforge/event/ModifyDefaultComponentsEvent",
+                "resolve", "(L" + ITEM + ";" + MAP + ")" + MAP, false);
         getter.visitInsn(ARETURN);
-        getter.visitMaxs(2, 1);
+        getter.visitMaxs(3, 1);
         node.methods.add(getter);
 
         var method = new MethodNode(ACC_PUBLIC, "<init>", descriptor, null, null);
