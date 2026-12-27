@@ -118,7 +118,7 @@ public static void registerMaps(RegisterDataMapTypesEvent event) {
 
 每层先判断文件条件，再执行文件级 replace、标签赋值、直接 ID 赋值和 remove。同类选择器按名称排序。未通过条件的条目跳过值解码。默认后层覆盖前层。高级类型可通过 merger 和 remover 自定义行为，回调应返回新值，避免修改标签成员共享的数据。
 
-在 `GatherDataEvent.Server` 注册 `net.neoforged.neoforge.common.data.DataMapProvider`，在 gather 中调用 `builder(COST).add(id, 15, false)`。生成阶段保留条件，运行时判断。可参考 [ExampleData](../src/datagen/java/example/ExampleData.java) 和 [PackCheck](../src/datagen/java/example/PackCheck.java)。
+在 `GatherDataEvent.Server` 注册 `net.neoforged.neoforge.common.data.DataMapProvider`，在 gather 中调用 `builder(COST).add(id, 15, false)`。生成阶段保留条件，运行时判断。可参考 [ExampleData](../tests/fixtures/datagen/java/example/ExampleData.java) 和 [PackCheck](../tests/fixtures/datagen/java/example/PackCheck.java)。
 
 ## 存档数据包
 

@@ -1,11 +1,12 @@
 def loaderJar = tasks.named('shadowJar', Jar).flatMap { it.archiveFile }
 def gameJar = tasks.named('prepareMite').flatMap { it.outputJar }
+sourceSets.test.java.srcDirs = ['tests/unit/core/java']
 sourceSets.launchTest.java.srcDirs = ['tests/launch/java']
 
 def fixtures = file('tests/mods')
 // An external consumer must compile without the loader source tree, test probes or other mods.
 def highwayClasses = tasks.register('compileHighwayMod', JavaCompile) {
-    source 'src/datagen/java/example/SpellRegistered.java'
+    source 'tests/fixtures/datagen/java/example/SpellRegistered.java'
     source fileTree('tests/mods/highway') { include '*.java' }
     classpath = files(loaderJar, tasks.named('enhanceHighway'))
     destinationDirectory = layout.buildDirectory.dir('highway-example/classes')
@@ -40,12 +41,12 @@ def peerJar = tasks.register('eventPeerJar', Jar) {
     destinationDirectory = layout.buildDirectory.dir('event-peer')
 }
 def worldgenClasses = tasks.register('compileWorldgenMod', JavaCompile) {
-    source 'src/datagen/java/example/SpellRegistered.java'
-    source 'src/datagen/java/example/PackCheck.java'
-    source 'src/datagen/java/example/AtHeight.java'
-    source 'src/datagen/java/example/Pillar.java'
-    source 'src/datagen/java/example/SymmetricPair.java'
-    source 'src/datagen/java/example/PaintAbove.java'
+    source 'tests/fixtures/datagen/java/example/SpellRegistered.java'
+    source 'tests/fixtures/datagen/java/example/PackCheck.java'
+    source 'tests/fixtures/datagen/java/example/AtHeight.java'
+    source 'tests/fixtures/datagen/java/example/Pillar.java'
+    source 'tests/fixtures/datagen/java/example/SymmetricPair.java'
+    source 'tests/fixtures/datagen/java/example/PaintAbove.java'
     source fileTree('tests/mods/worldgen') { include '*.java' }
     classpath = files(loaderJar, tasks.named('enhanceHighway'))
     destinationDirectory = layout.buildDirectory.dir('worldgen-example/classes')
@@ -194,7 +195,7 @@ ext.configureModuleTests = { Project module ->
 }
 
 def config = project(':config')
-config.sourceSets.test.java.setSrcDirs([config.file('test/java')])
+config.sourceSets.test.java.setSrcDirs([file('tests/unit/config/java')])
 configureModuleTests(config)
 
 tasks.register('checkEventsRelease') {

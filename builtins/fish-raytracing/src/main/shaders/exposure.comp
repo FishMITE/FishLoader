@@ -9,7 +9,7 @@ shared uint histogram[128];
 
 void main() {
     uint id = gl_LocalInvocationIndex;
-    // A negative timestep selects unit exposure for the lighting sequence probe.
+    // A negative timestep selects unit exposure without automatic metering.
     if (frame.settings.x < 0.0) {
         if (id == 0) imageStore(exposure, ivec2(0), vec4(1.0));
         return;

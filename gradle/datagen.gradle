@@ -1,5 +1,7 @@
 // Separate from main so providers and their service descriptors never enter the loader jar.
 sourceSets.create('datagen') {
+    java.srcDirs = ['tests/fixtures/datagen/java']
+    resources.srcDirs = ['tests/fixtures/datagen/resources']
     compileClasspath = files(tasks.named('shadowJar'))
     runtimeClasspath = output + compileClasspath + configurations.gameCompile.incoming.artifactView {
         componentFilter { id -> id instanceof ModuleComponentIdentifier && id.module == 'fastutil' }

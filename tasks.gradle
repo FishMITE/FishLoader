@@ -467,6 +467,9 @@ tasks.register('smokeJavaCompatibility', JavaExec) {
                 systemProperty 'probe.groveMotion', true
             }
         }
+        if (systemProperties['probe.fixedExposure']) {
+            systemProperty(systemProperties['probe.lightSequence'] ? 'fish.rt.fixedExposure' : 'fish.rtx.fixedExposure', true)
+        }
         systemProperty 'probe.meshCoverage', providers.gradleProperty('meshCoverage').isPresent()
         if (providers.gradleProperty('profileJfr').isPresent()) {
             def recording = new File(folder, 'profile.jfr')

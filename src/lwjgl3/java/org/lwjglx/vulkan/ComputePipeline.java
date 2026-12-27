@@ -17,8 +17,8 @@ final class ComputePipeline implements AutoCloseable {
     static final int LIGHT_PUSH_SIZE = VulkanContext.CINEMATIC ? 128 : 96;
     private long layout, pipeline, meter, probes, shafts, diffuseFilter;
     static final boolean EXPOSURE_RAMP = !"false".equalsIgnoreCase(System.getProperty("fish.rt.exposureRamp"));
-    private static final boolean FIXED_EXPOSURE = (Boolean.getBoolean("probe.lightSequence") || VulkanContext.RTX)
-            && Boolean.getBoolean("probe.fixedExposure");
+    private static final boolean FIXED_EXPOSURE = Boolean.getBoolean("fish.rt.fixedExposure")
+            || (VulkanContext.RTX && Boolean.getBoolean("fish.rtx.fixedExposure"));
     private static final boolean AUTO_EXPOSURE = !"false".equalsIgnoreCase(System.getProperty("fish.rtx.autoExposure"));
     private boolean previousProbes;
     private final Matrix4f inverseClip = new Matrix4f();

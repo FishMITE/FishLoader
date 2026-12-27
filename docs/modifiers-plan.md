@@ -138,7 +138,7 @@ MITE 主世界接入 minecraft:swamp_hut 的原有怪物候选分支，按原生
 
 ## 36M Datagen
 
-完整可编译示例见 src/datagen/java/example/WorldgenData.java。在服务端数据入口注册提供器。Fish 的 PackOutput 不携带模组 ID，GlobalLootModifierProvider.add 使用完整 Identifier。ModifierData 只依赖数据类型，生成时不需要加载 R196 游戏类。
+完整可编译示例见 tests/fixtures/datagen/java/example/WorldgenData.java。在服务端数据入口注册提供器。Fish 的 PackOutput 不携带模组 ID，GlobalLootModifierProvider.add 使用完整 Identifier。ModifierData 只依赖数据类型，生成时不需要加载 R196 游戏类。
 
 ```java
 event.createProvider(out -> new GlobalLootModifierProvider(out, event.getLookupProvider()) {

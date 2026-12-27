@@ -95,7 +95,7 @@ event.reloadableRegistry(OFFER, Offer.CODEC);
 
 ## 生成示例与管理命令
 
-[MarketData](../src/datagen/java/example/MarketData.java) 用 `market` 声明表，用 `example` 提供条目。执行 `sh gradlew --offline runServerData` 后，在 `build/generated/datagen/data/example/market/` 下查看 `material/copper.json` 和 `offer/buy_copper.json`。示例只负责生成文件。运行时需要模组通过事件注册这两张表及对应 Codec。
+[MarketData](../tests/fixtures/datagen/java/example/MarketData.java) 用 `market` 声明表，用 `example` 提供条目。执行 `sh gradlew --offline runServerData` 后，在 `build/generated/datagen/data/example/market/` 下查看 `material/copper.json` 和 `offer/buy_copper.json`。示例只负责生成文件。运行时需要模组通过事件注册这两张表及对应 Codec。
 
 在已安装该模组的存档内，将报价复制到 `datapacks/balance/data/example/market/offer/buy_copper.json`，保留材料引用和条件，把 `price` 改为 16。执行 `/reload` 后按以下方式查看结果。
 

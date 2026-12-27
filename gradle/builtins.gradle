@@ -11,7 +11,9 @@ implementations.values().each { mod ->
     mod.pluginManager.apply('org.moddedmite.fishloader.builtin')
     mod.fishBuiltin.modulesDirectory.set(layout.buildDirectory.dir('modules'))
     configureBuiltinAccess(mod)
-    if (mod.file('src/test/java').isDirectory()) {
+    def testSources = file("tests/unit/${mod.name}/java")
+    mod.sourceSets.test.java.setSrcDirs([testSources])
+    if (testSources.isDirectory()) {
         mod.fishBuiltin.testLibraries.from(loaderCoreClasses)
         if (mod.name in ['fish-highway', 'fish-worldgen', 'fish-datagen', 'fish-commands']) {
             mod.fishBuiltin.testLibraries.from(configurations.gameCompile.incoming.artifactView {
@@ -40,7 +42,7 @@ ext.builtinSources = runtimeProjects.collectMany { [it.sourceSets.main.java, it.
 
 // Exercise the actual plugin and policy in tiny offline builds, without modifying module sources.
 def logic = gradle.includedBuild('build-logic')
-sourceSets.builtinPluginTest.java.srcDirs = ['tests/boundaries/java']
+sourceSets.builtinPluginTest.java.srcDirs = ['tests/integration/boundaries/java']
 dependencies {
     builtinPluginTestImplementation gradleTestKit()
     builtinPluginTestRuntimeOnly files(new File(logic.projectDir, 'build/pluginUnderTestMetadata'))

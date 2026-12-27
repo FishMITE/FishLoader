@@ -6,7 +6,7 @@
 
 [WorldgenMod](../tests/mods/worldgen/WorldgenMod.java) 用 `DeferredRegister` 注册加工类型 `workshop:cutting`、序列化器 `workshop:cut` 和 `workshop:trim`，以及原料类型 `workshop:batch`。示例用单槽输入模拟切割机。报价来自测试模组的可重载表 `worldgen_example:offer`，引用同一轮的价格表。
 
-[ExampleData](../src/datagen/java/example/ExampleData.java) 使用 `RecipeOutput.accept(id, serializerId, mapCodec, value)` 生成以下文件。运行 `sh gradlew --offline generateWorldgenFixture` 后查看 `build/worldgen-pack-test/data/workshop/recipe/cut_copper.json`。
+[ExampleData](../tests/fixtures/datagen/java/example/ExampleData.java) 使用 `RecipeOutput.accept(id, serializerId, mapCodec, value)` 生成以下文件。运行 `sh gradlew --offline generateWorldgenFixture` 后查看 `build/worldgen-pack-test/data/workshop/recipe/cut_copper.json`。
 
 ```json
 {
