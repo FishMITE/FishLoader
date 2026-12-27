@@ -42,6 +42,7 @@ public final class WorldgenMod implements ModInitializer {
         public float sampleValue(int x,int y,int z) { return top-y; }
     }
     @Override public void onInitialize() {
+        PayloadExample.register();
         if (DensitySampler.class.getClassLoader() != Identifier.class.getClassLoader()
                 || DensityTypes.class.getClassLoader() != getClass().getClassLoader()
                 || DensitySampler.class.getClassLoader() == getClass().getClassLoader()) {

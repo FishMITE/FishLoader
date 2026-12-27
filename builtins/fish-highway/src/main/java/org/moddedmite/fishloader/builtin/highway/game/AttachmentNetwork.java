@@ -110,7 +110,10 @@ public final class AttachmentNetwork {
         out.writeUTF(ATTACHMENT_TYPES.getKey(type).toString());
         out.write(payload);
         if (bytes.size() > 30000) throw new IOException("Attachment exceeds 30000 bytes");
-        player.playerNetServerHandler.sendPacketToPlayer(new Packet250CustomPayload(CHANNEL, bytes.toByteArray()));
+        var data = bytes.toByteArray();
+        var sender = (org.moddedmite.fishloader.builtin.highway.api.BuiltinPayloadSender) player.playerNetServerHandler.netManager;
+        if (!sender.highway$sendBuiltin(CHANNEL, data))
+            player.playerNetServerHandler.sendPacketToPlayer(new Packet250CustomPayload(CHANNEL, data));
     }
 
     public static void receive(World world, Entity self, byte[] bytes) {

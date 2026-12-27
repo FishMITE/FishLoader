@@ -6,6 +6,12 @@ import java.util.stream.Stream;
 /** Exact external class names provided by fish-highway, never by the MITE jar. */
 public final class HighwayExports {
     public static final Set<String> PARENT = Set.of(
+            "org.moddedmite.fishloader.builtin.highway.api.BuiltinPayloadSender",
+            "net.minecraft.network.RegistryFriendlyByteBuf",
+            "net.minecraft.network.FriendlyByteBuf",
+            "net.minecraft.network.protocol.common.custom.CustomPacketPayload",
+            "net.minecraft.network.protocol.PacketFlow",
+            "net.minecraft.network.ConnectionProtocol",
             "net.neoforged.neoforge.common.util.ValueIOSerializable",
             "net.neoforged.neoforge.transfer.CombinedResourceHandler",
             "net.neoforged.neoforge.transfer.DelegatingResourceHandler",
@@ -85,6 +91,18 @@ public final class HighwayExports {
             "net.minecraft.core.MappedRegistry");
 
     public static final Set<String> KNOT = Set.of(
+            "net.neoforged.neoforge.network.event.RegisterConfigurationTasksEvent",
+            "net.neoforged.neoforge.network.configuration.ICustomConfigurationTask",
+            "net.minecraft.server.network.ConfigurationTask",
+            "net.neoforged.neoforge.network.PacketDistributor",
+            "net.neoforged.neoforge.client.network.ClientPacketDistributor",
+            "net.neoforged.neoforge.network.registration.NetworkRegistry",
+            "net.neoforged.neoforge.network.registration.PayloadRegistrar",
+            "net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent",
+            "net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent",
+            "net.neoforged.neoforge.network.handling.IPayloadContext",
+            "net.neoforged.neoforge.network.handling.IPayloadHandler",
+            "net.neoforged.neoforge.network.registration.HandlerThread",
             "net.neoforged.neoforge.transfer.item.ResourceHandlerSlot",
             "net.minecraft.world.level.material.Fluid",
             "net.minecraft.world.level.material.Fluids",

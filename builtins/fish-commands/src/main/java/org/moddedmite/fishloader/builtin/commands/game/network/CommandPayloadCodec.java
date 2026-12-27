@@ -82,7 +82,7 @@ public final class CommandPayloadCodec {
         }
     }
 
-    private static <T> byte[] gzipEncode(T value, StreamCodec<StreamCodec.IO, T> codec) throws IOException {
+    static <T> byte[] gzipEncode(T value, StreamCodec<StreamCodec.IO, T> codec) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (GZIPOutputStream gzip = new GZIPOutputStream(bytes);
              DataOutputStream out = new DataOutputStream(gzip)) {
@@ -91,10 +91,15 @@ public final class CommandPayloadCodec {
         return bytes.toByteArray();
     }
 
-    private static <T> T gzipDecode(byte[] bytes, StreamCodec<StreamCodec.IO, T> codec) throws IOException {
-        try (GZIPInputStream gzip = new GZIPInputStream(new ByteArrayInputStream(bytes));
-             DataInputStream in = new DataInputStream(gzip)) {
-            return codec.decode(StreamCodec.IO.reading(in));
+    static <T> T gzipDecode(byte[] bytes, StreamCodec<StreamCodec.IO, T> codec) throws IOException {
+        int limit = 16 * 1024 * 1024;
+        try (GZIPInputStream gzip = new GZIPInputStream(new ByteArrayInputStream(bytes))) {
+            byte[] plain = gzip.readNBytes(limit + 1);
+            if (plain.length > limit) throw new IOException("Command payload exceeds 16 MiB");
+            var in = new DataInputStream(new ByteArrayInputStream(plain));
+            T value = codec.decode(StreamCodec.IO.reading(in));
+            if (in.available() != 0) throw new IOException("Trailing command data");
+            return value;
         }
     }
 

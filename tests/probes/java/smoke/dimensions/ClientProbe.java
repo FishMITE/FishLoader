@@ -9,10 +9,17 @@ import org.spongepowered.asm.mixin.injection.callback.*;
 @Mixin(Minecraft.class)
 public class ClientProbe {
     private int stage;
+    private boolean sent;
     @Inject(method="runTick",at=@At("RETURN"))
     private void checkJoin(CallbackInfo ci) throws java.io.IOException {
         var mc = (Minecraft)(Object)this;
         if (mc.theWorld==null || mc.thePlayer==null || stage>4) return;
+        if (!sent) {
+            net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new smoke.DimensionLive.Echo(313));
+            sent = true;
+        }
+        if (!smoke.HudLive.received || !smoke.HudLive.large) return;
+        if (!smoke.HudLive.checkCommands(mc.getNetHandler())) return;
         var dir = java.nio.file.Path.of(System.getProperty("probe.liveDir"));
         if (Boolean.getBoolean("probe.observer")) {
             if (mc.theWorld.getDimensionId()!=3) throw new AssertionError("Observer moved");
@@ -41,6 +48,7 @@ public class ClientProbe {
                 stage++;
             } else if (stage==3 && visible) {
                 java.nio.file.Files.createFile(dir.resolve("reunited"));
+                smoke.HudLive.checkRoutes(true);
                 System.out.println("Isolation verified");
                 stage = 5;
                 mc.theWorld.sendQuittingDisconnectingPacket();
@@ -98,6 +106,7 @@ public class ClientProbe {
             return;
         }
         stage = 5;
+        if (!restart) smoke.HudLive.checkRoutes(false);
         System.out.println("Dimension login verified");
         mc.theWorld.sendQuittingDisconnectingPacket();
         mc.shutdown();

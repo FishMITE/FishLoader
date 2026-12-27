@@ -11,6 +11,10 @@ import net.neoforged.neoforge.registries.DeferredItem;
 import org.moddedmite.fishloader.api.event.ModEvents;
 import net.minecraft.*;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.protocol.PacketFlow;
+import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.network.registration.NetworkRegistry;
+import org.moddedmite.fishloader.builtin.highway.game.network.PayloadSession;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.EntityTypes;
 import net.neoforged.neoforge.common.extensions.*;
@@ -155,6 +159,7 @@ public final class DimensionLive implements ModInitializer {
             throw new AssertionError("Client session filtering");
         reopened.close();
         var original = new ServerPlayer(server, world, "AttachProbe", new ItemInWorldManager(world));
+        checkMemoryPayload(original);
         original.setData(MARKER, 7);
         original.setData(TEMP, 8);
         if (!Integer.valueOf(7).equals(((IEntityExtension) (Object) original).getCapability(PLAYER_MARKER)))
@@ -270,6 +275,21 @@ public final class DimensionLive implements ModInitializer {
         var at = new PlayerTravel.Position(8.5,161,8.5);
         var previous = player.worldObj;
         if (stage==0) {
+            var level = (WorldServer) previous;
+            var observer = manager.getPlayerForUsername("BasinProbe");
+            var peerId = PayloadPeer.Notice.TYPE.id();
+            if (!NetworkRegistry.hasChannel(player.playerNetServerHandler.netManager, peerId)
+                    || NetworkRegistry.hasChannel(observer.playerNetServerHandler.netManager, peerId))
+                throw new AssertionError("Optional channel leaked across sessions");
+            PacketDistributor.sendToAllPlayers(new PayloadPeer.Notice(721));
+            for (var command : List.of("connection LampProbe", "connection BasinProbe", "dump"))
+                if (server.getCommandManager().executeCommand(server, "fish payload " + command, false) <= 0)
+                    throw new AssertionError("Payload diagnostics failed " + command);
+            PacketDistributor.sendToAllPlayers(new Notice("all"));
+            PacketDistributor.sendToPlayersNear(level, player, 8, 161, 8, 64, new Notice("near"));
+            PacketDistributor.sendToPlayersTrackingEntity(player, new Notice("tracking"));
+            PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new Notice("self"));
+            PacketDistributor.sendToPlayersTrackingChunk(level, new ChunkCoordIntPair(0, 0), new Notice("chunk"));
             if (PlayerTravel.scaled(player,ridge,(p,k)->false)!=PlayerTravel.Result.DENIED
                     || PlayerTravel.teleport(player,ridge,new PlayerTravel.Position(Double.NaN,161,8),allow)!=PlayerTravel.Result.OUTSIDE
                     || PlayerTravel.teleport(player,ridge,at,allow)!=PlayerTravel.Result.UNSAFE
@@ -288,6 +308,7 @@ public final class DimensionLive implements ModInitializer {
                 throw new AssertionError("Scale "+result+" "+player.posX+","+player.posY+","+player.posZ);
         } else if (stage==1 || stage==2) {
             if (stage==1) {
+                PacketDistributor.sendToPlayersInDimension((WorldServer) previous, new Notice("dimension"));
                 var home = server.worldServerForDimension(0);
                 var spawn = home.getSpawnPoint();
                 home.setBlock(spawn.posX,160,spawn.posZ,Block.planks.blockID,0,2);
@@ -349,7 +370,120 @@ public final class DimensionLive implements ModInitializer {
         return session.load(roots, candidate -> {}).snapshot();
     }
 
+    private static net.neoforged.neoforge.network.handling.IPayloadContext memoryContext;
+
+    private static void checkMemoryPayload(ServerPlayer player) {
+        class Endpoint extends NetHandler {
+            final MemoryConnection connection = new MemoryConnection(null, this);
+            final boolean server;
+            int replies;
+            boolean configuring = true;
+
+            Endpoint(boolean server) {
+                this.server = server;
+
+            }
+
+            public boolean isServerHandler() { return server; }
+            public INetworkManager getNetManager() { return connection; }
+            public void handleCustomPayload(Packet250CustomPayload packet) {
+                if (!PayloadSession.CHANNEL.equals(packet.channel)) throw new AssertionError(packet.channel);
+                if (server) {
+                    PayloadSession.of(connection).receive(packet.data, PacketFlow.SERVERBOUND, player,
+                            reason -> { throw new AssertionError(reason); });
+                } else if (configuring) {
+                    PayloadSession.of(connection).receive(packet.data, PacketFlow.CLIENTBOUND, null,
+                            reason -> { throw new AssertionError(reason); }, this);
+                } else replies++;
+            }
+        }
+        var client = new Endpoint(false);
+        var server = new Endpoint(true);
+        var login = new org.moddedmite.fishloader.builtin.highway.game.network.MemoryLogin(server.connection, client.connection);
+        int ticks = 0;
+        while (!login.ready()) {
+            if (login.failed() || ++ticks > 10) throw new AssertionError("Memory configuration failed");
+            client.connection.processReadPackets();
+        }
+        if (ticks < 3) throw new AssertionError("Skipped configuration tasks");
+        server.connection.setNetHandler(server);
+        client.configuring = false;
+        var session = PayloadSession.of(client.connection);
+        session.activate();
+        session.send(PacketFlow.SERVERBOUND, new Echo(312));
+        server.connection.processReadPackets();
+        client.connection.processReadPackets();
+        if (client.replies != 1) throw new AssertionError("Memory connection lost payload reply");
+        var pending = java.util.concurrent.CompletableFuture.supplyAsync(() ->
+                memoryContext.enqueueWork(() -> { throw new AssertionError("Stale payload work ran"); })).join();
+        server.connection.closeConnections();
+        if (!pending.isCancelled()) throw new AssertionError("Pending payload work survived disconnect");
+        memoryContext = null;
+        client.connection.closeConnections();
+        try {
+            session.send(PacketFlow.SERVERBOUND, new Echo(312));
+            throw new AssertionError("Closed connection accepted payload");
+        } catch (IllegalStateException expected) {}
+    }
+
+    public record Echo(int value) implements net.minecraft.network.protocol.common.custom.CustomPacketPayload {
+        public static final Type<Echo> TYPE = new Type<>(Identifier.parse("dimension_live:payload_round_trip"));
+        public Type<Echo> type() { return TYPE; }
+    }
+
+    public record Notice(String text) implements net.minecraft.network.protocol.common.custom.CustomPacketPayload {
+        public static final Type<Notice> TYPE = new Type<>(Identifier.parse("dimension_live:notice"));
+        public Type<Notice> type() { return TYPE; }
+    }
+
+    private record Setup(int step) implements net.neoforged.neoforge.network.configuration.ICustomConfigurationTask {
+        public net.minecraft.server.network.ConfigurationTask.Type type() {
+            return new net.minecraft.server.network.ConfigurationTask.Type("dimension_live:setup_" + step);
+        }
+
+        public void run(java.util.function.Consumer<net.minecraft.network.protocol.common.custom.CustomPacketPayload> sender) {
+            sender.accept(new Echo(step));
+        }
+    }
+
     public void onInitialize() {
+        ModEvents.get("dimension_live").addListener(
+                net.neoforged.neoforge.network.event.RegisterConfigurationTasksEvent.class, event -> {
+                    event.register(new Setup(1));
+                    event.register(new Setup(2));
+                });
+        ModEvents.get("dimension_live").addListener(
+                net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent.class, event ->
+                event.registrar("1").configurationBidirectional(Echo.TYPE,
+                        net.minecraft.network.codec.ByteBufCodecs.VAR_INT.map(Echo::new, Echo::value), (msg, ctx) -> {
+                    ctx.finishCurrentTask(new Setup(msg.value()).type());
+                    System.out.println("Configuration verified " + msg.value());
+                }, (msg, ctx) -> {
+                    if (ctx.protocol() != net.minecraft.network.ConnectionProtocol.CONFIGURATION)
+                        throw new AssertionError("Wrong phase");
+                    try {
+                        ctx.player();
+                        throw new AssertionError("Player exposed before login");
+                    } catch (UnsupportedOperationException expected) {}
+                    ctx.reply(new Echo(msg.value()));
+                }));
+        ModEvents.get("dimension_live").addListener(
+                net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent.class, event ->
+                event.registrar("1").largeClientbound().playToClient(Notice.TYPE,
+                        net.minecraft.network.codec.ByteBufCodecs.STRING_UTF8.map(Notice::new, Notice::text)));
+        ModEvents.get("dimension_live").addListener(
+                net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent.class, event ->
+                event.registrar("1").playBidirectional(Echo.TYPE, net.minecraft.network.codec.StreamCodec.composite(
+                        net.minecraft.network.codec.ByteBufCodecs.VAR_INT, Echo::value, Echo::new), (msg, ctx) -> {
+                    if (msg.value() == 313) {
+                        var player = (ServerPlayer) ctx.player();
+                        if (!NetworkRegistry.hasChannel(player.playerNetServerHandler.netManager, Notice.TYPE.id()))
+                            throw new AssertionError("Missing negotiated notice");
+                        PacketDistributor.sendToPlayer(player, new Notice("雪".repeat(32000)));
+                    } else if (!ctx.flow().isServerbound() || msg.value() != 312) throw new AssertionError("Bad request");
+                    if (msg.value() == 312) memoryContext = ctx;
+                    ctx.enqueueWork(() -> ctx.reply(new Echo(ctx.player().entityId))).join();
+                }));
         ModEvents.get("dimension_live").addListener(RegisterCapabilitiesEvent.class, event -> {
             event.registerBlock(Capabilities.Item.BLOCK, (world, pos, state, tile, side) -> {
                 if (side != Direction.UP || !pos.equals(new BlockPos(8,190,8))) return null;

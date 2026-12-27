@@ -10,8 +10,11 @@ public final class DataMapSender {
 
     public static void send(ServerPlayer player) {
         if (!(player.playerNetServerHandler.netManager instanceof TcpConnection)) return;
-        DataMapSync.frames(DataMapPacks.snapshot(), bytes -> player.playerNetServerHandler.sendPacketToPlayer(
-                new Packet250CustomPayload(DataMapSync.CHANNEL, bytes)));
+        var sender = (org.moddedmite.fishloader.builtin.highway.api.BuiltinPayloadSender) player.playerNetServerHandler.netManager;
+        DataMapSync.frames(DataMapPacks.snapshot(), bytes -> {
+            if (!sender.highway$sendBuiltin(DataMapSync.CHANNEL, bytes))
+                player.playerNetServerHandler.sendPacketToPlayer(new Packet250CustomPayload(DataMapSync.CHANNEL, bytes));
+        });
     }
 
     static void broadcast() {

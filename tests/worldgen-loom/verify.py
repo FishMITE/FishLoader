@@ -21,6 +21,8 @@ if expected != resources(project / "snapshot-intermediary"):
 expected.update({name: data for name, data in resources(project / "src/main/resources").items()
                  if name.startswith(("data/", "assets/"))})
 with zipfile.ZipFile(jar) as archive:
+    if "example/PayloadExample.class" not in archive.namelist():
+        sys.exit("Missing payload example")
     if "example/SpellRegistered.class" not in archive.namelist():
         sys.exit("Missing shared condition codec")
     names = [name for name in archive.namelist() if name.startswith(("data/", "assets/")) and not name.endswith("/")]

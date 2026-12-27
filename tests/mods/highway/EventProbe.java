@@ -14,6 +14,11 @@ import net.minecraft.core.component.DataComponentType;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.registration.NetworkRegistry;
 import net.neoforged.neoforge.capabilities.*;
 import net.neoforged.neoforge.transfer.item.*;
 import net.minecraft.world.level.material.*;
@@ -208,6 +213,17 @@ public final class EventProbe {
     private static final ItemCapability<String, Void> LABEL = ItemCapability.createVoid(CAP_ID, String.class);
     private static final BlockCapability<String, net.minecraft.core.Direction> SIDE =
             BlockCapability.createSided(CAP_ID, String.class);
+    private record Ping(int sequence) implements CustomPacketPayload {
+        static final Type<Ping> TYPE = new Type<>(Identifier.parse("example:ping"));
+        public Type<Ping> type() { return TYPE; }
+    }
+
+    @SubscribeEvent
+    static void payloads(RegisterPayloadHandlersEvent event) {
+        event.registrar("1").playToServer(Ping.TYPE,
+                StreamCodec.composite(ByteBufCodecs.VAR_INT, Ping::sequence, Ping::new), (ping, ctx) -> {});
+    }
+
     private static RegisterCapabilitiesEvent capabilities;
 
     @SubscribeEvent
@@ -312,6 +328,7 @@ public final class EventProbe {
         var entityLabel = EntityCapability.createVoid(CAP_ID, String.class);
         if (!"item".equals(new net.minecraft.EntityItem(null).getCapability(entityLabel)))
             throw new AssertionError("Entity capability lookup");
+        if (!NetworkRegistry.play().containsKey(Ping.TYPE.id())) throw new AssertionError("Missing ping payload");
         if (capabilities == null || SIDE.isProxyable() || !capabilities.isItemRegistered(LABEL, CHIP.get())
                 || !"chip".equals(new net.minecraft.ItemStack(CHIP.get()).getCapability(LABEL)))
             throw new AssertionError("Capability registration");

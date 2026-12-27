@@ -226,3 +226,9 @@ tasks.register('checkTransferRelease') {
     description = 'Verify transfer transactions, menu slots, storage reload, automation and diagnostics.'
     dependsOn 'checkCapabilitiesRelease'
 }
+
+tasks.register('checkPayloadRelease') {
+    group = 'verification'
+    description = 'Verify payload codecs, configuration, multi-mod delivery and diagnostics on both sides.'
+    dependsOn 'checkTransferRelease', ':builtins:fish-commands:test', ':builtins:fish-handshake:test'
+}

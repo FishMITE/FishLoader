@@ -20,6 +20,31 @@ public final class ByteBufCodecs {
     });
     public static final StreamCodec<StreamCodec.IO, String> STRING_UTF8 = stringUtf8(32767);
 
+    public static final StreamCodec<StreamCodec.IO, Integer> INT = StreamCodec.ofIO(DataOutput::writeInt, DataInput::readInt);
+    public static final StreamCodec<StreamCodec.IO, Long> LONG = StreamCodec.ofIO(DataOutput::writeLong, DataInput::readLong);
+
+    public static <B extends StreamCodec.IO, T> StreamCodec<B, java.util.Optional<T>> optional(StreamCodec<B, T> codec) {
+        return StreamCodec.of((buf, value) -> {
+            BOOL.encode(buf, value.isPresent());
+            if (value.isPresent()) codec.encode(buf, value.get());
+        }, buf -> BOOL.decode(buf) ? java.util.Optional.of(codec.decode(buf)) : java.util.Optional.empty());
+    }
+
+    public static <B extends StreamCodec.IO, T> StreamCodec<B, java.util.List<T>> list(StreamCodec<B, T> codec, int max) {
+        if (max < 0) throw new IllegalArgumentException("Negative list limit");
+        return StreamCodec.of((buf, values) -> {
+            if (values.size() > max) throw new IOException("List too long");
+            VAR_INT.encode(buf, values.size());
+            for (T value : values) codec.encode(buf, value);
+        }, buf -> {
+            int count = VAR_INT.decode(buf);
+            if (count < 0 || count > max) throw new IOException("Invalid list length");
+            var values = new java.util.ArrayList<T>();
+            for (int i = 0; i < count; i++) values.add(codec.decode(buf));
+            return java.util.List.copyOf(values);
+        });
+    }
+
     public static void writeVarInt(DataOutput out, int value) throws IOException {
         while ((value & ~127) != 0) {
             out.writeByte((value & 127) | 128);

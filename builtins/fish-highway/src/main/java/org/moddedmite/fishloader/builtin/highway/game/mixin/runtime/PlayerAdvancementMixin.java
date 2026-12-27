@@ -31,7 +31,10 @@ public abstract class PlayerAdvancementMixin implements AdvancementPacks.Holder 
     private void highway$inventory(CallbackInfo ci) {
         if ((Object)this instanceof ServerPlayer player && player.playerNetServerHandler != null) {
             AdvancementPacks.scan(player);
-            highway$progress.flush(player::sendPacket);
+            var sender = (org.moddedmite.fishloader.builtin.highway.api.BuiltinPayloadSender) player.playerNetServerHandler.netManager;
+            highway$progress.flush(packet -> {
+                if (!sender.highway$sendBuiltin(packet.channel, packet.data)) player.sendPacket(packet);
+            });
         }
     }
 }

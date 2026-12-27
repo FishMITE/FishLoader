@@ -270,6 +270,9 @@ public final class RegistryBootstrap {
             RuntimeStates.initialize();
             RegistryLayout.initialize();
             net.neoforged.neoforge.capabilities.CapabilityHooks.init();
+            net.neoforged.neoforge.network.registration.NetworkRegistry.init(
+                    loader.getEnvironmentType() == net.fabricmc.api.EnvType.CLIENT);
+            org.moddedmite.fishloader.builtin.highway.game.network.PayloadReport.install();
             state = State.FROZEN;
             report.publish(tags);
             DataFiles.REPORT.finish(null, new com.google.gson.Gson()::toJson);

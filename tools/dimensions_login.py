@@ -1,5 +1,6 @@
 """Join a disposable dedicated server directly in a custom dimension."""
 from highway_live import BASE, launch, finish
+import json
 import pathlib
 import socket
 import tempfile
@@ -63,6 +64,24 @@ for attempt in range(4):
                 if observer.wait(10)!=0 or 'Isolation verified' not in observer_log.read_text(errors='replace'):
                     raise RuntimeError(observer_log)
             trace = log.read_text(errors='replace')
+            if attempt == 0:
+                reports = run / 'server0/debug/payload'
+                channels = json.loads((reports / 'channels.json').read_text())
+                connections = json.loads((reports / 'connections.json').read_text())
+                owners = {c['owner'] for c in channels if c['id'].endswith(':notice')}
+                if owners != {'payload_peer', 'dimension_live'}:
+                    raise RuntimeError(reports)
+                key = 'PLAY payload_peer:notice'
+                lamp, basin = connections['LampProbe'], connections['BasinProbe']
+                if key not in lamp['enabled'] or key in basin['enabled'] or lamp['traffic'][key+' sent'] != 1:
+                    raise RuntimeError(reports)
+                if lamp['traffic']['CONFIGURATION dimension_live:payload_round_trip received'] != 2:
+                    raise RuntimeError(reports)
+                if 'Optional payload verified' not in output.read_text(errors='replace'):
+                    raise RuntimeError(output)
+                if json.loads((reports / 'failures.json').read_text()):
+                    raise RuntimeError(reports)
+                print('Payload coexistence and diagnostics verified', flush=True)
             if attempt==0 and 'Player interactions verified' not in trace:
                 raise RuntimeError(log)
             if attempt>0 and 'Restored dimension from player data' not in trace:

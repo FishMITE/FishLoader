@@ -33,9 +33,113 @@ public interface StreamCodec<B, V> {
         return of((buffer, value) -> encode(buffer, write.apply(value)), buffer -> read.apply(decode(buffer)));
     }
 
+
+    @FunctionalInterface
+    interface MemberEncoder<B, V> {
+        void encode(V value, B buffer) throws IOException;
+    }
+
+    static <B, V> StreamCodec<B, V> ofMember(MemberEncoder<B, V> writer, Decoder<B, V> reader) {
+        return of((buf, value) -> writer.encode(value, buf), reader);
+    }
+
+    static <B, V, T1> StreamCodec<B, V> composite(
+            StreamCodec<? super B, T1> c1, Function<V, T1> get1,
+            Function<T1, V> make) {
+        return of((buf, value) -> {
+            c1.encode(buf, get1.apply(value));
+        }, buf -> make.apply(c1.decode(buf)));
+    }
+
+    static <B, V, T1, T2> StreamCodec<B, V> composite(
+            StreamCodec<? super B, T1> c1, Function<V, T1> get1,
+            StreamCodec<? super B, T2> c2, Function<V, T2> get2,
+            java.util.function.BiFunction<T1, T2, V> make) {
+        return of((buf, value) -> {
+            c1.encode(buf, get1.apply(value));
+            c2.encode(buf, get2.apply(value));
+        }, buf -> make.apply(c1.decode(buf), c2.decode(buf)));
+    }
+
+    interface Constructor3<T1, T2, T3, V> { V apply(T1 v1, T2 v2, T3 v3); }
+
+    static <B, V, T1, T2, T3> StreamCodec<B, V> composite(
+            StreamCodec<? super B, T1> c1, Function<V, T1> get1,
+            StreamCodec<? super B, T2> c2, Function<V, T2> get2,
+            StreamCodec<? super B, T3> c3, Function<V, T3> get3,
+            Constructor3<T1, T2, T3, V> make) {
+        return of((buf, value) -> {
+            c1.encode(buf, get1.apply(value));
+            c2.encode(buf, get2.apply(value));
+            c3.encode(buf, get3.apply(value));
+        }, buf -> make.apply(c1.decode(buf), c2.decode(buf), c3.decode(buf)));
+    }
+
+    interface Constructor4<T1, T2, T3, T4, V> { V apply(T1 v1, T2 v2, T3 v3, T4 v4); }
+
+    static <B, V, T1, T2, T3, T4> StreamCodec<B, V> composite(
+            StreamCodec<? super B, T1> c1, Function<V, T1> get1,
+            StreamCodec<? super B, T2> c2, Function<V, T2> get2,
+            StreamCodec<? super B, T3> c3, Function<V, T3> get3,
+            StreamCodec<? super B, T4> c4, Function<V, T4> get4,
+            Constructor4<T1, T2, T3, T4, V> make) {
+        return of((buf, value) -> {
+            c1.encode(buf, get1.apply(value));
+            c2.encode(buf, get2.apply(value));
+            c3.encode(buf, get3.apply(value));
+            c4.encode(buf, get4.apply(value));
+        }, buf -> make.apply(c1.decode(buf), c2.decode(buf), c3.decode(buf), c4.decode(buf)));
+    }
+
+    interface Constructor5<T1, T2, T3, T4, T5, V> { V apply(T1 v1, T2 v2, T3 v3, T4 v4, T5 v5); }
+
+    static <B, V, T1, T2, T3, T4, T5> StreamCodec<B, V> composite(
+            StreamCodec<? super B, T1> c1, Function<V, T1> get1,
+            StreamCodec<? super B, T2> c2, Function<V, T2> get2,
+            StreamCodec<? super B, T3> c3, Function<V, T3> get3,
+            StreamCodec<? super B, T4> c4, Function<V, T4> get4,
+            StreamCodec<? super B, T5> c5, Function<V, T5> get5,
+            Constructor5<T1, T2, T3, T4, T5, V> make) {
+        return of((buf, value) -> {
+            c1.encode(buf, get1.apply(value));
+            c2.encode(buf, get2.apply(value));
+            c3.encode(buf, get3.apply(value));
+            c4.encode(buf, get4.apply(value));
+            c5.encode(buf, get5.apply(value));
+        }, buf -> make.apply(c1.decode(buf), c2.decode(buf), c3.decode(buf), c4.decode(buf), c5.decode(buf)));
+    }
+
+    interface Constructor6<T1, T2, T3, T4, T5, T6, V> { V apply(T1 v1, T2 v2, T3 v3, T4 v4, T5 v5, T6 v6); }
+
+    static <B, V, T1, T2, T3, T4, T5, T6> StreamCodec<B, V> composite(
+            StreamCodec<? super B, T1> c1, Function<V, T1> get1,
+            StreamCodec<? super B, T2> c2, Function<V, T2> get2,
+            StreamCodec<? super B, T3> c3, Function<V, T3> get3,
+            StreamCodec<? super B, T4> c4, Function<V, T4> get4,
+            StreamCodec<? super B, T5> c5, Function<V, T5> get5,
+            StreamCodec<? super B, T6> c6, Function<V, T6> get6,
+            Constructor6<T1, T2, T3, T4, T5, T6, V> make) {
+        return of((buf, value) -> {
+            c1.encode(buf, get1.apply(value));
+            c2.encode(buf, get2.apply(value));
+            c3.encode(buf, get3.apply(value));
+            c4.encode(buf, get4.apply(value));
+            c5.encode(buf, get5.apply(value));
+            c6.encode(buf, get6.apply(value));
+        }, buf -> make.apply(c1.decode(buf), c2.decode(buf), c3.decode(buf), c4.decode(buf), c5.decode(buf), c6.decode(buf)));
+    }
+
     /** Adapter for the separate input and output interfaces of legacy packets. */
-    record IO(DataInput input, DataOutput output) {
-        public IO {
+    class IO {
+        private final DataInput input;
+        private final DataOutput output;
+
+        public DataInput input() { return input; }
+        public DataOutput output() { return output; }
+
+        public IO(DataInput input, DataOutput output) {
+            this.input = input;
+            this.output = output;
             if ((input == null) == (output == null)) throw new IllegalArgumentException("Expected one stream");
         }
 

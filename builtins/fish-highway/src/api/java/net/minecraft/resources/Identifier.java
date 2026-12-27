@@ -18,6 +18,9 @@ public final class Identifier implements Comparable<Identifier> {
         return id == null ? DataResult.error(() -> "Invalid identifier: " + value) : DataResult.success(id);
     }, Identifier::toString);
 
+    public static final net.minecraft.network.codec.StreamCodec<net.minecraft.network.codec.StreamCodec.IO, Identifier>
+            STREAM_CODEC = net.minecraft.network.codec.ByteBufCodecs.STRING_UTF8.map(Identifier::parse, Identifier::toString);
+
     private final String namespace;
     private final String path;
 

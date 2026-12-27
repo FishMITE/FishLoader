@@ -68,6 +68,10 @@ public class LiveClient {
             } else System.out.println("Live renderer read color 23");
             if (!matches(mc.thePlayer.inventory, 7)) return;
             System.out.println("Live components verified");
+            boolean enabled = net.neoforged.neoforge.network.registration.NetworkRegistry.hasChannel(
+                    mc.getNetHandler().getNetManager(), net.minecraft.resources.Identifier.parse("fish:datamaps"));
+            if (enabled == Boolean.getBoolean("probe.legacyPayload")) throw new AssertionError("Wrong payload mode");
+            if (!enabled) System.out.println("Live legacy payload fallback verified");
             System.out.println("Live lamp verified");
             mc.theWorld.sendQuittingDisconnectingPacket();
             mc.shutdown();

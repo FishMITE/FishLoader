@@ -74,6 +74,12 @@ public class Commands {
                     .executes(ctx -> dataMaps(ctx.getSource(), action, ctx.getArgument("query", String.class))));
             maps.then(node);
         }
+        var payload = literal("payload");
+        for (String action : java.util.List.of("list", "dump"))
+            payload.then(literal(action).executes(ctx -> payload(ctx.getSource(), action, "")));
+        for (String action : java.util.List.of("inspect", "connection"))
+            payload.then(literal(action).then(argument("target", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
+                    .executes(ctx -> payload(ctx.getSource(), action, ctx.getArgument("target", String.class)))));
         var transfer = literal("transfer");
         transfer.then(literal("dump").executes(ctx -> capabilities(ctx.getSource(), "transfer_dump", "")));
         transfer.then(literal("inspect").then(argument("target", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
@@ -90,7 +96,7 @@ public class Commands {
         attachments.then(literal("inspect").then(argument("target", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
                 .executes(ctx -> attachments(ctx.getSource(), "inspect", ctx.getArgument("target", String.class)))));
         dispatcher.register(literal("fish").requires(hasPermission(CommandPermissionLevels.LEVEL_ADMINS))
-                .then(maps).then(attachments).then(caps).then(transfer));
+                .then(maps).then(attachments).then(caps).then(transfer).then(payload));
         EffectCommands.register(dispatcher);
         EnchantCommand.register(dispatcher);
         GameModeCommand.register(dispatcher);
@@ -101,6 +107,19 @@ public class Commands {
         SummonCommand.register(dispatcher);
         TeleportCommand.register(dispatcher);
         TimeCommand.register(dispatcher);
+    }
+
+    private static int payload(CommandSourceStack source, String action, String query) {
+        try {
+            Object target = action.equals("connection") ? attachmentTarget(source, new String[]{"player", query.trim()}) : query.trim();
+            var lines = org.moddedmite.fishloader.builtin.highway.api.PayloadDiagnostics.of(net.minecraft.Packet.class)
+                    .execute(action, target);
+            for (String line : lines) source.sendSuccess(line, false);
+            return lines.size();
+        } catch (java.io.IOException | RuntimeException error) {
+            source.sendFailure(error.toString());
+            return 0;
+        }
     }
 
     private static int capabilities(CommandSourceStack source, String action, String query) {

@@ -3,6 +3,8 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin.network;
 import com.llamalad7.mixinextras.sugar.Local;
 import org.moddedmite.fishloader.builtin.highway.game.AttachmentNetwork;
 import net.minecraft.*;
+import net.minecraft.network.protocol.PacketFlow;
+import org.moddedmite.fishloader.builtin.highway.game.network.PayloadSession;
 import org.moddedmite.fishloader.builtin.highway.game.ClientAttachmentFile;
 import net.neoforged.neoforge.attachment.SessionData;
 import org.moddedmite.fishloader.builtin.highway.game.DataMapSync;
@@ -55,12 +57,30 @@ public abstract class ClientMappingMixin implements AdvancementSync.Connection, 
 
     @Inject(method = "handleCustomPayload", at = @At("HEAD"), cancellable = true)
     private void highway$progress(Packet250CustomPayload packet, CallbackInfo ci) {
+        if (PayloadSession.CHANNEL.equals(packet.channel)) {
+            var network = ((NetClientHandler)(Object)this).getNetManager();
+            PayloadSession.of(network).receive(packet.data, PacketFlow.CLIENTBOUND, Minecraft.getMinecraft().thePlayer,
+                    reason -> network.networkShutdown("disconnect.genericReason", reason), (NetClientHandler)(Object)this);
+            ci.cancel();
+            return;
+        }
         if (AttachmentNetwork.CHANNEL.equals(packet.channel)) {
             AttachmentNetwork.receive(worldClient, Minecraft.getMinecraft().thePlayer, packet.data);
             ci.cancel();
             return;
         }
         if (highway$maps.receive(packet) || highway$advancements.receive(packet)) ci.cancel();
+    }
+
+    @Inject(method = "handleLogin", at = @At("HEAD"), cancellable = true)
+    private void highway$play(Packet1Login login, CallbackInfo ci) {
+        var network = ((NetClientHandler)(Object)this).getNetManager();
+        try {
+            PayloadSession.of(network).activate();
+        } catch (IllegalStateException | IllegalArgumentException ex) {
+            network.networkShutdown("disconnect.genericReason", ex.getMessage());
+            ci.cancel();
+        }
     }
 
     @Shadow private WorldClient worldClient;

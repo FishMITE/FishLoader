@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.commands.game.network;
 
+import org.moddedmite.fishloader.builtin.highway.api.BuiltinPayloadSender;
 import com.mojang.brigadier.suggestion.Suggestions;
 import java.io.IOException;
 import java.util.Optional;
@@ -61,16 +62,16 @@ public final class ClientCommandState {
     }
 
     public boolean receive(Packet250CustomPayload packet) {
-        if (CommandPayloadCodec.CHANNEL_COMMANDS.equals(packet.channel)) {
+        if (CommandPayloadCodec.CHANNEL_COMMANDS.equals(packet.channel) || BuiltinPayloadSender.TREE.equals(packet.channel)) {
             try {
-                Optional<ClientboundCommandsPacket> tree = this.assembler.accept(packet);
+                Optional<ClientboundCommandsPacket> tree = BuiltinPayloadSender.TREE.equals(packet.channel)
+                        ? Optional.of(CommandPayloadCodec.gzipDecode(packet.data, ClientboundCommandsPacket.STREAM_CODEC))
+                        : this.assembler.accept(packet);
                 if (tree.isPresent()) {
                     SuggestionBox box = this.treeTransform.apply(SuggestionBox.fromPacket(tree.get()));
                     this.suggestionBox = box;
                     Consumer<SuggestionBox> listener = this.onTreeUpdated;
-                    if (listener != null) {
-                        listener.accept(box);
-                    }
+                    if (listener != null) listener.accept(box);
                 }
             } catch (IOException | RuntimeException ignored) {
             }

@@ -19,7 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Mixin(Packet2ClientProtocol.class)
-public abstract class Packet2ClientProtocolTrans implements FMLClientProtocol {
+public abstract class Packet2ClientProtocolTrans implements FMLClientProtocol, org.moddedmite.fishloader.builtin.highway.api.RegistryHandshake.PayloadPeer {
     @Unique private LoginPayload fishloader$login;
 
     @Override

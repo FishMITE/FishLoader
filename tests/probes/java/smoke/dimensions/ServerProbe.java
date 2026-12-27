@@ -72,6 +72,10 @@ public class ServerProbe {
             if (server.getCommandManager().executeCommand(server, "fish transfer " + action, false) <= 0)
                 throw new AssertionError("Transfer command failed " + action);
         }
+        for (String action : new String[]{"list", "inspect dimension_live:payload_round_trip", "dump"}) {
+            if (server.getCommandManager().executeCommand(server, "fish payload " + action, false) <= 0)
+                throw new AssertionError("Payload command failed " + action);
+        }
         System.out.println("Dimension probe verified reload="+reload);
         server.initiateShutdown();
     }

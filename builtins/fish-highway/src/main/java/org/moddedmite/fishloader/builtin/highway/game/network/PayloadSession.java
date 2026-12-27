@@ -1,0 +1,343 @@
+package org.moddedmite.fishloader.builtin.highway.game.network;
+
+import java.io.*;
+import java.util.*;
+import java.util.concurrent.*;
+import net.neoforged.neoforge.network.registration.HandlerThread;
+import java.util.function.*;
+import net.minecraft.*;
+import net.minecraft.network.ConnectionProtocol;
+import net.neoforged.neoforge.network.event.RegisterConfigurationTasksEvent;
+import org.moddedmite.fishloader.api.event.ModEvents;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+import net.neoforged.neoforge.network.registration.NetworkRegistry;
+
+import static org.moddedmite.fishloader.builtin.highway.game.network.PayloadWire.*;
+
+/** One session per network manager. R196 queues Packet250 for the receiving game thread. */
+public final class PayloadSession {
+    public static final String CHANNEL = "fish:payload";
+    public interface Access { PayloadSession highway$payloads(); }
+    public static PayloadSession of(INetworkManager network) { return ((Access) network).highway$payloads(); }
+
+    private enum Phase { NEW, WAITING, AGREED, PLAY, CLOSED }
+    private volatile Phase phase = Phase.NEW;
+    private Set<Identifier> enabled = Set.of();
+    private final INetworkManager network;
+    private final PayloadReport.Traffic traffic = new PayloadReport.Traffic();
+
+    synchronized PayloadReport.Connection snapshot() {
+        var channels = new TreeSet<String>();
+        enabled.forEach(id -> channels.add("PLAY " + id));
+        configuration.forEach(id -> channels.add("CONFIGURATION " + id));
+        return new PayloadReport.Connection(phase.name(), channels, traffic.snapshot(), queued);
+    }
+
+    private final ConfigurationQueue tasks = new ConfigurationQueue();
+    private boolean collected;
+    private Set<Identifier> configuration = Set.of();
+
+    private static Identifier configKey(Identifier id) {
+        return Identifier.fromNamespaceAndPath("fish_config", id.getNamespace() + "/" + id.getPath());
+    }
+
+    private static Map<Identifier,Channel> channels() {
+        var all = new TreeMap<>(manifest(NetworkRegistry.play()));
+        manifest(NetworkRegistry.configuration()).forEach((id, channel) -> all.put(configKey(id), channel));
+        return all;
+    }
+
+    private void agree(Map<Identifier,Channel> remote) {
+        Set<Identifier> common;
+        try { common = negotiate(channels(), remote); }
+        catch (IllegalArgumentException ex) {
+            PayloadReport.failures.count("negotiation", 1);
+            throw ex;
+        }
+        var config = new HashSet<Identifier>();
+        for (var id : NetworkRegistry.configuration().keySet())
+            if (common.contains(configKey(id))) config.add(id);
+        configuration = Set.copyOf(config);
+        var play = new HashSet<>(NetworkRegistry.play().keySet());
+        play.retainAll(common);
+        enabled = Set.copyOf(play);
+    }
+
+    public void loginFrame(byte[] bytes, Consumer<String> reject, NetHandler listener) throws IOException {
+        if (phase == Phase.WAITING) {
+            if (bytes != null) traffic.count("receivedFrameBytes", bytes.length);
+            handshake(bytes, true);
+        }
+        else if (phase == Phase.AGREED) receive(bytes, PacketFlow.SERVERBOUND, null, reject, listener);
+        else throw new IOException("Unexpected login payload");
+    }
+
+    public PayloadSession(INetworkManager network) { this.network = network; }
+
+    public synchronized boolean begin(boolean supported) throws IOException {
+        if (phase == Phase.WAITING || phase == Phase.CLOSED) return false;
+        if (phase == Phase.NEW && supported) {
+            byte[] offer = hello(OFFER, channels());
+            phase = Phase.WAITING;
+            transmit(offer);
+            return false;
+        }
+        if (phase == Phase.NEW) {
+            agree(Map.of());
+            phase = Phase.AGREED;
+        }
+        if (!collected) {
+            collected = true;
+            var event = new RegisterConfigurationTasksEvent(network);
+            ModEvents.broadcast(() -> event);
+            event.getConfigurationTasks().forEach(tasks::add);
+        }
+        try {
+            if (!tasks.advance(System.nanoTime(), payload -> sendConfig(PacketFlow.CLIENTBOUND, payload))) return false;
+        } catch (RuntimeException ex) {
+            PayloadReport.failures.count("configuration", 1);
+            throw ex;
+        }
+        activate();
+        return true;
+    }
+
+    public synchronized void activate() {
+        if (network instanceof MemoryConnection && phase == Phase.PLAY) return;
+        if (phase == Phase.NEW) {
+            // Integrated client and server share a frozen registry. Legacy peers advertise no channels.
+            agree(network instanceof MemoryConnection ? channels() : Map.of());
+        } else if (phase != Phase.AGREED) throw new IllegalStateException("Unexpected payload login " + phase);
+        phase = Phase.PLAY;
+    }
+
+    public synchronized void handshake(byte[] bytes, boolean server) throws IOException {
+        if (phase != (server ? Phase.WAITING : Phase.NEW)) throw new IOException("Unexpected payload handshake");
+        var remote = decode(bytes, server ? ACCEPT : OFFER, null, Set.of(), Map.of());
+        agree(remote.manifest());
+        phase = Phase.AGREED;
+        if (!server) transmit(hello(ACCEPT, channels()));
+    }
+
+    private final PayloadParts parts = new PayloadParts();
+    private final Queue<byte[]> outbound = new ArrayDeque<>();
+    private int sequence, offset, queued;
+    private final Queue<Work<?>> main = new ArrayDeque<>();
+    private final ThreadPoolExecutor worker = new ThreadPoolExecutor(0, 1, 10, TimeUnit.SECONDS,
+            new ArrayBlockingQueue<>(64), Thread.ofVirtual().name("Fish payload worker").factory());
+
+    private record Work<T>(Supplier<T> task, CompletableFuture<T> result) {
+        void run() {
+            if (result.isDone()) return;
+            try { result.complete(task.get()); }
+            catch (RuntimeException ex) { result.completeExceptionally(ex); }
+        }
+    }
+
+    public boolean hasChannel(Identifier id) {
+        return phase == Phase.PLAY ? enabled.contains(id) : phase == Phase.AGREED && configuration.contains(id);
+    }
+
+    public synchronized void close() {
+        phase = Phase.CLOSED;
+        tasks.clear();
+        parts.clear();
+        outbound.clear();
+        worker.shutdownNow();
+        while (!main.isEmpty()) main.remove().result.cancel(false);
+    }
+
+    // Called from processReadPackets on the receiving game thread, including integrated play.
+    public void tick() {
+        if (phase != Phase.PLAY && phase != Phase.AGREED) return;
+        parts.expire(System.nanoTime());
+        for (int i = 0; i < 64; i++) {
+            Work<?> work;
+            synchronized (this) { work = main.poll(); }
+            if (work == null) break;
+            if (phase == Phase.PLAY || phase == Phase.AGREED) work.run();
+            else work.result.cancel(false);
+        }
+        flush();
+    }
+
+    private synchronized void flush() {
+        // Pace large sends below the legacy TCP queue limit and preserve order with later packets.
+        for (int i = 0; i < 4 && !outbound.isEmpty(); i++) {
+            var data = outbound.element();
+            if (data.length > MAX) {
+                if (offset == 0) sequence++;
+                transmit(PayloadParts.slice(data, sequence, offset));
+                offset = PayloadParts.advance(offset);
+                if (offset < data.length) continue;
+            } else transmit(data);
+            offset = 0;
+            queued -= outbound.remove().length;
+        }
+    }
+
+    private synchronized void submit(byte[] data, boolean snapshot) {
+        if (phase != Phase.PLAY) throw new IllegalStateException("Closed payload session");
+        if (data.length <= MAX && outbound.isEmpty()) transmit(data);
+        else {
+            // Data map snapshots retain their existing 8 MiB bound across all segments.
+            int capacity = (snapshot || queued > 2 * PayloadParts.LIMIT) ? 10 : 2;
+            if (queued + data.length > capacity * PayloadParts.LIMIT || outbound.size() >= 512)
+                throw new IllegalStateException("Payload send queue full");
+            outbound.add(data);
+            queued += data.length;
+        }
+    }
+
+    private void transmit(byte[] bytes) {
+        network.addToSendQueue(new Packet250CustomPayload(CHANNEL, bytes));
+        traffic.count("sentFrameBytes", bytes.length);
+    }
+
+    private synchronized void sendConfig(PacketFlow flow, CustomPacketPayload payload) {
+        var id = payload.type().id();
+        if (phase != Phase.AGREED || !configuration.contains(id))
+            throw new IllegalStateException("Unavailable configuration payload " + id);
+        var entry = NetworkRegistry.configuration().get(id);
+        check(entry, flow);
+        try {
+            transmit(encode(entry, payload, flow, CONFIG));
+            traffic.count("CONFIGURATION " + id + " sent", 1);
+        }
+        catch (IOException ex) { throw new UncheckedIOException("Configuration payload " + id, ex); }
+    }
+
+    public void send(PacketFlow flow, CustomPacketPayload payload) {
+        var id = payload.type().id();
+        if (phase != Phase.PLAY || !enabled.contains(id))
+            throw new IllegalStateException("Payload unavailable " + id + " in " + phase);
+        var entry = NetworkRegistry.play().get(id);
+        check(entry, flow);
+        try {
+            submit(encode(entry, payload, flow), payload instanceof BuiltinPayload && id.toString().equals("fish:datamaps"));
+            traffic.count("PLAY " + id + " sent", 1);
+        } catch (IOException ex) {
+            PayloadReport.failures.count("encode", 1);
+            throw new UncheckedIOException("Encoding " + id + " from " + entry.owner(), ex);
+        } catch (RuntimeException ex) {
+            PayloadReport.failures.count("send", 1);
+            throw new IllegalStateException("Sending " + id + " from " + entry.owner(), ex);
+        }
+    }
+
+    public void receive(byte[] bytes, PacketFlow flow, EntityPlayer player, Consumer<String> disconnect) {
+        receive(bytes, flow, player, disconnect, null);
+    }
+
+    public void receive(byte[] bytes, PacketFlow flow, EntityPlayer player, Consumer<String> disconnect, NetHandler listener) {
+        try {
+            if (bytes != null) traffic.count("receivedFrameBytes", bytes.length);
+            if (phase == Phase.NEW && flow.isClientbound()) {
+                handshake(bytes, false);
+                return;
+            }
+            boolean config = phase == Phase.AGREED;
+            if (!config && (phase != Phase.PLAY || player == null)) throw new IOException("Unexpected payload in " + phase);
+            var data = parts.accept(bytes, flow, System.nanoTime());
+            if (data == null) return;
+            var table = config ? NetworkRegistry.configuration() : NetworkRegistry.play();
+            var payload = decode(data, config ? CONFIG : DATA, flow, config ? configuration : enabled, table).payload();
+            var entry = table.get(payload.type().id());
+            traffic.count((config ? "CONFIGURATION " : "PLAY ") + entry.type().id() + " received", 1);
+            var context = new Context(player, flow, disconnect, Thread.currentThread(), listener);
+            var policy = flow.isClientbound() ? entry.clientThread() : entry.serverThread();
+            Runnable invoke = () -> {
+                if (phase != context.stage) return;
+                try {
+                    dispatch(payload, context, entry);
+                } catch (RuntimeException ex) {
+                    PayloadReport.failures.count("handler", 1);
+                    String reason = "Payload " + entry.type().id() + " from " + entry.owner() + " failed";
+                    System.getLogger("FishPayload").log(System.Logger.Level.ERROR, reason, ex);
+                    context.disconnect(reason);
+                }
+            };
+            if (policy == HandlerThread.NETWORK) worker.execute(invoke);
+            else invoke.run();
+        } catch (IOException | RuntimeException ex) {
+            PayloadReport.failures.count("receive", 1);
+            close();
+            System.getLogger("FishPayload").log(System.Logger.Level.WARNING, "Rejected " + flow + " payload", ex);
+            disconnect.accept("Fish payload: " + ex.getMessage());
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends CustomPacketPayload> void dispatch(T payload, IPayloadContext context, NetworkRegistry.Registration<?> registration) {
+        var entry = (NetworkRegistry.Registration<T>) registration;
+        var handler = context.flow().isClientbound() ? entry.client() : entry.server();
+        handler.handle(payload, context);
+    }
+
+    private final class Context implements IPayloadContext {
+        private final EntityPlayer player;
+        private final PacketFlow flow;
+        private final Consumer<String> disconnect;
+        private final Thread owner;
+        private final Phase stage = phase;
+
+        private final NetHandler listener;
+        public NetHandler listener() { return Objects.requireNonNull(listener, "No packet listener"); }
+
+        Context(EntityPlayer player, PacketFlow flow, Consumer<String> disconnect, Thread owner, NetHandler listener) {
+            this.listener = listener;
+            this.player = player;
+            this.flow = flow;
+            this.disconnect = disconnect;
+            this.owner = owner;
+        }
+
+        public EntityPlayer player() {
+            if (stage != Phase.PLAY) throw new UnsupportedOperationException("No player during configuration");
+            return player;
+        }
+        public void finishCurrentTask(net.minecraft.server.network.ConfigurationTask.Type type) {
+            if (stage != Phase.AGREED || phase != stage || !flow.isServerbound() || Thread.currentThread() != owner)
+                throw new UnsupportedOperationException("Finish on the configuring server thread");
+            tasks.finish(type);
+        }
+        public PacketFlow flow() { return flow; }
+        public ConnectionProtocol protocol() { return stage == Phase.PLAY ? ConnectionProtocol.PLAY : ConnectionProtocol.CONFIGURATION; }
+        public void reply(CustomPacketPayload payload) {
+            var reverse = flow.isClientbound() ? PacketFlow.SERVERBOUND : PacketFlow.CLIENTBOUND;
+            if (stage == Phase.AGREED) sendConfig(reverse, payload);
+            else send(reverse, payload);
+        }
+        public void disconnect(String reason) {
+            enqueueWork(() -> {
+                close();
+                disconnect.accept(reason);
+            });
+        }
+        public CompletableFuture<Void> enqueueWork(Runnable task) {
+            return enqueueWork(() -> { task.run(); return null; });
+        }
+        public <T> CompletableFuture<T> enqueueWork(Supplier<T> task) {
+            Objects.requireNonNull(task);
+            var work = new Work<>(() -> {
+                if (phase != stage) throw new CancellationException("Payload phase ended");
+                return task.get();
+            }, new CompletableFuture<T>());
+            synchronized (PayloadSession.this) {
+                if (phase != stage || phase == Phase.CLOSED)
+                    return CompletableFuture.failedFuture(new IllegalStateException("Inactive payload context"));
+                if (Thread.currentThread() != owner) {
+                    if (main.size() >= 256)
+                        return CompletableFuture.failedFuture(new RejectedExecutionException("Payload task queue full"));
+                    main.add(work);
+                    return work.result;
+                }
+            }
+            work.run();
+            return work.result;
+        }
+    }
+}

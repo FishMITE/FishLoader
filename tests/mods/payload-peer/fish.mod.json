@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "id": "payload_peer",
+  "version": "1.0.0",
+  "depends": {"fish-highway": "*"},
+  "entrypoints": {"main":["smoke.PayloadPeer"]}
+}

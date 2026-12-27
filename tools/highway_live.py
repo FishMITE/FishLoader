@@ -1,4 +1,5 @@
 """Run after :prepareHighwayLive. Uses only a new loopback world under build/."""
+import os
 import pathlib
 import socket
 import subprocess
@@ -14,9 +15,12 @@ def launch(side, run, port, attempt=0, fixture="live", extra=(), username="LampP
     reload_world = side == 'server' and attempt == 1
     folder = run / (side + str(0 if reload_world else attempt))
     folder.mkdir(exist_ok=reload_world)
+    mods = [ROOT / 'tests/mods' / fixture]
+    if fixture == 'dimensions':
+        mods.append(ROOT / 'tests/mods/payload-peer')
     args = ['java', '-Xmx2G', '-Djava.awt.headless=true', '-Dfabric.development=true',
             '-Dminecraft.client.jar=' + (BASE / 'game.path').read_text(),
-            '-Dfabric.addMods=' + str(ROOT / 'tests/mods' / fixture), '-Dprobe.liveDir=' + str(run),
+            '-Dfabric.addMods=' + os.pathsep.join(map(str, mods)), '-Dprobe.liveDir=' + str(run),
             '-cp', (BASE / (side + '.cp')).read_text()]
     args.extend(extra)
     if side == 'server':
@@ -64,7 +68,8 @@ def main():
             else:
                 raise TimeoutError(log)
             for attempt in attempts:
-                client, output = launch('client', run, port, attempt)
+                client, output = launch('client', run, port, attempt,
+                                        extra=['-Dprobe.legacyPayload=true'] if attempt == 1 else [])
                 try:
                     for _ in range(150):
                         if server.poll() is not None:
@@ -75,6 +80,8 @@ def main():
                     code = client.wait(1)
                     trace = output.read_text(errors='replace')
                     required = ['Live lamp verified', 'Live components verified']
+                    if attempt == 1:
+                        required.append('Live legacy payload fallback verified')
                     if attempt == 0:
                         required.append('Live split components verified')
                     if code or any(msg not in trace for msg in required) or 'Block: invalid metadata' in trace:

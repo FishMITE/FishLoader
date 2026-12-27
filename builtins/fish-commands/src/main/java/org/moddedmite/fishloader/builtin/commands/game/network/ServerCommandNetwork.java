@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.commands.game.network;
 
+import org.moddedmite.fishloader.builtin.highway.api.BuiltinPayloadSender;
 import com.mojang.brigadier.context.StringRange;
 import com.mojang.brigadier.suggestion.Suggestion;
 import com.mojang.brigadier.suggestion.Suggestions;
@@ -42,6 +43,9 @@ public final class ServerCommandNetwork {
         ServerPlayerSuggestionContext context = new ServerPlayerSuggestionContext(player, commands.buildContext().registries());
         ClientboundCommandsPacket packet = combined.toPacket(context);
         try {
+            if (player.playerNetServerHandler.netManager instanceof BuiltinPayloadSender sender
+                    && sender.highway$sendBuiltin(BuiltinPayloadSender.TREE,
+                            CommandPayloadCodec.gzipEncode(packet, ClientboundCommandsPacket.STREAM_CODEC))) return;
             for (Packet250CustomPayload frame : CommandPayloadCodec.encodeCommandTree(packet)) {
                 player.playerNetServerHandler.sendPacketToPlayer(frame);
             }
@@ -60,7 +64,10 @@ public final class ServerCommandNetwork {
             ServerboundCommandSuggestionPacket request = CommandPayloadCodec.decodeSuggestionRequest(packet);
             Suggestions suggestions = computeServerSuggestions(player, request.command());
             ClientboundCommandSuggestionsPacket response = ClientboundCommandSuggestionsPacket.from(request.id(), suggestions);
-            player.playerNetServerHandler.sendPacketToPlayer(CommandPayloadCodec.encodeSuggestionResponse(response));
+            var reply = CommandPayloadCodec.encodeSuggestionResponse(response);
+            if (!(player.playerNetServerHandler.netManager instanceof BuiltinPayloadSender sender)
+                    || !sender.highway$sendBuiltin(reply.channel, reply.data))
+                player.playerNetServerHandler.sendPacketToPlayer(reply);
         } catch (IOException | RuntimeException ignored) {
         }
         return true;

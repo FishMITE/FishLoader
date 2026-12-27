@@ -1,5 +1,6 @@
 package net.minecraft.client.multiplayer;
 
+import org.moddedmite.fishloader.builtin.highway.api.BuiltinPayloadSender;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.Suggestions;
 import java.util.ArrayList;
@@ -81,7 +82,10 @@ public class ClientSuggestionContext implements SuggestionContext {
     @Override
     public CompletableFuture<Suggestions> customSuggestion(CommandContext<?> context) {
         if (this.connection instanceof ClientCommandState.Holder holder) {
-            return holder.fish$commandState().requestSuggestions(context.getInput(), this.connection::addToSendQueue);
+            return holder.fish$commandState().requestSuggestions(context.getInput(), packet -> {
+                if (!(connection.getNetManager() instanceof BuiltinPayloadSender sender)
+                        || !sender.highway$sendBuiltin(packet.channel, packet.data)) connection.addToSendQueue(packet);
+            });
         }
         return Suggestions.empty();
     }

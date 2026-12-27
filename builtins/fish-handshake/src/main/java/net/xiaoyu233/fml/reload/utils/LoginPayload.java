@@ -30,6 +30,7 @@ public record LoginPayload(JsonArray mods, List<String> signatures) {
         var handshake = RegistryHandshake.of(Packet.class);
         var signatures = new ArrayList<>(List.of(Constants.LOGIN_SIGNATURE, handshake.signature()));
         signatures.addAll(handshake.supportedMaps());
+        signatures.add(RegistryHandshake.PAYLOAD);
         return new LoginPayload(mods, signatures);
     }
 

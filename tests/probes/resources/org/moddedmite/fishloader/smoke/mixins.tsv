@@ -247,3 +247,8 @@ fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.network
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.LargeChestAccessor	net.minecraft.InventoryLargeChest	accessor
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.HopperTransferMixin	net.minecraft.TileEntityHopper	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.DropperTransferMixin	net.minecraft.BlockDropper	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.network.PayloadConnectionMixin	net.minecraft.TcpConnection	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.network.PayloadConnectionMixin	net.minecraft.MemoryConnection	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.network.ServerPayloadMixin	net.minecraft.NetServerHandler	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.network.PayloadLoginMixin	net.minecraft.NetLoginHandler	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.network.IntegratedPayloadMixin	net.minecraft.IntegratedServerListenThread	applied
