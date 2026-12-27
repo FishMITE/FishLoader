@@ -34,6 +34,10 @@ import org.moddedmite.fishloader.builtin.dimensions.game.*;
 import org.moddedmite.fishloader.builtin.highway.game.TerrainPass;
 
 public final class DimensionLive implements ModInitializer {
+    private static final DeferredRegister<Attribute> STATS =
+            DeferredRegister.create(net.minecraft.core.registries.Registries.ATTRIBUTE, "dimension_live");
+    public static final net.neoforged.neoforge.registries.DeferredHolder<Attribute, Attribute> GUARD =
+            STATS.register("guard", id -> new RangedAttribute(id.toString(), 0, 0, 16).setShouldWatch(true));
     private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems("dimension_live");
     public static final DeferredItem<Item> TOKEN = ITEMS.registerSimpleItem("token", p -> p.stacksTo(16));
     private static final Map<Identifier,NoiseBasedChunkGenerator<BlockState>> generators = new HashMap<>();
@@ -637,6 +641,20 @@ public final class DimensionLive implements ModInitializer {
     }
 
     public void onInitialize() {
+        var attributeBus = ModEvents.get("dimension_live");
+        STATS.register(attributeBus);
+        attributeBus.addListener(net.neoforged.neoforge.event.entity.EntityAttributeModificationEvent.class, e -> {
+            e.add(EntityTypes.PLAYER, GUARD);
+            e.add(net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getValueOrThrow(Identifier.parse("minecraft:pig")), GUARD, 1);
+        });
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                net.neoforged.neoforge.event.ItemAttributeModifierEvent.class, e -> {
+                    if (e.getItemStack().getItem() == TOKEN.get())
+                        e.addModifier(new net.minecraft.world.item.component.ItemAttributeModifiers.Entry(GUARD,
+                                Identifier.parse("dimension_live:probe"), 2,
+                                net.minecraft.world.item.component.ItemAttributeModifiers.Operation.ADD_VALUE,
+                                net.minecraft.world.entity.EquipmentSlot.MAINHAND));
+                });
         MENUS.register(ModEvents.get("dimension_live"));
         var configBuilder = new net.neoforged.neoforge.common.ModConfigSpec.Builder();
         cost = configBuilder.defineInRange("cutting.cost", 2, 1, 64);
@@ -732,6 +750,10 @@ public final class DimensionLive implements ModInitializer {
                         e.ifRegistry(net.minecraft.core.registries.Registries.ITEM, items -> {
                             if (!Integer.valueOf(42).equals(TOKEN.getData(signal))) throw new AssertionError("Missing signal");
                             var view = net.neoforged.neoforge.registries.RegistryManager.clientRegistries();
+                            var damage = net.minecraft.core.registries.Registries.DAMAGE_TYPE;
+                            if (!view.registryOrThrow(damage).getHolderOrThrow(net.minecraft.world.damagesource.DamageTypes.ARROW)
+                                    .is(net.minecraft.tags.DamageTypeTags.IS_PROJECTILE))
+                                throw new AssertionError("Missing synchronized damage tags");
                             var entry = view.registryOrThrow(material).getHolder(Identifier.parse("probe:copper")).orElseThrow();
                             firstMaterial.compareAndSet(null, entry);
                             if (entry != firstMaterial.get() || entry.value() != 23 || view.lookupRegistry(hidden).isPresent()

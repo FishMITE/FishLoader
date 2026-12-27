@@ -39,6 +39,8 @@ public class ClientProbe {
             } else if (stage==1 && visible) {
                 var remote = mc.theWorld.getPlayerEntityByName("LampProbe");
                 if (remote.hasData(smoke.DimensionLive.PRIVATE)) throw new AssertionError("Private attachment leaked");
+                if (remote.getEntityAttribute(smoke.DimensionLive.GUARD.get()).getAttributeValue() != 7
+                        || mc.thePlayer.getEntityAttribute(smoke.DimensionLive.GUARD.get()).getAttributeValue() != 7) return;
                 if (remote.getExistingData(smoke.DimensionLive.MARKER).orElse(0) != 29) return;
                 java.nio.file.Files.createFile(dir.resolve("together"));
                 stage++;

@@ -1,6 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game;
 
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import net.neoforged.neoforge.common.conditions.ConditionalOps;
 import org.moddedmite.fishloader.builtin.highway.api.ConditionDiagnostics;
 import com.google.gson.stream.JsonReader;
@@ -70,8 +71,34 @@ final class PackResources implements ResourceManager {
     private final List<Root> selection = new ArrayList<>();
     List<Root> selection() { return List.copyOf(selection); }
 
+    private void damageDefaults() throws IOException {
+        for (var entry : net.minecraft.world.damagesource.DamageTypes.builtins().entrySet()) {
+            var id = entry.getKey().identifier();
+            var json = new JsonObject();
+            json.addProperty("message_id", entry.getValue());
+            add("fish-highway", id.getNamespace() + "/damage_type/" + id.getPath() + ".json",
+                    json.toString().getBytes(StandardCharsets.UTF_8));
+        }
+        damageTag("is_fire", "in_fire", "on_fire", "lava", "fireball", "unattributed_fireball");
+        damageTag("is_projectile", "arrow", "thrown", "fireball", "unattributed_fireball");
+        damageTag("is_explosion", "explosion", "player_explosion");
+        damageTag("bypasses_armor", "in_fire", "on_fire", "fireball", "unattributed_fireball", "lava",
+                "in_wall", "drown", "mite:reverse_drown", "mite:water", "starve", "fall", "out_of_world",
+                "generic", "magic", "indirect_magic", "wither", "mite:poison", "mite:divine_lightning", "mite:absolute");
+    }
+
+    private void damageTag(String name, String... values) throws IOException {
+        var body = new JsonObject();
+        var array = new com.google.gson.JsonArray();
+        for (var id : values) array.add(Identifier.parse(id).toString());
+        body.add("values", array);
+        add("fish-highway", "minecraft/tags/damage_type/" + name + ".json",
+                body.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
     static PackResources reopen(List<Root> selection) throws IOException {
         var index = new PackResources();
+        index.damageDefaults();
         for (var root : selection) {
             if (root.modData) index.mod(root.pack, root.path);
             else {
@@ -200,6 +227,7 @@ final class PackResources implements ResourceManager {
 
     static PackResources read(Map<String,List<Path>> roots, List<Source> sources, Path save) throws IOException {
         var index = new PackResources();
+        index.damageDefaults();
         for (var source : sources) if (source.position() == Position.BOTTOM) index.extra(source);
         for (var mod : roots.entrySet()) {
             index.claim(mod.getKey());

@@ -55,6 +55,10 @@ public record BuiltinExports(String module, boolean parent) {
                 "net.neoforged.neoforge.event.entity.living.LivingHealEvent",
                 "net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent",
                 "net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent",
+                "net.neoforged.neoforge.event.entity.player.CriticalHitEvent",
+                "net.neoforged.neoforge.common.damagesource.DamageContainer",
+                "net.neoforged.neoforge.event.entity.living.LivingShieldBlockEvent",
+                "net.neoforged.neoforge.event.entity.living.ArmorHurtEvent",
                 "net.neoforged.neoforge.event.entity.living.LivingDamageEvent",
                 "net.neoforged.neoforge.event.entity.living.LivingDropsEvent"));
         add(owners, "fish-events", true, Set.of(

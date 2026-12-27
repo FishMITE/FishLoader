@@ -440,7 +440,7 @@ public final class EventProbe {
                 BuiltInRegistries.ITEM.getValueOrThrow(Identifier.parse("event_peer:token")))
             throw new AssertionError("Optional data mismatch for event_peer=" + peer);
         System.out.println("CONDITIONAL_DATA_VERIFIED peer=" + peer);
-        if (phase++ != 14) throw new AssertionError("Registry events");
+        if (phase++ != 15) throw new AssertionError("Registry events");
     }
 
     @SubscribeEvent
@@ -451,7 +451,7 @@ public final class EventProbe {
 
     @SubscribeEvent
     static void complete(FMLLoadCompleteEvent event) {
-        if (phase++ != 16) throw new AssertionError("Setup order");
+        if (phase++ != 17) throw new AssertionError("Setup order");
         System.out.println("EVENT_SETUP_COMPLETE");
     }
 

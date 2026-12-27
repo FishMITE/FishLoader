@@ -41,5 +41,10 @@ public final class Registries {
     public static final ResourceKey<Registry<net.minecraft.world.item.crafting.RecipeSerializer<?>>> RECIPE_SERIALIZER =
             ResourceKey.createRegistryKey(Identifier.parse("minecraft:recipe_serializer"));
 
+    public static final ResourceKey<Registry<net.minecraft.Attribute>> ATTRIBUTE =
+            ResourceKey.createRegistryKey(Identifier.parse("minecraft:attribute"));
+    public static final ResourceKey<Registry<net.minecraft.world.damagesource.DamageType>> DAMAGE_TYPE =
+            ResourceKey.createRegistryKey(Identifier.parse("minecraft:damage_type"));
+
     private Registries() {}
 }

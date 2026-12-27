@@ -153,6 +153,7 @@ public final class RegistryLayout {
         var menus = net.minecraft.core.registries.BuiltInRegistries.MENU;
         for (var id : new TreeSet<>(menus.keySet()))
             hash.update(("menu/" + id + "/" + menus.getValue(id).extended() + ";").getBytes(StandardCharsets.UTF_8));
+        names(hash, org.moddedmite.fishloader.builtin.highway.game.LivingAttributes.layout());
         digest = hash.digest();
     }
 

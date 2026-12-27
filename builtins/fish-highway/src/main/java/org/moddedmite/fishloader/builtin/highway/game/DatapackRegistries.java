@@ -31,6 +31,11 @@ public final class DatapackRegistries {
             directories.put(DataMapLoader.getFolderLocation(registry.key().identifier()), registry.key().toString());
         registering = Thread.currentThread();
         try {
+            var codec = net.minecraft.world.damagesource.DamageType.CODEC;
+            add("fish-highway", net.minecraft.core.registries.Registries.DAMAGE_TYPE, codec, codec, false,
+                    (registry, errors) -> net.minecraft.world.damagesource.DamageTypes.builtins().keySet().forEach(key -> {
+                        if (registry.getHolder(key).isEmpty()) errors.put(key, new IllegalArgumentException("Missing " + key));
+                    }), builder -> {});
             ModEvents.broadcastWithOwner(owner -> new NewDatapackRegistryEvent(this, owner));
         } finally {
             registering = null;

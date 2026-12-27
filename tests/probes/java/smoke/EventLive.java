@@ -42,6 +42,7 @@ public final class EventLive {
         EVENT_BUS.addListener(LevelTickEvent.Post.class, e -> levelEnds++);
         EVENT_BUS.addListener(PlayerEvent.PlayerLoggedInEvent.class, e -> {
             var player = e.getEntity();
+            player.getEntityAttribute(DimensionLive.GUARD.get()).setAttribute(7);
             player.setData(DimensionLive.PRIVATE, 17);
             player.setData(DimensionLive.MARKER, 29);
             player.worldObj.getSessionData().setData(DimensionLive.MARKER, 91);
@@ -73,6 +74,37 @@ public final class EventLive {
     }
 
     public static void combat(World world) {
+        EntityPig test = new EntityPig(world);
+        test.setPosition(8.5, 161, 8.5);
+        DamageSource melee = DamageSource.causeMobDamage(test);
+        melee.damageType = "custom";
+        if (!net.minecraft.world.damagesource.DamageSources.identify(melee).orElseThrow()
+                .equals(net.minecraft.world.damagesource.DamageTypes.MOB_ATTACK))
+            throw new AssertionError("Lost damage type after message change");
+        var guard = test.getEntityAttribute(DimensionLive.GUARD.get());
+        if (guard == null || guard.getAttributeValue() != 1) throw new AssertionError("Default guard");
+        test.setCurrentItemOrArmor(0, new ItemStack(DimensionLive.TOKEN.get()));
+        test.onUpdate();
+        if (guard.getAttributeValue() != 3) throw new AssertionError("Missing equipped modifier");
+        test.setCurrentItemOrArmor(0, null);
+        test.onUpdate();
+        if (guard.getAttributeValue() != 1) throw new AssertionError("Stale equipped modifier");
+        var acid = net.minecraft.world.damagesource.DamageSources.forWorld(world)
+                .source(net.minecraft.world.damagesource.DamageTypes.ACID);
+        EVENT_BUS.addListener(LivingIncomingDamageEvent.class, e -> {
+            if (e.getEntity() != test) return;
+            if (e.getSource() == acid) {
+                test.attackEntityFrom(new Damage(DamageSource.generic, 1));
+                e.setAmount(3);
+            } else e.setCanceled(true);
+        });
+        EVENT_BUS.addListener(LivingDamageEvent.Post.class, e -> {
+            if (e.getEntity() == test && (e.getContainer().getOriginalDamage() != 4 || e.getOriginalDamage() != 3
+                    || e.getSource() != acid)) throw new AssertionError("Nested damage");
+        });
+        var hit = test.attackEntityFrom(new Damage(acid, 4));
+        if (hit == null || hit.getAmountOfHealthLost() != 3) throw new AssertionError("Outer damage lost");
+
         EntityPig pig = new EntityPig(world);
         pig.setPosition(8.5, 161, 8.5);
         EVENT_BUS.addListener(EntityJoinLevelEvent.class, e -> {

@@ -269,3 +269,11 @@ fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.RiderSelection
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.ShearTarget	net.minecraft.EntitySheep	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.ShearTool	net.minecraft.ItemShears	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.ToolInteraction	net.minecraft.EntityPlayer	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.LivingEquipment	net.minecraft.EntityLivingBase	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.EquipmentTooltip	net.minecraft.ItemStack	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.ArmorSlot	net.minecraft.SlotArmor	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.ArmorUse	net.minecraft.ItemArmor	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.ArmorTransfer	net.minecraft.ContainerPlayer	applied
+fish-events	org.moddedmite.fishloader.builtin.events.game.mixin.ArmorEvents	net.minecraft.InventoryPlayer	applied
+fish-events	org.moddedmite.fishloader.builtin.events.game.mixin.BlockDamageEvents	net.minecraft.Damage	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.DamageFactory	net.minecraft.DamageSource	applied

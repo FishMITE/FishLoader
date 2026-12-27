@@ -1,27 +1,22 @@
 package net.neoforged.neoforge.event.entity.living;
 
 import net.minecraft.*;
+import net.neoforged.neoforge.common.damagesource.DamageContainer;
 import net.neoforged.bus.api.*;
 import net.neoforged.neoforge.event.entity.living.LivingEvent;
 
 public class LivingIncomingDamageEvent extends LivingEvent implements ICancellableEvent {
-    private final DamageSource source;
-    private final float originalAmount;
-
+    private final DamageContainer container;
     public LivingIncomingDamageEvent(EntityLivingBase entity, DamageSource source, float originalAmount) {
+        this(entity, new DamageContainer(source, originalAmount));
+    }
+    public LivingIncomingDamageEvent(EntityLivingBase entity, DamageContainer container) {
         super(entity);
-        this.source = source;
-        this.originalAmount = originalAmount;
+        this.container = container;
     }
-
-    public DamageSource getSource() { return source; }
-
-    public float getOriginalAmount() { return originalAmount; }
-
-    private float modified = Float.NaN;
-    public float getAmount() { return Float.isNaN(modified) ? getOriginalAmount() : modified; }
-    public void setAmount(float value) {
-        if (!Float.isFinite(value) || value < 0) throw new IllegalArgumentException("Invalid Amount " + value);
-        modified = value;
-    }
+    public DamageContainer getContainer() { return container; }
+    public DamageSource getSource() { return container.getSource(); }
+    public float getOriginalAmount() { return container.getOriginalDamage(); }
+    public float getAmount() { return container.getNewDamage(); }
+    public void setAmount(float value) { container.setNewDamage(value); }
 }

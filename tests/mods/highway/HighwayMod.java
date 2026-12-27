@@ -1,5 +1,20 @@
 package example;
 
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.Attribute;
+import net.minecraft.RangedAttribute;
+import net.minecraft.Damage;
+import net.minecraft.world.damagesource.*;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.item.component.ItemAttributeModifiers;
+import net.neoforged.neoforge.event.entity.EntityAttributeModificationEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.minecraft.tags.TagKey;
+import net.neoforged.neoforge.common.NeoForge;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.CommandPermissionLevels;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
@@ -202,7 +217,53 @@ public final class HighwayMod implements ModInitializer {
         DeferredShot(EntityType<DeferredShot> type, World world) { super(world); }
     }
 
+
+    static final DeferredRegister<Attribute> ATTRIBUTES =
+            DeferredRegister.create(Registries.ATTRIBUTE, "example");
+    static final DeferredHolder<Attribute, Attribute> RESISTANCE =
+            ATTRIBUTES.register("corrosion_resistance", id ->
+                    new RangedAttribute(id.toString(), 0, 0, 16).setShouldWatch(true));
+    static final TagKey<DamageType> CORROSIVE =
+            TagKey.create(Registries.DAMAGE_TYPE, Identifier.parse("example:corrosive"));
+
+    static final ResourceKey<DamageType> CORROSION =
+            ResourceKey.create(Registries.DAMAGE_TYPE, Identifier.parse("example:corrosion"));
+
+    private static float afterResistance(float amount, double resistance) {
+        return Math.max(0, amount - (float) resistance);
+    }
+
+    static void registerCombat(net.neoforged.bus.api.IEventBus modBus) {
+        ATTRIBUTES.register(modBus);
+        modBus.addListener(EntityAttributeModificationEvent.class,
+                event -> event.add(EntityTypes.PLAYER, RESISTANCE));
+        NeoForge.EVENT_BUS.addListener(LivingIncomingDamageEvent.class, event -> {
+            var target = event.getEntity();
+            if (target.worldObj.isRemote || !event.getSource().is(target.worldObj, CORROSIVE)) return;
+            var resistance = target.getAttribute(RESISTANCE);
+            if (resistance != null) {
+                event.setAmount(afterResistance(event.getAmount(), resistance.getAttributeValue()));
+            }
+        });
+        NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.RegisterCommandsEvent.class, event ->
+                event.getDispatcher().register(Commands.literal("testcorrosion")
+                        .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
+                        .executes(ctx -> {
+                            var player = ctx.getSource().getPlayerOrException();
+                            var source = DamageSources.forWorld(player.worldObj).source(CORROSION);
+                            double resistance = player.getAttributeValue(RESISTANCE);
+                            float adjusted = source.is(player.worldObj, CORROSIVE) ? afterResistance(6, resistance) : 6;
+                            var damage = new Damage(source, 6);
+                            var result = player.attackEntityFrom(damage);
+                            float lost = result == null ? 0 : result.getAmountOfHealthLost();
+                            ctx.getSource().sendSuccess("Resistance " + resistance + ", after resistance " + adjusted
+                                    + ", health lost " + lost, false);
+                            return 1;
+                        })));
+    }
+
     static void deferred(net.neoforged.bus.api.IEventBus bus) {
+        registerCombat(bus);
         var items = DeferredRegister.createItems("example");
         var blocks = DeferredRegister.createBlocks("example");
         var components = DeferredRegister.createDataComponents("example");
@@ -232,6 +293,14 @@ public final class HighwayMod implements ModInitializer {
         enchants.register(bus);
         components.register(bus);
         bus.addListener(FMLCommonSetupEvent.class, event -> {
+            var stack = new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValueOrThrow(Identifier.parse("example:tool")));
+            var copy = stack.copy();
+            stack.set(MAINTENANCE, true);
+            if (stack.getEquipmentModifiers().modifiers().getFirst().create().isSaved()
+                    || !copy.getEquipmentModifiers().modifiers().isEmpty()
+                    || !net.minecraft.DamageSource.water.is(DamageTypes.WATER)
+                    || !net.minecraft.DamageSource.drown.is(DamageTypes.DROWN))
+                throw new AssertionError("Equipment or damage source mapping");
             if (chip.toStack(2).get(level.get()) != 4 || chip.toStack(2).stackSize != 2
                     || ore.toStack().getItem() != form.get() || form.get().getBlock() != ore.get()
                     || rock.asItem() != rockItem.get() || rockItem.get().getBlock() != rock.get()
@@ -476,6 +545,17 @@ public final class HighwayMod implements ModInitializer {
     }
 
     private static final class Tool extends Item implements net.minecraft.IDamageableItem {
+
+        // HighwayMod.Tool
+        @Override
+        public ItemAttributeModifiers getDefaultAttributeModifiers(ItemStack stack) {
+            if (!stack.getOrDefault(MAINTENANCE, false)) return ItemAttributeModifiers.EMPTY;
+            return ItemAttributeModifiers.builder()
+                    .add(RESISTANCE, Identifier.parse("example:tool_guard"), 2,
+                            ItemAttributeModifiers.Operation.ADD_VALUE, EquipmentSlot.MAINHAND)
+                    .build();
+        }
+
         @Override public boolean canPerformAction(ItemStack stack, ItemAbility action) {
             boolean maintenance = stack.getOrDefault(MAINTENANCE, false);
             if (action == ADJUST) return maintenance;

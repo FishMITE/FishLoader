@@ -5,6 +5,8 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalFloatRef;
 import net.minecraft.*;
+import net.neoforged.neoforge.common.damagesource.DamageContainer;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import net.neoforged.neoforge.event.entity.living.*;
 import org.moddedmite.fishloader.builtin.events.game.DropCapture;
 import org.spongepowered.asm.mixin.*;
@@ -27,12 +29,31 @@ public abstract class LivingEvents {
         return event.isCanceled() ? 0 : event.getStrength();
     }
 
-    @Inject(method="attackEntityFrom", at=@At("HEAD"), cancellable=true)
-    private void fish$incoming(Damage damage, CallbackInfoReturnable<EntityDamageResult> ci) {
-        var self = (EntityLivingBase)(Object)this;
-        var event = EVENT_BUS.post(new LivingIncomingDamageEvent(self, damage.getSource(), damage.getAmount()));
-        if (event.isCanceled()) ci.setReturnValue(null);
-        else if (event.getAmount() != damage.getAmount()) damage.setAmount(event.getAmount());
+    @Unique private DamageContainer.Tracker fish$hit;
+
+    @WrapMethod(method="attackEntityFrom")
+    private EntityDamageResult fish$incoming(Damage damage, Operation<EntityDamageResult> original) {
+        var previous = fish$hit;
+        var tracker = fish$hit = new DamageContainer.Tracker(damage.getSource(), damage.getAmount());
+        try {
+            var event = EVENT_BUS.post(new LivingIncomingDamageEvent((EntityLivingBase)(Object)this, tracker.view()));
+            tracker.close();
+            if (event.isCanceled()) return null;
+            if (event.getAmount() != damage.getAmount()) damage.setAmount(event.getAmount());
+            return original.call(damage);
+        } finally {
+            tracker.close();
+            fish$hit = previous;
+        }
+    }
+
+    @WrapOperation(method="attackEntityFromHelper", at=@At(value="INVOKE",
+            target="Lnet/minecraft/Damage;applyTargetDefenseModifiers(Lnet/minecraft/EntityLivingBase;Lnet/minecraft/EntityDamageResult;)F"))
+    private float fish$defense(Damage damage, EntityLivingBase target, EntityDamageResult result, Operation<Float> original) {
+        fish$hit.beforeDefense(damage.getAmount());
+        float after = original.call(damage, target, result);
+        fish$hit.defense(damage.getAmount(), after, target.getAbsorptionAmount());
+        return after;
     }
 
     // MITE mutates Damage during defense calculations. Preserve the value for this invocation only.
@@ -49,7 +70,9 @@ public abstract class LivingEvents {
                                    @Share("fishBeforeDefense") LocalFloatRef before) {
         var self = (EntityLivingBase)(Object)this;
         var source = damage.getSource();
-        float loss = EVENT_BUS.post(new LivingDamageEvent.Pre(self, source, before.get(), amount)).getNewDamage();
+        fish$hit.beforeLoss(amount, self.getAbsorptionAmount());
+        float loss = EVENT_BUS.post(new LivingDamageEvent.Pre(self, before.get(), fish$hit.view())).getNewDamage();
+        fish$hit.close();
         if (self.getHealth() > 0 && loss >= self.getHealth()
                 && EVENT_BUS.post(new LivingDeathEvent(self, source)).isCanceled())
             return Math.max(0, self.getHealth() - 1);
@@ -60,8 +83,8 @@ public abstract class LivingEvents {
             target="Lnet/minecraft/EntityDamageResult;finishTrackingHealth(F)Lnet/minecraft/EntityDamageResult;"))
     private void fish$postDamage(Damage damage, EntityDamageResult result, CallbackInfoReturnable<EntityDamageResult> ci,
                                  @Share("fishBeforeDefense") LocalFloatRef before) {
-        EVENT_BUS.post(new LivingDamageEvent.Post((EntityLivingBase)(Object)this, damage.getSource(),
-                before.get(), result.getAmountOfHealthLost()));
+        fish$hit.finish(result.getAmountOfHealthLost());
+        EVENT_BUS.post(new LivingDamageEvent.Post((EntityLivingBase)(Object)this, before.get(), fish$hit));
     }
 
     // Wrap the virtual call so ServerPlayer and mod overrides participate even without super.onDeath.

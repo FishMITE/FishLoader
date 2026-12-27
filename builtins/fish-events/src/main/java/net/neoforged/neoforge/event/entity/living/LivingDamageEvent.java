@@ -1,6 +1,7 @@
 package net.neoforged.neoforge.event.entity.living;
 
 import net.minecraft.*;
+import net.neoforged.neoforge.common.damagesource.DamageContainer;
 import net.neoforged.neoforge.event.entity.living.LivingEvent;
 
 public abstract class LivingDamageEvent extends LivingEvent {
@@ -18,24 +19,34 @@ public abstract class LivingDamageEvent extends LivingEvent {
     public float getOriginalDamage() { return originalDamage; }
 
     public static final class Pre extends LivingDamageEvent {
-        private float amount;
+        private final DamageContainer container;
         public Pre(EntityLivingBase entity, DamageSource source, float original, float amount) {
-            super(entity, source, original);
-            this.amount = amount;
+            this(entity, original, new DamageContainer(source, original));
+            setNewDamage(amount);
         }
-        public float getNewDamage() { return amount; }
-        public void setNewDamage(float value) {
-            if (!Float.isFinite(value) || value < 0) throw new IllegalArgumentException("Invalid damage " + value);
-            amount = value;
+        public Pre(EntityLivingBase entity, float original, DamageContainer container) {
+            super(entity, container.getSource(), original);
+            this.container = container;
         }
+        public DamageContainer getContainer() { return container; }
+        public float getNewDamage() { return container.getNewDamage(); }
+        public void setNewDamage(float value) { container.setNewDamage(value); }
     }
 
     public static final class Post extends LivingDamageEvent {
-        private final float lost;
+        private final DamageContainer container;
         public Post(EntityLivingBase entity, DamageSource source, float original, float lost) {
             super(entity, source, original);
-            this.lost = lost;
+            var tracker = new DamageContainer.Tracker(source, original);
+            tracker.finish(lost);
+            tracker.close();
+            container = tracker.view();
         }
-        public float getHealthDamage() { return lost; }
+        public Post(EntityLivingBase entity, float original, DamageContainer.Tracker tracker) {
+            super(entity, tracker.view().getSource(), original);
+            container = tracker.view();
+        }
+        public DamageContainer getContainer() { return container; }
+        public float getHealthDamage() { return container.getHealthDamage(); }
     }
 }

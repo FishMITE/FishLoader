@@ -219,6 +219,8 @@ public final class RegistryBootstrap {
         // Listener factories acquire Highway's write guard themselves.
         try {
             addRegistry(BuiltInRegistries.MENU);
+            addRegistry(BuiltInRegistries.ATTRIBUTE);
+            net.minecraft.world.entity.ai.attributes.Attributes.bootstrap();
             addRegistry(BuiltInRegistries.RECIPE_TYPE);
             addRegistry(BuiltInRegistries.RECIPE_SERIALIZER);
             addRegistry(NeoForgeRegistries.INGREDIENT_TYPES);
@@ -276,6 +278,7 @@ public final class RegistryBootstrap {
             var tags = new TagLoader.Startup();
             BuiltInRegistries.bindStartupTags(tags);
             custom.values().forEach(registry -> bindCustomTags(registry, tags));
+            LivingAttributes.initialize();
             AttachmentReport.install();
             DataMapPacks.install(tags);
             DataMapPacks.installGame(tags.resources);

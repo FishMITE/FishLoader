@@ -3,7 +3,22 @@ package net.neoforged.neoforge.common.extensions;
 import net.minecraft.ItemStack;
 import net.neoforged.neoforge.capabilities.ItemCapability;
 
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.component.ItemAttributeModifiers;
+
 public interface IItemStackExtension {
+    default boolean canEquip(EquipmentSlot slot, net.minecraft.EntityLivingBase entity) {
+        var stack = (ItemStack)(Object)this;
+        return stack.stackSize > 0 && slot != null && stack.getItem() instanceof IItemExtension item
+                && item.canEquip(stack, slot, entity);
+    }
+    default ItemAttributeModifiers getEquipmentModifiers() {
+        var stack = (ItemStack)(Object)this;
+        if (stack.stackSize <= 0 || !(stack.getItem() instanceof IItemExtension item)) return ItemAttributeModifiers.EMPTY;
+        return net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(
+                new net.neoforged.neoforge.event.ItemAttributeModifierEvent(stack, item.getDefaultAttributeModifiers(stack))).build();
+    }
+
     default <T, C> T getCapability(ItemCapability<T, C> capability, C context) {
         return capability.getCapability((ItemStack) (Object) this, context);
     }
