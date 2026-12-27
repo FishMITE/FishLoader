@@ -22,6 +22,9 @@ public final class AtlasTextures {
 
     public static ResourceLocation resolve(ResourceManager manager, ResourceLocation original) {
         String domain = original.getResourceDomain();
+        String particle = "textures/blocks/__fish_particle/";
+        if (original.getResourcePath().startsWith(particle))
+            return new ResourceLocation(domain, "textures/particle/" + original.getResourcePath().substring(particle.length()), false);
         if ("minecraft".equals(domain) || !(manager instanceof PackSource source)) return original;
         String path = original.getResourcePath();
         String modern;

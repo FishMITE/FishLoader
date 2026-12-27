@@ -13,6 +13,8 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 
 /** Type keys only. Accessing these constants must not initialize the game arrays. */
+import net.minecraft.core.particles.ParticleType;
+
 public final class Registries {
     public static final ResourceKey<Registry<Block>> BLOCK = ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("block"));
     public static final ResourceKey<Registry<Fluid>> FLUID = ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("fluid"));
@@ -47,4 +49,5 @@ public final class Registries {
             ResourceKey.createRegistryKey(Identifier.parse("minecraft:damage_type"));
 
     private Registries() {}
+    public static final ResourceKey<Registry<ParticleType<?>>> PARTICLE_TYPE = ResourceKey.createRegistryKey(Identifier.parse("minecraft:particle_type"));
 }

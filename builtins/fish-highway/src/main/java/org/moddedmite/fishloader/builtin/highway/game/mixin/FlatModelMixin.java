@@ -13,4 +13,10 @@ public abstract class FlatModelMixin {
         var icon = ClientModels.item((Item)(Object)this);
         if (icon != null) ci.setReturnValue(icon);
     }
+
+    @Inject(method = "getColorFromItemStack", at = @At("HEAD"), cancellable = true)
+    private void fish$tint(ItemStack stack, int pass, CallbackInfoReturnable<Integer> ci) {
+        var tint = net.neoforged.neoforge.client.event.RegisterColorHandlersEvent.ItemColors.of((Item)(Object)this);
+        if (tint != null) ci.setReturnValue(tint.applyAsInt(stack, pass));
+    }
 }

@@ -19,4 +19,10 @@ public abstract class BlockModelMixin {
         var icon = ClientModels.inventory((Block)(Object)this, side);
         if (icon != null) ci.setReturnValue(icon);
     }
+
+    @Inject(method = "colorMultiplier", at = @At("HEAD"), cancellable = true)
+    private void fish$tint(IBlockAccess world, int x, int y, int z, CallbackInfoReturnable<Integer> ci) {
+        var tint = net.neoforged.neoforge.client.event.RegisterColorHandlersEvent.BlockTintSources.of((Block)(Object)this);
+        if (tint != null) ci.setReturnValue(tint.color(world, x, y, z));
+    }
 }

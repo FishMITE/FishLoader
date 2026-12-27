@@ -20,6 +20,8 @@ final class ModelChecks {
                 files.put(file + ".json", new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
             }
         }
+        var frames = net.minecraft.client.particle.ParticleSprites.bind(Identifier.parse("example:copper_spark"));
+        files.put("particles/copper_spark.json", "{\"textures\":[\"example:a\",\"example:b\"]}");
         manager.reloadResourcePack(new HighwayProbe.TestPack(files));
         var icons = new HashMap<String, Icon>();
         IconRegister atlas = name -> icons.computeIfAbsent(name, key -> new TextureAtlasSprite(key) {});
@@ -28,6 +30,7 @@ final class ModelChecks {
         var original = ore.getIcon(2, 0);
         ClientModels.prepare(manager, true, atlas, icons::get).run();
         ClientModels.prepare(manager, false, atlas, icons::get).run();
+        if (frames.get(9,10) == null || frames.get(9,10) == frames.get(0,10)) throw new AssertionError("Particle frames");
         var stack = new ItemStack(ingot);
         if (!ingot.getIconIndex(stack).getIconName().equals("example:copper_ingot")
                 || ingot.getIconFromSubtypeForRenderPass(0, 0) != ingot.getIconIndex(stack))
@@ -62,10 +65,22 @@ final class ModelChecks {
                 || ore.getBlockTexture(view, 1, 0, 0, 2) != icons.get("example:side")
                 || ore.getIcon(2, 0) != icons.get("example:front")) throw new AssertionError("Rotation or pack priority");
         ClientModels.prepare(manager, true, atlas, name -> null).run();
+        if (frames.get(0,1) != null) throw new AssertionError("Stale particle frames");
         if (ore.getIcon(2, 0) != original) throw new AssertionError("Missing sprite fallback");
         manager.reloadResourcePack(new HighwayProbe.TestPack(Map.of("blockstates/copper_ore.json",
                 "{\"variants\":{\"\":{},\"\":{}}}")));
         ClientModels.prepare(manager, true, atlas, icons::get).run();
         if (ore.getIcon(2, 0) != original) throw new AssertionError("Duplicate variant fallback");
+    }
+
+    static void renderers() {
+        var shot = ENTITY_TYPE.getValue(Identifier.parse("example:new_shot"));
+        if (shot == null) return;
+        var tile = BLOCK_ENTITY_TYPE.getValueOrThrow(Identifier.parse("example:new_storage"));
+        if (!(RenderManager.instance.getEntityClassRenderObject(shot.implementation()) instanceof RenderSnowball)
+                || TileEntityRenderer.instance.getSpecialRendererForClass(tile.implementation()) == null
+                || !net.minecraft.client.core.registries.BuiltInClientRegistries.PARTICLE_PROVIDER
+                        .containsKey(Identifier.parse("example:copper_spark")))
+            throw new AssertionError("Client renderer and particle registration");
     }
 }

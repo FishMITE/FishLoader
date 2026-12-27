@@ -17,4 +17,10 @@ public final class ItemModelGenerators {
         output.model(model, "item/generated", Map.of("layer0", texture));
         output.item(item, model);
     }
+
+    public void generateHandheldItem(Identifier item, Identifier texture) {
+        var model = item.withPrefix("item/");
+        output.model(model, "item/handheld", Map.of("layer0", texture));
+        output.item(item, model);
+    }
 }

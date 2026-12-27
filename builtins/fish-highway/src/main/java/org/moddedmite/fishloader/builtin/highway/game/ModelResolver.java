@@ -45,15 +45,17 @@ final class ModelResolver {
         return result;
     }
 
-    private List<Identifier> resolve(Identifier model) {
+    List<Identifier> resolve(Identifier model) {
         var slots = new HashMap<String,String>();
         var seen = new LinkedHashSet<Identifier>();
         while (true) {
             if (!seen.add(model) || seen.size() > 64) throw new IllegalArgumentException("Invalid parent chain " + seen);
             var layout = switch (model.toString()) {
+                case "minecraft:block/cube" -> List.of("down","up","north","south","west","east");
+                case "minecraft:block/cube_bottom_top" -> List.of("bottom","top","side","side","side","side");
                 case "minecraft:block/cube_all" -> Collections.nCopies(6, "all");
                 case "minecraft:block/orientable" -> List.of("top","top","front","side","side","side");
-                case "minecraft:item/generated" -> List.of("layer0");
+                case "minecraft:item/generated", "minecraft:item/handheld" -> List.of("layer0");
                 default -> null;
             };
             if (layout != null) {
@@ -62,6 +64,8 @@ final class ModelResolver {
                 return layout.stream().map(key -> texture(slots, key)).toList();
             }
             var json = Objects.requireNonNull(models.apply(model), "Missing model " + model);
+            if (json.has("loader")) return List.copyOf(net.neoforged.neoforge.client.event.ModelEvent
+                    .loader(id(string(json, "loader"))).textures(json));
             fields(json, "parent", "textures");
             if (json.has("textures")) {
                 var textures = json.getAsJsonObject("textures");

@@ -311,3 +311,6 @@ fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.WorldSignals	n
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.ArrowSignal	net.minecraft.ItemBow	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.DeathLoot	net.minecraft.EntityLivingBase	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.LootingQuery	net.minecraft.DamageSource	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.InstallEntityRenderers	net.minecraft.RenderManager	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.InstallBlockEntityRenderers	net.minecraft.TileEntityRenderer	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.LivingLayers	net.minecraft.RendererLivingEntity	applied

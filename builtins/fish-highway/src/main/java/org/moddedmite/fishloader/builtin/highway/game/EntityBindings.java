@@ -123,4 +123,12 @@ public final class EntityBindings {
         TILES.put(type.implementation(), type);
         bindBlocks(type);
     }
+
+    public static Class<?> renderClass(Object type) {
+        var bindings = new IdentityHashMap<Object,Class<?>>();
+        VanillaEntityBindings.collectBindings(bindings);
+        LegacyEntityBindings.collectBindings(bindings);
+        collectBindings(bindings);
+        return Objects.requireNonNull(bindings.get(type), "Missing render class for " + type);
+    }
 }

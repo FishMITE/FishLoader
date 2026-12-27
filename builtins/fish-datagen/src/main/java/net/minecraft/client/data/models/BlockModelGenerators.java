@@ -47,4 +47,8 @@ public final class BlockModelGenerators {
         output.write("blockstates", block, state);
         if (inventory != null) output.item(block, inventory);
     }
+
+    public void cubeBottomTop(Identifier model, Identifier bottom, Identifier top, Identifier side) {
+        output.model(model, "block/cube_bottom_top", Map.of("bottom", bottom, "top", top, "side", side));
+    }
 }

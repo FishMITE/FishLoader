@@ -171,6 +171,7 @@ public record BuiltinExports(String module, boolean parent) {
                 "net.minecraft.server.commands.TimeCommand"));
         add(owners, "fish-datagen", false, Set.of(
                 "net.minecraft.client.data.models.ModelProvider",
+                "net.neoforged.neoforge.client.data.ParticleDescriptionProvider",
                 "net.minecraft.client.data.models.BlockModelGenerators",
                 "net.minecraft.client.data.models.ItemModelGenerators",
                 "net.minecraft.data.loot.LootTableProvider", "net.minecraft.data.loot.LootTableSubProvider",

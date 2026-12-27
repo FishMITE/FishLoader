@@ -219,6 +219,7 @@ public final class RegistryBootstrap {
         // Listener factories acquire Highway's write guard themselves.
         try {
             addRegistry(BuiltInRegistries.MENU);
+            addRegistry(BuiltInRegistries.PARTICLE_TYPE);
             addRegistry(BuiltInRegistries.ATTRIBUTE);
             net.minecraft.world.entity.ai.attributes.Attributes.bootstrap();
             addRegistry(BuiltInRegistries.RECIPE_TYPE);
@@ -236,13 +237,14 @@ public final class RegistryBootstrap {
             var lookup = HolderLookup.Provider.create(registries.toArray(Registry<?>[]::new));
             HolderLookup.Provider.bindBuiltins(() -> lookup);
             boolean client = loader.getEnvironmentType() == net.fabricmc.api.EnvType.CLIENT;
-            if (client) registries.add(net.minecraft.client.core.registries.BuiltInClientRegistries.MENU_SCREEN);
+            int commonCount = registries.size();
+            if (client) registries.addAll(net.minecraft.client.core.registries.BuiltInClientRegistries.tables());
             preflight(registries);
             for (Registry<?> registry : registries) {
                 ModEvents.broadcast(() -> new RegisterEvent(registry));
             }
             if (client) {
-                registries.remove(registries.size() - 1);
+                registries.subList(commonCount, registries.size()).clear();
                 net.minecraft.client.core.registries.BuiltInClientRegistries.validate();
             }
             DATAPACKS.collect(registries);
@@ -305,9 +307,10 @@ public final class RegistryBootstrap {
         net.neoforged.fml.config.ModConfig.loadLocal(loader.getEnvironmentType() == net.fabricmc.api.EnvType.CLIENT);
         ModEvents.broadcast(FMLCommonSetupEvent::new);
         net.neoforged.neoforge.fluids.FluidInteractionRegistry.freeze();
-        if (loader.getEnvironmentType() == net.fabricmc.api.EnvType.CLIENT)
+        if (loader.getEnvironmentType() == net.fabricmc.api.EnvType.CLIENT) {
+            net.minecraft.client.core.registries.BuiltInClientRegistries.declarations();
             ModEvents.broadcast(FMLClientSetupEvent::new);
-        else ModEvents.broadcast(FMLDedicatedServerSetupEvent::new);
+        } else ModEvents.broadcast(FMLDedicatedServerSetupEvent::new);
         ModEvents.broadcast(FMLLoadCompleteEvent::new);
         PreviewReport.requested();
     }

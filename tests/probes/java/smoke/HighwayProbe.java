@@ -50,7 +50,7 @@ public final class HighwayProbe {
             if (BuiltInRegistries.BLOCK.getValue(Identifier.parse("stone")) == null) {
                 throw new AssertionError("Empty registry on first lookup");
             }
-            checkLoaders();
+            if (!"server".equals(args[0])) checkLoaders();
             checkGameSlots();
             checkBuiltinTypes();
             checkBuiltinEffects();
@@ -163,10 +163,15 @@ public final class HighwayProbe {
             }
             checkSafeguards();
             if (System.getProperty("probe.packRoot") != null) checkServerData();
-            if ("client".equals(args[0])) AdvancementScreenChecks.verify();
+            if ("client".equals(args[0])) {
+                AdvancementScreenChecks.verify();
+                ModelChecks.renderers();
+            }
             if ("server".equals(args[0])) {
                 for (String name : java.util.List.of("org.moddedmite.fishloader.builtin.highway.game.ClientModels",
                         "org.moddedmite.fishloader.builtin.highway.game.ClientSounds",
+                        "net.minecraft.client.particle.ClientParticles", "example.HighwayClient",
+                        "net.minecraft.client.core.registries.BuiltInClientRegistries",
                         "net.minecraft.GuiAchievements",
                         "net.minecraft.GuiAchievement",
                         "org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementToast",
@@ -175,6 +180,8 @@ public final class HighwayProbe {
                     if (net.xiaoyu233.fml.relaunch.Launch.knotLoader.isClassLoaded(name))
                         throw new AssertionError("Server loaded " + name);
                 }
+                // The ownership check deliberately loads every exported client class.
+                checkLoaders();
             }
         }
     }

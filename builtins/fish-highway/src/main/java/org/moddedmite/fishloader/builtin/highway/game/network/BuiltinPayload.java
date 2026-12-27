@@ -21,6 +21,7 @@ public record BuiltinPayload(Type<BuiltinPayload> type, byte[] bytes) implements
     public static void register(PayloadRegistrar registrar) {
         ConfigSync.register(registrar);
         MenuSync.register(registrar);
+        net.minecraft.core.particles.Particles.register(registrar);
         LIMITS.forEach((channel, limit) -> {
             var type = new Type<BuiltinPayload>(Identifier.parse(channel));
             StreamCodec<StreamCodec.IO, BuiltinPayload> codec = StreamCodec.ofIO((out, payload) -> {

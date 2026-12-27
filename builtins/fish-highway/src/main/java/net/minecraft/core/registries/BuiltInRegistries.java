@@ -18,6 +18,8 @@ import org.moddedmite.fishloader.builtin.highway.game.RuntimeSlots;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.BlockSerialization;
 
 /** MITE constructors have already assigned a slot before Registry.register receives the object. */
+import net.minecraft.core.particles.ParticleType;
+
 public final class BuiltInRegistries {
     public static final Registry<net.minecraft.Attribute> ATTRIBUTE = new GameRegistry<>(Registries.ATTRIBUTE) {};
     public static final Registry<net.minecraft.world.inventory.MenuType<?>> MENU =
@@ -169,4 +171,5 @@ public final class BuiltInRegistries {
     }
 
     private BuiltInRegistries() {}
+    public static final Registry<ParticleType<?>> PARTICLE_TYPE = new GameRegistry<>(Registries.PARTICLE_TYPE) {};
 }

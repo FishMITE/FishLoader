@@ -1,13 +1,16 @@
 package org.moddedmite.fishloader.builtin.highway.game;
 
+import net.minecraft.*;
+import net.minecraft.resources.Identifier;
+import net.minecraft.client.particle.*;
+import net.neoforged.neoforge.client.event.*;
+import org.moddedmite.fishloader.api.event.ModEvents;
 import com.google.gson.*;
 import com.google.gson.stream.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.function.Function;
-import net.minecraft.*;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.state.StateDefinition;
 import static net.minecraft.core.registries.BuiltInRegistries.*;
 
@@ -16,6 +19,8 @@ public final class ClientModels {
     private static volatile Map<Block, Cube> blocks = Map.of();
     private static volatile Map<Item, Icon> items = Map.of();
 
+    private static final Map<Identifier,List<Icon>> extra = new HashMap<>();
+    public static List<Icon> standalone(Identifier id) { return extra.getOrDefault(id, List.of()); }
     private ClientModels() {}
 
     public static Icon world(Block block, IBlockAccess view, int x, int y, int z, int side) {
@@ -29,7 +34,7 @@ public final class ClientModels {
 
     public static Icon inventory(Block block, int side) {
         var cube = blocks.get(block);
-        return cube == null || side < 0 || side >= 6 ? null : cube.inventory.get(side);
+        return cube == null || cube.inventory.isEmpty() || side < 0 || side >= 6 ? null : cube.inventory.get(side);
     }
 
     public static Icon item(Item item) { return items.get(item); }
@@ -87,12 +92,25 @@ public final class ClientModels {
 
     /** Register before stitching, then publish only sprites present in the finished atlas. */
     public static Runnable prepare(ResourceManager manager, boolean block, IconRegister atlas, Function<String, Icon> lookup) {
+        ModelEvent.prepare(block, atlas);
+        Runnable particles = block ? ParticleSprites.prepare(manager, atlas, lookup) : () -> {};
         var resolver = new ModelResolver(id -> read(manager, "models", id));
+        var independent = new HashMap<Identifier,List<String>>();
+        ModelEvent.standalone().forEach((id, kind) -> {
+            if (kind != block) return;
+            try {
+                var names = resolver.resolve(id).stream().map(t -> sprite(t, block)).toList();
+                if (names.size() != (block ? 6 : 1)) throw new IllegalArgumentException("Wrong layout");
+                names.forEach(atlas::registerIcon);
+                independent.put(id, names);
+            } catch (RuntimeException e) { warn(id, e); }
+        });
         var pending = new LinkedHashMap<Identifier, List<List<String>>>();
         for (var id : block ? ModelBindings.blocks : ModelBindings.items) {
             try {
                 var rows = new ArrayList<List<Identifier>>();
-                rows.add(resolver.item(read(manager, "items", id), block));
+                if (block && !ITEM.containsKey(id)) rows.add(List.of());
+                else rows.add(resolver.item(read(manager, "items", id), block));
                 if (block) rows.addAll(resolver.variants(read(manager, "blockstates", id), states(BLOCK.getValueOrThrow(id))));
                 else ITEM.getValueOrThrow(id);
                 var names = rows.stream().map(row -> row.stream().map(t -> sprite(t, block)).toList()).toList();
@@ -101,6 +119,14 @@ public final class ClientModels {
             } catch (RuntimeException e) { warn(id, e); }
         }
         return () -> {
+            ModelEvent.publish(block, lookup);
+            particles.run();
+            ModEvents.broadcast(() -> new TextureAtlasStitchedEvent(block, lookup));
+            ModelEvent.standalone().forEach((id, kind) -> { if (kind == block) extra.remove(id); });
+            independent.forEach((id, names) -> {
+                var icons = names.stream().map(lookup).toList();
+                if (icons.stream().noneMatch(Objects::isNull)) extra.put(id, icons);
+            });
             var cubes = new IdentityHashMap<Block, Cube>();
             var flat = new IdentityHashMap<Item, Icon>();
             pending.forEach((id, rows) -> {
@@ -111,12 +137,22 @@ public final class ClientModels {
                             throw new IllegalArgumentException("Missing sprite " + name);
                         return icon;
                     }).toList()).toList();
-                    if (block) cubes.put(BLOCK.getValueOrThrow(id), new Cube(icons.subList(1, icons.size()), icons.getFirst()));
-                    else flat.put(ITEM.getValueOrThrow(id), icons.getFirst().getFirst());
+                    var edited = new ArrayList<>(icons);
+                    ModEvents.broadcast(() -> new ModelEvent.ModifyBakingResult(id, block, edited));
+                    if (edited.size() != icons.size()) throw new IllegalArgumentException("Changed state count");
+                    for (int i = 0; i < edited.size(); i++) {
+                        var row = List.copyOf(edited.get(i));
+                        if (row.size() != icons.get(i).size() || row.stream().anyMatch(icon -> lookup.apply(icon.getIconName()) != icon))
+                            throw new IllegalArgumentException("Invalid model replacement");
+                        edited.set(i, row);
+                    }
+                    if (block) cubes.put(BLOCK.getValueOrThrow(id), new Cube(List.copyOf(edited.subList(1, edited.size())), edited.getFirst()));
+                    else flat.put(ITEM.getValueOrThrow(id), edited.getFirst().getFirst());
                 } catch (RuntimeException e) { warn(id, e); }
             });
             if (block) blocks = cubes;
             else items = flat;
+            ModEvents.broadcast(() -> new ModelEvent.BakingCompleted(block));
         };
     }
 

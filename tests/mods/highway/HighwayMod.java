@@ -79,6 +79,9 @@ import static net.minecraft.core.registries.BuiltInRegistries.BLOCK;
 import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
 
 /** Compiled only against the packaged loader and the local enhanced game jar. */
+import net.minecraft.core.particles.*;
+import net.neoforged.neoforge.registries.DeferredHolder;
+
 public final class HighwayMod implements ModInitializer {
     private static final Identifier ORE = Identifier.parse("example:copper_ore");
     private static final CopperOre COPPER_ORE = Highway.registerBlock(Highway.blockKey(ORE), CopperOre::new);
@@ -225,7 +228,16 @@ public final class HighwayMod implements ModInitializer {
         }
     }
 
-    private static final class DeferredShot extends EntitySnowball {
+    static DeferredHolder<EntityType<?>,EntityType<DeferredShot>> shotType;
+    static DeferredHolder<BlockEntityType<?>,BlockEntityType<ConflictingStorage>> storageType;
+    static DeferredHolder<ParticleType<?>,SimpleParticleType> sparks;
+
+    static final class DeferredShot extends EntitySnowball {
+        @Override protected void onImpact(net.minecraft.RaycastCollision hit) {
+            if (worldObj instanceof net.minecraft.WorldServer server)
+                Particles.sendParticles(server, sparks.get(), posX, posY, posZ, 8, .12, .04);
+            super.onImpact(hit);
+        }
         DeferredShot(EntityType<DeferredShot> type, World world) { super(world); }
     }
 
@@ -389,6 +401,11 @@ public final class HighwayMod implements ModInitializer {
         } catch (IllegalArgumentException expected) {}
         var shot = entities.registerEntityType("new_shot", DeferredShot.class, DeferredShot::new, MobCategory.MISC);
         var tile = tiles.registerBlockEntityType("new_storage", ConflictingStorage.class, ConflictingStorage::new, ore);
+        shotType = shot;
+        storageType = tile;
+        var particles = DeferredRegister.create(net.minecraft.core.registries.Registries.PARTICLE_TYPE, "example");
+        sparks = particles.register("copper_spark", SimpleParticleType::new);
+        particles.register(bus);
         var potion = potions.registerPotion("new_potion", SamplePotion::new);
         var treasure = enchants.registerEnchantment("treasure", Treasure::new);
         var salt = items.registerSimpleItem("salt_crystal", p -> p.texture(Identifier.parse("example:shared")));
@@ -492,7 +509,7 @@ public final class HighwayMod implements ModInitializer {
         private Storage(int x) { xCoord = x; }
     }
 
-    private static final class ConflictingStorage extends TileEntity {}
+    static final class ConflictingStorage extends TileEntity {}
 
     private static void checkEntityTypes() {
         var name = Identifier.parse("example:shared_type");
