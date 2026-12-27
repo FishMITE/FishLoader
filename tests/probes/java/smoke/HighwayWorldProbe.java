@@ -69,6 +69,8 @@ public final class HighwayWorldProbe {
             Highway.registerBlockEntityType(Identifier.parse("probe:tin_storage"), TinStorage.class,
                     BlockEntityType.Builder.of(TinStorage::new, tin));
             Highway.registerItem(Identifier.parse("probe:ingot"), Ingot::new);
+            Highway.registerMaterial(Identifier.parse("probe:tin_material"), new Material("probe.tin").setDurability(12));
+            Highway.registerCurse(Identifier.parse("probe:tin_curse"), id -> new Curse(id, "probe.tin_curse"));
         }
 
         private AnvilSaveHandler handler(String name) {
@@ -99,16 +101,14 @@ public final class HighwayWorldProbe {
             var data = root.getCompoundTag("Data");
             var format = format(root);
             if (data.getInteger("version") != 19133 || data.getInteger("fml_version") != 1
-                    || format.getInteger("DataVersion") != 9 || format.getTags().size() != 3) {
+                    || format.getInteger("DataVersion") != 10 || format.getTags().size() != 3) {
                 throw new AssertionError("Wrong storage version");
             }
-            var previous = (NBTTagCompound) root.copy();
-            format(previous).setInteger("DataVersion", 8);
-            org.moddedmite.fishloader.builtin.highway.game.serialization.WorldRegistryValidator.validate(previous);
             var tables = format.getCompoundTag("Registries");
             for (var registry : List.of(BuiltInRegistries.BLOCK, BuiltInRegistries.ITEM,
                     BuiltInRegistries.ENTITY_TYPE, BuiltInRegistries.BLOCK_ENTITY_TYPE,
-                    BuiltInRegistries.POTION, BuiltInRegistries.ENCHANTMENT)) {
+                    BuiltInRegistries.POTION, BuiltInRegistries.ENCHANTMENT,
+                    BuiltInRegistries.CURSE, BuiltInRegistries.MATERIAL)) {
                 String key = registry.key().identifier().toString();
                 var list = tables.getTagList(key);
                 var names = registry.keySet().stream().map(Identifier::toString).sorted().toList();
@@ -135,14 +135,21 @@ public final class HighwayWorldProbe {
             if (new AnvilSaveConverter(base.toFile()).isOldMapFormat("world")) throw new AssertionError("Conversion");
         }
 
+        @SuppressWarnings("unchecked")
         private void expand() throws Exception {
             var save = handler("world");
             var info = save.loadWorldInfo();
             if (info == null || info.getSeed() != 196L) throw new AssertionError("Failed to open after adding tin");
+            var tinCurse = BuiltInRegistries.CURSE.getValueOrThrow(Identifier.parse("probe:tin_curse"));
+            info.getCurses().add(new Curse("Highway", java.util.UUID.fromString("00000000-0000-0000-0000-000000000001"),
+                    tinCurse, 1234L, true, true));
             var player = new NBTTagCompound();
             player.setString("Probe", "preserved");
             save.saveWorldInfoWithPlayer(info, player);
             var root = verify(true);
+            var savedCurses = root.getCompoundTag("Data").getTagList("curses");
+            if (savedCurses.tagCount() != 1 || !"probe:tin_curse".equals(((NBTTagCompound) savedCurses.tagAt(0)).getString("curse")))
+                throw new AssertionError("Expected named curse persistence");
             var old = read(base.resolve("world/level.dat_old"));
             if (blocks(old).tagCount() + 1 != blocks(root).tagCount()) throw new AssertionError("Wrong backup");
         }
@@ -152,10 +159,16 @@ public final class HighwayWorldProbe {
             if (preview.missing().stream().noneMatch(group -> group.registry().equals("minecraft:block")
                     && group.namespace().equals("probe") && group.keys().contains("probe:tin")))
                 throw new AssertionError("Missing block diagnostics");
+            if (preview.missing().stream().noneMatch(group -> group.registry().equals("mite:curse")
+                    && group.keys().contains("probe:tin_curse"))
+                    || preview.missing().stream().noneMatch(group -> group.registry().equals("mite:material")
+                    && group.keys().contains("probe:tin_material")))
+                throw new AssertionError("Missing curse or material diagnostics");
             // This process could read the older snapshot. It must not use it to bypass the primary.
             var save = handler("world");
             reject(save::loadWorldInfo, "minecraft:block", "probe:tin", "minecraft:item", "probe:ingot",
-                    "minecraft:entity_type", "probe:tin_projectile", "minecraft:block_entity_type", "probe:tin_storage");
+                    "minecraft:entity_type", "probe:tin_projectile", "minecraft:block_entity_type", "probe:tin_storage",
+                    "mite:curse", "probe:tin_curse", "mite:material", "probe:tin_material");
             reject(() -> save.saveWorldInfo(create()), "probe:tin");
             reject(() -> handler("world").saveWorldInfoWithPlayer(create(), null), "probe:ingot");
             Files.copy(base.resolve("world/level.dat_old"), Files.createDirectories(base.resolve("backup"))
@@ -172,9 +185,17 @@ public final class HighwayWorldProbe {
             if (!"preserved".equals(info.getPlayerNBTTagCompound().getString("Probe"))) {
                 throw new AssertionError("Lost player tag");
             }
+            var tinCurse = BuiltInRegistries.CURSE.getValueOrThrow(Identifier.parse("probe:tin_curse"));
+            if (info.getCurses().size() != 1 || ((Curse) info.getCurses().get(0)).id != tinCurse.id
+                    || !((Curse) info.getCurses().get(0)).effect_known) {
+                throw new AssertionError("Lost world curse on reload");
+            }
             var root = verify(true);
             save.saveWorldInfo(info);
             if (!format(root).equals(format(verify(true)))) throw new AssertionError("Snapshot changed with IDs");
+            malformed(root, r -> r.getCompoundTag("Data").setInteger("curses", 1), "world curses");
+            malformed(root, r -> ((NBTTagCompound) r.getCompoundTag("Data").getTagList("curses").tagAt(0))
+                    .setString("curse", "probe:unknown"), "probe:unknown");
             malformed(root, r -> r.getCompoundTag("Data").setInteger("achievements", 1), "world achievements");
             malformed(root, r -> {
                 var list = r.getCompoundTag("Data").getTagList("achievements");

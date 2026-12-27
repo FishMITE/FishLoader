@@ -73,6 +73,13 @@ fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.Workbe
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.EnchantmentMixin	net.minecraft.Enchantment	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.ItemMixin	net.minecraft.Item	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.PotionMixin	net.minecraft.Potion	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.MaterialMixin	net.minecraft.Material	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.ToolMaterialMixin	net.minecraft.ItemTool	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.ArmorMaterialMixin	net.minecraft.ItemArmor	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.CurseMixin	net.minecraft.Curse	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.BeaconBaseMixin	net.minecraft.TileEntityBeacon	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.BeaconPaymentMixin	net.minecraft.SlotBeacon	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.GameSettingsMixin	net.minecraft.GameSettings	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.ChunkMixin	net.minecraft.Chunk	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.ChunkCacheStateMixin	net.minecraft.ChunkCache	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.BreakStateMixin	net.minecraft.BlockBreakInfo	applied

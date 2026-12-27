@@ -44,5 +44,6 @@ public final class BuiltInClientRegistries {
         ModEvents.broadcast(net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent::new);
         ModEvents.broadcast(EntityRenderersEvent.RegisterLayerDefinitions::new);
         ModEvents.broadcast(EntityRenderersEvent.AddLayers::new);
+        ModEvents.broadcast(RegisterKeyMappingsEvent::new);
     }
 }

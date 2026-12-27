@@ -87,6 +87,16 @@ public final class StatSerialization {
         for (Object output : FurnaceRecipes.smelting().getSmeltingList().values()) {
             ensureOutput((ItemStack) output);
         }
+        var customBound = new HashMap<Identifier, StatBase>();
+        for (Identifier key : BuiltInRegistries.CUSTOM_STAT.keySet()) {
+            Identifier value = BuiltInRegistries.CUSTOM_STAT.getValue(key);
+            if (!key.equals(value)) {
+                throw new RegistrySerializationException("Custom stat key " + key + " must match value " + value);
+            }
+            var stat = new StatBasic(allocateStat(), "stat." + value).registerStat();
+            customBound.put(value, stat);
+        }
+        net.minecraft.stats.CustomStats.bind(customBound);
         var index = new HashMap<Key, StatBase>();
         for (Object entry : StatList.allStats) {
             if (entry instanceof StatBase stat && !(stat instanceof StatCrafting)) {

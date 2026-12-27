@@ -11,8 +11,8 @@ import java.nio.file.Path;
 /** Only the world IO boundary owns the Highway data version. Save-list previews stay read-only. */
 public final class WorldRegistryValidator {
     private static final String FORMAT = "FishHighway";
-    // Version 8 has complete section palettes. Version 9 protects stack components from older writers.
-    private static final int DATA_VERSION = 9;
+    // Version 8 has complete section palettes. Version 9 protects stack components. Version 10 snapshots curse and material registries.
+    private static final int DATA_VERSION = 10;
 
     private WorldRegistryValidator() {}
 
@@ -49,9 +49,9 @@ public final class WorldRegistryValidator {
         if (!(format.getTag("DataVersion") instanceof NBTTagInt version)) {
             throw new RegistrySerializationException("Missing or invalid FishHighway.DataVersion");
         }
-        if (version.data != 8 && version.data != DATA_VERSION) {
+        if (version.data != 8 && version.data != 9 && version.data != DATA_VERSION) {
             throw new RegistrySerializationException("Unsupported FishHighway.DataVersion " + version.data
-                    + " (expected 8 or " + DATA_VERSION + ")");
+                    + " (expected 8, 9 or " + DATA_VERSION + ")");
         }
         return RegistrySnapshot.read(format).missingFrom(Frozen.SNAPSHOT);
     }

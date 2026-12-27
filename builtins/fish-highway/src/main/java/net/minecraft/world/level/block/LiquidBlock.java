@@ -22,7 +22,8 @@ public class LiquidBlock extends BlockFluid {
     }
     public static final IntegerProperty LEVEL = IntegerProperty.create("level",0,15);
     private static final class Shared {
-        static final Material MATERIAL = new MaterialLiquid("fish_liquid",MapColor.waterColor);
+        static final Material MATERIAL = net.minecraft.core.registries.BuiltInRegistries.MATERIAL
+                .getValueOrThrow(net.minecraft.resources.Identifier.parse("fish:liquid"));
     }
     public final FlowingFluid fluid;
     public LiquidBlock(FlowingFluid fluid) {

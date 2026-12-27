@@ -7,9 +7,11 @@ import net.minecraft.Block;
 import net.minecraft.Item;
 import net.minecraft.Item$Properties;
 import net.minecraft.ItemBlock;
+import net.minecraft.MapColor;
 import net.minecraft.Material;
 import net.minecraft.Potion;
 import net.minecraft.Enchantment;
+import net.minecraft.Curse;
 import net.minecraft.Entity;
 import net.minecraft.TileEntity;
 import net.minecraft.core.component.DataComponentType;
@@ -116,6 +118,10 @@ public class DeferredRegister<T> {
     // A lambda whose descriptor mentions a game class resolves it immediately.
     // Keep the outer factory erased so headless datagen can load declarations.
     private static <A, B> Function<A, B> lazy(Supplier<Function<A, B>> factory) {
+        return value -> factory.get().apply(value);
+    }
+
+    private static <T> IntFunction<T> lazyInt(Supplier<IntFunction<T>> factory) {
         return value -> factory.get().apply(value);
     }
 
@@ -231,6 +237,8 @@ public class DeferredRegister<T> {
     public static BlockEntities createBlockEntities(String namespace) { return new BlockEntities(namespace); }
     public static Potions createPotions(String namespace) { return new Potions(namespace); }
     public static Enchantments createEnchantments(String namespace) { return new Enchantments(namespace); }
+    public static Materials createMaterials(String namespace) { return new Materials(namespace); }
+    public static Curses createCurses(String namespace) { return new Curses(namespace); }
 
     public static DataComponents createDataComponents(String namespace) {
         return createDataComponents(Registries.DATA_COMPONENT_TYPE, namespace);
@@ -300,6 +308,43 @@ public class DeferredRegister<T> {
                 if (registry.containsKey(id)) throw new IllegalArgumentException("Already registered " + id);
                 Highway.registerEnchantment(id, factory);
             });
+        }
+    }
+
+    public static final class Materials extends DeferredRegister<Material> {
+        private Materials(String namespace) { super(Registries.MATERIAL, namespace); }
+
+        public DeferredHolder<Material, Material> registerMaterial(String name, UnaryOperator<Material> configure) {
+            Objects.requireNonNull(configure);
+            return register(name, lazy(() -> id -> Objects.requireNonNull(
+                    configure.apply(new Material(id.getNamespace() + "." + id.getPath())),
+                    "Null material result")));
+        }
+
+        public DeferredHolder<Material, Material> registerMaterial(String name, MapColor color, UnaryOperator<Material> configure) {
+            Objects.requireNonNull(configure);
+            return register(name, lazy(() -> id -> Objects.requireNonNull(
+                    configure.apply(new Material(id.getNamespace() + "." + id.getPath(), color)),
+                    "Null material result")));
+        }
+    }
+
+    public static final class Curses extends DeferredRegister<Curse> {
+        private Curses(String namespace) { super(Registries.CURSE, namespace); }
+
+        public <E extends Curse> DeferredHolder<Curse, E> registerCurse(String name, IntFunction<E> factory) {
+            Objects.requireNonNull(factory);
+            var id = id(name);
+            return declare(new DeferredHolder<Curse, E>(ResourceKey.create(Registries.CURSE, id)), registry -> {
+                if (registry.containsKey(id)) throw new IllegalArgumentException("Already registered " + id);
+                Highway.registerCurse(id, factory);
+            });
+        }
+
+        public DeferredHolder<Curse, Curse> registerSimpleCurse(String name) {
+            var id = id(name);
+            String key = id.getNamespace() + "." + id.getPath();
+            return registerCurse(name, lazyInt(() -> slot -> new Curse(slot, key)));
         }
     }
 }

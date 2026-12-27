@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game;
 
+import net.minecraft.Curse;
 import net.minecraft.Enchantment;
 import net.minecraft.Potion;
 import net.xiaoyu233.fml.FishLoader;
@@ -22,6 +23,14 @@ public final class LegacyEffectSlots {
             if (Enchantment.enchantmentsList[id] == null) return id;
         }
         throw new IllegalStateException("No free MITE enchantment slot");
+    }
+
+    public static int curse(int requested) {
+        if (!calledByMod(Curse.class)) return requested;
+        for (int id = 17; id < Curse.cursesList.length; id++) {
+            if (Curse.cursesList[id] == null) return id;
+        }
+        throw new IllegalStateException("No free MITE curse slot");
     }
 
     private static boolean calledByMod(Class<?> base) {

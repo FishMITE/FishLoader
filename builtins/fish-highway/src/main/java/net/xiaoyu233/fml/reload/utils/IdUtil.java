@@ -83,6 +83,7 @@ public class IdUtil {
         return NEXT_POTION_ID.getNext();
     }
 
+    @Deprecated(since = "4.2.0", forRemoval = false)
     public static int getNextCurseId(){
         return NEXT_CURSE_ID.getNext();
     }

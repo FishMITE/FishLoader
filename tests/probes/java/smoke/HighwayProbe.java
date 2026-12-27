@@ -108,8 +108,12 @@ public final class HighwayProbe {
             }
             var potion = Highway.registerPotion(Identifier.parse("probe:effect"), ProbePotion::new);
             var enchantment = Highway.registerEnchantment(Identifier.parse("probe:enchantment"), ProbeEnchantment::new);
+            var curse = Highway.registerCurse(Identifier.parse("probe:curse"), id -> new net.minecraft.Curse(id, "probe.curse"));
+            var material = Highway.registerMaterial(Identifier.parse("probe:alloy"), new net.minecraft.Material("probe.alloy").setDurability(12));
             if (BuiltInRegistries.POTION.getResourceKeyOrThrow(potion).identifier().toString().equals("probe:effect") == false
-                    || BuiltInRegistries.ENCHANTMENT.getResourceKeyOrThrow(enchantment).identifier().toString().equals("probe:enchantment") == false) {
+                    || BuiltInRegistries.ENCHANTMENT.getResourceKeyOrThrow(enchantment).identifier().toString().equals("probe:enchantment") == false
+                    || BuiltInRegistries.CURSE.getResourceKeyOrThrow(curse).identifier().toString().equals("probe:curse") == false
+                    || BuiltInRegistries.MATERIAL.getResourceKeyOrThrow(material).identifier().toString().equals("probe:alloy") == false) {
                 throw new AssertionError("Custom effect registry keys");
             }
             System.out.println("Highway custom item verified");
@@ -254,10 +258,17 @@ public final class HighwayProbe {
 
     private static void checkBuiltinEffects() {
         var speed = BuiltInRegistries.POTION.getValueOrThrow(Identifier.parse("minecraft:move_speed"));
+        var drink = BuiltInRegistries.CURSE.getValueOrThrow(Identifier.parse("mite:cannot_drink"));
+        var iron = BuiltInRegistries.MATERIAL.getValueOrThrow(Identifier.parse("mite:iron"));
         if (speed != Potion.moveSpeed || BuiltInRegistries.POTION.byId(speed.getId()) != speed
                 || BuiltInRegistries.ENCHANTMENT.getValueOrThrow(Identifier.parse("minecraft:sharpness")) != Enchantment.sharpness
-                || BuiltInRegistries.POTION.size() < 20 || BuiltInRegistries.ENCHANTMENT.size() < 20) {
-            throw new AssertionError("Incomplete Potion or Enchantment registry");
+                || drink != net.minecraft.Curse.cannot_drink || BuiltInRegistries.CURSE.byId(drink.id) != drink
+                || iron != net.minecraft.Material.iron
+                || BuiltInRegistries.MATERIAL.getValueOrThrow(Identifier.parse("mite:carpet")) != net.minecraft.Material.materialCarpet
+                || BuiltInRegistries.MATERIAL.getValue(Identifier.parse("fish:liquid")) == null
+                || BuiltInRegistries.POTION.size() < 20 || BuiltInRegistries.ENCHANTMENT.size() < 20
+                || BuiltInRegistries.CURSE.size() < 16 || BuiltInRegistries.MATERIAL.size() < 90) {
+            throw new AssertionError("Incomplete Potion, Enchantment, Curse or Material registry");
         }
     }
 

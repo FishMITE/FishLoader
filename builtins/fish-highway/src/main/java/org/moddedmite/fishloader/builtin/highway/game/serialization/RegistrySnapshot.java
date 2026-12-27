@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.serialization;
 
+import net.minecraft.Curse;
 import net.minecraft.NBTTagCompound;
 import net.minecraft.NBTTagInt;
 import net.minecraft.NBTTagList;
@@ -22,17 +23,20 @@ import static net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE;
 import static net.minecraft.core.registries.BuiltInRegistries.BLOCK_ENTITY_TYPE;
 import static net.minecraft.core.registries.BuiltInRegistries.POTION;
 import static net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT;
+import static net.minecraft.core.registries.BuiltInRegistries.CURSE;
+import static net.minecraft.core.registries.BuiltInRegistries.MATERIAL;
 
 /** A complete, deterministic list of primary keys. Air and secondary numeric slots have no entries. */
 record RegistrySnapshot(List<String> blocks, List<String> items,
                         List<String> entities, List<String> blockEntities,
-                        List<String> potions, List<String> enchantments) {
+                        List<String> potions, List<String> enchantments,
+                        List<String> curses, List<String> materials) {
     private static final String TABLES = "Registries";
     private static final String CHECKSUM = "RegistryChecksum";
 
     static RegistrySnapshot capture() {
         return new RegistrySnapshot(keys(BLOCK), keys(ITEM), keys(ENTITY_TYPE), keys(BLOCK_ENTITY_TYPE),
-                keys(POTION), keys(ENCHANTMENT));
+                keys(POTION), keys(ENCHANTMENT), keys(CURSE), keys(MATERIAL));
     }
 
     private static List<String> keys(Registry<?> registry) {
@@ -51,8 +55,10 @@ record RegistrySnapshot(List<String> blocks, List<String> items,
         tables.setTag(table(BLOCK_ENTITY_TYPE), strings(blockEntities));
         tables.setTag(table(POTION), strings(potions));
         tables.setTag(table(ENCHANTMENT), strings(enchantments));
+        tables.setTag(table(CURSE), strings(curses));
+        tables.setTag(table(MATERIAL), strings(materials));
         format.setCompoundTag(TABLES, tables);
-        format.setInteger(CHECKSUM, checksum());
+        format.setInteger(CHECKSUM, checksum(true));
     }
 
     private static NBTTagList strings(List<String> keys) {
@@ -62,16 +68,21 @@ record RegistrySnapshot(List<String> blocks, List<String> items,
     }
 
     static RegistrySnapshot read(NBTTagCompound format) {
-        if (!(format.getTag(TABLES) instanceof NBTTagCompound tables) || tables.getTags().size() != 6) {
-            throw new RegistrySerializationException("Expected six registry tables in FishHighway.Registries");
+        boolean extended = format.getInteger("DataVersion") >= 10;
+        int expectedTables = extended ? 8 : 6;
+        if (!(format.getTag(TABLES) instanceof NBTTagCompound tables) || tables.getTags().size() != expectedTables) {
+            throw new RegistrySerializationException("Expected " + (extended ? "eight" : "six")
+                    + " registry tables in FishHighway.Registries");
         }
         var snapshot = new RegistrySnapshot(readKeys(tables, BLOCK, RuntimeSlots.BLOCK_LIMIT - 1),
                 readKeys(tables, ITEM, RuntimeSlots.ITEM_LIMIT),
                 readKeys(tables, ENTITY_TYPE, Integer.MAX_VALUE),
                 readKeys(tables, BLOCK_ENTITY_TYPE, Integer.MAX_VALUE),
                 readKeys(tables, POTION, Potion.potionTypes.length),
-                readKeys(tables, ENCHANTMENT, Enchantment.enchantmentsList.length));
-        if (!(format.getTag(CHECKSUM) instanceof NBTTagInt sum) || sum.data != snapshot.checksum()) {
+                readKeys(tables, ENCHANTMENT, Enchantment.enchantmentsList.length),
+                extended ? readKeys(tables, CURSE, Curse.cursesList.length) : List.of(),
+                extended ? readKeys(tables, MATERIAL, Integer.MAX_VALUE) : List.of());
+        if (!(format.getTag(CHECKSUM) instanceof NBTTagInt sum) || sum.data != snapshot.checksum(extended)) {
             throw new RegistrySerializationException("FishHighway registry snapshot checksum mismatch");
         }
         return snapshot;
@@ -97,7 +108,6 @@ record RegistrySnapshot(List<String> blocks, List<String> items,
     }
 
     List<WorldPreview.Missing> missingFrom(RegistrySnapshot current) {
-        if (equals(current)) return List.of();
         var missing = new ArrayList<WorldPreview.Missing>();
         collectMissing(missing, table(BLOCK), blocks, current.blocks);
         collectMissing(missing, table(ITEM), items, current.items);
@@ -105,6 +115,8 @@ record RegistrySnapshot(List<String> blocks, List<String> items,
         collectMissing(missing, table(BLOCK_ENTITY_TYPE), blockEntities, current.blockEntities);
         collectMissing(missing, table(POTION), potions, current.potions);
         collectMissing(missing, table(ENCHANTMENT), enchantments, current.enchantments);
+        collectMissing(missing, table(CURSE), curses, current.curses);
+        collectMissing(missing, table(MATERIAL), materials, current.materials);
         return List.copyOf(missing);
     }
 
@@ -118,9 +130,12 @@ record RegistrySnapshot(List<String> blocks, List<String> items,
     }
 
     // Delimit each canonical ASCII name and each table so moving a key across tables changes the checksum.
-    private int checksum() {
+    private int checksum(boolean extended) {
         var crc = new CRC32C();
-        for (var keys : List.of(blocks, items, entities, blockEntities, potions, enchantments)) {
+        var groups = extended
+                ? List.of(blocks, items, entities, blockEntities, potions, enchantments, curses, materials)
+                : List.of(blocks, items, entities, blockEntities, potions, enchantments);
+        for (var keys : groups) {
             for (String name : keys) {
                 crc.update(name.getBytes(StandardCharsets.UTF_8));
                 crc.update(0);

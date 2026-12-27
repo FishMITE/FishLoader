@@ -225,6 +225,8 @@ public final class RegistryBootstrap {
             addRegistry(BuiltInRegistries.ATTRIBUTE);
             net.minecraft.world.entity.ai.attributes.Attributes.bootstrap();
             addRegistry(BuiltInRegistries.WORKBENCH_TIER);
+            addRegistry(BuiltInRegistries.SOUND_EVENT);
+            addRegistry(BuiltInRegistries.CUSTOM_STAT);
             addRegistry(BuiltInRegistries.RECIPE_TYPE);
             addRegistry(BuiltInRegistries.RECIPE_SERIALIZER);
             addRegistry(NeoForgeRegistries.INGREDIENT_TYPES);
@@ -232,10 +234,10 @@ public final class RegistryBootstrap {
             addRegistry(NeoForgeRegistries.ATTACHMENT_TYPES);
             ModEvents.broadcast(NewRegistryEvent::new);
             state = State.DISPATCHING;
-            var registries = new ArrayList<>(List.<Registry<?>>of(BuiltInRegistries.DATA_COMPONENT_TYPE, BuiltInRegistries.FLUID,
-                    BuiltInRegistries.BLOCK, BuiltInRegistries.ITEM, BuiltInRegistries.ENTITY_TYPE,
+            var registries = new ArrayList<>(List.<Registry<?>>of(BuiltInRegistries.MATERIAL, BuiltInRegistries.DATA_COMPONENT_TYPE,
+                    BuiltInRegistries.FLUID, BuiltInRegistries.BLOCK, BuiltInRegistries.ITEM, BuiltInRegistries.ENTITY_TYPE,
                     BuiltInRegistries.BLOCK_ENTITY_TYPE, BuiltInRegistries.POTION, BuiltInRegistries.ENCHANTMENT,
-                    NeoForgeRegistries.CONDITION_SERIALIZERS));
+                    BuiltInRegistries.CURSE, NeoForgeRegistries.CONDITION_SERIALIZERS));
             registries.addAll(custom.values());
             var lookup = HolderLookup.Provider.create(registries.toArray(Registry<?>[]::new));
             HolderLookup.Provider.bindBuiltins(() -> lookup);
@@ -275,6 +277,7 @@ public final class RegistryBootstrap {
             state = State.FREEZING;
             closeLegacy();
             var report = RegistryReport.validate();
+            BuiltInRegistries.MATERIAL.freeze();
             BuiltInRegistries.BLOCK.freeze();
             BuiltInRegistries.ITEM.freeze();
             BuiltInRegistries.DATA_COMPONENT_TYPE.freeze();
@@ -283,8 +286,13 @@ public final class RegistryBootstrap {
             BuiltInRegistries.FLUID.freeze();
             BuiltInRegistries.POTION.freeze();
             BuiltInRegistries.ENCHANTMENT.freeze();
+            BuiltInRegistries.CURSE.freeze();
             NeoForgeRegistries.CONDITION_SERIALIZERS.freeze();
             custom.values().forEach(Registry::freeze);
+            for (var sound : BuiltInRegistries.SOUND_EVENT) {
+                var ns = sound.location().getNamespace();
+                if (!"minecraft".equals(ns)) SoundBindings.enable(ns);
+            }
             net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.bind(HolderLookup.Provider.builtins());
             if (loader.getEnvironmentType() == net.fabricmc.api.EnvType.CLIENT) {
                 net.neoforged.neoforge.event.RegisterTooltipAppendersEvent.install();

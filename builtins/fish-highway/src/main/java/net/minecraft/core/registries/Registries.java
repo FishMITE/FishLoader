@@ -6,6 +6,8 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.Enchantment;
 import net.minecraft.Potion;
+import net.minecraft.Curse;
+import net.minecraft.Material;
 import net.minecraft.Block;
 import net.minecraft.Item;
 import net.minecraft.world.item.CreativeModeTab;
@@ -19,6 +21,8 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.core.particles.ParticleType;
 
 public final class Registries {
+    public static final ResourceKey<Registry<Material>> MATERIAL =
+            ResourceKey.createRegistryKey(Identifier.parse("mite:material"));
     public static final ResourceKey<Registry<WorkbenchTier>> WORKBENCH_TIER =
             ResourceKey.createRegistryKey(Identifier.parse("mite:workbench_tier"));
     public static final ResourceKey<Registry<CreativeModeTab>> CREATIVE_MODE_TAB =
@@ -37,6 +41,8 @@ public final class Registries {
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("potion"));
     public static final ResourceKey<Registry<Enchantment>> ENCHANTMENT =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("enchantment"));
+    public static final ResourceKey<Registry<Curse>> CURSE =
+            ResourceKey.createRegistryKey(Identifier.parse("mite:curse"));
 
     public static final ResourceKey<Registry<DataComponentType<?>>> DATA_COMPONENT_TYPE =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("data_component_type"));
@@ -54,6 +60,10 @@ public final class Registries {
             ResourceKey.createRegistryKey(Identifier.parse("minecraft:attribute"));
     public static final ResourceKey<Registry<net.minecraft.world.damagesource.DamageType>> DAMAGE_TYPE =
             ResourceKey.createRegistryKey(Identifier.parse("minecraft:damage_type"));
+    public static final ResourceKey<Registry<net.minecraft.sounds.SoundEvent>> SOUND_EVENT =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("sound_event"));
+    public static final ResourceKey<Registry<Identifier>> CUSTOM_STAT =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("custom_stat"));
 
     private Registries() {}
     public static final ResourceKey<Registry<ParticleType<?>>> PARTICLE_TYPE = ResourceKey.createRegistryKey(Identifier.parse("minecraft:particle_type"));

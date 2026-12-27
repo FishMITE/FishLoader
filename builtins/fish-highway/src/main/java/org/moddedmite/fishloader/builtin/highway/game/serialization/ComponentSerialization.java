@@ -21,7 +21,7 @@ public final class ComponentSerialization {
 
     private static final class Frozen {
         static final NbtOps OPS = NbtOps.withRegistries(RegistryOps.json(
-                BLOCK, BLOCK_ENTITY_TYPE, DATA_COMPONENT_TYPE, ENCHANTMENT, ENTITY_TYPE, ITEM, POTION, FLUID));
+                MATERIAL, BLOCK, BLOCK_ENTITY_TYPE, CURSE, DATA_COMPONENT_TYPE, ENCHANTMENT, ENTITY_TYPE, ITEM, POTION, FLUID));
     }
 
     public static void write(NBTTagCompound root, DataComponentPatch patch) {

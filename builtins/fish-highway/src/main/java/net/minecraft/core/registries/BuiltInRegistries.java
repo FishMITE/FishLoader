@@ -11,6 +11,8 @@ import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.Potion;
 import net.minecraft.Enchantment;
+import net.minecraft.Curse;
+import net.minecraft.Material;
 import org.moddedmite.fishloader.builtin.highway.game.EntityBindings;
 import net.minecraft.core.MappedRegistry;
 import net.minecraft.core.Registry;
@@ -35,6 +37,10 @@ public final class BuiltInRegistries {
 
     public static final Registry<net.minecraft.world.item.crafting.RecipeSerializer<?>> RECIPE_SERIALIZER =
             new GameRegistry<>(Registries.RECIPE_SERIALIZER) {};
+    public static final Registry<net.minecraft.sounds.SoundEvent> SOUND_EVENT =
+            new GameRegistry<>(Registries.SOUND_EVENT) {};
+    public static final Registry<net.minecraft.resources.Identifier> CUSTOM_STAT =
+            new GameRegistry<>(Registries.CUSTOM_STAT) {};
 
     private abstract static class GameRegistry<T> extends MappedRegistry<T> {
         GameRegistry(ResourceKey<? extends Registry<T>> key) {
@@ -151,10 +157,31 @@ public final class BuiltInRegistries {
         }
     };
 
+    public static final Registry<Material> MATERIAL = new GameRegistry<>(Registries.MATERIAL) {
+        @Override
+        protected int idForRegistration(Material material) {
+            for (int id = 0; id < Material.num_materials; id++) {
+                if (Material.materials[id] == material) return id;
+            }
+            throw new IllegalArgumentException("Not a constructed MITE material: " + material);
+        }
+    };
+
+    public static final Registry<Curse> CURSE = new GameRegistry<>(Registries.CURSE) {
+        @Override
+        protected int idForRegistration(Curse curse) {
+            int id = curse.id;
+            if (id <= 0 || id >= Curse.cursesList.length || Curse.cursesList[id] != curse) {
+                throw new IllegalArgumentException("Not the registered MITE curse in slot " + id);
+            }
+            return id;
+        }
+    };
+
     static {
         RegistryBootstrap.initialize(BLOCK, ITEM);
         net.minecraft.core.HolderLookup.Provider.bindBuiltins(() -> net.minecraft.core.HolderLookup.Provider.create(
-                BLOCK, ITEM, ENTITY_TYPE, BLOCK_ENTITY_TYPE, POTION, ENCHANTMENT, DATA_COMPONENT_TYPE, FLUID
+                MATERIAL, BLOCK, ITEM, ENTITY_TYPE, BLOCK_ENTITY_TYPE, POTION, ENCHANTMENT, CURSE, DATA_COMPONENT_TYPE, FLUID
         ));
     }
 
@@ -163,7 +190,7 @@ public final class BuiltInRegistries {
 
     public static void bindStartupTags(TagLoader.Startup startup) {
         if (!RegistryBootstrap.freezing()) throw new IllegalStateException("Not freezing registries");
-        var bindings = java.util.List.<Registry<?>>of(BLOCK, BLOCK_ENTITY_TYPE, DATA_COMPONENT_TYPE, ENCHANTMENT, ENTITY_TYPE, ITEM, POTION, FLUID)
+        var bindings = java.util.List.<Registry<?>>of(MATERIAL, BLOCK, BLOCK_ENTITY_TYPE, CURSE, DATA_COMPONENT_TYPE, ENCHANTMENT, ENTITY_TYPE, ITEM, POTION, FLUID)
                 .stream().map(table -> ((GameRegistry<?>) table).prepareTags(startup)).toList();
         bindings.forEach(Runnable::run);
     }

@@ -446,15 +446,41 @@ public final class HighwayMod implements ModInitializer {
             var saved = silver.writeToNBT(new NBTTagCompound());
             if (ItemStack.loadItemStackFromNBT(saved).has(LEVEL) || new ItemStack(Item.ingotSilver).get(LEVEL) != 2)
                 throw new AssertionError("Default removal");
+            var copperSound = net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT
+                    .getValueOrThrow(Identifier.parse("example:copper"));
+            if (!copperSound.location().equals(Identifier.parse("example:copper")))
+                throw new AssertionError("SoundEvent mismatch");
+            var pingStat = net.minecraft.stats.CustomStats.get(Identifier.parse("example:copper_pings"));
+            if (!"minecraft:custom|example:copper_pings".equals(
+                    org.moddedmite.fishloader.builtin.highway.game.serialization.StatSerialization.clientKey(pingStat)))
+                throw new AssertionError("CustomStat serialization key mismatch");
+            net.minecraft.IBehaviorDispenseItem behavior = (source, stack) -> stack;
+            net.minecraft.world.level.block.DispenserBlock.registerBehavior(COPPER_INGOT, behavior);
+            if (net.minecraft.world.level.block.DispenserBlock.getBehavior(COPPER_INGOT) != behavior)
+                throw new AssertionError("DispenserBehavior registration mismatch");
         });
+        bus.addListener(net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent.class, event ->
+                event.register(new net.minecraft.KeyBinding("key.example.ping", 44)));
         bus.addListener(RegisterTicketControllersEvent.class, e -> e.register(MACHINE));
         registerCombat(bus);
         ExampleFluids.register(bus);
+        var sounds = DeferredRegister.create(Registries.SOUND_EVENT, "example");
+        sounds.register("copper", () -> net.minecraft.sounds.SoundEvent.createVariableRangeEvent(Identifier.parse("example:copper")));
+        sounds.register(bus);
+        var customStats = DeferredRegister.create(Registries.CUSTOM_STAT, "example");
+        customStats.register("copper_pings", () -> Identifier.parse("example:copper_pings"));
+        customStats.register(bus);
         var items = DeferredRegister.createItems("example");
         var blocks = DeferredRegister.createBlocks("example");
+        var materials = DeferredRegister.createMaterials("example");
+        var titanium = materials.registerMaterial("titanium", m -> m.setDurability(100000)
+                .setMetal(true).setMinHarvestLevel(5).setDamageVsEntity(7.0f).setHarvestEfficiency(3.5f).setArmorProtection(11));
+        var curses = DeferredRegister.createCurses("example");
+        var heavySteps = curses.registerSimpleCurse("heavy_steps");
+        var bossMark = curses.registerCurse("boss_mark", slot -> new net.minecraft.Curse(slot, "example.boss_mark").setRandomlySelectable(false));
         if (System.getProperty("probe.packRoot") != null) {
             var tiers = DeferredRegister.create(Registries.WORKBENCH_TIER, "example");
-            tiers.register("titanium", () -> new WorkbenchTier(new Material("titanium").setDurability(100000), .8f));
+            tiers.register("titanium", () -> new WorkbenchTier(titanium.get(), .8f));
             tiers.register(bus);
             var pair = new FurnaceBlock.Pair(Identifier.parse("example:kiln"), Identifier.parse("example:lit_kiln"), 5);
             items.registerSimpleBlockItem(blocks.register("kiln", pair::idleBlock));
@@ -536,6 +562,8 @@ public final class HighwayMod implements ModInitializer {
             event.setRemainder(new ItemStack(Item.glassBottle));
         });
         var enchant = enchants.registerEnchantment("new_enchant", SampleEnchantment::new);
+        materials.register(bus);
+        curses.register(bus);
         items.register(bus);
         blocks.register(bus);
         entities.register(bus);
@@ -558,8 +586,20 @@ public final class HighwayMod implements ModInitializer {
                     || Highway.getEntityType(DeferredShot.class).orElseThrow() != shot.get()
                     || Highway.getBlockEntityType(ore.get()).orElseThrow() != tile.get()
                     || Potion.potionTypes[potion.get().getId()] != potion.get()
-                    || Enchantment.enchantmentsList[enchant.get().effectId] != enchant.get())
+                    || Enchantment.enchantmentsList[enchant.get().effectId] != enchant.get()
+                    || net.minecraft.core.registries.BuiltInRegistries.MATERIAL.getValueOrThrow(Identifier.parse("example:titanium")) != titanium.get()
+                    || titanium.get().getDamageVsEntity() != 7.0f
+                    || titanium.get().getCustomHarvestEfficiency() != 3.5f
+                    || titanium.get().getCustomArmorProtection() != 11
+                    || net.minecraft.Curse.cursesList[heavySteps.get().id] != heavySteps.get()
+                    || net.minecraft.Curse.cursesList[bossMark.get().id] != bossMark.get()
+                    || !heavySteps.get().isRandomlySelectable() || bossMark.get().isRandomlySelectable())
                 throw new AssertionError("Deferred registry adapters");
+            var rng = new java.util.Random(0);
+            for (int i = 0; i < 200; i++) {
+                if (net.minecraft.Curse.getRandomCurse(rng) == bossMark.get())
+                    throw new AssertionError("Selected non-random curse");
+            }
         });
     }
 
@@ -683,7 +723,6 @@ public final class HighwayMod implements ModInitializer {
         Highway.preserveOnItem(COPPER_ORE, CopperOre.LIT);
         COPPER_INGOT.setCraftingDifficultyAsComponent(10.0F);
         org.moddedmite.fishloader.builtin.highway.game.AdvancementPacks.enable("highway_example");
-        org.moddedmite.fishloader.builtin.highway.game.SoundBindings.enable("example");
         org.moddedmite.fishloader.builtin.highway.game.CraftingPacks.enable("highway_example");
         org.moddedmite.fishloader.builtin.highway.game.ModelBindings.bindBlock(ORE);
         org.moddedmite.fishloader.builtin.highway.game.ModelBindings.bindItem(INGOT);
@@ -702,10 +741,15 @@ public final class HighwayMod implements ModInitializer {
         var samplePotion = Highway.registerPotion(Identifier.parse("example:sample"), ignored -> new SamplePotion(requestedPotionId));
         int requestedEnchantmentId = 1;
         var sampleEnchantment = Highway.registerEnchantment(Identifier.parse("example:sample"), ignored -> new SampleEnchantment(requestedEnchantmentId));
+        int requestedCurseId = 1;
+        var sampleCurse = Highway.registerCurse(Identifier.parse("example:sample"), ignored -> new net.minecraft.Curse(requestedCurseId, "example.sample"));
         if (samplePotion.getId() == requestedPotionId || sampleEnchantment.effectId == requestedEnchantmentId
+                || sampleCurse.id == requestedCurseId
                 || net.minecraft.core.registries.BuiltInRegistries.POTION.getResourceKeyOrThrow(samplePotion).identifier()
                 .equals(Identifier.parse("example:sample")) == false
                 || net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT.getResourceKeyOrThrow(sampleEnchantment).identifier()
+                .equals(Identifier.parse("example:sample")) == false
+                || net.minecraft.core.registries.BuiltInRegistries.CURSE.getResourceKeyOrThrow(sampleCurse).identifier()
                 .equals(Identifier.parse("example:sample")) == false) {
             throw new AssertionError("Numeric legacy effect constructor arguments were not ignored");
         }

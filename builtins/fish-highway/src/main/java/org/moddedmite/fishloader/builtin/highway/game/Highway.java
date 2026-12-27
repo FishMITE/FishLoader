@@ -15,6 +15,8 @@ import net.minecraft.Item;
 import net.minecraft.ItemBlock;
 import net.minecraft.Potion;
 import net.minecraft.Enchantment;
+import net.minecraft.Curse;
+import net.minecraft.Material;
 import net.minecraft.core.Registry;
 import net.minecraft.core.WritableRegistry;
 import net.minecraft.core.registries.Registries;
@@ -125,6 +127,20 @@ public final class Highway {
         return ResourceKey.create(Registries.ENCHANTMENT, name);
     }
 
+    public static ResourceKey<Material> materialKey(Identifier name) {
+        return ResourceKey.create(Registries.MATERIAL, name);
+    }
+
+    public static ResourceKey<Curse> curseKey(Identifier name) {
+        return ResourceKey.create(Registries.CURSE, name);
+    }
+
+    /** The MITE constructor must already have placed the value in Material.materials. */
+    public static <T extends Material> T registerMaterial(Identifier name, T material) {
+        BuiltInRegistries.bootStrap();
+        return Registry.register(BuiltInRegistries.MATERIAL, materialKey(name), Objects.requireNonNull(material));
+    }
+
     /** The MITE constructor must already have placed the value in its legacy numeric array. */
     public static Potion registerPotion(Identifier name, Potion potion) {
         BuiltInRegistries.bootStrap();
@@ -135,6 +151,27 @@ public final class Highway {
     public static Enchantment registerEnchantment(Identifier name, Enchantment enchantment) {
         BuiltInRegistries.bootStrap();
         return Registry.register(BuiltInRegistries.ENCHANTMENT, enchantmentKey(name), Objects.requireNonNull(enchantment));
+    }
+
+    /** The MITE constructor must already have placed the value in Curse.cursesList. */
+    public static Curse registerCurse(Identifier name, Curse curse) {
+        BuiltInRegistries.bootStrap();
+        return Registry.register(BuiltInRegistries.CURSE, curseKey(name), Objects.requireNonNull(curse));
+    }
+
+    /** Allocates a free legacy slot before invoking the MITE constructor factory. */
+    public static <T extends Curse> T registerCurse(Identifier name, IntFunction<T> factory) {
+        BuiltInRegistries.bootStrap();
+        Objects.requireNonNull(factory);
+        for (int id = 17; id < Curse.cursesList.length; id++) {
+            if (Curse.cursesList[id] != null) continue;
+            T curse = Objects.requireNonNull(factory.apply(id), "Curse factory returned null for " + name);
+            if (curse.id != id || Curse.cursesList[id] != curse) {
+                throw new IllegalStateException("Curse factory did not claim allocated slot " + id + " for " + name);
+            }
+            return Registry.register(BuiltInRegistries.CURSE, curseKey(name), curse);
+        }
+        throw new IllegalStateException("No free MITE curse slot for " + name);
     }
 
     /** Allocates a free legacy slot before invoking the MITE constructor factory. */

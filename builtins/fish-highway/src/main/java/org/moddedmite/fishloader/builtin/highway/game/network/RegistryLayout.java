@@ -136,11 +136,16 @@ public final class RegistryLayout {
         tags(hash, net.minecraft.core.registries.BuiltInRegistries.FLUID);
         fixedIds(hash, net.minecraft.core.registries.BuiltInRegistries.POTION);
         fixedIds(hash, net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT);
+        fixedIds(hash, net.minecraft.core.registries.BuiltInRegistries.CURSE);
+        names(hash, net.minecraft.core.registries.BuiltInRegistries.MATERIAL.keySet().stream().map(Object::toString).sorted().toList());
+        names(hash, net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.keySet().stream().map(Object::toString).sorted().toList());
         tags(hash, BLOCK);
         tags(hash, BLOCK_ENTITY_TYPE);
+        tags(hash, net.minecraft.core.registries.BuiltInRegistries.CURSE);
         tags(hash, net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT);
         tags(hash, ENTITY_TYPE);
         tags(hash, ITEM);
+        tags(hash, net.minecraft.core.registries.BuiltInRegistries.MATERIAL);
         tags(hash, net.minecraft.core.registries.BuiltInRegistries.POTION);
         var components = net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE;
         var synchronizedNames = new TreeSet<String>();

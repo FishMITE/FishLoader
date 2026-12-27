@@ -11,6 +11,8 @@ import net.minecraft.ItemBlock;
 import net.minecraft.TileEntity;
 import net.minecraft.Potion;
 import net.minecraft.Enchantment;
+import net.minecraft.Curse;
+import net.minecraft.Material;
 import net.minecraft.core.Registry;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.EntityListAccessor;
@@ -30,6 +32,8 @@ import static net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE;
 import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
 import static net.minecraft.core.registries.BuiltInRegistries.POTION;
 import static net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT;
+import static net.minecraft.core.registries.BuiltInRegistries.CURSE;
+import static net.minecraft.core.registries.BuiltInRegistries.MATERIAL;
 
 /** Validate live game mappings before sealing the registries. Reports never supply runtime IDs. */
 final class RegistryReport {
@@ -47,6 +51,8 @@ final class RegistryReport {
         report.check("item", ITEM, Item.itemsList, item -> item.itemID);
         report.check("potion", POTION, Potion.potionTypes, Potion::getId);
         report.check("enchantment", ENCHANTMENT, Enchantment.enchantmentsList, enchantment -> enchantment.effectId);
+        report.check("curse", CURSE, Curse.cursesList, curse -> curse.id);
+        report.checkMaterials();
         for (Block block : BLOCK) {
             int slot = block.blockID;
             if (ConstructionContext.isBlockOnly(slot)) {
@@ -108,6 +114,24 @@ final class RegistryReport {
         if (name == null || names.get(name) != clazz
                 || (implementation != null && (implementation != clazz || !key.equals(name)))) {
             throw new IllegalStateException("Inconsistent MITE name " + name + " for " + key + " (" + clazz.getName() + ")");
+        }
+    }
+
+    private void checkMaterials() {
+        for (Material material : MATERIAL) {
+            int slot = MATERIAL.getId(material);
+            var name = MATERIAL.getKey(material);
+            if (slot < 0 || slot >= Material.num_materials || Material.materials[slot] != material
+                    || MATERIAL.byId(slot) != material || name == null || MATERIAL.getValue(name) != material) {
+                throw new IllegalStateException("Inconsistent material " + name + " in slot " + slot);
+            }
+        }
+        for (int slot = 0; slot < Material.num_materials; slot++) {
+            Material value = Material.materials[slot];
+            if (value == null) continue;
+            if (MATERIAL.getKey(value) == null) {
+                unresolved.put("material/" + slot, describe(value, slot));
+            }
         }
     }
 
@@ -187,6 +211,8 @@ final class RegistryReport {
             Files.writeString(dir.resolve("fluid.json"), gson.toJson(entries(net.minecraft.core.registries.BuiltInRegistries.FLUID)));
             Files.writeString(dir.resolve("potion.json"), gson.toJson(entries(POTION)));
             Files.writeString(dir.resolve("enchantment.json"), gson.toJson(entries(ENCHANTMENT)));
+            Files.writeString(dir.resolve("curse.json"), gson.toJson(entries(CURSE)));
+            Files.writeString(dir.resolve("material.json"), gson.toJson(entries(MATERIAL)));
             Files.writeString(dir.resolve("unresolved.json"), gson.toJson(unresolved));
             Files.writeString(dir.resolve("aliases.json"), gson.toJson(aliases));
         } catch (IOException | RuntimeException error) {
