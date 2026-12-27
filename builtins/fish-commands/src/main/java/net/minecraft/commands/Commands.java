@@ -103,7 +103,7 @@ public class Commands {
                 .executes(ctx -> attachments(ctx.getSource(), "inspect", ctx.getArgument("target", String.class)))));
         var reload = literal("reload").requires(hasPermission(CommandPermissionLevels.LEVEL_ADMINS))
                 .executes(ctx -> reload(ctx.getSource(), "run", ""));
-        for (String action : java.util.List.of("packs","listeners","dump"))
+        for (String action : java.util.List.of("packs","listeners","registries","dump"))
             reload.then(literal(action).executes(ctx -> reload(ctx.getSource(), action, "")));
         reload.then(literal("explain").then(argument("resource", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
                 .executes(ctx -> reload(ctx.getSource(), "explain", ctx.getArgument("resource", String.class)))));

@@ -25,14 +25,21 @@ final class DataFiles {
     }
 
     static ConditionalOps<JsonElement> conditions(boolean tagsAvailable) {
-        var lookup = HolderLookup.Provider.builtins();
+        return conditions(HolderLookup.Provider.builtins(), tagsAvailable);
+    }
+
+    static ConditionalOps<JsonElement> conditions(HolderLookup.Provider lookup, boolean tagsAvailable) {
         var context = new ConditionContext(lookup, Loader.getInstance()::hasMod, tagsAvailable);
         return new ConditionalOps<>(JsonOps.INSTANCE, lookup, context);
     }
 
     static JsonObject readObject(JsonReader reader) throws IOException {
+        return readJson(reader).getAsJsonObject();
+    }
+
+    static JsonElement readJson(JsonReader reader) throws IOException {
         reader.setStrictness(Strictness.STRICT);
-        var json = readValue(reader).getAsJsonObject();
+        var json = readValue(reader);
         if (reader.peek() != JsonToken.END_DOCUMENT) throw new IOException("Trailing JSON");
         return json;
     }

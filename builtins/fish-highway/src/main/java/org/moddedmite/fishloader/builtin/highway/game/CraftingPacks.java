@@ -1,6 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game;
 
-import com.mojang.serialization.JsonOps;
+import net.minecraft.core.HolderLookup;
 import java.io.IOException;
 import java.util.*;
 import net.minecraft.Block;
@@ -87,16 +87,17 @@ public final class CraftingPacks {
         return smelt == null || smelt.definition().count() <= Math.min(limit, output.getMaxStackSize()) - output.stackSize;
     }
 
-    static State prepare(PackResources resources, ConditionDiagnostics report) throws IOException {
+    static State prepare(PackResources resources, ConditionDiagnostics report, HolderLookup.Provider lookup) throws IOException {
+        var ops = DataFiles.conditions(lookup, true);
         var previous = state();
         var compiler = new CraftingPacks();
         var recipes = new TreeMap<Identifier, Source>();
-        resources.definitions("recipe", enabled, report, (id, origin, json) -> {
+        resources.definitions("recipe", enabled, report, ops, (id, origin, json) -> {
             for (String field : List.of("experience", "cookingtime", "cooking_time")) {
                 if (json.has(field)) throw new IllegalArgumentException("R196 does not support " + field);
             }
-            var definition = RecipeDefinition.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
-            var canonical = RecipeDefinition.CODEC.encodeStart(JsonOps.INSTANCE, definition).getOrThrow();
+            var definition = RecipeDefinition.CODEC.parse(ops, json).getOrThrow();
+            var canonical = RecipeDefinition.CODEC.encodeStart(ops, definition).getOrThrow();
             if (!canonical.equals(json)) throw new IllegalArgumentException("Unsupported fields or noncanonical recipe");
             var old = recipes.putIfAbsent(id, new Source(origin, definition));
             if (old != null) throw new IllegalArgumentException("Duplicate " + id + " also in " + old.origin());
@@ -130,7 +131,7 @@ public final class CraftingPacks {
                     }
                 }
                 names.add(id.toString());
-                names.add(RecipeDefinition.CODEC.encodeStart(JsonOps.INSTANCE, definition).getOrThrow().toString());
+                names.add(RecipeDefinition.CODEC.encodeStart(ops, definition).getOrThrow().toString());
             } catch (RuntimeException error) {
                 throw new IllegalArgumentException("Invalid recipe " + id + " in " + source.origin(), error);
             }

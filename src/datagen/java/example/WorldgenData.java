@@ -173,6 +173,7 @@ final class WorldgenData {
     static void gather(GatherDataEvent.Server event) {
         var provider = event.createProvider(out -> new DatapackBuiltinEntriesProvider(out,
                 event.getLookupProvider().join(),Set.of("example")));
+        MarketData.generate(provider);
         provider.add(ModifierData.BIOME,ModifierData.CODEC).add(ModifierData.STRUCTURE,ModifierData.CODEC);
         event.createProvider(out -> new GlobalLootModifierProvider(out,event.getLookupProvider()) {
             protected void start() {

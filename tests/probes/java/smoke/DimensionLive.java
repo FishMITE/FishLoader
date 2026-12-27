@@ -632,16 +632,35 @@ public final class DimensionLive implements ModInitializer {
         });
         TYPES.register(ModEvents.get("dimension_live"));
         ITEMS.register(ModEvents.get("dimension_live"));
+        var material = net.minecraft.resources.ResourceKey.<Integer>createRegistryKey(Identifier.parse("probe:material"));
+        var hidden = net.minecraft.resources.ResourceKey.<Integer>createRegistryKey(Identifier.parse("probe:hidden"));
+        var number = com.mojang.serialization.Codec.INT;
+        ModEvents.get("dimension_live").addListener(
+                net.neoforged.neoforge.registries.NewDatapackRegistryEvent.class, e -> {
+                    e.worldRegistry(material, number, number.xmap(value -> value, value -> value % 100));
+                    e.reloadableRegistry(hidden, number);
+                });
+        var tint = net.neoforged.neoforge.registries.datamaps.DataMapType.builder(
+                Identifier.parse("probe:tint"), material, number).synced(number, true).build();
+        var firstMaterial = new java.util.concurrent.atomic.AtomicReference<net.minecraft.core.Holder<Integer>>();
         var signal = net.neoforged.neoforge.registries.datamaps.DataMapType.builder(
                 Identifier.parse("probe:signal"), net.minecraft.core.registries.Registries.ITEM,
                 com.mojang.serialization.Codec.INT).synced(com.mojang.serialization.Codec.INT, true).build();
         ModEvents.get("dimension_live").addListener(
-                net.neoforged.neoforge.registries.datamaps.RegisterDataMapTypesEvent.class, e -> e.register(signal));
+                net.neoforged.neoforge.registries.datamaps.RegisterDataMapTypesEvent.class, e -> { e.register(signal); e.register(tint); });
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 net.neoforged.neoforge.registries.datamaps.DataMapsUpdatedEvent.class, e -> {
                     if (e.getCause() == net.neoforged.neoforge.registries.datamaps.DataMapsUpdatedEvent.UpdateCause.CLIENT_SYNC)
                         e.ifRegistry(net.minecraft.core.registries.Registries.ITEM, items -> {
                             if (!Integer.valueOf(42).equals(TOKEN.getData(signal))) throw new AssertionError("Missing signal");
+                            var view = net.neoforged.neoforge.registries.RegistryManager.clientRegistries();
+                            var entry = view.registryOrThrow(material).getHolder(Identifier.parse("probe:copper")).orElseThrow();
+                            firstMaterial.compareAndSet(null, entry);
+                            if (entry != firstMaterial.get() || entry.value() != 23 || view.lookupRegistry(hidden).isPresent()
+                                    || !entry.is(net.minecraft.tags.TagKey.create(material, Identifier.parse("probe:metals")))
+                                    || !Integer.valueOf(71).equals(entry.getData(tint)))
+                                throw new AssertionError("Invalid world registry sync");
+                            System.out.println("Remote world registry verified");
                             System.out.println("Data map sync verified");
                             if (org.moddedmite.fishloader.builtin.highway.game.CraftingPacks.result(Identifier.parse("dimension_live:live")) == Item.stick)
                                 System.out.println("Remote recipe verified");

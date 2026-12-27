@@ -25,7 +25,8 @@ public final class DataMapPacks {
     private static volatile DataMapPacks active;
     private record Snapshot(MappedRegistry.DataMaps.Batch batch, byte[] encoded, DataMapReport diagnostics,
                             List<PackResources.Root> selection, long version, boolean changedTags,
-                            ReloadableServerResources listeners, GameData game, ReloadWire.Snapshot wire) {}
+                            ReloadableServerResources listeners, GameData game, ReloadWire.Snapshot wire, DatapackRegistries.Remote remote,
+                            DatapackRegistryReport tables) {}
     private Snapshot local() { return storage.state(); }
 
     public static ReloadableServerResources serverResources() {
@@ -43,11 +44,11 @@ public final class DataMapPacks {
     static void installGame(PackResources resources) {
         ModifierPacks.registerTypes();
         try {
-            var game = GameData.prepare(resources, DataFiles.REPORT, null);
             var maps = active;
+            var game = GameData.prepare(resources, DataFiles.REPORT, null, maps.lookup);
             var old = maps.local();
             var next = new Snapshot(old.batch, old.encoded, old.diagnostics, old.selection, old.version,
-                    old.changedTags, old.listeners, game, null);
+                    old.changedTags, old.listeners, game, null, null, old.tables);
             NativeRecipes.switchTo(null, game.recipes(), () -> maps.storage.publish(old.batch, next));
             maps.baseline = next;
             ModifierReport.install();
@@ -57,6 +58,17 @@ public final class DataMapPacks {
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
         }
+    }
+
+    public static Set<String> registrySignatures() { return RegistryBootstrap.DATAPACKS.signatures(); }
+
+    public static HolderLookup.Provider clientRegistries() {
+        var maps = active;
+        if (maps == null) return HolderLookup.Provider.builtins();
+        var current = maps.local();
+        if (current.remote != null) return current.remote.lookup();
+        return current.listeners == null ? maps.lookup :
+                RegistryBootstrap.DATAPACKS.projection(maps.lookup, current.listeners.getConditionContext().registries());
     }
 
     public static boolean requiresDefinitionSync() {
@@ -83,17 +95,21 @@ public final class DataMapPacks {
             ReloadWire.stage(registry, json.getAsJsonObject("tags").getAsJsonObject(registry.key().identifier().toString()), batch);
         var next = maps.storage.withTags(batch, () -> {
             var bytes = Base64.getDecoder().decode(json.get("maps").getAsString());
-            var decoded = DataMapSync.decode(maps.lookup, maps.types, batch, bytes);
-            var recipes = CraftingPacks.prepare(resources, null);
+            var entries = json.has("registries") ? json.getAsJsonObject("registries") : new com.google.gson.JsonObject();
+            var remote = RegistryBootstrap.DATAPACKS.receive(entries, json.getAsJsonObject("tags"), maps.lookup,
+                    maps.local().remote, maps.storage, batch);
+            var decoded = DataMapSync.decode(remote.lookup(), maps.networkTypes(remote.lookup()), batch, bytes);
+            var recipes = CraftingPacks.prepare(resources, null, remote.lookup());
             var advancements = AdvancementPacks.prepare(resources, null, recipes);
             var existing = maps.local().game.advancements();
             if (existing.definitions().equals(advancements.definitions())) advancements = existing;
             var g = base.game;
             var game = new GameData(g.loot(),g.biomes(),g.generation(),g.structures(),g.report(),recipes,advancements);
-            return new Snapshot(decoded,bytes,base.diagnostics,base.selection,payload.version().number(),batch.hasTagChanges(),null,game,payload);
+            return new Snapshot(decoded,bytes,base.diagnostics,base.selection,payload.version().number(),batch.hasTagChanges(),null,game,payload,remote,DatapackRegistryReport.EMPTY);
         });
         NativeRecipes.switchTo(maps.local().game.recipes(), next.game.recipes(), () -> maps.storage.publish(next.batch,next));
         maps.connection = source;
+        post(NeoForge.EVENT_BUS::post, new TagsUpdatedEvent.ClientPacketReceived(next.remote.lookup()));
         maps.clientEvents(DataMapsUpdatedEvent.UpdateCause.CLIENT_SYNC);
     }
 
@@ -125,14 +141,24 @@ public final class DataMapPacks {
         maps.clientEvents(cause);
     }
 
+    private List<DataMapType<?, ?>> networkTypes(HolderLookup.Provider view) {
+        var result = new ArrayList<>(types);
+        for (var type : dynamicTypes)
+            if (type.networkCodec() != null && view.lookupRegistry(type.registryKey()).isPresent()) result.add(type);
+        return result;
+    }
+
     private void clientEvents(DataMapsUpdatedEvent.UpdateCause cause) {
-        var maps = this;
-        for (var registry : maps.registries.values())
-            if (maps.types.stream().anyMatch(t -> t.networkCodec() != null && t.registryKey().equals(registry.key())))
-                NeoForge.EVENT_BUS.post(new DataMapsUpdatedEvent(maps.lookup, registry, cause));
+        var view = clientRegistries();
+        var notified = new LinkedHashSet<Registry<?>>();
+        for (var type : networkTypes(view))
+            if (type.networkCodec() != null) notified.add(view.registryOrThrow(type.registryKey()));
+        for (var registry : notified)
+            post(NeoForge.EVENT_BUS::post, new DataMapsUpdatedEvent(view, registry, cause));
     }
     private final HolderLookup.Provider lookup;
     private final List<DataMapType<?, ?>> types;
+    private List<DataMapType<?, ?>> dynamicTypes = List.of();
     private final SortedMap<Identifier, MappedRegistry<?>> registries = new TreeMap<>();
     private final List<MappedRegistry<?>> tagged;
     private final MappedRegistry.DataMaps<Snapshot> storage;
@@ -160,8 +186,9 @@ public final class DataMapPacks {
     static void install(TagLoader.Startup tags) {
         var lookup = HolderLookup.Provider.builtins();
         var all = RegistryBootstrap.dataMaps().values().stream().flatMap(m -> m.values().stream()).toList();
-        DataMapLayers.bindDynamic(all.stream().filter(t -> lookup.lookupRegistry(t.registryKey()).isEmpty()).toList());
+        DataMapLayers.bindDynamic(all.stream().filter(t -> lookup.lookupRegistry(t.registryKey()).isEmpty() && !RegistryBootstrap.DATAPACKS.contains(t.registryKey())).toList());
         var maps = new DataMapPacks(lookup, all.stream().filter(t -> lookup.lookupRegistry(t.registryKey()).isPresent()).toList(), tags.registries);
+        maps.dynamicTypes = all.stream().filter(t -> RegistryBootstrap.DATAPACKS.contains(t.registryKey())).toList();
         try {
             maps.apply(tags.resources, null, DataFiles.conditions(true), DataFiles.REPORT, () -> {}, NeoForge.EVENT_BUS::post);
             var supported = new TreeSet<String>();
@@ -173,7 +200,9 @@ public final class DataMapPacks {
                 supported.add(key);
                 required.add(key);
             }
-            for (var type : maps.types) if (type.networkCodec() != null) {
+            supported.addAll(registrySignatures());
+            required.addAll(registrySignatures());
+            for (var type : all) if (type.networkCodec() != null) {
                 String key = "fish-map/" + DataMapSync.name(type);
                 if (key.length() > 255) throw new IllegalArgumentException("Data map name too long " + key);
                 supported.add(key);
@@ -253,9 +282,10 @@ public final class DataMapPacks {
                 files.addAll(maps.report.keySet());
                 long changed = files.stream().filter(k -> !Objects.equals(old.get(k), maps.report.get(k))).count();
                 lines.add("attempt=" + number + " version=" + maps.version() + " ms=" + (System.nanoTime()-start)/1000000
-                        + " changed=" + changed + " restart=" + maps.local().game.report().pendingCount()
+                        + " changed=" + changed + " restart=" + (maps.local().game.report().pendingCount() + maps.local().tables.pendingCount())
                         + " syncing=" + ReloadSync.count());
             }
+            case "registries" -> current.tables.tables().values().forEach(table -> lines.add(table.summary()));
             case "packs" -> current.selection.stream().map(PackResources.Root::pack).distinct().forEach(lines::add);
             case "listeners" -> lines.addAll(current.listeners.listenerOrder());
             case "explain" -> {
@@ -264,13 +294,15 @@ public final class DataMapPacks {
                 var id = Identifier.parse(parts[1]);
                 var path = " data/" + id.getNamespace() + "/" + parts[0] + "/" + id.getPath() + ".json";
                 maps.report.forEach((name, value) -> { if (name.endsWith(path)) lines.add(name + " " + value); });
+                current.tables.explain(parts[0], id.toString(), lines);
                 if (lines.isEmpty()) throw new IllegalArgumentException("Unknown resource " + argument);
             }
             case "dump" -> {
                 var file = java.nio.file.Files.createDirectories(Path.of("debug/reload")).resolve("current.json");
                 var data = Map.of("version",current.version, "attempt",maps.attempt, "failure",maps.failure,
                         "packs",current.selection.stream().map(PackResources.Root::pack).distinct().toList(),
-                        "listeners",current.listeners.listenerOrder(),"resources",maps.report);
+                        "listeners",current.listeners.listenerOrder(),"resources",maps.report,
+                        "registries",current.tables.tables());
                 java.nio.file.Files.writeString(file,new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(data));
                 lines.add("Wrote " + file);
             }
@@ -323,25 +355,34 @@ public final class DataMapPacks {
                ConditionDiagnostics report, Runnable validate, Consumer<Event> notify) throws IOException {
         var previous = local();
         var batch = beforeTags == null && previous != null
-                ? previous.batch.tagsOnly() : new MappedRegistry.DataMaps.Batch();
+                ? previous.batch.copy() : new MappedRegistry.DataMaps.Batch();
         if (beforeTags != null) {
             for (var registry : tagged) TagLoader.stage(registry, resources, beforeTags, batch);
         }
         var next = storage.withTags(batch, () -> {
-            var diagnostics = new DataMapReport(lookup, types, batch);
-            PreparableReloadListener maps = ignored -> stageMaps(resources, ops, report, batch, diagnostics);
+            var prior = previous == null ? null : previous.listeners;
+            var committed = prior == null ? null : prior.getConditionContext().registries();
+            var candidate = beforeTags != null
+                    ? RegistryBootstrap.DATAPACKS.load(resources, ops, committed, storage, batch)
+                    : committed == null ? lookup : committed;
+            var context = candidate == ops.conditionContext().registries() ? ops : DataFiles.conditions(candidate, true);
+            var visible = new ArrayList<>(types);
+            if (beforeTags != null || prior != null) visible.addAll(dynamicTypes);
+            var diagnostics = new DataMapReport(candidate, visible, batch);
+            PreparableReloadListener maps = ignored -> stageMaps(resources, context, report, batch, diagnostics,
+                    beforeTags == null ? types : visible, candidate);
             ReloadableServerResources listeners;
             if (beforeTags != null) {
-                listeners = ReloadableServerResources.prepare(resources, ops.conditionContext(), maps, notify::accept,
-                        previous == null ? null : previous.listeners);
+                listeners = ReloadableServerResources.prepare(resources, context.conditionContext(), maps, notify::accept, prior);
             } else {
                 maps.reload(resources);
-                listeners = previous == null ? null : previous.listeners;
+                listeners = prior;
             }
-            var wire = DataMapSync.encode(lookup, types, batch);
+            var projection = listeners == null ? lookup : RegistryBootstrap.DATAPACKS.projection(lookup, candidate);
+            var wire = DataMapSync.encode(projection, networkTypes(projection), batch);
             var game = previous == null ? null : previous.game;
             if (beforeTags != null && game != null)
-                game = GameData.prepare(resources, report, game == baseline.game ? null : game.generation());
+                game = GameData.prepare(resources, report, game == baseline.game ? null : game.generation(), candidate);
             if (beforeTags != null && session != null && session.server instanceof net.minecraft.server.MinecraftServer server
                     && server.getConfigurationManager() != null) {
                 for (Object entry : server.getConfigurationManager().playerEntityList) {
@@ -351,9 +392,11 @@ public final class DataMapPacks {
                 }
             }
             validate.run();
+            var tables = previous == null ? DatapackRegistryReport.EMPTY : previous.tables;
+            if (beforeTags != null) tables = RegistryBootstrap.DATAPACKS.report(resources, candidate, tables);
             return new Snapshot(batch, wire, diagnostics, resources.selection(), previous == null ? 0 : previous.version + 1,
-                    batch.hasTagChanges(), listeners, game, session == null || game == null ? null :
-                    ReloadWire.encode(sessionId, previous.version + 1, tagged, wire, game));
+                    batch.hasTagChanges(tagged), listeners, game, session == null || game == null ? null :
+                    ReloadWire.encode(sessionId, previous.version + 1, tagged, wire, game, projection), null, tables);
         });
         if (previous != local()) throw new IllegalStateException("Stale reload");
         if (previous == null) baseline = next;
@@ -361,11 +404,13 @@ public final class DataMapPacks {
     }
 
     private void stageMaps(PackResources resources, ConditionalOps<JsonElement> ops, ConditionDiagnostics report,
-                           MappedRegistry.DataMaps.Batch batch, DataMapReport diagnostics) throws IOException {
+                           MappedRegistry.DataMaps.Batch batch, DataMapReport diagnostics,
+                           List<DataMapType<?, ?>> selected, HolderLookup.Provider candidate) throws IOException {
         var layers = new TreeMap<Identifier, Layer<?, ?>>();
-        for (var type : types) add(layers, type);
+        for (var type : selected) add(layers, type, candidate);
         for (var file : resources.list(DataMapLoader.PATH)) {
             var id = file.id(DataMapLoader.PATH);
+            if (!layers.containsKey(id) && dynamicTypes.stream().anyMatch(t -> DataMapLayers.path(t).equals(id))) continue;
             String origin = file.origin();
             try (var reader = file.reader()) {
                 var json = DataFiles.readObject(reader);
@@ -400,9 +445,13 @@ public final class DataMapPacks {
                 System.getLogger("fish-highway").log(System.Logger.Level.WARNING, "Cannot dump data maps", e);
             }
         }
-        if (tags) post(notify, new TagsUpdatedEvent.ServerDataLoad(lookup, next.listeners));
-        for (var registry : registries.values())
-            post(notify, new DataMapsUpdatedEvent(lookup, registry, DataMapsUpdatedEvent.UpdateCause.SERVER_RELOAD));
+        var current = next.listeners == null ? lookup : next.listeners.getConditionContext().registries();
+        if (tags) post(notify, new TagsUpdatedEvent.ServerDataLoad(current, next.listeners));
+        var updated = new LinkedHashSet<Registry<?>>(registries.values());
+        if (tags && next.listeners != null)
+            for (var type : dynamicTypes) updated.add(current.registryOrThrow(type.registryKey()));
+        for (var registry : updated)
+            post(notify, new DataMapsUpdatedEvent(current, registry, DataMapsUpdatedEvent.UpdateCause.SERVER_RELOAD));
     }
 
     private static void post(Consumer<Event> notify, Event event) {
@@ -412,9 +461,9 @@ public final class DataMapPacks {
         }
     }
 
-    private <R, T> void add(Map<Identifier, Layer<?, ?>> layers, DataMapType<R, T> type) {
+    private <R, T> void add(Map<Identifier, Layer<?, ?>> layers, DataMapType<R, T> type, HolderLookup.Provider candidate) {
         var path = DataMapLayers.path(type);
-        var registry = (MappedRegistry<R>) lookup.registryOrThrow(type.registryKey());
+        var registry = (MappedRegistry<R>) candidate.registryOrThrow(type.registryKey());
         if (layers.putIfAbsent(path, new Layer<>(registry, type)) != null)
             throw new IllegalArgumentException("Ambiguous data map path " + path);
     }

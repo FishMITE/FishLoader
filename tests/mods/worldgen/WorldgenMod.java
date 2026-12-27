@@ -1,6 +1,10 @@
 package example;
 
 import com.google.gson.JsonParser;
+import net.minecraft.core.Holder;
+import net.minecraft.resources.RegistryFixedCodec;
+import net.minecraft.resources.RegistryValidator;
+import net.minecraft.resources.ResourceKey;
 import net.fabricmc.api.ModInitializer;
 import org.moddedmite.fishloader.api.Loader;
 import java.io.IOException;
@@ -43,11 +47,42 @@ public final class WorldgenMod implements ModInitializer {
     }
     @Override public void onInitialize() {
         PayloadExample.register();
+        var prices = net.minecraft.resources.ResourceKey.<Integer>createRegistryKey(Identifier.parse("worldgen_example:price"));
+        var offers = ResourceKey.<Holder<Integer>>createRegistryKey(Identifier.parse("worldgen_example:offer"));
+        var materials = ResourceKey.<Integer>createRegistryKey(Identifier.parse("worldgen_example:material"));
+        var copper = Identifier.parse("example:copper");
+        var cost = net.neoforged.neoforge.registries.datamaps.DataMapType.builder(
+                Identifier.parse("example:cost"), prices, Codec.INT).build();
+        org.moddedmite.fishloader.api.event.ModEvents.get("worldgen_example").addListener(
+                net.neoforged.neoforge.registries.datamaps.RegisterDataMapTypesEvent.class, event -> event.register(cost));
+        org.moddedmite.fishloader.api.event.ModEvents.get("worldgen_example").addListener(
+                net.neoforged.neoforge.registries.NewDatapackRegistryEvent.class,
+                event -> {
+                    event.<Integer>worldRegistry(b -> b.key(materials).codec(Codec.INT).validator(RegistryValidator.nonEmpty()));
+                    event.<Integer>reloadableRegistry(b -> b.key(prices).codec(Codec.INT).configurator(c -> c.maxId(0)));
+                    event.<Holder<Integer>>reloadableRegistry(b -> b.key(offers).codec(RegistryFixedCodec.create(prices))
+                            .validator((registry, errors) -> {
+                                for (var price : registry) if (price.value() < 0)
+                                    errors.put(offers, new IllegalArgumentException("Negative price"));
+                            }));
+                });
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 net.neoforged.neoforge.event.AddServerReloadListenersEvent.class, event ->
                     event.addListener(Identifier.parse("worldgen_example:reload"), manager -> {
                         var file = manager.getResource(Identifier.parse("example:probe/reload.json"));
-                        if (file.isPresent()) System.out.println("External reload " + file.get().readJson().get("revision").getAsInt());
+                        if (file.isPresent()) {
+                            var lookup = event.getConditionContext().registries();
+                            var price = lookup.registryOrThrow(offers).getValueOrThrow(copper);
+                            if (price != lookup.registryOrThrow(prices).getHolder(copper).orElseThrow()
+                                    || lookup.registryOrThrow(materials).getValueOrThrow(copper) != 8)
+                                throw new AssertionError("Invalid registry layer");
+                            int value = price.value();
+                            if (!price.is(net.minecraft.tags.TagKey.create(prices, Identifier.parse("example:common")))
+                                    || !Integer.valueOf(value * 10).equals(price.getData(cost)))
+                                throw new AssertionError("Missing candidate tags or maps");
+                            if (value != file.get().readJson().get("revision").getAsInt()) throw new AssertionError(value);
+                            System.out.println("External reload " + value);
+                        }
                     }));
         if (DensitySampler.class.getClassLoader() != Identifier.class.getClassLoader()
                 || DensityTypes.class.getClassLoader() != getClass().getClassLoader()

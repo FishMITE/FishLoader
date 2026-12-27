@@ -54,6 +54,7 @@ public final class RegistryBootstrap {
         plans.put(plan, ModEvents.owner(bus));
     }
 
+    static final DatapackRegistries DATAPACKS = new DatapackRegistries();
     private static final Map<Identifier, Registry<?>> custom = new TreeMap<>();
 
     public static <T> void addRegistry(Registry<T> registry) {
@@ -84,9 +85,10 @@ public final class RegistryBootstrap {
                 var id = type.registryKey().identifier();
                 boolean world = id.getNamespace().equals("minecraft") && (id.getPath().equals("dimension")
                         || id.getPath().equals("dimension_type") || id.getPath().startsWith("worldgen/"));
-                if (!world && lookup.lookupRegistry(type.registryKey()).isEmpty())
+                boolean dynamic = DATAPACKS.contains(type.registryKey());
+                if (!world && !dynamic && lookup.lookupRegistry(type.registryKey()).isEmpty())
                     throw new IllegalArgumentException("Unknown registry " + type.registryKey() + " for " + type.id());
-                if (world && type.networkCodec() != null)
+                if ((world || dynamic && !DATAPACKS.synced(type.registryKey())) && type.networkCodec() != null)
                     throw new UnsupportedOperationException("Data map sync is unavailable for " + type.id());
                 @SuppressWarnings("unchecked")
                 var key = (ResourceKey<Registry<?>>) (ResourceKey<?>) type.registryKey();
@@ -229,6 +231,7 @@ public final class RegistryBootstrap {
             for (Registry<?> registry : registries) {
                 ModEvents.broadcast(() -> new RegisterEvent(registry));
             }
+            DATAPACKS.collect(registries);
             registerDataMaps(lookup);
         } catch (RuntimeException | Error failure) {
             RegistrationDiagnostics.finish(state.name(), failure);

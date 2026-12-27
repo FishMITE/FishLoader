@@ -27,7 +27,8 @@ public abstract class PendingConnectionTransform {
             ci.cancel();
         } else if (!RegistryHandshake.of(Packet.class).missingMaps(protocol.getSignatures()).isEmpty()) {
             String missing = RegistryHandshake.of(Packet.class).missingMaps(protocol.getSignatures()).getFirst();
-            raiseErrorAndDisconnect((missing.startsWith("fish-attachment/") ?
+            raiseErrorAndDisconnect((missing.startsWith("fish-registry/") ? "Missing required world registry " :
+                    missing.startsWith("fish-attachment/") ?
                     "Missing required attachment " : "Missing required data map ") + missing);
             ci.cancel();
         } else if (!protocol.getSignatures().contains(Constants.LOGIN_SIGNATURE)

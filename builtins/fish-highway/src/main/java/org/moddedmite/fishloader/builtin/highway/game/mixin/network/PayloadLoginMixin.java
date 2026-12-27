@@ -25,7 +25,7 @@ public abstract class PayloadLoginMixin extends NetHandler {
         try {
             if (!PayloadSession.of(getNetManager()).begin(highway$supported)) ci.cancel();
             else if (getNetManager() instanceof TcpConnection && !ReloadSync.supported(getNetManager())
-                    && (DataMapPacks.requiresTagSync() || DataMapPacks.requiresDefinitionSync()))
+                    && (!DataMapPacks.registrySignatures().isEmpty() || DataMapPacks.requiresTagSync() || DataMapPacks.requiresDefinitionSync()))
                 throw new IOException("Save requires Fish server data synchronization");
         } catch (IOException | RuntimeException ex) {
             highway$reject(ex);

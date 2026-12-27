@@ -34,10 +34,91 @@ public final class WorldgenProbe {
                 var save = java.nio.file.Path.of("external-save");
                 var file = java.nio.file.Files.createDirectories(save.resolve("datapacks/test/data/example/probe")).resolve("reload.json");
                 java.nio.file.Files.writeString(file, "{\"revision\":1}");
+                var price = java.nio.file.Files.createDirectories(save.resolve("datapacks/test/data/example/worldgen_example/price"))
+                        .resolve("copper.json");
+                var root = price.getParent().getParent();
+                var material = java.nio.file.Files.createDirectories(root.resolve("material")).resolve("copper.json");
+                java.nio.file.Files.writeString(material, "8");
+                var offer = java.nio.file.Files.createDirectories(root.resolve("offer")).resolve("copper.json");
+                java.nio.file.Files.writeString(offer, "\"example:copper\"");
+                java.nio.file.Files.writeString(price, "1");
+                var tag = java.nio.file.Files.createDirectories(root.getParent().resolve("tags/worldgen_example/price"))
+                        .resolve("common.json");
+                java.nio.file.Files.writeString(tag, "{\"values\":[\"example:copper\"]}");
+                var map = java.nio.file.Files.createDirectories(root.getParent().resolve("data_maps/worldgen_example/price"))
+                        .resolve("cost.json");
+                java.nio.file.Files.writeString(map, "{\"values\":{\"#example:common\":10}}");
                 var owner = new Object();
                 org.moddedmite.fishloader.builtin.highway.game.DataMapPacks.open(owner, save);
                 java.nio.file.Files.writeString(file, "{\"revision\":2}");
+                var prices = net.minecraft.resources.ResourceKey.<Integer>createRegistryKey(
+                        net.minecraft.resources.Identifier.parse("worldgen_example:price"));
+                var cost = net.neoforged.neoforge.registries.RegistryManager.getDataMap(prices,
+                        net.minecraft.resources.Identifier.parse("example:cost"));
+                var copper = net.minecraft.resources.Identifier.parse("example:copper");
+                var previous = net.minecraft.server.ReloadableServerResources.current().getConditionContext()
+                        .registries().registryOrThrow(prices).getHolder(copper).orElseThrow();
+                java.nio.file.Files.writeString(map, "{\"values\":{\"#example:common\":20}}");
+                java.nio.file.Files.writeString(material, "9");
+                java.nio.file.Files.writeString(price, "2");
                 ReloadChecks.reload(owner);
+                var diagnostics = org.moddedmite.fishloader.builtin.highway.api.ReloadDiagnostics.of(net.minecraft.Packet.class);
+                var target = "worldgen_example/material example:copper";
+                if (diagnostics.execute("explain", target).stream().noneMatch(line -> line.startsWith("pending_reopen=")))
+                    throw new AssertionError("Missing pending material change");
+                diagnostics.execute("dump", "");
+                java.nio.file.Files.writeString(material, "8");
+                ReloadChecks.reload(owner);
+                if (diagnostics.execute("registries", "").stream().noneMatch(line ->
+                        line.contains("worldgen_example:material") && line.contains("restart=0")))
+                    throw new AssertionError("Stale pending material change");
+                var committed = net.minecraft.server.ReloadableServerResources.current();
+                var current = committed.getConditionContext().registries().registryOrThrow(prices)
+                        .getHolder(copper).orElseThrow();
+                if (previous.getData(cost) != null) throw new AssertionError("Stale holder read replacement map");
+                java.nio.file.Files.writeString(map, "{\"values\":{\"example:copper\":false}}");
+                net.neoforged.neoforge.registries.DataMapLoader.reload();
+                try {
+                    ReloadChecks.reload(owner);
+                    throw new AssertionError("Invalid dynamic map accepted");
+                } catch (java.io.IOException expected) {
+                    if (!expected.getMessage().contains("cost.json") || !Integer.valueOf(20).equals(current.getData(cost)))
+                        throw expected;
+                }
+                java.nio.file.Files.writeString(offer, "\"example:missing\"");
+                try {
+                    ReloadChecks.reload(owner);
+                    throw new AssertionError("Unknown price accepted");
+                } catch (java.io.IOException expected) {
+                    if (!expected.getMessage().contains("example:missing")
+                            || net.minecraft.server.ReloadableServerResources.current() != committed) throw expected;
+                }
+                java.nio.file.Files.writeString(offer, "\"example:copper\"");
+                java.nio.file.Files.writeString(price, "-1");
+                try {
+                    ReloadChecks.reload(owner);
+                    throw new AssertionError("Negative price accepted");
+                } catch (java.io.IOException expected) {
+                    if (!expected.getMessage().contains("Negative price")
+                            || net.minecraft.server.ReloadableServerResources.current() != committed) throw expected;
+                }
+                java.nio.file.Files.writeString(price, "false");
+                try {
+                    ReloadChecks.reload(owner);
+                    throw new AssertionError("Invalid price accepted");
+                } catch (java.io.IOException expected) {
+                    if (!expected.getMessage().contains("copper.json")
+                            || net.minecraft.server.ReloadableServerResources.current() != committed) throw expected;
+                }
+                org.moddedmite.fishloader.builtin.highway.game.DataMapPacks.close(owner);
+                if (current.getData(cost) != null) throw new AssertionError("Closed save retained dynamic data");
+                var other = java.nio.file.Path.of("other-save");
+                var otherRoot = java.nio.file.Files.createDirectories(
+                        other.resolve("datapacks/second/data/example/worldgen_example/material"));
+                java.nio.file.Files.writeString(otherRoot.resolve("tin.json"), "5");
+                org.moddedmite.fishloader.builtin.highway.game.DataMapPacks.open(owner, other);
+                if (net.minecraft.server.ReloadableServerResources.current().getConditionContext().registries()
+                        .registryOrThrow(prices).size() != 0) throw new AssertionError("Previous save leaked prices");
                 org.moddedmite.fishloader.builtin.highway.game.DataMapPacks.close(owner);
             }
 

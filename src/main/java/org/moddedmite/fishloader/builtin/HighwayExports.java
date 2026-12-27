@@ -70,6 +70,7 @@ public final class HighwayExports {
             "net.minecraft.resources.ResourceKey",
             "net.minecraft.resources.RegistryOps",
             "net.minecraft.resources.RegistryFixedCodec",
+            "net.minecraft.resources.RegistryValidator",
             "net.minecraft.core.RegistryCodecs",
             "net.minecraft.core.component.DataComponentType",
             "net.minecraft.core.component.DataComponentHolder",

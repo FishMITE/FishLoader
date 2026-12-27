@@ -41,6 +41,12 @@ final class PackResources implements ResourceManager {
             return location.withPath(path.substring(directory.length() + 1, path.length() - 5));
         }
 
+        private String hash;
+        String digest() {
+            if (hash == null) hash = HexFormat.of().formatHex(ReloadWire.digest(bytes));
+            return hash;
+        }
+
         String origin() { return pack + " data/" + location.getNamespace() + "/" + location.getPath(); }
         @Override public String sourcePackId() { return pack; }
         @Override public InputStream open() { return new ByteArrayInputStream(bytes); }
@@ -118,11 +124,15 @@ final class PackResources implements ResourceManager {
     // including when the winning resource is disabled by its conditions.
     Set<Identifier> definitions(String directory, Set<String> enabled, ConditionDiagnostics report,
                                 DataFiles.Consumer consumer) throws IOException {
+        return definitions(directory, enabled, report, DataFiles.conditions(true), consumer);
+    }
+
+    Set<Identifier> definitions(String directory, Set<String> enabled, ConditionDiagnostics report,
+                                ConditionalOps<JsonElement> ops, DataFiles.Consumer consumer) throws IOException {
         var mods = new HashSet<String>();
         for (var root : selection) if (root.modData) mods.add(root.pack);
         for (var mod : enabled) if (!selection.isEmpty() && !mods.contains(mod)) throw new IOException("Missing data root for " + mod);
         var skipped = new HashSet<Identifier>();
-        var ops = DataFiles.conditions(true);
         for (var stack : stacks.entrySet()) {
             if (!stack.getKey().getPath().startsWith(directory + "/")) continue;
             var selected = new ArrayList<FileResource>();
@@ -157,7 +167,7 @@ final class PackResources implements ResourceManager {
     Map<String,String> report() {
         var result = new LinkedHashMap<String,String>();
         stacks.values().forEach(files -> files.forEach(file -> result.put(file.origin(),
-                file.decision + " " + HexFormat.of().formatHex(ReloadWire.digest(file.bytes)))));
+                file.decision + " " + file.digest())));
         return Collections.unmodifiableMap(result);
     }
 

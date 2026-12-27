@@ -1,6 +1,8 @@
 package net.neoforged.neoforge.registries;
 
 import java.util.Objects;
+import java.util.Set;
+import net.minecraft.resources.Identifier;
 import net.minecraft.core.MappedRegistry;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
@@ -20,9 +22,12 @@ public final class RegistryBuilder<T> {
         return this;
     }
 
-    public Registry<T> create() {
+    public Registry<T> create() { return create(Set.of()); }
+
+    /** Predeclare only selected entries. Pending references disappear when the registry freezes. */
+    public MappedRegistry<T> create(Set<Identifier> selected) {
         int limit = maxId;
-        return new MappedRegistry<T>(key) {
+        return new MappedRegistry<T>(key, selected) {
             @Override
             protected int idForRegistration(T value) {
                 if (size() > limit) throw new IllegalStateException("Registry full " + key());

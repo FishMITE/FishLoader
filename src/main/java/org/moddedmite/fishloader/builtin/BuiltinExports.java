@@ -67,6 +67,7 @@ public record BuiltinExports(String module, boolean parent) {
                 "net.neoforged.neoforge.common.NeoForge",
                 "org.moddedmite.fishloader.api.event.ModEvents"));
         add(owners, "fish-highway", false, Set.of("net.neoforged.neoforge.registries.RegisterEvent",
+                "net.neoforged.neoforge.registries.NewDatapackRegistryEvent",
                 "net.neoforged.neoforge.registries.NewRegistryEvent",
                 "net.neoforged.neoforge.registries.RegistryManager",
                 "net.neoforged.neoforge.registries.datamaps.builtin.Flammable",
@@ -75,6 +76,7 @@ public record BuiltinExports(String module, boolean parent) {
                 "net.neoforged.neoforge.registries.datamaps.DataMapsUpdatedEvent",
                 "net.neoforged.neoforge.registries.datamaps.RegisterDataMapTypesEvent",
                 "net.neoforged.neoforge.registries.RegistryBuilder",
+                "net.neoforged.neoforge.registries.DatapackRegistryBuilder",
                 "net.neoforged.neoforge.registries.DeferredRegister",
                 "net.neoforged.neoforge.registries.DeferredBlock",
                 "net.neoforged.neoforge.registries.DeferredItem",

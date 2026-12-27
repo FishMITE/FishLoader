@@ -12,6 +12,10 @@ public sealed class TagsUpdatedEvent extends Event {
     public HolderLookup.Provider getRegistries() { return registries; }
     public boolean shouldUpdateStaticData() { return true; }
 
+    public static final class ClientPacketReceived extends TagsUpdatedEvent {
+        public ClientPacketReceived(HolderLookup.Provider registries) { super(registries); }
+    }
+
     public static final class ServerDataLoad extends TagsUpdatedEvent {
         private final ReloadableServerResources resources;
 

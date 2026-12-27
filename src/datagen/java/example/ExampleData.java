@@ -47,6 +47,7 @@ public final class ExampleData implements DataEntrypoint {
 
     public void bootstrap(RegistrySetBuilder builder) {
         WorldgenData.bootstrap(builder);
+        MarketData.bootstrap(builder);
         builder.add(LINKS,ctx -> ctx.register(LINK,new Alias(ctx.lookup(VALUES).getOrThrow(VALUE))))
                 .add(VALUES,ctx -> ctx.register(VALUE,"base"));
     }

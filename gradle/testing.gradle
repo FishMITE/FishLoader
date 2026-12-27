@@ -87,6 +87,16 @@ tasks.register('worldgenLaunchTest', Test) {
     filter { includeTestsMatching 'org.moddedmite.fishloader.LaunchTest.worldgen*' }
 }
 
+tasks.register('checkDatapackRegistries', Test) {
+    group = 'verification'
+    description = 'Generate registry examples and verify packaged save reload, rollback and diagnostics.'
+    dependsOn 'generateWorldgenFixture'
+    testClassesDirs = sourceSets.launchTest.output.classesDirs
+    classpath = sourceSets.launchTest.runtimeClasspath
+    useJUnitPlatform()
+    filter { includeTestsMatching 'org.moddedmite.fishloader.LaunchTest.worldgenExternalMod*' }
+}
+
 tasks.register('datagenLaunchTest', Test) {
     group = 'verification'
     testClassesDirs = sourceSets.launchTest.output.classesDirs
@@ -124,7 +134,7 @@ tasks.register('eventLaunchTest', Test) {
     mustRunAfter 'launchTest'
 }
 
-tasks.withType(Test).matching { it.name in ['launchTest', 'registryLaunchTest', 'eventLaunchTest', 'worldgenLaunchTest', 'datagenLaunchTest'] }.configureEach { task ->
+tasks.withType(Test).matching { it.name in ['launchTest', 'registryLaunchTest', 'eventLaunchTest', 'worldgenLaunchTest', 'checkDatapackRegistries', 'datagenLaunchTest'] }.configureEach { task ->
     if (task.name in ['launchTest', 'registryLaunchTest', 'eventLaunchTest']) {
         task.inputs.files(peerJar).withPropertyName('eventPeer')
         task.systemProperty 'probe.eventPeer', peerJar.get().archiveFile.get().asFile.absolutePath

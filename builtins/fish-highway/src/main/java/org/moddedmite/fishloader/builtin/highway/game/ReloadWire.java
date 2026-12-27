@@ -29,7 +29,7 @@ final class ReloadWire {
         catch (NoSuchAlgorithmException e) { throw new AssertionError(e); }
     }
 
-    private static <T> JsonObject tags(MappedRegistry<T> registry) {
+    static <T> JsonObject tags(MappedRegistry<T> registry) {
         var json = new JsonObject();
         for (var key : registry.getTagNames()) {
             var ids = new JsonArray();
@@ -50,10 +50,12 @@ final class ReloadWire {
         batch.tags(registry, tags);
     }
 
-    static Snapshot encode(UUID session, long version, List<MappedRegistry<?>> registries, byte[] maps, GameData game) {
+    static Snapshot encode(UUID session, long version, List<MappedRegistry<?>> registries, byte[] maps, GameData game, HolderLookup.Provider projection) {
         var json = new JsonObject();
         var tags = new JsonObject();
         for (var registry : registries) tags.add(registry.key().identifier().toString(), tags(registry));
+        var entries = RegistryBootstrap.DATAPACKS.encode(projection, tags);
+        if (entries.size() > 0) json.add("registries", entries);
         json.add("tags", tags);
         json.addProperty("maps", Base64.getEncoder().encodeToString(maps));
         var recipes = new JsonObject();

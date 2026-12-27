@@ -2,6 +2,15 @@
 
 Data Map 按注册表条目共享属性。同种物品的所有物品堆读取同一份值。需要每个物品堆独立存储的数据时，请使用 Data Component。
 
+## 动态注册表
+
+在 `NewDatapackRegistryEvent` 中声明的世界表和可重载表也能注册服务端 Data Maps。例如，注册表 `worldgen_example:price` 的映射 `example:cost` 可用以下两个文件给一组条目赋值。
+
+- `data/example/tags/worldgen_example/price/common.json` 写入 `{"values":["example:copper"]}`。
+- `data/example/data_maps/worldgen_example/price/cost.json` 写入 `{"values":{"#example:common":10}}`。
+
+完整重载会重新解析两类表的标签和映射。世界表条目需重开存档才能改变。可重载表每轮重建，旧 Holder 不会读取新表的映射，请按键重新查询。监听器要读取候选映射，请排在 `NeoForgeReloadListeners.DATA_MAPS` 之后。`DataMapLoader.reload()` 保留动态表的已提交结果。对于声明了网络 Codec 的世界表，可在映射构建器上使用 `.synced(networkCodec, mandatory)`。其余动态表的映射只在服务端生效。
+
 ## 给已有物品添加燃料属性
 
 在模组资源目录新建 `data/mite/data_maps/item/fuel.json`。以下例子假设模组已注册 `example:carbon`。

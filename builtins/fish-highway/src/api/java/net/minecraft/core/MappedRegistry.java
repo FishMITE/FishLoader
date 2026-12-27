@@ -52,6 +52,18 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
         this.key = Objects.requireNonNull(key);
     }
 
+    /** Only datapack loading exposes pending keys to registry codecs. */
+    private boolean loadingEntries;
+
+    protected MappedRegistry(ResourceKey<? extends Registry<T>> key, Set<Identifier> selected) {
+        this(key);
+        for (var id : selected) {
+            var name = ResourceKey.create(key, id);
+            pending.put(name, new Holder.Reference<>(this, name, null));
+        }
+        loadingEntries = !selected.isEmpty();
+    }
+
     @Override
     public ResourceKey<? extends Registry<T>> key() {
         return key;
@@ -61,7 +73,8 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
     @SuppressWarnings("unchecked")
     public final <A> Map<ResourceKey<T>, A> getDataMap(DataMapType<T, A> type) {
         if (!key.equals(type.registryKey())) throw new IllegalArgumentException("Foreign data map " + type.id());
-        return (Map<ResourceKey<T>, A>) dataMaps.view().values.getOrDefault(type, Map.of());
+        var batch = dataMaps.view();
+        return batch.sources.get(type) == this ? batch.get(type) : Map.of();
     }
 
     /** Single-writer binding for standalone registry implementations. */
@@ -69,6 +82,7 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
         if (dataMaps.managed) throw new IllegalStateException("Managed registry " + key);
         var next = new DataMaps.Batch();
         next.values.putAll(dataMaps.current.batch.values);
+        next.sources.putAll(dataMaps.current.batch.sources);
         next.put(this, type, values);
         dataMaps.publish(next);
     }
@@ -97,6 +111,13 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
             for (var registry : registries) registry.dataMaps = this;
         }
 
+        /** Attach a newly frozen table while building its first candidate snapshot. */
+        public void attach(MappedRegistry<?> registry) {
+            if (!managed || !staged.isBound() || !registry.frozen || registry.dataMaps.managed)
+                throw new IllegalStateException("Cannot attach " + registry.key());
+            registry.dataMaps = this;
+        }
+
         /** Only the preparation call tree sees candidate tags and maps. Other readers retain the committed view. */
         public <V, X extends Throwable> V withTags(Batch candidate, ScopedValue.CallableOp<V, X> action) throws X {
             validate(candidate);
@@ -116,6 +137,12 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
                 return tags.entrySet().stream().anyMatch(e -> !e.getKey().tags.sameMembers(e.getValue()));
             }
 
+            public boolean hasTagChanges(Collection<? extends MappedRegistry<?>> registries) {
+                for (MappedRegistry<?> r : registries)
+                    if (tags.containsKey(r) && !r.tags.sameMembers(tags.get(r))) return true;
+                return false;
+            }
+
             public Batch tagsOnly() {
                 var copy = new Batch();
                 copy.tags.putAll(tags);
@@ -123,12 +150,14 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
                 return copy;
             }
 
+            private final Map<DataMapType<?, ?>, MappedRegistry<?>> sources = new IdentityHashMap<>();
             private final Map<DataMapType<?, ?>, Map<?, ?>> values = new IdentityHashMap<>();
             private final Set<MappedRegistry<?>> owners = Collections.newSetFromMap(new IdentityHashMap<>());
 
             public Batch copy() {
                 var copy = tagsOnly();
                 copy.values.putAll(values);
+                copy.sources.putAll(sources);
                 copy.owners.addAll(owners);
                 return copy;
             }
@@ -146,6 +175,8 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
                     if (!owner.containsKey(target)) throw new IllegalArgumentException("Unknown data map target " + target);
                 }
                 owners.add(owner);
+                var prior = sources.putIfAbsent(type, owner);
+                if (prior != null && prior != owner) throw new IllegalArgumentException("Foreign registry instance " + owner.key());
                 values.put(type, copy);
             }
         }
@@ -209,6 +240,10 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
 
     @Override
     public Optional<Holder.Reference<T>> getHolder(Identifier id) {
+        if (loadingEntries) {
+            var ref = pending.get(ResourceKey.create(key, id));
+            if (ref != null) return Optional.of(ref);
+        }
         return reference(getValue(id));
     }
 
@@ -313,6 +348,7 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
     @Override
     public Registry<T> freeze() {
         if (!pending.isEmpty()) throw new IllegalStateException("Missing entries " + pending.keySet());
+        loadingEntries = false;
         frozen = true;
         return this;
     }
