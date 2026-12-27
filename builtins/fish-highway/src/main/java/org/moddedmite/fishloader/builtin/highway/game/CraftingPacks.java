@@ -2,6 +2,12 @@ package org.moddedmite.fishloader.builtin.highway.game;
 
 import net.minecraft.core.HolderLookup;
 import java.io.IOException;
+import net.minecraft.core.Registry;
+import net.minecraft.world.item.crafting.*;
+import net.neoforged.neoforge.common.crafting.*;
+import com.google.gson.*;
+import static net.minecraft.core.registries.BuiltInRegistries.*;
+import static net.neoforged.neoforge.registries.NeoForgeRegistries.INGREDIENT_TYPES;
 import java.util.*;
 import net.minecraft.Block;
 import net.minecraft.Item;
@@ -16,7 +22,7 @@ import org.moddedmite.fishloader.builtin.highway.api.CraftingDefinition;
 import org.moddedmite.fishloader.builtin.highway.api.RecipeDefinition;
 import org.moddedmite.fishloader.builtin.highway.api.SmeltingDefinition;
 
-import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
+import net.minecraft.server.ReloadableServerResources;
 
 /** Opt-in per mod. Compile named alternatives into native recipes against the staged tags. */
 public final class CraftingPacks {
@@ -87,20 +93,100 @@ public final class CraftingPacks {
         return smelt == null || smelt.definition().count() <= Math.min(limit, output.getMaxStackSize()) - output.stackSize;
     }
 
-    static State prepare(PackResources resources, ConditionDiagnostics report, HolderLookup.Provider lookup) throws IOException {
+    private static final Set<String> NATIVE = Set.of("minecraft:crafting_shaped",
+            "minecraft:crafting_shapeless", "minecraft:smelting");
+
+    static void bootstrap() {
+        Registry.register(RECIPE_TYPE, "minecraft:crafting", RecipeType.CRAFTING);
+        Registry.register(RECIPE_TYPE, "minecraft:smelting", RecipeType.SMELTING);
+        Registry.register(RECIPE_SERIALIZER, "minecraft:crafting_shaped", new RecipeSerializer<>(CraftingDefinition.SHAPED));
+        Registry.register(RECIPE_SERIALIZER, "minecraft:crafting_shapeless", new RecipeSerializer<>(CraftingDefinition.SHAPELESS));
+        Registry.register(RECIPE_SERIALIZER, "minecraft:smelting", new RecipeSerializer<>(SmeltingDefinition.MAP_CODEC));
+        Registry.register(INGREDIENT_TYPES, "neoforge:compound", CompoundIngredient.TYPE);
+        Registry.register(INGREDIENT_TYPES, "neoforge:difference", DifferenceIngredient.TYPE);
+        Registry.register(INGREDIENT_TYPES, "neoforge:intersection", IntersectionIngredient.TYPE);
+    }
+
+    static boolean deferred(JsonObject json) {
+        return json.has("type") && json.get("type").isJsonPrimitive()
+                && !NATIVE.contains(json.get("type").getAsString());
+    }
+
+    private static void limit(JsonElement node, int depth, int[] budget) {
+        if (depth > 32 || ++budget[0] > 4096) throw new IllegalArgumentException("Recipe too complex");
+        if (node.isJsonArray()) node.getAsJsonArray().forEach(v -> limit(v, depth + 1, budget));
+        if (node.isJsonObject()) node.getAsJsonObject().entrySet().forEach(e -> limit(e.getValue(), depth + 1, budget));
+    }
+
+    private static JsonElement expandObject(JsonElement input, String field,
+            com.mojang.serialization.DynamicOps<JsonElement> ops, boolean remote) {
+        if (!input.isJsonObject()) return input;
+        try {
+            if (remote) throw new IllegalArgumentException("Expected projected ingredient");
+            var ingredient = Ingredient.CODEC.parse(ops, input).getOrThrow();
+            if (!ingredient.isSimple()) throw new IllegalArgumentException("Complex ingredient requires a machine");
+            var ids = ingredient.items().map(h -> Objects.requireNonNull(ITEM.getKey(h.value())))
+                    .distinct().sorted().toList();
+            if (ids.isEmpty()) throw new IllegalArgumentException("Empty ingredient");
+            if (ids.size() == 1) return new JsonPrimitive(ids.getFirst().toString());
+            var array = new JsonArray();
+            ids.forEach(id -> array.add(id.toString()));
+            return array;
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException(field + ": " + e.getMessage(), e);
+        }
+    }
+
+    static State receive(PackResources resources, HolderLookup.Provider lookup) throws IOException {
+        return compile(resources, null, lookup, null, true);
+    }
+
+    static State prepare(PackResources resources, ConditionDiagnostics report, HolderLookup.Provider lookup,
+                         ReloadableServerResources session) throws IOException {
+        return compile(resources, report, lookup, session, false);
+    }
+
+    private static State compile(PackResources resources, ConditionDiagnostics report, HolderLookup.Provider lookup,
+                                 ReloadableServerResources session, boolean remote) throws IOException {
+        var machines = new TreeMap<Identifier,Recipe<?>>();
+        var details = new TreeMap<String,String>();
         var ops = DataFiles.conditions(lookup, true);
         var previous = state();
         var compiler = new CraftingPacks();
         var recipes = new TreeMap<Identifier, Source>();
-        resources.definitions("recipe", enabled, report, ops, (id, origin, json) -> {
+        resources.definitions("recipe", enabled, report, ops, session == null && !remote, (id, origin, json) -> {
+            if (!remote) limit(json, 0, new int[1]);
+            if (!json.has("type")) throw new IllegalArgumentException("Missing recipe type for " + id);
+            String type = json.get("type").getAsString();
+            var serializer = RECIPE_SERIALIZER.getValueOrThrow(Identifier.parse(type));
+            if (details.containsKey(id.toString())) throw new IllegalArgumentException("Duplicate " + id + " also in " + details.get(id.toString()));
+            if (!NATIVE.contains(type)) {
+                if (session == null) throw new IllegalArgumentException("Unexpected machine recipe " + type);
+                var value = serializer.codec().codec().parse(ops, json).getOrThrow();
+                if (!(value instanceof Recipe<?> machine) || machine.getSerializer() != serializer
+                        || machine.getType() == RecipeType.CRAFTING || machine.getType() == RecipeType.SMELTING
+                        || RECIPE_TYPE.getKey(machine.getType()) == null)
+                    throw new IllegalArgumentException("Invalid machine type or serializer for " + id);
+                machines.put(id, machine);
+                details.put(id.toString(), origin + " server " + type + " " + RECIPE_TYPE.getKey(machine.getType()));
+                return;
+            }
+            details.put(id.toString(), origin + " native " + type +
+                    (type.equals("minecraft:smelting") ? " minecraft:smelting" : " minecraft:crafting"));
+            if (json.has("key")) json.getAsJsonObject("key").entrySet().forEach(e ->
+                    e.setValue(expandObject(e.getValue(), "key." + e.getKey(), ops, remote)));
+            if (json.has("ingredients")) {
+                var a = json.getAsJsonArray("ingredients");
+                for (int i = 0; i < a.size(); i++) a.set(i, expandObject(a.get(i), "ingredients[" + i + "]", ops, remote));
+            }
+            if (json.has("ingredient")) json.add("ingredient", expandObject(json.get("ingredient"), "ingredient", ops, remote));
             for (String field : List.of("experience", "cookingtime", "cooking_time")) {
                 if (json.has(field)) throw new IllegalArgumentException("R196 does not support " + field);
             }
-            var definition = RecipeDefinition.CODEC.parse(ops, json).getOrThrow();
+            var definition = (RecipeDefinition)serializer.codec().codec().parse(ops, json).getOrThrow();
             var canonical = RecipeDefinition.CODEC.encodeStart(ops, definition).getOrThrow();
             if (!canonical.equals(json)) throw new IllegalArgumentException("Unsupported fields or noncanonical recipe");
-            var old = recipes.putIfAbsent(id, new Source(origin, definition));
-            if (old != null) throw new IllegalArgumentException("Duplicate " + id + " also in " + old.origin());
+            recipes.put(id, new Source(origin, definition));
         });
         var smelting = new LinkedHashMap<Integer, Smelt>();
         var pending = new ArrayList<Variant>();
@@ -112,6 +198,7 @@ public final class CraftingPacks {
                 var output = ITEM.getValueOrThrow(definition.result());
                 if (definition.count() > new ItemStack(output).getMaxStackSize())
                     throw new IllegalArgumentException("Result exceeds stack limit");
+                int start = pending.size() + smelting.size();
                 switch (definition) {
                     case CraftingDefinition craft -> {
                         int available = remaining.computeIfAbsent(output, previous.nativeRecipes::available);
@@ -130,12 +217,14 @@ public final class CraftingPacks {
                         }
                     }
                 }
+                details.merge(id.toString(), " variants=" + (pending.size() + smelting.size() - start), String::concat);
                 names.add(id.toString());
                 names.add(RecipeDefinition.CODEC.encodeStart(ops, definition).getOrThrow().toString());
             } catch (RuntimeException error) {
                 throw new IllegalArgumentException("Invalid recipe " + id + " in " + source.origin(), error);
             }
         });
+        if (session != null) session.installRecipes(new RecipeManager(machines), details);
         if (previous.manifest.equals(names) && previous.tags.equals(compiler.compiledTags)) return previous;
         var results = new HashMap<Identifier,Item>();
         recipes.forEach((id, source) -> results.put(id, ITEM.getValueOrThrow(source.definition().result())));

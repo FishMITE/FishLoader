@@ -40,6 +40,10 @@ public abstract class RecipeProvider implements DataProvider {
             }
             var json = RecipeDefinition.CODEC.encodeStart(JsonOps.INSTANCE, recipe).getOrThrow();
             writes.add(DataProvider.saveStable(cache, json, paths.json(id), conditions));
+        }, (id, json, conditions) -> {
+            if (!ids.add(id)) throw new IllegalArgumentException("Duplicate recipe " + id);
+            if (!json.has("type")) throw new IllegalArgumentException("Missing serializer for " + id);
+            writes.add(DataProvider.saveStable(output.withConditions(conditions), json, paths.json(id), conditions));
         }));
         return CompletableFuture.allOf(writes.toArray(CompletableFuture[]::new));
     }

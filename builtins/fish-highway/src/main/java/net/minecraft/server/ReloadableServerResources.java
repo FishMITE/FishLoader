@@ -14,6 +14,22 @@ import org.moddedmite.fishloader.builtin.highway.game.DataMapPacks;
 
 /** Only listeners that completed successfully can be queried by a later listener. */
 public final class ReloadableServerResources {
+    private net.minecraft.world.item.crafting.RecipeManager recipes;
+    private Map<String,String> details = Map.of();
+
+    public void installRecipes(net.minecraft.world.item.crafting.RecipeManager recipes, Map<String,String> details) {
+        if (this.recipes != null) throw new IllegalStateException("Recipes already installed");
+        this.recipes = Objects.requireNonNull(recipes);
+        this.details = Map.copyOf(details);
+    }
+
+    public net.minecraft.world.item.crafting.RecipeManager getRecipeManager() {
+        if (recipes == null) throw new IllegalStateException("Recipes not prepared yet");
+        return recipes;
+    }
+
+    public Map<String,String> recipeDetails() { return details; }
+
     private final List<String> trace = new ArrayList<>();
     public List<String> listenerOrder() { return List.copyOf(trace); }
     private final ICondition.IContext conditions;

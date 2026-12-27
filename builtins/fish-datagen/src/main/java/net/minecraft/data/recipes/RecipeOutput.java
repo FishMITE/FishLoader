@@ -18,6 +18,18 @@ public interface RecipeOutput {
         accept(id, recipe);
     }
 
+    default <T> void accept(Identifier id, Identifier serializer, com.mojang.serialization.MapCodec<T> codec,
+                            T value, ICondition... conditions) {
+        var body = codec.codec().encodeStart(com.mojang.serialization.JsonOps.INSTANCE, value).getOrThrow().getAsJsonObject();
+        if (body.has("type") || body.has("neoforge:conditions")) throw new IllegalArgumentException("Reserved recipe fields");
+        body.addProperty("type", serializer.toString());
+        acceptEncoded(id, body, conditions);
+    }
+
+    default void acceptEncoded(Identifier id, com.google.gson.JsonObject body, ICondition... conditions) {
+        throw new UnsupportedOperationException("Output cannot carry custom recipes");
+    }
+
     default Identifier defaultId(Identifier id) { return id; }
 
     default RecipeOutput withConditions(ICondition... conditions) {

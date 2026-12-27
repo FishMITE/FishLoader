@@ -53,12 +53,12 @@ public record CraftingDefinition(List<String> pattern, Map<String, Ingredient> k
 
     static final MapCodec<Pair<Identifier,Integer>> RESULT = Codec.mapPair(Identifier.CODEC.fieldOf("id"),
             Codec.intRange(1,64).optionalFieldOf("count", 1)).codec().fieldOf("result");
-    static final MapCodec<CraftingDefinition> SHAPED = Codec.mapPair(Codec.mapPair(
+    public static final MapCodec<CraftingDefinition> SHAPED = Codec.mapPair(Codec.mapPair(
             Codec.STRING.listOf().fieldOf("pattern"), Codec.unboundedMap(Codec.STRING, Ingredient.CODEC).fieldOf("key")), RESULT)
             .xmap(p -> new CraftingDefinition(p.getFirst().getFirst(), p.getFirst().getSecond(), List.of(),
                     p.getSecond().getFirst(), p.getSecond().getSecond()),
                     d -> Pair.of(Pair.of(d.pattern, d.key), Pair.of(d.result, d.count)));
-    static final MapCodec<CraftingDefinition> SHAPELESS = Codec.mapPair(Ingredient.CODEC.listOf().fieldOf("ingredients"), RESULT)
+    public static final MapCodec<CraftingDefinition> SHAPELESS = Codec.mapPair(Ingredient.CODEC.listOf().fieldOf("ingredients"), RESULT)
             .xmap(p -> new CraftingDefinition(List.of(), Map.of(), p.getFirst(), p.getSecond().getFirst(), p.getSecond().getSecond()),
                     d -> Pair.of(d.ingredients, Pair.of(d.result, d.count)));
     public static final Codec<CraftingDefinition> CODEC = RecipeDefinition.CODEC.comapFlatMap(

@@ -7,12 +7,12 @@ import org.moddedmite.fishloader.builtin.highway.api.ConditionDiagnostics;
 record GameData(LootPacks.State loot, BiomeRules biomes, BiomeRules generation, StructureRules structures,
                 ModifierReport report, CraftingPacks.State recipes, AdvancementPacks.State advancements) {
     static GameData prepare(PackResources resources, ConditionDiagnostics report, BiomeRules generation,
-                            net.minecraft.core.HolderLookup.Provider lookup) throws IOException {
+                            net.minecraft.core.HolderLookup.Provider lookup, net.minecraft.server.ReloadableServerResources session) throws IOException {
         var modifiers = ModifierPacks.prepare(resources, report);
         var biomes = new BiomeRules(modifiers, resources);
         var structures = new StructureRules(modifiers, resources);
         var loot = LootPacks.prepare(resources, modifiers, report);
-        var recipes = CraftingPacks.prepare(resources, report, lookup);
+        var recipes = CraftingPacks.prepare(resources, report, lookup, session);
         var advancements = AdvancementPacks.prepare(resources, report, recipes);
         var fixed = generation == null ? biomes : generation;
         return new GameData(loot, biomes, fixed, structures, new ModifierReport(modifiers, biomes.pendingGeneration(fixed)), recipes, advancements);

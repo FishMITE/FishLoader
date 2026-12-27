@@ -45,7 +45,7 @@ public final class DataMapPacks {
         ModifierPacks.registerTypes();
         try {
             var maps = active;
-            var game = GameData.prepare(resources, DataFiles.REPORT, null, maps.lookup);
+            var game = GameData.prepare(resources, DataFiles.REPORT, null, maps.lookup, null);
             var old = maps.local();
             var next = new Snapshot(old.batch, old.encoded, old.diagnostics, old.selection, old.version,
                     old.changedTags, old.listeners, game, null, null, old.tables);
@@ -99,7 +99,7 @@ public final class DataMapPacks {
             var remote = RegistryBootstrap.DATAPACKS.receive(entries, json.getAsJsonObject("tags"), maps.lookup,
                     maps.local().remote, maps.storage, batch);
             var decoded = DataMapSync.decode(remote.lookup(), maps.networkTypes(remote.lookup()), batch, bytes);
-            var recipes = CraftingPacks.prepare(resources, null, remote.lookup());
+            var recipes = CraftingPacks.receive(resources, remote.lookup());
             var advancements = AdvancementPacks.prepare(resources, null, recipes);
             var existing = maps.local().game.advancements();
             if (existing.definitions().equals(advancements.definitions())) advancements = existing;
@@ -294,6 +294,8 @@ public final class DataMapPacks {
                 var id = Identifier.parse(parts[1]);
                 var path = " data/" + id.getNamespace() + "/" + parts[0] + "/" + id.getPath() + ".json";
                 maps.report.forEach((name, value) -> { if (name.endsWith(path)) lines.add(name + " " + value); });
+                if ("recipe".equals(parts[0]) && current.listeners.recipeDetails().containsKey(id.toString()))
+                    lines.add(current.listeners.recipeDetails().get(id.toString()));
                 current.tables.explain(parts[0], id.toString(), lines);
                 if (lines.isEmpty()) throw new IllegalArgumentException("Unknown resource " + argument);
             }
@@ -302,7 +304,8 @@ public final class DataMapPacks {
                 var data = Map.of("version",current.version, "attempt",maps.attempt, "failure",maps.failure,
                         "packs",current.selection.stream().map(PackResources.Root::pack).distinct().toList(),
                         "listeners",current.listeners.listenerOrder(),"resources",maps.report,
-                        "registries",current.tables.tables());
+                        "machineRecipeCounts",current.listeners.getRecipeManager().countsByType(),
+                        "recipes",current.listeners.recipeDetails(), "registries",current.tables.tables());
                 java.nio.file.Files.writeString(file,new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(data));
                 lines.add("Wrote " + file);
             }
@@ -382,7 +385,7 @@ public final class DataMapPacks {
             var wire = DataMapSync.encode(projection, networkTypes(projection), batch);
             var game = previous == null ? null : previous.game;
             if (beforeTags != null && game != null)
-                game = GameData.prepare(resources, report, game == baseline.game ? null : game.generation(), candidate);
+                game = GameData.prepare(resources, report, game == baseline.game ? null : game.generation(), candidate, listeners);
             if (beforeTags != null && session != null && session.server instanceof net.minecraft.server.MinecraftServer server
                     && server.getConfigurationManager() != null) {
                 for (Object entry : server.getConfigurationManager().playerEntityList) {

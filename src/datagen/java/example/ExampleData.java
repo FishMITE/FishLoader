@@ -98,6 +98,13 @@ public final class ExampleData implements DataEntrypoint {
         });
         event.createProvider(out -> new RecipeProvider(out) {
             protected void buildRecipes(RecipeOutput recipes) {
+                recipes.accept(Identifier.parse("workshop:cut_copper"), Identifier.parse("workshop:cut"),
+                        com.mojang.serialization.Codec.mapPair(Identifier.CODEC.fieldOf("offer"),
+                                com.mojang.serialization.Codec.mapPair(
+                                        Identifier.CODEC.fieldOf("neoforge:ingredient_type"),
+                                        com.mojang.serialization.Codec.INT.fieldOf("minimum")).codec().fieldOf("ingredient")),
+                        com.mojang.datafixers.util.Pair.of(Identifier.parse("example:copper"),
+                                com.mojang.datafixers.util.Pair.of(Identifier.parse("workshop:batch"), 2)));
                 var copper = TagKey.create(ResourceKey.createRegistryKey(Identifier.parse("item")), ExampleContent.COPPER);
                 var result = Identifier.parse("mite:copper_nugget");
                 var tokens = TagKey.create(ResourceKey.createRegistryKey(Identifier.parse("item")), peer);

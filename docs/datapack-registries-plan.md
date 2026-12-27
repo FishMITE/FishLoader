@@ -44,7 +44,7 @@ event.reloadableRegistry(OFFER, Offer.CODEC);
 
 - 世界表的条目固定，普通标签和 Data Maps 可随完整重载刷新。运行中的生成计划继续使用开服数据。`DataMapLoader.reload()` 只刷新静态映射。
 - 模组长期持有 `ResourceKey<T>`。可重载表每轮生成新实例，即使 ID 相同，旧 Holder 也不自动指向新值。世界表 Holder 在同一存档会话内稳定。数字 ID 只在所属表实例内有效，存档和跨版本通信使用资源 ID。
-- 首版保留 `WorldgenPacks` 对维度与 `minecraft:worldgen/*` 的所有权，保留阶段 36–37 修改器、掉落、配方、成就的专用加载器。尤其不能将群系和结构修改器整体改成开服固定，否则会丢失刷怪热更新。阶段 39 再处理新配方类型和 Ingredient。
+- 首版保留 `WorldgenPacks` 对维度与 `minecraft:worldgen/*` 的所有权，保留阶段 36–37 修改器、掉落、配方、成就的专用加载器。尤其不能将群系和结构修改器整体改成开服固定，否则会丢失刷怪热更新。新配方类型和 Ingredient 见[阶段 39 设计](recipes-plan.md)。
 
 ## 38A–C · 声明和最小闭环
 

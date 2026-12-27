@@ -47,12 +47,13 @@ def worldgenClasses = tasks.register('compileWorldgenMod', JavaCompile) {
     source 'src/datagen/java/example/SymmetricPair.java'
     source 'src/datagen/java/example/PaintAbove.java'
     source fileTree('tests/mods/worldgen') { include '*.java' }
-    classpath = files(loaderJar)
+    classpath = files(loaderJar, tasks.named('enhanceHighway'))
     destinationDirectory = layout.buildDirectory.dir('worldgen-example/classes')
     options.release = 25
 }
 def worldgenMod = tasks.register('worldgenModJar', Jar) {
     from worldgenClasses
+    from(layout.buildDirectory.dir('worldgen-pack-test/data/workshop/recipe')) { into 'fixtures' }
     dependsOn 'generateWorldgenFixture'
     from(layout.buildDirectory.dir('worldgen-pack-test')) {
         include 'data/example/loot_modifiers/**/*.json', 'data/example/neoforge/**/*.json',

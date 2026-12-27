@@ -117,7 +117,7 @@ final class PackResources implements ResourceManager {
 
     void layers(String directory, DataFiles.Consumer consumer, ConditionalOps<JsonElement> ops,
                 ConditionDiagnostics report, java.util.function.BiConsumer<Identifier,String> filtered) throws IOException {
-        for (var file : list(directory)) read(file, directory, consumer, ops, report, filtered);
+        for (var file : list(directory)) read(file, directory, consumer, ops, report, filtered, false);
     }
 
     // Ordinary mod definitions retain opt-in and duplicate checks. Explicit packs override by path,
@@ -129,6 +129,11 @@ final class PackResources implements ResourceManager {
 
     Set<Identifier> definitions(String directory, Set<String> enabled, ConditionDiagnostics report,
                                 ConditionalOps<JsonElement> ops, DataFiles.Consumer consumer) throws IOException {
+        return definitions(directory, enabled, report, ops, false, consumer);
+    }
+
+    Set<Identifier> definitions(String directory, Set<String> enabled, ConditionDiagnostics report,
+                                ConditionalOps<JsonElement> ops, boolean baseline, DataFiles.Consumer consumer) throws IOException {
         var mods = new HashSet<String>();
         for (var root : selection) if (root.modData) mods.add(root.pack);
         for (var mod : enabled) if (!selection.isEmpty() && !mods.contains(mod)) throw new IOException("Missing data root for " + mod);
@@ -143,18 +148,21 @@ final class PackResources implements ResourceManager {
                 } else selected.clear();
                 selected.add(file);
             }
-            for (var file : selected) read(file, directory, consumer, ops, report, (id, origin) -> skipped.add(id));
+            for (var file : selected) {
+                read(file, directory, consumer, ops, report, (id, origin) -> skipped.add(id), baseline);
+            }
         }
         return skipped;
     }
 
     private static void read(FileResource file, String directory, DataFiles.Consumer consumer,
                              ConditionalOps<JsonElement> ops, ConditionDiagnostics report,
-                             java.util.function.BiConsumer<Identifier,String> filtered) throws IOException {
+                             java.util.function.BiConsumer<Identifier,String> filtered, boolean baseline) throws IOException {
         var id = file.id(directory);
         var origin = file.origin();
         try {
             var json = file.readJson();
+            if (baseline && CraftingPacks.deferred(json)) return;
             var body = report == null ? ops.filter(json) : report.filter(ops, json, file.pack, directory, id, origin);
             file.decision = body.isPresent() ? "active" : "condition_false";
             if (body.isPresent()) consumer.accept(id, origin, body.get().getAsJsonObject());

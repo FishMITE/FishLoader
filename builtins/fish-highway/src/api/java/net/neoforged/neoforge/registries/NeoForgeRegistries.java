@@ -9,13 +9,17 @@ import net.neoforged.neoforge.common.conditions.*;
 
 import net.neoforged.neoforge.attachment.AttachmentType;
 import java.util.Map;
+import net.neoforged.neoforge.common.crafting.IngredientType;
 
 /** Shared by the game registration lifecycle and the standalone data entrypoint. */
 public final class NeoForgeRegistries {
     private NeoForgeRegistries() {}
+    public static final Registry<IngredientType<?>> INGREDIENT_TYPES = new MappedRegistry<>(Keys.INGREDIENT_TYPES);
 
     public static final class Keys {
         private Keys() {}
+        public static final ResourceKey<Registry<IngredientType<?>>> INGREDIENT_TYPES =
+                ResourceKey.createRegistryKey(Identifier.parse("neoforge:ingredient_serializer"));
         public static final ResourceKey<Registry<AttachmentType<?>>> ATTACHMENT_TYPES =
                 ResourceKey.createRegistryKey(Identifier.parse("neoforge:attachment_types"));
         public static final ResourceKey<Registry<MapCodec<? extends ICondition>>> CONDITION_CODECS =

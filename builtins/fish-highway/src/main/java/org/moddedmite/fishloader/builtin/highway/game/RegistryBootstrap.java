@@ -217,6 +217,10 @@ public final class RegistryBootstrap {
         state = State.CREATING;
         // Listener factories acquire Highway's write guard themselves.
         try {
+            addRegistry(BuiltInRegistries.RECIPE_TYPE);
+            addRegistry(BuiltInRegistries.RECIPE_SERIALIZER);
+            addRegistry(NeoForgeRegistries.INGREDIENT_TYPES);
+            CraftingPacks.bootstrap();
             addRegistry(NeoForgeRegistries.ATTACHMENT_TYPES);
             ModEvents.broadcast(NewRegistryEvent::new);
             state = State.DISPATCHING;

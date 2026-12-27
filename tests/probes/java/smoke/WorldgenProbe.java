@@ -13,6 +13,21 @@ public final class WorldgenProbe {
     }
 
     public static final class Target {
+        @SuppressWarnings({"unchecked","rawtypes"})
+        private static void checkCut(int count) {
+            var manager = net.minecraft.server.ReloadableServerResources.current().getRecipeManager();
+            var id = net.minecraft.resources.Identifier.parse("example:cut_copper");
+            var type = (net.minecraft.world.item.crafting.RecipeType)manager.byKey(id).orElseThrow().value().getType();
+            if (manager.getAllRecipesFor(type).size() != 2) throw new AssertionError("Missing alternative");
+            var stack = new net.minecraft.ItemStack(net.minecraft.Item.ingotCopper, 1);
+            var input = new net.minecraft.world.item.crafting.SingleRecipeInput(stack);
+            if (manager.getRecipeFor(type, input, null).isPresent()) throw new AssertionError("Ignored batch size");
+            stack.stackSize = 2;
+            var hit = (net.minecraft.world.item.crafting.RecipeHolder)manager.getRecipeFor(type, input, null).orElseThrow();
+            if (!hit.id().equals(id) || hit.value().assemble(input).stackSize != count || stack.stackSize != 2)
+                throw new AssertionError("Stale machine recipe");
+        }
+
         public static void main(String[] args) throws Exception {
             if ("server".equals(args[0])) ModEntrypoints.initializeServer();
             else ModEntrypoints.initializeClient();
@@ -48,8 +63,22 @@ public final class WorldgenProbe {
                 var map = java.nio.file.Files.createDirectories(root.getParent().resolve("data_maps/worldgen_example/price"))
                         .resolve("cost.json");
                 java.nio.file.Files.writeString(map, "{\"values\":{\"#example:common\":10}}");
+                var recipes = java.nio.file.Files.createDirectories(root.getParent().resolve("recipe"));
+                try (var generated = Target.class.getResourceAsStream("/fixtures/cut_copper.json")) {
+                    java.nio.file.Files.copy(generated, recipes.resolve("cut_copper.json"));
+                }
+                java.nio.file.Files.writeString(recipes.resolve("trim_copper.json"), """
+                        {"type":"workshop:trim","rate":"example:copper","input":{
+                         "neoforge:ingredient_type":"neoforge:intersection","children":[
+                         {"neoforge:ingredient_type":"workshop:batch","minimum":2},
+                         {"neoforge:ingredient_type":"neoforge:compound","children":["mite:copper_ingot","minecraft:iron_ingot"]}]}}
+                        """);
                 var owner = new Object();
                 org.moddedmite.fishloader.builtin.highway.game.DataMapPacks.open(owner, save);
+                checkCut(1);
+                if (org.moddedmite.fishloader.builtin.highway.game.CraftingPacks.manifest().contains("example:cut_copper"))
+                    throw new AssertionError("Machine in public manifest");
+                var nativeVersion = org.moddedmite.fishloader.builtin.highway.game.CraftingPacks.version();
                 java.nio.file.Files.writeString(file, "{\"revision\":2}");
                 var prices = net.minecraft.resources.ResourceKey.<Integer>createRegistryKey(
                         net.minecraft.resources.Identifier.parse("worldgen_example:price"));
@@ -62,7 +91,25 @@ public final class WorldgenProbe {
                 java.nio.file.Files.writeString(material, "9");
                 java.nio.file.Files.writeString(price, "2");
                 ReloadChecks.reload(owner);
+                checkCut(2);
+                if (nativeVersion != org.moddedmite.fishloader.builtin.highway.game.CraftingPacks.version())
+                    throw new AssertionError("Reinstalled native recipes");
+                var invalid = recipes.resolve("invalid.json");
+                java.nio.file.Files.writeString(invalid, """
+                        {"type":"minecraft:crafting_shapeless","ingredients":[
+                        {"neoforge:ingredient_type":"workshop:batch","minimum":2}],"result":{"id":"minecraft:stick"}}
+                        """);
+                try {
+                    ReloadChecks.reload(owner);
+                    throw new AssertionError("Complex native ingredient accepted");
+                } catch (java.io.IOException expected) {
+                    if (!expected.getMessage().contains("Complex ingredient")) throw expected;
+                    checkCut(2);
+                }
+                java.nio.file.Files.delete(invalid);
                 var diagnostics = org.moddedmite.fishloader.builtin.highway.api.ReloadDiagnostics.of(net.minecraft.Packet.class);
+                if (diagnostics.execute("explain", "recipe example:cut_copper").stream()
+                        .noneMatch(line -> line.contains("workshop:cutting"))) throw new AssertionError("Missing machine details");
                 var target = "worldgen_example/material example:copper";
                 if (diagnostics.execute("explain", target).stream().noneMatch(line -> line.startsWith("pending_reopen=")))
                     throw new AssertionError("Missing pending material change");

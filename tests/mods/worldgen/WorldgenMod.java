@@ -1,6 +1,11 @@
 package example;
 
 import com.google.gson.JsonParser;
+import net.minecraft.ItemStack;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.item.crafting.*;
+import net.neoforged.neoforge.common.crafting.*;
+import net.neoforged.neoforge.registries.DeferredRegister;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.RegistryFixedCodec;
 import net.minecraft.resources.RegistryValidator;
@@ -45,10 +50,51 @@ public final class WorldgenMod implements ModInitializer {
     private record Layer(int top) implements DensitySampler {
         public float sampleValue(int x,int y,int z) { return top-y; }
     }
+    private static final RecipeType<Cut> CUTTING = new RecipeType<>() {};
+    private static RecipeSerializer<Cut> cutter, secondCutter;
+    private static final IngredientType<Batch> BATCH = new IngredientType<>(
+            Codec.intRange(1,64).fieldOf("minimum").xmap(Batch::new, Batch::minimum));
+
+    private record Batch(int minimum) implements ICustomIngredient {
+        public boolean isSimple() { return false; }
+        public boolean test(ItemStack stack) {
+            return stack.stackSize >= minimum && stack.getItem() == net.minecraft.Item.ingotCopper;
+        }
+        public java.util.stream.Stream<Holder<net.minecraft.Item>> items() {
+            return java.util.stream.Stream.of(net.minecraft.core.registries.BuiltInRegistries.ITEM
+                    .getHolder(Identifier.parse("mite:copper_ingot")).orElseThrow());
+        }
+        public IngredientType<Batch> getType() { return BATCH; }
+    }
+
+    private record Cut(Holder<Holder<Integer>> offer, Ingredient ingredient, boolean alternate) implements Recipe<SingleRecipeInput> {
+        public RecipeType<Cut> getType() { return CUTTING; }
+        public RecipeSerializer<Cut> getSerializer() { return alternate ? secondCutter : cutter; }
+        public boolean matches(SingleRecipeInput input, net.minecraft.World world) { return ingredient.test(input.item()); }
+        public ItemStack assemble(SingleRecipeInput input) {
+            return new ItemStack(net.minecraft.Item.copperNugget, offer.value().value());
+        }
+    }
+
     @Override public void onInitialize() {
         PayloadExample.register();
         var prices = net.minecraft.resources.ResourceKey.<Integer>createRegistryKey(Identifier.parse("worldgen_example:price"));
         var offers = ResourceKey.<Holder<Integer>>createRegistryKey(Identifier.parse("worldgen_example:offer"));
+        var bus = org.moddedmite.fishloader.api.event.ModEvents.get("worldgen_example");
+        var kinds = DeferredRegister.create(Registries.RECIPE_TYPE, "workshop");
+        kinds.register("cutting", () -> CUTTING);
+        kinds.register(bus);
+        var ingredients = DeferredRegister.create(net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.INGREDIENT_TYPES, "workshop");
+        ingredients.register("batch", () -> BATCH);
+        ingredients.register(bus);
+        var serializers = DeferredRegister.create(Registries.RECIPE_SERIALIZER, "workshop");
+        serializers.register("cut", () -> cutter = new RecipeSerializer<>(Codec.mapPair(
+                RegistryFixedCodec.create(offers).fieldOf("offer"), Ingredient.CODEC.fieldOf("ingredient"))
+                .xmap(p -> new Cut(p.getFirst(), p.getSecond(), false), c -> Pair.of(c.offer(), c.ingredient()))));
+        serializers.register("trim", () -> secondCutter = new RecipeSerializer<>(Codec.mapPair(
+                RegistryFixedCodec.create(offers).fieldOf("rate"), Ingredient.CODEC.fieldOf("input"))
+                .xmap(p -> new Cut(p.getFirst(), p.getSecond(), true), c -> Pair.of(c.offer(), c.ingredient()))));
+        serializers.register(bus);
         var materials = ResourceKey.<Integer>createRegistryKey(Identifier.parse("worldgen_example:material"));
         var copper = Identifier.parse("example:copper");
         var cost = net.neoforged.neoforge.registries.datamaps.DataMapType.builder(

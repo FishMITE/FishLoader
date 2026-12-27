@@ -16,6 +16,16 @@ public final class RecipeOutputWrapper implements ScopedRecipeOutput {
         void write(Identifier id, RecipeDefinition value, List<ICondition> conditions);
     }
 
+    @FunctionalInterface
+    public interface EncodedSink {
+        void write(Identifier id, com.google.gson.JsonObject body, List<ICondition> conditions);
+    }
+
+    private final EncodedSink encoded;
+    @Override public void acceptEncoded(Identifier id, com.google.gson.JsonObject body, ICondition... conditions) {
+        encoded.write(id, body, Stream.concat(active().conditions.stream(), List.of(conditions).stream()).toList());
+    }
+
     private record Context(String mod, List<ICondition> conditions) {}
     private final Sink sink;
     private final RecipeOutputWrapper root;
@@ -24,9 +34,16 @@ public final class RecipeOutputWrapper implements ScopedRecipeOutput {
     private Context current;
     private boolean closed;
 
-    public RecipeOutputWrapper(Sink sink) { this(sink, new Context(null, List.of())); }
+    public RecipeOutputWrapper(Sink sink) { this(sink, (id, body, conditions) -> {
+        throw new UnsupportedOperationException("Output cannot carry custom recipes");
+    }); }
 
-    private RecipeOutputWrapper(Sink sink, Context context) {
+    public RecipeOutputWrapper(Sink sink, EncodedSink encoded) {
+        this(sink, encoded, new Context(null, List.of()));
+    }
+
+    private RecipeOutputWrapper(Sink sink, EncodedSink encoded, Context context) {
+        this.encoded = encoded;
         this.sink = sink;
         root = this;
         previous = installed = null;
@@ -36,6 +53,7 @@ public final class RecipeOutputWrapper implements ScopedRecipeOutput {
     private RecipeOutputWrapper(RecipeOutputWrapper parent, Context context) {
         root = parent.root;
         sink = parent.sink;
+        encoded = parent.encoded;
         previous = root.current;
         root.current = installed = context;
     }
@@ -43,7 +61,8 @@ public final class RecipeOutputWrapper implements ScopedRecipeOutput {
     private static RecipeOutputWrapper wrap(RecipeOutput output) {
         if (output instanceof RecipeOutputWrapper wrapper) return wrapper;
         return new RecipeOutputWrapper((id, recipe, conditions) ->
-                output.accept(id, recipe, conditions.toArray(ICondition[]::new)));
+                output.accept(id, recipe, conditions.toArray(ICondition[]::new)),
+                (id, body, conditions) -> output.acceptEncoded(id, body, conditions.toArray(ICondition[]::new)));
     }
 
     private Context active() {
@@ -64,7 +83,7 @@ public final class RecipeOutputWrapper implements ScopedRecipeOutput {
 
     public static RecipeOutput singleUse(RecipeOutput output, UnaryOperator<RecipeContextBuilder> configure) {
         var wrapper = wrap(output);
-        return new RecipeOutputWrapper(wrapper.sink, wrapper.extend(configure));
+        return new RecipeOutputWrapper(wrapper.sink, wrapper.encoded, wrapper.extend(configure));
     }
 
     @Override public void close() {
