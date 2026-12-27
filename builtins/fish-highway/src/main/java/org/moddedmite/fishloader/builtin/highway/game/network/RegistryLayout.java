@@ -150,6 +150,9 @@ public final class RegistryLayout {
                 text(hash, biome == null ? "" : i+"/"+biome.biomeName);
             }
         }
+        var menus = net.minecraft.core.registries.BuiltInRegistries.MENU;
+        for (var id : new TreeSet<>(menus.keySet()))
+            hash.update(("menu/" + id + "/" + menus.getValue(id).extended() + ";").getBytes(StandardCharsets.UTF_8));
         digest = hash.digest();
     }
 

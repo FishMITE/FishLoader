@@ -67,6 +67,8 @@ for attempt in range(1 if "--reload-only" in sys.argv else 4):
             trace = log.read_text(errors='replace')
             if attempt == 0:
                 for peer in (output, observer_log):
+                    if 'Menu round trip verified' not in peer.read_text(errors='replace'):
+                        raise RuntimeError(peer)
                     if peer.read_text(errors='replace').count('Remote world registry verified') < 2:
                         raise RuntimeError(peer)
                     if 'Remote config verified' not in peer.read_text(errors='replace'):

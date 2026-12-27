@@ -227,7 +227,8 @@ public final class PayloadSession {
         var entry = NetworkRegistry.play().get(id);
         check(entry, flow);
         try {
-            submit(encode(entry, payload, flow), payload instanceof BuiltinPayload && id.toString().equals("fish:datamaps"));
+            if (payload instanceof MenuSync.Open) transmit(encode(entry, payload, flow));
+            else submit(encode(entry, payload, flow), payload instanceof BuiltinPayload && id.toString().equals("fish:datamaps"));
             traffic.count("PLAY " + id + " sent", 1);
         } catch (IOException ex) {
             PayloadReport.failures.count("encode", 1);

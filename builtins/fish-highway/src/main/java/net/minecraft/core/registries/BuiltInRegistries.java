@@ -19,6 +19,8 @@ import org.moddedmite.fishloader.builtin.highway.game.serialization.BlockSeriali
 
 /** MITE constructors have already assigned a slot before Registry.register receives the object. */
 public final class BuiltInRegistries {
+    public static final Registry<net.minecraft.world.inventory.MenuType<?>> MENU =
+            new GameRegistry<>(Registries.MENU) {};
     public static final Registry<net.minecraft.world.item.crafting.RecipeType<?>> RECIPE_TYPE =
             new GameRegistry<>(Registries.RECIPE_TYPE) {};
 

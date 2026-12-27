@@ -3,6 +3,10 @@
   "minVersion": "0.8",
   "package": "org.moddedmite.fishloader.builtin.highway.game.mixin",
   "mixins": [
+    "MenuPlayer",
+    "MenuLogout",
+    "MenuDeath",
+    "MenuHandler",
     "runtime.AttachmentMixin",
     "runtime.AttachmentNbtMixin",
     "runtime.ChunkAttachmentMixin",
@@ -98,6 +102,7 @@
     "serialization.MinecraftServerMixin"
   ],
   "client": [
+    "MenuClient",
     "ClientRegistryMixin",
     "BlockDescriptionMixin",
     "ItemTooltipMixin",

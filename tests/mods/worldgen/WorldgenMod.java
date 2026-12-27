@@ -50,7 +50,7 @@ public final class WorldgenMod implements ModInitializer {
     private record Layer(int top) implements DensitySampler {
         public float sampleValue(int x,int y,int z) { return top-y; }
     }
-    private static final RecipeType<Cut> CUTTING = new RecipeType<>() {};
+    static final RecipeType<Cut> CUTTING = new RecipeType<>() {};
     private static RecipeSerializer<Cut> cutter, secondCutter;
     private static final IngredientType<Batch> BATCH = new IngredientType<>(
             Codec.intRange(1,64).fieldOf("minimum").xmap(Batch::new, Batch::minimum));
@@ -67,7 +67,7 @@ public final class WorldgenMod implements ModInitializer {
         public IngredientType<Batch> getType() { return BATCH; }
     }
 
-    private record Cut(Holder<Holder<Integer>> offer, Ingredient ingredient, boolean alternate) implements Recipe<SingleRecipeInput> {
+    record Cut(Holder<Holder<Integer>> offer, Ingredient ingredient, boolean alternate) implements Recipe<SingleRecipeInput> {
         public RecipeType<Cut> getType() { return CUTTING; }
         public RecipeSerializer<Cut> getSerializer() { return alternate ? secondCutter : cutter; }
         public boolean matches(SingleRecipeInput input, net.minecraft.World world) { return ingredient.test(input.item()); }
@@ -78,6 +78,7 @@ public final class WorldgenMod implements ModInitializer {
 
     @Override public void onInitialize() {
         PayloadExample.register();
+        CutterMenu.register();
         var prices = net.minecraft.resources.ResourceKey.<Integer>createRegistryKey(Identifier.parse("worldgen_example:price"));
         var offers = ResourceKey.<Holder<Integer>>createRegistryKey(Identifier.parse("worldgen_example:offer"));
         var bus = org.moddedmite.fishloader.api.event.ModEvents.get("worldgen_example");

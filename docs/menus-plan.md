@@ -1,12 +1,14 @@
 # 阶段 41 · MenuType、MenuProvider、容器与 GUI 注册及同步
 
-**状态　设计稿，41A–O 待实现。** 目标是让外部模组注册一个切割机菜单，玩家右键后能放入原料、启动加工、查看进度、取走产物。专服与单机共用开窗流程。两个玩家查看同一台机器时共享库存与进度，各自保有自己的窗口、背包和鼠标持物。
+**状态　41A–O 已接入。** 目标是让外部模组注册一个切割机菜单，玩家右键后能放入原料、启动加工、查看进度、取走产物。专服与单机共用开窗流程。两个玩家查看同一台机器时共享库存与进度，各自保有自己的窗口、背包和鼠标持物。
 
 ## 模组怎么用
 
 对照本地 NeoForge 26.4.x 的 `MenuType`、`IMenuTypeExtension`、`MenuProvider`、`ServerPlayer.openMenu`、`MenuScreens` 和 `DependentDeferredRegister.MenuScreen`。该分支用客户端注册表 `MENU_SCREEN` 绑定界面。首版采用同名依赖注册，旧教程里的 `RegisterMenuScreensEvent` 暂不另设入口。
 
-下面是拟定 API。公共入口声明菜单，客户端入口单独引用 GUI。沿用 [WorldgenMod](../tests/mods/worldgen/WorldgenMod.java) 的模组 ID 与资源命名空间。
+可运行示例见 [CutterMenu](../tests/mods/worldgen/CutterMenu.java) 和 [CutterClient](../tests/mods/worldgen/CutterClient.java)。测试模组中潜行右键熔炉，打开附加的切割机。两个槽位和待取产物独立于原版熔炉库存，附件随方块实体保存。测试世界需装入[阶段 39](recipes-plan.md) 的切割配方和报价数据。放入铜锭后点击 Start，默认每批 2 枚，耗时 80 tick。配置文件为 `config/worldgen_example-synced.json`。示例未处理拆除熔炉时附件库存的掉落，测试结束前请取空。
+
+公共 API 用法如下。公共入口声明菜单，客户端入口单独引用 GUI。沿用 [WorldgenMod](../tests/mods/worldgen/WorldgenMod.java) 的模组 ID 与资源命名空间。
 
 ```java
 // 公共类 WorkshopMenus
@@ -77,7 +79,7 @@ OptionalInt window = player.openMenu(new MenuProvider() {
 ## 41G–I · 服务端开窗与客户端安装
 
 - **41G　开窗前检查。** 仅在服务端游戏线程和 PLAY 连接上执行。调用 R196 的 `incrementWindowID` 复用 1–100 循环编号，0 保留给玩家背包。检查 provider 返回的玩家、类型、窗口号、槽位数、数据项数和 `stillValid`。构造阶段不扣物、不登记观看者。普通工厂拒绝非空参数。校验和编码成功后才替换旧容器，失败释放候选资源，避免对未安装菜单调用会丢弃鼠标持物的原生关闭逻辑。
-- **41H　开窗消息。** 有自定义菜单时，将排序后的公共菜单 ID 与工厂类型纳入 [RegistryLayout](../builtins/fish-highway/src/main/java/org/moddedmite/fishloader/builtin/highway/game/network/RegistryLayout.java) 校验，并协商必需的 PLAY 通道。拟用 `fish:menu_open` 下发窗口号、连接内递增的打开序号、类型 ID、标题、两种计数和一次性参数。序号区分窗口号回绕后的 Fish 消息。标题上限 512 UTF-8 字节，参数上限 8 KiB，整帧遵守 [Payload](payload.md) 上限。两端均校验长度与完整消费，单机内存连接也走编解码。
+- **41H　开窗消息。** 有自定义菜单时，将排序后的公共菜单 ID 与工厂类型纳入 [RegistryLayout](../builtins/fish-highway/src/main/java/org/moddedmite/fishloader/builtin/highway/game/network/RegistryLayout.java) 校验，并协商必需的 PLAY 通道。用 `fish:menu_open` 下发窗口号、连接内递增的打开序号、类型 ID、标题、两种计数和一次性参数。序号区分窗口号回绕后的 Fish 消息。标题上限 512 UTF-8 字节，参数上限 8 KiB，整帧遵守 [Payload](payload.md) 上限。两端均校验长度与完整消费，单机内存连接也走编解码。
 - **41I　安装顺序。** 服务端先发开窗帧，再安装 `player.openContainer` 并调用 `addCraftingToCrafters(player)`。客户端在游戏线程同步构造菜单，验证类型、玩家、窗口、槽位及数据项计数，随后创建 GUI。R196 的 `GuiContainer.initGui` 会设置 `openContainer`，显示后核实实际界面仍绑定同一个菜单。事件取消或替换为无关界面时回送匹配窗口的关闭通知，保留替换界面。协议不一致则报告菜单 ID 与失败字段并终止错误连接。
 
 **发包顺序需专门处理。** [PayloadSession.submit](../builtins/fish-highway/src/main/java/org/moddedmite/fishloader/builtin/highway/game/network/PayloadSession.java) 在已有分片积压时会暂存小包。R196 添加监听器立即发 `104` 全量库存和 `103` 鼠标持物，客户端会忽略不属于当前窗口的库存。为开窗使用内部限定的单帧发送入口，经过相同的通道、方向、编码和流量检查后直接进入原生连接发送队列，排在首批槽位包前。开窗参数必须自足，不能依赖尚在排队的模组消息。其他 Payload 保持原顺序。
@@ -105,4 +107,9 @@ OptionalInt window = player.openMenu(new MenuProvider() {
 - **41N　切割机示例。** 在测试模组串联 [阶段 39 配方](recipes-plan.md)、[阶段 40 配置](config-plan.md) 和 [库存附件](attachments.md)。用输入槽、只取输出槽、进度条与启动按钮演示。机器在服务端按世界 tick 加工一次，不能按观看者 tick 加速。开工时按最新配方与配置确定本批成本和时长，记录已扣输入与待产出结果，输出满时等待。下一批重新查询。客户端只画服务端发来的实际数值，无需接收整份机器配方表。
 - **41O　交付。** 补齐模组公共 API 导出、事件清单、客户端入口示例和迁移说明。已有 `Container` 可先提取共用槽位布局，再迁入 `AbstractContainerMenu`，原 `GuiContainer` 可实现 `MenuAccess` 或迁到新基类。迁完删除该菜单自己的开窗包与重复同步。纯本地设置页继续使用 `GuiScreen`，无需注册菜单。原版和旧模组入口不标弃用。
 
-**最小验证**　做一次外部模组编译及专服启动检查，复用 [DimensionLive](../tests/probes/java/smoke/DimensionLive.java) 的双客户端流程覆盖开窗、槽位、整数、按钮和关闭重开。单机快速检查内存连接与界面取消。首版不另建一套联机测试框架。
+## 验证与实现差异
+
+- `checkReloadLogin` 复用 [DimensionLive](../tests/probes/java/smoke/DimensionLive.java) 和 [HudLive](../tests/probes/java/smoke/HudLive.java)，两个客户端各开一个测试菜单，读取额外参数、首槽物品和 70000，点击后接收 -1 并关闭。上面各节的验收目标还包括人工场景，例如共享机器、取消界面、断线与单机。
+- `PlayerContainerEvent` 由 Highway 提供，直接继承总线 Event。订阅具体 Open 或 Close，用 getEntity 和 getContainer 取得玩家和容器。
+- 打开序号由进程内原子计数器分配。原生 101 关闭包在两端校验当前窗口号，包括原版窗口。提供者创建的候选菜单应保持无副作用，只有已安装菜单才执行 removed。
+- 已有菜单迁移时，先把槽位构造提取到两端共用的方法。把 canInteractWith 改为 stillValid，把 transferStackInSlot 改为 quickMoveStack。把额外清理放到 removed，无需再次调用原生关闭逻辑。旧 GUI 保留背景绘制，改为接收工厂传入的菜单实例并实现 MenuAccess。

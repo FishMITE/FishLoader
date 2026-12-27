@@ -218,6 +218,7 @@ public final class RegistryBootstrap {
         state = State.CREATING;
         // Listener factories acquire Highway's write guard themselves.
         try {
+            addRegistry(BuiltInRegistries.MENU);
             addRegistry(BuiltInRegistries.RECIPE_TYPE);
             addRegistry(BuiltInRegistries.RECIPE_SERIALIZER);
             addRegistry(NeoForgeRegistries.INGREDIENT_TYPES);
@@ -232,9 +233,15 @@ public final class RegistryBootstrap {
             registries.addAll(custom.values());
             var lookup = HolderLookup.Provider.create(registries.toArray(Registry<?>[]::new));
             HolderLookup.Provider.bindBuiltins(() -> lookup);
+            boolean client = loader.getEnvironmentType() == net.fabricmc.api.EnvType.CLIENT;
+            if (client) registries.add(net.minecraft.client.core.registries.BuiltInClientRegistries.MENU_SCREEN);
             preflight(registries);
             for (Registry<?> registry : registries) {
                 ModEvents.broadcast(() -> new RegisterEvent(registry));
+            }
+            if (client) {
+                registries.remove(registries.size() - 1);
+                net.minecraft.client.core.registries.BuiltInClientRegistries.validate();
             }
             DATAPACKS.collect(registries);
             registerDataMaps(lookup);

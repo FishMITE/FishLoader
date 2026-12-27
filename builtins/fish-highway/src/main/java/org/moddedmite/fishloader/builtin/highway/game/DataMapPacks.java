@@ -117,7 +117,13 @@ public final class DataMapPacks {
     private DataMapSync connection;
     public interface SaveDirectory { Path highway$dataDirectory(); }
     private record Session(Object server, Path save, Thread thread) {}
-    private Session session;
+    private volatile Session session;
+
+    public static void requireServerThread() {
+        var current = active == null ? null : active.session;
+        if (current == null || current.thread != Thread.currentThread())
+            throw new IllegalStateException("Expected active server thread");
+    }
 
     static byte[] snapshot() { return active.local().encoded; }
     long version() { return local().version; }

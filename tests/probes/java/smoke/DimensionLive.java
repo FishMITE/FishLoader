@@ -10,6 +10,7 @@ import com.mojang.serialization.Codec;
 import net.neoforged.neoforge.registries.DeferredItem;
 import org.moddedmite.fishloader.api.event.ModEvents;
 import net.minecraft.*;
+import net.minecraft.world.inventory.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.protocol.PacketFlow;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -369,6 +370,32 @@ public final class DimensionLive implements ModInitializer {
         System.out.println("Dimension comparison "+key+" "+generator.lastGeneration().orElseThrow());
     }
 
+    private static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(
+            net.minecraft.core.registries.Registries.MENU, "dimension_live");
+    static final net.neoforged.neoforge.registries.DeferredHolder<MenuType<?>, MenuType<ProbeMenu>> MENU =
+            MENUS.register("probe", () -> IMenuTypeExtension.create((id, inv, buf) -> {
+                if (buf.readVarInt() != -37) throw new AssertionError("Extra menu data");
+                return new ProbeMenu(id, inv);
+            }));
+    public static final class ProbeMenu extends AbstractContainerMenu {
+        public final DataSlot value = addDataSlot(DataSlot.standalone());
+        ProbeMenu(int id, InventoryPlayer inv) {
+            super(MENU.get(), id, inv);
+            addSlot(new Slot(new InventoryBasic("probe", false, 1), 0, 8, 8));
+            if (inv.player instanceof ServerPlayer) {
+                getSlot(0).putStack(new ItemStack(TOKEN.get()));
+                value.set(70000);
+            }
+        }
+        public boolean stillValid(EntityPlayer viewer) { return true; }
+        public ItemStack quickMoveStack(EntityPlayer viewer, int index) { return null; }
+        public boolean clickMenuButton(EntityPlayer viewer, int button) {
+            if (button != 17 || value.get() != 70000) throw new AssertionError("Menu button");
+            value.set(-1);
+            return true;
+        }
+    }
+    private static boolean openedMenus;
     private static boolean reloaded;
     private static int stage = Boolean.getBoolean("probe.reload") ? 3 : 0;
     public static void travel(net.minecraft.server.MinecraftServer server) {
@@ -390,6 +417,20 @@ public final class DimensionLive implements ModInitializer {
         if (stage==0) {
             var level = (WorldServer) previous;
             var observer = manager.getPlayerForUsername("BasinProbe");
+            if (!openedMenus) {
+                for (var viewer : List.of(player, observer))
+                    ((IPlayerExtension)(Object)viewer).openMenu(new net.minecraft.world.MenuProvider() {
+                        public String getDisplayName() { return "Probe"; }
+                        public ProbeMenu createMenu(int id, InventoryPlayer inv, EntityPlayer user) {
+                            return new ProbeMenu(id, inv);
+                        }
+                        public void writeClientSideData(AbstractContainerMenu menu, net.minecraft.network.RegistryFriendlyByteBuf buf)
+                                throws IOException { buf.writeVarInt(-37); }
+                    }).orElseThrow();
+                openedMenus = true;
+                return;
+            }
+            if (player.openContainer instanceof ProbeMenu || observer.openContainer instanceof ProbeMenu) return;
             if (!reloaded) {
                 try {
                     var data = java.nio.file.Path.of(server.getFolderName(),"datapacks","reload","data","dimension_live");
@@ -596,6 +637,7 @@ public final class DimensionLive implements ModInitializer {
     }
 
     public void onInitialize() {
+        MENUS.register(ModEvents.get("dimension_live"));
         var configBuilder = new net.neoforged.neoforge.common.ModConfigSpec.Builder();
         cost = configBuilder.defineInRange("cutting.cost", 2, 1, 64);
         duration = configBuilder.worldRestart().defineInRange("cutting.ticks", 80, 1, 1200);

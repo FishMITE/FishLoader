@@ -36,7 +36,28 @@ public final class HudLive implements ClientModInitializer {
         System.out.println("Payload routes verified " + notices);
     }
 
+    static final class ProbeScreen extends net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<DimensionLive.ProbeMenu> {
+        boolean sent;
+        ProbeScreen(DimensionLive.ProbeMenu menu, net.minecraft.InventoryPlayer inv, String title) { super(menu, inv, title); }
+        protected void drawGuiContainerBackgroundLayer(float partial, int x, int y) {}
+        public void updateScreen() {
+            super.updateScreen();
+            if (!sent && menu.value.get() == 70000 && menu.getSlot(0).getHasStack()) {
+                if (menu.getSlot(0).getStack().getItem() != DimensionLive.TOKEN.get()) throw new AssertionError("Menu stack");
+                sendMenuButton(17);
+                sent = true;
+            }
+            if (sent && menu.value.get() == -1) {
+                System.out.println("Menu round trip verified");
+                mc.thePlayer.closeScreen();
+            }
+        }
+    }
+
     public void onInitializeClient() {
+        var menus = net.neoforged.neoforge.client.registries.DependentDeferredRegister.createMenuScreens("dimension_live");
+        menus.registerScreen(DimensionLive.MENU, ProbeScreen::new);
+        menus.register(ModEvents.get("dimension_live"));
         ModEvents.get("dimension_live").addListener(
                 net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent.class, event ->
                 event.register(DimensionLive.Notice.TYPE, net.neoforged.neoforge.network.registration.HandlerThread.NETWORK,

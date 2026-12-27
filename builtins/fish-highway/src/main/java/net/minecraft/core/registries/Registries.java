@@ -32,6 +32,9 @@ public final class Registries {
     public static final ResourceKey<Registry<DataComponentType<?>>> DATA_COMPONENT_TYPE =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("data_component_type"));
 
+    public static final ResourceKey<Registry<net.minecraft.world.inventory.MenuType<?>>> MENU =
+            ResourceKey.createRegistryKey(Identifier.parse("minecraft:menu"));
+
     public static final ResourceKey<Registry<net.minecraft.world.item.crafting.RecipeType<?>>> RECIPE_TYPE =
             ResourceKey.createRegistryKey(Identifier.parse("minecraft:recipe_type"));
 

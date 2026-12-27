@@ -217,7 +217,7 @@ public final class EventProbe {
         event.register(Registries.FLUID, Identifier.parse("example:oil"), () -> OIL);
         event.register(Registries.DATA_COMPONENT_TYPE, Identifier.parse("example:tank"), () -> TANK);
         event.register(Registries.DATA_COMPONENT_TYPE, Identifier.parse("example:bag"), () -> BAG);
-        if (event.getRegistry(MAGIC) == null) phase++;
+        if (event.getRegistry(MAGIC) == null && !event.getRegistryKey().identifier().equals(Identifier.parse("minecraft:menu_screen"))) phase++;
         event.register(Registries.DATA_COMPONENT_TYPE, Identifier.parse("example:event_probe"),
                 () -> DataComponentType.<Integer>builder().persistent(Codec.INT).build());
     }
@@ -440,7 +440,7 @@ public final class EventProbe {
                 BuiltInRegistries.ITEM.getValueOrThrow(Identifier.parse("event_peer:token")))
             throw new AssertionError("Optional data mismatch for event_peer=" + peer);
         System.out.println("CONDITIONAL_DATA_VERIFIED peer=" + peer);
-        if (phase++ != 13) throw new AssertionError("Registry events");
+        if (phase++ != 14) throw new AssertionError("Registry events");
     }
 
     @SubscribeEvent
@@ -451,7 +451,7 @@ public final class EventProbe {
 
     @SubscribeEvent
     static void complete(FMLLoadCompleteEvent event) {
-        if (phase++ != 15) throw new AssertionError("Setup order");
+        if (phase++ != 16) throw new AssertionError("Setup order");
         System.out.println("EVENT_SETUP_COMPLETE");
     }
 

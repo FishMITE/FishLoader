@@ -3,5 +3,5 @@
   "id": "worldgen_example",
   "version": "1.0.0",
   "depends": {"fish-worldgen": "*"},
-  "entrypoints": {"main": ["example.WorldgenMod"]}
+  "entrypoints": {"client": ["example.CutterClient"], "main": ["example.WorldgenMod"]}
 }

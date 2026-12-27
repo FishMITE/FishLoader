@@ -35,7 +35,7 @@ public final class HighwayConstructors {
     private HighwayConstructors() {}
 
     public static boolean targets(String name) {
-        return name.equals("net.minecraft.World") || name.equals("net.minecraft.Chunk") || name.equals("net.minecraft.ItemStack") || name.equals("net.minecraft.Entity") || name.equals("net.minecraft.TileEntity")
+        return name.equals("net.minecraft.ServerPlayer") || name.equals("net.minecraft.World") || name.equals("net.minecraft.Chunk") || name.equals("net.minecraft.ItemStack") || name.equals("net.minecraft.Entity") || name.equals("net.minecraft.TileEntity")
                 || name.equals("net.minecraft.Item$Properties") || name.equals("net.minecraft.Block") || name.equals("net.minecraft.Item");
     }
 
@@ -91,12 +91,14 @@ public final class HighwayConstructors {
 
     private static void apply(ClassNode node, boolean extensions) {
         String extension = switch (node.name) {
+            case "net/minecraft/ServerPlayer" -> "net/neoforged/neoforge/common/extensions/IPlayerExtension";
             case "net/minecraft/World" -> "net/neoforged/neoforge/common/extensions/ILevelExtension";
             case "net/minecraft/Entity" -> "net/neoforged/neoforge/common/extensions/IEntityExtension";
             case "net/minecraft/ItemStack" -> "net/neoforged/neoforge/common/extensions/IItemStackExtension";
             default -> null;
         };
         if (extensions && extension != null && !node.interfaces.contains(extension)) node.interfaces.add(extension);
+        if (node.name.equals("net/minecraft/ServerPlayer")) return;
         if (Set.of("net/minecraft/World", "net/minecraft/Chunk", "net/minecraft/Entity", "net/minecraft/TileEntity").contains(node.name)) {
             String holder = "net/neoforged/neoforge/attachment/IAttachmentHolder";
             if (!node.interfaces.contains(holder)) node.interfaces.add(holder);
@@ -283,7 +285,7 @@ public final class HighwayConstructors {
 
     private static void enhance(Path input, Path output) throws IOException {
         var missing = new HashSet<>(Set.of(BLOCK + ".class", ITEM + ".class", ITEM + "Stack.class",
-                "net/minecraft/World.class", "net/minecraft/Chunk.class", "net/minecraft/Entity.class", "net/minecraft/TileEntity.class"));
+                "net/minecraft/ServerPlayer.class", "net/minecraft/World.class", "net/minecraft/Chunk.class", "net/minecraft/Entity.class", "net/minecraft/TileEntity.class"));
         try (var in = new ZipInputStream(Files.newInputStream(input));
              var out = new ZipOutputStream(Files.newOutputStream(output))) {
             for (ZipEntry entry; (entry = in.getNextEntry()) != null; ) {
