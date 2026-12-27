@@ -42,6 +42,7 @@ public class ServerProbe {
             int marker = i == 0 ? 1 : i == 4 ? 4 : 5;
             int x = 8, z = 8;
             var center = world.getChunkFromChunkCoords(0,0);
+            smoke.DimensionLive.biomeModifiers(world);
             if (i>=4) {
                 if (world.getBlockId(x,0,z) != Block.bedrock.blockID) throw new AssertionError("Base");
                 if (world.getBlockId(x,58,z) != (i==4 ? 0 : Block.stone.blockID)) throw new AssertionError("Relief "+ids[i]);
@@ -53,8 +54,10 @@ public class ServerProbe {
                 if (!center.isTerrainPopulated) throw new AssertionError("Missing population flag");
                 int bridges = 0;
                 for (int y=1;y<120;y++)
-                    if (world.getBlockId(15,y,8)==Block.brick.blockID && world.getBlockId(16,y,8)==Block.brick.blockID)
+                    if (world.getBlockId(15,y,8)==Block.brick.blockID && world.getBlockId(16,y,8)==Block.brick.blockID) {
+                        smoke.DimensionLive.structureModifiers(world,y);
                         bridges++;
+                    }
                 if (bridges!=1) throw new AssertionError("Structure across chunk boundary "+ids[i]);
             }
             if (!reload) world.setBlock(x,160,z,marker,0,2);
@@ -75,6 +78,11 @@ public class ServerProbe {
         for (String action : new String[]{"list", "inspect dimension_live:payload_round_trip", "dump"}) {
             if (server.getCommandManager().executeCommand(server, "fish payload " + action, false) <= 0)
                 throw new AssertionError("Payload command failed " + action);
+        }
+        for (String action : new String[]{"list", "inspect probe:bridge", "explain probe:span",
+                "explain probe:plain", "explain minecraft:pig", "dump"}) {
+            if (server.getCommandManager().executeCommand(server, "fish modifier " + action, false) <= 0)
+                throw new AssertionError("Modifier command failed " + action);
         }
         System.out.println("Dimension probe verified reload="+reload);
         server.initiateShutdown();

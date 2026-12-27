@@ -72,6 +72,12 @@ final class DataFiles {
 
     static Set<Identifier> read(String mod, Path root, String directory, Consumer consumer,
                                 ConditionalOps<JsonElement> ops, ConditionDiagnostics report) throws IOException {
+        return read(mod, root, directory, consumer, ops, report, (id, origin) -> {});
+    }
+
+    static Set<Identifier> read(String mod, Path root, String directory, Consumer consumer,
+                                ConditionalOps<JsonElement> ops, ConditionDiagnostics report,
+                                java.util.function.BiConsumer<Identifier, String> filtered) throws IOException {
         var skipped = new HashSet<Identifier>();
         try (var namespaces = Files.list(root)) {
             for (Path namespace : namespaces.filter(p -> Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS)).sorted().toList()) {
@@ -87,7 +93,10 @@ final class DataFiles {
                             var json = readObject(reader);
                             var body = report == null ? ops.filter(json) : report.filter(ops, json, mod, directory, id, origin);
                             if (body.isPresent()) consumer.accept(id, origin, body.get().getAsJsonObject());
-                            else skipped.add(id);
+                            else {
+                                skipped.add(id);
+                                filtered.accept(id, origin);
+                            }
                         } catch (IOException | RuntimeException e) {
                             throw new IOException("Invalid " + directory + " " + origin + ": " + e.getMessage(), e);
                         }

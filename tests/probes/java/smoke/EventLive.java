@@ -100,7 +100,16 @@ public final class EventLive {
             if (e.getEntity() == pig && deaths++ == 0) e.setCanceled(true);
         });
         EVENT_BUS.addListener(LivingDropsEvent.class, e -> {
-            if (e.getEntity() == pig) { drops++; e.setCanceled(true); }
+            if (e.getEntity() == pig) {
+                if (e.getDrops().stream().map(EntityItem::getEntityItem)
+                        .filter(s -> s.getItem() == Item.stick).mapToInt(s -> s.stackSize).sum() != 2)
+                    throw new AssertionError("Native pig loot " + e.getDrops());
+                if (org.moddedmite.fishloader.api.Loader.getInstance().hasMod("modifier_peer")
+                        && e.getDrops().stream().noneMatch(item -> item.getEntityItem().getItem() == Item.diamond))
+                    throw new AssertionError("Missing second mod pig loot");
+                drops++;
+                e.setCanceled(true);
+            }
         });
         pig.heal(3);
         pig.attackEntityFrom(new Damage(DamageSource.generic, 3));

@@ -1,0 +1,6 @@
+{
+  "type": "fish:add_item",
+  "entity": "minecraft:pig",
+  "item": "minecraft:diamond",
+  "priority": 200
+}

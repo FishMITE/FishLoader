@@ -167,6 +167,8 @@ public record BuiltinExports(String module, boolean parent) {
                 "net.neoforged.neoforge.common.data.ScopedRecipeOutput",
                 "net.neoforged.neoforge.common.data.ConditionalOutput",
                 "net.neoforged.neoforge.common.data.DataMapProvider",
+                "net.neoforged.neoforge.common.data.ModifierData",
+                "net.neoforged.neoforge.common.data.GlobalLootModifierProvider",
                 "net.neoforged.neoforge.common.data.LanguageProvider",
                 "net.neoforged.neoforge.common.data.SoundDefinitionsProvider",
                 "net.minecraft.data.advancements.AdvancementProvider", "net.minecraft.data.advancements.AdvancementSubProvider",

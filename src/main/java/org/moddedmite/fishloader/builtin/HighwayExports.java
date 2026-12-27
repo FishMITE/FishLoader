@@ -91,6 +91,12 @@ public final class HighwayExports {
             "net.minecraft.core.MappedRegistry");
 
     public static final Set<String> KNOT = Set.of(
+            "net.neoforged.neoforge.common.RegisterModifierTypesEvent",
+            "net.neoforged.neoforge.common.loot.IGlobalLootModifier",
+            "net.neoforged.neoforge.common.world.BiomeModifier",
+            "net.neoforged.neoforge.common.world.BiomeModifiers",
+            "net.neoforged.neoforge.common.world.StructureModifier",
+            "net.neoforged.neoforge.common.world.StructureModifiers",
             "net.neoforged.neoforge.network.event.RegisterConfigurationTasksEvent",
             "net.neoforged.neoforge.network.configuration.ICustomConfigurationTask",
             "net.minecraft.server.network.ConfigurationTask",

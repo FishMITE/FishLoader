@@ -57,6 +57,28 @@ public final class WorldgenPipeline<S,B> {
     public List<StructureStart<S>> references(Chunk c) {
         return Objects.requireNonNull(references.get(c),"References not generated");
     }
+    /** Include chunks in the gaps between pieces without changing placement or terrain adaptation. */
+    public void writeReferences(Chunk c, org.moddedmite.fishloader.builtin.worldgen.api.ChunkSource.Writer<S> writer) {
+        references(c);
+        for (int i = -8; i <= 8; i++) for (int j = -8; j <= 8; j++) {
+            for (var start : starts.get(new Chunk(c.x()+i,c.z()+j))) {
+                var bounds = start.bounds();
+                if (!bounds.intersectsChunk(c.x(),c.z(),0)) continue;
+                var boxes = new ArrayList<BoundingBox>();
+                boxes.add(bounds);
+                for (var piece : start.pieces())
+                    if (piece.bounds().intersectsChunk(c.x(),c.z(),0)) boxes.add(piece.bounds());
+                int[] data = new int[6 * boxes.size()];
+                int n = 0;
+                for (var b : boxes) {
+                    data[n++] = b.minX(); data[n++] = b.minY(); data[n++] = b.minZ();
+                    data[n++] = b.maxX(); data[n++] = b.maxY(); data[n++] = b.maxZ();
+                }
+                writer.structure(start.id(), data);
+            }
+        }
+    }
+
     public Optional<StructureStart<S>> locate(String id, Chunk from) {
         return starts.values().stream().flatMap(List::stream).filter(s -> s.id().equals(id))
                 .min(Comparator.<StructureStart<S>>comparingDouble(s -> Math.hypot((double)s.x()-from.x(),(double)s.z()-from.z()))

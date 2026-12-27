@@ -1,0 +1,8 @@
+{
+  "type": "missing:ignored",
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:never"
+    }
+  ]
+}

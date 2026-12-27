@@ -21,6 +21,9 @@ final class LootChecks {
         if (LootPacks.rollBlock(new BlockBreakInfo(Block.sand.blockID,0),random).isPresent()
                 || !LootPacks.rollBlock(info,random).orElseThrow().isEmpty())
             throw new AssertionError("Unbound and empty drops confused");
+        var bonus = LootPacks.rollBlock(new BlockBreakInfo(ore.blockID, 2), random).orElseThrow();
+        if (bonus.size() != 1 || bonus.getFirst().getItem() != nugget || bonus.getFirst().stackSize != 3)
+            throw new AssertionError("Loot modifier on empty roll");
         info.responsible_item_stack = new ItemStack(Item.stick);
         var drops = LootPacks.rollBlock(info,random).orElseThrow();
         if (drops.size() != 1 || drops.getFirst().stackSize != 2 || drops.getFirst().getItem() != nugget)

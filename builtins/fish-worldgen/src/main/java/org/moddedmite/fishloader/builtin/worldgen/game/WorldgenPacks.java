@@ -1,6 +1,7 @@
 package org.moddedmite.fishloader.builtin.worldgen.game;
 
 import com.google.gson.*;
+import org.moddedmite.fishloader.builtin.highway.api.BiomeEdits;
 import com.mojang.serialization.JsonOps;
 import com.mojang.serialization.Codec;
 import net.minecraft.world.level.levelgen.material.condition.MaterialCondition;
@@ -374,6 +375,8 @@ public final class WorldgenPacks<S> {
             checkReferences(carvers,b.carvers(),"$.carvers");
             return b;
         });
+        var origins = new LinkedHashSet<String>();
+        biomes.replaceAll((id, biome) -> applyEdits(id, biome, BiomeEdits.plan(id), placed.keySet(), carvers.keySet(), origins));
         var steps = new ArrayList<FeatureSorter.Step<S,Identifier>>();
         biomes.forEach((id,b) -> {
             byBiome.put(id,b.carvers().stream().map(carvers::get).toList());
@@ -403,7 +406,37 @@ public final class WorldgenPacks<S> {
             }
             return stem;
         });
-        return new Snapshot<>(lookup,density,library,new FeatureSorter<>(steps),terrain,structures(seed,lookup,files,binary),byBiome);
+        FeatureSorter<S,Identifier> sorter;
+        try { sorter = new FeatureSorter<>(steps); }
+        catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException(e.getMessage() + " biomes=" + biomes + " modifiers=" + origins, e);
+        }
+        return new Snapshot<>(lookup,density,library,sorter,terrain,structures(seed,lookup,files,binary),byBiome);
+    }
+
+    static Biome applyEdits(Identifier id, Biome original, BiomeEdits.Plan plan, Set<Identifier> placed,
+                            Set<Identifier> carvers, Set<String> origins) {
+        if (plan.features().isEmpty() && plan.carvers().isEmpty()) return original;
+        var steps = new ArrayList<List<Identifier>>();
+        for (var step : original.features()) steps.add(new ArrayList<>(step));
+        for (var edit : plan.features()) {
+            origins.add(edit.origin());
+            if (!edit.add() && edit.step() >= steps.size()) continue;
+            while (steps.size() <= edit.step()) steps.add(new ArrayList<>());
+            edit(id, steps.get(edit.step()), edit, placed);
+        }
+        var caves = new ArrayList<>(original.carvers());
+        for (var edit : plan.carvers()) edit(id, caves, edit, carvers);
+        return new Biome(steps, caves);
+    }
+
+    private static void edit(Identifier biome, List<Identifier> values, BiomeEdits.Edit edit, Set<Identifier> known) {
+        if (!edit.add()) values.removeIf(edit.id()::equals);
+        else {
+            if (!known.contains(edit.id())) throw new IllegalArgumentException(edit.origin()
+                    + " biome " + biome + " missing reference " + edit.id());
+            if (!values.contains(edit.id())) values.add(edit.id());
+        }
     }
 
     private static void checkReferences(Map<Identifier,?> values, List<Identifier> ids, String field) {

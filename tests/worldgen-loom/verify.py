@@ -58,6 +58,18 @@ manifest = output.parent / ".datagen.datagen-cache"
 owners = {path: owner for owner, _, path in
           (line.split("\t") for line in manifest.read_text().splitlines())}
 
+for path, kind, key, value, owner in (
+    ("loot_modifiers/zombie_bonus", "fish:add_item", "entity", "minecraft:zombie", "Global Loot Modifiers"),
+    ("neoforge/biome_modifier/plain_ore", "neoforge:add_features", "features", "example:ore", "registry entries"),
+    ("neoforge/structure_modifier/post_pigs", "neoforge:add_spawns", "structures", "example:post", "registry entries"),
+):
+    file = f"data/example/{path}.json"
+    rule = json.loads(expected[file])
+    if rule["type"] != kind or rule[key] != value or owners.get(file) != "example/server/" + owner:
+        sys.exit(f"Wrong modifier output or provider for {file}")
+    if kind == "fish:add_item" and rule.get("neoforge:conditions") != [{"type": "neoforge:always"}]:
+        sys.exit("Lost loot modifier conditions")
+
 for folder, keys in {"dimension": {"ridge", "basin"}, "dimension_type": {"sky", "midnight"}}.items():
     found = {name for name in expected if f"/{folder}/" in name}
     if found != {f"data/example/{folder}/{key}.json" for key in keys}:

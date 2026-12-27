@@ -16,6 +16,18 @@ public record StructureStart<S>(String id, int x, int z, int step, boolean adapt
                 throw new IllegalArgumentException("Structure exceeds reference radius " + id);
         }
     }
+    public BoundingBox bounds() {
+        var first = pieces.getFirst().bounds();
+        int x0 = first.minX(), y0 = first.minY(), z0 = first.minZ();
+        int x1 = first.maxX(), y1 = first.maxY(), z1 = first.maxZ();
+        for (var piece : pieces) {
+            var b = piece.bounds();
+            x0 = Math.min(x0,b.minX()); y0 = Math.min(y0,b.minY()); z0 = Math.min(z0,b.minZ());
+            x1 = Math.max(x1,b.maxX()); y1 = Math.max(y1,b.maxY()); z1 = Math.max(z1,b.maxZ());
+        }
+        return new BoundingBox(x0,y0,z0,x1,y1,z1);
+    }
+
     public boolean intersects(int cx, int cz, int margin) {
         return pieces.stream().anyMatch(p -> p.bounds().intersectsChunk(cx,cz,margin));
     }

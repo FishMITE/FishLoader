@@ -95,6 +95,8 @@ class LaunchTest {
                     "example/AtHeight.class", "example/Pillar.class", "example/SymmetricPair.class",
                     "example/PaintAbove.class", "data/example/worldgen/noise_settings/wet.json",
                     "data/example/worldgen/feature/pillar.json", "data/example/worldgen/placed_feature/pillar.json",
+                    "data/example/loot_modifiers/zombie_bonus.json", "data/example/neoforge/biome_modifier/plain_ore.json",
+                    "data/example/neoforge/structure_modifier/post_pigs.json",
                     "data/example/worldgen/processor_list/paint.json"}) {
                 assertNotNull(jar.getEntry(name),name);
             }

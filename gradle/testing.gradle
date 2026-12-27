@@ -55,7 +55,8 @@ def worldgenMod = tasks.register('worldgenModJar', Jar) {
     from worldgenClasses
     dependsOn 'generateWorldgenFixture'
     from(layout.buildDirectory.dir('worldgen-pack-test')) {
-        include 'data/example/data_maps/**/*.json', 'data/example/dimension*/*.json', 'data/example/worldgen/**/*.json', 'assets/example/lang/*.json',
+        include 'data/example/loot_modifiers/**/*.json', 'data/example/neoforge/**/*.json',
+                'data/example/data_maps/**/*.json', 'data/example/dimension*/*.json', 'data/example/worldgen/**/*.json', 'assets/example/lang/*.json',
                 'assets/example/blockstates/**/*.json', 'assets/example/models/**/*.json', 'assets/example/items/**/*.json',
                 'data/example/tags/**/*.json', 'data/example/recipe/**/*.json', 'data/example/loot_table/**/*.json',
                 'data/example/advancement/**/*.json', 'assets/example/sounds.json'
@@ -231,4 +232,10 @@ tasks.register('checkPayloadRelease') {
     group = 'verification'
     description = 'Verify payload codecs, configuration, multi-mod delivery and diagnostics on both sides.'
     dependsOn 'checkTransferRelease', ':builtins:fish-commands:test', ':builtins:fish-handshake:test'
+}
+
+tasks.register('checkModifierRelease') {
+    group = 'verification'
+    description = 'Verify loot, biome and structure modifiers, generated resources and live save reload.'
+    dependsOn 'checkPayloadRelease', ':builtins:fish-datagen:test', ':builtins:fish-worldgen:test', 'worldgenLaunchTest'
 }

@@ -1,0 +1,5 @@
+{
+  "type": "neoforge:add_carvers",
+  "biomes": "#probe:plains",
+  "carvers": "probe:cave"
+}

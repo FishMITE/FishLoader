@@ -74,6 +74,12 @@ public class Commands {
                     .executes(ctx -> dataMaps(ctx.getSource(), action, ctx.getArgument("query", String.class))));
             maps.then(node);
         }
+        var modifier = literal("modifier");
+        for (String action : java.util.List.of("list", "dump"))
+            modifier.then(literal(action).executes(ctx -> modifier(ctx.getSource(), action, "")));
+        for (String action : java.util.List.of("inspect", "explain"))
+            modifier.then(literal(action).then(argument("target", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
+                    .executes(ctx -> modifier(ctx.getSource(), action, ctx.getArgument("target", String.class)))));
         var payload = literal("payload");
         for (String action : java.util.List.of("list", "dump"))
             payload.then(literal(action).executes(ctx -> payload(ctx.getSource(), action, "")));
@@ -96,7 +102,7 @@ public class Commands {
         attachments.then(literal("inspect").then(argument("target", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
                 .executes(ctx -> attachments(ctx.getSource(), "inspect", ctx.getArgument("target", String.class)))));
         dispatcher.register(literal("fish").requires(hasPermission(CommandPermissionLevels.LEVEL_ADMINS))
-                .then(maps).then(attachments).then(caps).then(transfer).then(payload));
+                .then(maps).then(attachments).then(caps).then(transfer).then(payload).then(modifier));
         EffectCommands.register(dispatcher);
         EnchantCommand.register(dispatcher);
         GameModeCommand.register(dispatcher);
@@ -107,6 +113,18 @@ public class Commands {
         SummonCommand.register(dispatcher);
         TeleportCommand.register(dispatcher);
         TimeCommand.register(dispatcher);
+    }
+
+    private static int modifier(CommandSourceStack source, String action, String query) {
+        try {
+            var lines = org.moddedmite.fishloader.builtin.highway.api.ModifierDiagnostics.of(net.minecraft.Packet.class)
+                    .execute(action, query.trim());
+            for (String line : lines) source.sendSuccess(line, false);
+            return lines.size();
+        } catch (java.io.IOException | RuntimeException error) {
+            source.sendFailure(error.toString());
+            return 0;
+        }
     }
 
     private static int payload(CommandSourceStack source, String action, String query) {

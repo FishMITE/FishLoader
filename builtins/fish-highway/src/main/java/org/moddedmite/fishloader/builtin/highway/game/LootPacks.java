@@ -14,12 +14,12 @@ import org.moddedmite.fishloader.builtin.highway.api.LootDefinition.*;
 import org.moddedmite.fishloader.builtin.highway.api.LootTables;
 import static net.minecraft.core.registries.BuiltInRegistries.*;
 
-/** Explicit bindings only. A successful empty roll still owns the callback. */
+/** Bound tables and opt-in native modifiers. A successful empty roll still owns the callback. */
 public final class LootPacks {
     private static final Set<String> enabled = new TreeSet<>();
     private static final Map<Identifier,Identifier> blocks = new TreeMap<>(), entities = new TreeMap<>();
     private static Set<Identifier> filtered = Set.of();
-    private static volatile LootTables tables = new LootTables(Map.of());
+    private static volatile LootRules rules;
 
     private LootPacks() {}
 
@@ -38,7 +38,6 @@ public final class LootPacks {
     }
 
     static void install() {
-        if (enabled.isEmpty() && blocks.isEmpty() && entities.isEmpty()) return;
         var definitions = new TreeMap<Identifier,LootDefinition>();
         var skipped = new HashSet<Identifier>();
         var roots = FishLoader.dataRoots();
@@ -79,16 +78,31 @@ public final class LootPacks {
             ENTITY_TYPE.getValueOrThrow(id);
             compiled.require(table,Kind.ENTITY);
         });
+        var next = new LootRules(compiled, ModifierPacks.active(),
+                id -> new ItemStack(ITEM.getValueOrThrow(id)).getMaxStackSize(),
+                BLOCK::getValueOrThrow, ENTITY_TYPE::getValueOrThrow);
         // Inactive tables must not claim native drop callbacks.
         blocks.values().removeAll(skipped);
         entities.values().removeAll(skipped);
         filtered = Set.copyOf(skipped);
-        tables = compiled;
+        rules = next;
     }
 
-    private static List<ItemStack> stacks(Identifier table, Context context, RandomGenerator random) {
-        return tables.roll(table,context,random).stream()
-                .map(d -> new ItemStack(ITEM.getValueOrThrow(d.item()),d.count())).toList();
+    private static List<ItemStack> stacks(Identifier table, Identifier source, Context context, RandomGenerator random) {
+        var result = new ArrayList<ItemStack>();
+        for (var drop : rules.roll(table, source, context, random)) appendStacks(drop, result);
+        return result;
+    }
+
+    private static void appendStacks(Drop drop, List<ItemStack> result) {
+        var item = new ItemStack(ITEM.getValueOrThrow(drop.item()));
+        if (drop.count() <= 0 || drop.count() > 64 || item.getMaxStackSize() <= 0)
+            throw new IllegalArgumentException("Invalid loot stack " + drop);
+        int limit = item.getMaxStackSize();
+        for (int left = drop.count(); left > 0; left -= limit) {
+            if (result.size() >= 65536) throw new IllegalArgumentException("Too many loot stacks");
+            result.add(new ItemStack(item.getItem(), Math.min(limit, left)));
+        }
     }
 
     public interface BreakAccess {
@@ -109,6 +123,10 @@ public final class LootPacks {
     public static Optional<List<ItemStack>> rollBlock(BlockBreakInfo info, RandomGenerator random) {
         var table = blockTable(info.block);
         if (table == null) return Optional.empty();
+        return Optional.of(stacks(table, BLOCK.getKey(info.block), context(info), random));
+    }
+
+    private static BlockContext context(BlockBreakInfo info) {
         var tool = info.responsible_item_stack;
         var properties = new HashMap<String,String>();
         var state = ((BreakAccess)info).highway$lootState();
@@ -117,9 +135,80 @@ public final class LootPacks {
             if (definition != null) for (var property : definition.getProperties())
                 properties.put(property.getName(),BlockItemState.name(state,property));
         }
-        var context = new BlockContext(tool == null ? null : ITEM.getKey(tool.getItem()),
+        return new BlockContext(tool == null ? null : ITEM.getKey(tool.getItem()),
                 info.getMetadata(),info.wasExploded(),properties);
-        return Optional.of(stacks(table,context,random));
+    }
+
+    private record Capture(World world, Object owner, List<EntityItem> items) {}
+    private static final ScopedValue<Capture> CAPTURE = ScopedValue.newInstance();
+
+    public static boolean capture(World world, Entity entity) {
+        return CAPTURE.isBound() && CAPTURE.get().world == world && entity instanceof EntityItem item
+                && CAPTURE.get().items.add(item);
+    }
+
+    // Identity preserves the exact native entity, including NBT, motion and pickup delay.
+    private static int collect(World world, Object owner, Identifier source, Context context,
+                               java.util.function.IntSupplier original, java.util.function.ToIntFunction<ItemStack> emit) {
+        var capture = new Capture(world, owner, new ArrayList<>());
+        int result = ScopedValue.where(CAPTURE, capture).call(original::getAsInt);
+        return ScopedValue.where(CAPTURE, new Capture(null, null, List.of())).call(() -> {
+            var originalItems = new IdentityHashMap<Drop, EntityItem>();
+            var raw = new ArrayList<Drop>();
+            for (var entity : capture.items) {
+                var stack = entity.getEntityItem();
+                var id = ITEM.getKey(stack.getItem());
+                if (id == null) {
+                    capture.items.forEach(world::spawnEntityInWorld);
+                    return result;
+                }
+                var drop = new Drop(id, stack.stackSize);
+                raw.add(drop);
+                originalItems.put(drop, entity);
+            }
+            var additions = new ArrayList<ItemStack>();
+            var retained = new ArrayList<EntityItem>();
+            int count = result;
+            var output = rules.modify(raw, null, source, context, world.rand, (from, to) -> {
+                var entity = originalItems.remove(from);
+                if (entity != null) originalItems.put(to, entity);
+            });
+            for (var drop : output) {
+                var kept = originalItems.remove(drop);
+                if (kept == null) {
+                    appendStacks(drop, additions);
+                    continue;
+                }
+                // Reuse the original emission so a replacement never rerolls explosion survival.
+                if (!drop.item().equals(ITEM.getKey(kept.getEntityItem().getItem()))) {
+                    int start = additions.size();
+                    appendStacks(drop, additions);
+                    kept.setEntityItemStack(additions.remove(start));
+                }
+                retained.add(kept);
+            }
+            retained.forEach(world::spawnEntityInWorld);
+            for (var addition : additions) count += emit.applyAsInt(addition);
+            return Math.max(0, count - originalItems.size());
+        });
+    }
+
+    public static int nativeBlock(Block block, BlockBreakInfo info, java.util.function.IntSupplier original) {
+        if (rules == null || info.world == null || info.world.isRemote || info.block != block
+                || CAPTURE.isBound() && CAPTURE.get().owner == info) return original.getAsInt();
+        var id = BLOCK.getKey(block);
+        if (!rules.nativeTarget(Kind.BLOCK, id)) return original.getAsInt();
+        return collect(info.world, info, id, context(info), original, stack -> block.dropBlockAsEntityItem(info, stack));
+    }
+
+    public static void nativeEntity(EntityLivingBase victim, boolean playerKill, DamageSource damage, Runnable original) {
+        var id = rules == null || victim.worldObj.isRemote ? null : type(victim);
+        if (id == null || !rules.nativeTarget(Kind.ENTITY, id)) {
+            original.run();
+            return;
+        }
+        collect(victim.worldObj, victim, id, new EntityContext(type(damage.getResponsibleEntity()), playerKill),
+                () -> { original.run(); return 0; }, stack -> { victim.dropItemStack(stack); return 1; });
     }
 
     public static Integer dropBlock(Block block, BlockBreakInfo info) {
@@ -137,7 +226,7 @@ public final class LootPacks {
 
     public static Optional<List<ItemStack>> rollEntity(Identifier victim, EntityContext context, RandomGenerator random) {
         var table = entities.get(victim);
-        return table == null ? Optional.empty() : Optional.of(stacks(table,context,random));
+        return table == null ? Optional.empty() : Optional.of(stacks(table,victim,context,random));
     }
 
     public static boolean dropEntity(EntityLivingBase victim, boolean playerKill, DamageSource damage) {
@@ -156,7 +245,7 @@ public final class LootPacks {
         String key = "fish:loot_filled";
         if (data.getBoolean(key) || filtered.contains(table)) return false;
         var random = new Random(seed);
-        var drops = stacks(table,new ChestContext(),random);
+        var drops = stacks(table,null,new ChestContext(),random);
         var slots = new ArrayList<Integer>();
         for (int i = 0; i < inventory.getSizeInventory(); i++)
             if (inventory.getStackInSlot(i) == null) slots.add(i);

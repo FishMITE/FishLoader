@@ -2,6 +2,8 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
 import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.Chunk;
+import org.moddedmite.fishloader.builtin.highway.api.StructureIndex;
+import org.moddedmite.fishloader.builtin.highway.game.StructureRules;
 import net.minecraft.world.level.block.state.BlockState;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
@@ -17,7 +19,16 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Chunk.class)
-public abstract class ChunkMixin {
+public abstract class ChunkMixin implements StructureIndex.Holder {
+    @org.spongepowered.asm.mixin.Unique
+    private StructureIndex highway$index = StructureIndex.EMPTY;
+
+    public StructureIndex highway$structures() { return highway$index; }
+    public void highway$structures(StructureIndex index) { highway$index = index; }
+    public java.util.List<?> highway$structureSpawns(int x, int y, int z, String category, java.util.List<?> fallback) {
+        return StructureRules.spawns(highway$index,x,y,z,category,fallback);
+    }
+
     @org.spongepowered.asm.mixin.Unique
     private void highway$invalidate(int x, int y, int z) {
         var chunk = (Chunk) (Object) this;

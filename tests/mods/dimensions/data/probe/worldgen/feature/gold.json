@@ -1,0 +1,7 @@
+{
+  "type": "ore",
+  "state": "minecraft:gold_block",
+  "target": "minecraft:stone",
+  "air": "minecraft:air",
+  "size": 6
+}

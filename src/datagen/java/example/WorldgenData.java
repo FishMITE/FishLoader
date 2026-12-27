@@ -2,6 +2,8 @@ package example;
 
 import com.google.gson.JsonParser;
 import java.util.*;
+import net.neoforged.neoforge.common.data.GlobalLootModifierProvider;
+import net.neoforged.neoforge.common.data.ModifierData;
 import net.minecraft.world.level.dimension.*;
 import net.minecraft.core.RegistrySetBuilder;
 import net.minecraft.resources.*;
@@ -21,6 +23,10 @@ final class WorldgenData {
     }
 
     static void bootstrap(RegistrySetBuilder builder) {
+        builder.add(ModifierData.BIOME, ctx -> ctx.register(ResourceKey.create(ModifierData.BIOME,id("plain_ore")),
+                ModifierData.features("example:plain",id("ore"),"raw_generation",true)));
+        builder.add(ModifierData.STRUCTURE, ctx -> ctx.register(ResourceKey.create(ModifierData.STRUCTURE,id("post_pigs")),
+                ModifierData.addSpawn(ModifierData.STRUCTURE,"example:post",Identifier.parse("pig"),5,1,2)));
         builder.add(TEMPLATE.key(),ctx -> {
             ctx.register(ResourceKey.create(TEMPLATE.key(),id("post")),node("""
                     {"blocks":[{"x":0,"y":0,"z":0,"state":"example:rock"},
@@ -167,6 +173,14 @@ final class WorldgenData {
     static void gather(GatherDataEvent.Server event) {
         var provider = event.createProvider(out -> new DatapackBuiltinEntriesProvider(out,
                 event.getLookupProvider().join(),Set.of("example")));
+        provider.add(ModifierData.BIOME,ModifierData.CODEC).add(ModifierData.STRUCTURE,ModifierData.CODEC);
+        event.createProvider(out -> new GlobalLootModifierProvider(out,event.getLookupProvider()) {
+            protected void start() {
+                add(id("zombie_bonus"), ModifierData.addItem(Identifier.parse("stick"),1)
+                        .entity(Identifier.parse("zombie")).priority(500),
+                        net.neoforged.neoforge.common.conditions.NeoForgeConditions.always());
+            }
+        });
         for (var type : WorldgenRegistries.TYPES) register(provider,type);
         provider.withConditions(ResourceKey.create(LEVEL_STEM.key(), id("ridge")),
                 net.neoforged.neoforge.common.conditions.NeoForgeConditions.always());

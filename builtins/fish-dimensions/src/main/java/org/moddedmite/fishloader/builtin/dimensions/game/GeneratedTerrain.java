@@ -2,6 +2,9 @@ package org.moddedmite.fishloader.builtin.dimensions.game;
 
 import org.moddedmite.fishloader.builtin.worldgen.api.DimensionEnvironment;
 import java.util.*;
+import net.minecraft.resources.Identifier;
+import org.moddedmite.fishloader.builtin.highway.api.BiomeEdits;
+import org.moddedmite.fishloader.builtin.highway.api.StructureIndex;
 import java.util.function.Function;
 import java.util.function.LongFunction;
 import net.minecraft.*;
@@ -67,7 +70,12 @@ public final class GeneratedTerrain<S,B> implements Dimensions.Factory {
             @Override public boolean unloadQueuedChunks() { return false; }
             @Override public String makeString() { return "Fish dimension "+world.getDimensionId(); }
             @Override public List getPossibleCreatures(EnumCreatureType type,int x,int y,int z) {
-                return world.getBiomeGenForCoords(x,z).getSpawnableList(type);
+                var biome = generator.biome(x,z);
+                List<?> base = mapping.get(biome).getSpawnableList(type);
+                if (biome instanceof Identifier id) base = BiomeEdits.spawns(id, type.getCreatureClass(), base);
+                var chunk = world.getChunkProvider().getChunkIfItExists(x >> 4, z >> 4);
+                return chunk == null ? base : ((StructureIndex.Holder)(Object)chunk)
+                        .highway$structureSpawns(x,y,z,type.name(),base);
             }
             @Override public ChunkPosition findClosestStructure(World level,String name,int x,int y,int z) {
                 return null;
@@ -75,7 +83,16 @@ public final class GeneratedTerrain<S,B> implements Dimensions.Factory {
             @Override public Chunk provideChunk(int cx,int cz) {
                 if (Thread.currentThread() != owner) throw new IllegalStateException("Off-thread chunk creation");
                 var chunk = new Chunk(world,cx,cz);
-                generator.generate(cx,cz,writer.apply(chunk));
+                var output = writer.apply(chunk);
+                var refs = new ArrayList<StructureIndex.Reference>();
+                generator.generate(cx,cz,new ChunkSource.Writer<S>() {
+                    public void set(int x,int y,int z,S state) { output.set(x,y,z,state); }
+                    public void structure(String id,int[] boxes) {
+                        refs.add(StructureIndex.Reference.decode(Identifier.parse(id),boxes));
+                        output.structure(id,boxes);
+                    }
+                });
+                if (!refs.isEmpty()) ((StructureIndex.Holder)(Object)chunk).highway$structures(new StructureIndex(refs));
                 var biomes = chunk.getBiomeArray();
                 for (int z=0;z<16;z++) for (int x=0;x<16;x++)
                     biomes[z*16+x] = (byte)mapping.get(generator.biome(cx*16+x,cz*16+z)).biomeID;

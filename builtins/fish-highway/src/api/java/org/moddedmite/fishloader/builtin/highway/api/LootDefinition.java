@@ -52,7 +52,7 @@ public record LootDefinition(List<Pool> pools) {
         public static Condition killer(Identifier id) { return new Condition("fish:killer", id); }
         public static Condition playerKill() { return new Condition("minecraft:killed_by_player", true); }
 
-        boolean matches(Context context, RandomGenerator random) {
+        public boolean matches(Context context, RandomGenerator random) {
             return switch (type) {
                 case "minecraft:random_chance" -> random.nextDouble() < (Double)value;
                 case "fish:tool" -> value.equals(((BlockContext)context).tool);
@@ -67,7 +67,7 @@ public record LootDefinition(List<Pool> pools) {
                 default -> throw new AssertionError(type);
             };
         }
-        static final Codec<Condition> CODEC = Codec.STRING.dispatch("condition", Condition::type, type -> switch (type) {
+        public static final Codec<Condition> CODEC = Codec.STRING.dispatch("condition", Condition::type, type -> switch (type) {
             case "minecraft:random_chance" -> Codec.DOUBLE.fieldOf("chance").xmap(Condition::chance, c -> (Double)c.value);
             case "fish:tool", "fish:killer" -> Identifier.CODEC.fieldOf("id").xmap(id -> new Condition(type,id), c -> (Identifier)c.value);
             case "fish:state" -> Codec.mapPair(Codec.STRING.fieldOf("property"),Codec.STRING.fieldOf("value"))

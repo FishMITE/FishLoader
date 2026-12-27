@@ -263,6 +263,7 @@ public final class RegistryBootstrap {
             custom.values().forEach(registry -> bindCustomTags(registry, tags));
             AttachmentReport.install();
             DataMapPacks.install();
+            ModifierPacks.install();
             LootPacks.install();
             CraftingPacks.install();
             AdvancementPacks.install();

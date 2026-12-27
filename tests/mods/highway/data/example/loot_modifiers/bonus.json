@@ -1,0 +1,7 @@
+{
+  "type": "fish:add_item",
+  "target_table": "example:blocks/copper_ore",
+  "condition": {"condition": "fish:metadata", "value": 2},
+  "item": "mite:copper_nugget",
+  "count": 3
+}

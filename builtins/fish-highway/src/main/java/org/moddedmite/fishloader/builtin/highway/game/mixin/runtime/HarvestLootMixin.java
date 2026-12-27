@@ -16,6 +16,6 @@ public abstract class HarvestLootMixin {
             @At(value = "INVOKE", target = "Lnet/minecraft/Block;dropBlockAsEntityItem(Lnet/minecraft/BlockBreakInfo;)I")})
     private int highway$dispatchLoot(Block block, BlockBreakInfo info, Operation<Integer> original) {
         Integer count = LootPacks.dropBlock(block,info);
-        return count == null ? original.call(block,info) : count;
+        return count == null ? LootPacks.nativeBlock(block, info, () -> original.call(block,info)) : count;
     }
 }

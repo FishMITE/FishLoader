@@ -1,0 +1,10 @@
+{
+  "type": "neoforge:add_spawns",
+  "structures": "probe:span",
+  "spawners": {
+    "type": "minecraft:pig",
+    "weight": 1,
+    "minCount": 1,
+    "maxCount": 1
+  }
+}

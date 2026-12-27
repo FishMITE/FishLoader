@@ -50,9 +50,19 @@ public final class LootTables {
         return plan;
     }
 
-    public void require(Identifier id, Kind kind) {
+    public long work(Identifier id) {
         var plan = plans.get(id);
-        if (plan == null || !plan.contexts.contains(kind))
+        if (plan == null) throw new IllegalArgumentException("Missing loot table " + id);
+        return plan.work;
+    }
+
+    public boolean supports(Identifier id, Kind kind) {
+        var plan = plans.get(id);
+        return plan != null && plan.contexts.contains(kind);
+    }
+
+    public void require(Identifier id, Kind kind) {
+        if (!supports(id, kind))
             throw new IllegalArgumentException("Missing table or incompatible context " + kind + " for " + id);
     }
 

@@ -165,6 +165,20 @@ public final class DimensionLive implements ModInitializer {
         if (!Integer.valueOf(7).equals(((IEntityExtension) (Object) original).getCapability(PLAYER_MARKER)))
             throw new AssertionError("Player capability");
         transfers(world, original);
+        world.setBlock(8, 199, 8, Block.sand.blockID, 0, 2);
+        var info = new BlockBreakInfo(world, 8, 199, 8);
+        var before = new java.util.HashSet<>(world.loadedEntityList);
+        Block.dropBlockAsEntityItem(Block.sand, info);
+        int sticks = 0;
+        for (Object entity : world.loadedEntityList) {
+            if (before.contains(entity) || !(entity instanceof EntityItem drop)) continue;
+            if (drop.getEntityItem().getItem() != Item.stick) throw new AssertionError("Original sand leaked");
+            sticks += drop.getEntityItem().stackSize;
+            drop.setDead();
+        }
+        world.setBlockToAir(8, 199, 8);
+        if (sticks != 1) throw new AssertionError("Native sand replacement " + sticks);
+        System.out.println("Native loot modifiers verified");
         var level = (ILevelExtension) world;
         var pos = new BlockPos(8, 190, 8);
         int[] notices = {0};
@@ -207,6 +221,53 @@ public final class DimensionLive implements ModInitializer {
             if (next.getData(MARKER) != 7 || next.hasData(TEMP) != keep || keep && next.getData(TEMP) != 8)
                 throw new AssertionError("Attachment clone keep=" + keep);
         }
+    }
+
+    public static void structureModifiers(World world, int y) {
+        var provider = world.getChunkProvider();
+        for (int x : new int[]{15,16}) {
+            var animals = provider.getPossibleCreatures(EnumCreatureType.animal,x,y,8);
+            if (animals.size() != 1 || !(animals.getFirst() instanceof SpawnListEntry e)
+                    || e.entityClass != EntityCow.class || e.minGroupCount != 3 || e.maxGroupCount != 4)
+                throw new AssertionError("Structure override " + x + " " + animals);
+            if (!provider.getPossibleCreatures(EnumCreatureType.ambient,x,y,8).isEmpty())
+                throw new AssertionError("Empty override fell back to biome");
+            if (!provider.getPossibleCreatures(EnumCreatureType.monster,x,y,8)
+                    .equals(BiomeGenBase.plains.getSpawnableList(EnumCreatureType.monster)))
+                throw new AssertionError("Clear did not restore biome");
+            if (!provider.getPossibleCreatures(EnumCreatureType.animal,x,y+1,8).stream()
+                    .anyMatch(v -> ((SpawnListEntry)v).entityClass == EntityPig.class))
+                throw new AssertionError("Structure override leaked outside bounds");
+        }
+        int loaded = provider.getLoadedChunkCount();
+        provider.getPossibleCreatures(EnumCreatureType.animal,90000,y,90000);
+        if (provider.getLoadedChunkCount() != loaded) throw new AssertionError("Spawn lookup generated a chunk");
+        System.out.println("Structure modifiers verified " + world.getDimensionId() + " y=" + y);
+    }
+
+    public static void biomeModifiers(World world) {
+        boolean nativeWorld = world.getDimensionId() == 0;
+        boolean pig = false, cow = false;
+        for (Object candidate : world.getChunkProvider().getPossibleCreatures(EnumCreatureType.animal, 8, 75, 8)) {
+            var entry = (SpawnListEntry)candidate;
+            if (entry.entityClass == EntityPig.class && entry.minGroupCount == 6 && entry.maxGroupCount == 7) pig = true;
+            if (entry.entityClass == EntityCow.class && (!nativeWorld || entry.minGroupCount == 9)) cow = true;
+        }
+        if (pig == nativeWorld || cow != nativeWorld) throw new AssertionError("Biome spawn isolation " + world.getDimensionId());
+        if (nativeWorld) {
+            var hut = List.of(new SpawnListEntry(EntityWitch.class,1,1,1));
+            if (!org.moddedmite.fishloader.builtin.highway.game.StructureRules.hut(BiomeGenBase.swampland,hut).isEmpty())
+                throw new AssertionError("Swamp hut removal");
+            for (int x = 0; x <= 1; x++) for (int z = 0; z <= 1; z++)
+                world.getChunkFromChunkCoords(x,z);
+            if (!world.getChunkFromChunkCoords(0,0).isTerrainPopulated) throw new AssertionError("Undecorated chunk");
+            int gold = 0;
+            for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++)
+                for (int y = 16; y <= 28; y++) if (world.getBlockId(x,y,z) == Block.blockGold.blockID) gold++;
+            if (gold == 0) throw new AssertionError("Missing native ore");
+            System.out.println("Native ore verified " + gold);
+        }
+        System.out.println("Biome modifiers verified " + world.getDimensionId());
     }
 
     public static void compare(World world, Chunk chunk, boolean reload) {
@@ -524,12 +585,22 @@ public final class DimensionLive implements ModInitializer {
             var palette = new ChunkTerrainBuilder.Palette<>(states.get(0),states.get(3),states.get(4),states.get(1),
                     s -> !s.isAir() && s != states.get(3) && s != states.get(4),states.get(2)::equals);
             var names = List.of("air","rock","base","water","lava","plank","brick","dirt");
-            var packs = new WorldgenPacks<BlockState>(id -> states.get(names.indexOf(id.getPath())),DensityTypes::new);
+            var packs = new WorldgenPacks<BlockState>(id -> switch (id.toString()) {
+                case "minecraft:stone" -> states.get(1);
+                case "minecraft:gold_block" -> BlockState.of(Block.blockGold,0);
+                default -> states.get(names.indexOf(id.getPath()));
+            },DensityTypes::new);
             String live = System.getProperty("probe.liveDir");
             boolean missing = live != null && java.nio.file.Files.exists(java.nio.file.Path.of(live, "missing"));
             Map<Identifier,Dimensions.Factory> factories = new HashMap<>();
             try (var session = packs.session(0,WorldgenRandom.Algorithm.LEGACY)) {
                 var snapshot = load(session, roots, missing);
+                var settings = snapshot.biomes().settings(Identifier.parse("probe:plain"));
+                if (!settings.features().getFirst().equals(List.of(Identifier.parse("probe:marker")))
+                        || !settings.features().get(9).isEmpty()) throw new AssertionError("Biome step filtering");
+                if (!settings.carvers().equals(List.of(Identifier.parse("probe:cave")))
+                        || snapshot.biomeCarvers().get(Identifier.parse("probe:plain")).size() != 1)
+                    throw new AssertionError("Missing biome carver");
                 for (var key : snapshot.lookup().registryOrThrow(WorldgenRegistries.LEVEL_STEM.key()).keySet()) {
                     factories.put(key,new GeneratedTerrain<BlockState,Identifier>(seed -> {
                         try (var bound = packs.session(seed,WorldgenRandom.Algorithm.LEGACY)) {

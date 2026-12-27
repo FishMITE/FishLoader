@@ -74,6 +74,7 @@ public final class NoiseBasedChunkGenerator<S> implements ChunkSource<S,Identifi
                     S state = region.get(cx*16+x,y,cz*16+z);
                     if (!palette.air().equals(state)) writer.set(x,y,z,state);
                 }
+            pipeline.writeReferences(target, writer);
             last = new Metrics(System.nanoTime()-start,pipeline.cacheStats().terrainChunks(),cache.size(),
                     region.allocatedSections(),pipeline.references(target).size());
         } finally {
