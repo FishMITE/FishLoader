@@ -81,4 +81,10 @@ public record BlockState(Block block, int metadata, int extension) {
     public Identifier identifier() {
         return isAir() ? Identifier.withDefaultNamespace("air") : BLOCK.getKey(block);
     }
+
+    public BlockState getToolModifiedState(net.neoforged.neoforge.common.ToolUseContext context,
+                                           net.neoforged.neoforge.common.ItemAbility action, boolean simulate) {
+        return isAir() ? null : ((net.neoforged.neoforge.common.extensions.IBlockExtension) block)
+                .getToolModifiedState(this, context, action, simulate);
+    }
 }

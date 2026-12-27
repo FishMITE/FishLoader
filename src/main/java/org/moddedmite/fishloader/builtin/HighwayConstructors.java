@@ -91,6 +91,8 @@ public final class HighwayConstructors {
 
     private static void apply(ClassNode node, boolean extensions) {
         String extension = switch (node.name) {
+            case ITEM -> "net/neoforged/neoforge/common/extensions/IItemExtension";
+            case BLOCK -> "net/neoforged/neoforge/common/extensions/IBlockExtension";
             case "net/minecraft/ServerPlayer" -> "net/neoforged/neoforge/common/extensions/IPlayerExtension";
             case "net/minecraft/World" -> "net/neoforged/neoforge/common/extensions/ILevelExtension";
             case "net/minecraft/Entity" -> "net/neoforged/neoforge/common/extensions/IEntityExtension";

@@ -15,6 +15,11 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.RegistryOps;
 import net.fabricmc.api.ModInitializer;
 import net.minecraft.Block;
+import net.neoforged.neoforge.common.ItemAbility;
+import net.neoforged.neoforge.common.ItemAbilities;
+import net.neoforged.neoforge.common.ToolUseContext;
+import net.neoforged.neoforge.common.ToolUseResult;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.EntityList;
 import net.minecraft.EntityItem;
 import net.minecraft.EntitySnowball;
@@ -52,6 +57,11 @@ public final class HighwayMod implements ModInitializer {
     private static final CopperOre COPPER_ORE = Highway.registerBlock(Highway.blockKey(ORE), CopperOre::new);
     private static final Identifier INGOT = Identifier.parse("example:copper_ingot");
     private static final Ingot COPPER_INGOT = Highway.registerItem(INGOT, Ingot::new);
+
+    private static final ItemAbility ADJUST = ItemAbility.get("example:adjust");
+    private static final DataComponentType<Boolean> MAINTENANCE = Registry.register(DATA_COMPONENT_TYPE,
+            "example:maintenance", DataComponentType.<Boolean>builder().persistent(Codec.BOOL)
+                    .networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.BOOL).build());
 
     private static final DataComponentType<Integer> LEVEL = Registry.register(DATA_COMPONENT_TYPE,
             "example:level", DataComponentType.<Integer>builder().persistent(Codec.intRange(1, 10)).build());
@@ -379,6 +389,16 @@ public final class HighwayMod implements ModInitializer {
         if (chip.getItemStackLimit(0, 0) != 32 || !chip.hasMaterial(Material.stone)
                 || !"item.example.chip".equals(chip.getDescriptionId())) throw new AssertionError("Properties");
         var tool = Highway.registerItem(Identifier.parse("example:tool"), Tool::new);
+        var first = new ItemStack(tool);
+        var second = first.copy();
+        first.set(MAINTENANCE, true);
+        if (!first.canPerformAction(ItemAbility.get("example:adjust"))
+                || first.canPerformAction(ItemAbilities.SHEARS_HARVEST)
+                || second.canPerformAction(ADJUST) || !second.canPerformAction(ItemAbilities.SHEARS_HARVEST)
+                || second.canPerformAction(ItemAbilities.AXE_DIG)
+                || !new ItemStack(Item.shears).canPerformAction(ItemAbilities.SHEARS_DIG)
+                || !new ItemStack(Item.shears).canPerformAction(ItemAbilities.SHEARS_HARVEST))
+            throw new AssertionError("Per-stack tool abilities");
         if (tool.getMaxDamage(net.minecraft.EnumQuality.average) != 500 || tool.getItemStackLimit(0, 0) != 1
                 || !"example:shared".equals(tool.getIconString())) throw new AssertionError("Durability or texture");
         var batch = Highway.batch();
@@ -422,6 +442,12 @@ public final class HighwayMod implements ModInitializer {
 
         @Override public String getTextureName() { return super.getTextureName(); }
 
+        @Override public BlockState getToolModifiedState(BlockState state, ToolUseContext context,
+                                                           ItemAbility action, boolean simulate) {
+            return action == ADJUST ? state.cycle(LIT)
+                    : super.getToolModifiedState(state, context, action, simulate);
+        }
+
         CopperOre() {
             super(BlockBehaviour.Properties.of().material(Material.stone)
                     .strength(3.0F, 5.0F).lightLevel(10).randomTicks().stateProperties(POWERED)
@@ -450,6 +476,25 @@ public final class HighwayMod implements ModInitializer {
     }
 
     private static final class Tool extends Item implements net.minecraft.IDamageableItem {
+        @Override public boolean canPerformAction(ItemStack stack, ItemAbility action) {
+            boolean maintenance = stack.getOrDefault(MAINTENANCE, false);
+            if (action == ADJUST) return maintenance;
+            if (action == ItemAbilities.SHEARS_HARVEST) return !maintenance;
+            return super.canPerformAction(stack, action);
+        }
+
+        @Override public ToolUseResult useOn(ToolUseContext context) {
+            return context.tryModifyBlock(ADJUST, 1);
+        }
+
+        @Override public boolean onItemRightClick(net.minecraft.EntityPlayer player, float partial, boolean ctrl) {
+            if (!player.isSneaking() || player.getSelectedObject(partial, false) != null)
+                return super.onItemRightClick(player, partial, ctrl);
+            var stack = player.getHeldItemStack();
+            if (player.onServer()) stack.set(MAINTENANCE, !stack.getOrDefault(MAINTENANCE, false));
+            return true;
+        }
+
         Tool() { super(new Item.Properties().durability(500).texture(Identifier.parse("example:shared"))); }
         @Override public int getNumComponentsForDurability() { return 1; }
         @Override public int getRepairCost() { return 1; }

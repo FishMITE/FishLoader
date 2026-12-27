@@ -1,0 +1,44 @@
+package org.moddedmite.fishloader.builtin.highway.game.mixin;
+
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
+import net.minecraft.*;
+import net.neoforged.neoforge.common.ToolUseContext;
+import net.neoforged.neoforge.common.extensions.IEntityExtension;
+import org.moddedmite.fishloader.builtin.highway.game.Shearing;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+
+@Mixin(EntityPlayer.class)
+abstract class ToolInteraction {
+    @WrapOperation(method = "onPlayerRightClick", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/Item;onItemRightClick(Lnet/minecraft/EntityPlayer;FZ)Z"))
+    private boolean highway$use(Item item, EntityPlayer player, float partial, boolean ctrl,
+                               Operation<Boolean> original, @Local(argsOnly = true) RaycastCollision hit) {
+        if (hit != null && hit.isBlock() && player.getHeldItemStack() != null) {
+            switch (ToolUseContext.dispatch(player, hit, partial)) {
+                case SUCCESS -> { return true; }
+                case DENY -> { player.cancelRightClick(); return true; }
+                case PASS -> {}
+            }
+        }
+        return original.call(item, player, partial, ctrl);
+    }
+
+    @WrapOperation(method = "checkForEntityInteraction", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/EntityPlayer;canReachEntity(Lnet/minecraft/RaycastCollision;Lnet/minecraft/EnumEntityReachContext;)Z"))
+    private boolean highway$reach(EntityPlayer player, RaycastCollision hit, EnumEntityReachContext context,
+                                 Operation<Boolean> original) {
+        return (player.ridingEntity != hit.getEntityHit() || ((IEntityExtension) player.ridingEntity).canRiderInteract())
+                && original.call(player, hit, context);
+    }
+
+    @WrapOperation(method = "checkForEntityInteraction", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/ItemStack;tryEntityInteraction(Lnet/minecraft/Entity;Lnet/minecraft/EntityPlayer;)Z"))
+    private boolean highway$interact(ItemStack stack, Entity target, EntityPlayer player, Operation<Boolean> original) {
+        Item item = stack.getItem();
+        return original.call(stack, target, player) || (!(item instanceof ItemShears)
+                && stack.getItem() == item && Shearing.attempt(target, player, stack));
+    }
+}

@@ -3,6 +3,7 @@
   "minVersion": "0.8",
   "package": "org.moddedmite.fishloader.builtin.highway.game.mixin",
   "mixins": [
+    "ToolInteraction", "ShearTarget", "ShearTool", "RiderSelection",
     "MenuPlayer",
     "MenuLogout",
     "MenuDeath",
@@ -102,6 +103,7 @@
     "serialization.MinecraftServerMixin"
   ],
   "client": [
+    "RiderPose",
     "MenuClient",
     "ClientRegistryMixin",
     "BlockDescriptionMixin",
