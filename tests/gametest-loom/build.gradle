@@ -1,0 +1,12 @@
+plugins { id 'fish-loom' }
+
+fishLoom {
+    clientCompileLibraries = false
+    gameTests('game_example')
+}
+dependencies {
+    minecraft 'org.moddedmite:minecraft:196'
+    fishloader "org.moddedmite:fishloader:${providers.gradleProperty('loaderVersion').get()}"
+    mappings 'org.moddedmite:intermediary:196:v2'
+    gametestImplementation fileTree('libs') { include '*.jar' }
+}

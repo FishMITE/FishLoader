@@ -17,9 +17,13 @@ public record MappedGame(Path jar, boolean cacheHit) {
         if (namespace == RuntimeNamespace.NAMED) {
             String release = MITEReleaseReader.fromJar(source);
             try (var jar = new JarFile(source.toFile())) {
-                if (jar.getJarEntry("net/minecraft/client/MinecraftClient.class") == null
+                // With identity mappings Loom names R196 classes using the intermediary layout.
+                boolean flatTest = Boolean.getBoolean("fish.gametest") && "196".equals(release)
+                        && jar.getJarEntry("net/minecraft/Minecraft.class") != null
+                        && jar.getJarEntry("net/minecraft/client/MinecraftClient.class") == null;
+                if ((!flatTest && jar.getJarEntry("net/minecraft/client/MinecraftClient.class") == null)
                         || jar.getJarEntry("net/minecraft/server/MinecraftServer.class") == null
-                        || jar.getJarEntry("atv.class") != null || jar.getJarEntry("net/minecraft/Minecraft.class") != null
+                        || jar.getJarEntry("atv.class") != null || (!flatTest && jar.getJarEntry("net/minecraft/Minecraft.class") != null)
                         || !Set.of("195", "196").contains(release)
                         || !release.equals(System.getProperty("fish.gameRelease", "196"))) {
                     throw new IOException("Fish Loom requires the named MITE game JAR for the selected release: " + source);

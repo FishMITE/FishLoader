@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "id": "fish-testframework",
+  "version": "1.0.0",
+  "depends": {"fish-gametest": "*"}
+}
