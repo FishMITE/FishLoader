@@ -2,7 +2,6 @@ scope	mixin	target	detail
 fish-resource	org.moddedmite.fishloader.builtin.resource.game.mixin.LanguageLoaderTrans	net.minecraft.Locale	applied
 fish-fixes	org.moddedmite.fishloader.builtin.fixes.game.mixin.MinecraftServerTrans	net.minecraft.server.MinecraftServer	applied
 fish-debug	org.moddedmite.fishloader.builtin.debug.game.mixin.MinecraftTrans	net.minecraft.Minecraft	applied
-fish-config-ui	org.moddedmite.fishloader.builtin.config_ui.game.mixin.ClientPlayerMixin	net.minecraft.EntityClientPlayerMP	applied
 fish-resource	org.moddedmite.fishloader.builtin.resource.game.mixin.DefaultResourcePackMixin	net.minecraft.DefaultResourcePack	applied
 fish-menu	org.moddedmite.fishloader.builtin.menu.game.mixin.MenuVersionMixin	net.minecraft.GuiMainMenu	applied
 fish-menu	org.moddedmite.fishloader.builtin.menu.game.mixin.MainMenuPanoramaMixin	net.minecraft.GuiMainMenu	applied

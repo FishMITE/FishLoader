@@ -93,9 +93,9 @@ class BuiltinPlanTest {
         assertThrows(IllegalArgumentException.class, () -> plan(catalog, CLIENT, "fish-resource"));
         var server = plan(catalog, SERVER, "fish-resource");
         assertEquals("wrong-side", server.decisions().get("fish-resource"));
-        assertEquals("wrong-side", server.decisions().get("fish-config-ui"));
-        var client = plan(catalog, CLIENT, "fish-config-ui");
-        assertEquals("disabled", client.decisions().get("fish-config-ui"));
+        assertEquals("wrong-side", server.decisions().get("fish-menu"));
+        var client = plan(catalog, CLIENT, "fish-menu");
+        assertEquals("disabled", client.decisions().get("fish-menu"));
         assertTrue(client.activeIds().containsAll(List.of("fish-mite", "fish-resource")));
     }
 

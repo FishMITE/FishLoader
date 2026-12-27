@@ -24,7 +24,7 @@ project(':loader-api').projectDir = file('src/loader-api')
 project(':config').projectDir = file('src/config')
 project(':loader').projectDir = file('src/main')
 
-include 'builtins:fish-mite', 'builtins:fish-resource', 'builtins:fish-config-ui'
+include 'builtins:fish-mite', 'builtins:fish-resource'
 include 'builtins:fish-legacy', 'builtins:fish-terrain'
 include 'builtins:fish-raytracing'
 

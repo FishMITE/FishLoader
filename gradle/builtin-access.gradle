@@ -71,7 +71,7 @@ def allow = { String id, String owner, String... members ->
     members.each { member -> grants[id] << (owner + '#' + member) }
 }
 
-['fish-config-ui', 'fish-debug', 'fish-highway', 'fish-menu', 'fish-resource'].each {
+['fish-debug', 'fish-highway', 'fish-menu', 'fish-resource'].each {
     allow it, loader, 'LOGGER'
 }
 ['fish-fixes', 'fish-handshake', 'fish-debug'].each {
@@ -80,7 +80,6 @@ def allow = { String id, String owner, String... members ->
 ['fish-fixes', 'fish-skin'].each { allow it, fml + 'util.ReflectHelper', 'dyCast(java.lang.Object)' }
 ['fish-menu', 'fish-terrain', 'fish-performance'].each { allow it, video, 'FPS_LIMIT' }
 
-allow 'fish-config-ui', loader, 'getAllConfigRegistries()', 'reloadAllConfigs()'
 allow 'fish-debug', loader, 'isDevelopmentEnvironment()'
 allow 'fish-debug', fml + 'config.LoaderConfig', 'DEBUG'
 allow 'fish-debug', fml + 'util.LogProxy', 'logger'

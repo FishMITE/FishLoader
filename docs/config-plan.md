@@ -76,7 +76,7 @@ public void onInitialize() {
 
 - **40G** [ConfigRegistries](../src/config/java/org/moddedmite/fishloader/config/ConfigRegistries.java) 统一维护路径占用和可管理配置清单。`snapshot()` 继续返回旧 `List<ConfigRegistry>`。新增管理视图供编辑器和命令枚举。旧回调照常执行，默认不补发新事件。旧式注册需要新事件时，先将该文件迁到 Spec，避免补发历史事件或二次加载。保持旧行为，`load` 成功和 `saveEdits` 成功调用旧回调，`saveConfig()` 仍只保存。
 - **40H** 同文件迁移提供 Fish 扩展 `Builder.schemaVersion(int)`。例如旧 `ModConfig.create("workshop.json", 3)` 的 `cutting.cost` 原位改用 `schemaVersion(3)`、相同范围和 `registerConfig(LOCAL, spec, "workshop.json")`。旧 `requiresRestart()` 对应 `gameRestart()`。原来在 `onInitialize` 读取的值改在 Loading 或 setup 读取。若需维持旧时序，继续用旧入口。
-- **40I** 更新 `fish-config-ui` 和 `fish-legacy` 的 `/configs edit|reload`。当前远端玩家的 `/configs reload` 会被客户端拦截，保留本地语义。专服控制台和单机主机重载其有权管理的文件。远端副本在 UI、句柄和保存入口一律只读。Swing 提交交给所属游戏线程，拒绝过期会话的编辑。按文件报告成功、失败和待重启项。
+- **40I** `fish-legacy` 提供 `/configs reload`。专服控制台和单机主机可重载配置，远端玩家无权执行。按文件报告成功、失败和待重启项。远端副本在 UI、句柄和保存入口一律只读。
 
 ## 40J–L · 服务端同步
 

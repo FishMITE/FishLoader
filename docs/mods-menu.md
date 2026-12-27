@@ -28,7 +28,7 @@ public void onInitializeClient() {
 
 ## 游戏内编辑器
 
-原生页面复用 `fish-menu` 的背景、滚动条和输入控件，不依赖 Swing。原有 `fish-config-ui` 的命令入口保持独立。新配置自动使用 `ModConfigSpec` 的分组、翻译键、说明、范围及重启策略。旧配置遍历 `ConfigCategory` 和标准 `ConfigEntry`，包括范围项和需要重启的设置。自行实现读写的非标准 `Config` 节点不生成控件。
+原生页面复用 `fish-menu` 的背景、滚动条和输入控件。新配置自动使用 `ModConfigSpec` 的分组、翻译键、说明、范围及重启策略。旧配置遍历 `ConfigCategory` 和标准 `ConfigEntry`，包括范围项和需要重启的设置。自行实现读写的非标准 `Config` 节点不生成控件。
 
 - Ctrl+F 可按名称、完整键路径或说明搜索。悬停查看默认值和生效条件。星号标记修改项。
 - 点击布尔或枚举值切换选项，数字和文本打开输入页。列表页支持添加、选择替换、删除、移动和撤销。空列表建议使用带元素示例的 `defineListAllowEmpty` 重载，让编辑器区分数字和仅含数字的字符串。
