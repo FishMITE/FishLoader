@@ -267,6 +267,7 @@ public record BuiltinExports(String module, boolean parent) {
                 "me.fallenbreath.conditionalmixin.impl.AnnotationCleanerImpl",
                 "me.fallenbreath.conditionalmixin.impl.MemorizedRestrictionChecker",
                 "me.fallenbreath.conditionalmixin.impl.SimpleRestrictionChecker"));
+        add(owners, "mixinextras", false, MixinExtrasExports.KNOT);
         return Map.copyOf(owners);
     }
 

@@ -235,7 +235,7 @@ dependencies {
     shaded libs.gson
     shaded libs.guava
     shaded libs.jsr305
-    shaded libs.mixinextras
+    shaded libs.antlr4Runtime
 
     miteTools libs.accessWidener
     miteTools libs.tinyRemapper

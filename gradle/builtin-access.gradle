@@ -47,6 +47,12 @@ def mixinPluginApi = tasks.register('prepareBuiltinMixinPluginApi', Sync) {
         }
     }
 }
+def mixinFullApi = tasks.register('prepareBuiltinMixinFullApi', Sync) {
+    into layout.buildDirectory.dir('builtin-mixin-full-api')
+    from(project(':loader').sourceSets.main.output.classesDirs) {
+        include 'org/spongepowered/asm/**'
+    }
+}
 sourceSets { builtinChecker }
 def checker = tasks.register('builtinCheckerJar', Jar) {
     archiveClassifier = 'builtin-checker'
@@ -138,6 +144,13 @@ ext.configureBuiltinAccess = { Project mod ->
         inputs.sharedApi.from(mixinPluginApi, configurations.shaded.incoming.artifactView {
             componentFilter { id -> id instanceof ModuleComponentIdentifier && id.module in ['asm', 'asm-tree', 'log4j-api'] }
         }.files)
+    }
+    if (mod.name == 'mixinextras') {
+        inputs.compileLibraries.from(mixinFullApi)
+    } else {
+        inputs.compileLibraries.from(providers.provider {
+            project(':builtins:mixinextras').sourceSets.main.output.classesDirs
+        })
     }
     inputs.compileLibraries.from(mixinApi, configurations.shaded, configurations.gameCompile, sourceSets.lwjgl3.output.classesDirs)
     inputs.internalClasses.from(loaderCoreClasses)

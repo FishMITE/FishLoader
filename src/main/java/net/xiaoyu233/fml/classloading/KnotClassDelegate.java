@@ -17,7 +17,6 @@
 package net.xiaoyu233.fml.classloading;
 
 import com.chocohead.mm.AsmTransformer;
-import com.llamalad7.mixinextras.utils.ClassGenUtils;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.loader.impl.util.SystemProperties;
 import net.xiaoyu233.fml.FishLoader;
@@ -343,7 +342,7 @@ public final class KnotClassDelegate<T extends ClassLoader & KnotClassDelegate.C
 		// MixinExtras generates LocalRef implementations in the parent loader.
 		// Define the same bytes in Knot so they implement the game's copy of LocalRef.
 		byte[] input = source == null && name.startsWith("com.llamalad7.mixinextras.sugar.impl.ref.generated.")
-				? ClassGenUtils.getDefinitions().get(name) : null;
+				? generatedMixinExtrasBytes(name) : null;
 		if (input == null) input = getPostMixinClassByteArray(name, source);
 		if (input == null) return null;
 		// Keep the original LWJGL descriptors available to Mixin injection points.
@@ -479,6 +478,24 @@ public final class KnotClassDelegate<T extends ClassLoader & KnotClassDelegate.C
 		Class<?> findLoadedClassFwd(String name);
 		Class<?> defineClassFwd(String name, byte[] b, int off, int len, CodeSource cs);
 		void resolveClassFwd(Class<?> cls);
+	}
+
+	private static volatile Map<String, byte[]> mixinExtrasDefinitions;
+
+	@SuppressWarnings("unchecked")
+	private static byte[] generatedMixinExtrasBytes(String name) {
+		Map<String, byte[]> defs = mixinExtrasDefinitions;
+		if (defs == null) {
+			try {
+				defs = (Map<String, byte[]>) Class.forName("com.llamalad7.mixinextras.utils.ClassGenUtils")
+						.getMethod("getDefinitions")
+						.invoke(null);
+				mixinExtrasDefinitions = defs;
+			} catch (ReflectiveOperationException e) {
+				throw new IllegalStateException("Failed to access MixinExtras ClassGenUtils.getDefinitions()", e);
+			}
+		}
+		return defs.get(name);
 	}
 
 	record Metadata(Manifest manifest, CodeSource codeSource) {

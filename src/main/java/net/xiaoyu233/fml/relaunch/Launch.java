@@ -1,7 +1,6 @@
 package net.xiaoyu233.fml.relaunch;
 
 import com.chocohead.mm.AsmTransformer;
-import com.llamalad7.mixinextras.MixinExtrasBootstrap;
 import net.fabricmc.loader.impl.FormattedException;
 import net.fabricmc.loader.impl.discovery.ModResolutionException;
 import net.fabricmc.loader.impl.gui.FabricGuiEntry;
@@ -79,12 +78,22 @@ public class Launch {
       MixinBootstrap.getPlatform().inject();
       AsmTransformer asmTransformer = new AsmTransformer();
       loader.initializeTransformers(asmTransformer);
-      MixinExtrasBootstrap.init();
+      initMixinExtras();
       onEnvironmentChanged();
       try {
          ModEntrypoints.preLaunch(() -> asmTransformer.buildAndInitializeTransformer(loader::addUrl));
       } catch (RuntimeException e) {
          throw FormattedException.ofLocalized("exception.initializerFailure", e);
+      }
+   }
+
+   private static void initMixinExtras() {
+      try {
+         Class.forName("com.llamalad7.mixinextras.MixinExtrasBootstrap")
+                 .getMethod("init")
+                 .invoke(null);
+      } catch (ReflectiveOperationException e) {
+         throw new IllegalStateException("Failed to initialize built-in MixinExtras", e);
       }
    }
 

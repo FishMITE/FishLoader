@@ -153,6 +153,7 @@ final class BuiltinBoundaries {
             return "API may reference only its own exports, shared API and JDK";
         }
         if (target == null) {
+            if (source.module.id().equals("mixinextras") && name.startsWith("org.spongepowered.asm.")) return null;
             if (internal(name) && source.grants.stream().noneMatch(g -> g.startsWith(name + "#"))) {
                 return "ungranted Loader class";
             }
@@ -162,6 +163,7 @@ final class BuiltinBoundaries {
             return null;
         }
         if (source.module == target.module) return null;
+        if (target.module.id().equals("mixinextras")) return null;
         if (mixins.isMixin(name)) return "cross-module Mixin";
         if (!target.exported) return "private implementation of " + target.module.id();
         if (!source.module.depends().containsKey(target.module.id())) return "missing direct dependency on " + target.module.id();

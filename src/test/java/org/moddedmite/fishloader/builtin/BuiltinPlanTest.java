@@ -117,4 +117,21 @@ class BuiltinPlanTest {
             assertFalse(disabled.activeIds().contains("conditional-mixin"));
         }
     }
+
+    @Test
+    void shipsMixinExtrasAsRequiredWithOwnVersion() {
+        var catalog = BuiltinCatalog.load();
+        var mod = catalog.modules().stream()
+                .filter(m -> m.id().equals("mixinextras"))
+                .findFirst()
+                .orElseThrow();
+        var meta = mod.metadata();
+        assertEquals("0.5.5", meta.getVersion().getFriendlyString());
+        assertTrue(mod.required());
+        for (var side : EnvType.values()) {
+            assertTrue(plan(catalog, side).activeIds().contains("mixinextras"));
+            var error = assertThrows(IllegalArgumentException.class, () -> plan(catalog, side, "mixinextras"));
+            assertTrue(error.getMessage().contains("Cannot disable required module mixinextras"));
+        }
+    }
 }
