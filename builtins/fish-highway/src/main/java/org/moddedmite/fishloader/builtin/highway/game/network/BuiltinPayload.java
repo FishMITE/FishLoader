@@ -19,6 +19,7 @@ public record BuiltinPayload(Type<BuiltinPayload> type, byte[] bytes) implements
             REQUEST, 29000, "fish:cmd_sug_res", 32766, BuiltinPayloadSender.TREE, 1048400);
 
     public static void register(PayloadRegistrar registrar) {
+        ConfigSync.register(registrar);
         LIMITS.forEach((channel, limit) -> {
             var type = new Type<BuiltinPayload>(Identifier.parse(channel));
             StreamCodec<StreamCodec.IO, BuiltinPayload> codec = StreamCodec.ofIO((out, payload) -> {

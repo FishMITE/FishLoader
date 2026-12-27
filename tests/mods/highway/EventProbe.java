@@ -144,7 +144,17 @@ public final class EventProbe {
                         return v > 0;
                     }).build());
 
+    private static boolean configLoaded;
+
     static void verify() {
+        var builder = new net.neoforged.neoforge.common.ModConfigSpec.Builder();
+        var cost = builder.defineInRange("cutting.cost", 2, 1, 64);
+        var spec = builder.build();
+        var container = org.moddedmite.fishloader.api.event.ModEvents.container("highway_example");
+        container.getEventBus().addListener(net.neoforged.fml.event.config.ModConfigEvent.Loading.class, e -> {
+            if (e.getConfig().getSpec() == spec) configLoaded = cost.get() == 2;
+        });
+        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.LOCAL, spec);
         var local = org.moddedmite.fishloader.api.event.ModEvents.get("highway_example");
         if (CHIP.isBound() || CHIP.asOptional().isPresent() || !CHIP.getId().equals(chipId()))
             throw new AssertionError("Eager registration");
@@ -305,6 +315,7 @@ public final class EventProbe {
 
     @SubscribeEvent
     static void common(FMLCommonSetupEvent event) {
+        if (!configLoaded) throw new AssertionError("Missing config before setup");
         try {
             var diagnostics = org.moddedmite.fishloader.builtin.highway.api.DataMapDiagnostics.of(net.minecraft.Packet.class);
             var trace = diagnostics.execute("trace", "example:magic/example:cost example:fire");

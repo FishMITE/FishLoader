@@ -28,6 +28,10 @@ public final class ModEvents {
         return BUSES.containsValue(bus);
     }
 
+    public static net.neoforged.fml.ModContainer container(String id) {
+        return new net.neoforged.fml.ModContainer(id);
+    }
+
     public static IEventBus get(String id) {
         return Objects.requireNonNull(BUSES.get(id), "No active event bus for " + id);
     }

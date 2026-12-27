@@ -15,6 +15,7 @@ import org.spongepowered.asm.service.IMixinService;
 import javax.annotation.Nonnull;
 import java.util.List;
 
+@Deprecated(since = "4.0.0")
 public class InjectionConfig {
     private static final Gson gson = new Gson();
     private final MixinEnvironment.CompatibilityLevel compatibleLevel;

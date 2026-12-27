@@ -292,6 +292,7 @@ public final class KnotClassDelegate<T extends ClassLoader & KnotClassDelegate.C
 
 	Class<?> tryLoadClass(String name, boolean allowFromParent) throws ClassNotFoundException {
 		if (name.startsWith("java.")) return null;
+		if (name.equals("net.neoforged.neoforge.common.ModConfigSpec") || name.startsWith("net.neoforged.neoforge.common.ModConfigSpec$")) return null;
 		if (name.startsWith("net.neoforged.bus.") || name.startsWith("net.jodah.typetools.") || BuiltinExports.isParent(name)) return null;
 		if (matchesPrefix(name, blockedClassPrefix) && !matchesPrefix(name, whitelistClassPrefix)) {
 			int nested = name.indexOf('$');

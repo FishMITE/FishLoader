@@ -37,6 +37,7 @@ public final class PayloadSession {
     }
 
     private final ConfigurationQueue tasks = new ConfigurationQueue();
+    private final ConfigSync settings = new ConfigSync();
     private boolean collected;
     private Set<Identifier> configuration = Set.of();
 
@@ -91,6 +92,8 @@ public final class PayloadSession {
         }
         if (!collected) {
             collected = true;
+            if (!(network instanceof MemoryConnection) && net.neoforged.fml.config.ModConfig.needsSync())
+                tasks.add(settings.login());
             var event = new RegisterConfigurationTasksEvent(network);
             ModEvents.broadcast(() -> event);
             event.getConfigurationTasks().forEach(tasks::add);
@@ -100,6 +103,10 @@ public final class PayloadSession {
         } catch (RuntimeException ex) {
             PayloadReport.failures.count("configuration", 1);
             throw ex;
+        }
+        if (settings.behind()) {
+            tasks.add(settings.login());
+            return false;
         }
         activate();
         return true;
@@ -144,6 +151,7 @@ public final class PayloadSession {
     public synchronized void close() {
         org.moddedmite.fishloader.builtin.highway.game.ReloadSync.disconnect(network);
         phase = Phase.CLOSED;
+        net.neoforged.fml.config.ModConfig.disconnect(settings);
         tasks.clear();
         parts.clear();
         outbound.clear();
@@ -154,6 +162,7 @@ public final class PayloadSession {
     // Called from processReadPackets on the receiving game thread, including integrated play.
     public void tick() {
         if (phase != Phase.PLAY && phase != Phase.AGREED) return;
+        if (phase == Phase.PLAY) settings.tick(this);
         parts.expire(System.nanoTime());
         for (int i = 0; i < 64; i++) {
             Work<?> work;
@@ -278,7 +287,8 @@ public final class PayloadSession {
         handler.handle(payload, context);
     }
 
-    private final class Context implements IPayloadContext {
+    final class Context implements IPayloadContext {
+        ConfigSync settings() { return settings; }
         private final EntityPlayer player;
         private final PacketFlow flow;
         private final Consumer<String> disconnect;

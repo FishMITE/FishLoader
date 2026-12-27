@@ -62,6 +62,7 @@ public abstract class ServerEvents {
 
     @Inject(method="tick", at=@At("HEAD"))
     private void fish$pre(CallbackInfo ci) {
+        net.xiaoyu233.fml.config.ConfigAccess.tick(true);
         EVENT_BUS.post(new ServerTickEvent.Pre((MinecraftServer)(Object)this));
     }
 

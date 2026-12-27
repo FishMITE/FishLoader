@@ -69,7 +69,7 @@ public class ConfigRegistry {
         return result;
     }
 
-    ConfigLoadResult load() {
+    public ConfigLoadResult load() {
         ConfigLoadResult result = root.load(pathToConfigFile.toPath());
         if (result.successful()) reloadRun.run();
         return result;

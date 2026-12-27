@@ -81,7 +81,7 @@ public class ConfigEditor extends JFrame {
         JButton save = new JButton("保存并退出");
         save.addActionListener(e -> {
             if (tree.isEditing() && !tree.stopEditing()) return;
-            boolean restart = false;
+
             Map<ConfigRegistry, Map<ConfigEntry<?>, JsonElement>> pending = new LinkedHashMap<>();
             for (ConfigRegistry registry : registries) {
                 try {
@@ -98,20 +98,21 @@ public class ConfigEditor extends JFrame {
                     return;
                 }
             }
-            for (var registry : pending.keySet()) {
-                try {
-                    restart |= registry.saveEdits(pending.get(registry)).restartRequired();
-                    for (var node : nodes.get(registry)) {
-                        node.editingUnit.initial = node.editingUnit.read.get();
-                    }
-                } catch (IOException | RuntimeException ex) {
-                    JOptionPane.showMessageDialog(this, "无法保存 " + registry.getPathToConfigFile() + "\n" + ex.getMessage(),
-                            "保存失败", JOptionPane.ERROR_MESSAGE);
+            save.setEnabled(false);
+            var result = java.util.concurrent.CompletableFuture.completedFuture(false);
+            for (var entry : pending.entrySet()) {
+                result = result.thenCompose(restart -> ConfigAccess.submit(entry.getKey(), entry.getValue())
+                        .thenApply(required -> restart || required));
+            }
+            result.whenCompleteAsync((restart, failure) -> {
+                if (failure != null) {
+                    save.setEnabled(true);
+                    JOptionPane.showMessageDialog(this, failure.getMessage(), "保存失败", JOptionPane.ERROR_MESSAGE);
                     return;
                 }
-            }
-            JOptionPane.showMessageDialog(this, restart ? "保存成功，部分更改将在重启后生效" : "保存成功");
-            ConfigEditor.this.dispose();
+                JOptionPane.showMessageDialog(this, restart ? "保存成功，部分更改将在重启后生效" : "保存成功");
+                dispose();
+            }, SwingUtilities::invokeLater);
         });
         optBox.add(save);
         this.add(optBox,BorderLayout.SOUTH);

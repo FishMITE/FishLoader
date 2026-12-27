@@ -214,6 +214,7 @@ public final class RegistryBootstrap {
         }
         BuiltInRegistries.bootStrap();
         if (state != State.REGISTERING) throw new IllegalStateException("Cannot freeze during " + state);
+        net.neoforged.fml.config.ModConfig.freeze();
         state = State.CREATING;
         // Listener factories acquire Highway's write guard themselves.
         try {
@@ -290,6 +291,7 @@ public final class RegistryBootstrap {
         } finally {
             endWrite();
         }
+        net.neoforged.fml.config.ModConfig.loadLocal(loader.getEnvironmentType() == net.fabricmc.api.EnvType.CLIENT);
         ModEvents.broadcast(FMLCommonSetupEvent::new);
         if (loader.getEnvironmentType() == net.fabricmc.api.EnvType.CLIENT)
             ModEvents.broadcast(FMLClientSetupEvent::new);

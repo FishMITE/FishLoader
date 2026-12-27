@@ -39,7 +39,7 @@ public class CommandHandlerTrans {
             callback.setReturnValue(-1);
         } else {
             server.sendChatToPlayer(ChatMessageComponent.createFromText("[Server] 正在重载所有配置文件"));
-            FishLoader.reloadAllConfigs();
+            net.xiaoyu233.fml.config.ConfigAccess.reloadAll(message -> server.sendChatToPlayer(ChatMessageComponent.createFromText(message)));
             callback.setReturnValue(1);
         }
     }

@@ -3,6 +3,7 @@ package net.xiaoyu233.fml.config;
 import java.util.function.Supplier;
 
 /** A typed handle. Restart-only changes are persisted but do not replace the running value. */
+@Deprecated(since = "4.0.0")
 public final class ConfigValue<T> implements Supplier<T> {
     final ModConfig owner;
     final ConfigEntry<T> entry;

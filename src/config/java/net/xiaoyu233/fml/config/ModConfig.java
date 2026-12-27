@@ -10,7 +10,8 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 
-/** Define settings once, then return this object from ModInitializer.createModConfig(). */
+/** @deprecated Register a ModConfigSpec with the mod container. */
+@Deprecated(since = "4.0.0")
 public final class ModConfig {
     private final ConfigRegistry registry;
     public static final Path DIRECTORY = Path.of("config");
@@ -91,6 +92,18 @@ public final class ModConfig {
         JsonElement encoded = key.entry.getCodec().write(Objects.requireNonNull(value));
         return registry.saveEdits(Map.of(key.entry, encoded));
     }
+
+    /** Spec storage delegates to the same transactional JSON writer as legacy edits. */
+    public void applyAt(Path file, Map<ConfigValue<?>, JsonElement> edits, boolean saving) throws IOException {
+        var batch = new HashMap<ConfigEntry<?>, JsonElement>();
+        edits.forEach((key, json) -> {
+            if (key.owner != this) throw new IllegalArgumentException("Foreign setting");
+            batch.put(key.entry, json);
+        });
+        registry.getRoot().apply(file, batch, saving);
+    }
+
+    public ConfigRoot editorRoot() { return registry.getRoot(); }
 
     ConfigRegistry registry() { return registry; }
 }

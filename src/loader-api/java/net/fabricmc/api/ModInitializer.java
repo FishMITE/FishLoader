@@ -37,12 +37,13 @@ public interface ModInitializer {
 	 */
 	void onInitialize();
 
-	/** Called before onInitialize. Leave empty to use the legacy configuration hook. */
+	/** @deprecated Register a ModConfigSpec via ModEvents.container(id) in onInitialize. */
+	@Deprecated(since = "4.0.0")
 	default Optional<ModConfig> createModConfig() {
 		return Optional.empty();
 	}
 
-	/** @deprecated Override {@link #createModConfig()} instead. */
+	/** @deprecated Register a ModConfigSpec via ModEvents.container(id) in onInitialize. */
 	@Deprecated(since = "4.0.0")
 	default Optional<ConfigRegistry> createConfig() {
 		return Optional.empty();

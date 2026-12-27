@@ -13,8 +13,17 @@ public final class ConfigRegistries {
 
     private ConfigRegistries() {}
 
+    private static final java.util.Set<Path> reserved = new java.util.HashSet<>();
+
+    public static synchronized void reserve(Path file) {
+        Path path = file.toAbsolutePath().normalize();
+        if (registries.stream().anyMatch(r -> normalizedPath(r).equals(path)) || !reserved.add(path))
+            throw new IllegalArgumentException("Two configuration schemas target " + path);
+    }
+
     public static synchronized void add(ConfigRegistry registry) {
         Path path = normalizedPath(registry);
+        if (reserved.contains(path)) throw new IllegalArgumentException("Path reserved by Spec: " + path);
         for (ConfigRegistry existing : registries) {
             if (existing.equals(registry)) return;
             if (normalizedPath(existing).equals(path)) {
@@ -34,6 +43,6 @@ public final class ConfigRegistries {
 
     public static void reloadAll() {
         // Mod callbacks can register more configs while a reload is in progress.
-        for (ConfigRegistry registry : snapshot()) registry.reloadConfig();
+        net.xiaoyu233.fml.config.ConfigAccess.reloadAll(message -> System.getLogger("fish-config").log(System.Logger.Level.INFO, message));
     }
 }

@@ -402,7 +402,10 @@ public final class DimensionLive implements ModInitializer {
                              "result":{"id":"minecraft:stick"}}
                             """);
                 } catch (IOException e) { throw new UncheckedIOException(e); }
-                for (String command : List.of("reload","fish reload packs","fish reload listeners",
+                cost.set(3);
+                duration.set(100);
+                cost.save();
+                for (String command : List.of("fish config list", "fish config inspect dimension_live", "reload","fish reload packs","fish reload listeners",
                         "fish reload explain recipe dimension_live:live","fish reload dump"))
                     if (server.getCommandManager().executeCommand(server, command, false) <= 0)
                         throw new AssertionError("Reload command failed " + command);
@@ -580,7 +583,37 @@ public final class DimensionLive implements ModInitializer {
         }
     }
 
+    private static net.neoforged.neoforge.common.ModConfigSpec.IntValue cost, duration;
+    private static int unloaded;
+
+    public static void verifyConfigClosed() {
+        if (unloaded != 1) throw new AssertionError("Missing config unload");
+        try {
+            cost.get();
+            throw new AssertionError("Leaked connection config");
+        } catch (IllegalStateException expected) {}
+        System.out.println("Remote config unloaded");
+    }
+
     public void onInitialize() {
+        var configBuilder = new net.neoforged.neoforge.common.ModConfigSpec.Builder();
+        cost = configBuilder.defineInRange("cutting.cost", 2, 1, 64);
+        duration = configBuilder.worldRestart().defineInRange("cutting.ticks", 80, 1, 1200);
+        var spec = configBuilder.build();
+        var container = ModEvents.container("dimension_live");
+        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.SYNCED, spec);
+        container.getEventBus().addListener(net.neoforged.fml.event.config.ModConfigEvent.Unloading.class, e -> {
+            if (e.getConfig().getSpec() == spec && spec.isLoaded()) unloaded++;
+        });
+        container.getEventBus().addListener(net.neoforged.fml.event.config.ModConfigEvent.Reloading.class, e -> {
+            if (e.getConfig().getSpec() != spec || e.getConfig().getFullPath() != null) return;
+            if (cost.get() != 3 || duration.get() != 80) throw new AssertionError("Wrong effective config");
+            try {
+                cost.set(4);
+                throw new AssertionError("Writable remote config");
+            } catch (IllegalStateException expected) {}
+            System.out.println("Remote config verified");
+        });
         ModEvents.get("dimension_live").addListener(
                 net.neoforged.neoforge.network.event.RegisterConfigurationTasksEvent.class, event -> {
                     event.register(new Setup(1));
@@ -593,6 +626,7 @@ public final class DimensionLive implements ModInitializer {
                     ctx.finishCurrentTask(new Setup(msg.value()).type());
                     System.out.println("Configuration verified " + msg.value());
                 }, (msg, ctx) -> {
+                    if (cost.get() < 1 || duration.get() < 1) throw new AssertionError("Missing initial config");
                     if (ctx.protocol() != net.minecraft.network.ConnectionProtocol.CONFIGURATION)
                         throw new AssertionError("Wrong phase");
                     try {

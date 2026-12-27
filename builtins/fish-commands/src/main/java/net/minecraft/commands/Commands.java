@@ -80,6 +80,21 @@ public class Commands {
         for (String action : java.util.List.of("inspect", "explain"))
             modifier.then(literal(action).then(argument("target", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
                     .executes(ctx -> modifier(ctx.getSource(), action, ctx.getArgument("target", String.class)))));
+        var config = literal("config");
+        config.then(literal("list").executes(ctx -> configs(ctx.getSource(), "")));
+        config.then(literal("inspect").then(argument("file", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
+                .executes(ctx -> configs(ctx.getSource(), ctx.getArgument("file", String.class)))));
+        config.then(literal("reload").executes(ctx -> {
+            var source = ctx.getSource();
+            if (source.getSender() != source.getServer() && (source.getServer().isDedicatedServer()
+                    || !(source.getSender() instanceof net.minecraft.ServerPlayer player)
+                    || !player.getEntityName().equals(source.getServer().getServerOwner()))) {
+                source.sendFailure("Only the console or local host may reload configs");
+                return 0;
+            }
+            net.xiaoyu233.fml.config.ConfigAccess.reloadAll(line -> source.sendSuccess(line, false));
+            return 1;
+        }));
         var payload = literal("payload");
         for (String action : java.util.List.of("list", "dump"))
             payload.then(literal(action).executes(ctx -> payload(ctx.getSource(), action, "")));
@@ -109,7 +124,7 @@ public class Commands {
                 .executes(ctx -> reload(ctx.getSource(), "explain", ctx.getArgument("resource", String.class)))));
         dispatcher.register(reload);
         dispatcher.register(literal("fish").requires(hasPermission(CommandPermissionLevels.LEVEL_ADMINS))
-                .then(reload).then(maps).then(attachments).then(caps).then(transfer).then(payload).then(modifier));
+                .then(reload).then(maps).then(attachments).then(caps).then(transfer).then(payload).then(config).then(modifier));
         EffectCommands.register(dispatcher);
         EnchantCommand.register(dispatcher);
         GameModeCommand.register(dispatcher);
@@ -144,6 +159,13 @@ public class Commands {
             source.sendFailure(error.toString());
             return 0;
         }
+    }
+
+    private static int configs(CommandSourceStack source, String target) {
+        var lines = net.neoforged.fml.config.ModConfig.describe(target);
+        for (var line : lines) source.sendSuccess(line, false);
+        if (lines.isEmpty()) source.sendFailure("No matching config");
+        return lines.size();
     }
 
     private static int payload(CommandSourceStack source, String action, String query) {

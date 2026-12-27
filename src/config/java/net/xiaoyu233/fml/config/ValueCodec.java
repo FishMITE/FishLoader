@@ -11,6 +11,7 @@ import java.util.Objects;
 import java.util.function.Function;
 
 /** A JSON conversion local to a setting. Throw IllegalArgumentException for invalid input. */
+@Deprecated(since = "4.0.0")
 public record ValueCodec<T>(Function<JsonElement, T> decoder, Function<T, JsonElement> encoder) {
     public ValueCodec {
         Objects.requireNonNull(decoder);

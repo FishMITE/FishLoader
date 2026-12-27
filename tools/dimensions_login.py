@@ -69,8 +69,12 @@ for attempt in range(1 if "--reload-only" in sys.argv else 4):
                 for peer in (output, observer_log):
                     if peer.read_text(errors='replace').count('Remote world registry verified') < 2:
                         raise RuntimeError(peer)
+                    if 'Remote config verified' not in peer.read_text(errors='replace'):
+                        raise RuntimeError(peer)
                     if 'Remote recipe verified' not in peer.read_text(errors='replace'):
                         raise RuntimeError(peer)
+                if list(run.glob('client*/config/dimension_live-synced.json')):
+                    raise RuntimeError("Server settings persisted on client")
                 reports = run / 'server0/debug/payload'
                 channels = json.loads((reports / 'channels.json').read_text())
                 connections = json.loads((reports / 'connections.json').read_text())

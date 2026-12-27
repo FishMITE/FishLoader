@@ -12,7 +12,10 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 @Mixin(Minecraft.class)
 public abstract class ClientEvents {
     @Inject(method="runTick", at=@At("HEAD"))
-    private void fish$pre(CallbackInfo ci) { EVENT_BUS.post(new ClientTickEvent.Pre()); }
+    private void fish$pre(CallbackInfo ci) {
+        net.xiaoyu233.fml.config.ConfigAccess.tick(false);
+        EVENT_BUS.post(new ClientTickEvent.Pre());
+    }
 
     @Inject(method="runTick", at=@At("RETURN"))
     private void fish$post(CallbackInfo ci) { EVENT_BUS.post(new ClientTickEvent.Post()); }

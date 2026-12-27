@@ -229,9 +229,11 @@ public final class DataMapPacks {
         active.sessionId = UUID.randomUUID();
         active.session = new Session(server, save, Thread.currentThread());
         try {
+            net.neoforged.fml.config.ModConfig.open(server, save);
             active.reloadSession(true);
         } catch (IOException | RuntimeException | Error failure) {
             active.session = null;
+            net.neoforged.fml.config.ModConfig.close(server);
             throw failure;
         }
     }
@@ -243,7 +245,7 @@ public final class DataMapPacks {
         ReloadSync.clear();
         boolean previous = active.loading.getAndSet(true);
         try { active.restore(NeoForge.EVENT_BUS::post); }
-        finally { active.loading.set(previous); }
+        finally { active.loading.set(previous); net.neoforged.fml.config.ModConfig.close(server); }
     }
 
     public static void reload() throws IOException {

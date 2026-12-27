@@ -18,6 +18,11 @@ public class ConfigRoot extends ConfigCategory{
     static final String CONFIG_VERSION_NAME = "config_version";
     private final int configVersion;
     private boolean attempted;
+    private java.util.function.Consumer<JsonObject> validate = data -> {};
+
+    public void beforeCommit(java.util.function.Consumer<JsonObject> validator) {
+        validate = Objects.requireNonNull(validator);
+    }
 
     public ConfigRoot(int configVersion) {
         super("root");
@@ -69,7 +74,7 @@ public class ConfigRoot extends ConfigCategory{
     }
 
     // Build a complete candidate first. No standard setting changes until the disk write succeeds.
-    synchronized ConfigLoadResult apply(Path path, Map<? extends Config, JsonElement> edits, boolean saving) throws IOException {
+    public synchronized ConfigLoadResult apply(Path path, Map<? extends Config, JsonElement> edits, boolean saving) throws IOException {
         JsonObject previous = ConfigFile.read(path);
         int version = version(previous);
         boolean newer = version > configVersion;
@@ -78,6 +83,7 @@ public class ConfigRoot extends ConfigCategory{
         List<Runnable> changes = new ArrayList<>();
         prepare(this, data, "", edits, changes, !attempted);
         data.addProperty(CONFIG_VERSION_NAME, configVersion);
+        validate.accept(data);
         // Gson compares some parsed numbers as doubles, losing differences above 2^53.
         boolean changed = !newer && !data.toString().equals(previous.toString());
         if (changed) ConfigFile.write(path, data);

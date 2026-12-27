@@ -7,6 +7,8 @@ def shared = tasks.register('prepareBuiltinApi', Sync) {
         exclude '**/internal/**'
     }
     from(project(':config').sourceSets.main.output.classesDirs) {
+        include 'net/xiaoyu233/fml/config/ConfigAccess*.class'
+        include 'net/neoforged/neoforge/common/ModConfigSpec*.class'
         include 'net/xiaoyu233/fml/util/FieldReference.class'
         ['Codec', 'Config', 'Config$ReadResult', 'ConfigCategory', 'ConfigEntry', 'ConfigLoadResult',
          'ConfigRegistry', 'ConfigRoot', 'ConfigValue', 'ModConfig', 'RangedConfigEntry', 'ValueCodec'].each {

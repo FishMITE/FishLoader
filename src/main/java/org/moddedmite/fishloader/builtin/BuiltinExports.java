@@ -58,6 +58,9 @@ public record BuiltinExports(String module, boolean parent) {
                 "net.neoforged.neoforge.event.entity.living.LivingDamageEvent",
                 "net.neoforged.neoforge.event.entity.living.LivingDropsEvent"));
         add(owners, "fish-events", true, Set.of(
+                "net.neoforged.fml.ModContainer",
+                "net.neoforged.fml.config.ModConfig",
+                "net.neoforged.fml.event.config.ModConfigEvent",
                 "net.neoforged.fml.event.IModBusEvent",
                 "net.neoforged.fml.common.EventBusSubscriber",
                 "net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent",

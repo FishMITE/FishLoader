@@ -1,4 +1,7 @@
 type	bus	environment	cancellable	legacy	methods
+net.neoforged.fml.event.config.ModConfigEvent$Loading	mod	common	false	-	getConfig()Lnet/neoforged/fml/config/ModConfig;
+net.neoforged.fml.event.config.ModConfigEvent$Reloading	mod	common	false	-	getConfig()Lnet/neoforged/fml/config/ModConfig;
+net.neoforged.fml.event.config.ModConfigEvent$Unloading	mod	common	false	-	getConfig()Lnet/neoforged/fml/config/ModConfig;
 net.neoforged.fml.event.lifecycle.FMLClientSetupEvent	mod	client	false	-	-
 net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent	mod	common	false	-	-
 net.neoforged.fml.event.lifecycle.FMLDedicatedServerSetupEvent	mod	dedicated_server	false	-	-

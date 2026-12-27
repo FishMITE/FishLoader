@@ -107,8 +107,11 @@ public class ClientProbe {
         }
         stage = 5;
         if (!restart) smoke.HudLive.checkRoutes(false);
-        System.out.println("Dimension login verified");
+        var session = org.moddedmite.fishloader.builtin.highway.game.network.PayloadSession.of(mc.getNetHandler().getNetManager());
         mc.theWorld.sendQuittingDisconnectingPacket();
+        session.close();
+        smoke.DimensionLive.verifyConfigClosed();
+        System.out.println("Dimension login verified");
         mc.shutdown();
     }
 }
