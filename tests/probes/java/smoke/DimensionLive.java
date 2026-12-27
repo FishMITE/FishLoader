@@ -159,6 +159,7 @@ public final class DimensionLive implements ModInitializer {
             throw new AssertionError("Client session filtering");
         reopened.close();
         var original = new ServerPlayer(server, world, "AttachProbe", new ItemInWorldManager(world));
+        if (Boolean.getBoolean("probe.craftingReload")) checkCraftingReload(original);
         checkMemoryPayload(original);
         original.setData(MARKER, 7);
         original.setData(TEMP, 8);
@@ -220,6 +221,56 @@ public final class DimensionLive implements ModInitializer {
             next.clonePlayer(original, keep);
             if (next.getData(MARKER) != 7 || next.hasData(TEMP) != keep || keep && next.getData(TEMP) != 8)
                 throw new AssertionError("Attachment clone keep=" + keep);
+        }
+    }
+
+    private static void checkCraftingReload(ServerPlayer player) {
+        var server = player.mcServer;
+        var players = server.getConfigurationManager().playerEntityList;
+        var menu = (MITEContainerCrafting)player.inventoryContainer;
+        var slot = (SlotCrafting)menu.getSlot(0);
+        var token = (org.moddedmite.fishloader.builtin.highway.game.NativeRecipes.Access)TOKEN.get();
+        float difficulty = token.highway$difficulty();
+        try {
+            TOKEN.get().setCraftingDifficultyAsComponent(2.0F);
+            var root = java.nio.file.Path.of(server.getFolderName(), "datapacks", "crafting", "data", "dimension_live", "recipe");
+            var recipe = java.nio.file.Files.createDirectories(root).resolve("probe.json");
+            menu.craft_matrix.setInventorySlotContents(0, new ItemStack(TOKEN.get()));
+            if (slot.getStack() != null) throw new AssertionError("Unexpected initial result");
+            players.add(player);
+            java.nio.file.Files.writeString(recipe, """
+                    {"type":"minecraft:crafting_shapeless","ingredients":["dimension_live:token"],
+                     "result":{"id":"minecraft:stick"}}
+                    """);
+            ReloadChecks.reload(server);
+            if (slot.getStack() == null || slot.getStack().getItem() != Item.stick || slot.crafting_result == null)
+                throw new AssertionError("Open crafting window did not refresh");
+            var cached = slot.crafting_result.recipe;
+            var detached = new ContainerPlayer(player);
+            detached.craft_matrix.setInventorySlotContents(0, new ItemStack(TOKEN.get()));
+            var stale = (SlotCrafting)detached.getSlot(0);
+            if (stale.crafting_result == null) throw new AssertionError("Missing detached result");
+            ReloadChecks.reload(server);
+            if (slot.crafting_result.recipe != cached) throw new AssertionError("Rebuilt unchanged recipe");
+            java.nio.file.Files.writeString(recipe, """
+                    {"type":"minecraft:crafting_shaped","pattern":["T"],"key":{"T":"dimension_live:token"},
+                     "result":{"id":"minecraft:stick"}}
+                    """);
+            ReloadChecks.reload(server);
+            if (slot.crafting_result.recipe == cached || slot.crafting_result.recipe != menu.getRecipe())
+                throw new AssertionError("Kept stale recipe with an equivalent output");
+            if (stale.canTakeStack(player)) throw new AssertionError("Accepted stale crafting version");
+            java.nio.file.Files.delete(recipe);
+            ReloadChecks.reload(server);
+            if (slot.getStack() != null || slot.crafting_result != null || menu.getRecipe() != null)
+                throw new AssertionError("Deleted recipe left a crafting result");
+            menu.craft_matrix.setInventorySlotContents(0, null);
+            System.out.println("Open crafting menu reload verified");
+        } catch (Exception error) {
+            throw new AssertionError("Crafting reload", error);
+        } finally {
+            players.remove(player);
+            token.highway$restore(token.highway$product(), difficulty);
         }
     }
 
@@ -318,6 +369,7 @@ public final class DimensionLive implements ModInitializer {
         System.out.println("Dimension comparison "+key+" "+generator.lastGeneration().orElseThrow());
     }
 
+    private static boolean reloaded;
     private static int stage = Boolean.getBoolean("probe.reload") ? 3 : 0;
     public static void travel(net.minecraft.server.MinecraftServer server) {
         var dir = java.nio.file.Path.of(System.getProperty("probe.liveDir"));
@@ -338,6 +390,25 @@ public final class DimensionLive implements ModInitializer {
         if (stage==0) {
             var level = (WorldServer) previous;
             var observer = manager.getPlayerForUsername("BasinProbe");
+            if (!reloaded) {
+                try {
+                    var data = java.nio.file.Path.of(server.getFolderName(),"datapacks","reload","data","dimension_live");
+                    java.nio.file.Files.writeString(java.nio.file.Files.createDirectories(data.resolve("tags/item")).resolve("live.json"),
+                            "{\"values\":[\"mite:copper_ingot\"]}");
+                    java.nio.file.Files.writeString(java.nio.file.Files.createDirectories(data.resolve("recipe")).resolve("live.json"), """
+                            {"type":"minecraft:crafting_shapeless","ingredients":["#dimension_live:live"],
+                             "result":{"id":"minecraft:stick"}}
+                            """);
+                } catch (IOException e) { throw new UncheckedIOException(e); }
+                for (String command : List.of("reload","fish reload packs","fish reload listeners",
+                        "fish reload explain recipe dimension_live:live","fish reload dump"))
+                    if (server.getCommandManager().executeCommand(server, command, false) <= 0)
+                        throw new AssertionError("Reload command failed " + command);
+                reloaded = true;
+                return;
+            }
+            if (org.moddedmite.fishloader.builtin.highway.game.ReloadSync.waiting(player.playerNetServerHandler.netManager)
+                    || org.moddedmite.fishloader.builtin.highway.game.ReloadSync.waiting(observer.playerNetServerHandler.netManager)) return;
             var peerId = PayloadPeer.Notice.TYPE.id();
             if (!NetworkRegistry.hasChannel(player.playerNetServerHandler.netManager, peerId)
                     || NetworkRegistry.hasChannel(observer.playerNetServerHandler.netManager, peerId))
@@ -572,6 +643,8 @@ public final class DimensionLive implements ModInitializer {
                         e.ifRegistry(net.minecraft.core.registries.Registries.ITEM, items -> {
                             if (!Integer.valueOf(42).equals(TOKEN.getData(signal))) throw new AssertionError("Missing signal");
                             System.out.println("Data map sync verified");
+                            if (org.moddedmite.fishloader.builtin.highway.game.CraftingPacks.result(Identifier.parse("dimension_live:live")) == Item.stick)
+                                System.out.println("Remote recipe verified");
                         });
                 });
         EventLive.install();

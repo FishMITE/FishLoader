@@ -95,7 +95,29 @@ public final class DataMapSync {
         return true;
     }
 
+    private ReloadWire receiver = new ReloadWire();
+    private byte[] token;
+    public boolean versioned() { return token != null; }
+
+    public void receiveVersion(net.minecraft.INetworkManager network, Packet250CustomPayload packet, AdvancementSync progress)
+            throws java.io.IOException {
+        if (ReloadSync.PROGRESS.equals(packet.channel)) {
+            if (token != null && packet.data.length > 56 && Arrays.equals(token,Arrays.copyOf(packet.data,56)))
+                progress.receive(new Packet250CustomPayload("fish:advancements",Arrays.copyOfRange(packet.data,56,packet.data.length)));
+            return;
+        }
+        var snapshot = receiver.accept(packet.data);
+        if (snapshot == null) return;
+        DataMapPacks.receive(this,snapshot);
+        token = snapshot.version().token();
+        if (!org.moddedmite.fishloader.builtin.highway.game.network.BuiltinPayload.send(
+                org.moddedmite.fishloader.builtin.highway.game.network.PayloadSession.of(network), ReloadSync.ACK, token))
+            throw new java.io.IOException("Missing reload acknowledgement channel");
+    }
+
     public void close() {
+        receiver = new ReloadWire();
+        token = null;
         pending = null;
         DataMapPacks.remote(this, null);
     }

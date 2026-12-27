@@ -1,5 +1,5 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/../.."
-sh gradlew "$@" checkModifierRelease
+sh gradlew "$@" checkReloadRelease
 sh tests/worldgen-loom/check.sh "$@"

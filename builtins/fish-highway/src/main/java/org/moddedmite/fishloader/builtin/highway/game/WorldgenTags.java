@@ -4,21 +4,18 @@ import java.io.*;
 import java.util.*;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagFile;
-import net.xiaoyu233.fml.FishLoader;
 
 final class WorldgenTags {
-    static Map<Identifier, Set<Identifier>> load(String kind, Map<Identifier,List<TagFile.TagEntry>> files) throws IOException {
+    static Map<Identifier, Set<Identifier>> load(PackResources resources, String kind, Map<Identifier,List<TagFile.TagEntry>> files) throws IOException {
         var tags = new HashMap<Identifier, Set<Identifier>>();
-        for (var mod : FishLoader.dataRoots().entrySet()) for (var root : mod.getValue()) {
-            DataFiles.read(mod.getKey(), root, "tags/worldgen/" + kind, (id, source, json) -> {
-                try {
-                    var tag = TagFileReader.read(json);
-                    var values = files.computeIfAbsent(id, ignored -> new ArrayList<>());
-                    if (tag.replace()) values.clear();
-                    values.addAll(tag.values());
-                } catch (IOException e) { throw new UncheckedIOException(e); }
-            });
-        }
+        resources.layers("tags/worldgen/" + kind, (id, source, json) -> {
+            try {
+                var tag = TagFileReader.read(json);
+                var values = files.computeIfAbsent(id, ignored -> new ArrayList<>());
+                if (tag.replace()) values.clear();
+                values.addAll(tag.values());
+            } catch (IOException e) { throw new UncheckedIOException(e); }
+        }, DataFiles.conditions(true), null, (id, source) -> {});
         for (var key : files.keySet()) resolve(key, files, new LinkedHashSet<>(), tags);
         return Map.copyOf(tags);
     }

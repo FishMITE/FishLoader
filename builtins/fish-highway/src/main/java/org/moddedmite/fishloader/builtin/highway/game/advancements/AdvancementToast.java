@@ -14,9 +14,12 @@ public final class AdvancementToast extends Gui {
     private AdvancementDefinition.Display display;
     private ItemStack icon;
     private long start;
+    private Object definitions;
 
     public boolean update(AdvancementSync sync, long now) {
-        if (sync != connection || now - start >= LIFETIME) {
+        var current = AdvancementPacks.definitions();
+        if (sync != connection || definitions != current || now - start >= LIFETIME) {
+            definitions = current;
             connection = sync;
             display = null;
             icon = null;
@@ -24,8 +27,8 @@ public final class AdvancementToast extends Gui {
         if (sync == null) return false;
         if (display == null) {
             var id = sync.pollToast();
-            if (id == null) return false;
-            display = AdvancementPacks.definitions().get(id).display();
+            if (id == null || !current.containsKey(id)) return false;
+            display = current.get(id).display();
             icon = AdvancementTab.icon(id);
             start = now;
         }

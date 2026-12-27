@@ -2,6 +2,7 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin.network;
 
 import com.llamalad7.mixinextras.sugar.Local;
 import org.moddedmite.fishloader.builtin.highway.game.AttachmentNetwork;
+import org.moddedmite.fishloader.builtin.highway.game.ReloadSync;
 import net.minecraft.*;
 import net.minecraft.network.protocol.PacketFlow;
 import org.moddedmite.fishloader.builtin.highway.game.network.PayloadSession;
@@ -66,6 +67,17 @@ public abstract class ClientMappingMixin implements AdvancementSync.Connection, 
         }
         if (AttachmentNetwork.CHANNEL.equals(packet.channel)) {
             AttachmentNetwork.receive(worldClient, Minecraft.getMinecraft().thePlayer, packet.data);
+            ci.cancel();
+            return;
+        }
+        if (ReloadSync.DATA.equals(packet.channel) || ReloadSync.PROGRESS.equals(packet.channel)) {
+            ci.cancel();
+            var network = ((NetClientHandler)(Object)this).getNetManager();
+            try { highway$maps.receiveVersion(network, packet, highway$advancements); }
+            catch (Exception error) { network.networkShutdown("disconnect.genericReason", "Server data: " + error.getMessage()); }
+            return;
+        }
+        if (highway$maps.versioned() && ("fish:advancements".equals(packet.channel) || "fish:datamaps".equals(packet.channel))) {
             ci.cancel();
             return;
         }

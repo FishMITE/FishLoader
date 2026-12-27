@@ -5,20 +5,21 @@ import java.io.IOException;
 import java.util.*;
 import net.minecraft.*;
 import net.minecraft.resources.Identifier;
-import net.xiaoyu233.fml.FishLoader;
 import static net.minecraft.core.registries.BuiltInRegistries.BLOCK;
 
 /** R196 decorator adapter for the simple ore subset of Fish placed features. */
 record NativeOre(Identifier id, int block, int target, int size, int count, int min, int max) {
     static final class Loader {
-        private final Map<Identifier,JsonObject> placed = read("worldgen/placed_feature");
-        private final Map<Identifier,JsonObject> features = read("worldgen/feature");
+        private final Map<Identifier,JsonObject> placed;
+        private final Map<Identifier,JsonObject> features;
         private final Map<Identifier,NativeOre> cache = new HashMap<>();
-        Loader() throws IOException {}
-        private static Map<Identifier,JsonObject> read(String path) throws IOException {
+        Loader(PackResources resources) throws IOException {
+            placed = read(resources, "worldgen/placed_feature");
+            features = read(resources, "worldgen/feature");
+        }
+        private static Map<Identifier,JsonObject> read(PackResources resources, String path) throws IOException {
             var result = new HashMap<Identifier,JsonObject>();
-            for (var mod : FishLoader.dataRoots().entrySet()) for (var root : mod.getValue())
-                DataFiles.read(mod.getKey(), root, path, (id, origin, json) -> result.put(id,json),
+            resources.layers(path, (id, origin, json) -> result.put(id,json),
                         DataFiles.conditions(true), null, (id, origin) -> result.remove(id));
             return result;
         }

@@ -3,7 +3,6 @@ package org.moddedmite.fishloader.builtin.highway.game;
 import com.google.gson.*;
 import com.mojang.serialization.MapCodec;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.*;
 import net.minecraft.resources.Identifier;
@@ -11,7 +10,6 @@ import net.neoforged.neoforge.common.RegisterModifierTypesEvent;
 import net.neoforged.neoforge.common.conditions.ConditionalOps;
 import net.neoforged.neoforge.common.loot.IGlobalLootModifier;
 import net.neoforged.neoforge.common.world.*;
-import net.xiaoyu233.fml.FishLoader;
 import org.moddedmite.fishloader.api.event.ModEvents;
 import org.moddedmite.fishloader.builtin.highway.api.ConditionDiagnostics;
 
@@ -69,7 +67,6 @@ final class ModifierPacks {
     private volatile Snapshot current = new Snapshot(List.of(), List.of(), List.of(), List.of());
     private boolean frozen;
 
-    static Snapshot active() { return INSTANCE.current; }
     Snapshot snapshot() { return current; }
 
     ModifierPacks() {
@@ -78,16 +75,13 @@ final class ModifierPacks {
         StructureModifiers.register(event());
     }
 
-    static void install() {
+    static void registerTypes() {
         ModEvents.broadcast(INSTANCE::event);
-        try {
-            INSTANCE.load(FishLoader.dataRoots(), DataFiles.conditions(true), DataFiles.REPORT);
-            BiomeRules.install(INSTANCE.current);
-            StructureRules.install(INSTANCE.current);
-            ModifierReport.install(INSTANCE.current);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        INSTANCE.frozen = true;
+    }
+
+    static Snapshot prepare(PackResources resources, ConditionDiagnostics report) throws IOException {
+        return INSTANCE.compile(resources, DataFiles.conditions(true), report);
     }
 
     private <T> void register(Types<T> types, Identifier id, MapCodec<? extends T> codec) {
@@ -136,21 +130,17 @@ final class ModifierPacks {
     }
 
     private static <T> List<Entry<T>> read(String directory, Types<T> types, Index index,
-            Map<String, List<Path>> roots, ConditionalOps<JsonElement> ops, ConditionDiagnostics report,
+            PackResources roots, ConditionalOps<JsonElement> ops, ConditionDiagnostics report,
             List<Source> sources) throws IOException {
         var files = new TreeMap<Identifier, File>();
-        for (var mod : roots.entrySet()) {
-            for (var root : mod.getValue()) {
-                DataFiles.read(mod.getKey(), root, directory, (id, origin, body) -> {
-                    sources.add(Source.of(directory, id, origin, body));
-                    if (index != null && INDEX.equals(id)) index.merge(origin, body);
-                    else files.put(id, new File(origin, body));
-                }, ops, report, (id, origin) -> {
-                    sources.add(Source.of(directory, id, origin, null));
-                    files.put(id, new File(origin, null));
-                });
-            }
-        }
+        roots.layers(directory, (id, origin, body) -> {
+            sources.add(Source.of(directory, id, origin, body));
+            if (index != null && INDEX.equals(id)) index.merge(origin, body);
+            else files.put(id, new File(origin, body));
+        }, ops, report, (id, origin) -> {
+            sources.add(Source.of(directory, id, origin, null));
+            files.put(id, new File(origin, null));
+        });
         var result = new ArrayList<Entry<T>>();
         var explicit = index != null && index.origin != null;
         for (var id : explicit ? index.ids : files.keySet()) {
@@ -175,6 +165,11 @@ final class ModifierPacks {
     synchronized void load(Map<String, List<Path>> roots, ConditionalOps<JsonElement> ops,
                            ConditionDiagnostics report) throws IOException {
         frozen = true;
+        current = compile(PackResources.read(roots, List.of(), null), ops, report);
+    }
+
+    private Snapshot compile(PackResources roots, ConditionalOps<JsonElement> ops,
+                             ConditionDiagnostics report) throws IOException {
         var sources = new ArrayList<Source>();
         var index = new Index();
         var drops = read("loot_modifiers", loot, index, roots, ops, report, sources);
@@ -184,6 +179,6 @@ final class ModifierPacks {
         }
         var biome = read("neoforge/biome_modifier", biomes, null, roots, ops, report, sources);
         var structure = read("neoforge/structure_modifier", structures, null, roots, ops, report, sources);
-        current = new Snapshot(drops, biome, structure, List.copyOf(sources));
+        return new Snapshot(drops, biome, structure, List.copyOf(sources));
     }
 }

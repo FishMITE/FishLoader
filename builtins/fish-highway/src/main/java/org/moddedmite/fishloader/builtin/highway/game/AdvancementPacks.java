@@ -1,12 +1,12 @@
 package org.moddedmite.fishloader.builtin.highway.game;
 
 import com.mojang.serialization.JsonOps;
-import java.io.*;
+import java.io.IOException;
 import java.util.*;
 import java.util.function.Consumer;
 import net.minecraft.*;
 import net.minecraft.resources.Identifier;
-import net.xiaoyu233.fml.FishLoader;
+import org.moddedmite.fishloader.builtin.highway.api.ConditionDiagnostics;
 import org.moddedmite.fishloader.builtin.highway.api.AdvancementDefinition;
 import org.moddedmite.fishloader.builtin.highway.api.AdvancementDefinition.Display;
 import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
@@ -15,18 +15,21 @@ import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
 public final class AdvancementPacks {
     private static final Set<String> enabled = new TreeSet<>();
     private record Goal(Identifier id, AdvancementDefinition definition, String name) {}
-    private static final Map<Item,List<Goal>> inventory = new IdentityHashMap<>();
-    private static final Map<Identifier,List<Goal>> crafted = new HashMap<>();
+    record State(Map<Identifier,AdvancementDefinition> definitions, List<Identifier> order,
+                 Map<Item,List<Goal>> inventory, Map<Identifier,List<Goal>> crafted) {}
+    private static final State EMPTY = new State(Map.of(), List.of(), Map.of(), Map.of());
+    static State state() {
+        var game = DataMapPacks.game();
+        return game == null ? EMPTY : game.advancements();
+    }
 
-    private static Map<Identifier,AdvancementDefinition> definitions = Map.of();
-    private static List<Identifier> order = List.of();
-    public static Map<Identifier,AdvancementDefinition> definitions() { return definitions; }
-    public static List<Identifier> order() { return order; }
+    public static Map<Identifier,AdvancementDefinition> definitions() { return state().definitions; }
+    public static List<Identifier> order() { return state().order; }
 
     public static List<String> manifest() {
         var result = new ArrayList<String>();
         result.add("fish:advancements/2");
-        definitions.forEach((id, value) -> {
+        definitions().forEach((id, value) -> {
             result.add(id.toString());
             result.add(AdvancementDefinition.CODEC.encodeStart(JsonOps.INSTANCE, value).getOrThrow().toString());
         });
@@ -40,49 +43,44 @@ public final class AdvancementPacks {
         enabled.add(Objects.requireNonNull(mod));
     }
 
-    static void install() {
-        if (enabled.isEmpty()) return;
-        var roots = FishLoader.dataRoots();
+    static State prepare(PackResources resources, ConditionDiagnostics report, CraftingPacks.State recipes) throws IOException {
         var values = new TreeMap<Identifier, AdvancementDefinition>();
-        for (var mod : enabled) {
-            if (!roots.containsKey(mod)) throw new IllegalArgumentException("Missing data root for " + mod);
-            for (var root : roots.get(mod)) {
-                try {
-                    DataFiles.read(mod, root, "advancement", (id, origin, json) -> {
-                        var codec = AdvancementDefinition.CODEC;
-                        var value = codec.parse(JsonOps.INSTANCE, json).getOrThrow();
-                        // A hand-written display may explicitly specify the defaults omitted by DFU.
-                        var canonical = codec.encodeStart(JsonOps.INSTANCE, value).getOrThrow().getAsJsonObject();
-                        var display = canonical.getAsJsonObject("display");
-                        var input = json.getAsJsonObject("display");
-                        if (input.has("frame")) display.addProperty("frame", value.display().frame().key());
-                        if (input.has("hidden")) display.addProperty("hidden", value.display().hidden());
-                        if (input.has("show_toast")) display.addProperty("show_toast", value.display().showToast());
-                        if (input.has("announce_to_chat")) display.addProperty("announce_to_chat", value.display().announceToChat());
-                        if (!canonical.equals(json))
-                            throw new IllegalArgumentException("Unsupported advancement fields " + id);
-                        if (values.putIfAbsent(id, value) != null) throw new IllegalArgumentException("Duplicate " + id);
-                    });
-                } catch (IOException ex) { throw new UncheckedIOException(ex); }
-            }
-        }
+        var inventory = new IdentityHashMap<Item,List<Goal>>();
+        var crafted = new HashMap<Identifier,List<Goal>>();
+        resources.definitions("advancement", enabled, report, (id, origin, json) -> {
+            var codec = AdvancementDefinition.CODEC;
+            var value = codec.parse(JsonOps.INSTANCE, json).getOrThrow();
+            // A hand-written display may explicitly specify the defaults omitted by DFU.
+            var canonical = codec.encodeStart(JsonOps.INSTANCE, value).getOrThrow().getAsJsonObject();
+            var display = canonical.getAsJsonObject("display");
+            var input = json.getAsJsonObject("display");
+            if (input.has("frame")) display.addProperty("frame", value.display().frame().key());
+            if (input.has("hidden")) display.addProperty("hidden", value.display().hidden());
+            if (input.has("show_toast")) display.addProperty("show_toast", value.display().showToast());
+            if (input.has("announce_to_chat")) display.addProperty("announce_to_chat", value.display().announceToChat());
+            if (!canonical.equals(json))
+                throw new IllegalArgumentException("Unsupported advancement fields " + id);
+            if (values.putIfAbsent(id, value) != null) throw new IllegalArgumentException("Duplicate " + id);
+        });
         AdvancementDefinition.validate(values);
         values.forEach((id, value) -> {
             value.display().icon().ifPresent(ITEM::getValueOrThrow);
-            for (var recipe : value.recipes()) if (!CraftingPacks.hasRecipe(recipe))
+            for (var recipe : value.recipes()) if (!recipes.results().containsKey(recipe))
                 throw new IllegalArgumentException(id + " unlocks missing recipe " + recipe);
             value.criteria().forEach((name, c) -> {
                 var goal = new Goal(id, value, name);
                 if (c.trigger().equals("minecraft:inventory_changed")) {
                     inventory.computeIfAbsent(ITEM.getValueOrThrow(c.target()), k -> new ArrayList<>()).add(goal);
                 } else {
-                    if (!CraftingPacks.craftable(c.target())) throw new IllegalArgumentException(id + " requires crafting " + c.target());
+                    if (!recipes.craftingIds().contains(c.target())) throw new IllegalArgumentException(id + " requires crafting " + c.target());
                     crafted.computeIfAbsent(c.target(), k -> new ArrayList<>()).add(goal);
                 }
             });
         });
-        definitions = Collections.unmodifiableMap(values);
-        order = List.copyOf(values.keySet());
+        inventory.replaceAll((item, goals) -> List.copyOf(goals));
+        crafted.replaceAll((id, goals) -> List.copyOf(goals));
+        return new State(Collections.unmodifiableMap(values), List.copyOf(values.keySet()),
+                Collections.unmodifiableMap(inventory), Collections.unmodifiableMap(crafted));
     }
 
     public interface Holder { Progress highway$progress(); }
@@ -91,7 +89,20 @@ public final class AdvancementPacks {
         private static final String KEY = "fish:advancements";
         private NBTTagCompound data = new NBTTagCompound();
 
+        private State version;
         private boolean initial = true;
+        private boolean reset;
+
+        private void refresh() {
+            var next = state();
+            if (version == next) return;
+            reset |= version != null;
+            version = next;
+            initial = true;
+            dirty.clear();
+            toasts.clear();
+        }
+
         private final Set<Identifier> dirty = new LinkedHashSet<>();
         private final Set<Identifier> toasts = new HashSet<>();
 
@@ -109,15 +120,19 @@ public final class AdvancementPacks {
         private int count(Identifier id) {
             if (data.getInteger("version") != 1) return 0;
             var entry = data.getCompoundTag("entries").getCompoundTag(id.toString());
-            var groups = definitions.get(id).requirements();
+            var groups = version.definitions.get(id).requirements();
             if (entry.getBoolean("done")) return groups.size();
             var earned = entry.getCompoundTag("criteria");
             return (int)groups.stream().filter(group -> group.stream().anyMatch(earned::getBoolean)).count();
         }
 
         public void flush(Consumer<Packet250CustomPayload> send) {
-            if (order.isEmpty() || (!initial && dirty.isEmpty())) return;
-            AdvancementSync.send(initial ? order : dirty, this::count, toasts, send);
+            refresh();
+            if (!initial && dirty.isEmpty()) return;
+            if (reset) AdvancementSync.reset(send);
+            reset = false;
+            var order = version.order;
+            AdvancementSync.send(order, initial ? order : dirty, this::count, toasts, send);
             initial = false;
             dirty.clear();
             toasts.clear();
@@ -127,9 +142,9 @@ public final class AdvancementPacks {
             return data.getInteger("version") == 1 && data.getCompoundTag("recipes").getBoolean(recipe.toString());
         }
 
-        public void obtained(Item item, Consumer<String> notify) { grant(inventory.get(item), display -> notify.accept(display.title())); }
+        public void obtained(Item item, Consumer<String> notify) { grant(state().inventory.get(item), display -> notify.accept(display.title())); }
         public void crafted(IRecipe recipe, Consumer<String> notify) {
-            grant(crafted.get(CraftingPacks.recipeId(recipe)), display -> notify.accept(display.title()));
+            grant(state().crafted.get(CraftingPacks.recipeId(recipe)), display -> notify.accept(display.title()));
         }
 
         private static NBTTagCompound child(NBTTagCompound tag, String key) {
@@ -138,6 +153,7 @@ public final class AdvancementPacks {
         }
 
         private void grant(List<Goal> goals, Consumer<Display> announce) {
+            refresh();
             if (goals == null) return;
             if (!data.hasKey("version")) data.setInteger("version", 1);
             if (data.getInteger("version") != 1) return;
@@ -179,11 +195,12 @@ public final class AdvancementPacks {
     }
 
     public static void crafted(EntityPlayer player, IRecipe recipe) {
-        if (player.onServer()) ((Holder)player).highway$progress().grant(crafted.get(CraftingPacks.recipeId(recipe)),
+        if (player.onServer()) ((Holder)player).highway$progress().grant(state().crafted.get(CraftingPacks.recipeId(recipe)),
                 display -> announce(player, display));
     }
 
     public static void scan(EntityPlayer player) {
+        var inventory = state().inventory;
         if (inventory.isEmpty() || !player.onServer()) return;
         var progress = ((Holder)player).highway$progress();
         for (var stack : player.inventory.mainInventory)

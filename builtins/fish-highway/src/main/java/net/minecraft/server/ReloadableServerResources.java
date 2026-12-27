@@ -1,0 +1,61 @@
+package net.minecraft.server;
+
+import java.io.IOException;
+import java.util.*;
+import java.util.function.Consumer;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.resources.PreparableReloadListener;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.neoforged.neoforge.common.conditions.ICondition;
+import net.neoforged.neoforge.event.AddServerReloadListenersEvent;
+import net.neoforged.neoforge.resource.ContextAwareReloadListener;
+import net.neoforged.neoforge.resource.ListenerKey;
+import org.moddedmite.fishloader.builtin.highway.game.DataMapPacks;
+
+/** Only listeners that completed successfully can be queried by a later listener. */
+public final class ReloadableServerResources {
+    private final List<String> trace = new ArrayList<>();
+    public List<String> listenerOrder() { return List.copyOf(trace); }
+    private final ICondition.IContext conditions;
+    private final Map<Identifier, PreparableReloadListener> completed = new HashMap<>();
+
+    private ReloadableServerResources(ICondition.IContext conditions) { this.conditions = conditions; }
+
+    public static ReloadableServerResources current() { return DataMapPacks.serverResources(); }
+    public ICondition.IContext getConditionContext() { return conditions; }
+
+    @SuppressWarnings("unchecked")
+    public <T extends PreparableReloadListener> T getListener(ListenerKey<T> key) {
+        var result = completed.get(key.getListenerId());
+        if (result == null) throw new IllegalArgumentException("Missing or unfinished retained listener " + key);
+        return (T) result;
+    }
+
+    public static ReloadableServerResources prepare(ResourceManager manager, ICondition.IContext conditions,
+            PreparableReloadListener maps, Consumer<AddServerReloadListenersEvent> post,
+            ReloadableServerResources previous) throws IOException {
+        var next = new ReloadableServerResources(conditions);
+        var retained = new HashSet<Identifier>();
+        var order = AddServerReloadListenersEvent.collect(next, retained, maps, post, next.trace);
+        if (previous != null) {
+            var live = Collections.newSetFromMap(new IdentityHashMap<PreparableReloadListener, Boolean>());
+            live.addAll(previous.completed.values());
+            order.forEach((id, listener) -> {
+                if (live.contains(listener)) throw new IllegalArgumentException("Reused active reload listener " + id);
+            });
+        }
+        for (var entry : order.entrySet()) {
+            var id = entry.getKey();
+            try {
+                var listener = entry.getValue();
+                if (listener instanceof ContextAwareReloadListener aware) aware.reloadWithContext(manager, conditions);
+                else listener.reload(manager);
+                if (retained.contains(id)) next.completed.put(id, listener);
+            } catch (IOException | RuntimeException error) {
+                next.completed.clear();
+                throw new IOException("Reload listener " + id + " failed: " + error.getMessage(), error);
+            }
+        }
+        return next;
+    }
+}

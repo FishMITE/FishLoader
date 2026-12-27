@@ -15,8 +15,23 @@ public final class AdvancementSync {
     private final Map<Identifier,Integer> progress = new HashMap<>();
     private final Queue<Identifier> toasts = new ArrayDeque<>();
     private int visibilityRevision;
+    private AdvancementPacks.State version = AdvancementPacks.state();
 
-    static void send(Collection<Identifier> ids, ToIntFunction<Identifier> count, Set<Identifier> toasts,
+    private void refresh() {
+        var next = AdvancementPacks.state();
+        if (version == next) return;
+        version = next;
+        progress.clear();
+        toasts.clear();
+        visibilityRevision++;
+    }
+
+    // Distinct from every valid batch (one or more 8-byte entries), even for an empty tree.
+    static void reset(Consumer<Packet250CustomPayload> send) {
+        send.accept(new Packet250CustomPayload(CHANNEL, ByteBuffer.allocate(4).putInt(-1).array()));
+    }
+
+    static void send(List<Identifier> order, Collection<Identifier> ids, ToIntFunction<Identifier> count, Set<Identifier> toasts,
                      Consumer<Packet250CustomPayload> send) {
         var it = ids.iterator();
         for (int remaining = ids.size(); remaining > 0; remaining -= BATCH) {
@@ -25,7 +40,7 @@ public final class AdvancementSync {
                 var id = it.next();
                 // The count sign bit marks a live completion, including one before the first flush.
                 int flags = toasts.contains(id) ? Integer.MIN_VALUE : 0;
-                buffer.putInt(Collections.binarySearch(AdvancementPacks.order(), id)).putInt(count.applyAsInt(id) | flags);
+                buffer.putInt(Collections.binarySearch(order, id)).putInt(count.applyAsInt(id) | flags);
             }
             send.accept(new Packet250CustomPayload(CHANNEL, buffer.array()));
         }
@@ -33,11 +48,18 @@ public final class AdvancementSync {
 
     public synchronized boolean receive(Packet250CustomPayload packet) {
         if (!CHANNEL.equals(packet.channel)) return false;
+        refresh();
         var bytes = packet.data;
+        if (bytes != null && bytes.length == 4 && ByteBuffer.wrap(bytes).getInt() == -1) {
+            progress.clear();
+            toasts.clear();
+            visibilityRevision++;
+            return true;
+        }
         if (bytes == null || bytes.length == 0 || bytes.length > BATCH * 8 || bytes.length % 8 != 0)
             throw new IllegalArgumentException("Invalid advancement payload");
         var buffer = ByteBuffer.wrap(bytes);
-        var order = AdvancementPacks.order();
+        var order = version.order();
         var batch = new HashMap<Identifier,Integer>();
         var pending = new ArrayList<Identifier>();
         boolean changed = false;
@@ -46,12 +68,12 @@ public final class AdvancementSync {
             int count = encoded & Integer.MAX_VALUE;
             if (index < 0 || index >= order.size()) throw new IllegalArgumentException("Invalid advancement index");
             var id = order.get(index);
-            var def = AdvancementPacks.definitions().get(id);
+            var def = version.definitions().get(id);
             int total = def.requirements().size();
             if (count > total || batch.put(id, count) != null
                     || (encoded < 0 && (count != total || !def.display().showToast())))
                 throw new IllegalArgumentException("Invalid progress for " + id);
-            boolean wasDone = count(id) == total;
+            boolean wasDone = progress.getOrDefault(id, 0) == total;
             if (encoded < 0 && !wasDone) pending.add(id);
             if (def.display().hidden() && wasDone != (count == total)) changed = true;
         }
@@ -61,10 +83,12 @@ public final class AdvancementSync {
         return true;
     }
 
-    public synchronized int visibilityRevision() { return visibilityRevision; }
-    public synchronized Identifier pollToast() { return toasts.poll(); }
+    public synchronized int visibilityRevision() { refresh(); return visibilityRevision; }
+    public synchronized Identifier pollToast() { refresh(); return toasts.poll(); }
     public synchronized boolean completed(Identifier id) {
-        return count(id) == AdvancementPacks.definitions().get(id).requirements().size();
+        refresh();
+        var definition = version.definitions().get(id);
+        return definition != null && progress.getOrDefault(id, 0) == definition.requirements().size();
     }
-    public synchronized int count(Identifier id) { return progress.getOrDefault(id, 0); }
+    public synchronized int count(Identifier id) { refresh(); return progress.getOrDefault(id, 0); }
 }

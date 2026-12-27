@@ -92,6 +92,18 @@ public final class HighwayExports {
 
     public static final Set<String> KNOT = Set.of(
             "net.neoforged.neoforge.common.RegisterModifierTypesEvent",
+            "net.minecraft.server.ReloadableServerResources",
+            "net.minecraft.server.packs.resources.ResourceManager",
+            "net.minecraft.server.packs.resources.Resource",
+            "net.minecraft.server.packs.resources.PreparableReloadListener",
+            "net.neoforged.neoforge.resource.ContextAwareReloadListener",
+            "net.neoforged.neoforge.resource.ListenerKey",
+            "net.neoforged.neoforge.resource.NeoForgeReloadListeners",
+            "net.neoforged.neoforge.event.SortedReloadListenerEvent",
+            "net.neoforged.neoforge.event.AddServerReloadListenersEvent",
+            "net.neoforged.neoforge.event.AddPackFindersEvent",
+            "net.neoforged.neoforge.event.TagsUpdatedEvent",
+            "net.neoforged.neoforge.event.OnDatapackSyncEvent",
             "net.neoforged.neoforge.common.loot.IGlobalLootModifier",
             "net.neoforged.neoforge.common.world.BiomeModifier",
             "net.neoforged.neoforge.common.world.BiomeModifiers",

@@ -142,6 +142,7 @@ public final class PayloadSession {
     }
 
     public synchronized void close() {
+        org.moddedmite.fishloader.builtin.highway.game.ReloadSync.disconnect(network);
         phase = Phase.CLOSED;
         tasks.clear();
         parts.clear();

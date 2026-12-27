@@ -61,12 +61,26 @@ public static void registerMaps(RegisterDataMapTypesEvent event) {
 
 在 `GatherDataEvent.Server` 注册 `net.neoforged.neoforge.common.data.DataMapProvider`，在 gather 中调用 `builder(COST).add(id, 15, false)`。生成阶段保留条件，运行时判断。可参考 [ExampleData](../src/datagen/java/example/ExampleData.java) 和 [PackCheck](../src/datagen/java/example/PackCheck.java)。
 
+## 存档数据包
+
+在 `<存档>/datapacks/balance/data/mite/data_maps/item/fuel.json` 写入本文开头的燃料映射，打开该存档即可覆盖模组数据。也可以把 `balance` 目录内的内容打成 ZIP，确保打开压缩包后第一层能看到 `data/`。目录包和 ZIP 默认按文件名升序加载，后面的包优先。
+
+如果只想启用指定的包，可创建 `<存档>/fish-datapacks.json`，按从低到高的优先级列出完整文件名。
+
+```json
+{"enabled":["balance","overrides.zip"]}
+```
+
+未列出的存档包关闭，列出的包缺失会中止本次打开。删除配置文件可以恢复自动发现。修改包顺序或标签后执行 `/reload`，地形生成部分仍需重开存档。原料标签变化会重新编译对应的合成和熔炼配方。远端登录限制见[阶段 37 当前进度](reload-plan.md#当前进度)。
+
+存档包也支持 `loot_table/`、`loot_modifiers/`、`neoforge/biome_modifier/`、`neoforge/structure_modifier/`、`recipe/` 和 `advancement/`。例如，存档包中的 `data/example/recipe/shaped.json` 可以替换模组的 `example:shaped`。配方、掉落表和成就先选最高优先级的存档定义，再判断条件。若条件不成立，该定义停用。删除覆盖文件可恢复模组定义。若停用的配方仍被成就引用，整批加载会失败。
+
 ## 联机与重载
 
 - 不调用 synced 时只读本地数据。第二个参数为 true 时，服务端要求客户端在登录时声明支持该映射。双方需约定一致的网络 Codec。
 - TCP 登录后与服务端成功重载后会发送同步映射的完整快照，单次上限为 8 MiB。客户端忽略未知映射。只将允许所有连接客户端读取的字段放入网络 Codec。
 - 对服务端未提供的可选映射，高级类型可通过 clientDefaults 提供默认值。断线时恢复本地快照。单人游戏内存连接共享注册表。
-- 在游戏线程调用 `DataMapLoader.reload()` 重读静态注册表映射，标签保持启动时的绑定。加载失败保留旧快照。世界生成映射随 WorldgenPacks 会话加载，不参与静态同步，离线工具可使用 withDataMap 显式声明类型。
+- 在游戏线程调用 `DataMapLoader.reload()` 重读静态注册表映射，沿用当前存档已选的包和已提交标签。加载失败保留旧快照。世界生成映射随 WorldgenPacks 会话加载，不参与静态同步，离线工具可使用 withDataMap 显式声明类型。
 
 ## 排查冲突
 

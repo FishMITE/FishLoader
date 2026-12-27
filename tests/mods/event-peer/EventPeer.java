@@ -40,6 +40,24 @@ public final class EventPeer implements net.fabricmc.api.ModInitializer {
     private static final ResourceKey<Registry<String>> MAGIC =
             ResourceKey.createRegistryKey(Identifier.parse("example:magic"));
 
+    @SubscribeEvent(priority = EventPriority.LOW)
+    static void afterIndex(net.neoforged.neoforge.event.AddServerReloadListenersEvent event) {
+        if (System.getProperty("probe.packRoot") == null) return;
+        var index = Identifier.parse("example:reload_index");
+        var check = Identifier.parse("event_peer:check");
+        var candidate = event.getServerResources();
+        var expected = event.getRegistry().get(index);
+        event.addListener(check, manager -> {
+            if (candidate.getListener(net.neoforged.neoforge.resource.ListenerKey.create(index)) != expected)
+                throw new AssertionError("Peer index missing");
+            if (manager.getResource(Identifier.parse("probe:reject.json")).isPresent())
+                throw new java.io.IOException("Peer rejected candidate");
+            System.out.println("Peer reload dependency verified");
+        });
+        event.addDependency(index, check);
+        event.addDependency(net.neoforged.neoforge.resource.NeoForgeReloadListeners.DATA_MAPS, check);
+    }
+
     @SubscribeEvent
     static void spells(RegisterEvent event) {
         event.register(MAGIC, Identifier.parse("event_peer:ice"), () -> "ice");

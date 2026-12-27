@@ -1,20 +1,8 @@
 package org.moddedmite.fishloader.builtin.highway.game;
 
 import com.google.gson.JsonElement;
-import com.google.gson.stream.JsonReader;
 import com.mojang.serialization.JsonOps;
-import net.minecraft.core.Holder;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.core.Registry;
-import net.minecraft.resources.Identifier;
-import net.minecraft.tags.TagKey;
-import net.neoforged.neoforge.common.conditions.ConditionContext;
-import net.neoforged.neoforge.common.conditions.ConditionalOps;
-import net.xiaoyu233.fml.FishLoader;
-
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -24,6 +12,15 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.MappedRegistry;
+import net.minecraft.core.Registry;
+import net.minecraft.resources.Identifier;
+import net.minecraft.tags.TagKey;
+import net.neoforged.neoforge.common.conditions.ConditionContext;
+import net.neoforged.neoforge.common.conditions.ConditionalOps;
+import org.moddedmite.fishloader.builtin.highway.api.ConditionDiagnostics;
 
 /** Reads one registry's tag files in pack order. Resolution never mutates the registry. */
 public final class TagLoader<T> {
@@ -43,13 +40,20 @@ public final class TagLoader<T> {
     /** One data source order for all tables. Diagnostics are discarded after startup. */
     public static final class Startup {
         private final ConditionalOps<JsonElement> conditions = DataFiles.conditions(false);
-        private final Map<String, List<Path>> roots = FishLoader.dataRoots();
+        final PackResources resources;
+        final List<MappedRegistry<?>> registries = new ArrayList<>();
+
+        Startup() {
+            try { resources = PackResources.discover(null); }
+            catch (IOException e) { throw new java.io.UncheckedIOException(e); }
+        }
         final Map<String, Object> report = new java.util.TreeMap<>();
 
-        public <T> Map<TagKey<T>, List<Holder.Reference<T>>> load(Registry<T> registry) {
+        public <T> Map<TagKey<T>, List<Holder.Reference<T>>> load(MappedRegistry<T> registry) {
+            registries.add(registry);
             var loader = new TagLoader<>(registry, conditions);
             try {
-                var result = loader.readAll(roots);
+                var result = loader.readAll(resources, DataFiles.REPORT);
                 if (Boolean.getBoolean("fish.debug.dumpRegistries")) {
                     var tags = new java.util.TreeMap<String, Object>();
                     result.forEach((key, members) -> tags.put(key.identifier().toString(), Map.of(
@@ -69,70 +73,45 @@ public final class TagLoader<T> {
         var lookup = HolderLookup.Provider.create(registry);
         var context = ConditionContext.beforeTags(lookup, roots::containsKey);
         return new TagLoader<>(registry, new ConditionalOps<>(
-                JsonOps.INSTANCE, lookup, context)).readAll(roots);
+                JsonOps.INSTANCE, lookup, context)).readAll(PackResources.read(roots, List.of(), null), null);
     }
 
-    private Map<TagKey<T>, List<Holder.Reference<T>>> readAll(Map<String, List<Path>> roots) throws IOException {
-        for (var mod : roots.entrySet()) {
-            for (var root : mod.getValue()) scan(mod.getKey(), root);
+    static <T> void stage(MappedRegistry<T> registry, PackResources resources, ConditionalOps<JsonElement> conditions,
+                          MappedRegistry.DataMaps.Batch batch) throws IOException {
+        batch.tags(registry, new TagLoader<>(registry, conditions).readAll(resources, null));
+    }
+
+    private Map<TagKey<T>, List<Holder.Reference<T>>> readAll(PackResources resources,
+                                                               ConditionDiagnostics report) throws IOException {
+        String directory = "tags/" + net.neoforged.neoforge.registries.DataMapLoader.getFolderLocation(registry.key().identifier());
+        for (var file : resources.list(directory)) {
+            var id = file.id(directory);
+            String source = file.origin();
+            try (var json = file.reader()) {
+                var body = DataFiles.readObject(json);
+                var active = report == null ? conditions.filter(body)
+                        : report.filter(conditions, body, file.pack, directory, id, source);
+                file.decision = active.isPresent() ? "active" : "condition_false";
+                if (active.isEmpty()) continue;
+                var definition = TagFileReader.read(active.get().getAsJsonObject());
+                var merged = definitions.computeIfAbsent(id, ignored -> new ArrayList<>());
+                var files = sources.computeIfAbsent(id, ignored -> new ArrayList<>());
+                if (definition.replace()) {
+                    merged.clear();
+                    files.clear();
+                }
+                files.add(source);
+                int index = 0;
+                for (var entry : definition.values()) {
+                    merged.add(new Entry(entry.id(), entry.nested(), entry.required(),
+                            source + " $.values[" + index++ + "]"));
+                }
+            } catch (IOException | RuntimeException e) {
+                throw new IOException("Invalid tag in " + source + ": " + e.getMessage(), e);
+            }
         }
         for (var id : definitions.keySet()) resolve(id);
         return Collections.unmodifiableMap(resolved);
-    }
-
-    private void scan(String mod, Path root) throws IOException {
-        String directory = net.neoforged.neoforge.registries.DataMapLoader.getFolderLocation(registry.key().identifier());
-        try (var namespaces = Files.list(root)) {
-            for (var namespace : namespaces.sorted().toList()) {
-                Path tags = namespace.resolve("tags");
-                Path folder = tags;
-                for (String part : directory.split("/", -1)) {
-                    if (part.isEmpty() || part.equals(".") || part.equals(".."))
-                        throw new IOException("Invalid registry folder " + directory);
-                    folder = folder.resolve(part);
-                    if (Files.isSymbolicLink(folder)) throw new IOException("Linked tag directory " + folder);
-                }
-                if (!Files.isDirectory(namespace, LinkOption.NOFOLLOW_LINKS)
-                        || !Files.isDirectory(tags, LinkOption.NOFOLLOW_LINKS)
-                        || !Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS)) continue;
-                try (var files = Files.walk(folder)) {
-                    for (var file : files.filter(p -> p.toString().endsWith(".json"))
-                            .filter(p -> Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS)).sorted().toList()) {
-                        String path = folder.relativize(file).toString().replace(file.getFileSystem().getSeparator(), "/");
-                        String source = mod + " " + file;
-                        try {
-                            var id = Identifier.fromNamespaceAndPath(namespace.getFileName().toString(),
-                                    path.substring(0, path.length() - 5));
-                            if (id.getPath().isEmpty()) throw new IllegalArgumentException("Empty tag path");
-                            read(id, file, mod, source);
-                        } catch (IOException | RuntimeException e) {
-                            throw new IOException("Invalid tag in " + source + ": " + e.getMessage(), e);
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private void read(Identifier id, Path file, String mod, String source) throws IOException {
-        try (var json = new JsonReader(Files.newBufferedReader(file))) {
-            var active = DataFiles.REPORT.filter(conditions, DataFiles.readObject(json), mod,
-                    "tags/" + registry.key().identifier().getPath(), id, source);
-            if (active.isEmpty()) return;
-            var definition = TagFileReader.read(active.get().getAsJsonObject());
-            var merged = definitions.computeIfAbsent(id, ignored -> new ArrayList<>());
-            var files = sources.computeIfAbsent(id, ignored -> new ArrayList<>());
-            if (definition.replace()) {
-                merged.clear();
-                files.clear();
-            }
-            files.add(source);
-            int index = 0;
-            for (var entry : definition.values()) {
-                merged.add(new Entry(entry.id(), entry.nested(), entry.required(),
-                        source + " $.values[" + index++ + "]"));
-            }
-        }
     }
 
     // Explicit frames keep long chains of nested tags off the JVM call stack.

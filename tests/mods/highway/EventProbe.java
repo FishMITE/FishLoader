@@ -33,6 +33,10 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.*;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.CommandEvent;
+import net.minecraft.server.packs.resources.PreparableReloadListener;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.neoforged.neoforge.event.AddServerReloadListenersEvent;
+import net.neoforged.neoforge.resource.ListenerKey;
 import net.neoforged.neoforge.registries.RegisterEvent;
 import net.neoforged.neoforge.registries.RegistryManager;
 import net.neoforged.neoforge.registries.datamaps.DataMapType;
@@ -61,6 +65,40 @@ public final class EventProbe {
     private static final DeferredRegister<String> SPELLS = DeferredRegister.create(MAGIC, "example");
     private static final DeferredHolder<String, String> FIRE = SPELLS.register("fire", () -> "fire");
     private static Registry<String> magic;
+
+    @SubscribeEvent
+    static void findPacks(net.neoforged.neoforge.event.AddPackFindersEvent event) {
+        String root = System.getProperty("probe.packRoot");
+        if (root != null) event.addRepositorySource(Identifier.parse("probe:extra"), java.nio.file.Path.of(root),
+                net.neoforged.neoforge.event.AddPackFindersEvent.Position.TOP);
+    }
+
+    private static final ListenerKey<ReloadIndex> RELOAD_INDEX = ListenerKey.create(Identifier.parse("example:reload_index"));
+
+    private static final class ReloadIndex implements PreparableReloadListener {
+        private String pack;
+        public void reload(ResourceManager manager) throws java.io.IOException {
+            var file = manager.getResource(Identifier.parse("probe:tags/item/reload.json")).orElseThrow();
+            if (!file.readJson().has("values")) throw new java.io.IOException("Missing tag values");
+            pack = file.sourcePackId();
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGH)
+    static void addReloadListener(AddServerReloadListenersEvent event) {
+        if (System.getProperty("probe.packRoot") == null) return;
+        var tag = net.minecraft.tags.TagKey.create(Registries.ITEM, Identifier.parse("probe:reload"));
+        if (!event.getConditionContext().isTagLoaded(tag)) throw new AssertionError("Candidate tags unavailable");
+        event.addRetainedListener(RELOAD_INDEX, new ReloadIndex());
+    }
+
+    @SubscribeEvent
+    static void afterReload(net.neoforged.neoforge.event.TagsUpdatedEvent.ServerDataLoad event) {
+        if (System.getProperty("probe.packRoot") == null || event.getServerResources() == null) return;
+        var resources = net.minecraft.server.ReloadableServerResources.current();
+        if (event.getServerResources() != resources || resources.getListener(RELOAD_INDEX).pack == null)
+            throw new AssertionError("Reload index not committed with tags");
+    }
 
     @SubscribeEvent
     static void create(NewRegistryEvent event) {

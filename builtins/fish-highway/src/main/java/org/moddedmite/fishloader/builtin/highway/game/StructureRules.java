@@ -13,23 +13,22 @@ import org.moddedmite.fishloader.builtin.highway.api.StructureIndex;
 public final class StructureRules {
     private static final String KEY = "fish:structure_bounds_v1";
     private static final Identifier HUT = Identifier.parse("minecraft:swamp_hut");
-    private static volatile StructureRules active;
+    private static StructureRules active() {
+        var game = DataMapPacks.game();
+        return game == null ? null : game.structures();
+    }
     private final ModifierPacks.Snapshot snapshot;
     private final Map<Identifier,Set<Identifier>> tags;
     private final Map<Identifier,Map<String,Group>> compiled = new ConcurrentHashMap<>();
 
     static boolean matchesTag(Identifier tag, Identifier target) {
-        var rules = active;
+        var rules = active();
         return rules != null && rules.tags.getOrDefault(tag,Set.of()).contains(target);
     }
 
-    static void install(ModifierPacks.Snapshot snapshot) throws IOException {
-        if (!snapshot.structures().isEmpty()) active = new StructureRules(snapshot);
-    }
-
-    private StructureRules(ModifierPacks.Snapshot snapshot) throws IOException {
+    StructureRules(ModifierPacks.Snapshot snapshot, PackResources resources) throws IOException {
         this.snapshot = snapshot;
-        tags = WorldgenTags.load("structure", new HashMap<>());
+        tags = WorldgenTags.load(resources, "structure", new HashMap<>());
         // Validate declared targets before the first spawn tick, even in dimensions not loaded yet.
         for (var entry : snapshot.structures()) {
             var targets = switch (entry.value()) {
@@ -107,7 +106,7 @@ public final class StructureRules {
     }
 
     public static List<?> spawns(StructureIndex index, int x, int y, int z, String category, List<?> fallback) {
-        var rules = active;
+        var rules = active();
         if (rules == null || index == null) return fallback;
         for (var ref : index.entries()) {
             var group = rules.groups(ref.id()).get(category);
@@ -117,7 +116,7 @@ public final class StructureRules {
     }
 
     public static List<?> hut(BiomeGenBase biome, List<?> original) {
-        var rules = active;
+        var rules = active();
         if (rules == null) return original;
         var group = rules.build(HUT,original).get("monster");
         if (group != null) return new ArrayList<>(group.entries);

@@ -13,7 +13,7 @@ public final class WorldgenProbe {
     }
 
     public static final class Target {
-        public static void main(String[] args) throws ClassNotFoundException {
+        public static void main(String[] args) throws Exception {
             if ("server".equals(args[0])) ModEntrypoints.initializeServer();
             else ModEntrypoints.initializeClient();
 
@@ -27,6 +27,18 @@ public final class WorldgenProbe {
                         throw new AssertionError("Wrong loader for " + name);
                     }
                 }
+            }
+
+            if (Boolean.getBoolean("probe.reloadExternal")) {
+                net.minecraft.core.registries.BuiltInRegistries.freeze();
+                var save = java.nio.file.Path.of("external-save");
+                var file = java.nio.file.Files.createDirectories(save.resolve("datapacks/test/data/example/probe")).resolve("reload.json");
+                java.nio.file.Files.writeString(file, "{\"revision\":1}");
+                var owner = new Object();
+                org.moddedmite.fishloader.builtin.highway.game.DataMapPacks.open(owner, save);
+                java.nio.file.Files.writeString(file, "{\"revision\":2}");
+                ReloadChecks.reload(owner);
+                org.moddedmite.fishloader.builtin.highway.game.DataMapPacks.close(owner);
             }
 
             // R196 generator sample taken before fish-worldgen was added. No World or saved chunk needed.

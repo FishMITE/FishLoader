@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
+import org.moddedmite.fishloader.builtin.highway.game.ReloadSync;
 import net.minecraft.EntityPlayer;
 import net.minecraft.ServerPlayer;
 import net.minecraft.NBTTagCompound;
@@ -30,9 +31,11 @@ public abstract class PlayerAdvancementMixin implements AdvancementPacks.Holder 
     @Inject(method = "onUpdate", at = @At("RETURN"))
     private void highway$inventory(CallbackInfo ci) {
         if ((Object)this instanceof ServerPlayer player && player.playerNetServerHandler != null) {
+            if (ReloadSync.tick(player)) return;
             AdvancementPacks.scan(player);
             var sender = (org.moddedmite.fishloader.builtin.highway.api.BuiltinPayloadSender) player.playerNetServerHandler.netManager;
             highway$progress.flush(packet -> {
+                if (ReloadSync.progress(player.playerNetServerHandler.netManager, packet.data)) return;
                 if (!sender.highway$sendBuiltin(packet.channel, packet.data)) player.sendPacket(packet);
             });
         }

@@ -1,6 +1,7 @@
 """Join a disposable dedicated server directly in a custom dimension."""
 from highway_live import BASE, launch, finish
 import json
+import sys
 import pathlib
 import socket
 import tempfile
@@ -12,7 +13,7 @@ with socket.socket() as sock:
     sock.bind(('127.0.0.1',0))
     port = sock.getsockname()[1]
 player = run/'server0/world/players/LampProbe.dat'
-for attempt in range(4):
+for attempt in range(1 if "--reload-only" in sys.argv else 4):
     (run/'stop').unlink(missing_ok=True)
     if attempt==1:
         saved = player.read_bytes()
@@ -65,6 +66,9 @@ for attempt in range(4):
                     raise RuntimeError(observer_log)
             trace = log.read_text(errors='replace')
             if attempt == 0:
+                for peer in (output, observer_log):
+                    if 'Remote recipe verified' not in peer.read_text(errors='replace'):
+                        raise RuntimeError(peer)
                 reports = run / 'server0/debug/payload'
                 channels = json.loads((reports / 'channels.json').read_text())
                 connections = json.loads((reports / 'connections.json').read_text())

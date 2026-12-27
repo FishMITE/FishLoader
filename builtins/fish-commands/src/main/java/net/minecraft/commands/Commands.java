@@ -101,8 +101,15 @@ public class Commands {
             attachments.then(literal(action).executes(ctx -> attachments(ctx.getSource(), action, "")));
         attachments.then(literal("inspect").then(argument("target", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
                 .executes(ctx -> attachments(ctx.getSource(), "inspect", ctx.getArgument("target", String.class)))));
+        var reload = literal("reload").requires(hasPermission(CommandPermissionLevels.LEVEL_ADMINS))
+                .executes(ctx -> reload(ctx.getSource(), "run", ""));
+        for (String action : java.util.List.of("packs","listeners","dump"))
+            reload.then(literal(action).executes(ctx -> reload(ctx.getSource(), action, "")));
+        reload.then(literal("explain").then(argument("resource", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
+                .executes(ctx -> reload(ctx.getSource(), "explain", ctx.getArgument("resource", String.class)))));
+        dispatcher.register(reload);
         dispatcher.register(literal("fish").requires(hasPermission(CommandPermissionLevels.LEVEL_ADMINS))
-                .then(maps).then(attachments).then(caps).then(transfer).then(payload).then(modifier));
+                .then(reload).then(maps).then(attachments).then(caps).then(transfer).then(payload).then(modifier));
         EffectCommands.register(dispatcher);
         EnchantCommand.register(dispatcher);
         GameModeCommand.register(dispatcher);
@@ -113,6 +120,18 @@ public class Commands {
         SummonCommand.register(dispatcher);
         TeleportCommand.register(dispatcher);
         TimeCommand.register(dispatcher);
+    }
+
+    private static int reload(CommandSourceStack source, String action, String query) {
+        try {
+            var lines = org.moddedmite.fishloader.builtin.highway.api.ReloadDiagnostics.of(net.minecraft.Packet.class)
+                    .execute(action, query.trim());
+            for (String line : lines) source.sendSuccess(line, false);
+            return lines.size();
+        } catch (java.io.IOException | RuntimeException error) {
+            source.sendFailure(error.toString());
+            return 0;
+        }
     }
 
     private static int modifier(CommandSourceStack source, String action, String query) {

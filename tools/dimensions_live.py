@@ -20,12 +20,13 @@ for reload in ('false', 'true'):
     with log.open('w') as output:
         result = subprocess.run(['java', '-Xmx2G', '-Djava.awt.headless=true', '-Dfabric.development=true',
             '-Dminecraft.client.jar=' + (base/'game.path').read_text(),
-            '-Dfabric.addMods=' + os.pathsep.join(str(root/'tests/mods'/name) for name in ('dimensions','modifier-peer')), '-Dprobe.reload=' + reload,
+            '-Dfabric.addMods=' + os.pathsep.join(str(root/'tests/mods'/name) for name in ('dimensions','modifier-peer')), '-Dprobe.reload=' + reload, '-Dprobe.craftingReload=true',
             '-cp', (base/'server.cp').read_text(), 'net.xiaoyu233.fml.relaunch.server.Main', 'nogui'],
             cwd=run, stdout=output, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=120)
     text = log.read_text(errors='replace')
     if result.returncode or '/ERROR]' in text or 'Dimension probe verified reload='+reload not in text:
         raise SystemExit(f'Dimension probe failed, see {log}')
+    assert 'Open crafting menu reload verified' in text, log
     assert 'Native ore verified ' in text and 'Native loot modifiers verified' in text, log
     for dimension in (0, 3, 4):
         assert f'Biome modifiers verified {dimension}' in text, log

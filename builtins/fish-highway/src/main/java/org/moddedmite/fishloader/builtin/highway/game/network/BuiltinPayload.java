@@ -15,6 +15,7 @@ public record BuiltinPayload(Type<BuiltinPayload> type, byte[] bytes) implements
     private static final String REQUEST = "fish:cmd_sug_req";
     private static final Map<String, Integer> LIMITS = Map.of(
             "fish:advancements", 32000, "fish:datamaps", 30008, "fish:attachments", 30000,
+            "fish:reload", 28064, "fish:reload_ack", 56, "fish:progress", 32056,
             REQUEST, 29000, "fish:cmd_sug_res", 32766, BuiltinPayloadSender.TREE, 1048400);
 
     public static void register(PayloadRegistrar registrar) {
@@ -31,7 +32,7 @@ public record BuiltinPayload(Type<BuiltinPayload> type, byte[] bytes) implements
                 in.readFully(bytes);
                 return new BuiltinPayload(type, bytes);
             });
-            if (REQUEST.equals(channel)) registrar.optional().playToServer(type, codec, BuiltinPayload::deliver);
+            if ((REQUEST.equals(channel) || channel.equals("fish:reload_ack"))) registrar.optional().playToServer(type, codec, BuiltinPayload::deliver);
             else registrar.optional().largeClientbound().playToClient(type, codec, BuiltinPayload::deliver);
         });
     }
@@ -50,7 +51,7 @@ public record BuiltinPayload(Type<BuiltinPayload> type, byte[] bytes) implements
         if (limit == null || bytes.length > limit) return false;
         var id = Identifier.parse(channel);
         if (!session.hasChannel(id)) return false;
-        session.send(REQUEST.equals(channel) ? PacketFlow.SERVERBOUND : PacketFlow.CLIENTBOUND,
+        session.send((REQUEST.equals(channel) || channel.equals("fish:reload_ack")) ? PacketFlow.SERVERBOUND : PacketFlow.CLIENTBOUND,
                 new BuiltinPayload(new Type<>(id), bytes));
         return true;
     }

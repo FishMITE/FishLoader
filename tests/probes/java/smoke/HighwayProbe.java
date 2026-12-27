@@ -1,5 +1,10 @@
 package smoke;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.moddedmite.fishloader.builtin.highway.game.DataMapPacks;
+import org.moddedmite.fishloader.builtin.highway.game.MiteDataMaps;
+import net.minecraft.server.ReloadableServerResources;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.entity.MobCategory;
@@ -157,6 +162,7 @@ public final class HighwayProbe {
                 return;
             }
             checkSafeguards();
+            if (System.getProperty("probe.packRoot") != null) checkServerData();
             if ("client".equals(args[0])) AdvancementScreenChecks.verify();
             if ("server".equals(args[0])) {
                 for (String name : java.util.List.of("org.moddedmite.fishloader.builtin.highway.game.ClientModels",
@@ -171,6 +177,69 @@ public final class HighwayProbe {
                 }
             }
         }
+    }
+
+    private static void checkServerData() throws Exception {
+        var items = BuiltInRegistries.ITEM;
+        var key = net.minecraft.tags.TagKey.create(items.key(), Identifier.parse("probe:reload"));
+        var handle = items.getTag(key).orElseThrow();
+        var tin = items.getHolder(Identifier.parse("example:tin")).orElseThrow();
+        var zinc = items.getHolder(Identifier.parse("example:zinc")).orElseThrow();
+        if (!handle.contains(tin) || handle.contains(zinc)) throw new AssertionError("Extra mod pack");
+        var save = Path.of("world-a");
+        var data = save.resolve("datapacks/overlay/data");
+        var tag = Files.createDirectories(data.resolve("probe/tags/item")).resolve("reload.json");
+        var map = Files.createDirectories(data.resolve("mite/data_maps/item")).resolve("fuel.json");
+        Files.writeString(tag, "{\"replace\":true,\"values\":[\"example:zinc\"]}");
+        Files.writeString(map, """
+                {"values":{"#probe:reload":{"burn_time":432,"heat_level":2}}}
+                """);
+        var server = new Object();
+        DataMapPacks.open(server, save);
+        var first = ReloadableServerResources.current();
+        if (!DataMapPacks.requiresTagSync() || !handle.contains(zinc) || handle.contains(tin)
+                || zinc.getData(MiteDataMaps.FUEL).burnTime() != 432) throw new AssertionError("Missing save overlay");
+        Files.writeString(tag, "{\"values\":[]}");
+        Files.writeString(map, """
+                {"values":{"#probe:reload":{"burn_time":555,"heat_level":2}}}
+                """);
+        // A map-only reload must keep the active pack order until a full rediscovery.
+        Files.writeString(save.resolve("fish-datapacks.json"), "{\"enabled\":[]}");
+        net.neoforged.neoforge.registries.DataMapLoader.reload();
+        Files.delete(save.resolve("fish-datapacks.json"));
+        if (ReloadableServerResources.current() != first) throw new AssertionError("Rebuilt listeners during map-only reload");
+        if (zinc.getData(MiteDataMaps.FUEL).burnTime() != 555) throw new AssertionError("Map-only reload");
+        DataMapPacks.close(server);
+        if (DataMapPacks.requiresTagSync() || !handle.contains(tin) || zinc.getData(MiteDataMaps.FUEL) != null)
+            throw new AssertionError("Baseline not restored");
+        reject(ReloadableServerResources::current);
+        var invalid = Files.writeString(data.resolve("probe/reject.json"), "{}");
+        try {
+            DataMapPacks.open(server, save);
+            throw new AssertionError("Listener failure was ignored");
+        } catch (java.io.IOException expected) {
+            if (!expected.getMessage().contains("event_peer:check")) throw expected;
+        }
+        reject(ReloadableServerResources::current);
+        if (tin.getData(MiteDataMaps.FUEL) != null) throw new AssertionError("Published maps from failed listener");
+        Files.delete(invalid);
+        Files.writeString(map, "{");
+        try {
+            DataMapPacks.open(server, save);
+            throw new AssertionError("Opened an invalid pack");
+        } catch (java.io.IOException expected) {
+            if (!expected.getMessage().contains("fuel.json")) throw expected;
+        }
+        Files.delete(map);
+        var ingredient = Files.createDirectories(data.resolve("mite/tags/item/ingots")).resolve("copper.json");
+        Files.writeString(ingredient, "{\"values\":[\"example:zinc\"]}");
+        ReloadChecks.verify(server, save, data, ingredient);
+        DataMapPacks.open(server, Path.of("world-b"));
+        if (ReloadableServerResources.current() == first) throw new AssertionError("Retained previous session");
+        if (DataMapPacks.requiresTagSync() || !handle.contains(tin) || handle.contains(zinc))
+            throw new AssertionError("Leaked data from world-a");
+        DataMapPacks.close(server);
+        System.out.println("Server data sessions verified");
     }
 
     private static void checkBuiltinEffects() {
@@ -472,6 +541,11 @@ public final class HighwayProbe {
     }
 
     private static final class ProbeItem extends Item {
+        @Override public float getCraftingDifficultyAsComponent(net.minecraft.ItemStack stack) {
+            if (ReloadChecks.failConstructor) throw new IllegalStateException("probe constructor failure");
+            return super.getCraftingDifficultyAsComponent(stack);
+        }
+
         private ProbeItem() {
             this(5000);
         }

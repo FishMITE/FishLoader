@@ -1,0 +1,322 @@
+package org.moddedmite.fishloader.builtin.highway.game;
+
+import com.google.gson.JsonElement;
+import net.neoforged.neoforge.common.conditions.ConditionalOps;
+import org.moddedmite.fishloader.builtin.highway.api.ConditionDiagnostics;
+import com.google.gson.stream.JsonReader;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.util.*;
+import java.util.zip.ZipFile;
+import java.util.function.Predicate;
+import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.resources.Identifier;
+import net.neoforged.neoforge.event.AddPackFindersEvent;
+import net.neoforged.neoforge.event.AddPackFindersEvent.*;
+import net.xiaoyu233.fml.FishLoader;
+import org.moddedmite.fishloader.api.event.ModEvents;
+
+/** A bounded, immutable-by-construction index of one attempt's server JSON resources. */
+final class PackResources implements ResourceManager {
+    private static final int FILE_LIMIT = 8 << 20, TOTAL_LIMIT = 128 << 20, ENTRY_LIMIT = 100_000;
+
+    static final class FileResource implements Resource {
+        final String pack;
+        final Identifier location;
+        final int priority;
+        private final byte[] bytes;
+        String decision = "indexed";
+
+        FileResource(String pack, Identifier location, int priority, byte[] bytes) {
+            this.pack = pack;
+            this.location = location;
+            this.priority = priority;
+            this.bytes = bytes;
+        }
+
+        Identifier id(String directory) {
+            String path = location.getPath();
+            return location.withPath(path.substring(directory.length() + 1, path.length() - 5));
+        }
+
+        String origin() { return pack + " data/" + location.getNamespace() + "/" + location.getPath(); }
+        @Override public String sourcePackId() { return pack; }
+        @Override public InputStream open() { return new ByteArrayInputStream(bytes); }
+
+        @Override public com.google.gson.JsonObject readJson() throws IOException {
+            try (var reader = reader()) {
+                return DataFiles.readObject(reader);
+            } catch (IOException | RuntimeException ex) {
+                throw new IOException("Invalid JSON in " + origin() + ": " + ex.getMessage(), ex);
+            }
+        }
+
+        JsonReader reader() {
+            return new JsonReader(new InputStreamReader(open(), StandardCharsets.UTF_8.newDecoder()));
+        }
+    }
+
+    private final Map<Identifier,List<FileResource>> stacks = new TreeMap<>();
+    // Keep only the selected paths, never the JSON buffers or open archives, between reloads.
+    record Root(String pack, Path path, boolean modData) {}
+    private final List<Root> selection = new ArrayList<>();
+    List<Root> selection() { return List.copyOf(selection); }
+
+    static PackResources reopen(List<Root> selection) throws IOException {
+        var index = new PackResources();
+        for (var root : selection) {
+            if (root.modData) index.mod(root.pack, root.path);
+            else {
+                if (root.pack.startsWith("file/")) rejectLink(root.path.getParent());
+                index.pack(root.pack, root.path);
+            }
+        }
+        return index;
+    }
+
+    private final Set<String> packs = new LinkedHashSet<>();
+    private int entries, bytes, priority;
+
+    @Override public List<Resource> getResourceStack(Identifier id) {
+        return List.copyOf(stacks.getOrDefault(id, List.of()));
+    }
+
+    @Override public Optional<Resource> getResource(Identifier id) {
+        var stack = stacks.get(id);
+        return stack == null ? Optional.empty() : Optional.of(stack.getLast());
+    }
+
+    @Override public Map<Identifier, Resource> listResources(String directory, Predicate<Identifier> filter) {
+        var result = new TreeMap<Identifier, Resource>();
+        listResourceStacks(directory, filter).forEach((id, files) -> result.put(id, files.getLast()));
+        return Collections.unmodifiableMap(result);
+    }
+
+    @Override public Map<Identifier, List<Resource>> listResourceStacks(String directory, Predicate<Identifier> filter) {
+        String prefix = directory.isEmpty() ? "" : directory + "/";
+        var result = new TreeMap<Identifier, List<Resource>>();
+        stacks.forEach((id, files) -> {
+            if (id.getPath().startsWith(prefix) && filter.test(id)) result.put(id, List.copyOf(files));
+        });
+        return Collections.unmodifiableMap(result);
+    }
+
+    List<FileResource> list(String directory) {
+        String prefix = directory + "/";
+        return stacks.entrySet().stream().filter(entry -> entry.getKey().getPath().startsWith(prefix))
+                .flatMap(entry -> entry.getValue().stream()).sorted(Comparator.comparingInt(r -> r.priority)).toList();
+    }
+
+    void layers(String directory, DataFiles.Consumer consumer, ConditionalOps<JsonElement> ops,
+                ConditionDiagnostics report, java.util.function.BiConsumer<Identifier,String> filtered) throws IOException {
+        for (var file : list(directory)) read(file, directory, consumer, ops, report, filtered);
+    }
+
+    // Ordinary mod definitions retain opt-in and duplicate checks. Explicit packs override by path,
+    // including when the winning resource is disabled by its conditions.
+    Set<Identifier> definitions(String directory, Set<String> enabled, ConditionDiagnostics report,
+                                DataFiles.Consumer consumer) throws IOException {
+        var mods = new HashSet<String>();
+        for (var root : selection) if (root.modData) mods.add(root.pack);
+        for (var mod : enabled) if (!selection.isEmpty() && !mods.contains(mod)) throw new IOException("Missing data root for " + mod);
+        var skipped = new HashSet<Identifier>();
+        var ops = DataFiles.conditions(true);
+        for (var stack : stacks.entrySet()) {
+            if (!stack.getKey().getPath().startsWith(directory + "/")) continue;
+            var selected = new ArrayList<FileResource>();
+            for (var file : stack.getValue()) {
+                if (mods.contains(file.pack)) {
+                    if (!enabled.contains(file.pack)) continue;
+                    if (!selected.isEmpty() && !mods.contains(selected.getFirst().pack)) selected.clear();
+                } else selected.clear();
+                selected.add(file);
+            }
+            for (var file : selected) read(file, directory, consumer, ops, report, (id, origin) -> skipped.add(id));
+        }
+        return skipped;
+    }
+
+    private static void read(FileResource file, String directory, DataFiles.Consumer consumer,
+                             ConditionalOps<JsonElement> ops, ConditionDiagnostics report,
+                             java.util.function.BiConsumer<Identifier,String> filtered) throws IOException {
+        var id = file.id(directory);
+        var origin = file.origin();
+        try {
+            var json = file.readJson();
+            var body = report == null ? ops.filter(json) : report.filter(ops, json, file.pack, directory, id, origin);
+            file.decision = body.isPresent() ? "active" : "condition_false";
+            if (body.isPresent()) consumer.accept(id, origin, body.get().getAsJsonObject());
+            else filtered.accept(id, origin);
+        } catch (RuntimeException error) {
+            throw new IOException("Invalid " + directory + " " + origin + ": " + error.getMessage(), error);
+        }
+    }
+
+    Map<String,String> report() {
+        var result = new LinkedHashMap<String,String>();
+        stacks.values().forEach(files -> files.forEach(file -> result.put(file.origin(),
+                file.decision + " " + HexFormat.of().formatHex(ReloadWire.digest(file.bytes)))));
+        return Collections.unmodifiableMap(result);
+    }
+
+    static PackResources remote(com.google.gson.JsonObject json) {
+        var resources = new PackResources();
+        for (String directory : List.of("recipe", "advancement")) {
+            json.getAsJsonObject(directory).entrySet().forEach(entry -> {
+                var id = Identifier.parse(entry.getKey());
+                var path = id.withPath(directory + "/" + id.getPath() + ".json");
+                resources.stacks.put(path, List.of(new FileResource("server", path, 0,
+                        entry.getValue().toString().getBytes(StandardCharsets.UTF_8))));
+            });
+        }
+        return resources;
+    }
+
+    static PackResources discover(Path save) throws IOException {
+        var sources = new ArrayList<Source>();
+        ModEvents.broadcast(() -> new AddPackFindersEvent(sources::add));
+        return read(FishLoader.dataRoots(), sources, save);
+    }
+
+    static PackResources read(Map<String,List<Path>> roots, List<Source> sources, Path save) throws IOException {
+        var index = new PackResources();
+        for (var source : sources) if (source.position() == Position.BOTTOM) index.extra(source);
+        for (var mod : roots.entrySet()) {
+            index.claim(mod.getKey());
+            for (var root : mod.getValue()) index.mod(mod.getKey(), root);
+        }
+        for (var source : sources) if (source.position() == Position.TOP) index.extra(source);
+        if (save != null) index.save(save);
+        return index;
+    }
+
+    private void extra(Source source) throws IOException {
+        pack(source.id().toString(), source.root());
+    }
+
+    private void claim(String id) throws IOException {
+        if (!packs.add(id)) throw new IOException("Duplicate data pack " + id);
+    }
+
+    private static void rejectLink(Path path) throws IOException {
+        if (Files.isSymbolicLink(path)) throw new IOException("Linked data pack path " + path);
+    }
+
+    private void save(Path save) throws IOException {
+        Path folder = save.resolve("datapacks"), config = save.resolve("fish-datapacks.json");
+        rejectLink(folder);
+        rejectLink(config);
+        if (Files.exists(config)) {
+            if (!Files.isRegularFile(config)) throw new IOException("Invalid fish-datapacks.json");
+            try (var reader = new JsonReader(new InputStreamReader(new ByteArrayInputStream(
+                    bounded(config, 1 << 20)), StandardCharsets.UTF_8.newDecoder()))) {
+                var json = DataFiles.readObject(reader);
+                if (json.size() != 1 || !json.has("enabled")) throw new IOException("Expected enabled list");
+                for (var entry : json.getAsJsonArray("enabled")) {
+                    if (!entry.isJsonPrimitive() || !entry.getAsJsonPrimitive().isString())
+                        throw new IOException("Expected pack name");
+                    String name = entry.getAsString();
+                    if (name.contains(":") || name.isBlank() || name.equals(".") || name.equals("..") || name.contains("/") || name.contains("\\"))
+                        throw new IOException("Invalid pack name " + name);
+                    pack("file/" + name, folder.resolve(name));
+                }
+            } catch (IOException | RuntimeException ex) {
+                throw new IOException("Invalid fish-datapacks.json: " + ex.getMessage(), ex);
+            }
+        } else if (Files.exists(folder)) {
+            try (var children = Files.list(folder)) {
+                var sorted = children.limit(ENTRY_LIMIT + 1).sorted().toList();
+                if (sorted.size() > ENTRY_LIMIT) throw new IOException("Too many entries in datapacks/");
+                for (var child : sorted) {
+                    rejectLink(child);
+                    String name = child.getFileName().toString();
+                    if (name.endsWith(".zip") || Files.isDirectory(child.resolve("data")))
+                        pack("file/" + name, child);
+                }
+            }
+        }
+    }
+
+    private void mod(String id, Path data) throws IOException {
+        selection.add(new Root(id, data, true));
+        directory(id, data);
+    }
+
+    private void pack(String id, Path root) throws IOException {
+        selection.add(new Root(id, root, false));
+        claim(id);
+        rejectLink(root);
+        if (Files.isDirectory(root)) directory(id, root.resolve("data"));
+        else if (Files.isRegularFile(root) && root.toString().endsWith(".zip")) zip(id, root);
+        else throw new IOException("Missing or invalid data pack " + id);
+    }
+
+    private void count(String pack) throws IOException {
+        if (++entries > ENTRY_LIMIT) throw new IOException("Too many data pack entries at " + pack);
+    }
+
+    private void directory(String pack, Path root) throws IOException {
+        rejectLink(root);
+        if (!Files.isDirectory(root)) throw new IOException("Missing data/ for " + pack);
+        priority++;
+        try (var paths = Files.walk(root)) {
+            var it = paths.iterator();
+            while (it.hasNext()) {
+                Path file = it.next();
+                count(pack);
+                rejectLink(file);
+                if (!file.toString().endsWith(".json") || !Files.isRegularFile(file)) continue;
+                String name = root.relativize(file).toString().replace(file.getFileSystem().getSeparator(), "/");
+                if (name.contains("/")) add(pack, name, bounded(file, FILE_LIMIT));
+            }
+        } catch (UncheckedIOException ex) {
+            throw ex.getCause();
+        }
+    }
+
+    private static byte[] bounded(Path file, int limit) throws IOException {
+        try (var input = Files.newInputStream(file)) {
+            var data = input.readNBytes(limit + 1);
+            if (data.length > limit) throw new IOException("Oversized resource " + file);
+            return data;
+        }
+    }
+
+    private void zip(String pack, Path root) throws IOException {
+        priority++;
+        try (var zip = new ZipFile(root.toFile())) {
+            var names = new HashSet<String>();
+            boolean found = false;
+            for (var it = zip.entries(); it.hasMoreElements();) {
+                var entry = it.nextElement();
+                count(pack);
+                String name = entry.getName();
+                if (!names.add(name)) throw new IOException("Duplicate ZIP entry " + name);
+                if (name.startsWith("/") || name.contains("\\") || name.contains(":") || name.contains("//")
+                        || Arrays.stream(name.split("/")).anyMatch(p -> p.equals("..") || p.equals(".")))
+                    throw new IOException("Invalid ZIP path " + name);
+                if (!name.startsWith("data/")) continue;
+                found = true;
+                if (entry.isDirectory() || !name.endsWith(".json")) continue;
+                try (var input = zip.getInputStream(entry)) {
+                    add(pack, name.substring(5), input.readNBytes(FILE_LIMIT + 1));
+                }
+            }
+            if (!found) throw new IOException("Missing data/");
+        } catch (IOException ex) {
+            throw new IOException("Invalid pack " + pack + ": " + ex.getMessage(), ex);
+        }
+    }
+
+    private void add(String pack, String name, byte[] data) throws IOException {
+        int slash = name.indexOf('/');
+        var id = slash <= 0 ? null : Identifier.tryBuild(name.substring(0, slash), name.substring(slash + 1));
+        if (id == null || id.getPath().endsWith("/.json") || id.getPath().equals(".json"))
+            throw new IOException("Invalid resource " + pack + " " + name);
+        if (data.length > FILE_LIMIT || (bytes += data.length) > TOTAL_LIMIT)
+            throw new IOException("Resource byte limit exceeded at " + pack + " " + name);
+        stacks.computeIfAbsent(id, ignored -> new ArrayList<>()).add(new FileResource(pack, id, priority, data));
+    }
+}

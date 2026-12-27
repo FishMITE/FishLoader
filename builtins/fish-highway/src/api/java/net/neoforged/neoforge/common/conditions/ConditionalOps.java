@@ -58,6 +58,8 @@ public final class ConditionalOps<T> implements DynamicOps<T>, RegistryOps.Conte
         return ICondition.getWithWithConditionsCodec(codec, this, input).map(body -> body.convert(this).getValue());
     }
 
+    public ICondition.IContext conditionContext() { return context; }
+
     public <U> ConditionalOps<U> withParent(DynamicOps<U> parent) {
         return new ConditionalOps<>(parent, registries, context);
     }

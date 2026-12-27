@@ -43,6 +43,12 @@ public final class WorldgenMod implements ModInitializer {
     }
     @Override public void onInitialize() {
         PayloadExample.register();
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                net.neoforged.neoforge.event.AddServerReloadListenersEvent.class, event ->
+                    event.addListener(Identifier.parse("worldgen_example:reload"), manager -> {
+                        var file = manager.getResource(Identifier.parse("example:probe/reload.json"));
+                        if (file.isPresent()) System.out.println("External reload " + file.get().readJson().get("revision").getAsInt());
+                    }));
         if (DensitySampler.class.getClassLoader() != Identifier.class.getClassLoader()
                 || DensityTypes.class.getClassLoader() != getClass().getClassLoader()
                 || DensitySampler.class.getClassLoader() == getClass().getClassLoader()) {

@@ -16,9 +16,6 @@ import org.moddedmite.fishloader.api.Loader;
 import org.moddedmite.fishloader.builtin.highway.api.ConditionDiagnostics;
 
 import java.io.IOException;
-import java.nio.file.*;
-import java.util.HashSet;
-import java.util.Set;
 
 final class DataFiles {
     static final ConditionDiagnostics REPORT = new ConditionDiagnostics(false);
@@ -63,47 +60,5 @@ final class DataFiles {
             }
             default -> JsonParser.parseReader(reader);
         };
-    }
-
-    /** The caller can distinguish a filtered binding from a genuinely missing file. */
-    static Set<Identifier> read(String mod, Path root, String directory, Consumer consumer) throws IOException {
-        return read(mod, root, directory, consumer, conditions(true), REPORT);
-    }
-
-    static Set<Identifier> read(String mod, Path root, String directory, Consumer consumer,
-                                ConditionalOps<JsonElement> ops, ConditionDiagnostics report) throws IOException {
-        return read(mod, root, directory, consumer, ops, report, (id, origin) -> {});
-    }
-
-    static Set<Identifier> read(String mod, Path root, String directory, Consumer consumer,
-                                ConditionalOps<JsonElement> ops, ConditionDiagnostics report,
-                                java.util.function.BiConsumer<Identifier, String> filtered) throws IOException {
-        var skipped = new HashSet<Identifier>();
-        try (var namespaces = Files.list(root)) {
-            for (Path namespace : namespaces.filter(p -> Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS)).sorted().toList()) {
-                var folder = namespace.resolve(directory);
-                if (!Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS)) continue;
-                try (var files = Files.walk(folder)) {
-                    for (Path file : files.filter(p -> p.toString().endsWith(".json"))
-                            .filter(p -> Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS)).sorted().toList()) {
-                        String name = folder.relativize(file).toString().replace(file.getFileSystem().getSeparator(), "/");
-                        var id = Identifier.fromNamespaceAndPath(namespace.getFileName().toString(), name.substring(0, name.length()-5));
-                        String origin = mod + " " + file;
-                        try (var reader = new JsonReader(Files.newBufferedReader(file))) {
-                            var json = readObject(reader);
-                            var body = report == null ? ops.filter(json) : report.filter(ops, json, mod, directory, id, origin);
-                            if (body.isPresent()) consumer.accept(id, origin, body.get().getAsJsonObject());
-                            else {
-                                skipped.add(id);
-                                filtered.accept(id, origin);
-                            }
-                        } catch (IOException | RuntimeException e) {
-                            throw new IOException("Invalid " + directory + " " + origin + ": " + e.getMessage(), e);
-                        }
-                    }
-                }
-            }
-        }
-        return skipped;
     }
 }

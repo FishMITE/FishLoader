@@ -27,7 +27,7 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
     private final IdentityHashMap<T, Entry<T>> byValue = new IdentityHashMap<>();
     private final ArrayList<T> byId = new ArrayList<>();
     private boolean frozen;
-    private volatile DataMaps dataMaps = new DataMaps();
+    private volatile DataMaps<?> dataMaps = new DataMaps<>();
 
     private final Map<ResourceKey<T>, Holder.Reference<T>> pending = new LinkedHashMap<>();
 
@@ -40,7 +40,12 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
     }
 
     private record Tags<T>(Map<TagKey<T>, HolderSet.Named<T>> sets,
-                           Map<Holder.Reference<T>, Set<TagKey<T>>> reverse) {}
+                           Map<Holder.Reference<T>, Set<TagKey<T>>> reverse) {
+        boolean sameMembers(Tags<?> other) {
+            return sets.keySet().equals(other.sets.keySet()) && sets.entrySet().stream().allMatch(entry ->
+                    entry.getValue().initialContents().equals(other.sets.get(entry.getKey()).initialContents()));
+        }
+    }
     private volatile Tags<T> tags;
 
     public MappedRegistry(ResourceKey<? extends Registry<T>> key) {
@@ -56,21 +61,28 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
     @SuppressWarnings("unchecked")
     public final <A> Map<ResourceKey<T>, A> getDataMap(DataMapType<T, A> type) {
         if (!key.equals(type.registryKey())) throw new IllegalArgumentException("Foreign data map " + type.id());
-        return (Map<ResourceKey<T>, A>) dataMaps.current.getOrDefault(type, Map.of());
+        return (Map<ResourceKey<T>, A>) dataMaps.view().values.getOrDefault(type, Map.of());
     }
 
     /** Single-writer binding for standalone registry implementations. */
     protected final <A> void bindDataMap(DataMapType<T, A> type, Map<ResourceKey<T>, A> values) {
         if (dataMaps.managed) throw new IllegalStateException("Managed registry " + key);
         var next = new DataMaps.Batch();
-        next.values.putAll(dataMaps.current);
+        next.values.putAll(dataMaps.current.batch.values);
         next.put(this, type, values);
         dataMaps.publish(next);
     }
 
     /** One publication point for an entire set of frozen registries. */
-    public static final class DataMaps {
-        private volatile Map<DataMapType<?, ?>, Map<?, ?>> current = Map.of();
+    public static final class DataMaps<S> {
+        private record Published<S>(Batch batch, S state) {}
+        private volatile Published<S> current = new Published<>(new Batch(), null);
+
+        /** Runtime metadata and registry contents are committed by a single volatile write. */
+        public S state() { return current.state; }
+        private Batch view() { return staged.orElse(current.batch); }
+
+        private final ScopedValue<Batch> staged = ScopedValue.newInstance();
         private final boolean managed;
 
         private DataMaps() { managed = false; }
@@ -85,12 +97,37 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
             for (var registry : registries) registry.dataMaps = this;
         }
 
+        /** Only the preparation call tree sees candidate tags and maps. Other readers retain the committed view. */
+        public <V, X extends Throwable> V withTags(Batch candidate, ScopedValue.CallableOp<V, X> action) throws X {
+            validate(candidate);
+            return ScopedValue.where(staged, candidate).call(action);
+        }
+
         public static final class Batch {
+            private final Map<MappedRegistry<?>, Tags<?>> tags = new IdentityHashMap<>();
+
+            public <R> void tags(MappedRegistry<R> owner, Map<TagKey<R>, List<Holder.Reference<R>>> definitions) {
+                if (owner.tags == null) throw new IllegalStateException("Tags not initialized for " + owner.key());
+                tags.put(owner, owner.buildTags(definitions));
+                owners.add(owner);
+            }
+
+            public boolean hasTagChanges() {
+                return tags.entrySet().stream().anyMatch(e -> !e.getKey().tags.sameMembers(e.getValue()));
+            }
+
+            public Batch tagsOnly() {
+                var copy = new Batch();
+                copy.tags.putAll(tags);
+                copy.owners.addAll(tags.keySet());
+                return copy;
+            }
+
             private final Map<DataMapType<?, ?>, Map<?, ?>> values = new IdentityHashMap<>();
             private final Set<MappedRegistry<?>> owners = Collections.newSetFromMap(new IdentityHashMap<>());
 
             public Batch copy() {
-                var copy = new Batch();
+                var copy = tagsOnly();
                 copy.values.putAll(values);
                 copy.owners.addAll(owners);
                 return copy;
@@ -113,11 +150,17 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
             }
         }
 
-        public void publish(Batch next) {
+        private void validate(Batch next) {
             for (var owner : next.owners) {
                 if (owner.dataMaps != this) throw new IllegalArgumentException("Foreign registry " + owner.key());
             }
-            current = Map.copyOf(next.values);
+        }
+
+        public void publish(Batch next) { publish(next, current.state); }
+
+        public void publish(Batch next, S state) {
+            validate(next);
+            current = new Published<>(next.copy(), state);
         }
     }
 
@@ -183,6 +226,10 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
     /** Single writer. Only publish after validating all memberships in both directions. */
     protected final void bindTags(Map<TagKey<T>, ? extends Collection<Holder.Reference<T>>> definitions) {
         if (!frozen || tags != null) throw new IllegalStateException("Cannot bind tags for " + key);
+        tags = buildTags(definitions);
+    }
+
+    private Tags<T> buildTags(Map<TagKey<T>, ? extends Collection<Holder.Reference<T>>> definitions) {
         var sets = new LinkedHashMap<TagKey<T>, HolderSet.Named<T>>();
         var reverse = new IdentityHashMap<Holder.Reference<T>, Set<TagKey<T>>>();
         definitions.forEach((tag, members) -> {
@@ -195,11 +242,13 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
             sets.put(tag, new HolderSet.Named<>(this, tag, List.copyOf(unique)));
         });
         reverse.replaceAll((ref, keys) -> Collections.unmodifiableSet(keys));
-        tags = new Tags<>(Collections.unmodifiableMap(sets), Collections.unmodifiableMap(reverse));
+        return new Tags<>(Collections.unmodifiableMap(sets), Collections.unmodifiableMap(reverse));
     }
 
+    @SuppressWarnings("unchecked")
     private Tags<T> requireTags() {
-        var snapshot = tags;
+        var view = dataMaps.view();
+        var snapshot = (Tags<T>) view.tags.getOrDefault(this, tags);
         if (snapshot == null) throw new IllegalStateException("Tags not bound for " + key);
         return snapshot;
     }

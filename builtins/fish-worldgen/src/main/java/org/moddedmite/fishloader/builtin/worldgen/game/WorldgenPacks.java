@@ -114,7 +114,7 @@ public final class WorldgenPacks<S> {
         types.values().forEach(t -> collectLayer(lookup, t, layers, owners));
         var combined = lookup.withFallback(context.registries());
         var ops = new ConditionalOps<>(JsonOps.INSTANCE, combined, new ConditionContext(combined, context::isModLoaded));
-        var storage = new MappedRegistry.DataMaps(owners);
+        var storage = new MappedRegistry.DataMaps<>(owners);
         for (var pack : packs.stream().sorted(Comparator.comparingInt(Pack::priority)).toList()) {
             for (var entry : layers.entrySet()) {
                 var id = entry.getKey();

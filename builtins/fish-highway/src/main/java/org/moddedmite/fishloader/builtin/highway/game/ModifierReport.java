@@ -31,13 +31,16 @@ final class ModifierReport {
         }
     }
 
-    static void install(ModifierPacks.Snapshot snapshot) {
-        var report = new ModifierReport(snapshot);
-        ModifierDiagnostics.of(Packet.class).bind(report::query);
+    static void install() {
+        ModifierDiagnostics.of(Packet.class).bind((action, target) -> DataMapPacks.game().report().query(action, target));
     }
 
     private final List<Row> rows;
-    ModifierReport(ModifierPacks.Snapshot snapshot) {
+    private final List<BiomeRules.Pending> pending;
+    ModifierReport(ModifierPacks.Snapshot snapshot) { this(snapshot, List.of()); }
+
+    ModifierReport(ModifierPacks.Snapshot snapshot, List<BiomeRules.Pending> pending) {
+        this.pending = pending;
         var latest = new HashMap<Key,ModifierPacks.Source>();
         for (var source : snapshot.sources()) latest.put(new Key(source.directory(),source.id()),source);
         var active = new HashMap<String,ModifierPacks.Entry<?>>();
@@ -75,19 +78,27 @@ final class ModifierReport {
         rows = List.copyOf(result);
     }
 
+    int pendingCount() { return pending.size(); }
+
     List<String> query(String action, String target) throws IOException {
         if (action.equals("dump")) {
             var dir = Files.createDirectories(Path.of(System.getProperty("fish.modifier.reportDir","debug/modifiers")));
             var path = dir.resolve("rules.json");
             var report = new LinkedHashMap<String,Object>();
-            report.put("scope","startup");
+            report.put("scope","server_data");
             report.put("nativeSupport",List.of("loot:bound_or_explicit_source","biome:spawns_and_added_ores",
                     "structure:swamp_hut_monster"));
             report.put("rules",rows);
+            report.put("requiresWorldRestart",pending);
             Files.writeString(path,new GsonBuilder().disableHtmlEscaping().setPrettyPrinting().create().toJson(report));
             return List.of("Wrote " + path);
         }
-        if (action.equals("list")) return rows.isEmpty() ? List.of("No modifier resources") : rows.stream().map(Row::summary).toList();
+        if (action.equals("list")) {
+            var lines = new ArrayList<String>();
+            rows.forEach(row -> lines.add(row.summary()));
+            pending.forEach(change -> lines.add(change.summary()));
+            return lines.isEmpty() ? List.of("No modifier resources") : lines;
+        }
         boolean inspect = action.equals("inspect");
         if (!inspect && !action.equals("explain")) throw new IllegalArgumentException(action);
         var id = Identifier.parse(target);
@@ -98,6 +109,7 @@ final class ModifierReport {
                 lines.add(row.origin + " " + row.selectors);
             }
         }
+        for (var change : pending) if (change.mentions(id)) lines.add(change.summary());
         if (lines.isEmpty()) throw new IllegalArgumentException("No declared modifier match for " + id);
         return lines;
     }

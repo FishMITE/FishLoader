@@ -35,12 +35,12 @@
 ## 36M–O · 开发工具和发布
 
 - M fish-datagen 提供 GlobalLootModifierProvider，群系和结构复用注册表生成入口。给出三个最小 Java 示例和对应 JSON，验证 runData、checkGeneratedResources 和 remapJar。
-- N 增加 /fish modifier list、inspect、explain 和 dump。输出规则来源、阶段、匹配目标、覆盖原因、生效会话和未支持的适配路径。诊断不触发真实掉落或世界生成。当前仅报告启动时的资源快照。
+- N 增加 /fish modifier list、inspect、explain 和 dump。输出规则来源、阶段、匹配目标、覆盖原因、生效会话和未支持的适配路径。诊断不触发真实掉落或世界生成。当前报告已提交的服务端快照。
 - O 增加 checkModifierRelease，串联双模组、整合包覆盖、失败恢复、固定种子、存档重开、专服与 Loom 两套映射。分别报告纯数据测试和游戏内验证结果。
 
 ## 当前 API 边界
 
-模组在模组事件总线上监听 net.neoforged.neoforge.common.RegisterModifierTypesEvent，通过 registerLoot、registerBiome、registerStructure 提交 Identifier 和 MapCodec。三类独立注册，事件在标签绑定后派发。条件使用 neoforge:conditions，高层同 ID 资源条件不成立时屏蔽低层定义。文件层顺序沿用 FishLoader.dataRoots()。启动加载失败终止启动，内部重复加载失败保留旧快照，尚无公开热重载入口。
+模组在模组事件总线上监听 net.neoforged.neoforge.common.RegisterModifierTypesEvent，通过 registerLoot、registerBiome、registerStructure 提交 Identifier 和 MapCodec。三类独立注册，事件在标签绑定后派发。条件使用 neoforge:conditions，高层同 ID 资源条件不成立时屏蔽低层定义。文件顺序遵循[存档数据包](data-maps.md#存档数据包)的优先级。启动加载失败终止启动，内部重复加载失败保留旧快照，尚无公开热重载入口。
 
 当前 Loot 使用 Fish LootDefinition 的 Drop 和 Context，世界生成使用 Identifier 与精简 Builder。与 26.4 的 ItemStack、Holder 和完整设置构建器签名存在差异。自定义 Codec 负责其引用校验。群系的运行时支持范围见下文。
 
@@ -97,7 +97,7 @@
 | add_spawns | spawners，每项包含 type、weight、minCount、maxCount |
 | remove_spawns | entity_types |
 
-biomes 接受 ID、#标签或列表。启动时从模组数据根读取 tags/worldgen/biome，支持嵌套与 replace，预置 minecraft:is_overworld 包含 22 个 R196 主世界群系。自定义维度应指定实际群系 ID 或加入标签。features、carvers、entity_types 接受 ID 或 ID 列表。当前没有加载存档专属修改器、特征标签、雕刻器标签或刷怪成本。
+biomes 接受 ID、#标签或列表。完整加载时从当轮数据包读取 tags/worldgen/biome，支持嵌套与 replace，预置 minecraft:is_overworld 包含 22 个 R196 主世界群系。自定义维度应指定实际群系 ID 或加入标签。features、carvers、entity_types 接受 ID 或 ID 列表。支持存档专属修改器，暂未接入特征标签、雕刻器标签或刷怪成本。
 
 | 路径 | 运行时行为 |
 | --- | --- |
@@ -172,12 +172,12 @@ features 和 carvers 的最后一个参数为 true 时添加，为 false 时移�
 
 | 命令 | 输出 |
 | --- | --- |
-| /fish modifier list | 启动时发现的资源、类型、状态、阶段或优先级和排序序号 |
+| /fish modifier list | 当前已提交的资源、类型、状态、阶段或优先级和排序序号 |
 | /fish modifier inspect probe:bridge | 按规则 ID 列出覆盖链和选择器。同名的不同类别都会列出 |
 | /fish modifier explain probe:span | 查找引用该 ID 的规则，包括匹配的群系与结构标签 |
 | /fish modifier dump | 输出 debug/modifiers/rules.json，可通过 fish.modifier.reportDir 调整目录 |
 
-报告是启动快照。active 表示已加载，overridden 表示被上层同 ID 文件覆盖，disabled 表示 neoforge:none，condition_false 表示加载条件未通过，unlisted 表示旧索引未选中。order 为各类别内从零开始的顺序，世界生成先按阶段分轮。explain 展示声明的关联，不模拟掉落概率、实际刷怪、动态自定义 Java 逻辑或具体存档状态。条件未通过的文件只保留来源和状态，可用 inspect 查找。
+报告使用当前服务端快照。生成设置需重开世界时，命令显示 requires_world_restart，JSON 的 requiresWorldRestart 按群系列出受影响的特征、雕刻器和矿物。active 表示已加载，overridden 表示被上层同 ID 文件覆盖，disabled 表示 neoforge:none，condition_false 表示加载条件未通过，unlisted 表示旧索引未选中。order 为各类别内从零开始的顺序，世界生成先按阶段分轮。explain 展示声明的关联，不模拟掉落概率、实际刷怪、动态自定义 Java 逻辑或具体存档状态。条件未通过的文件只保留来源和状态，可用 inspect 查找。
 
 ## 36O 发布验收
 

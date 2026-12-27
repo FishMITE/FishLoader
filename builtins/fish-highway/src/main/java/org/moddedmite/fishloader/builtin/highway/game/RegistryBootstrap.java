@@ -262,11 +262,8 @@ public final class RegistryBootstrap {
             BuiltInRegistries.bindStartupTags(tags);
             custom.values().forEach(registry -> bindCustomTags(registry, tags));
             AttachmentReport.install();
-            DataMapPacks.install();
-            ModifierPacks.install();
-            LootPacks.install();
-            CraftingPacks.install();
-            AdvancementPacks.install();
+            DataMapPacks.install(tags);
+            DataMapPacks.installGame(tags.resources);
             StatSerialization.initialize();
             RuntimeStates.initialize();
             RegistryLayout.initialize();

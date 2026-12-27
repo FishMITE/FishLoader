@@ -43,7 +43,13 @@ public sealed interface HolderSet<T> extends Iterable<Holder<T>> {
         }
 
         public TagKey<T> key() { return key; }
-        public List<Holder<T>> contents() { return contents; }
+        List<Holder<T>> initialContents() { return contents; }
+
+        /** A retained named handle follows replacement and becomes empty on removal. */
+        public List<Holder<T>> contents() {
+            var current = owner.getTag(key).orElse(null);
+            return current == null ? List.of() : current.contents;
+        }
         public Optional<TagKey<T>> unwrapKey() { return Optional.of(key); }
         public boolean contains(Holder<T> holder) {
             return holder.getDelegate() instanceof Holder.Reference<T> ref && ref.belongsTo(owner) && ref.is(key);

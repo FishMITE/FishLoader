@@ -50,6 +50,18 @@ class LaunchTest {
     }
 
     @Test
+    void registryServerData(@TempDir Path dir) throws Exception {
+        var modPack = Files.createDirectories(dir.resolve("mod-pack/data/probe/tags/item"));
+        Files.writeString(modPack.resolve("reload.json"), "{\"values\":[\"example:tin\"]}");
+        String mods = System.getProperty("probe.eventPeer") + File.pathSeparator + System.getProperty("probe.highwayMod");
+        run(dir.resolve("game"), classpath("server"), Map.of("minecraft.path", GAME,
+                "fabric.addMods", mods, "fish.debug.disableModIds", "fish-legacy,fish-dimensions",
+                "probe.packRoot", dir.resolve("mod-pack")), "smoke.HighwayProbe", "server")
+                .expect("Server data sessions verified", "Peer reload dependency verified",
+                        "Reloaded game data 100 times and verified rollback");
+    }
+
+    @Test
     void registryOrder(@TempDir Path dir) throws Exception {
         String highway = System.getProperty("probe.highwayMod");
         String peer = System.getProperty("probe.eventPeer");
@@ -111,9 +123,9 @@ class LaunchTest {
     @ParameterizedTest
     @ValueSource(strings = {"client", "server"})
     void worldgenExternalMod(String side, @TempDir Path dir) throws Exception {
-        run(dir, classpath(side), Map.of("minecraft.path", GAME,
+        run(dir, classpath(side), Map.of("minecraft.path", GAME, "probe.reloadExternal", "true",
                 "fabric.addMods", System.getProperty("probe.worldgenMod")), "smoke.WorldgenProbe", side)
-                .expect("Worldgen pack chunk verified", "Worldgen external mod verified", "MITE generator sample verified");
+                .expect("External reload 1", "External reload 2", "Worldgen pack chunk verified", "Worldgen external mod verified", "MITE generator sample verified");
     }
 
     @Test

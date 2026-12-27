@@ -14,6 +14,6 @@ public final class DataMapLoader {
                 ? registry.getPath() : registry.getNamespace() + "/" + registry.getPath();
     }
 
-    /** Rebuild from current mod data roots on the game thread. Startup tags remain fixed. */
+    /** Rebuild static maps on the game thread using the active pack order and committed tags. */
     public static void reload() throws IOException { DataMapPacks.reload(); }
 }

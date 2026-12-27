@@ -1,0 +1,211 @@
+package smoke;
+
+import java.lang.reflect.InvocationTargetException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.*;
+import net.minecraft.*;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.ReloadableServerResources;
+import org.moddedmite.fishloader.builtin.highway.api.BiomeEdits;
+import org.moddedmite.fishloader.builtin.highway.api.ModifierDiagnostics;
+import org.moddedmite.fishloader.builtin.highway.api.StructureIndex;
+import org.moddedmite.fishloader.builtin.highway.api.LootDefinition.EntityContext;
+import org.moddedmite.fishloader.builtin.highway.game.*;
+import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
+
+final class ReloadChecks {
+    static boolean failConstructor;
+    private static final String OFF = """
+            {"neoforge:conditions":[{"type":"neoforge:mod_loaded","modid":"missing"}]}
+            """;
+    private static final String ZINC = """
+            {"values":["example:zinc"]}
+            """;
+
+    static void reload(Object owner) throws Exception {
+        var method = DataMapPacks.class.getDeclaredMethod("reloadAll", Object.class);
+        method.setAccessible(true);
+        try { method.invoke(null, owner); }
+        catch (InvocationTargetException ex) {
+            if (ex.getCause() instanceof Exception cause) throw cause;
+            throw ex;
+        }
+    }
+
+    private static void reject(Object owner, String reason) throws Exception {
+        var previous = ReloadableServerResources.current();
+        try {
+            reload(owner);
+            throw new AssertionError("Accepted " + reason);
+        } catch (Exception ex) {
+            Throwable cause = ex;
+            while (cause != null && !String.valueOf(cause.getMessage()).contains(reason)) cause = cause.getCause();
+            if (cause == null) throw ex;
+        }
+        if (previous != ReloadableServerResources.current()) throw new AssertionError("Published failed reload");
+    }
+
+    private record ItemState(List<IRecipe> slots, int count, List<?> products, boolean product, float difficulty) {
+        static ItemState read(Item item) {
+            var access = (NativeRecipes.Access)item;
+            return new ItemState(Arrays.asList(item.recipes.clone()), item.num_recipes,
+                    List.copyOf(access.highway$products()), access.highway$product(), access.highway$difficulty());
+        }
+    }
+
+    private static Path file(Path data, String name) throws Exception {
+        var path = data.resolve(name + ".json");
+        Files.createDirectories(path.getParent());
+        return path;
+    }
+
+    @SuppressWarnings("unchecked")
+    static void verify(Object owner, Path save, Path data, Path ingredient) throws Exception {
+        var zinc = ITEM.getValueOrThrow(Identifier.parse("example:zinc"));
+        var probe = ITEM.getValueOrThrow(Identifier.parse("probe:custom_item"));
+        var output = Item.copperNugget;
+        // Simulate another mod appending a recipe after Fish bootstrapped, on the same output.
+        var foreign = new ShapelessRecipes(new ItemStack(output), new ArrayList<>(List.of(new ItemStack(Item.stick))), false);
+        CraftingManager.getInstance().getRecipeList().add(foreign);
+        var before = ItemState.read(output);
+        var original = ItemState.read(zinc);
+        List<IRecipe> manager = CraftingManager.getInstance().getRecipeList();
+        var recipes = List.copyOf(manager);
+        Map<Integer,ItemStack> furnace = FurnaceRecipes.smelting().getSmeltingList();
+        var slots = Map.copyOf(furnace);
+        var modifier = file(data, "example/neoforge/biome_modifier/plain_ore");
+        Files.writeString(modifier, """
+                {"type":"neoforge:add_features","biomes":"example:plain","features":"example:ore","step":"raw_generation"}
+                """);
+        DataMapPacks.open(owner, save);
+        for (int i = 0; i <= 100; i++) {
+            boolean added = (i % 2) == 0;
+            if (i > 0) {
+                Files.writeString(ingredient, added ? ZINC : "{\"values\":[]}");
+                reload(owner);
+            }
+            int delta = added ? 2 : 0;
+            if (!manager.contains(foreign) || manager.size() != recipes.size() + delta || output.num_recipes != before.count + delta
+                    || furnace.containsKey(zinc.itemID) != added
+                    || (added && furnace.get(zinc.itemID).getItem() != output))
+                throw new AssertionError("Native recipe leak at " + i);
+            if (!added && !original.equals(ItemState.read(zinc))) throw new AssertionError("Stale reverse index");
+            if (added && manager.stream().filter(recipe -> CraftingPacks.recipeId(recipe) != null)
+                    .filter(recipe -> Arrays.stream(recipe.getComponents()).anyMatch(s -> s != null && s.getItem() == zinc))
+                    .count() != 2) throw new AssertionError("Ingredient missing from native recipes");
+        }
+        var current = List.copyOf(manager);
+        var currentSlots = Map.copyOf(furnace);
+        var currentItems = List.of(ItemState.read(output), ItemState.read(zinc), ItemState.read(probe));
+        var broken = file(data, "example/recipe/zz_broken");
+        Files.writeString(broken, """
+                {"type":"minecraft:crafting_shapeless","ingredients":["probe:custom_item"],
+                 "result":{"id":"mite:copper_nugget"}}
+                """);
+        failConstructor = true;
+        try { reject(owner, "probe constructor failure"); }
+        finally { failConstructor = false; }
+        if (!current.equals(manager) || !currentSlots.equals(furnace)
+                || !currentItems.equals(List.of(ItemState.read(output), ItemState.read(zinc), ItemState.read(probe))))
+            throw new AssertionError("Partial constructor writes survived rollback");
+        Files.writeString(broken, """
+                {"type":"minecraft:smelting","ingredient":"minecraft:sand","result":{"id":"mite:copper_nugget"}}
+                """);
+        reject(owner, "Existing furnace input");
+        Files.writeString(broken, """
+                {"type":"minecraft:crafting_shaped","key":{"C":"#example:copper"},"pattern":["CCC","CCC","CCC"],
+                 "result":{"id":"mite:copper_nugget"}}
+                """);
+        reject(owner, "Not enough native recipe slots");
+        Files.delete(broken);
+        Files.delete(ingredient);
+        var shaped = file(data, "example/recipe/shaped");
+        Files.writeString(shaped, OFF);
+        reject(owner, "example:shaped");
+        if (!current.equals(manager) || !currentSlots.equals(furnace) || !DataMapPacks.requiresTagSync())
+            throw new AssertionError("Failed advancement validation changed recipes or tags");
+
+        var progress = new AdvancementPacks.Progress();
+        var other = new AdvancementPacks.Progress();
+        var client = new AdvancementSync();
+        var second = new AdvancementSync();
+        var messages = new ArrayList<String>();
+        var copper = Identifier.parse("example:copper");
+        progress.obtained(Item.ingotCopper, messages::add);
+        var craft = Identifier.parse("example:craft");
+        var first = Identifier.parse("example:shaped");
+        var oldRecipe = manager.stream().filter(r -> first.equals(CraftingPacks.recipeId(r))).findFirst().orElseThrow();
+        progress.crafted(oldRecipe, messages::add);
+        progress.flush(client::receive);
+        other.flush(second::receive);
+        if (!client.completed(copper) || second.completed(copper)) throw new AssertionError("Mixed player progress");
+        var hidden = new ArrayList<Path>();
+        for (var id : AdvancementPacks.order())
+            hidden.add(Files.writeString(file(data, id.getNamespace() + "/advancement/" + id.getPath()), OFF));
+        var zombie = file(data, "example/loot_table/entities/zombie");
+        Files.writeString(zombie, OFF);
+        var structure = file(data, "example/neoforge/structure_modifier/post");
+        var structureTag = file(data, "example/tags/worldgen/structure/houses");
+        Files.writeString(structureTag, "{\"values\":[\"example:post\"]}");
+        Files.writeString(structure, """
+                {"type":"neoforge:add_spawns","structures":"#example:houses",
+                 "spawners":{"type":"minecraft:pig","weight":4,"minCount":1,"maxCount":2}}
+                """);
+        var box = new StructureIndex.Box(0,0,0,4,4,4);
+        var index = new StructureIndex(List.of(new StructureIndex.Reference(Identifier.parse("example:post"), box, List.of(box))));
+        var plain = Identifier.parse("example:plain");
+        var plan = BiomeEdits.plan(plain);
+        Files.writeString(modifier, """
+                {"type":"neoforge:add_spawns","biomes":"example:plain",
+                 "spawners":{"type":"minecraft:pig","weight":4,"minCount":1,"maxCount":2}}
+                """);
+        reload(owner);
+        progress.flush(client::receive);
+        other.flush(second::receive);
+        if (!AdvancementPacks.order().isEmpty() || client.count(copper) != 0 || client.pollToast() != null
+                || second.visibilityRevision() == 0 || !DataMapPacks.requiresDefinitionSync()
+                || CraftingPacks.result(Identifier.parse("example:shaped")) != null)
+            throw new AssertionError("Deleted recipes or advancement progress still visible");
+        if (rollZombie() || plan.features().isEmpty() || !plan.equals(BiomeEdits.plan(plain))
+                || BiomeEdits.spawns(plain, EntityAnimal.class, List.of()).size() != 1)
+            throw new AssertionError("Wrong live spawn, generation or loot version");
+        var diagnostics = ModifierDiagnostics.of(Packet.class).execute("inspect", "example:plain_ore");
+        if (diagnostics.stream().noneMatch(line -> line.contains("requires_world_restart") && line.contains("example:ore"))
+                || StructureRules.spawns(index, 2, 2, 2, "animal", List.of()).size() != 1)
+            throw new AssertionError("Structure or restart diagnostics " + diagnostics);
+        Files.delete(structure);
+        Files.delete(structureTag);
+        for (var path : hidden) Files.delete(path);
+        Files.delete(zombie);
+        Files.delete(shaped);
+        Files.delete(modifier);
+        reload(owner);
+        progress.obtained(Item.ingotCopper, messages::add);
+        progress.flush(client::receive);
+        other.flush(second::receive);
+        if (!client.completed(copper) || second.completed(copper) || client.pollToast() != null || !messages.isEmpty()
+                || !rollZombie() || !BiomeEdits.spawns(plain, EntityAnimal.class, List.of()).isEmpty()
+                || DataMapPacks.requiresDefinitionSync())
+            throw new AssertionError("History, loot binding or spawn cache not restored");
+        if (client.count(craft) != 1 || CraftingPacks.recipeId(oldRecipe) != null
+                || !StructureRules.spawns(index, 2, 2, 2, "animal", List.of()).isEmpty())
+            throw new AssertionError("Stale structure or recipe index");
+        var secondRecipe = Identifier.parse("example:shapeless");
+        progress.crafted(manager.stream().filter(r -> secondRecipe.equals(CraftingPacks.recipeId(r))).findFirst().orElseThrow(),
+                messages::add);
+        progress.flush(client::receive);
+        if (!client.completed(craft) || !messages.equals(List.of("Copper work"))) throw new AssertionError("Retained criterion");
+        DataMapPacks.close(owner);
+        DataMapPacks.open(owner, save);
+        if (!BiomeEdits.plan(plain).features().isEmpty()) throw new AssertionError("Generation plan persisted after reopen");
+        DataMapPacks.close(owner);
+        if (!recipes.equals(manager) || !slots.equals(furnace) || !before.equals(ItemState.read(output))
+                || !original.equals(ItemState.read(zinc))) throw new AssertionError("Lost native startup state");
+        System.out.println("Reloaded game data 100 times and verified rollback");
+    }
+
+    private static boolean rollZombie() {
+        return LootPacks.rollEntity(Identifier.parse("zombie"), new EntityContext(null, false), new Random(1)).isPresent();
+    }
+}

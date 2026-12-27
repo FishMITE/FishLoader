@@ -239,3 +239,15 @@ tasks.register('checkModifierRelease') {
     description = 'Verify loot, biome and structure modifiers, generated resources and live save reload.'
     dependsOn 'checkPayloadRelease', ':builtins:fish-datagen:test', ':builtins:fish-worldgen:test', 'worldgenLaunchTest'
 }
+
+tasks.register('checkReloadRelease') {
+    group = 'verification'
+    description = 'Verify reload snapshots, native rollback, packaged listeners and dedicated server sync.'
+    dependsOn 'checkModifierRelease', ':builtins:fish-highway:test', 'registryLaunchTest', 'checkDimensionStorage'
+}
+
+tasks.register('checkReloadLogin', Exec) {
+    group = 'verification'
+    dependsOn 'prepareHighwayLive'
+    commandLine 'python3', '-B', 'tools/dimensions_login.py', '--reload-only'
+}

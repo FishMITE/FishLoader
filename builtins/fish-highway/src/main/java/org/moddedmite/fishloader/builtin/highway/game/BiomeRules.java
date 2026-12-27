@@ -7,6 +7,7 @@ import net.minecraft.*;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagFile;
 import net.neoforged.neoforge.common.world.BiomeModifier;
+import net.neoforged.neoforge.common.world.BiomeModifiers;
 import org.moddedmite.fishloader.builtin.highway.api.BiomeEdits;
 import static net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE;
 
@@ -17,21 +18,22 @@ public final class BiomeRules {
     private final Map<Identifier, Changes> compiled = new ConcurrentHashMap<>();
     private final Map<BiomeGenBase,Identifier> legacy = new IdentityHashMap<>();
     private final Map<BiomeGenBase,List<NativeOre>> ores = new IdentityHashMap<>();
-    private static volatile BiomeRules active;
+    private static BiomeRules active() {
+        var game = DataMapPacks.game();
+        return game == null ? null : game.biomes();
+    }
 
     static boolean matchesTag(Identifier tag, Identifier target) {
-        var rules = active;
+        var rules = active();
         return rules != null && rules.tags.getOrDefault(tag,Set.of()).contains(target);
     }
 
-    static void install(ModifierPacks.Snapshot snapshot) throws IOException {
-        if (snapshot.biomes().isEmpty()) return;
-        var rules = new BiomeRules(snapshot);
-        active = rules;
-        BiomeEdits.bind(id -> rules.changes(id).plan, rules::spawns);
+    static void bind() {
+        BiomeEdits.bind(id -> DataMapPacks.game().generation().changes(id).plan,
+                (id, category, base) -> active().spawns(id, category, base));
     }
 
-    private BiomeRules(ModifierPacks.Snapshot snapshot) throws IOException {
+    BiomeRules(ModifierPacks.Snapshot snapshot, PackResources resources) throws IOException {
         this.snapshot = snapshot;
         var bases = List.of(BiomeGenBase.ocean, BiomeGenBase.plains, BiomeGenBase.desert, BiomeGenBase.extremeHills,
                 BiomeGenBase.forest, BiomeGenBase.taiga, BiomeGenBase.swampland, BiomeGenBase.river,
@@ -50,7 +52,16 @@ public final class BiomeRules {
             overworld.add(new TagFile.TagEntry(id,false,true));
         }
         files.put(Identifier.parse("is_overworld"), overworld);
-        tags.putAll(WorldgenTags.load("biome", files));
+        tags.putAll(WorldgenTags.load(resources, "biome", files));
+        // Validate non-native selectors too, before a dimension asks for its first spawn list.
+        for (var entry : snapshot.biomes()) {
+            if (!(entry.value() instanceof BiomeModifiers.Rule rule)) continue;
+            for (var target : rule.biomes()) {
+                if (!target.tag()) changes(target.id());
+                else if (tags.containsKey(target.id())) tags.get(target.id()).forEach(this::changes);
+                else throw new IllegalArgumentException(entry.origin() + " missing biome tag " + target.id());
+            }
+        }
         var requests = new IdentityHashMap<BiomeGenBase,Set<Identifier>>();
         legacy.forEach((biome, id) -> {
             var selected = new LinkedHashSet<Identifier>();
@@ -62,9 +73,55 @@ public final class BiomeRules {
             if (!selected.isEmpty()) requests.put(biome, selected);
         });
         if (!requests.isEmpty()) {
-            var loader = new NativeOre.Loader();
+            var loader = new NativeOre.Loader(resources);
             requests.forEach((biome, ids) -> ores.put(biome, ids.stream().map(loader::get).toList()));
         }
+    }
+
+    record Pending(String biome, String kind, String target, Set<String> origins) {
+        boolean mentions(Identifier id) {
+            String path = "data/" + id.getNamespace() + "/neoforge/biome_modifier/" + id.getPath() + ".json";
+            return biome.equals(id.toString()) || target.equals(id.toString())
+                    || origins.stream().anyMatch(origin -> origin.endsWith(path));
+        }
+
+        String summary() { return "requires_world_restart " + biome + " " + kind + " " + target; }
+    }
+
+    List<Pending> pendingGeneration(BiomeRules fixed) {
+        if (fixed == this) return List.of();
+        var pending = new ArrayList<Pending>();
+        var ids = new TreeSet<>(compiled.keySet());
+        ids.addAll(fixed.compiled.keySet());
+        var empty = new Changes(new BiomeEdits.Plan(List.of(), List.of()), List.of());
+        for (var id : ids) {
+            var before = fixed.compiled.getOrDefault(id, empty).plan;
+            var after = changes(id).plan;
+            compare(pending, id, "feature", before.features(), after.features());
+            compare(pending, id, "carver", before.carvers(), after.carvers());
+        }
+        legacy.forEach((biome, id) -> {
+            var old = fixed.ores.getOrDefault(biome, List.of());
+            var next = ores.getOrDefault(biome, List.of());
+            for (var ore : next) if (!old.contains(ore))
+                pending.add(new Pending(id.toString(), "ore", ore.id().toString(), Set.of()));
+        });
+        pending.sort(Comparator.comparing(Pending::summary));
+        return List.copyOf(pending);
+    }
+
+    private static void compare(List<Pending> pending, Identifier biome, String kind,
+                                List<BiomeEdits.Edit> old, List<BiomeEdits.Edit> next) {
+        if (old.equals(next)) return;
+        var changed = new TreeMap<Identifier,Set<String>>();
+        for (int i = 0; i < Math.max(old.size(), next.size()); i++) {
+            if (i < old.size() && i < next.size() && old.get(i).equals(next.get(i))) continue;
+            for (var edits : List.of(old, next)) if (i < edits.size()) {
+                var edit = edits.get(i);
+                changed.computeIfAbsent(edit.id(), ignored -> new TreeSet<>()).add(edit.origin());
+            }
+        }
+        changed.forEach((id, origins) -> pending.add(new Pending(biome.toString(), kind, id.toString(), origins)));
     }
 
     private record Spawn(Class<?> type, int weight, int min, int max) {}
@@ -129,13 +186,14 @@ public final class BiomeRules {
     }
 
     public static List<?> nativeSpawns(BiomeGenBase biome, EnumCreatureType type, List<?> original) {
-        var rules = active;
+        var rules = active();
         var id = rules == null ? null : rules.legacy.get(biome);
         return id == null ? original : rules.spawns(id, type.getCreatureClass(), original);
     }
 
     public static void decorate(BiomeGenBase biome, World world, int x, int z) {
-        var rules = active;
+        var game = DataMapPacks.game();
+        var rules = game == null ? null : game.generation();
         if (rules == null || rules.ores.isEmpty() || world.isRemote || world.getDimensionId() != 0) return;
         for (var ore : rules.ores.getOrDefault(biome, List.of())) ore.place(world,x,z);
     }
