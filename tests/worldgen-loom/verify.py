@@ -36,20 +36,20 @@ with zipfile.ZipFile(jar) as archive:
                 name.endswith((".DataEntrypoint", ".datagen-cache")):
             sys.exit(f"Unexpected datagen entry in {jar}: {name}")
 for path, types in {
-    "recipe/peer": ["neoforge:mod_loaded", "neoforge:not"],
-    "advancement/peer": ["neoforge:mod_loaded", "example:spell_registered"],
-    "tags/item/peer": ["neoforge:mod_loaded", "example:spell_registered"],
-    "loot_table/entities/peer": ["neoforge:registered"],
-    "dimension/ridge": ["neoforge:always"],
+    "recipe/peer": ["fish:mod_loaded", "fish:not"],
+    "advancement/peer": ["fish:mod_loaded", "example:spell_registered"],
+    "tags/item/peer": ["fish:mod_loaded", "example:spell_registered"],
+    "loot_table/entities/peer": ["fish:registered"],
+    "dimension/ridge": ["fish:always"],
 }.items():
     entry = json.loads(expected[f"data/example/{path}.json"])
-    if [condition["type"] for condition in entry["neoforge:conditions"]] != types:
+    if [condition["type"] for condition in entry["fish:conditions"]] != types:
         sys.exit(f"Unexpected conditions for {path}")
-if "neoforge:conditions" in json.loads(expected["data/example/recipe/shaped.json"]):
+if "fish:conditions" in json.loads(expected["data/example/recipe/shaped.json"]):
     sys.exit("Recipe conditions escaped their scope")
 
 weight = json.loads(expected["data/example/data_maps/example/values/weight.json"])
-if weight["values"]["example:base"] != 7 or weight["values"]["event_peer:extra"]["neoforge:conditions"][0]["modid"] != "event_peer":
+if weight["values"]["example:base"] != 7 or weight["values"]["event_peer:extra"]["fish:conditions"][0]["modid"] != "event_peer":
     sys.exit("Missing custom registry data map or guarded entry")
 if json.loads(expected["data/example/data_maps/worldgen/biome/rain.json"])["values"] != {"example:plain": 8}:
     sys.exit("Unexpected biome data map")
@@ -60,14 +60,14 @@ owners = {path: owner for owner, _, path in
 
 for path, kind, key, value, owner in (
     ("loot_modifiers/zombie_bonus", "fish:add_item", "entity", "minecraft:zombie", "Global Loot Modifiers"),
-    ("neoforge/biome_modifier/plain_ore", "neoforge:add_features", "features", "example:ore", "registry entries"),
-    ("neoforge/structure_modifier/post_pigs", "neoforge:add_spawns", "structures", "example:post", "registry entries"),
+    ("fish/biome_modifier/plain_ore", "fish:add_features", "features", "example:ore", "registry entries"),
+    ("fish/structure_modifier/post_pigs", "fish:add_spawns", "structures", "example:post", "registry entries"),
 ):
     file = f"data/example/{path}.json"
     rule = json.loads(expected[file])
     if rule["type"] != kind or rule[key] != value or owners.get(file) != "example/server/" + owner:
         sys.exit(f"Wrong modifier output or provider for {file}")
-    if kind == "fish:add_item" and rule.get("neoforge:conditions") != [{"type": "neoforge:always"}]:
+    if kind == "fish:add_item" and rule.get("fish:conditions") != [{"type": "fish:always"}]:
         sys.exit("Lost loot modifier conditions")
 
 for folder, keys in {"dimension": {"ridge", "basin"}, "dimension_type": {"sky", "midnight"}}.items():

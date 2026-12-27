@@ -39,7 +39,7 @@ class ModifierDataTest {
         var json = JsonParser.parseString(files.get(root.resolve("data/test/loot_modifiers/bonus.json"))).getAsJsonObject();
         assertEquals("minecraft:killed_by_player", json.getAsJsonObject("condition").get("condition").getAsString());
         assertEquals(25,json.get("priority").getAsInt());
-        assertEquals("other",json.getAsJsonArray("neoforge:conditions").get(0).getAsJsonObject().get("modid").getAsString());
+        assertEquals("other",json.getAsJsonArray("fish:conditions").get(0).getAsJsonObject().get("modid").getAsString());
     }
 
     @Test void duplicateRuleFailsBeforeWriting() {

@@ -14,8 +14,8 @@ import org.moddedmite.fishloader.api.event.ModEvents;
 import org.moddedmite.fishloader.builtin.highway.api.ConditionDiagnostics;
 
 final class ModifierPacks {
-    private static final Identifier NONE = Identifier.parse("neoforge:none");
-    private static final Identifier INDEX = Identifier.parse("neoforge:global_loot_modifiers");
+    private static final Identifier NONE = Identifier.parse("fish:none");
+    private static final Identifier INDEX = Identifier.parse("fish:global_loot_modifiers");
     private static final ModifierPacks INSTANCE = new ModifierPacks();
 
     private static final class Types<T> {
@@ -177,8 +177,8 @@ final class ModifierPacks {
             drops = drops.stream().sorted(Comparator.comparingInt(
                     (Entry<IGlobalLootModifier> e) -> e.value.priority()).reversed()).toList();
         }
-        var biome = read("neoforge/biome_modifier", biomes, null, roots, ops, report, sources);
-        var structure = read("neoforge/structure_modifier", structures, null, roots, ops, report, sources);
+        var biome = read("fish/biome_modifier", biomes, null, roots, ops, report, sources);
+        var structure = read("fish/structure_modifier", structures, null, roots, ops, report, sources);
         return new Snapshot(drops, biome, structure, List.copyOf(sources));
     }
 }

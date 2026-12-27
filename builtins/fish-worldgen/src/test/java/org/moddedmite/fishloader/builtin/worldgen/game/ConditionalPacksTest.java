@@ -27,7 +27,7 @@ class ConditionalPacksTest {
         Path file = save.resolve("data").resolve(name);
         Files.createDirectories(file.getParent());
         return Files.writeString(file, """
-                {"neoforge:conditions":[{"type":"neoforge:mod_loaded","modid":"extra"}],"neoforge:value":%s}
+                {"fish:conditions":[{"type":"fish:mod_loaded","modid":"extra"}],"fish:value":%s}
                 """.formatted(body));
     }
 
@@ -48,7 +48,7 @@ class ConditionalPacksTest {
             assertEquals(basePack, active.history().get(key).getLast().pack());
             assertThrows(IllegalArgumentException.class, () -> session.load(List.of(basePack, higher), enabled, ignored -> {}));
             Files.writeString(settings, """
-                    {"neoforge:conditions":[{"type":"unknown:condition"}]}
+                    {"fish:conditions":[{"type":"unknown:condition"}]}
                     """);
             var error = assertThrows(IllegalArgumentException.class, () -> session.load(List.of(basePack, higher), ignored -> {}));
             for (String part : List.of("override", "probe:ridge", "ridge.json", "unknown:condition"))
@@ -89,7 +89,7 @@ class ConditionalPacksTest {
             assertTrue(Files.readString(reports.resolve("skipped.json")).contains("MOD_NOT_LOADED"));
             assertTrue(Files.readString(reports.resolve("dependencies.json")).contains("mod extra"));
             Files.writeString(file, """
-                    {"neoforge:conditions":[{"type":"extra:unknown"}]}
+                    {"fish:conditions":[{"type":"extra:unknown"}]}
                     """);
             assertThrows(IllegalArgumentException.class, () ->
                     loader.reload(42, WorldgenRandom.Algorithm.LEGACY, List.of(base.getParent(), save)));

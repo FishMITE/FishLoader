@@ -27,8 +27,8 @@ class ConditionalDataTest {
 
     private List<ICondition> conditions(String path) throws IOException {
         var json = JsonParser.parseString(Files.readString(root.resolve("gen/data/" + path + ".json"))).getAsJsonObject();
-        if (!json.has("neoforge:conditions")) return List.of();
-        return ICondition.LIST_CODEC.parse(JsonOps.INSTANCE, json.get("neoforge:conditions")).getOrThrow();
+        if (!json.has("fish:conditions")) return List.of();
+        return ICondition.LIST_CODEC.parse(JsonOps.INSTANCE, json.get("fish:conditions")).getOrThrow();
     }
 
     private DataGenerator generator(String inventory) throws IOException {
@@ -111,7 +111,7 @@ class ConditionalDataTest {
         gen.run(false);
         assertEquals(List.of(never()), conditions("test/worldgen/test/item"));
         var json = Files.readString(root.resolve("gen/data/test/worldgen/test/item.json"));
-        assertEquals(3, JsonParser.parseString(json).getAsJsonObject().get("neoforge:value").getAsInt());
+        assertEquals(3, JsonParser.parseString(json).getAsJsonObject().get("fish:value").getAsInt());
         entries.withConditions(ResourceKey.create(type, Identifier.parse("test:unknown")), always());
         assertThrows(IllegalArgumentException.class, () -> gen.run(true));
     }

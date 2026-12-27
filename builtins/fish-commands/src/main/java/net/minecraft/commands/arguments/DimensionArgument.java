@@ -24,6 +24,7 @@ public final class DimensionArgument implements SerializableArgument.ContextFree
     public static final Identifier THE_NETHER = Identifier.withDefaultNamespace("the_nether");
     public static final Identifier THE_END = Identifier.withDefaultNamespace("the_end");
     public static final Identifier UNDERWORLD = Identifier.parse("mite:underworld");
+    private static final String NUMERIC_NAMESPACE = "fish_dimension";
     private static final DynamicCommandExceptionType ERROR_INVALID_VALUE =
             new DynamicCommandExceptionType(id -> new LiteralMessage("Unknown dimension '" + id + "'"));
     private static final List<String> EXAMPLES = List.of("minecraft:overworld", "minecraft:the_nether", "minecraft:the_end", "mite:underworld");
@@ -59,7 +60,7 @@ public final class DimensionArgument implements SerializableArgument.ContextFree
         if (THE_NETHER.equals(id)) return -1;
         if (THE_END.equals(id)) return 1;
         if (UNDERWORLD.equals(id)) return -2;
-        if ("dimension".equals(id.getNamespace())) {
+        if (NUMERIC_NAMESPACE.equals(id.getNamespace())) {
             try {
                 return Integer.parseInt(id.getPath());
             } catch (NumberFormatException ignored) {
@@ -75,7 +76,7 @@ public final class DimensionArgument implements SerializableArgument.ContextFree
             case -1 -> THE_NETHER;
             case 1 -> THE_END;
             case -2 -> UNDERWORLD;
-            default -> Identifier.fromNamespaceAndPath("dimension", Integer.toString(dimId));
+            default -> Identifier.fromNamespaceAndPath(NUMERIC_NAMESPACE, Integer.toString(dimId));
         };
     }
 

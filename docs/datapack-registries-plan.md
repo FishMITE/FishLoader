@@ -50,7 +50,7 @@ event.reloadableRegistry(OFFER, Offer.CODEC);
 
 **38A　声明表。** 在 `RegistryBootstrap` 已收齐静态表、派发 `RegisterDataMapTypesEvent` 之前，在两端模组总线各派发一次 `NewDatapackRegistryEvent`。收集键、所属模组、生命周期、磁盘 Codec 和可选网络 Codec。声明结束后封闭写入口。拒绝与静态表、专用目录、其他动态表冲突的声明，包含目录前缀重叠造成的重复扫描。错误列出双方来源。动态条目不派发 `RegisterEvent`。
 
-**38B　读文件。** 复用 `PackResources` 的覆盖链与严格 JSON 读取。目录沿用 `DataMapLoader.getFolderLocation`，条目命名空间取自 `data/` 下的第一段。按包优先级取同 ID 最高层，再判断 `neoforge:conditions`，条件为假时屏蔽低层。不要求资源提供者调用 `enable`。按条目 ID 排序后注册，错误带表键、条目 ID、包和相对路径。磁盘 Codec 支持对象、数组和标量，保留对象入口原有检查，给动态条目增加严格的任意 JSON 值入口。
+**38B　读文件。** 复用 `PackResources` 的覆盖链与严格 JSON 读取。目录沿用 `DataMapLoader.getFolderLocation`，条目命名空间取自 `data/` 下的第一段。按包优先级取同 ID 最高层，再判断 `fish:conditions`，条件为假时屏蔽低层。不要求资源提供者调用 `enable`。按条目 ID 排序后注册，错误带表键、条目 ID、包和相对路径。磁盘 Codec 支持对象、数组和标量，保留对象入口原有检查，给动态条目增加严格的任意 JSON 值入口。
 
 **38C　先跑通一张表。** 先用只含整数价格的 `reloadableRegistry`。在 `DataMapPacks.apply` 收集监听器前构建候选表，冻结后把组合查询传给 `ReloadableServerResources.prepare`，随 `DataMapPacks.Snapshot` 发布。监听器通过 `getRegistryLookup()` 读候选值。运行时通过 `ReloadableServerResources.current().getConditionContext().registries()` 读已提交值。打开、覆盖、失败保留旧价、关服清理跑通后再加入跨表引用。
 

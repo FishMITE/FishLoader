@@ -17,7 +17,7 @@ import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
 final class ReloadChecks {
     static boolean failConstructor;
     private static final String OFF = """
-            {"neoforge:conditions":[{"type":"neoforge:mod_loaded","modid":"missing"}]}
+            {"fish:conditions":[{"type":"fish:mod_loaded","modid":"missing"}]}
             """;
     private static final String ZINC = """
             {"values":["example:zinc"]}
@@ -74,9 +74,9 @@ final class ReloadChecks {
         var recipes = List.copyOf(manager);
         Map<Integer,ItemStack> furnace = FurnaceRecipes.smelting().getSmeltingList();
         var slots = Map.copyOf(furnace);
-        var modifier = file(data, "example/neoforge/biome_modifier/plain_ore");
+        var modifier = file(data, "example/fish/biome_modifier/plain_ore");
         Files.writeString(modifier, """
-                {"type":"neoforge:add_features","biomes":"example:plain","features":"example:ore","step":"raw_generation"}
+                {"type":"fish:add_features","biomes":"example:plain","features":"example:ore","step":"raw_generation"}
                 """);
         DataMapPacks.open(owner, save);
         for (int i = 0; i <= 100; i++) {
@@ -145,11 +145,11 @@ final class ReloadChecks {
             hidden.add(Files.writeString(file(data, id.getNamespace() + "/advancement/" + id.getPath()), OFF));
         var zombie = file(data, "example/loot_table/entities/zombie");
         Files.writeString(zombie, OFF);
-        var structure = file(data, "example/neoforge/structure_modifier/post");
+        var structure = file(data, "example/fish/structure_modifier/post");
         var structureTag = file(data, "example/tags/worldgen/structure/houses");
         Files.writeString(structureTag, "{\"values\":[\"example:post\"]}");
         Files.writeString(structure, """
-                {"type":"neoforge:add_spawns","structures":"#example:houses",
+                {"type":"fish:add_spawns","structures":"#example:houses",
                  "spawners":{"type":"minecraft:pig","weight":4,"minCount":1,"maxCount":2}}
                 """);
         var box = new StructureIndex.Box(0,0,0,4,4,4);
@@ -157,7 +157,7 @@ final class ReloadChecks {
         var plain = Identifier.parse("example:plain");
         var plan = BiomeEdits.plan(plain);
         Files.writeString(modifier, """
-                {"type":"neoforge:add_spawns","biomes":"example:plain",
+                {"type":"fish:add_spawns","biomes":"example:plain",
                  "spawners":{"type":"minecraft:pig","weight":4,"minCount":1,"maxCount":2}}
                 """);
         reload(owner);

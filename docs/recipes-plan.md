@@ -11,7 +11,7 @@
 ```json
 {
   "type": "workshop:cut",
-  "ingredient": { "neoforge:ingredient_type": "workshop:batch", "minimum": 2 },
+  "ingredient": { "fish:ingredient_type": "workshop:batch", "minimum": 2 },
   "offer": "example:copper"
 }
 ```
@@ -30,7 +30,7 @@
 
 ```json
 {
-  "neoforge:ingredient_type": "neoforge:difference",
+  "fish:ingredient_type": "fish:difference",
   "base": "#dimension_live:live",
   "subtracted": "minecraft:iron_ingot"
 }
@@ -46,7 +46,7 @@
 | --- | --- | --- |
 | `BuiltInRegistries.RECIPE_SERIALIZER` | `workshop:cut` | JSON 顶层 `type` 选择的 `MapCodec`，启动注册 |
 | `BuiltInRegistries.RECIPE_TYPE` | `workshop:cutting` | `recipe.getType()` 决定查询分组，多个序列化器可共用，启动注册 |
-| `NeoForgeRegistries.INGREDIENT_TYPES` | `neoforge:difference` | 对象原料用 `neoforge:ingredient_type` 分派，表键为 `neoforge:ingredient_serializer` |
+| `NeoForgeRegistries.INGREDIENT_TYPES` | `fish:difference` | 对象原料用 `fish:ingredient_type` 分派，表键为 `fish:ingredient_serializer` |
 | `RecipeHolder` | `example:cut_copper` | ID 来自文件路径，每次完整加载重建机器配方和查询索引 |
 
 继续由 `PackResources` 和 `CraftingPacks` 管理唯一的 `recipe/` 目录。三个类型表走静态注册流程。配方条目复用游戏数据快照，避免再为同一目录声明阶段 38 的动态表。工作台和熔炉继续由 R196 执行，首版 `RecipeManager` 只查询模组机器配方，不枚举 Legacy 或原版 Java 配方。
@@ -77,7 +77,7 @@ var preview = manager.getRecipeFor(CUTTING.get(), input, world)
 
 **39E　自定义原料。** 新增 `IngredientType<T>`、`ICustomIngredient` 和原料类型注册表。支持 `test(stack)`、`items()`、`isSimple()`、`getType()`、`toVanilla()`。实现须具备值相等语义，测试不得修改栈。简单原料的成员列表必须与匹配结果等价。复杂原料的候选项只用于枚举，匹配必须检查真实栈。用一个依赖栈状态的模组原料验证相同物品可以得到不同结果。
 
-**39F　组合。** 提供 `neoforge:compound`（并集）、`neoforge:intersection`（交集），两者使用 `children`，以及 `neoforge:difference`（差集），使用 `base` 和 `subtracted`。允许嵌套，限制递归深度和节点总数。只要子项有复杂匹配就保留谓词，不能用默认栈试算后删除可能匹配的成员。拒绝无子项、未知类型、缺失必需标签和最终为空的原料。
+**39F　组合。** 提供 `fish:compound`（并集）、`fish:intersection`（交集），两者使用 `children`，以及 `fish:difference`（差集），使用 `base` 和 `subtracted`。允许嵌套，限制递归深度和节点总数。只要子项有复杂匹配就保留谓词，不能用默认栈试算后删除可能匹配的成员。拒绝无子项、未知类型、缺失必需标签和最终为空的原料。
 
 ## 39G–I · 接入 MITE 和动态数据
 

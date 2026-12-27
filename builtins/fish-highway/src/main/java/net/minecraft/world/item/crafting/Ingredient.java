@@ -50,7 +50,7 @@ public final class Ingredient {
     }
 
     private static final Codec<ICustomIngredient> CUSTOM = INGREDIENT_TYPES.byNameCodec()
-            .dispatch("neoforge:ingredient_type", ICustomIngredient::getType, Ingredient::codec);
+            .dispatch("fish:ingredient_type", ICustomIngredient::getType, Ingredient::codec);
     public static final Codec<Ingredient> CODEC = Codec.either(CUSTOM,
             Codec.either(Codec.STRING, Identifier.CODEC.listOf())).xmap(
             v -> v.map(Ingredient::new, Ingredient::new),

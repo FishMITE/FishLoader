@@ -8,5 +8,5 @@ import net.neoforged.neoforge.registries.datamaps.DataMapType;
 public final class NeoForgeDataMaps {
     private NeoForgeDataMaps() {}
     public static final DataMapType<Block, Flammable> FLAMMABLE = DataMapType.builder(
-            Identifier.parse("neoforge:flammable"), Registries.BLOCK, Flammable.CODEC).synced(Flammable.CODEC, false).build();
+            Identifier.parse("fish:flammable"), Registries.BLOCK, Flammable.CODEC).synced(Flammable.CODEC, false).build();
 }

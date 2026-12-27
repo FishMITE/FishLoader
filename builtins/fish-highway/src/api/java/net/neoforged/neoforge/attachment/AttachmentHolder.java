@@ -7,7 +7,7 @@ import net.neoforged.neoforge.registries.NeoForgeRegistries;
 /** Confined to the thread owning the game object. */
 @SuppressWarnings("unchecked")
 public abstract class AttachmentHolder implements IAttachmentHolder {
-    public static final String ATTACHMENTS_NBT_KEY = "neoforge:attachments";
+    public static final String ATTACHMENTS_NBT_KEY = "fish:attachments";
     private IdentityHashMap<AttachmentType<?>, Object> values;
 
     private static void validate(AttachmentType<?> type) {

@@ -49,7 +49,7 @@ class ConditionsTest {
         var condition = and(always(), modLoaded("example"), itemRegistered("test", "copper"),
                 not(itemTagEmpty("c:metals")), or(never(), tagEmpty(EMPTY)), not(registered(MAGIC, COPPER)));
         var json = ICondition.CODEC.encodeStart(JsonOps.INSTANCE, condition).getOrThrow();
-        assertEquals("neoforge:and", json.getAsJsonObject().get("type").getAsString());
+        assertEquals("fish:and", json.getAsJsonObject().get("type").getAsString());
         var decoded = ICondition.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
         assertEquals(condition, decoded);
         assertTrue(decoded.test(context));
@@ -57,7 +57,7 @@ class ConditionsTest {
         assertFalse(itemRegistered("test:missing").test(context));
         assertFalse(modLoaded("absent").test(context));
         assertEquals(JsonParser.parseString("""
-                {"type":"neoforge:registered","value":"test:copper"}
+                {"type":"fish:registered","value":"test:copper"}
                 """), ICondition.CODEC.encodeStart(ops, itemRegistered(COPPER)).getOrThrow());
         assertTrue(and().test(context));
         assertFalse(or().test(context));
@@ -90,7 +90,7 @@ class ConditionsTest {
         var body = new JsonObject();
         ICondition.writeConditions(provider, body, registered(key), tagEmpty(METALS));
         var failure = assertThrows(JsonParseException.class, () -> ICondition.conditionsMatched(scoped, body));
-        assertTrue(failure.getMessage().contains("neoforge:conditions[1]"));
+        assertTrue(failure.getMessage().contains("fish:conditions[1]"));
         assertTrue(failure.getMessage().contains("before binding"));
         assertThrows(IllegalStateException.class, provider::jsonOps);
         assertSame(registry, RegistryOps.lookup(scoped, MAGIC).getOrThrow());
@@ -101,14 +101,14 @@ class ConditionsTest {
         var body = Codec.PASSTHROUGH.xmap(value -> reads.incrementAndGet(), ignored -> { throw new AssertionError(); });
         var codec = ConditionalOps.createConditionalCodec(body);
         var skipped = JsonParser.parseString("""
-                {"neoforge:conditions":[{"type":"neoforge:mod_loaded","modid":"absent"}],"invalid":1}
+                {"fish:conditions":[{"type":"fish:mod_loaded","modid":"absent"}],"invalid":1}
                 """);
         assertTrue(codec.parse(ops, skipped).getOrThrow().isEmpty());
         for (var invalid : List.of("null", "{}", "[{}]", "[null]",
-                "[{\"type\":\"neoforge:mod_loaded\",\"modid\":\"\"}]",
-                "[{\"type\":\"neoforge:tag_empty\",\"tag\":\"test:\"}]",
-                "[{\"type\":\"neoforge:never\"},{\"type\":\"other:unknown\"}]")) {
-            var input = JsonParser.parseString("{\"neoforge:conditions\":" + invalid + "}");
+                "[{\"type\":\"fish:mod_loaded\",\"modid\":\"\"}]",
+                "[{\"type\":\"fish:tag_empty\",\"tag\":\"test:\"}]",
+                "[{\"type\":\"fish:never\"},{\"type\":\"other:unknown\"}]")) {
+            var input = JsonParser.parseString("{\"fish:conditions\":" + invalid + "}");
             assertTrue(codec.parse(ops, input).isError(), invalid);
         }
         assertEquals(0, reads.get());
@@ -122,7 +122,7 @@ class ConditionsTest {
         builder.addCondition(never());
         var json = codec.encodeStart(ops, Optional.of(value)).getOrThrow();
         var expected = JsonParser.parseString("""
-                {"neoforge:conditions":[{"type":"neoforge:mod_loaded","modid":"example"}],"count":3}
+                {"fish:conditions":[{"type":"fish:mod_loaded","modid":"example"}],"count":3}
                 """);
         assertEquals(expected, json);
         assertEquals(value, codec.parse(ops, json).getOrThrow().orElseThrow());
@@ -137,7 +137,7 @@ class ConditionsTest {
         var value = Optional.of(new WithConditions<>(List.of(1, 2), always()));
         var json = codec.encodeStart(ops, value).getOrThrow();
         assertEquals(JsonParser.parseString("""
-                {"test:if":[{"type":"neoforge:always"}],"neoforge:value":[1,2]}
+                {"test:if":[{"type":"fish:always"}],"fish:value":[1,2]}
                 """), json);
         assertEquals(value, codec.parse(ops, json).getOrThrow());
         var plain = Optional.of(new WithConditions<>(List.of(3)));
@@ -150,8 +150,8 @@ class ConditionsTest {
     @Test void listsFilterPerElementAndPreserveOrder() {
         var codec = ConditionalOps.decodeListWithElementConditions(Codec.INT);
         var input = JsonParser.parseString("""
-                [1, {"neoforge:conditions":[{"type":"neoforge:never"}],"neoforge:value":"invalid"},
-                 {"neoforge:conditions":[],"neoforge:value":2}, 3]
+                [1, {"fish:conditions":[{"type":"fish:never"}],"fish:value":"invalid"},
+                 {"fish:conditions":[],"fish:value":2}, 3]
                 """);
         assertEquals(List.of(1, 2, 3), codec.parse(ops, input).getOrThrow());
         assertTrue(codec.parse(ops, JsonParser.parseString("[1,\"invalid\"]")).isError());
@@ -170,11 +170,11 @@ class ConditionsTest {
 
     @Test void reservedFieldsCannotOverwritePayload() {
         var codec = ConditionalOps.createConditionalCodecWithConditions(Codec.unboundedMap(Codec.STRING, Codec.INT));
-        for (var field : List.of("neoforge:conditions", "neoforge:value")) {
+        for (var field : List.of("fish:conditions", "fish:value")) {
             assertTrue(codec.encodeStart(ops, Optional.of(new WithConditions<>(Map.of(field, 2), always()))).isError());
         }
         assertTrue(codec.parse(ops, JsonParser.parseString("""
-                {"neoforge:conditions":[],"neoforge:value":{},"other":1}
+                {"fish:conditions":[],"fish:value":{},"other":1}
                 """)).isError());
     }
 }

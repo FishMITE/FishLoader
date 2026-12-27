@@ -105,9 +105,9 @@ public final class CraftingPacks {
         Registry.register(RECIPE_SERIALIZER, "minecraft:crafting_shaped", new RecipeSerializer<>(CraftingDefinition.SHAPED));
         Registry.register(RECIPE_SERIALIZER, "minecraft:crafting_shapeless", new RecipeSerializer<>(CraftingDefinition.SHAPELESS));
         Registry.register(RECIPE_SERIALIZER, "minecraft:smelting", new RecipeSerializer<>(SmeltingDefinition.MAP_CODEC));
-        Registry.register(INGREDIENT_TYPES, "neoforge:compound", CompoundIngredient.TYPE);
-        Registry.register(INGREDIENT_TYPES, "neoforge:difference", DifferenceIngredient.TYPE);
-        Registry.register(INGREDIENT_TYPES, "neoforge:intersection", IntersectionIngredient.TYPE);
+        Registry.register(INGREDIENT_TYPES, "fish:compound", CompoundIngredient.TYPE);
+        Registry.register(INGREDIENT_TYPES, "fish:difference", DifferenceIngredient.TYPE);
+        Registry.register(INGREDIENT_TYPES, "fish:intersection", IntersectionIngredient.TYPE);
     }
 
     static boolean deferred(JsonObject json) {

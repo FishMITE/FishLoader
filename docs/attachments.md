@@ -35,7 +35,7 @@ static final Supplier<AttachmentType<Integer>> MANA =
         .build());
 ```
 
-在服务端调用 `player.setData(MANA, 80)`。实体、方块实体与区块数据写入各自 NBT 的 `neoforge:attachments`。维度数据在首次访问时加载，使用存档内的维度编号区分 `fish_attachments_<id>`。迁移存档时保留维度映射文件。
+在服务端调用 `player.setData(MANA, 80)`。实体、方块实体与区块数据写入各自 NBT 的 `fish:attachments`。维度数据在首次访问时加载，使用存档内的维度编号区分 `fish_attachments_<id>`。迁移存档时保留维度映射文件。
 
 - 未配置序列化的附件只保存在当前对象上。非死亡重建复制可序列化附件，死亡重建只复制启用 `copyOnDeath()` 的类型。默认通过序列化往返复制，也可以声明 `copyHandler`。
 - 对区块和方块实体调用 `setData` 或 `removeData` 会标记持久化修改。原地修改可变对象后应显式调用 `setData`。

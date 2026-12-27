@@ -68,7 +68,7 @@ class DataMapPacksTest {
         assertEquals(List.of("a","b","c"), fire.getData(type));
         assertEquals(1, events.size());
         write("b", """
-                {"replace":true,"neoforge:conditions":[{"type":"neoforge:never"}],"values":{}}
+                {"replace":true,"fish:conditions":[{"type":"fish:never"}],"values":{}}
                 """);
         load(loader);
         assertEquals(List.of("a","drop","b"), fire.getData(type));

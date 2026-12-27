@@ -240,6 +240,12 @@ class ArgumentsAndProtocolTest {
         assertEquals(DimensionArgument.UNDERWORLD, capturedDim.get());
         assertEquals(-2, DimensionArgument.toNumericDimensionId(capturedDim.get()));
 
+        assertEquals(OptionalInt.of(1), commands.tryPerformPrefixedCommand(src, "/dim fish_dimension:42"));
+        assertEquals(Identifier.parse("fish_dimension:42"), capturedDim.get());
+        assertEquals(42, DimensionArgument.toNumericDimensionId(capturedDim.get()));
+        assertEquals(Identifier.parse("fish_dimension:42"), DimensionArgument.fromNumericDimensionId(42));
+        assertNull(DimensionArgument.toNumericDimensionId(Identifier.parse("dimension:42")));
+
         assertEquals(OptionalInt.of(1), commands.tryPerformPrefixedCommand(src, "/rng 2..8"));
         assertTrue(capturedRange.get().matches(2));
         assertTrue(capturedRange.get().matches(8));

@@ -1,5 +1,5 @@
 {
-  "type": "neoforge:clear_spawns",
+  "type": "fish:clear_spawns",
   "structures": "probe:span",
   "categories": "monster"
 }

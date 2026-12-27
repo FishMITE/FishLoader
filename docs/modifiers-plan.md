@@ -5,15 +5,15 @@
 ## 36A–C · 注册、资源和排序
 
 - A 在 fish-highway 复用注册、条件和标签体系。公共接口沿用 net.neoforged.neoforge.common.loot 下的 IGlobalLootModifier 和 common.world 下的 BiomeModifier、StructureModifier。先定义可用的上下文、类型注册和构建器，逐项记录与 26.4 的签名差异。运行时适配留在 Fish 自有包，检查 HighwayExports 和独立服务端类加载。
-- B 读取 data/<namespace>/loot_modifiers/<path>.json、data/<namespace>/neoforge/biome_modifier/<path>.json 和 data/<namespace>/neoforge/structure_modifier/<path>.json。资源 ID 与 type 分开。不同 ID 共存，同 ID 由高优先级包覆盖。支持 neoforge:none 禁用世界生成项。记录来源包、文件、条件和覆盖链。
-- C Loot 默认按 26.4 的 priority 降序执行，默认值 1000，同优先级按资源 ID 升序。若存在有效的 data/neoforge/loot_modifiers/global_loot_modifiers.json，整个 Loot 集合切换到旧列表模式，仅执行列出的条目，按 replace 和 entries 合并，重复 ID 以最后位置为准。世界生成按 BEFORE_EVERYTHING → ADD → REMOVE → MODIFY → AFTER_EVERYTHING 全局分轮，同轮按资源 ID 排序。所有解析、绑定、校验在候选快照上完成，失败保留原快照。首次启动对无效必需引用明确报错。
+- B 读取 data/<namespace>/loot_modifiers/<path>.json、data/<namespace>/fish/biome_modifier/<path>.json 和 data/<namespace>/fish/structure_modifier/<path>.json。资源 ID 与 type 分开。不同 ID 共存，同 ID 由高优先级包覆盖。支持 fish:none 禁用世界生成项。记录来源包、文件、条件和覆盖链。
+- C Loot 默认按 26.4 的 priority 降序执行，默认值 1000，同优先级按资源 ID 升序。若存在有效的 data/fish/loot_modifiers/global_loot_modifiers.json，整个 Loot 集合切换到旧列表模式，仅执行列出的条目，按 replace 和 entries 合并，重复 ID 以最后位置为准。世界生成按 BEFORE_EVERYTHING → ADD → REMOVE → MODIFY → AFTER_EVERYTHING 全局分轮，同轮按资源 ID 排序。所有解析、绑定、校验在候选快照上完成，失败保留原快照。首次启动对无效必需引用明确报错。
 
 验收覆盖反转模组发现顺序、同名不同命名空间、条件跳过、缺失目标、覆盖禁用和失败回滚。
 
 ## 36D–F · Loot
 
 - D 在 LootPacks 统一封装顶层结算，覆盖已绑定方块、实体和 fillOnce 容器。LootTables 内部子表仅计算原始结果。保留成功空掉落的所有权和容器一次性标记。
-- E 优先实现 neoforge:add_table，另提供 fish:add_item、fish:remove_item、fish:replace_item。复用已有条件，补表 ID 过滤。追加表也走原始结算，校验上下文、展开预算与递归路径。每条规则看到上一条的输出，未匹配规则不额外消耗随机数。
+- E 优先实现 fish:add_table，另提供 fish:add_item、fish:remove_item、fish:replace_item。复用已有条件，补表 ID 过滤。追加表也走原始结算，校验上下文、展开预算与递归路径。每条规则看到上一条的输出，未匹配规则不额外消耗随机数。
 - F 单独接入未绑定 MITE 掉落。逐条核实普通破坏、收获、爆炸和实体死亡在实际生成物品前的出口，保留原物品数据、经验及其他副作用。能可靠捕获完整列表的路径才开放，缺失表 ID 时禁止误匹配表条件。列出支持矩阵。
 
 验收要求嵌套表只修饰一次、空结果能追加、清空后不回退、重开箱不重滚、禁用全部规则后固定种子结果不变。
@@ -40,7 +40,7 @@
 
 ## 当前 API 边界
 
-模组在模组事件总线上监听 net.neoforged.neoforge.common.RegisterModifierTypesEvent，通过 registerLoot、registerBiome、registerStructure 提交 Identifier 和 MapCodec。三类独立注册，事件在标签绑定后派发。条件使用 neoforge:conditions，高层同 ID 资源条件不成立时屏蔽低层定义。文件顺序遵循[存档数据包](data-maps.md#存档数据包)的优先级。启动加载失败终止启动，内部重复加载失败保留旧快照，尚无公开热重载入口。
+模组在模组事件总线上监听 net.neoforged.neoforge.common.RegisterModifierTypesEvent，通过 registerLoot、registerBiome、registerStructure 提交 Identifier 和 MapCodec。三类独立注册，事件在标签绑定后派发。条件使用 fish:conditions，高层同 ID 资源条件不成立时屏蔽低层定义。文件顺序遵循[存档数据包](data-maps.md#存档数据包)的优先级。启动加载失败终止启动，内部重复加载失败保留旧快照，尚无公开热重载入口。
 
 当前 Loot 使用 Fish LootDefinition 的 Drop 和 Context，世界生成使用 Identifier 与精简 Builder。与 26.4 的 ItemStack、Holder 和完整设置构建器签名存在差异。自定义 Codec 负责其引用校验。群系的运行时支持范围见下文。
 
@@ -63,7 +63,7 @@
 | fish:add_item | item、可选 count | 追加一组物品 |
 | fish:remove_item | item | 移除所有匹配组 |
 | fish:replace_item | item、replacement | 保留数量，用新物品的默认数据替换，超出堆叠上限时拆分 |
-| neoforge:add_table | table | 按当前上下文执行原始子表，不再次执行修改器 |
+| fish:add_table | table | 按当前上下文执行原始子表，不再次执行修改器 |
 
 目标选择用顶层 target_table、block 或 entity。block 和 entity 互斥，均可与 target_table 取交集。无选择器时仅作用于显式绑定表和 fillOnce。原生路径没有表 ID，必须显式指定 block 或 entity。condition 为一个 LootDefinition.Condition 对象，conditions 为全匹配数组，二选一。例如 `"condition":{"condition":"minecraft:killed_by_player"}`。条件和构建器仅支持 Fish 已实现的子集。Java 自定义规则接收只读列表，返回新列表，目前只对表结算开放。
 
@@ -78,18 +78,18 @@
 
 ## 36G–I 群系修改器
 
-每条规则放在 `data/<namespace>/neoforge/biome_modifier/<name>.json`。以下示例引用独立的 placed feature 文件，完整示例见 tests/mods/dimensions/data/probe。
+每条规则放在 `data/<namespace>/fish/biome_modifier/<name>.json`。以下示例引用独立的 placed feature 文件，完整示例见 tests/mods/dimensions/data/probe。
 
 ```json
 {
-  "type": "neoforge:add_features",
+  "type": "fish:add_features",
   "biomes": "#minecraft:is_overworld",
   "features": "probe:gold",
   "step": "underground_ores"
 }
 ```
 
-| 类型（neoforge 命名空间） | 参数 |
+| 类型（fish 命名空间） | 参数 |
 | --- | --- |
 | add_features | features、step |
 | remove_features | features、可选 steps，默认匹配 11 个标准步骤 |
@@ -109,11 +109,11 @@ biomes 接受 ID、#标签或列表。完整加载时从当轮数据包读取 ta
 
 ## 36J–L 结构内刷怪
 
-文件路径为 `data/<namespace>/neoforge/structure_modifier/<name>.json`。structures 支持结构 ID、#标签或列表，标签放在 `tags/worldgen/structure`。选择结构定义的 ID，不能填结构集或模板池 ID。
+文件路径为 `data/<namespace>/fish/structure_modifier/<name>.json`。structures 支持结构 ID、#标签或列表，标签放在 `tags/worldgen/structure`。选择结构定义的 ID，不能填结构集或模板池 ID。
 
 ```json
 {
-  "type": "neoforge:add_spawns",
+  "type": "fish:add_spawns",
   "structures": "#probe:bridges",
   "spawners": {
     "type": "minecraft:cow",
@@ -126,15 +126,15 @@ biomes 接受 ID、#标签或列表。完整加载时从当轮数据包读取 ta
 
 | 操作 | 对应效果 |
 | --- | --- |
-| neoforge:add_spawns | spawners 支持单项与列表。为相应生物类别新建覆盖列表或向已有覆盖列表追加。默认按结构部件判定。Fish 扩展字段 bounding_box 可选 piece 或 full，同一结构同一类别必须一致。 |
-| neoforge:remove_spawns | entity_types 指定从已有覆盖列表移除的实体 ID 或列表。移除最后一项后保留空覆盖，该类别不再产生候选。 |
-| neoforge:clear_spawns | categories 指定 monster、creature、ambient、water_creature 中的一项或多项，省略时清除全部。清除后继续查找重叠结构，无其他覆盖时恢复已应用群系规则的候选。 |
+| fish:add_spawns | spawners 支持单项与列表。为相应生物类别新建覆盖列表或向已有覆盖列表追加。默认按结构部件判定。Fish 扩展字段 bounding_box 可选 piece 或 full，同一结构同一类别必须一致。 |
+| fish:remove_spawns | entity_types 指定从已有覆盖列表移除的实体 ID 或列表。移除最后一项后保留空覆盖，该类别不再产生候选。 |
+| fish:clear_spawns | categories 指定 monster、creature、ambient、water_creature 中的一项或多项，省略时清除全部。清除后继续查找重叠结构，无其他覆盖时恢复已应用群系规则的候选。 |
 
 现代维度的结构索引跟随区块存取，NBT 键为 fish:structure_bounds_v1。记录结构 ID、整体边界和与当前区块相交的部件边界。坐标为含端点的世界坐标。仅整体判定包含部件之间的空隙。多个结构重叠时按完整 ID 字符串升序取首个命中且有该类别覆盖的结构。仅查询已加载区块，不因查询生成邻区块。旧存档中缺少索引的区块沿用群系候选，不自动回填。
 
 MITE 主世界接入 minecraft:swamp_hut 的原有怪物候选分支，按原生位置判定。其他原生结构尚未接入。修改器不改变模板、间距、盐值或地形。
 
-测试资源位于 tests/mods/dimensions/data/probe/neoforge/structure_modifier。tools/dimensions_live.py 在两个维度的跨区块桥上检查进入、离开、空覆盖、恢复群系、远程查询及存档重开。沼泽小屋测试使用模拟原生候选列表。
+测试资源位于 tests/mods/dimensions/data/probe/fish/structure_modifier。tools/dimensions_live.py 在两个维度的跨区块桥上检查进入、离开、空覆盖、恢复群系、远程查询及存档重开。沼泽小屋测试使用模拟原生候选列表。
 
 ## 36M Datagen
 
@@ -150,7 +150,7 @@ event.createProvider(out -> new GlobalLootModifierProvider(out, event.getLookupP
 });
 ```
 
-add 的可变参数可以传入 ICondition，生成 neoforge:conditions 资源加载条件。ModifierData.condition 指定掉落结算条件，二者独立。自定义类型可使用 ModifierData.encode(type, mapCodec, value)。生成器按 26.4 的独立文件形式输出，不自动创建旧全局列表。
+add 的可变参数可以传入 ICondition，生成 fish:conditions 资源加载条件。ModifierData.condition 指定掉落结算条件，二者独立。自定义类型可使用 ModifierData.encode(type, mapCodec, value)。生成器按 26.4 的独立文件形式输出，不自动创建旧全局列表。
 
 群系与结构共用注册表生成器。在 bootstrap(RegistrySetBuilder builder) 中注册条目，再在服务端已有的 DatapackBuiltinEntriesProvider 上登记两个 Codec。
 
@@ -177,7 +177,7 @@ features 和 carvers 的最后一个参数为 true 时添加，为 false 时移�
 | /fish modifier explain probe:span | 查找引用该 ID 的规则，包括匹配的群系与结构标签 |
 | /fish modifier dump | 输出 debug/modifiers/rules.json，可通过 fish.modifier.reportDir 调整目录 |
 
-报告使用当前服务端快照。生成设置需重开世界时，命令显示 requires_world_restart，JSON 的 requiresWorldRestart 按群系列出受影响的特征、雕刻器和矿物。active 表示已加载，overridden 表示被上层同 ID 文件覆盖，disabled 表示 neoforge:none，condition_false 表示加载条件未通过，unlisted 表示旧索引未选中。order 为各类别内从零开始的顺序，世界生成先按阶段分轮。explain 展示声明的关联，不模拟掉落概率、实际刷怪、动态自定义 Java 逻辑或具体存档状态。条件未通过的文件只保留来源和状态，可用 inspect 查找。
+报告使用当前服务端快照。生成设置需重开世界时，命令显示 requires_world_restart，JSON 的 requiresWorldRestart 按群系列出受影响的特征、雕刻器和矿物。active 表示已加载，overridden 表示被上层同 ID 文件覆盖，disabled 表示 fish:none，condition_false 表示加载条件未通过，unlisted 表示旧索引未选中。order 为各类别内从零开始的顺序，世界生成先按阶段分轮。explain 展示声明的关联，不模拟掉落概率、实际刷怪、动态自定义 Java 逻辑或具体存档状态。条件未通过的文件只保留来源和状态，可用 inspect 查找。
 
 ## 36O 发布验收
 

@@ -21,7 +21,7 @@ public interface RecipeOutput {
     default <T> void accept(Identifier id, Identifier serializer, com.mojang.serialization.MapCodec<T> codec,
                             T value, ICondition... conditions) {
         var body = codec.codec().encodeStart(com.mojang.serialization.JsonOps.INSTANCE, value).getOrThrow().getAsJsonObject();
-        if (body.has("type") || body.has("neoforge:conditions")) throw new IllegalArgumentException("Reserved recipe fields");
+        if (body.has("type") || body.has("fish:conditions")) throw new IllegalArgumentException("Reserved recipe fields");
         body.addProperty("type", serializer.toString());
         acceptEncoded(id, body, conditions);
     }

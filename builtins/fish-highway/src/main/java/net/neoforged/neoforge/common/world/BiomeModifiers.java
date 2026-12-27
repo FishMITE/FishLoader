@@ -72,7 +72,7 @@ public final class BiomeModifiers {
         var all = BiomeEdits.STEPS.stream().map(Identifier::parse).toList();
         for (boolean add : List.of(true, false)) {
             var phase = add ? BiomeModifier.Phase.ADD : BiomeModifier.Phase.REMOVE;
-            var prefix = add ? "neoforge:add_" : "neoforge:remove_";
+            var prefix = add ? "fish:add_" : "fish:remove_";
             var steps = add ? STEP.fieldOf("step").xmap(List::of, List<Identifier>::getFirst)
                     : many(STEP).optionalFieldOf("steps", all);
             event.registerBiome(Identifier.parse(prefix + "features"), RecordCodecBuilder.<Rule>mapCodec(i -> i.group(
@@ -82,10 +82,10 @@ public final class BiomeModifiers {
                     targets, many(Identifier.CODEC).fieldOf("carvers").forGetter(Rule::values))
                     .apply(i, (b, v) -> new Rule(b, phase, "carvers", v, List.of(), List.of()))));
         }
-        event.registerBiome(Identifier.parse("neoforge:add_spawns"), RecordCodecBuilder.<Rule>mapCodec(i -> i.group(
+        event.registerBiome(Identifier.parse("fish:add_spawns"), RecordCodecBuilder.<Rule>mapCodec(i -> i.group(
                 targets, many(Spawn.CODEC).fieldOf("spawners").forGetter(Rule::spawns))
                 .apply(i, (b, v) -> new Rule(b, BiomeModifier.Phase.ADD, "spawners", List.of(), List.of(), v))));
-        event.registerBiome(Identifier.parse("neoforge:remove_spawns"), RecordCodecBuilder.<Rule>mapCodec(i -> i.group(
+        event.registerBiome(Identifier.parse("fish:remove_spawns"), RecordCodecBuilder.<Rule>mapCodec(i -> i.group(
                 targets, many(Identifier.CODEC).fieldOf("entity_types").forGetter(Rule::values))
                 .apply(i, (b, v) -> new Rule(b, BiomeModifier.Phase.REMOVE, "entity_types", v, List.of(), List.of()))));
     }

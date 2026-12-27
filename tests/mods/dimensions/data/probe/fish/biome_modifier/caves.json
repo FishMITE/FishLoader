@@ -1,5 +1,5 @@
 {
-  "type": "neoforge:add_carvers",
+  "type": "fish:add_carvers",
   "biomes": "#probe:plains",
   "carvers": "probe:cave"
 }

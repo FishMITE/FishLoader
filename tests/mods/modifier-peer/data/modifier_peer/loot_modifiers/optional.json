@@ -1,8 +1,8 @@
 {
   "type": "missing:ignored",
-  "neoforge:conditions": [
+  "fish:conditions": [
     {
-      "type": "neoforge:never"
+      "type": "fish:never"
     }
   ]
 }

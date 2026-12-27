@@ -116,7 +116,7 @@ SimpleEnergyHandler 的后两个参数限制每次输入和输出。储罐构造
 event.register(Registries.FLUID, Identifier.parse("example:oil"), Fluid::new);
 ```
 
-内置 minecraft:empty、minecraft:water、minecraft:lava 和 neoforge:milk。流体身份包括注册对象与数据组件，数量由 FluidStack 或处理器保存。联机双方的流体注册及标签需要一致。旧的 `new Fluid()` 仍只提供储运身份。需要世界流动时，按[阶段 44 示例](fluids-plan.md) 注册 `BaseFlowingFluid` 和一个无物品形态的 `LiquidBlock`。
+内置 minecraft:empty、minecraft:water、minecraft:lava 和 fish:milk。流体身份包括注册对象与数据组件，数量由 FluidStack 或处理器保存。联机双方的流体注册及标签需要一致。旧的 `new Fluid()` 仍只提供储运身份。需要世界流动时，按[阶段 44 示例](fluids-plan.md) 注册 `BaseFlowingFluid` 和一个无物品形态的 `LiquidBlock`。
 
 一桶为 FluidInstance.BUCKET_VOLUME（1000）。铁、铜、银、金、古代金属、秘银、艾德曼桶支持水、岩浆和牛奶。石桶内容物与带额外流体组件的液体不会被普通桶接受。自定义流体通过模组总线 `RegisterFluidBucketsEvent.register(empty, fluid, filled)` 逐个指定支持的材质，未配对的桶拒绝接收。模组可以通过 RegisterCapabilitiesEvent 注册自己的处理器。
 

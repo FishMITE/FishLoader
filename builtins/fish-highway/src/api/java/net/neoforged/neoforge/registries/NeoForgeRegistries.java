@@ -19,11 +19,11 @@ public final class NeoForgeRegistries {
     public static final class Keys {
         private Keys() {}
         public static final ResourceKey<Registry<IngredientType<?>>> INGREDIENT_TYPES =
-                ResourceKey.createRegistryKey(Identifier.parse("neoforge:ingredient_serializer"));
+                ResourceKey.createRegistryKey(Identifier.parse("fish:ingredient_serializer"));
         public static final ResourceKey<Registry<AttachmentType<?>>> ATTACHMENT_TYPES =
-                ResourceKey.createRegistryKey(Identifier.parse("neoforge:attachment_types"));
+                ResourceKey.createRegistryKey(Identifier.parse("fish:attachment_types"));
         public static final ResourceKey<Registry<MapCodec<? extends ICondition>>> CONDITION_CODECS =
-                ResourceKey.createRegistryKey(Identifier.parse("neoforge:condition_codecs"));
+                ResourceKey.createRegistryKey(Identifier.parse("fish:condition_codecs"));
         public static final ResourceKey<Registry<MapCodec<? extends ICondition>>> CONDITION_SERIALIZERS = CONDITION_CODECS;
     }
 
@@ -42,14 +42,14 @@ public final class NeoForgeRegistries {
                 return this;
             }
         };
-        Registry.register(types, "neoforge:always", AlwaysCondition.CODEC);
-        Registry.register(types, "neoforge:never", NeverCondition.CODEC);
-        Registry.register(types, "neoforge:mod_loaded", ModLoadedCondition.CODEC);
-        Registry.register(types, "neoforge:registered", RegisteredCondition.CODEC);
-        Registry.register(types, "neoforge:tag_empty", TagEmptyCondition.CODEC);
-        Registry.register(types, "neoforge:and", AndCondition.CODEC);
-        Registry.register(types, "neoforge:or", OrCondition.CODEC);
-        Registry.register(types, "neoforge:not", NotCondition.CODEC);
+        Registry.register(types, "fish:always", AlwaysCondition.CODEC);
+        Registry.register(types, "fish:never", NeverCondition.CODEC);
+        Registry.register(types, "fish:mod_loaded", ModLoadedCondition.CODEC);
+        Registry.register(types, "fish:registered", RegisteredCondition.CODEC);
+        Registry.register(types, "fish:tag_empty", TagEmptyCondition.CODEC);
+        Registry.register(types, "fish:and", AndCondition.CODEC);
+        Registry.register(types, "fish:or", OrCondition.CODEC);
+        Registry.register(types, "fish:not", NotCondition.CODEC);
         return types;
     }
 }

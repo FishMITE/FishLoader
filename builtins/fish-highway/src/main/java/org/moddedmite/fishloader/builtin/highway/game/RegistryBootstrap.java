@@ -150,7 +150,7 @@ public final class RegistryBootstrap {
             Registry.register(BuiltInRegistries.FLUID, "minecraft:empty", Fluids.EMPTY);
             Registry.register(BuiltInRegistries.FLUID, "minecraft:water", Fluids.WATER);
             Registry.register(BuiltInRegistries.FLUID, "minecraft:lava", Fluids.LAVA);
-            Registry.register(BuiltInRegistries.FLUID, "neoforge:milk", Fluids.MILK);
+            Registry.register(BuiltInRegistries.FLUID, "fish:milk", Fluids.MILK);
             EntitySlots.attach(BuiltInRegistries.ENTITY_TYPE);
             LegacyEntityBindings.attach();
             checkWritable();

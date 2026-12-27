@@ -29,7 +29,7 @@ class ContentProviderTest {
         var conditions = List.of(NeoForgeConditions.modLoaded("absent"),
                 NeoForgeConditions.itemRegistered("absent:copper"));
         ICondition.writeConditions(new RegistrySetBuilder().build(), json, conditions);
-        assertEquals(conditions, ICondition.LIST_CODEC.parse(JsonOps.INSTANCE, json.get("neoforge:conditions")).getOrThrow());
+        assertEquals(conditions, ICondition.LIST_CODEC.parse(JsonOps.INSTANCE, json.get("fish:conditions")).getOrThrow());
         assertFalse(ICondition.conditionsMatched(JsonOps.INSTANCE, json));
     }
 

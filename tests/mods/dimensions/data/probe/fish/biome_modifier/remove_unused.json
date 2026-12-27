@@ -1,5 +1,5 @@
 {
-  "type": "neoforge:remove_carvers",
+  "type": "fish:remove_carvers",
   "biomes": [
     "probe:plain"
   ],

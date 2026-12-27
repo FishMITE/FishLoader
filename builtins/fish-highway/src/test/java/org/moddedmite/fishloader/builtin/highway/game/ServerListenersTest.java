@@ -166,7 +166,7 @@ class ServerListenersTest {
         }
         var listener = new Conditional();
         write("a/data/test/rules/cost.json", """
-                {"neoforge:conditions":[{"type":"neoforge:tag_empty","tag":"test:ores"}],"value":1}
+                {"fish:conditions":[{"type":"fish:tag_empty","tag":"test:ores"}],"value":1}
                 """);
         load(event -> event.addListener(A, listener));
         assertTrue(listener.found);

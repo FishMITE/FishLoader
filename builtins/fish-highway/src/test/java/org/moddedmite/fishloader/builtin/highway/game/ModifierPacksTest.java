@@ -22,10 +22,10 @@ class ModifierPacksTest {
     private final ModifierPacks packs = new ModifierPacks();
     private final Identifier type = Identifier.parse("test:rule");
     private final List<String> calls = new ArrayList<>();
-    private static final String INDEX = "neoforge/loot_modifiers/global_loot_modifiers";
+    private static final String INDEX = "fish/loot_modifiers/global_loot_modifiers";
     private static final String RULE = "{\"type\":\"test:rule\"}";
-    private static final String BIOME = "/neoforge/biome_modifier/ore";
-    private static final String STRUCTURE = "/neoforge/structure_modifier/fort";
+    private static final String BIOME = "/fish/biome_modifier/ore";
+    private static final String STRUCTURE = "/fish/structure_modifier/fort";
 
     record Loot(int priority) implements IGlobalLootModifier {
         public List<Drop> apply(List<Drop> drops, Identifier table, Context context, RandomGenerator random) {
@@ -70,8 +70,8 @@ class ModifierPacksTest {
             snapshot.modifyStructure(type, null);
             assertEquals(List.of("BEFORE_EVERYTHING","ADD","REMOVE","MODIFY","AFTER_EVERYTHING"), calls);
         }
-        write("b", "a" + BIOME, "{\"type\":\"neoforge:none\"}");
-        write("b", "a" + STRUCTURE, "{\"neoforge:conditions\":[{\"type\":\"neoforge:never\"}],\"type\":\"bad:type\"}");
+        write("b", "a" + BIOME, "{\"type\":\"fish:none\"}");
+        write("b", "a" + STRUCTURE, "{\"fish:conditions\":[{\"type\":\"fish:never\"}],\"type\":\"bad:type\"}");
         var snapshot = load("a","b");
         assertEquals(1, snapshot.biomes().size());
         assertEquals("b:ore", snapshot.biomes().getFirst().id().toString());

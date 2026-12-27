@@ -69,9 +69,9 @@ public final class WorldgenProbe {
                 }
                 java.nio.file.Files.writeString(recipes.resolve("trim_copper.json"), """
                         {"type":"workshop:trim","rate":"example:copper","input":{
-                         "neoforge:ingredient_type":"neoforge:intersection","children":[
-                         {"neoforge:ingredient_type":"workshop:batch","minimum":2},
-                         {"neoforge:ingredient_type":"neoforge:compound","children":["mite:copper_ingot","minecraft:iron_ingot"]}]}}
+                         "fish:ingredient_type":"fish:intersection","children":[
+                         {"fish:ingredient_type":"workshop:batch","minimum":2},
+                         {"fish:ingredient_type":"fish:compound","children":["mite:copper_ingot","minecraft:iron_ingot"]}]}}
                         """);
                 var owner = new Object();
                 org.moddedmite.fishloader.builtin.highway.game.DataMapPacks.open(owner, save);
@@ -97,7 +97,7 @@ public final class WorldgenProbe {
                 var invalid = recipes.resolve("invalid.json");
                 java.nio.file.Files.writeString(invalid, """
                         {"type":"minecraft:crafting_shapeless","ingredients":[
-                        {"neoforge:ingredient_type":"workshop:batch","minimum":2}],"result":{"id":"minecraft:stick"}}
+                        {"fish:ingredient_type":"workshop:batch","minimum":2}],"result":{"id":"minecraft:stick"}}
                         """);
                 try {
                     ReloadChecks.reload(owner);

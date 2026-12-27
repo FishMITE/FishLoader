@@ -17,7 +17,7 @@
 
 ## 44A–C · 注册、属性与状态
 
-**44A　兼容原有身份。** 保留 `public Fluid()`、`Fluid::new`、四个内置键及原有字段类型。旧流体和 `neoforge:milk` 默认只参与储运和配方，不能凭注册身份生成方块。`minecraft:empty` 是唯一空身份。水、岩浆各自的动静方块都指向已有 `Fluids.WATER`、`Fluids.LAVA`，保留引用比较和旧储罐编码。未知旧液体方块允许通过显式适配器接入，禁止按材料名或相邻 ID 猜测。
+**44A　兼容原有身份。** 保留 `public Fluid()`、`Fluid::new`、四个内置键及原有字段类型。旧流体和 `fish:milk` 默认只参与储运和配方，不能凭注册身份生成方块。`minecraft:empty` 是唯一空身份。水、岩浆各自的动静方块都指向已有 `Fluids.WATER`、`Fluids.LAVA`，保留引用比较和旧储罐编码。未知旧液体方块允许通过显式适配器接入，禁止按材料名或相邻 ID 猜测。
 
 **44B　定义可流动的流体。** 增加 `Fluid.Properties.of()`、`FlowingFluid` 与 `BaseFlowingFluid(properties, blockSupplier)`。将可配置的物理行为与客户端资源分开。属性在构造时复制并校验，关联对象允许延迟解析。首批参数如下。
 

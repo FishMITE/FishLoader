@@ -21,7 +21,7 @@ public abstract class GlobalLootModifierProvider implements DataProvider {
     }
     protected abstract void start();
     protected final void add(Identifier id, ModifierData rule, ICondition... guards) {
-        if (id.toString().equals("neoforge:global_loot_modifiers"))
+        if (id.toString().equals("fish:global_loot_modifiers"))
             throw new IllegalArgumentException("Reserved legacy loot index");
         if (entries.putIfAbsent(id,new Entry(Objects.requireNonNull(rule), List.of(guards))) != null)
             throw new IllegalArgumentException("Duplicate loot modifier " + id);

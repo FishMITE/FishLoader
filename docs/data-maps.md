@@ -23,7 +23,7 @@ Data Map 按注册表条目共享属性。同种物品的所有物品堆读取�
 }
 ```
 
-燃烧时间为正整数，热度取 1 到 127。参见[工作台与熔炉等级](workbench-heat.md)。熔炉找不到映射时沿用原物品逻辑。方块易燃性使用 `data/neoforge/data_maps/block/flammable.json`，值为包含非负整数 `ignite_odds` 和 `burn_odds` 的对象。
+燃烧时间为正整数，热度取 1 到 127。参见[工作台与熔炉等级](workbench-heat.md)。熔炉找不到映射时沿用原物品逻辑。方块易燃性使用 `data/fish/data_maps/block/flammable.json`，值为包含非负整数 `ignite_odds` 和 `burn_odds` 的对象。
 
 ## 声明和读取
 
@@ -58,8 +58,8 @@ public static void registerMaps(RegisterDataMapTypesEvent event) {
     "#example:metals": 10,
     "example:carbon": {"value": 15, "replace": true},
     "extra:ore": {
-      "neoforge:conditions": [{"type": "neoforge:mod_loaded", "modid": "extra"}],
-      "neoforge:value": 20
+      "fish:conditions": [{"type": "fish:mod_loaded", "modid": "extra"}],
+      "fish:value": 20
     }
   },
   "remove": ["example:scrap"]
@@ -82,7 +82,7 @@ public static void registerMaps(RegisterDataMapTypesEvent event) {
 
 未列出的存档包关闭，列出的包缺失会中止本次打开。删除配置文件可以恢复自动发现。修改包顺序或标签后执行 `/reload`，地形生成部分仍需重开存档。原料标签变化会重新编译对应的合成和熔炼配方。远端登录限制见[阶段 37 当前进度](reload-plan.md#当前进度)。
 
-存档包也支持 `loot_table/`、`loot_modifiers/`、`neoforge/biome_modifier/`、`neoforge/structure_modifier/`、`recipe/` 和 `advancement/`。例如，存档包中的 `data/example/recipe/shaped.json` 可以替换模组的 `example:shaped`。配方、掉落表和成就先选最高优先级的存档定义，再判断条件。若条件不成立，该定义停用。删除覆盖文件可恢复模组定义。若停用的配方仍被成就引用，整批加载会失败。
+存档包也支持 `loot_table/`、`loot_modifiers/`、`fish/biome_modifier/`、`fish/structure_modifier/`、`recipe/` 和 `advancement/`。例如，存档包中的 `data/example/recipe/shaped.json` 可以替换模组的 `example:shaped`。配方、掉落表和成就先选最高优先级的存档定义，再判断条件。若条件不成立，该定义停用。删除覆盖文件可恢复模组定义。若停用的配方仍被成就引用，整批加载会失败。
 
 ## 联机与重载
 

@@ -56,14 +56,14 @@ final class ModifierReport {
         for (var source : snapshot.sources()) {
             var kind = switch (source.directory()) {
                 case "loot_modifiers" -> "loot";
-                case "neoforge/biome_modifier" -> "biome";
+                case "fish/biome_modifier" -> "biome";
                 default -> "structure";
             };
             var entry = active.get(source.origin());
-            boolean legacy = kind.equals("loot") && source.id().toString().equals("neoforge:global_loot_modifiers");
+            boolean legacy = kind.equals("loot") && source.id().toString().equals("fish:global_loot_modifiers");
             String status = source.filtered() ? "condition_false" : legacy ? "legacy_index"
                     : latest.get(new Key(source.directory(),source.id())) != source ? "overridden"
-                    : entry != null ? "active" : source.type().equals("neoforge:none") ? "disabled" : "unlisted";
+                    : entry != null ? "active" : source.type().equals("fish:none") ? "disabled" : "unlisted";
             String phase = entry == null ? "" : switch (entry.value()) {
                 case IGlobalLootModifier loot -> "priority=" + loot.priority();
                 case BiomeModifiers.Rule rule -> rule.when().name();

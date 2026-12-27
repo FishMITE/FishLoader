@@ -56,18 +56,18 @@ public final class StructureModifiers {
 
     public static void register(RegisterModifierTypesEvent event) {
         var targets = many(Target.CODEC).fieldOf("structures");
-        event.registerStructure(Identifier.parse("neoforge:add_spawns"),
+        event.registerStructure(Identifier.parse("fish:add_spawns"),
                 RecordCodecBuilder.<AddSpawnsStructureModifier>mapCodec(i -> i.group(
                         targets.forGetter(AddSpawnsStructureModifier::structures),
                         many(Spawn.CODEC).fieldOf("spawners").forGetter(AddSpawnsStructureModifier::spawners),
                         Codec.STRING.optionalFieldOf("bounding_box","piece").forGetter(AddSpawnsStructureModifier::boundingBox)
                 ).apply(i, AddSpawnsStructureModifier::new)));
-        event.registerStructure(Identifier.parse("neoforge:remove_spawns"),
+        event.registerStructure(Identifier.parse("fish:remove_spawns"),
                 RecordCodecBuilder.<RemoveSpawnsStructureModifier>mapCodec(i -> i.group(
                         targets.forGetter(RemoveSpawnsStructureModifier::structures),
                         many(Identifier.CODEC).fieldOf("entity_types").forGetter(RemoveSpawnsStructureModifier::entityTypes)
                 ).apply(i, RemoveSpawnsStructureModifier::new)));
-        event.registerStructure(Identifier.parse("neoforge:clear_spawns"),
+        event.registerStructure(Identifier.parse("fish:clear_spawns"),
                 RecordCodecBuilder.<ClearSpawnsStructureModifier>mapCodec(i -> i.group(
                         targets.forGetter(ClearSpawnsStructureModifier::structures),
                         many(Codec.STRING).optionalFieldOf("categories",List.of("monster","creature","ambient","water_creature"))

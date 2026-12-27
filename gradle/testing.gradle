@@ -56,7 +56,7 @@ def worldgenMod = tasks.register('worldgenModJar', Jar) {
     from(layout.buildDirectory.dir('worldgen-pack-test/data/workshop/recipe')) { into 'fixtures' }
     dependsOn 'generateWorldgenFixture'
     from(layout.buildDirectory.dir('worldgen-pack-test')) {
-        include 'data/example/loot_modifiers/**/*.json', 'data/example/neoforge/**/*.json',
+        include 'data/example/loot_modifiers/**/*.json', 'data/example/fish/**/*.json',
                 'data/example/data_maps/**/*.json', 'data/example/dimension*/*.json', 'data/example/worldgen/**/*.json', 'assets/example/lang/*.json',
                 'assets/example/blockstates/**/*.json', 'assets/example/models/**/*.json', 'assets/example/items/**/*.json',
                 'data/example/tags/**/*.json', 'data/example/recipe/**/*.json', 'data/example/loot_table/**/*.json',

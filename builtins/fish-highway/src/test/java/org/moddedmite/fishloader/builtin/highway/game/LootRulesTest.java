@@ -39,7 +39,7 @@ class LootRulesTest {
 
     @Test void rootOnlyAndOrderedEdits() throws IOException {
         var rules = rules("""
-                {"type":"neoforge:add_table","table":"test:child","target_table":"test:parent"}
+                {"type":"fish:add_table","table":"test:child","target_table":"test:parent"}
                 """, """
                 {"type":"fish:replace_item","item":"test:ore","replacement":"test:dust"}
                 """, """
@@ -79,7 +79,7 @@ class LootRulesTest {
 
     @Test void invalidReferencesAndTyposFail() {
         assertThrows(IllegalArgumentException.class, () -> rules("""
-                {"type":"neoforge:add_table","table":"test:missing"}
+                {"type":"fish:add_table","table":"test:missing"}
                 """));
         assertThrows(IOException.class, () -> rules("""
                 {"type":"fish:add_item","item":"test:ore","target_tabel":"test:parent"}

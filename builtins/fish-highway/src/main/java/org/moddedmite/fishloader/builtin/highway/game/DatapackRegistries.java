@@ -25,7 +25,7 @@ public final class DatapackRegistries {
 
     void collect(List<Registry<?>> registries) {
         for (var path : List.of("tags", "data_maps", "recipe", "advancement", "loot_table", "loot_modifiers",
-                "worldgen", "dimension", "dimension_type", "neoforge/biome_modifier", "neoforge/structure_modifier"))
+                "worldgen", "dimension", "dimension_type", "fish/biome_modifier", "fish/structure_modifier"))
             directories.put(path, "built-in loader");
         for (var registry : registries)
             directories.put(DataMapLoader.getFolderLocation(registry.key().identifier()), registry.key().toString());

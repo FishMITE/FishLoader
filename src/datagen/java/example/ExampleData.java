@@ -101,7 +101,7 @@ public final class ExampleData implements DataEntrypoint {
                 recipes.accept(Identifier.parse("workshop:cut_copper"), Identifier.parse("workshop:cut"),
                         com.mojang.serialization.Codec.mapPair(Identifier.CODEC.fieldOf("offer"),
                                 com.mojang.serialization.Codec.mapPair(
-                                        Identifier.CODEC.fieldOf("neoforge:ingredient_type"),
+                                        Identifier.CODEC.fieldOf("fish:ingredient_type"),
                                         com.mojang.serialization.Codec.INT.fieldOf("minimum")).codec().fieldOf("ingredient")),
                         com.mojang.datafixers.util.Pair.of(Identifier.parse("example:copper"),
                                 com.mojang.datafixers.util.Pair.of(Identifier.parse("workshop:batch"), 2)));

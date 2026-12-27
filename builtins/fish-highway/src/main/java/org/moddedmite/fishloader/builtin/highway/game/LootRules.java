@@ -106,7 +106,7 @@ final class LootRules {
         ).apply(i, (f, item, to) -> new Rule(f, Action.REPLACE, item, to, 1))));
         for (var action : List.of(Action.REMOVE, Action.TABLE)) {
             boolean table = action == Action.TABLE;
-            event.registerLoot(Identifier.parse(table ? "neoforge:add_table" : "fish:remove_item"),
+            event.registerLoot(Identifier.parse(table ? "fish:add_table" : "fish:remove_item"),
                     RecordCodecBuilder.<Rule>mapCodec(i -> i.group(Filter.CODEC.forGetter(Rule::filter),
                             Identifier.CODEC.fieldOf(table ? "table" : "item").forGetter(Rule::item)
                     ).apply(i, (f, item) -> new Rule(f, action, item, null, 1))));

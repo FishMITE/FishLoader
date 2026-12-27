@@ -11,9 +11,9 @@ import org.moddedmite.fishloader.builtin.highway.api.LootDefinition;
 /** Server data only. The generator never loads R196 classes or invokes a gameplay modifier. */
 public final class ModifierData {
     public static final ResourceKey<Registry<ModifierData>> BIOME =
-            ResourceKey.createRegistryKey(Identifier.parse("neoforge:biome_modifier"));
+            ResourceKey.createRegistryKey(Identifier.parse("fish:biome_modifier"));
     public static final ResourceKey<Registry<ModifierData>> STRUCTURE =
-            ResourceKey.createRegistryKey(Identifier.parse("neoforge:structure_modifier"));
+            ResourceKey.createRegistryKey(Identifier.parse("fish:structure_modifier"));
     public static final Codec<ModifierData> CODEC = Codec.PASSTHROUGH.xmap(
             value -> new ModifierData(value.convert(JsonOps.INSTANCE).getValue().getAsJsonObject()),
             value -> new Dynamic<>(JsonOps.INSTANCE, value.json()));
@@ -55,7 +55,7 @@ public final class ModifierData {
         return new ModifierData(json);
     }
     public static ModifierData addTable(Identifier table) {
-        return new ModifierData(rule("neoforge:add_table","table",table.toString()));
+        return new ModifierData(rule("fish:add_table","table",table.toString()));
     }
     private ModifierData with(String key, JsonElement value) {
         var next = json();
@@ -72,13 +72,13 @@ public final class ModifierData {
 
     public static ModifierData features(String biome, Identifier feature, String step, boolean add) {
         if (!BiomeEdits.STEPS.contains(step)) throw new IllegalArgumentException("Unknown step " + step);
-        var json = rule(add ? "neoforge:add_features" : "neoforge:remove_features","biomes",biome);
+        var json = rule(add ? "fish:add_features" : "fish:remove_features","biomes",biome);
         json.addProperty("features",feature.toString());
         json.addProperty(add ? "step" : "steps",step);
         return new ModifierData(json);
     }
     public static ModifierData carvers(String biome, Identifier carver, boolean add) {
-        var json = rule(add ? "neoforge:add_carvers" : "neoforge:remove_carvers","biomes",biome);
+        var json = rule(add ? "fish:add_carvers" : "fish:remove_carvers","biomes",biome);
         json.addProperty("carvers",carver.toString());
         return new ModifierData(json);
     }
@@ -91,7 +91,7 @@ public final class ModifierData {
                                         Identifier entity, int weight, int min, int max) {
         if (weight < 1 || weight > 1000000 || min < 1 || max < min || max > 128)
             throw new IllegalArgumentException("Invalid spawn " + entity);
-        var json = rule("neoforge:add_spawns",field(registry),target);
+        var json = rule("fish:add_spawns",field(registry),target);
         var spawn = new JsonObject();
         spawn.addProperty("type",entity.toString());
         spawn.addProperty("weight",weight);
@@ -101,12 +101,12 @@ public final class ModifierData {
         return new ModifierData(json);
     }
     public static ModifierData removeSpawn(ResourceKey<Registry<ModifierData>> registry, String target, Identifier entity) {
-        var json = rule("neoforge:remove_spawns",field(registry),target);
+        var json = rule("fish:remove_spawns",field(registry),target);
         json.addProperty("entity_types",entity.toString());
         return new ModifierData(json);
     }
     public static ModifierData clearSpawns(String structure, String... categories) {
-        var json = rule("neoforge:clear_spawns","structures",structure);
+        var json = rule("fish:clear_spawns","structures",structure);
         var list = new JsonArray();
         for (var category : categories) {
             if (!Set.of("monster","creature","ambient","water_creature").contains(category))

@@ -1,5 +1,5 @@
 {
-  "type": "neoforge:add_spawns",
+  "type": "fish:add_spawns",
   "biomes": "#probe:plains",
   "spawners": {
     "type": "minecraft:pig",

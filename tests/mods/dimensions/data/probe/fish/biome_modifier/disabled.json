@@ -1,5 +1,5 @@
 {
-  "type": "neoforge:add_features",
+  "type": "fish:add_features",
   "features": "probe:marker",
   "biomes": "probe:plain",
   "step": "raw_generation"

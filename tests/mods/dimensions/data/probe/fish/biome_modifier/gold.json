@@ -1,5 +1,5 @@
 {
-  "type": "neoforge:add_features",
+  "type": "fish:add_features",
   "biomes": "#minecraft:is_overworld",
   "features": "probe:gold",
   "step": "underground_ores"

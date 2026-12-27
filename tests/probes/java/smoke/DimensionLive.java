@@ -672,7 +672,7 @@ public final class DimensionLive implements ModInitializer {
                             "{\"values\":[\"mite:copper_ingot\"]}");
                     java.nio.file.Files.writeString(java.nio.file.Files.createDirectories(data.resolve("recipe")).resolve("live.json"), """
                             {"type":"minecraft:crafting_shapeless","ingredients":[{
-                                "neoforge:ingredient_type":"neoforge:difference",
+                                "fish:ingredient_type":"fish:difference",
                                 "base":"#dimension_live:live","subtracted":"minecraft:iron_ingot"}],
                              "result":{"id":"minecraft:stick"}}
                             """);

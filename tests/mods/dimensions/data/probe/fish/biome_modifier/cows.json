@@ -1,5 +1,5 @@
 {
-  "type": "neoforge:remove_spawns",
+  "type": "fish:remove_spawns",
   "biomes": "#probe:plains",
   "entity_types": "minecraft:cow"
 }

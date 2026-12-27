@@ -80,7 +80,7 @@ public final class BiomeRules {
 
     record Pending(String biome, String kind, String target, Set<String> origins) {
         boolean mentions(Identifier id) {
-            String path = "data/" + id.getNamespace() + "/neoforge/biome_modifier/" + id.getPath() + ".json";
+            String path = "data/" + id.getNamespace() + "/fish/biome_modifier/" + id.getPath() + ".json";
             return biome.equals(id.toString()) || target.equals(id.toString())
                     || origins.stream().anyMatch(origin -> origin.endsWith(path));
         }

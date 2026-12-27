@@ -31,13 +31,13 @@ class ConditionalTagsTest {
         Registry.register(items, "test:ore", "ore");
         items.freeze();
         write("base", "ores", """
-                {"neoforge:conditions":[{"type":"neoforge:registered","value":"test:ore"}],"values":["test:ore"]}
+                {"fish:conditions":[{"type":"fish:registered","value":"test:ore"}],"values":["test:ore"]}
                 """);
         write("extra", "ores", """
-                {"replace":true,"values":["missing:ore"],"neoforge:conditions":[{"type":"neoforge:never"}]}
+                {"replace":true,"values":["missing:ore"],"fish:conditions":[{"type":"fish:never"}]}
                 """);
         write("extra", "absent", """
-                {"unknown_field":42,"neoforge:conditions":[{"type":"neoforge:mod_loaded","modid":"absent"}]}
+                {"unknown_field":42,"fish:conditions":[{"type":"fish:mod_loaded","modid":"absent"}]}
                 """);
         var result = TagLoader.load(items, packs);
         assertEquals(1, result.size());
@@ -48,22 +48,22 @@ class ConditionalTagsTest {
         items.freeze();
         for (var json : List.of(
                 """
-                {"neoforge:conditions":[{"type":"neoforge:tag_empty","tag":"test:ores"}],"values":[]}
+                {"fish:conditions":[{"type":"fish:tag_empty","tag":"test:ores"}],"values":[]}
                 """,
                 """
-                {"neoforge:conditions":[{"type":"unknown:condition"}],"values":[]}
+                {"fish:conditions":[{"type":"unknown:condition"}],"values":[]}
                 """,
                 """
-                {"neoforge:conditions":[],"neoforge:conditions":[],"values":[]}
+                {"fish:conditions":[],"fish:conditions":[],"values":[]}
                 """,
                 """
-                {"neoforge:conditions":[],"values":[{"id":"test:ore","required":1}]}
+                {"fish:conditions":[],"values":[{"id":"test:ore","required":1}]}
                 """,
                 """
-                {"neoforge:conditions":[],"values":[],"replace":1}
+                {"fish:conditions":[],"values":[],"replace":1}
                 """,
                 """
-                {"neoforge:conditions":[],"values":[],"unknown":true}
+                {"fish:conditions":[],"values":[],"unknown":true}
                 """)) {
             write("base", "ores", json);
             var failure = assertThrows(IOException.class, () -> TagLoader.load(items, packs), json);
