@@ -11,4 +11,7 @@ public interface IEntityExtension {
     default <T> T getCapability(EntityCapability<T, Void> capability) {
         return capability.getCapability((Entity) this, null);
     }
+
+    default boolean shouldRiderSit() { return true; }
+    default boolean canRiderInteract() { return true; }
 }

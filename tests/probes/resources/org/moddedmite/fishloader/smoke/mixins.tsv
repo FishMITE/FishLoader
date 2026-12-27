@@ -259,3 +259,13 @@ fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.network.Payloa
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.network.ServerPayloadMixin	net.minecraft.NetServerHandler	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.network.PayloadLoginMixin	net.minecraft.NetLoginHandler	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.network.IntegratedPayloadMixin	net.minecraft.IntegratedServerListenThread	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.MenuClient	net.minecraft.NetClientHandler	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.MenuDeath	net.minecraft.ServerPlayer	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.MenuHandler	net.minecraft.NetServerHandler	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.MenuLogout	net.minecraft.ServerConfigurationManager	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.MenuPlayer	net.minecraft.ServerPlayer	accessor
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.RiderPose	net.minecraft.RendererLivingEntity	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.RiderSelection	net.minecraft.Raycast	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.ShearTarget	net.minecraft.EntitySheep	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.ShearTool	net.minecraft.ItemShears	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.ToolInteraction	net.minecraft.EntityPlayer	applied

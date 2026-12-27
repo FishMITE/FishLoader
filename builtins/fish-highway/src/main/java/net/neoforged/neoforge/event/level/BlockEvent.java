@@ -31,4 +31,26 @@ public abstract class BlockEvent extends Event {
         public BlockState getPlacedBlock() { return getState(); }
         public BlockState getReplacedBlock() { return replaced; }
     }
+
+    public static final class BlockToolModificationEvent extends BlockEvent implements ICancellableEvent {
+        private final net.neoforged.neoforge.common.ToolUseContext context;
+        private final net.neoforged.neoforge.common.ItemAbility action;
+        private BlockState result;
+
+        public BlockToolModificationEvent(net.neoforged.neoforge.common.ToolUseContext context,
+                                          net.neoforged.neoforge.common.ItemAbility action) {
+            super(context.getLevel(), context.getClickedPos(), context.getState());
+            this.context = context;
+            this.action = action;
+            result = getState();
+        }
+
+        public net.neoforged.neoforge.common.ToolUseContext getContext() { return context; }
+        public net.neoforged.neoforge.common.ItemAbility getItemAbility() { return action; }
+        public EntityPlayer getPlayer() { return context.getPlayer(); }
+        public ItemStack getHeldItemStack() { return context.getItemInHand(); }
+        public boolean isSimulated() { return getLevel().isRemote; }
+        public BlockState getFinalState() { return result; }
+        public void setFinalState(BlockState state) { result = state; }
+    }
 }
