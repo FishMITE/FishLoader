@@ -5,6 +5,11 @@ fish-debug	org.moddedmite.fishloader.builtin.debug.game.mixin.MinecraftTrans	net
 fish-config-ui	org.moddedmite.fishloader.builtin.config_ui.game.mixin.ClientPlayerMixin	net.minecraft.EntityClientPlayerMP	applied
 fish-resource	org.moddedmite.fishloader.builtin.resource.game.mixin.DefaultResourcePackMixin	net.minecraft.DefaultResourcePack	applied
 fish-menu	org.moddedmite.fishloader.builtin.menu.game.mixin.MenuVersionMixin	net.minecraft.GuiMainMenu	applied
+fish-menu	org.moddedmite.fishloader.builtin.menu.game.mixin.MainMenuPanoramaMixin	net.minecraft.GuiMainMenu	applied
+fish-menu	org.moddedmite.fishloader.builtin.menu.game.mixin.IngameOptionsMixin	net.minecraft.GuiIngameMenu	applied
+fish-menu	org.moddedmite.fishloader.builtin.menu.game.mixin.VideoSettingsMixin	net.minecraft.GuiOptions	applied
+fish-menu	org.moddedmite.fishloader.builtin.menu.game.mixin.ResourcePackRepositoryMixin	net.minecraft.ResourcePackRepository	applied
+fish-menu	org.moddedmite.fishloader.builtin.menu.game.mixin.SoundManagerMixin	net.minecraft.SoundManager	applied
 fish-performance-client	org.moddedmite.fishloader.builtin.performance.game.mixin.PanoramaMixin	net.minecraft.GuiMainMenu	applied
 fish-resource	org.moddedmite.fishloader.builtin.resource.game.mixin.ResourceLocationMixin	net.minecraft.ResourceLocation	applied
 fish-resource	org.moddedmite.fishloader.builtin.resource.game.mixin.SimpleResourceManagerMixin	net.minecraft.SimpleReloadableResourceManager	applied
@@ -126,7 +131,6 @@ fish-debug	org.moddedmite.fishloader.builtin.debug.game.mixin.LogTransform	net.m
 fish-mite	net.xiaoyu233.fml.reload.transform.util.SkillAccessor	net.minecraft.Skill	accessor
 fish-mite	net.xiaoyu233.fml.reload.transform.util.WorldAccessor	net.minecraft.World	accessor
 fish-mite	net.xiaoyu233.fml.reload.transform.util.WorldServerAccessor	net.minecraft.WorldServer	accessor
-fish-video	org.moddedmite.fishloader.builtin.video.game.mixin.VideoSettingsMixin	net.minecraft.GuiOptions	applied
 fish-terrain	org.moddedmite.fishloader.builtin.terrain.game.mixin.TerrainLoopMixin	net.minecraft.EntityRenderer	applied
 fish-raytracing	org.moddedmite.fishloader.builtin.raytracing.game.mixin.EntityRendererMixin	net.minecraft.EntityRenderer	applied
 fish-raytracing	org.moddedmite.fishloader.builtin.raytracing.game.mixin.ChunkProviderClientMixin	net.minecraft.ChunkProviderClient	applied

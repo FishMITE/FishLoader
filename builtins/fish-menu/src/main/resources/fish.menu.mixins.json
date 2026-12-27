@@ -3,7 +3,12 @@
   "minVersion": "0.8",
   "package": "org.moddedmite.fishloader.builtin.menu.game.mixin",
   "client": [
-    "MenuVersionMixin"
+    "MenuVersionMixin",
+    "MainMenuPanoramaMixin",
+    "IngameOptionsMixin",
+    "VideoSettingsMixin",
+    "ResourcePackRepositoryMixin",
+    "SoundManagerMixin"
   ],
   "injectors": {
     "defaultRequire": 0

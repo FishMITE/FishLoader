@@ -1,9 +1,9 @@
-package org.moddedmite.fishloader.builtin.video.game.mixin;
+package org.moddedmite.fishloader.builtin.menu.game.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.minecraft.GuiOptions;
-import net.minecraft.GuiVideoSettings;
 import net.minecraft.GuiScreen;
+import net.minecraft.GuiVideoSettings;
 import net.xiaoyu233.fml.video.VideoScreen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;

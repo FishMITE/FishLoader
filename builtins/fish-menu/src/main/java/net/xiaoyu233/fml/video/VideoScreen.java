@@ -15,6 +15,7 @@ import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
 import org.lwjglx.opengl.Display;
+import org.moddedmite.fishloader.builtin.menu.game.ui.PanoramaBridge;
 import org.moddedmite.fishloader.config.VideoSettings;
 
 import java.io.IOException;
@@ -708,9 +709,15 @@ public final class VideoScreen extends GuiVideoSettings {
     }
 
     @Override
+    public void updateScreen() {
+        super.updateScreen();
+        PanoramaBridge.Holder.tick(mc);
+    }
+
+    @Override
     public void drawScreen(int mouseX, int mouseY, float partialTick) {
         syncPositions();
-        drawBackdrop();
+        drawBackdrop(mouseX, mouseY, partialTick);
 
         // Scrollable list area with scissor clipping
         String hoveredTooltip = null;
@@ -768,12 +775,16 @@ public final class VideoScreen extends GuiVideoSettings {
         }
     }
 
-    private void drawBackdrop() {
+    private void drawBackdrop(int mouseX, int mouseY, float partialTick) {
         if (mc.theWorld != null) {
             // MC 26.1 in-game translucent dark veil: world remains visible behind the menu
             drawRect(0, 0, width, listTop, 0x70000000);
             drawRect(0, listTop, width, listBottom, 0x8c000000);
             drawRect(0, listBottom, width, height, 0x70000000);
+        } else if (PanoramaBridge.Holder.render(mc, width, height, mouseX, mouseY, partialTick)) {
+            drawRect(0, 0, width, listTop, 0x55000000);
+            drawRect(0, listTop, width, listBottom, 0x7a000000);
+            drawRect(0, listBottom, width, height, 0x55000000);
         } else {
             drawDefaultBackground();
             drawRect(0, listTop, width, listBottom, 0x66000000);
