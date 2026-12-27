@@ -134,6 +134,17 @@ final class BuiltinBoundaries {
                     || name.equals("com.mojang.datafixers.util.Pair") || name.equals("com.mojang.datafixers.util.Either"))) {
                 return null;
             }
+            if (source.module.id().equals("conditional-mixin")
+                    && (name.startsWith("org.spongepowered.asm.mixin.extensibility.")
+                    || name.startsWith("org.spongepowered.asm.service.")
+                    || name.equals("org.spongepowered.asm.util.Annotations")
+                    || name.equals("org.objectweb.asm.Type")
+                    || name.equals("org.objectweb.asm.tree.AnnotationNode")
+                    || name.equals("org.objectweb.asm.tree.ClassNode")
+                    || name.startsWith("org.apache.logging.log4j.")
+                    || name.equals("net.fabricmc.loader.util.version.VersionParsingException"))) {
+                return null;
+            }
             if (target != null && target.exported && source.module == target.module) return null;
             String path = name.replace('.', '/') + ".class";
             if (Files.isRegularFile(shared.resolve(path)) || ClassLoader.getPlatformClassLoader().getResource(path) != null) {

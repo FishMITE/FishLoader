@@ -25,6 +25,11 @@ implementations.values().each { mod ->
                 }.files)
             }
         }
+        if (mod.name == 'conditional-mixin') {
+            mod.fishBuiltin.testLibraries.from(configurations.shaded.incoming.artifactView {
+                componentFilter { id -> id instanceof ModuleComponentIdentifier && id.module in ['asm', 'asm-tree', 'guava', 'log4j-api', 'log4j-core'] }
+            }.files)
+        }
         configureModuleTests(mod)
     }
 }

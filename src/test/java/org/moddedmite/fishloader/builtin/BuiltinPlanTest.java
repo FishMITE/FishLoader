@@ -98,4 +98,23 @@ class BuiltinPlanTest {
         assertEquals("disabled", client.decisions().get("fish-config-ui"));
         assertTrue(client.activeIds().containsAll(List.of("fish-mite", "fish-resource")));
     }
+
+    @Test
+    void shipsConditionalMixinAsOptionalWithAliasAndVersion() {
+        var catalog = BuiltinCatalog.load();
+        var mod = catalog.modules().stream()
+                .filter(m -> m.id().equals("conditional-mixin"))
+                .findFirst()
+                .orElseThrow();
+        var meta = mod.metadata();
+        assertEquals("0.6.5", meta.getVersion().getFriendlyString());
+        assertTrue(meta.getProvides().contains("conditional_mixin"));
+        assertFalse(mod.required());
+        for (var side : EnvType.values()) {
+            assertTrue(plan(catalog, side).activeIds().contains("conditional-mixin"));
+            var disabled = plan(catalog, side, "conditional-mixin");
+            assertEquals("disabled", disabled.decisions().get("conditional-mixin"));
+            assertFalse(disabled.activeIds().contains("conditional-mixin"));
+        }
+    }
 }

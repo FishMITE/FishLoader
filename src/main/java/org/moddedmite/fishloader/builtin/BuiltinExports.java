@@ -253,6 +253,20 @@ public record BuiltinExports(String module, boolean parent) {
                 SYNTH + "NormalNoise",
                 SYNTH + "PerlinNoise",
                 SYNTH + "SimplexNoise"));
+        add(owners, "conditional-mixin", true, Set.of(
+                "me.fallenbreath.conditionalmixin.ConditionalMixinMod",
+                "me.fallenbreath.conditionalmixin.api.annotation.Condition",
+                "me.fallenbreath.conditionalmixin.api.annotation.Restriction",
+                "me.fallenbreath.conditionalmixin.api.checker.RestrictionChecker",
+                "me.fallenbreath.conditionalmixin.api.checker.RestrictionCheckers",
+                "me.fallenbreath.conditionalmixin.api.mixin.AnnotationCleaner",
+                "me.fallenbreath.conditionalmixin.api.mixin.ConditionTester",
+                "me.fallenbreath.conditionalmixin.api.mixin.RestrictionCheckFailureCallback",
+                "me.fallenbreath.conditionalmixin.api.mixin.RestrictiveMixinConfigPlugin",
+                "me.fallenbreath.conditionalmixin.api.util.VersionChecker",
+                "me.fallenbreath.conditionalmixin.impl.AnnotationCleanerImpl",
+                "me.fallenbreath.conditionalmixin.impl.MemorizedRestrictionChecker",
+                "me.fallenbreath.conditionalmixin.impl.SimpleRestrictionChecker"));
         return Map.copyOf(owners);
     }
 

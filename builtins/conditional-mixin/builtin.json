@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "id": "conditional-mixin",
+  "version": "0.6.5",
+  "provides": ["conditional_mixin"],
+  "kind": "mod",
+  "required": false,
+  "environment": "*",
+  "depends": {},
+  "mixins": [],
+  "entrypoints": {}
+}

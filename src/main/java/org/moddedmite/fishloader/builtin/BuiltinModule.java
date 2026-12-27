@@ -14,9 +14,10 @@ import java.util.*;
 import static org.moddedmite.fishloader.builtin.BuiltinCatalog.*;
 
 /** Declarative only. No game or entrypoint classes are resolved while planning. */
-record BuiltinModule(String id, boolean required, ModEnvironment environment, Set<Integer> releases,
-                     Condition condition, Map<String, ClassOwner> legacyClasses, List<Setting> settings,
-                     Map<String, String> depends, List<String> mixins, Map<String, List<String>> entrypoints) {
+record BuiltinModule(String id, String version, List<String> provides, boolean required, ModEnvironment environment,
+                     Set<Integer> releases, Condition condition, Map<String, ClassOwner> legacyClasses,
+                     List<Setting> settings, Map<String, String> depends, List<String> mixins,
+                     Map<String, List<String>> entrypoints) {
     private static final Set<String> FIELDS = Set.of("schema", "kind", "id", "required", "environment",
             "depends", "mixins", "entrypoints");
 
@@ -41,6 +42,8 @@ record BuiltinModule(String id, boolean required, ModEnvironment environment, Se
 
     static BuiltinModule parse(String id, JsonObject doc) {
         var fields = new HashSet<>(doc.keySet());
+        fields.remove("version");
+        fields.remove("provides");
         fields.remove("miteReleases");
         fields.remove("condition");
         fields.remove("legacyClasses");
@@ -48,6 +51,21 @@ record BuiltinModule(String id, boolean required, ModEnvironment environment, Se
         require(fields.equals(FIELDS), "Invalid builtin fields " + fields);
         require(integer(doc.get("schema")) == 1, "Unsupported schema");
         require(id.equals(string(doc.get("id"))) && "mod".equals(string(doc.get("kind"))), "Expected mod " + id);
+        String version = Constants.VERSION;
+        if (doc.has("version")) {
+            version = string(doc.get("version"));
+            require(!version.isBlank(), "Empty version");
+        }
+        var provides = new ArrayList<String>();
+        if (doc.has("provides")) {
+            var seen = new HashSet<String>();
+            for (var value : doc.getAsJsonArray("provides")) {
+                String alias = string(value);
+                require(alias.matches("[a-z][a-z0-9_-]{1,63}") && !alias.equals(id) && seen.add(alias),
+                        "Invalid or duplicate provides " + alias);
+                provides.add(alias);
+            }
+        }
         require(doc.getAsJsonPrimitive("required").isBoolean(), "required must be boolean");
         var environment = switch (string(doc.get("environment"))) {
             case "*" -> ModEnvironment.UNIVERSAL;
@@ -112,16 +130,18 @@ record BuiltinModule(String id, boolean required, ModEnvironment environment, Se
             }
             entries.put(entry.getKey(), List.copyOf(classes));
         }
-        var module = new BuiltinModule(id, doc.get("required").getAsBoolean(), environment, Set.copyOf(releases), condition,
-                Collections.unmodifiableMap(legacyClasses), List.copyOf(settings), Collections.unmodifiableMap(dependencies),
-                List.copyOf(configs), Collections.unmodifiableMap(entries));
+        var module = new BuiltinModule(id, version, List.copyOf(provides), doc.get("required").getAsBoolean(),
+                environment, Set.copyOf(releases), condition, Collections.unmodifiableMap(legacyClasses),
+                List.copyOf(settings), Collections.unmodifiableMap(dependencies), List.copyOf(configs),
+                Collections.unmodifiableMap(entries));
         entries.values().forEach(names -> names.forEach(name ->
                 require(name.startsWith(module.gamePackage()), "Entrypoint outside " + module.gamePackage() + ": " + name)));
         return module;
     }
 
     BuiltinModMetadata metadata() {
-        var builder = new BuiltinModMetadata.Builder(id, Constants.VERSION).setEnvironment(environment);
+        var builder = new BuiltinModMetadata.Builder(id, version).setEnvironment(environment);
+        provides.forEach(builder::addProvides);
         // Resolve dependencies from old mod manifests without scheduling a second builtin.
         if (id.equals("fish-highway")) builder.addProvides("fish-id-extend");
         depends.forEach((target, range) -> {

@@ -30,6 +30,23 @@ def mixinApi = tasks.register('prepareBuiltinMixinApi', Sync) {
         }
     }
 }
+def mixinPluginApi = tasks.register('prepareBuiltinMixinPluginApi', Sync) {
+    into layout.buildDirectory.dir('builtin-mixin-plugin-api')
+    from(project(':loader-api').sourceSets.main.output.classesDirs) {
+        include 'net/fabricmc/loader/util/version/VersionParsingException.class'
+    }
+    from(project(':loader').sourceSets.main.output.classesDirs) {
+        ['org/spongepowered/asm/mixin/extensibility/IMixinConfigPlugin',
+         'org/spongepowered/asm/mixin/extensibility/IMixinInfo',
+         'org/spongepowered/asm/service/MixinService',
+         'org/spongepowered/asm/service/IMixinService',
+         'org/spongepowered/asm/service/IClassBytecodeProvider',
+         'org/spongepowered/asm/service/IClassProvider',
+         'org/spongepowered/asm/util/Annotations'].each { name ->
+            include name + '.class', name + '$*.class'
+        }
+    }
+}
 sourceSets { builtinChecker }
 def checker = tasks.register('builtinCheckerJar', Jar) {
     archiveClassifier = 'builtin-checker'
@@ -115,6 +132,11 @@ ext.configureBuiltinAccess = { Project mod ->
     if (mod.name == 'fish-highway') {
         inputs.sharedApi.from(configurations.shaded.incoming.artifactView {
             componentFilter { id -> id instanceof ModuleComponentIdentifier && id.module in ['datafixerupper', 'gson'] }
+        }.files)
+    }
+    if (mod.name == 'conditional-mixin') {
+        inputs.sharedApi.from(mixinPluginApi, configurations.shaded.incoming.artifactView {
+            componentFilter { id -> id instanceof ModuleComponentIdentifier && id.module in ['asm', 'asm-tree', 'log4j-api'] }
         }.files)
     }
     inputs.compileLibraries.from(mixinApi, configurations.shaded, configurations.gameCompile, sourceSets.lwjgl3.output.classesDirs)
