@@ -23,6 +23,7 @@
   ],
   "client": [
     "ChatFix",
+    "ChatMouseFix",
     "FixCrash2",
     "FixRender",
     "ContainerCreativeMixin",

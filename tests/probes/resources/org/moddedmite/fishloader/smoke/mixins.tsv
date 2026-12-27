@@ -16,6 +16,7 @@ fish-resource	org.moddedmite.fishloader.builtin.resource.game.mixin.SimpleResour
 client	org.moddedmite.fishloader.builtin.mite.game.mixin.ClientEntrypointMixin	net.minecraft.client.main.Main	applied
 server	org.moddedmite.fishloader.builtin.mite.game.mixin.ServerEntrypointMixin	net.minecraft.server.MinecraftServer	applied
 fish-fixes-client	org.moddedmite.fishloader.builtin.fixes.game.mixin.ChatFix	net.minecraft.GuiScreen	applied
+fish-fixes-client	org.moddedmite.fishloader.builtin.fixes.game.mixin.ChatMouseFix	net.minecraft.Minecraft	applied
 fish-fixes	org.moddedmite.fishloader.builtin.fixes.game.mixin.EnchantmentPiercingTranslationFix	net.minecraft.EnchantmentPiercing	applied
 fish-fixes	org.moddedmite.fishloader.builtin.fixes.game.mixin.FixAnvilStackCrash	net.minecraft.BlockAnvil	applied
 fish-fixes	org.moddedmite.fishloader.builtin.fixes.game.mixin.FixBoundingBoxCheck	net.minecraft.EntityPlayer	applied
