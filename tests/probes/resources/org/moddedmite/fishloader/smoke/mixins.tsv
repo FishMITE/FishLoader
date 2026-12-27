@@ -6,7 +6,9 @@ fish-resource	org.moddedmite.fishloader.builtin.resource.game.mixin.DefaultResou
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.menu.mixin.MenuVersionMixin	net.minecraft.GuiMainMenu	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.menu.mixin.MainMenuPanoramaMixin	net.minecraft.GuiMainMenu	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.menu.mixin.IngameOptionsMixin	net.minecraft.GuiIngameMenu	applied
-fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.menu.mixin.VideoSettingsMixin	net.minecraft.GuiOptions	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.menu.mixin.video.VideoSettingsMixin	net.minecraft.GuiOptions	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.menu.mixin.video.FpsUnlimited	net.minecraft.Minecraft	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.menu.mixin.video.FpsUnlimit2	net.minecraft.EntityRenderer	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.menu.mixin.ResourcePackRepositoryMixin	net.minecraft.ResourcePackRepository	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.menu.mixin.SoundManagerMixin	net.minecraft.SoundManager	applied
 fish-resource	org.moddedmite.fishloader.builtin.resource.game.mixin.ResourceLocationMixin	net.minecraft.ResourceLocation	applied

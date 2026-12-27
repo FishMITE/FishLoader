@@ -1,4 +1,4 @@
-package org.moddedmite.fishloader.builtin.highway.game.menu.mixin;
+package org.moddedmite.fishloader.builtin.highway.game.menu.mixin.video;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.minecraft.GuiOptions;

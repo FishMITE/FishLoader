@@ -6,7 +6,9 @@
     "MenuVersionMixin",
     "MainMenuPanoramaMixin",
     "IngameOptionsMixin",
-    "VideoSettingsMixin",
+    "video.VideoSettingsMixin",
+    "video.FpsUnlimited",
+    "video.FpsUnlimit2",
     "ResourcePackRepositoryMixin",
     "SoundManagerMixin"
   ],

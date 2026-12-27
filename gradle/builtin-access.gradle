@@ -7,6 +7,7 @@ def shared = tasks.register('prepareBuiltinApi', Sync) {
         exclude '**/internal/**'
     }
     from(project(':config').sourceSets.main.output.classesDirs) {
+        include 'net/xiaoyu233/fml/config/VideoSettingsRegistry*.class'
         include 'net/xiaoyu233/fml/config/ConfigAccess*.class', 'net/xiaoyu233/fml/config/ConfigDraft*.class'
         include 'net/neoforged/neoforge/common/ModConfigSpec*.class'
         include 'net/xiaoyu233/fml/util/FieldReference.class'
@@ -78,7 +79,7 @@ def allow = { String id, String owner, String... members ->
     allow it, settings, 'flag(java.lang.String,java.lang.String)'
 }
 allow 'fish-fixes', fml + 'util.ReflectHelper', 'dyCast(java.lang.Object)'
-allow 'fish-highway', video, 'FPS_LIMIT'
+allow 'fish-highway', video, 'VIDEO', 'FPS_LIMIT'
 
 allow 'fish-debug', loader, 'isDevelopmentEnvironment()'
 allow 'fish-debug', fml + 'config.LoaderConfig', 'DEBUG'
@@ -103,17 +104,9 @@ allow 'fish-resource', fml + 'ModResourceManager', 'getNamespaces()', 'resourceS
 allow 'fish-resource', fml + 'relaunch.StartupProfiler', 'active()', 'resourceQuery(long)'
 allow 'fish-fixes', fml + 'relaunch.Launch', 'knotLoader'
 allow 'fish-fixes', fml + 'classloading.KnotClassLoaderInterface', 'getClassLoader()'
-allow 'fish-highway', fml + 'config.VideoOption', 'VULKAN', 'BATCH', 'BUDGET', 'METAL',
+allow 'fish-highway', fml + 'config.VideoOption', 'VULKAN', 'BATCH', 'METAL',
         'values()', 'saved()', 'defaults()', 'locked()', 'requested()', 'forcedVulkan()',
-        'isRayTracing()', 'key()', 'rayTracingOptions()',
-        'available(java.util.Set,java.lang.String,int)',
-        'rtModeLocked()', 'rtModeSaved()', 'rtModeDefault()', 'rtModeRequested()',
-        'rtScaleLocked()', 'rtScaleSaved()', 'rtScaleDefault()', 'rtScaleRequested()',
-        'save(java.util.Set,int)', 'save(java.util.Set,int,java.lang.String,int)',
-        'save(java.util.Set,int,java.lang.String,int,java.util.Map)'
-allow 'fish-highway', fml + 'config.RtxOption', 'INSTALLED', 'GRADE', 'values()', 'group()', 'key()', 'locked()',
-        'available(java.util.Map)', 'cycle(java.lang.String,boolean)', 'selection(boolean)', 'changed(java.util.Map,boolean)'
-allow 'fish-highway', fml + 'config.RtxProfile', 'key', 'values()', 'apply(java.util.Map)', 'match(java.util.Map)'
+        'edits(java.util.Set)'
 
 allow 'fish-handshake', loader, 'getModInfosForLoginCheck()', 'getModsJson()'
 allow 'fish-handshake', fml + 'util.Constants', 'MOD_ID', 'LEGACY_MOD_ID', 'LOGIN_SIGNATURE'
