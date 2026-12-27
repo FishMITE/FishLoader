@@ -219,7 +219,7 @@ tasks.register('checkConditionsRelease') {
 tasks.register('checkDataMapsRelease') {
     group = 'verification'
     description = 'Verify data map codecs, world isolation, login, reload and launch integration.'
-    dependsOn 'checkConditionsRelease', ':builtins:fish-worldgen:test', ':builtins:fish-datagen:test'
+    dependsOn 'checkConditionsRelease', ':builtins:fish-highway:test'
 }
 
 tasks.register('checkAttachmentsRelease') {
@@ -243,13 +243,13 @@ tasks.register('checkTransferRelease') {
 tasks.register('checkPayloadRelease') {
     group = 'verification'
     description = 'Verify payload codecs, configuration, multi-mod delivery and diagnostics on both sides.'
-    dependsOn 'checkTransferRelease', ':builtins:fish-commands:test', ':builtins:fish-handshake:test'
+    dependsOn 'checkTransferRelease', ':builtins:fish-highway:test', ':builtins:fish-handshake:test'
 }
 
 tasks.register('checkModifierRelease') {
     group = 'verification'
     description = 'Verify loot, biome and structure modifiers, generated resources and live save reload.'
-    dependsOn 'checkPayloadRelease', ':builtins:fish-datagen:test', ':builtins:fish-worldgen:test', 'worldgenLaunchTest'
+    dependsOn 'checkPayloadRelease', ':builtins:fish-highway:test', 'worldgenLaunchTest'
 }
 
 tasks.register('checkReloadRelease') {

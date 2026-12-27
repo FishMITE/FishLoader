@@ -123,7 +123,6 @@ public final class HighwayProbe {
                 checkTranslations();
                 checkAtlas();
                 ModelChecks.verify();
-                SoundChecks.verify();
             }
             if (System.getProperty("probe.registryFailure") != null) {
                 try {
@@ -168,6 +167,7 @@ public final class HighwayProbe {
             checkSafeguards();
             if (System.getProperty("probe.packRoot") != null) checkServerData();
             if ("client".equals(args[0])) {
+                SoundChecks.verify();
                 AdvancementScreenChecks.verify();
                 CreativeTabChecks.verify();
                 ModelChecks.renderers();

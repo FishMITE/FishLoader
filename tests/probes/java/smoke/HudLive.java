@@ -14,7 +14,7 @@ public final class HudLive implements ClientModInitializer {
 
     public static boolean checkCommands(net.minecraft.NetClientHandler connection) {
         if (suggestions == null) {
-            var state = ((org.moddedmite.fishloader.builtin.commands.game.network.ClientCommandState.Holder)
+            var state = ((org.moddedmite.fishloader.builtin.highway.game.commands.network.ClientCommandState.Holder)
                     connection).fish$commandState();
             if (state.suggestionBox().dispatcher().getRoot().getChildren().isEmpty()) return false;
             var sender = (org.moddedmite.fishloader.builtin.highway.api.BuiltinPayloadSender) connection.getNetManager();

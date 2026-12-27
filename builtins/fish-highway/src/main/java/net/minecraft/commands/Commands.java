@@ -1,0 +1,424 @@
+package net.minecraft.commands;
+
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.ParseResults;
+import com.mojang.brigadier.StringReader;
+import com.mojang.brigadier.arguments.ArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
+import com.mojang.brigadier.context.ContextChain;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import java.util.OptionalInt;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+import javax.annotation.Nullable;
+import net.minecraft.ChatMessageComponent;
+import net.minecraft.EnumChatFormatting;
+import net.minecraft.ServerPlayer;
+import net.minecraft.server.commands.EffectCommands;
+import net.minecraft.server.commands.EnchantCommand;
+import net.minecraft.server.commands.GameModeCommand;
+import net.minecraft.server.commands.GiveCommand;
+import net.minecraft.server.commands.HelpCommand;
+import net.minecraft.server.commands.KillCommand;
+import net.minecraft.server.commands.SetBlockCommand;
+import net.minecraft.server.commands.SummonCommand;
+import net.minecraft.server.commands.TeleportCommand;
+import net.minecraft.server.commands.TimeCommand;
+import net.minecraft.server.permissions.PermissionCheck;
+import net.minecraft.server.permissions.PermissionProviderCheck;
+import net.minecraft.server.permissions.PermissionSetSupplier;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import org.moddedmite.fishloader.builtin.highway.game.commands.network.ServerCommandNetwork;
+
+public class Commands {
+    public static final String COMMAND_PREFIX = "/";
+    private final CommandBuildContext buildContext;
+    private final CommandDispatcher<CommandSourceStack> dispatcher;
+    private final SuggestionBox suggestionBox;
+    private final ParseBox parseBox;
+
+    public Commands(CommandBuildContext buildContext, Consumer<CommandDispatcher<CommandSourceStack>> commandRegistration) {
+        this.buildContext = buildContext;
+        this.dispatcher = new CommandDispatcher<>();
+        commandRegistration.accept(this.dispatcher);
+        this.suggestionBox = SuggestionBox.fromFullTree(this.dispatcher);
+        this.parseBox = ParseBox.fromFullTree(this.dispatcher);
+    }
+
+    public Commands(CommandSelection selection, CommandBuildContext buildContext) {
+        this(buildContext, dispatcher -> registerAll(dispatcher, selection, buildContext));
+    }
+
+    public static void registerAll(
+            CommandDispatcher<CommandSourceStack> dispatcher,
+            CommandSelection selection,
+            CommandBuildContext buildContext
+    ) {
+        registerBuiltinCommands(dispatcher, selection, buildContext);
+        NeoForge.EVENT_BUS.post(new RegisterCommandsEvent(dispatcher, selection, buildContext));
+    }
+
+    public static void registerBuiltinCommands(
+            CommandDispatcher<CommandSourceStack> dispatcher,
+            CommandSelection selection,
+            CommandBuildContext buildContext
+    ) {
+        var maps = literal("datamaps");
+        for (String action : java.util.List.of("list", "dump", "get", "trace")) {
+            var node = literal(action);
+            if (action.equals("list") || action.equals("dump"))
+                node.executes(ctx -> dataMaps(ctx.getSource(), action, ""));
+            else node.then(argument("query", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
+                    .executes(ctx -> dataMaps(ctx.getSource(), action, ctx.getArgument("query", String.class))));
+            maps.then(node);
+        }
+        var modifier = literal("modifier");
+        for (String action : java.util.List.of("list", "dump"))
+            modifier.then(literal(action).executes(ctx -> modifier(ctx.getSource(), action, "")));
+        for (String action : java.util.List.of("inspect", "explain"))
+            modifier.then(literal(action).then(argument("target", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
+                    .executes(ctx -> modifier(ctx.getSource(), action, ctx.getArgument("target", String.class)))));
+        var config = literal("config");
+        config.then(literal("list").executes(ctx -> configs(ctx.getSource(), "")));
+        config.then(literal("inspect").then(argument("file", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
+                .executes(ctx -> configs(ctx.getSource(), ctx.getArgument("file", String.class)))));
+        config.then(literal("reload").executes(ctx -> {
+            var source = ctx.getSource();
+            if (source.getSender() != source.getServer() && (source.getServer().isDedicatedServer()
+                    || !(source.getSender() instanceof net.minecraft.ServerPlayer player)
+                    || !player.getEntityName().equals(source.getServer().getServerOwner()))) {
+                source.sendFailure("Only the console or local host may reload configs");
+                return 0;
+            }
+            net.xiaoyu233.fml.config.ConfigAccess.reloadAll(line -> source.sendSuccess(line, false));
+            return 1;
+        }));
+        var payload = literal("payload");
+        for (String action : java.util.List.of("list", "dump"))
+            payload.then(literal(action).executes(ctx -> payload(ctx.getSource(), action, "")));
+        for (String action : java.util.List.of("inspect", "connection"))
+            payload.then(literal(action).then(argument("target", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
+                    .executes(ctx -> payload(ctx.getSource(), action, ctx.getArgument("target", String.class)))));
+        var transfer = literal("transfer");
+        transfer.then(literal("dump").executes(ctx -> capabilities(ctx.getSource(), "transfer_dump", "")));
+        transfer.then(literal("inspect").then(argument("target", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
+                .executes(ctx -> capabilities(ctx.getSource(), "transfer_inspect", ctx.getArgument("target", String.class)))));
+        var caps = literal("capabilities");
+        for (String action : java.util.List.of("list", "dump"))
+            caps.then(literal(action).executes(ctx -> capabilities(ctx.getSource(), action, "")));
+        for (String action : java.util.List.of("inspect", "providers"))
+            caps.then(literal(action).then(argument("target", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
+                    .executes(ctx -> capabilities(ctx.getSource(), action, ctx.getArgument("target", String.class)))));
+        var attachments = literal("attachments");
+        for (String action : java.util.List.of("list", "dump"))
+            attachments.then(literal(action).executes(ctx -> attachments(ctx.getSource(), action, "")));
+        attachments.then(literal("inspect").then(argument("target", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
+                .executes(ctx -> attachments(ctx.getSource(), "inspect", ctx.getArgument("target", String.class)))));
+        var reload = literal("reload").requires(hasPermission(CommandPermissionLevels.LEVEL_ADMINS))
+                .executes(ctx -> reload(ctx.getSource(), "run", ""));
+        for (String action : java.util.List.of("packs","listeners","registries","dump"))
+            reload.then(literal(action).executes(ctx -> reload(ctx.getSource(), action, "")));
+        reload.then(literal("explain").then(argument("resource", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
+                .executes(ctx -> reload(ctx.getSource(), "explain", ctx.getArgument("resource", String.class)))));
+        dispatcher.register(reload);
+        dispatcher.register(literal("fish").requires(hasPermission(CommandPermissionLevels.LEVEL_ADMINS))
+                .then(reload).then(maps).then(attachments).then(caps).then(transfer).then(payload).then(config).then(modifier));
+        EffectCommands.register(dispatcher);
+        EnchantCommand.register(dispatcher);
+        GameModeCommand.register(dispatcher);
+        GiveCommand.register(dispatcher);
+        HelpCommand.register(dispatcher);
+        KillCommand.register(dispatcher);
+        SetBlockCommand.register(dispatcher);
+        SummonCommand.register(dispatcher);
+        TeleportCommand.register(dispatcher);
+        TimeCommand.register(dispatcher);
+    }
+
+    private static int reload(CommandSourceStack source, String action, String query) {
+        try {
+            var lines = org.moddedmite.fishloader.builtin.highway.api.ReloadDiagnostics.of(net.minecraft.Packet.class)
+                    .execute(action, query.trim());
+            for (String line : lines) source.sendSuccess(line, false);
+            return lines.size();
+        } catch (java.io.IOException | RuntimeException error) {
+            source.sendFailure(error.toString());
+            return 0;
+        }
+    }
+
+    private static int modifier(CommandSourceStack source, String action, String query) {
+        try {
+            var lines = org.moddedmite.fishloader.builtin.highway.api.ModifierDiagnostics.of(net.minecraft.Packet.class)
+                    .execute(action, query.trim());
+            for (String line : lines) source.sendSuccess(line, false);
+            return lines.size();
+        } catch (java.io.IOException | RuntimeException error) {
+            source.sendFailure(error.toString());
+            return 0;
+        }
+    }
+
+    private static int configs(CommandSourceStack source, String target) {
+        var lines = net.neoforged.fml.config.ModConfig.describe(target);
+        for (var line : lines) source.sendSuccess(line, false);
+        if (lines.isEmpty()) source.sendFailure("No matching config");
+        return lines.size();
+    }
+
+    private static int payload(CommandSourceStack source, String action, String query) {
+        try {
+            Object target = action.equals("connection") ? attachmentTarget(source, new String[]{"player", query.trim()}) : query.trim();
+            var lines = org.moddedmite.fishloader.builtin.highway.api.PayloadDiagnostics.of(net.minecraft.Packet.class)
+                    .execute(action, target);
+            for (String line : lines) source.sendSuccess(line, false);
+            return lines.size();
+        } catch (java.io.IOException | RuntimeException error) {
+            source.sendFailure(error.toString());
+            return 0;
+        }
+    }
+
+    private static int capabilities(CommandSourceStack source, String action, String query) {
+        try {
+            Object target = query.trim();
+            if (action.equals("inspect") || action.equals("transfer_inspect")) {
+                String[] args = query.trim().split("\\s+");
+                if (args.length == 1 && args[0].equals("hand")) {
+                    if (source.getPlayer() == null) throw new IllegalArgumentException("Player required");
+                    target = source.getPlayer().getHeldItemStack();
+                } else if (args.length == 4 && args[0].equals("block")) {
+                    var world = source.getLevel() != null ? source.getLevel() : source.getServer().worldServerForDimension(0);
+                    int x = Integer.parseInt(args[1]), y = Integer.parseInt(args[2]), z = Integer.parseInt(args[3]);
+                    if (!world.isWithinBlockBounds(x, y, z) || !world.blockExists(x, y, z))
+                        throw new IllegalArgumentException("Position not loaded");
+                    target = action.equals("transfer_inspect")
+                            ? new org.moddedmite.fishloader.builtin.highway.api.CapabilityDiagnostics.Position(world, x, y, z)
+                            : world.getBlock(x, y, z);
+                } else if (args.length == 2 && (args[0].equals("player") || args[0].equals("entity"))) {
+                    target = attachmentTarget(source, args);
+                } else throw new IllegalArgumentException("Expected hand, player <name>, entity <id> or block <x> <y> <z>");
+            }
+            var lines = org.moddedmite.fishloader.builtin.highway.api.CapabilityDiagnostics.of(net.minecraft.Packet.class)
+                    .execute(action, target);
+            for (String line : lines) source.sendSuccess(line, false);
+            return lines.size();
+        } catch (java.io.IOException | RuntimeException error) {
+            source.sendFailure(error.toString());
+            return 0;
+        }
+    }
+
+    private static int attachments(CommandSourceStack source, String action, String query) {
+        try {
+            Object target = action.equals("inspect") ? attachmentTarget(source, query.trim().split("\\s+")) : null;
+            var lines = org.moddedmite.fishloader.builtin.highway.api.AttachmentDiagnostics.of(net.minecraft.Packet.class)
+                    .execute(action, target);
+            for (String line : lines) source.sendSuccess(line, false);
+            return lines.size();
+        } catch (java.io.IOException | RuntimeException error) {
+            source.sendFailure(error.toString());
+            return 0;
+        }
+    }
+
+    private static Object attachmentTarget(CommandSourceStack source, String[] args) {
+        var server = java.util.Objects.requireNonNull(source.getServer(), "Server unavailable");
+        var world = source.getLevel() != null ? source.getLevel() : server.worldServerForDimension(0);
+        if (args.length == 1 && args[0].equals("level")) return world;
+        if (args.length == 1 && args[0].equals("session")) return world.getSessionData();
+        if (args.length == 2 && args[0].equals("player"))
+            return server.getConfigurationManager().getPlayerForUsername(args[1]);
+        if (args.length == 2 && args[0].equals("entity")) return world.getEntityByID(Integer.parseInt(args[1]));
+        boolean block = args.length == 4 && args[0].equals("block");
+        if (block || args.length == 3 && args[0].equals("chunk")) {
+            int x = Integer.parseInt(args[1]), z = Integer.parseInt(args[args.length - 1]);
+            int cx = block ? x >> 4 : x, cz = block ? z >> 4 : z;
+            if (!world.getChunkProvider().chunkExists(cx, cz)) throw new IllegalArgumentException("Chunk not loaded");
+            var chunk = world.getChunkFromChunkCoords(cx, cz);
+            if (!block) return chunk;
+            int y = Integer.parseInt(args[2]);
+            for (Object value : chunk.chunkTileEntityMap.values())
+                if (value instanceof net.minecraft.TileEntity tile && tile.xCoord == x && tile.yCoord == y && tile.zCoord == z)
+                    return tile;
+            throw new IllegalArgumentException("No loaded block entity");
+        }
+        throw new IllegalArgumentException("Expected player <name>, entity <id>, block <x> <y> <z>, chunk <x> <z>, level or session");
+    }
+
+    private static int dataMaps(CommandSourceStack source, String action, String arguments) {
+        try {
+            var lines = org.moddedmite.fishloader.builtin.highway.api.DataMapDiagnostics.of(net.minecraft.Packet.class)
+                    .execute(action, arguments);
+            for (var line : lines) source.sendSuccess(line, false);
+            return lines.size();
+        } catch (java.io.IOException | RuntimeException error) {
+            source.sendFailure(error.toString());
+            return 0;
+        }
+    }
+
+    public static String trimOptionalPrefix(String command) {
+        String trimmed = command.trim();
+        return trimmed.startsWith(COMMAND_PREFIX) ? trimmed.substring(1) : trimmed;
+    }
+
+    public int performPrefixedCommand(CommandSourceStack sender, String command) {
+        String clean = trimOptionalPrefix(command);
+        return performCommand(sender, this.parseBox.parse(clean, ParseContext.of(sender, this.buildContext.registries())), clean);
+    }
+
+    /**
+     * Attempts to execute a Brigadier command. Returns {@link OptionalInt#empty()} when the root
+     * command is unknown so the caller can fall back to legacy MITE command handling.
+     */
+    public OptionalInt tryPerformPrefixedCommand(CommandSourceStack sender, String command) {
+        String clean = trimOptionalPrefix(command);
+        if (clean.isEmpty()) {
+            return OptionalInt.empty();
+        }
+        ParseBox.Result parsed = this.parseBox.parse(clean, ParseContext.of(sender, this.buildContext.registries()));
+        if (parsed.isEmpty()) {
+            return OptionalInt.empty();
+        }
+        return OptionalInt.of(performCommand(sender, parsed, clean));
+    }
+
+    public static int performCommand(CommandSourceStack sender, ParseBox.Result parsed, String commandString) {
+        ContextChain<CommandSourceStack> chain = finishParsing(parsed, sender);
+        if (chain == null) {
+            return 0;
+        }
+        try {
+            return chain.executeAll(sender, (context, success, result) -> {});
+        } catch (CommandSyntaxException e) {
+            reportSyntaxException(sender, e);
+            return 0;
+        } catch (Exception e) {
+            String detail = e.getMessage() == null ? e.getClass().getName() : e.getMessage();
+            sender.sendFailure("Command failed: " + detail);
+            return 0;
+        }
+    }
+
+    @Nullable
+    private static ContextChain<CommandSourceStack> finishParsing(ParseBox.Result command, CommandSourceStack sender) {
+        try {
+            return command.unpack();
+        } catch (CommandSyntaxException e) {
+            reportSyntaxException(sender, e);
+            return null;
+        }
+    }
+
+    private static void reportSyntaxException(CommandSourceStack sender, CommandSyntaxException e) {
+        sender.sendFailure(e.getRawMessage().getString());
+        if (e.getInput() != null && e.getCursor() >= 0) {
+            int cursor = Math.min(e.getInput().length(), e.getCursor());
+            StringBuilder snippet = new StringBuilder();
+            if (cursor > 10) {
+                snippet.append("...");
+            }
+            snippet.append(e.getInput(), Math.max(0, cursor - 10), cursor);
+            ChatMessageComponent context = ChatMessageComponent.createFromText(snippet.toString())
+                    .setColor(EnumChatFormatting.GRAY);
+            if (cursor < e.getInput().length()) {
+                context.appendComponent(ChatMessageComponent.createFromText(e.getInput().substring(cursor))
+                        .setColor(EnumChatFormatting.RED)
+                        .setUnderline(true));
+            }
+            context.appendComponent(ChatMessageComponent.createFromText("<--[HERE]")
+                    .setColor(EnumChatFormatting.RED)
+                    .setItalic(true));
+            sender.sendSystemMessage(context);
+        }
+    }
+
+    public static LiteralArgumentBuilder<CommandSourceStack> literal(String literal) {
+        return LiteralArgumentBuilder.literal(literal);
+    }
+
+    public static <T> RequiredArgumentBuilder<CommandSourceStack, T> argument(String name, ArgumentType<T> type) {
+        return RequiredArgumentBuilder.argument(name, type);
+    }
+
+    public static <T extends PermissionSetSupplier> PermissionProviderCheck<T> hasPermission(PermissionCheck permission) {
+        return new PermissionProviderCheck<>(permission);
+    }
+
+    public static <T extends PermissionSetSupplier> PermissionProviderCheck<T> hasPermission(int level) {
+        return hasPermission(CommandPermissionLevels.forLevel(level));
+    }
+
+    public static Predicate<String> createValidator(ParseFunction parser) {
+        return value -> {
+            try {
+                parser.parse(new StringReader(value));
+                return true;
+            } catch (CommandSyntaxException ignored) {
+                return false;
+            }
+        };
+    }
+
+    public static void validateParseResults(ParseResults<?> command) throws CommandSyntaxException {
+        CommandSyntaxException parseException = getParseException(command);
+        if (parseException != null) {
+            throw parseException;
+        }
+    }
+
+    @Nullable
+    public static CommandSyntaxException getParseException(ParseResults<?> parse) {
+        if (!parse.getReader().canRead()) {
+            return null;
+        }
+        if (parse.getExceptions().size() == 1) {
+            return parse.getExceptions().values().iterator().next();
+        }
+        return parse.getContext().getRange().isEmpty()
+                ? CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownCommand().createWithContext(parse.getReader())
+                : CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownArgument().createWithContext(parse.getReader());
+    }
+
+    public void sendCommands(ServerPlayer player) {
+        ServerCommandNetwork.sendCommands(player);
+    }
+
+    public CommandDispatcher<CommandSourceStack> getDispatcher() {
+        return this.dispatcher;
+    }
+
+    public SuggestionBox suggestionBox() {
+        return this.suggestionBox;
+    }
+
+    public ParseBox parseBox() {
+        return this.parseBox;
+    }
+
+    public CommandBuildContext buildContext() {
+        return this.buildContext;
+    }
+
+    @FunctionalInterface
+    public interface ParseFunction {
+        void parse(StringReader reader) throws CommandSyntaxException;
+    }
+
+    public enum CommandSelection {
+        ALL(true, true),
+        DEDICATED(true, false),
+        INTEGRATED(false, true);
+
+        public final boolean includeDedicated;
+        public final boolean includeIntegrated;
+
+        CommandSelection(boolean includeDedicated, boolean includeIntegrated) {
+            this.includeDedicated = includeDedicated;
+            this.includeIntegrated = includeIntegrated;
+        }
+    }
+}

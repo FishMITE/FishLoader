@@ -19,7 +19,7 @@ public record BuiltinExports(String module, boolean parent) {
                 "net.neoforged.neoforge.event.level.block.BreakBlockEvent",
                 "net.neoforged.neoforge.event.level.block.CropGrowEvent",
                 "net.neoforged.neoforge.event.level.PistonEvent"));
-        add(owners, "fish-events", false, Set.of(
+        add(owners, "fish-highway", false, Set.of(
                 "net.neoforged.neoforge.client.event.ClientTickEvent",
                 "net.neoforged.neoforge.client.event.RenderHudEvent",
                 "net.neoforged.neoforge.client.event.RenderHudLayerEvent",
@@ -42,7 +42,7 @@ public record BuiltinExports(String module, boolean parent) {
                 "net.neoforged.neoforge.event.level.ExplosionEvent",
                 "net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent",
                 "net.neoforged.neoforge.event.entity.player.PlayerInteractEvent"));
-        add(owners, "fish-events", false, Set.of(
+        add(owners, "fish-highway", false, Set.of(
                 "net.neoforged.neoforge.event.server.ServerLifecycleEvent",
                 "net.neoforged.neoforge.event.server.ServerAboutToStartEvent",
                 "net.neoforged.neoforge.event.server.ServerStartingEvent",
@@ -70,8 +70,8 @@ public record BuiltinExports(String module, boolean parent) {
                 "net.neoforged.neoforge.event.entity.living.ArmorHurtEvent",
                 "net.neoforged.neoforge.event.entity.living.LivingDamageEvent",
                 "net.neoforged.neoforge.event.entity.living.LivingDropsEvent"));
-        add(owners, "fish-menu", false, Set.of("net.neoforged.neoforge.client.gui.IConfigScreenFactory"));
-        add(owners, "fish-events", true, Set.of(
+        add(owners, "fish-highway", false, Set.of("net.neoforged.neoforge.client.gui.IConfigScreenFactory"));
+        add(owners, "fish-highway", true, Set.of(
                 "net.neoforged.fml.IExtensionPoint",
                 "net.neoforged.fml.ModContainer",
                 "net.neoforged.fml.config.ModConfig",
@@ -101,7 +101,7 @@ public record BuiltinExports(String module, boolean parent) {
                 "net.neoforged.neoforge.registries.DeferredHolder"));
         add(owners, "fish-highway", true, HighwayExports.PARENT);
         add(owners, "fish-highway", false, HighwayExports.KNOT);
-        add(owners, "fish-commands", false, Set.of(
+        add(owners, "fish-highway", false, Set.of(
                 "net.minecraft.server.permissions.Permission",
                 "net.minecraft.server.permissions.Permissions",
                 "net.minecraft.server.permissions.PermissionSet",
@@ -171,7 +171,7 @@ public record BuiltinExports(String module, boolean parent) {
                 "net.minecraft.server.commands.SummonCommand",
                 "net.minecraft.server.commands.TeleportCommand",
                 "net.minecraft.server.commands.TimeCommand"));
-        add(owners, "fish-datagen", false, Set.of(
+        add(owners, "fish-highway", false, Set.of(
                 "net.minecraft.client.data.models.ModelProvider",
                 "net.neoforged.neoforge.client.data.ParticleDescriptionProvider",
                 "net.minecraft.client.data.models.BlockModelGenerators",
@@ -201,8 +201,8 @@ public record BuiltinExports(String module, boolean parent) {
                 "net.neoforged.neoforge.common.data.ExistingFileHelper",
                 "net.neoforged.neoforge.data.DatapackBuiltinEntriesProvider",
                 "net.neoforged.neoforge.data.event.GatherDataEvent"));
-        add(owners, "fish-worldgen", true, Set.of(DF + "DensitySampler", DF + "DensityVolume"));
-        add(owners, "fish-worldgen", false, Set.of(
+        add(owners, "fish-highway", true, Set.of(DF + "DensitySampler", DF + "DensityVolume"));
+        add(owners, "fish-highway", false, Set.of(
                 "net.minecraft.util.RandomSource",
                 LEVEL + "biome.BiomeManager",
                 LEVEL + "biome.CachedChunkBiomeResolver",
@@ -270,6 +270,42 @@ public record BuiltinExports(String module, boolean parent) {
                 SYNTH + "NormalNoise",
                 SYNTH + "PerlinNoise",
                 SYNTH + "SimplexNoise"));
+        // Published Java and ServiceLoader names retained by Highway.
+        add(owners, "fish-highway", true, Set.of(
+                "org.moddedmite.fishloader.builtin.worldgen.api.ChunkSource",
+                "org.moddedmite.fishloader.builtin.worldgen.api.DimensionEnvironment",
+                "org.moddedmite.fishloader.builtin.worldgen.api.DimensionManifest",
+                "org.moddedmite.fishloader.builtin.worldgen.api.GenerationRegion",
+                "org.moddedmite.fishloader.builtin.worldgen.api.HeightRange",
+                "org.moddedmite.fishloader.builtin.worldgen.api.RegionView"));
+        add(owners, "fish-highway", false, Set.of(
+                "org.moddedmite.fishloader.builtin.datagen.game.DataEntrypoint",
+                "org.moddedmite.fishloader.builtin.datagen.game.DataMain",
+                "org.moddedmite.fishloader.builtin.dimensions.game.DimensionLogin",
+                "org.moddedmite.fishloader.builtin.dimensions.game.Dimensions",
+                "org.moddedmite.fishloader.builtin.dimensions.game.GeneratedTerrain",
+                "org.moddedmite.fishloader.builtin.dimensions.game.PlayerTravel",
+                "org.moddedmite.fishloader.builtin.events.game.MetabolismEvent",
+                "org.moddedmite.fishloader.builtin.worldgen.game.BasicTerrain",
+                "org.moddedmite.fishloader.builtin.worldgen.game.BiomeLibrary",
+                "org.moddedmite.fishloader.builtin.worldgen.game.ChunkScheduler",
+                "org.moddedmite.fishloader.builtin.worldgen.game.DensityDecoder",
+                "org.moddedmite.fishloader.builtin.worldgen.game.DensityLibrary",
+                "org.moddedmite.fishloader.builtin.worldgen.game.DensityTypes",
+                "org.moddedmite.fishloader.builtin.worldgen.game.DimensionIds",
+                "org.moddedmite.fishloader.builtin.worldgen.game.FeatureTypes",
+                "org.moddedmite.fishloader.builtin.worldgen.game.InlineTypes",
+                "org.moddedmite.fishloader.builtin.worldgen.game.JsonFields",
+                "org.moddedmite.fishloader.builtin.worldgen.game.MaterialConditionTypes",
+                "org.moddedmite.fishloader.builtin.worldgen.game.MemoryRegion",
+                "org.moddedmite.fishloader.builtin.worldgen.game.PlacementModifierTypes",
+                "org.moddedmite.fishloader.builtin.worldgen.game.SpawnCandidates",
+                "org.moddedmite.fishloader.builtin.worldgen.game.StructureProcessorTypes",
+                "org.moddedmite.fishloader.builtin.worldgen.game.TemplateNbt",
+                "org.moddedmite.fishloader.builtin.worldgen.game.TerrainCache",
+                "org.moddedmite.fishloader.builtin.worldgen.game.WorldgenPacks",
+                "org.moddedmite.fishloader.builtin.worldgen.game.WorldgenPipeline",
+                "org.moddedmite.fishloader.builtin.worldgen.game.WorldgenRegistries"));
         add(owners, "conditional-mixin", true, Set.of(
                 "me.fallenbreath.conditionalmixin.ConditionalMixinMod",
                 "me.fallenbreath.conditionalmixin.api.annotation.Condition",

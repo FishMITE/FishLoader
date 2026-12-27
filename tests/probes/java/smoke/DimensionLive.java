@@ -711,7 +711,15 @@ public final class DimensionLive implements ModInitializer {
             for (int x=3;x<=4;x++) for (int z=3;z<=4;z++)
                 server.worldServerForDimension(4).setBlock(x,160,z,Block.stone.blockID,0,2);
             InteractionLive.player(player);
+            var dimension = net.minecraft.commands.arguments.DimensionArgument.toNumericDimensionId(ridge);
+            if (!Integer.valueOf(4).equals(dimension)
+                    || !ridge.equals(net.minecraft.commands.arguments.DimensionArgument.fromNumericDimensionId(4)))
+                throw new AssertionError("Custom dimension name " + ridge);
             EventLive.cancelTravel(() -> {
+                double x = player.posX, y = player.posY, z = player.posZ;
+                if (server.getCommandManager().executeCommand(player, "tp 4.25 161 4.25 in " + ridge, true) != 0
+                        || player.worldObj != previous || player.posX != x || player.posY != y || player.posZ != z)
+                    throw new AssertionError("Canceled dimension command");
                 if (PlayerTravel.scaled(player,ridge,allow) != PlayerTravel.Result.DENIED || player.worldObj != previous)
                     throw new AssertionError("Canceled travel");
             });
@@ -728,9 +736,15 @@ public final class DimensionLive implements ModInitializer {
                 try { java.nio.file.Files.writeString(dir.resolve("spawn"),spawn.posX+" "+spawn.posZ); }
                 catch (IOException e) { throw new UncheckedIOException(e); }
             }
-            var result = PlayerTravel.teleport(player,stage==1 ? PlayerTravel.OVERWORLD : basin,at,allow);
-            if (result!=PlayerTravel.Result.MOVED || player.posX!=at.x() || player.posZ!=at.z() || player.posY!=161)
-                throw new AssertionError("Explicit "+result);
+            if (stage == 1) {
+                if (PlayerTravel.teleport(player, PlayerTravel.OVERWORLD, at, allow) != PlayerTravel.Result.MOVED)
+                    throw new AssertionError("Explicit home");
+            } else if (server.getCommandManager().executeCommand(player, "tp 8.5 161 8.5 in " + basin, true) != 1
+                    || player.dimension != 3) {
+                throw new AssertionError("Named dimension teleport");
+            }
+            if (player.posX!=at.x() || player.posZ!=at.z() || player.posY!=161)
+                throw new AssertionError("Explicit position");
         } else {
             var token = player.inventory.getInventorySlotContents(6);
             if (token == null || token.getItem() != TOKEN.get() || token.stackSize != 2)

@@ -36,7 +36,7 @@ public final class WorldgenProbe {
                 var game = Target.class.getClassLoader();
                 for (var name : BuiltinExports.names()) {
                     var owner = BuiltinExports.owner(name);
-                    if (!owner.module().equals("fish-worldgen")) continue;
+                    if (!owner.module().equals("fish-highway")) continue;
                     ClassLoader expected = owner.parent() ? BuiltinExports.class.getClassLoader() : game;
                     if (Class.forName(name, false, game).getClassLoader() != expected) {
                         throw new AssertionError("Wrong loader for " + name);
@@ -169,7 +169,7 @@ public final class WorldgenProbe {
                 org.moddedmite.fishloader.builtin.highway.game.DataMapPacks.close(owner);
             }
 
-            // R196 generator sample taken before fish-worldgen was added. No World or saved chunk needed.
+            // R196 generator sample taken before custom world generation was added. No World or saved chunk needed.
             var generator = new ChunkProviderGenerate(null, 24680L, false);
             double[] actual = generator.noiseGen6.generateNoiseOctaves(null, -17, 0, 15, 2, 1, 3, 200, 1, 200);
             double[] expected = {1155.1672952065492, 1804.338822643219, 2336.9252201215704,

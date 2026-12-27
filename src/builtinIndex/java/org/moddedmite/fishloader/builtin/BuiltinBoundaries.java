@@ -124,7 +124,7 @@ final class BuiltinBoundaries {
     private String violation(Owner source, String name) {
         var target = classes.get(name);
         if (source.exported) {
-            if (source.module.id().equals("fish-events") && name.startsWith("net.neoforged.bus.api.")) return null;
+            if (source.module.id().equals("fish-highway") && name.startsWith("net.neoforged.bus.api.")) return null;
             // ICondition exposes JSON helpers shared by game loaders and standalone data providers.
             if (source.module.id().equals("fish-highway")
                     && source.reader.getClassName().equals("net/neoforged/neoforge/common/conditions/ICondition")

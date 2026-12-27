@@ -141,7 +141,6 @@ public final class HighwayLegacyProbe {
                 ModEntrypoints.initializeClient();
                 new net.minecraft.SoundManager(new net.minecraft.SimpleReloadableResourceManager(null),
                         null, new java.io.File("missing-sound-fixture"));
-                SoundChecks.verify();
                 if (listener.soundEvents != 1) throw new AssertionError("Legacy sounds " + listener.soundEvents);
             }
             StatList.nopInit();
@@ -153,6 +152,7 @@ public final class HighwayLegacyProbe {
             checkNamespaces();
             if ("conflict".equals(args[1])) {
                 BuiltInRegistries.freeze();
+                if ("client".equals(args[0])) SoundChecks.verify();
                 if (!Identifier.parse("wrong:manual").equals(ITEM.getKey(Item.itemsList[6000]))) {
                     throw new AssertionError("Legacy namespace overrode the explicit modern mapping");
                 }
@@ -165,6 +165,7 @@ public final class HighwayLegacyProbe {
                 new LegacyItem(4098 - 256);
             }
             BuiltInRegistries.freeze();
+            if ("client".equals(args[0])) SoundChecks.verify();
             SmeltingChecks.verify();
             LootChecks.verify();
             if ("client".equals(args[0])) {

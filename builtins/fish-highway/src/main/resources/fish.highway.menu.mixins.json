@@ -1,0 +1,16 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "org.moddedmite.fishloader.builtin.highway.game.menu.mixin",
+  "client": [
+    "MenuVersionMixin",
+    "MainMenuPanoramaMixin",
+    "IngameOptionsMixin",
+    "VideoSettingsMixin",
+    "ResourcePackRepositoryMixin",
+    "SoundManagerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

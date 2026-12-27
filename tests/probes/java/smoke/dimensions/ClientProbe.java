@@ -85,6 +85,10 @@ public class ClientProbe {
         int marker = id==4 ? Block.stone.blockID : id==3 ? Block.brick.blockID : Block.planks.blockID;
         if (current<4 && mc.theWorld.getBlockId(x,160,z)!=marker) return;
         var table = ((DimensionLogin.Access)(Object)mc.getNetHandler()).dimensions$table();
+        var ids = new net.minecraft.client.multiplayer.ClientSuggestionContext(mc.getNetHandler(), mc).dimensionIds();
+        if (!ids.contains(net.minecraft.resources.Identifier.parse("probe:ridge"))
+                || !ids.contains(net.minecraft.resources.Identifier.parse("probe:basin")))
+            throw new AssertionError("Missing custom dimension completions " + ids);
         if (!((Dimensions.Provider)table.provider(4)).key.toString().equals("probe:ridge")
                 || mc.theWorld.getTotalWorldTime()<=0 || !mc.theWorld.hasSkylight()) throw new AssertionError();
         var provider = mc.theWorld.provider;

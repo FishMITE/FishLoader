@@ -56,7 +56,7 @@ class LaunchTest {
         String mods = System.getProperty("probe.eventPeer") + File.pathSeparator + System.getProperty("probe.highwayMod");
         run(dir.resolve("game"), classpath("server"), Map.of("minecraft.path", GAME,
                 "fabric.addMods", mods + File.pathSeparator + FIXTURES.resolve("data-maps"),
-                "fish.debug.disableModIds", "fish-legacy,fish-dimensions",
+                "fish.debug.disableModIds", "fish-legacy",
                 "probe.packRoot", dir.resolve("mod-pack")), "smoke.HighwayProbe", "server")
                 .expect("MITE data maps verified", "Technology chain verified", "Server data sessions verified", "Peer reload dependency verified",
                         "Reloaded game data 100 times and verified rollback");

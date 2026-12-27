@@ -2,6 +2,6 @@
   "schemaVersion": 1,
   "id": "fish-gametest",
   "version": "1.0.0",
-  "depends": {"fish-highway": "*", "fish-events": "*"},
+  "depends": {"fish-highway": "*"},
   "entrypoints": {"main": ["org.moddedmite.gametest.GameTestMod"]}
 }

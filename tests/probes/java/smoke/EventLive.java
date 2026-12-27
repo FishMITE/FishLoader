@@ -14,6 +14,7 @@ public final class EventLive {
     private static int ticks, ends, levels, levelEnds, changes, clones, respawns;
     private static final Set<String> online = new HashSet<>();
     private static boolean deny;
+    private static int denied;
     private static int hits, deaths, drops;
     private static float lost;
 
@@ -57,15 +58,16 @@ public final class EventLive {
         EVENT_BUS.addListener(PlayerEvent.Clone.class, e -> clones++);
         EVENT_BUS.addListener(PlayerEvent.PlayerRespawnEvent.class, e -> respawns++);
         EVENT_BUS.addListener(EntityTravelToDimensionEvent.class, e -> {
-            if (deny) e.setCanceled(true);
+            if (deny) { denied++; e.setCanceled(true); }
         });
     }
 
     static void cancelTravel(Runnable move) {
         if (!online.contains("LampProbe")) throw new AssertionError("Missing login");
+        denied = 0;
         deny = true;
         try { move.run(); } finally { deny = false; }
-        if (changes != 0) throw new AssertionError("Canceled move published");
+        if (denied != 2 || changes != 0) throw new AssertionError("Expected two canceled moves, got " + denied);
     }
 
     static void check(int count, int replacements) {

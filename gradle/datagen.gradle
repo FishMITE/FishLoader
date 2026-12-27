@@ -59,7 +59,7 @@ tasks.register('checkWorldgenRelease') {
     group = 'verification'
     description = 'Verify worldgen modules, example packs, region diagnostics and the packaged loader locally.'
     dependsOn 'checkBuiltinBoundaries', 'checkBuiltinIndex', 'checkPublication',
-            ':builtins:fish-worldgen:test', ':builtins:fish-datagen:test',
+            ':builtins:fish-highway:test',
             'checkWorldgenPacks', 'worldgenLaunchTest'
 }
 
@@ -70,7 +70,7 @@ tasks.register('checkDatagenRelease') {
 }
 
 // Use the exact same dimension definitions for offline comparisons and the live R196 probe.
-project(':builtins:fish-worldgen').tasks.named('test', Test) {
+project(':builtins:fish-highway').tasks.named('test', Test) {
     def fixture = rootProject.file('tests/mods/dimensions')
     inputs.dir(fixture)
     systemProperty 'fish.test.dimensions', fixture.absolutePath

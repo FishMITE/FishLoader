@@ -68,8 +68,19 @@ public final class BuiltinPlan {
         reserved = Set.copyOf(ids);
         active = order(catalog.modules(), states);
         gamePackages = active.stream().map(BuiltinModule::gamePackage).toList();
-        legacyGameClasses = active.stream().flatMap(mod -> mod.legacyClasses().entrySet().stream())
-                .filter(entry -> entry.getValue() == BuiltinModule.ClassOwner.KNOT).map(Map.Entry::getKey).toList();
+        var families = new TreeSet<String>();
+        for (var mod : active) {
+            mod.legacyClasses().forEach((name, owner) -> {
+                if (owner == BuiltinModule.ClassOwner.KNOT) families.add(name);
+            });
+        }
+        // Keep previously published game classes in Knot without opening their entire packages.
+        for (String name : BuiltinExports.names()) {
+            var owner = BuiltinExports.owner(name);
+            if (!owner.parent() && name.startsWith("org.moddedmite.fishloader.builtin.")
+                    && "active".equals(states.get(owner.module()))) families.add(name);
+        }
+        legacyGameClasses = List.copyOf(families);
     }
 
     // Compute dependency depth before sorting so independent modules at the same depth stay in ID order.

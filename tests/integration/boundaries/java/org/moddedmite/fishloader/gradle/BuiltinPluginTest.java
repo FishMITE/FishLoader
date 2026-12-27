@@ -52,7 +52,7 @@ class BuiltinPluginTest {
     }
 
     private GradleRunner graph(String type) throws IOException {
-        var runner = project("fish-menu", "class Consumer { " + type + " value; }", """
+        var runner = project("fish-highway", "class Consumer { " + type + " value; }", """
                 subprojects {
                     apply plugin: 'org.moddedmite.fishloader.builtin'
                     fishBuiltin.modulesDirectory.set(rootProject.layout.projectDirectory.dir('out'))
@@ -60,7 +60,7 @@ class BuiltinPluginTest {
                 }
                 allprojects { mod -> mod.fishBuiltin.connectApis(mod.file('builtin.json'), rootProject.childProjects) }
                 """);
-        write("settings.gradle", "rootProject.name = 'fish-menu'\ninclude 'fish-middle', 'fish-leaf'");
+        write("settings.gradle", "rootProject.name = 'fish-highway'\ninclude 'fish-middle', 'fish-leaf'");
         write("builtin.json", """
                 {"depends":{"fish-middle":"*", "java":">=25"}}
                 """);
@@ -112,9 +112,9 @@ class BuiltinPluginTest {
 
     @Test
     void constantsCheckedBeforeInlining() throws IOException {
-        rejected(project("fish-menu", """
+        rejected(project("fish-highway", """
                 import static net.xiaoyu233.fml.util.Constants.LOGIN_SIGNATURE;
                 class Consumer { static final String VALUE = LOGIN_SIGNATURE; }
-                """, ""), "fish-menu cannot access net.xiaoyu233.fml.util.Constants#LOGIN_SIGNATURE");
+                """, ""), "fish-highway cannot access net.xiaoyu233.fml.util.Constants#LOGIN_SIGNATURE");
     }
 }

@@ -54,7 +54,7 @@ abstract class EquipmentTooltip {
         RegisterTooltipAppendersEvent.append(PRE_ITEM_INFO, stack, context, lines);
     }
 
-    // Run before fish-events posts the editable final list at the default order (1000).
+    // Run before TooltipEvents posts the editable final list at the default order (1000).
     @Inject(method="getTooltip", at=@At("RETURN"), order=900)
     private void fish$tail(CallbackInfoReturnable<List<String>> ci, @Share("tooltip") LocalRef<TooltipContext> ref) {
         RegisterTooltipAppendersEvent.append(TAIL, (ItemStack)(Object)this, ref.get(), ci.getReturnValue());

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "dimension_live",
   "version": "1.0.0",
-  "depends": {"fish-dimensions": "*"},
+  "depends": {"fish-highway": "*"},
   "entrypoints": {"main":["smoke.DimensionLive"],"client":["smoke.HudLive"]},
   "mixins": ["dimensions.live.json"]
 }

@@ -4,7 +4,10 @@
   "kind": "mod",
   "required": true,
   "environment": "*",
-  "depends": {"fish-events": "*", "fish-mite": "*"},
+  "depends": {
+    "fish-mite": "*",
+    "fishloader": "*"
+  },
   "legacyClasses": {
     "net.xiaoyu233.fml.util.IdUtil": "knot",
     "net.xiaoyu233.fml.reload.utils.IdUtil": "knot",
@@ -13,8 +16,19 @@
     "net.xiaoyu233.fml.reload.utils.id.IdStorage": "knot",
     "net.xiaoyu233.fml.reload.utils.id.IdType": "knot",
     "net.xiaoyu233.fml.reload.utils.id.ModRange": "knot",
-    "net.xiaoyu233.fml.reload.utils.MultiBlockChanges": "knot"
+    "net.xiaoyu233.fml.reload.utils.MultiBlockChanges": "knot",
+    "net.xiaoyu233.fml.video.VideoScreen": "knot"
   },
-  "mixins": ["fish.highway.mixins.json"],
-  "entrypoints": {"languageReload": ["org.moddedmite.fishloader.builtin.highway.game.AdvancementTranslations"]}
+  "mixins": [
+    "fish.highway.mixins.json",
+    "fish.highway.menu.mixins.json"
+  ],
+  "entrypoints": {
+    "languageReload": [
+      "org.moddedmite.fishloader.builtin.highway.game.AdvancementTranslations"
+    ],
+    "fishloader:events": [
+      "org.moddedmite.fishloader.builtin.highway.game.events.EventBootstrap"
+    ]
+  }
 }

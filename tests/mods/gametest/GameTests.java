@@ -1,6 +1,8 @@
 package example;
 
 import net.minecraft.Block;
+import net.neoforged.neoforge.event.CommandEvent;
+import net.neoforged.neoforge.event.entity.EntityTravelToDimensionEvent;
 import net.neoforged.testframework.*;
 import net.neoforged.testframework.gametest.*;
 import net.neoforged.testframework.annotation.*;
@@ -34,6 +36,34 @@ public final class GameTests implements net.fabricmc.api.ModInitializer {
             h.assertTrue(player.harvest(pos) && breaks[0]==1,"Expected one harvest event");
             h.succeed();
         });
+    }
+
+    @TestHolder(value="teleport_veto",groups="interaction")
+    @GameTest
+    static void teleportVeto(GameTestHelper h) {
+        var player = h.makeMockPlayer();
+        var commands = h.getLevel().getMinecraftServer().getCommandManager();
+        double x = player.posX, y = player.posY, z = player.posZ;
+        int[] calls = {0, 0};
+        h.addTemporaryListener(CommandEvent.class, e -> {
+            if (e.getSender() != player) return;
+            if (++calls[0] == 1) {
+                e.setResult(196);
+                e.setCanceled(true);
+            }
+        });
+        h.addTemporaryListener(EntityTravelToDimensionEvent.class, e -> {
+            if (e.getEntity() == player) {
+                calls[1]++;
+                e.setCanceled(true);
+            }
+        });
+        String input = "teleport 42 75 84 in minecraft:the_nether";
+        h.assertTrue(commands.executeCommand(player, input, true) == 196 && calls[1] == 0, "Command veto");
+        h.assertTrue(commands.executeCommand(player, input, true) == 0 && calls[0] == 2 && calls[1] == 1, "Travel veto");
+        h.assertTrue(player.worldObj == h.getLevel() && player.posX == x && player.posY == y && player.posZ == z,
+                "Canceled teleport moved the player");
+        h.succeed();
     }
 
     private static boolean leaked;
