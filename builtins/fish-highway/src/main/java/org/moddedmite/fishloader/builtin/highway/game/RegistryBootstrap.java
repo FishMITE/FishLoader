@@ -144,6 +144,7 @@ public final class RegistryBootstrap {
             LegacyBindings.of(Block.class).attach(blocks, ConstructionContext::claimed);
             LegacyBindings.of(Item.class).attach(items, ConstructionContext::claimedItem);
             VanillaBindings.bootstrap(blocks, items);
+            net.minecraft.world.item.CreativeModeTabs.bootstrap(BuiltInRegistries.CREATIVE_MODE_TAB);
             VanillaEntityBindings.bootstrap();
             VanillaEffectBindings.bootstrap();
             Registry.register(BuiltInRegistries.FLUID, "minecraft:empty", Fluids.EMPTY);
@@ -218,6 +219,7 @@ public final class RegistryBootstrap {
         state = State.CREATING;
         // Listener factories acquire Highway's write guard themselves.
         try {
+            addRegistry(BuiltInRegistries.CREATIVE_MODE_TAB);
             addRegistry(BuiltInRegistries.MENU);
             addRegistry(BuiltInRegistries.PARTICLE_TYPE);
             addRegistry(BuiltInRegistries.ATTRIBUTE);
@@ -278,6 +280,7 @@ public final class RegistryBootstrap {
             BuiltInRegistries.ENCHANTMENT.freeze();
             NeoForgeRegistries.CONDITION_SERIALIZERS.freeze();
             custom.values().forEach(Registry::freeze);
+            if (loader.getEnvironmentType() == net.fabricmc.api.EnvType.CLIENT) ClientCreativeTabs.install();
             var tags = new TagLoader.Startup();
             BuiltInRegistries.bindStartupTags(tags);
             custom.values().forEach(registry -> bindCustomTags(registry, tags));

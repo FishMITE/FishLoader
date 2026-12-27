@@ -27,10 +27,11 @@ public final class RegistrationDiagnostics {
                 holder.getId().toString(), owner, holder.declarationSource()));
     }
 
-    static Map<String,String> attachmentOwners() {
+    static Map<String,String> owners(Registry<?> registry) {
+        String name = registry.key().identifier().toString();
         var owners = new HashMap<String,String>();
         for (var entry : declarations.values())
-            if (entry.registry.equals("neoforge:attachment_types")) owners.put(entry.id, entry.mod);
+            if (entry.registry.equals(name)) owners.put(entry.id, entry.mod);
         return owners;
     }
 

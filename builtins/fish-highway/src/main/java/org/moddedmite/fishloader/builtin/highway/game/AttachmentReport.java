@@ -15,8 +15,8 @@ final class AttachmentReport {
 
     static void install() {
         var report = new AttachmentReport();
-        var owners = RegistrationDiagnostics.attachmentOwners();
         var registry = NeoForgeRegistries.ATTACHMENT_TYPES;
+        var owners = RegistrationDiagnostics.owners(registry);
         for (var id : registry.keySet()) {
             var type = registry.getValueOrThrow(id);
             report.types.put(id.toString(), new Entry(owners.getOrDefault(id.toString(), "unknown"),

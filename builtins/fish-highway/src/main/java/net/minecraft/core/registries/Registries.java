@@ -6,6 +6,7 @@ import net.minecraft.Enchantment;
 import net.minecraft.Potion;
 import net.minecraft.Block;
 import net.minecraft.Item;
+import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponentType;
@@ -16,6 +17,8 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.core.particles.ParticleType;
 
 public final class Registries {
+    public static final ResourceKey<Registry<CreativeModeTab>> CREATIVE_MODE_TAB =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("creative_mode_tab"));
     public static final ResourceKey<Registry<Block>> BLOCK = ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("block"));
     public static final ResourceKey<Registry<Fluid>> FLUID = ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("fluid"));
     public static final ResourceKey<Registry<Item>> ITEM = ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("item"));

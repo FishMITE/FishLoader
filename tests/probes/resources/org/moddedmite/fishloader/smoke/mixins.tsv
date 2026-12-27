@@ -193,6 +193,8 @@ fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.CraftA
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.SoundEventMixin	net.minecraft.SoundManager	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.InventoryAdvancementMixin	net.minecraft.InventoryPlayer	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.AdvancementsScreenMixin	net.minecraft.GuiAchievements	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.CreativeInventoryMixin	net.minecraft.GuiContainerCreative	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.CreativeEffectsMixin	net.minecraft.InventoryEffectRenderer	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.AdvancementToastMixin	net.minecraft.GuiAchievement	applied
 fish-mite	org.moddedmite.fishloader.builtin.mite.game.mixin.DimensionGuardMixin	net.minecraft.SaveHandler	applied
 fish-events	org.moddedmite.fishloader.builtin.events.game.mixin.ServerEvents	net.minecraft.server.MinecraftServer	applied
@@ -322,3 +324,4 @@ fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.LootingQuery	n
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.InstallEntityRenderers	net.minecraft.RenderManager	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.InstallBlockEntityRenderers	net.minecraft.TileEntityRenderer	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.LivingLayers	net.minecraft.RendererLivingEntity	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.CreativeTabsAccessor	net.minecraft.CreativeTabs	accessor

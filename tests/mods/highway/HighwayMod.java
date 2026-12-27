@@ -47,6 +47,9 @@ import net.minecraft.Potion;
 import net.minecraft.Enchantment;
 import net.minecraft.EnumRarity;
 import net.minecraft.CreativeTabs;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.level.block.EntityBlock;
@@ -425,6 +428,36 @@ public final class HighwayMod implements ModInitializer {
         var potion = potions.registerPotion("new_potion", SamplePotion::new);
         var treasure = enchants.registerEnchantment("treasure", Treasure::new);
         var salt = items.registerSimpleItem("salt_crystal", p -> p.texture(Identifier.parse("example:shared")));
+        var tabs = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, "example");
+        var machines = tabs.register("machines", () -> CreativeModeTab.builder()
+                .title("itemGroup.example.machines").icon(chip::toStack)
+                .withTabsBefore(CreativeModeTabs.TOOLS).withTabsAfter(CreativeModeTabs.COMBAT)
+                .displayItems((parameters, output) -> {
+                    output.accept(chip.get());
+                    output.accept(ore.get());
+                    output.accept(salt.get(), CreativeModeTab.TabVisibility.PARENT_TAB_ONLY);
+                }).build());
+        tabs.register("hidden", () -> CreativeModeTab.builder()
+                .title("itemGroup.example.hidden").icon(rockItem::toStack)
+                .displayItems((parameters, output) ->
+                        output.accept(rockItem.get(), CreativeModeTab.TabVisibility.SEARCH_TAB_ONLY)).build());
+        tabs.register(bus);
+        bus.addListener(BuildCreativeModeTabContentsEvent.class, event -> {
+            if (event.getTabKey().equals(CreativeModeTabs.TOOLS)) event.accept(chip.get());
+            if (!event.getTabKey().equals(machines.key())) return;
+            event.insertBefore(chip.toStack(), new ItemStack(Item.stick));
+            event.insertAfter(chip.toStack(), new ItemStack(Item.redstone));
+            event.replace(new ItemStack(Item.stick), new ItemStack(Item.diamond));
+            event.remove(new ItemStack(Item.redstone));
+            event.accept(chip.get());
+            var tagged = chip.toStack();
+            var tag = new NBTTagCompound();
+            tag.setInteger("sample", 1);
+            tagged.setTagCompound(tag);
+            event.accept(tagged);
+            tag.setInteger("sample", 2);
+            event.accept(tagged);
+        });
         items.registerItem("river_rod", RiverRod::new);
         var tonic = items.registerItem("rod_tonic", RodTonic::new);
         NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.entity.player.ItemFishedEvent.class, event -> {

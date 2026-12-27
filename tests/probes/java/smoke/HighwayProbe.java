@@ -165,11 +165,13 @@ public final class HighwayProbe {
             if (System.getProperty("probe.packRoot") != null) checkServerData();
             if ("client".equals(args[0])) {
                 AdvancementScreenChecks.verify();
+                CreativeTabChecks.verify();
                 ModelChecks.renderers();
             }
             if ("server".equals(args[0])) {
                 for (String name : java.util.List.of("org.moddedmite.fishloader.builtin.highway.game.ClientModels",
                         "org.moddedmite.fishloader.builtin.highway.game.ClientSounds",
+                        "org.moddedmite.fishloader.builtin.highway.game.ClientCreativeTabs",
                         "net.minecraft.client.particle.ClientParticles", "example.HighwayClient",
                         "net.minecraft.client.core.registries.BuiltInClientRegistries",
                         "net.minecraft.GuiAchievements",

@@ -5,6 +5,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.Block;
 import net.minecraft.Item;
+import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.Potion;
 import net.minecraft.Enchantment;
@@ -21,6 +22,7 @@ import org.moddedmite.fishloader.builtin.highway.game.serialization.BlockSeriali
 import net.minecraft.core.particles.ParticleType;
 
 public final class BuiltInRegistries {
+    public static final Registry<CreativeModeTab> CREATIVE_MODE_TAB = new GameRegistry<>(Registries.CREATIVE_MODE_TAB) {};
     public static final Registry<net.minecraft.Attribute> ATTRIBUTE = new GameRegistry<>(Registries.ATTRIBUTE) {};
     public static final Registry<net.minecraft.world.inventory.MenuType<?>> MENU =
             new GameRegistry<>(Registries.MENU) {};
