@@ -1,0 +1,1 @@
+{"schemaVersion":1,"id":"terrain_observer","version":"1.0.0","depends":{"fish-highway":"*"},"entrypoints":{"main":["distribution.Observer"]}}

@@ -34,10 +34,12 @@ public final class ExtendedChunkLoader implements IChunkLoader {
         try {
             var bytes = storage.read(x,z);
             if (bytes.isEmpty()) return null;
+            Dimensions.discardTerrain(world,x,z);
             var level = SerializableChunkData.parse(bytes.get(),provider,x,z);
             var chunk = codec.highway$read(world,level);
             return ExtendedChunk.loaded(chunk);
         } catch (Exception failure) {
+            Dimensions.discardTerrain(world,x,z);
             throw new RegistrySerializationException("Cannot read extended chunk "+provider.key+" "+x+","+z+" "+failure.getMessage(),failure);
         }
     }

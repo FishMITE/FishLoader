@@ -1,0 +1,1 @@
+{"schemaVersion":1,"id":"terrain_extension","version":"1.0.0","depends":{"fish-highway":"*"},"entrypoints":{"main":["distribution.Extension"]}}

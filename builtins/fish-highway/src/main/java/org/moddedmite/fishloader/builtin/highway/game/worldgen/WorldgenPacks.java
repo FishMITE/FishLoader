@@ -83,31 +83,24 @@ public final class WorldgenPacks<S> {
             var config = settings(settingsId);
             if (!config.heights().equals(region.heights()))
                 throw new IllegalArgumentException("Region height does not match "+settingsId);
-            return pipeline(config,biomes.decode(biomeSource),region,palette,lavaLevel,structures());
+            return new PipelineInput<>(densities.randomState().seed(),region.heights(),config,biomes.decode(biomeSource),
+                    biomeCarvers,structures(),features).create(region,palette,lavaLevel);
         }
 
         public WorldgenPipeline<S,Identifier> pipeline(Identifier dimension, MemoryRegion<S> region,
                 ChunkTerrainBuilder.Palette<S> palette, int lavaLevel) {
-            var stem = lookup.registryOrThrow(LEVEL_STEM.key()).getValueOrThrow(dimension);
-            var type = lookup.registryOrThrow(DIMENSION_TYPE.key()).getValueOrThrow(stem.type());
-            if (!region.heights().equals(new HeightRange(type.minY(),type.height())))
-                throw new IllegalArgumentException("Physical height mismatch for "+dimension);
-            var generator = stem.generator();
-            return pipeline(settings(generator.settings()),biomes.decode(generator.biomeSource().json().getAsJsonObject()),
-                    region,palette,lavaLevel,structures(dimension));
+            return pipelineInput(dimension).create(region,palette,lavaLevel);
         }
 
-        private WorldgenPipeline<S,Identifier> pipeline(Terrain<S> config, BiomeLibrary.BiomeSource biomeSource,
-                MemoryRegion<S> region, ChunkTerrainBuilder.Palette<S> palette, int lavaLevel,
-                List<StructureSet<S,Identifier>> structures) {
-            var sampler = config.router().createClimateSampler();
-            var source = biomeSource.createResolver(sampler);
-            var heights = region.heights();
-            var builder = config.builder(palette,(x,y,z) -> source.getNoiseBiome(x >> 2,y >> 2,z >> 2),lavaLevel);
-            return new WorldgenPipeline<>(densities.randomState().seed(),region,source,builder,
-                    carvers(source),structures,features,config.heights(),
-                    c -> biomeSource.createResolverForChunk(sampler,c.x()*4,heights.getMinSectionY()*4,c.z()*4,
-                            4,heights.getSectionsCount()*4,4));
+        /** Extract on the owning thread. Audit extension callbacks separately before dispatch. */
+        public PipelineInput<S> pipelineInput(Identifier dimension) {
+            var stem = lookup.registryOrThrow(LEVEL_STEM.key()).getValueOrThrow(dimension);
+            var type = lookup.registryOrThrow(DIMENSION_TYPE.key()).getValueOrThrow(stem.type());
+            var generator = stem.generator();
+            return new PipelineInput<>(densities.randomState().seed(),new HeightRange(type.minY(),type.height()),
+                    settings(generator.settings()),
+                    biomes.decode(generator.biomeSource().json().getAsJsonObject()),biomeCarvers,
+                    structures(dimension),features);
         }
 
         public WorldCarver.Sources carvers(NoiseBiomeResolver<Identifier> source) {
@@ -123,6 +116,29 @@ public final class WorldgenPacks<S> {
             var result = terrain.get(id);
             if (result == null) throw new IllegalArgumentException("Missing noise settings " + id);
             return result;
+        }
+    }
+
+    /** No registry lookup, pack session or generator map is retained by this input. */
+    public record PipelineInput<S>(long seed, HeightRange physical, Terrain<S> config, BiomeLibrary.BiomeSource biomeSource,
+            Map<Identifier,List<WorldCarver>> carvers, List<StructureSet<S,Identifier>> structures,
+            FeatureSorter<S,Identifier> features) {
+        public PipelineInput {
+            carvers = Map.copyOf(carvers);
+            structures = List.copyOf(structures);
+        }
+
+        public WorldgenPipeline<S,Identifier> create(MemoryRegion<S> region,
+                ChunkTerrainBuilder.Palette<S> palette, int lavaLevel) {
+            if (!physical.equals(region.heights())) throw new IllegalArgumentException("Physical height mismatch");
+            var sampler = config.router().createClimateSampler();
+            var source = biomeSource.createResolver(sampler);
+            var heights = region.heights();
+            var builder = config.builder(palette,(x,y,z) -> source.getNoiseBiome(x >> 2,y >> 2,z >> 2),lavaLevel);
+            return new WorldgenPipeline<>(seed,region,source,builder,
+                    (x,z) -> require(carvers,source.getNoiseBiome(x*4,0,z*4)),structures,features,config.heights(),
+                    c -> biomeSource.createResolverForChunk(sampler,c.x()*4,heights.getMinSectionY()*4,c.z()*4,
+                            4,heights.getSectionsCount()*4,4));
         }
     }
 

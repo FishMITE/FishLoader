@@ -111,6 +111,7 @@ def work = layout.buildDirectory.dir("worldgen-host/runs/${UUID.randomUUID()}").
         if (pass == 'reopen') dependsOn 'worldgenCreate'
         def server = rootProject.tasks.named('gameTest',JavaExec).get()
         classpath = server.classpath
+        systemProperty 'fish.highway.terrainPrefetch', providers.gradleProperty('worldgen.prefetch').orElse('false').get()
         systemProperty 'worldgen.pack', file('src/worldgenHost/data').absolutePath
         systemProperty 'minecraft.client.jar', server.systemProperties['minecraft.client.jar']
         systemProperties 'java.awt.headless':'true', 'fabric.development':'true', 'worldgen.pass':pass
@@ -131,3 +132,15 @@ def work = layout.buildDirectory.dir("worldgen-host/runs/${UUID.randomUUID()}").
         }
     }
 }
+
+// Keep repeated timing runs out of the normal test suite and preserve each run's samples.
+tasks.register('worldgenBaseline', JavaExec) {
+    group = 'verification'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenBaseline'
+    maxHeapSize = '1G'
+    args layout.buildDirectory.dir('reports/worldgen-m5').get().asFile.absolutePath
+}
+
+apply from: 'worldgen-distribution.gradle'

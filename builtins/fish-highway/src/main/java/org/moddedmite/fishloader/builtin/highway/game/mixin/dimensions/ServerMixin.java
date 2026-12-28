@@ -10,6 +10,11 @@ import org.spongepowered.asm.mixin.injection.callback.*;
 
 @Mixin(MinecraftServer.class)
 public abstract class ServerMixin {
+    @Inject(method="tick",at=@At("HEAD"))
+    private void dimensions$prefetch(CallbackInfo ci) {
+        Dimensions.tick((MinecraftServer)(Object)this);
+    }
+
     @ModifyVariable(method="loadAllWorlds",at=@At("STORE"),ordinal=0)
     private ISaveHandler dimensions$open(ISaveHandler storage) throws IOException {
         Dimensions.open((MinecraftServer)(Object)this,storage);

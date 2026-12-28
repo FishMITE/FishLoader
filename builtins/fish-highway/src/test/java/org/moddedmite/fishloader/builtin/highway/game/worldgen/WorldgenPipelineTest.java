@@ -8,6 +8,9 @@ import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.MemoryR
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.spawn.SpawnCandidates;
 
 import java.util.*;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.ticks.TickContainerAccess;
+import org.moddedmite.fishloader.builtin.highway.api.worldgen.StructureStartData;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.world.level.biome.FeatureSorter;
 import net.minecraft.world.level.levelgen.*;
@@ -53,6 +56,53 @@ class WorldgenPipelineTest {
         return new WorldgenPipeline<>(31,region,source,base,(x,z) -> List.of(),
                 List.of(new StructureSet<>(StructurePlacement.origin(),List.of(entry))),
                 new FeatureSorter<>(features.isEmpty() ? List.of() : List.of(new FeatureSorter.Step<>("plain",0,features))));
+    }
+
+    static class Recorder implements ChunkAccess<String,Void> {
+        final List<String> events = new ArrayList<>();
+        public void setBlockState(int x,int y,int z,String state) { events.add(state+" "+x+" "+y+" "+z); }
+        public void setStartForStructure(StructureStartData start) { events.add("start "+start.key()); }
+        public void addStructureBounds(String key,int[] data) {
+            events.add(key+" "+Arrays.toString(data));
+            Arrays.fill(data,-1);
+        }
+        public void addReferenceForStructure(String key,int x,int z) { events.add("ref "+key+" "+x+" "+z); }
+        public void markPosForPostProcessing(int x,int y,int z) { events.add("update "+x+" "+y+" "+z); }
+        public void setBlockEntityNbt(Void tag) { throw new AssertionError(); }
+        public void addEntity(Void tag) { throw new AssertionError(); }
+        public TickContainerAccess getBlockTicks() { throw new AssertionError(); }
+        public TickContainerAccess getFluidTicks() { throw new AssertionError(); }
+    }
+
+    @Test void detachedTargetPreservesStructureOrderAndCrossChunkBounds() {
+        var states = List.of("air","rock","brick","plant");
+        for (var target : List.of(CENTER,new Chunk(1,0))) {
+            var work = new MemoryRegion<>(region.heights(),target.x(),0,2,2,states);
+            var prepared = session(work,List.of(),(x,y,z) -> "plain")
+                    .prepareTerrain(target,"test:demo",new TerrainCache<>());
+            // Capture all M4 writes, including rock added by the structure's Beardifier.
+            var expected = new ArrayList<String>();
+            for (int x=0;x<16;x++) for (int z=0;z<16;z++) for (int y=0;y<16;y++) {
+                var state = work.get(target.x()*16+x,y,z);
+                if (!state.equals("air")) expected.add(state+" "+x+" "+y+" "+z);
+            }
+            assertTrue(expected.contains(target.equals(CENTER) ? "brick 15 8 15" : "brick 0 8 15"));
+            if (target.equals(CENTER)) expected.add("start house");
+            expected.add("house [15, 8, 15, 16, 8, 16, 15, 8, 15, 16, 8, 16]");
+            expected.add("ref house 0 0");
+            work.set(15+target.x(),8,15,"plant");
+            var wrong = new Recorder();
+            assertThrows(IllegalArgumentException.class,() ->
+                    prepared.write(new Chunk(0,1),work.heights(),states,wrong));
+            assertThrows(IllegalArgumentException.class,() ->
+                    prepared.write(target,new HeightRange(-16,16),states,wrong));
+            assertTrue(wrong.events.isEmpty());
+            for (int pass=0;pass<2;pass++) {
+                var recorder = new Recorder();
+                prepared.write(target,work.heights(),states,recorder);
+                assertEquals(expected,recorder.events);
+            }
+        }
     }
 
     @Test void structureOnlyTargetWithoutFeatureSteps() {

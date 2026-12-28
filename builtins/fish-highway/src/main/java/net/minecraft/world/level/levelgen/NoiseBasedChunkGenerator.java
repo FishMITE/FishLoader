@@ -2,11 +2,13 @@ package net.minecraft.world.level.levelgen;
 
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.biome.BiomeLibrary;
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.MemoryRegion;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.PreparedTerrain;
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.TerrainCache;
 
 import org.moddedmite.fishloader.builtin.highway.api.dimensions.DimensionEnvironment;
 
 import java.util.*;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.TerrainWork;
 import net.minecraft.world.level.chunk.*;
 import net.minecraft.world.level.biome.NoiseBiomeChunk;
 import net.minecraft.resources.Identifier;
@@ -38,7 +40,7 @@ public final class NoiseBasedChunkGenerator<S,T> implements ChunkGenerator<S,Ide
     private final Set<Identifier> biomes;
     private final TerrainCache<S> cache = new TerrainCache<>();
     private boolean generating;
-    public record Metrics(long nanos, int computedChunks, int cachedChunks, int sections, int structureReferences) {}
+    public record Metrics(long nanos, int computedChunks, int cachedChunks, int sections, int structureReferences, long cachedBytes) {}
     private Metrics last;
 
     public NoiseBasedChunkGenerator(WorldgenPacks.Snapshot<S> snapshot, Identifier dimension,
@@ -81,26 +83,35 @@ public final class NoiseBasedChunkGenerator<S,T> implements ChunkGenerator<S,Ide
                 .map(start -> start.data(dimension.toString())).toList();
     }
 
+    public Optional<TerrainWork<Integer>> prefetchWork(Identifier key, List<?> hostStates) {
+        if (!dimension.equals(key) || !states.equals(hostStates)) return Optional.empty();
+        var generator = snapshot.lookup().registryOrThrow(LEVEL_STEM.key()).getValueOrThrow(dimension).generator();
+        var type = generator.biomeSource().json().getAsJsonObject().get("type");
+        if (type==null || !Identifier.parse(type.getAsString()).equals(Identifier.parse("minecraft:fixed")))
+            return Optional.empty();
+        return TerrainWork.detached(dimension,snapshot.pipelineInput(dimension),states,palette,lavaLevel);
+    }
+
+    private record Computation(PreparedTerrain terrain, int computedChunks, int sections, int references) {}
+
+    private Computation prepare(Chunk target) {
+        var region = new MemoryRegion<>(physical,target.x(),target.z(),2,2,states);
+        var pipeline = snapshot.pipeline(dimension,region,palette,lavaLevel);
+        var terrain = pipeline.prepareTerrain(target,dimension.toString(),cache);
+        return new Computation(terrain,pipeline.computedChunks(),region.allocatedSections(),
+                pipeline.references(target).size());
+    }
+
     public synchronized void buildTerrain(int cx, int cz, ChunkAccess<S,T> writer) {
         if (generating) throw new IllegalStateException("Recursive chunk generation");
         generating = true;
         try {
             long start = System.nanoTime();
-            var range = getHeightAccessor();
-            var region = new MemoryRegion<>(range,cx,cz,2,2,states);
-            var pipeline = snapshot.pipeline(dimension,region,palette,lavaLevel);
             var target = new Chunk(cx,cz);
-            pipeline.finishTarget(target,cache);
-            for (int x=0;x<16;x++) for (int z=0;z<16;z++)
-                for (int y=range.minY();y<range.endY();y++) {
-                    S state = region.get(cx*16+x,y,cz*16+z);
-                    if (!palette.air().equals(state)) writer.setBlockState(x,y,z,state);
-                }
-            pipeline.writeReferences(target, dimension.toString(), writer);
-            for (var update : pipeline.terrain(target).orElseThrow().updates())
-                writer.markPosForPostProcessing(update.x() & 15,update.y(),update.z() & 15);
-            last = new Metrics(System.nanoTime()-start,pipeline.computedChunks(),cache.size(),
-                    region.allocatedSections(),pipeline.references(target).size());
+            var result = prepare(target);
+            result.terrain().write(target,physical,states,writer);
+            last = new Metrics(System.nanoTime()-start,result.computedChunks(),cache.size(),
+                    result.sections(),result.references(),cache.estimatedBytes());
         } finally {
             generating = false;
         }

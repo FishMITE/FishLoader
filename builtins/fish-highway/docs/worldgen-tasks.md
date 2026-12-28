@@ -15,7 +15,7 @@
 | M2 宿主 | A1、C1、E、F | T07–T10 |
 | M3 完整生成 | B1、D1、I、J | T11–T13 |
 | M4 两端（R196 已验收） | G、H | T14–T16 |
-| M5 发布 | L、P、Q | T17–T18，复跑 T01–T16 |
+| M5 [调度与发布设计](worldgen-m5.md)（[R196 验收记录](#m54-发行验收)） | L、P、Q | T17–T18，复跑 T01–T16 |
 
 ### 接口验收
 
@@ -307,3 +307,139 @@ MenuSync.open 在调用工厂前检查玩家所在列，方块实体提供的菜
 
 - Fish Client Performance 0.1.000 普通模式通过 13 个联机阶段和六组 OpenGL/Vulkan 同机位对照。三个世界的网格数依次为 600、400、400。每个后端在两个扩展世界各构建并清空两次边界网格。结果单独保存在 build/smoke/worldgen-grid-accelerated/。
 - 该版光追体素网格使用 16 位段掩码，忽略 Y<0 和 Y≥256 的编辑。对启用该网格且服务器声明扩展布局的连接，客户端登录时明确拒绝并提示 fish.rt.mode=off。此限制按连接生效。模式判定有单测，未实测 Windows RTX 硬件。
+
+## M5.0 同步基线
+
+在 M4 `5b1da57f` 的生成实现上新增 [WorldgenBaseline](../src/test/java/org/moddedmite/fishloader/builtin/highway/game/worldgen/WorldgenBaseline.java)。从仓库根目录执行
+
+```sh
+bash gradlew --offline --quiet :builtins:fish-highway:worldgenBaseline :builtins:fish-highway:test
+```
+
+每次基准使用独立 JVM 和 `build/modules/fish-highway/reports/worldgen-m5/sync-*/`。保留实际输入 data、运行环境 run.txt、逐次 samples.csv、按最近秩计算的 summary.csv、独立地形阶段探针 stages.csv 和整图 terrain.sha256。常规 test 只复核 (-1,-1)、(0,0)、(1,0) 的冷暖摘要，无耗时断言。
+
+种子 42、LEGACY、固定群系、[ridge 配置](../src/test/resources/dimensions/data/probe/worldgen/noise_settings/ridge.json)、物理和生成范围 [0,256)。预热 16 列后换新生成器。每种遍历先逐列首次生成并立即重取，再按原顺序重走 81 列，复用距离超过 49 项缓存容量。每次校验实际计算数。相邻场景交替丢弃和重建两列 ProtoChunk，保留同一生成器。摘要按段对比方块、群系，另含后处理、结构起点和引用。固定输入不含结构与装饰。高度图摘要另存于独立探针。
+
+macOS arm64、Java 25.0.3、1 GiB 最大堆。两轮地形摘要均为 `d9a44a82002791aa2309c0b912fc15be1efd4fc68acd8a37e14c6ec3e6fc5749`。第二轮 568 个样本、81 个不同列摘要。下表为 ProtoChunk.generate 耗时，单位毫秒，不含摘要和报告写入。
+
+| 场景 | 样本 | p50 | p95 | p99 |
+| --- | ---: | ---: | ---: | ---: |
+| 顺序首次 | 81 | 13.94 | 15.18 | 17.51 |
+| 顺序立即重取 | 81 | 1.73 | 2.07 | 4.05 |
+| 顺序淘汰后 | 81 | 13.81 | 15.29 | 15.85 |
+| 乱序首次 | 81 | 13.76 | 15.01 | 15.98 |
+| 乱序立即重取 | 81 | 1.65 | 1.87 | 2.16 |
+| 乱序淘汰后 | 81 | 13.80 | 15.06 | 15.46 |
+| 相邻重取 | 80 | 1.61 | 1.89 | 3.68 |
+
+相邻首次仅两次，留在原始报告中。独立探针另测 81 列、486 条阶段记录，TERRAIN 中位 12.12 ms，BIOMES 中位 0.57 ms。模块 165 项中 164 通过，缺少 R195 映射跳过 1 项。此处仅测内存生成，未测宿主卸载、光照、磁盘、网络、并发或含地物窗口的工作区峰值。T17、T18 仍待验收。
+
+## M5.1 计算与回放
+
+`NoiseBasedChunkGenerator.buildTerrain` 保留同步锁和递归保护，先由独立工作区完成目标列，再把 [PreparedTerrain](../src/main/java/org/moddedmite/fishloader/builtin/highway/game/worldgen/scheduler/PreparedTerrain.java) 写入当次 Writer。段索引深复制，结构数据只保留不可变描述，每次交给 Writer 的包围盒数组重新编码。坐标和物理布局不符时在写入前拒绝。生成器仍在同一调用内提供原调色板，跨任务的配置身份检查留给 M5.2。
+
+基础地形 LRU 每生成器默认上限为 49 项和估算 64 MiB，先触及者生效。按段数组、NoiseColumn 样本引用、两张高度图、更新列表和容器开销估算，单项过大时不缓存。该值为同步阶段初始参数，能保留当前基准的 49 列。估算不包含短期复制、工作区和 JVM 其他对象。以后启用后台计算前需统一分配服务端总预算。
+
+隔离审计记录
+
+- 每次 prepare 新建 MemoryRegion 和 WorldgenPipeline。Snapshot.pipeline 重新创建气候采样器和群系解析器，Terrain.builder 每次应用含水层工厂。NoiseBasedAquifer 的可变 cells 不可跨任务复用。
+- DensityFunctionCompiler 普通路径按查询创建 SamplerContext。Leaf 直接返回底层 sampler，扩展实现和自定义 inputs 不能据此推断线程安全。Snapshot 内部仍引用生成器、地物、结构、材料规则和调色板回调，禁止直接作为后台任务输入。
+- 当前 LRU 和 lastGeneration 仍由同步入口管理。后台执行前须独立绑定通过审计的只读配置，隔离缓存访问并验证会话代次。尚未开放任何异步路径。
+
+验证命令
+
+```sh
+bash gradlew --offline --quiet :builtins:fish-highway:test :builtins:fish-highway:worldgenBaseline :builtins:fish-highway:worldgenRoundTrip checkBuiltinBoundaries
+```
+
+R196 通过真实服务端建档与新进程重开、模块边界检查。169 项中 168 通过，R195 映射缺失跳过 1 项。新增测试覆盖工作区修改、跨列结构与回放顺序、负高度流体更新、递归失败后重试、按字节淘汰和超限旁路。对比 M5.0 的 568 条样本与 486 条阶段记录，坐标、计算数、段数及内容摘要一致。顺序冷暖 p50 分别为 13.69 和 1.40 ms，缓存估算峰值 31,259,312 字节。乱序冷缓存 p99 为 31.42 ms，单轮样本不足以判定性能趋势。
+
+## M5.2 有界调度
+
+[TerrainScheduler](../src/main/java/org/moddedmite/fishloader/builtin/highway/game/worldgen/scheduler/TerrainScheduler.java) 由创建线程独占请求表。Binding 对象身份区分配置和会话，每次重新绑定要创建新对象。相同 Binding 和坐标只占一个任务，Job 对象标识单次尝试。订阅可以独立关闭，最后一个订阅退出时撤销交付权。若 claim 时任务未完成，立即撤回并返回空，调用方可同步接管。任务抛错时保留原始 cause。
+
+固定工作线程数、排队数、在途槽、订阅数、估算字节和就绪寿命均可配置。每个任务预留一个完成槽及工作区和结果额度。排队取消立即退还，运行中取消等工作线程确认后退还。领取时释放调度器对结果的额度，调用方另计同步工作区。tick 清理超期结果，close 停止接单并等待工作线程退出。工作区预算由绑定方声明，测试值尚未作为发行默认值。
+
+[TerrainWork](../src/main/java/org/moddedmite/fishloader/builtin/highway/game/worldgen/scheduler/TerrainWork.java) 使用主线程提取的 PipelineInput，每目标新建独立工作区、群系解析器、含水层和流水线，不访问同步 LRU。阶段切换和装饰来源之间检查取消。当前按整列调度，内部阶段仍同步执行，不需要高版本的分层 future 或第二份区块表。
+
+- [SchedulingTest](../src/test/java/org/moddedmite/fishloader/builtin/highway/game/worldgen/scheduler/SchedulingTest.java) 用屏障固定执行顺序，验证部分取消、全部取消、队列与额度饱和、同步接管、旧完成晚到、不同绑定、失效、过期、异常、线程所有权和关档回收。
+- [ParallelTerrainTest](../src/test/java/org/moddedmite/fishloader/builtin/highway/game/worldgen/ParallelTerrainTest.java) 对 M5.0 的 ridge 配置按 1、2、4 工作线程分别打乱 81 列，每批 9 列，主线程逆序回放。243 列均与同步对照一致，每组整图摘要与 M4 一致，每批领取后槽和预留字节归零。每任务测试预留工作区 8 MiB、结果 1 MiB。只验证该固定配置，不推断第三方闭包可并发调用。
+- 复跑 M5.1 命令，568 次同步采样摘要一致，R196 服务端建档与重开通过。当前服务端仍同步生成。M5.3 还需接入生成与读盘分支、服务端生命周期和安全配置筛选，实测预取命中及跨档隔离后再验收 T17。
+
+## M5.3 服务端预取与 T17
+
+R196 开发专服已验证 T17 的调度和读盘路径。预取默认关闭。启动服务端时传入 JVM 参数 `-Dfish.highway.terrainPrefetch=true` 才会在扩展档绑定时创建调度器。测试任务通过单独的 Gradle 属性传递该参数。
+
+```sh
+bash gradlew --offline --quiet :builtins:fish-highway:worldgenRoundTrip -Pworldgen.prefetch=true
+bash gradlew --offline --quiet :builtins:fish-highway:test :builtins:fish-highway:worldgenBaseline :builtins:fish-highway:worldgenRoundTrip checkBuiltinBoundaries checkBuiltinIndex
+```
+
+- [TerrainPrefetch](../src/main/java/org/moddedmite/fishloader/builtin/highway/game/dimensions/TerrainPrefetch.java) 按档共享 2 个工作线程、6 个排队位置、8 个完成槽、32 份订阅和 96 MiB 的预取额度。每任务预留工作区 16 MiB 和结果 1 MiB，就绪寿命 60 tick。工作区是估值，额度不含同步生成器 LRU 和主线程工作区。每 tick 轮转采样最多 8 位玩家，每人沿主要移动方向预取视距外一列。停留不新增，改变目标、离开世界或断开会释放对应订阅。
+- 首版限固定群系、物理高度至多 384、调色板至多 4096 项且匹配宿主的内置噪声生成器。仅允许数值、constant、gradient、无位移 noise 和受限的加减乘、最小值与最大值节点。带结构、地物、该群系有雕刻器、自定义材质规则、含水层配置、默认流体覆盖或命名密度引用均走同步。后台只使用整数调色板，保留主线程群系、地形回调和发布顺序。
+- ExtendedChunkLoader 读到记录或读取失败即作废同坐标预取。仅缺失记录进入生成分支。ProtoChunk 在有效 Writer 作用域内回放，运行中任务由同步路径接管。关档先撤销活动会话，再结束任务和释放生成器。新会话重新创建绑定。
+- [WorldServerRoundTripTest](../src/worldgenHost/java/example/WorldServerRoundTripTest.java) 在种子 196 的测试档创建和重开两个进程。首次就绪时加载表仍为空。创建进程记录 2 次领取，其中一次来自负坐标移动前缘，另有 1 次运行中接管。使用测试 ServerPlayer 更新位置并显式调用服务端预取 tick，移出玩家列表后订阅归零。重开时分别给损坏记录和恢复后的原记录准备就绪结果，两次都撤销，没有领取。前者报错、未发布、原字节未改，后者读回 Y=255 玩家放置的光源。两次检查时任务槽、订阅及预留字节均为零。结果见模块构建目录 `worldgen-host/runs/<id>/{create,reopen}.prefetch`。
+- 176 项模块测试中 175 通过，R195 缺映射跳过 1 项。并发对照已改走正式 ProtoChunk 回放入口。另验证去掉材质规则的 ridge 可用整数调色板回放，保留规则、错维度或错调色板时拒绝预取。568 次同步采样整图摘要保持 M4 基线。尚未测量真实联机预取收益、集成服及发行环境，留给 M5.4。
+
+## M5.4 发行验收
+
+[发行夹具](../src/worldgenDistribution/java/distribution/)由 [Gradle 任务](../worldgen-distribution.gradle)编译。编译类路径只包含合并发行包、增强后的游戏 API 和启动依赖。Extension 通过公开的 Dimensions.register 和 ChunkGeneratorFactory 注册 A、B，噪声数据随 Mod 打包。Observer 负责验收，经典档阶段仅装 Observer。四个入口均在独立目录运行，专服绑定本机随机端口，集成服使用 OpenGL。
+
+```sh
+bash gradlew --offline --quiet :builtins:fish-highway:worldgenDistributionServer :builtins:fish-highway:worldgenDistributionClient
+bash gradlew --offline --quiet :builtins:fish-highway:worldgenDistributionServer :builtins:fish-highway:worldgenDistributionClient -Pworldgen.development=true
+bash gradlew --offline --quiet :builtins:fish-highway:worldgenPrefetchBenchmark
+```
+
+开发模式解包测试 Mod，以目录加载。发行模式从 mods 目录加载 JAR，不传开发标志，不把测试输出或源码目录放在游戏类路径上。两者均使用同一 FishLoader 合并包。每个入口使用四个 JVM，分别验证四维度经典档写入、六维度扩展档创建、扩展档重开和移除扩展后经典档复读。集成服创建扩展档后，在同一 JVM 再开一个同种子新档，检查会话归属和玩家修改隔离。
+
+原始证据按 `build/modules/fish-highway/reports/worldgen-m5/{dev,release}-<run-id>/{Server,Client}/` 保存。各阶段的 .sha256 记录输入包，.passed 记录加载来源与 Java 版本。专服另存 .classes 和 .host-types。离线图形夹具阻止外部连接，Realms 和皮肤下载失败不参与世界生成断言。
+
+### 专服类加载边界
+
+在没有任何扩展维度的 R196 经典对照中，JVM 已加载合并宿主的 net.minecraft.Minecraft 和 WorldClient。载入扩展前后这两项记录相同。验收逐阶段拒绝加载测试客户端入口、Highway 的 game.client 包、NeoForge 客户端包、LWJGL、RenderGlobal、WorldRenderer 和 EntityRenderer。此检查覆盖所列实现，无法据此宣称整个 R196 宿主没有解析任何客户端类型。
+
+### 回归入口
+
+```sh
+bash gradlew --offline --quiet checkEventApi compileSmokeTestJava :builtins:fish-highway:test checkWorldgenPacks checkBuiltinBoundaries checkBuiltinIndex gameTest :builtins:fish-highway:worldgenRoundTrip launchTest --tests '*LaunchTest.worldgen*' --tests '*LaunchTest.highwayNetworkRoundTrip' checkDistribution
+bash gradlew --offline --quiet :builtins:fish-highway:test :builtins:fish-highway:worldgenRoundTrip -Pworldgen.prefetch=true
+bash gradlew --offline --quiet worldgenClientFrames worldgenMultiplayer
+JAVA_TOOL_OPTIONS=-Dfish.highway.terrainPrefetch=true bash gradlew --offline --quiet worldgenClientFrames worldgenMultiplayer -Pworldgen.accelerator=../fish-client-performance/build/libs/fish-client-performance-0.1.000.jar
+```
+
+### R196 回归记录
+
+M4 基线提交为 5b1da57f，本批使用其上的 M5 工作树。macOS arm64、Apple M2 Pro、Java 25.0.3、FishLoader 4.2.0。合并包 SHA-256 为 `41d6d93104f2d1335b024f1979d21bd691a62676033aa646303a2caadff081fb`。未发布到外部仓库。
+
+| 范围 | 环境和配置 | 结果与证据 |
+| --- | --- | --- |
+| T01–T13、T17 | 模块、开发专服 | 176 项中 175 通过，仅 mapped195 跳过。预取开关各运行一次建档重开，开启时 2 次领取、1 次运行中接管、重开 2 次撤销。GameTest 4 项和 launchTest 选定的 7 项通过 |
+| 发行包 | 普通包和合并包 | checkEventApi、compileSmokeTestJava、checkWorldgenPacks、checkBuiltinBoundaries、checkBuiltinIndex、checkDistribution 通过 |
+| T14–T16 | 开发专服，OpenGL 和 Vulkan 各一客户端，无加速器，预取关闭 | 双客户端 13 个阶段及 6 对同机位画面通过，联机目录 run-1079096351519299812 |
+| T14–T16 | 同上，加速器 0.1.000，预取开启 | 同样通过，联机目录 run-1608155569258791393。两组同时改变了加速器与预取开关，只作兼容回归 |
+| 其他平台 | R195、Windows RTX | 未测，缺少 R195 映射与对应显卡。未将当前平台结果外推 |
+
+联机目录位于 `build/smoke/worldgen-multiplayer/`。两套画面对比分别位于 `build/smoke/worldgen-grid/comparison.csv` 和 `build/smoke/worldgen-grid-accelerated/comparison.csv`。联机飞行主要在自定义生成器维度完成，不能用作噪声预取命中率样本。
+
+### T18 结果
+
+开发目录和发行 JAR 两种模式均在 R196 专服和 OpenGL 集成服完成 classic、create、reopen、return，合计 16 个进程通过。四组扩展档使用相同的加载器、游戏、观察器和外部维度 Mod 包摘要。集成服另在 create 中完成同 JVM 换档，在 reopen 中由服务端把玩家依次移至 A、B，客户端检查 Y=318 和 Y=255 的已保存光源及对应渲染区段，等待 ServerStoppedEvent 后退出。专服类加载结论见上文。四组均使用默认同步配置。
+
+| 模式 | 专服 | 集成服 | reports/worldgen-m5 下的记录 |
+| --- | --- | --- | --- |
+| 开发目录 | 通过 | 通过 | dev-6aa32ffe-bcaa-4375-8b1a-3127e45b677e |
+| 发行 JAR | 通过 | 通过 | release-45594a15-173b-4ea4-bc46-1852feb0f786 |
+
+### 预取性能与发行默认值
+
+[PrefetchBenchmark](../src/test/java/org/moddedmite/fishloader/builtin/highway/game/worldgen/PrefetchBenchmark.java) 使用 seed 42，移除 ridge 的 material_rule 以满足正式预取筛选。每种模式各预热 16 列，再按同一乱序生成 81 列，每批最多 4 列。全部 243 列预取回放与该配置的同步结果逐列相同。原始记录为 prefetch-14792515213968346648。以下时间单位均为毫秒。
+
+| 工作线程 | 主线程单列 p50 | p95 | p99 | 各批提交至就绪耗时之和 | 主线程生成或领取回放总耗时 | 工作线程计算与主线程回放合计 CPU |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 同步 | 14.10 | 14.85 | 16.27 | 0 | 1147.36 | 1138.72 |
+| 1 | 0.60 | 0.69 | 0.72 | 1130.70 | 49.37 | 1169.69 |
+| 2 | 0.58 | 0.64 | 0.69 | 599.85 | 47.87 | 1197.24 |
+| 4 | 0.59 | 0.69 | 1.07 | 300.01 | 48.53 | 1163.96 |
+
+基准等待每批全部就绪后才计领取与回放，模拟全部命中。CPU 统计只计工作线程 compute 与主线程生成或领取回放，不含调度轮询、摘要、光照、磁盘和网络。主线程耗时下降，计算 CPU 未下降。尚无代表性玩家路线的命中率、浪费列数及整服 tick 收益数据。发行默认保持预取关闭。关闭时使用原同步路径，无需转换存档。

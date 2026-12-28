@@ -67,7 +67,8 @@ public final class ExtendedChunk {
 
     public static Chunk generate(World world,int cx,int cz,ChunkGenerator<BlockState,Identifier,NBTTagCompound> generator,
                                  List<BlockState> states,ToIntFunction<Identifier> project) {
-        var proto = ProtoChunk.generate(generator,world.getSeed(),cx,cz,states,TAGS);
+        var proto = ProtoChunk.generate(generator,world.getSeed(),cx,cz,states,TAGS,
+                Dimensions.claimTerrain(world,cx,cz));
         var provider = (Dimensions.Provider)world.provider;
         var chunk = new Chunk(world,cx,cz);
         var data = of(chunk);

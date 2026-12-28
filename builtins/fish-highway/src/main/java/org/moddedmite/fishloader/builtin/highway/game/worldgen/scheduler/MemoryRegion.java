@@ -71,7 +71,7 @@ public final class MemoryRegion<S> implements GenerationRegion<S> {
         return new Section(cx, heights.sectionIndex(y), cz);
     }
 
-    private static int offset(int x, int y, int z) {
+    static int offset(int x, int y, int z) {
         return ((x & 15) << 8) | ((z & 15) << 4) | (y & 15);
     }
 

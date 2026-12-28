@@ -2,6 +2,7 @@ package org.moddedmite.fishloader.builtin.highway.game.dimensions;
 
 import org.moddedmite.fishloader.builtin.highway.api.dimensions.DimensionEnvironment;
 import java.util.*;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.TerrainWork;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import org.moddedmite.fishloader.builtin.highway.api.dimensions.DimensionManifest;
@@ -64,6 +65,10 @@ public final class ChunkGeneratorFactory {
         biomes = new BiomeManager<>(new NoiseBiomeChunk<>(layout.physical(),next::getNoiseBiome),
                 BiomeManager.obfuscateSeed(seed));
         source = next;
+    }
+
+    Optional<TerrainWork<Integer>> prefetchWork(Identifier key) {
+        return source instanceof NoiseBasedChunkGenerator<?,?> noise ? noise.prefetchWork(key,states) : Optional.empty();
     }
 
     void close() {

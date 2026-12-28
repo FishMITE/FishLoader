@@ -4,6 +4,7 @@ import org.moddedmite.fishloader.builtin.highway.game.serialization.ExtendedChun
 
 import org.moddedmite.fishloader.builtin.highway.api.dimensions.DimensionEnvironment;
 import java.io.*;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.PreparedTerrain;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
@@ -25,6 +26,21 @@ public final class Dimensions {
     private static final Set<Integer> reserved = new HashSet<>();
     private static volatile Layout active;
     private static Pending pending;
+    private static TerrainPrefetch prefetch;
+
+    public static Optional<TerrainPrefetch> prefetch() { return Optional.ofNullable(prefetch); }
+
+    public static void tick(MinecraftServer server) {
+        if (prefetch!=null && active!=null && active.server()==server) prefetch.tick();
+    }
+
+    public static Optional<PreparedTerrain> claimTerrain(World world,int x,int z) {
+        return prefetch==null ? Optional.empty() : prefetch.claim(world,x,z);
+    }
+
+    public static void discardTerrain(World world,int x,int z) {
+        if (prefetch!=null) prefetch.discard(world,x,z);
+    }
     private record Pending(Layout layout, DimensionManifest.Plan<Identifier> plan, WorldServer[] worlds, long[][] times) {}
 
     public static synchronized void register(Source source) {
@@ -97,6 +113,7 @@ public final class Dimensions {
         try {
             long seed = Objects.requireNonNull(server.worldServers[0],"Missing overworld").getSeed();
             for (var id : layout.ids) layout.factories.get(layout.keys.get(id)).bind(seed);
+            if (Boolean.getBoolean("fish.highway.terrainPrefetch")) prefetch = new TerrainPrefetch(layout);
             layout.storage.checkSessionLock();
             candidate.plan.commit();
             pending = null;
@@ -105,6 +122,10 @@ public final class Dimensions {
             pending = null;
             server.worldServers = candidate.worlds;
             server.timeOfLastDimensionTick = candidate.times;
+            if (prefetch!=null) {
+                prefetch.close();
+                prefetch = null;
+            }
             release(layout.factories.values(),failure);
             throw failure;
         }
@@ -119,7 +140,13 @@ public final class Dimensions {
         if (layout == null || layout.server != server) return;
         pending = null;
         active = null;
-        release(layout.factories.values(),null);
+        var previous = prefetch;
+        prefetch = null;
+        try {
+            if (previous!=null) previous.close();
+        } finally {
+            release(layout.factories.values(),null);
+        }
     }
 
     public static Chunk getChunkNow(World world,int x,int z) {

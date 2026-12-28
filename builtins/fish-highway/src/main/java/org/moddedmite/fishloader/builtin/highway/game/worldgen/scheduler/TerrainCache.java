@@ -4,11 +4,21 @@ import java.util.LinkedHashMap;
 import net.minecraft.world.level.levelgen.ChunkTerrainBuilder.Result;
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.ChunkScheduler.Chunk;
 
-/** One generator and palette per cache. Result contains immutable columns, WG maps and pending updates. */
+/** Per-generator LRU of undecorated terrain. Access is serialized by the generator. */
 public final class TerrainCache<S> {
-    private static final int LIMIT = 49;
-    private record Entry(int[][] sections, Result result) {}
-    private final LinkedHashMap<Chunk,Entry> chunks = new LinkedHashMap<>(LIMIT,0.75f,true);
+    private record Entry(int[][] sections, Result result, long bytes) {}
+    private final LinkedHashMap<Chunk,Entry> chunks = new LinkedHashMap<>(49,0.75f,true);
+    private final int maxEntries;
+    private final long maxBytes;
+    private long bytes;
+
+    public TerrainCache() { this(49,64L << 20); }
+
+    public TerrainCache(int maxEntries,long maxBytes) {
+        if (maxEntries < 0 || maxBytes < 0) throw new IllegalArgumentException("Negative terrain cache budget");
+        this.maxEntries = maxEntries;
+        this.maxBytes = maxBytes;
+    }
 
     Result restore(Chunk chunk, MemoryRegion<S> region) {
         var entry = chunks.get(chunk);
@@ -17,10 +27,27 @@ public final class TerrainCache<S> {
         return entry.result();
     }
 
+    // Estimate retained storage with 8-byte references. Aquifer samples and palette states are shared.
+    private static long estimate(int[][] sections, Result result) {
+        long cost = 512L + 2L*256*Integer.BYTES + 8L*sections.length;
+        for (var section : sections) if (section != null) cost += 24L + 4L*section.length;
+        for (var column : result.base()) cost += 96L + 8L*column.sizeY();
+        return cost + 40L*result.updates().size();
+    }
+
     void capture(Chunk chunk, MemoryRegion<S> region, Result result) {
-        chunks.put(chunk,new Entry(region.capture(chunk.x(),chunk.z()),result));
-        if (chunks.size() > LIMIT) chunks.pollFirstEntry();
+        if (maxEntries == 0 || maxBytes == 0) return;
+        var sections = region.capture(chunk.x(),chunk.z());
+        long cost = estimate(sections,result);
+        var old = chunks.remove(chunk);
+        if (old != null) bytes -= old.bytes();
+        if (cost > maxBytes) return;
+        while (chunks.size() >= maxEntries || bytes > maxBytes-cost)
+            bytes -= chunks.pollFirstEntry().getValue().bytes();
+        chunks.put(chunk,new Entry(sections,result,cost));
+        bytes += cost;
     }
 
     public int size() { return chunks.size(); }
+    public long estimatedBytes() { return bytes; }
 }

@@ -12,7 +12,6 @@ import net.minecraft.world.level.levelgen.feature.Feature.Pos;
 import net.minecraft.world.level.levelgen.placement.FeaturePlacer;
 import net.minecraft.world.level.levelgen.structure.*;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.GenerationRegion;
-import net.minecraft.world.level.chunk.ChunkAccess;
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.ChunkScheduler.*;
 
 /** One synchronous session per seed, immutable configuration and destination. */
@@ -24,6 +23,7 @@ public final class WorldgenPipeline<S,B> {
     private final Function<Chunk,NoiseBiomeResolver<B>> chunkSource;
     private final HeightRange generation;
     private int computedChunks;
+    private Runnable checkpoint = () -> {};
     private final ChunkTerrainBuilder<S> base;
     private final WorldCarver.Sources carvers;
     private final List<StructureSet<S,B>> sets;
@@ -85,9 +85,20 @@ public final class WorldgenPipeline<S,B> {
         return List.copyOf(selected.values());
     }
 
-    public void writeReferences(Chunk c, String dimension, ChunkAccess<S,?> writer) {
-        references(c);
-        for (var start : starts.get(c)) writer.setStartForStructure(start.data(dimension));
+    public PreparedTerrain prepareTerrain(Chunk c, String dimension, TerrainCache<S> cache, Runnable checkpoint) {
+        this.checkpoint = Objects.requireNonNull(checkpoint);
+        try {
+            return prepareTerrain(c,dimension,cache);
+        } finally {
+            this.checkpoint = () -> {};
+        }
+    }
+
+    public PreparedTerrain prepareTerrain(Chunk c, String dimension, TerrainCache<S> cache) {
+        finishTarget(c,cache);
+        var local = starts.get(c).stream().map(start -> start.data(dimension)).toList();
+        var links = new ArrayList<PreparedTerrain.Reference>();
+        // Include gaps in a structure's overall bounds, even when no individual piece intersects.
         for (int i = -8; i <= 8; i++) for (int j = -8; j <= 8; j++) {
             for (var start : starts.get(new Chunk(c.x()+i,c.z()+j))) {
                 var bounds = start.bounds();
@@ -96,16 +107,10 @@ public final class WorldgenPipeline<S,B> {
                 boxes.add(bounds);
                 for (var piece : start.pieces())
                     if (piece.bounds().intersectsChunk(c.x(),c.z(),0)) boxes.add(piece.bounds());
-                int[] data = new int[6 * boxes.size()];
-                int n = 0;
-                for (var b : boxes) {
-                    data[n++] = b.minX(); data[n++] = b.minY(); data[n++] = b.minZ();
-                    data[n++] = b.maxX(); data[n++] = b.maxY(); data[n++] = b.maxZ();
-                }
-                writer.addStructureBounds(start.id(), data);
-                writer.addReferenceForStructure(start.id(),start.x(),start.z());
+                links.add(new PreparedTerrain.Reference(start.id(),start.x(),start.z(),boxes));
             }
         }
+        return new PreparedTerrain(c,region,local,links,results.get(c).updates());
     }
 
     public Optional<StructureStart<S>> locate(String id, Chunk from) {
@@ -151,6 +156,7 @@ public final class WorldgenPipeline<S,B> {
     }
 
     private void run(Chunk c, Stage stage) {
+        checkpoint.run();
         if (timings == null) {
             generate(c,stage);
             return;
@@ -275,6 +281,7 @@ public final class WorldgenPipeline<S,B> {
     private void mergeFeatures(Chunk target, int radius) {
         var output = new LinkedHashMap<Pos,S>();
         for (int x=-radius;x<=radius;x++) for (int z=-radius;z<=radius;z++) {
+            checkpoint.run();
             var origin = new Chunk(target.x()+x,target.z()+z);
             var changes = new LinkedHashMap<Pos,S>();
             decorate(origin,new GenerationRegion<S>() {

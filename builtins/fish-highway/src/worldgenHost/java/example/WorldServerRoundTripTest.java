@@ -527,8 +527,84 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         }
     }
 
+    private static void awaitReady(TerrainPrefetch pool) {
+        long deadline = System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+        while (pool.stats().ready()==0) {
+            if (System.nanoTime()-deadline>=0) throw new AssertionError("terrain timeout "+pool.stats());
+            java.util.concurrent.locks.LockSupport.parkNanos(100_000);
+        }
+    }
+
+    private void verifyFrontier(WorldServer world,TerrainPrefetch pool) throws Exception {
+        var server = world.getMinecraftServer();
+        var manager = server.getConfigurationManager();
+        var players = manager.playerEntityList;
+        var player = new ServerPlayer(server,world,"Frontier",new ItemInWorldManager(world));
+        player.dimension = world.getDimensionId();
+        int cx = -180, cz = 120, target = cx-manager.getViewDistance()-1;
+        player.setPosition(cx*16+1,140,cz*16+1);
+        var before = pool.stats();
+        players.add(player);
+        try {
+            Dimensions.tick(server);
+            check(pool.stats().subscriptions()==0,"stationary prefetch");
+            player.setPosition(cx*16+0.5,140,cz*16+1);
+            Dimensions.tick(server);
+            awaitReady(pool);
+            check(Dimensions.getChunkNow(world,target,cz)==null,"frontier forced load");
+            world.getChunkFromChunkCoords(target,cz);
+            check(pool.stats().claimed()==before.claimed()+1,"wrong negative frontier "+pool.stats());
+            player.setPosition(cx*16+0.5,140,cz*16+2);
+            Dimensions.tick(server);
+            check(pool.stats().subscriptions()==1,"no south frontier");
+        } finally {
+            players.remove(player);
+            Dimensions.tick(server);
+        }
+        check(pool.stats().subscriptions()==0,"player exit retained frontier");
+    }
+
     private void verifyNoise(WorldServer world) throws Exception {
+        var pool = Dimensions.prefetch().orElse(null);
+        check((pool!=null)==Boolean.getBoolean("fish.highway.terrainPrefetch"),"prefetch option");
+        if (pool!=null) {
+            check(pool.stats().slots()==0,"stale work at startup");
+            pool.request(world,-30,41).orElseThrow();
+            awaitReady(pool);
+            check(Dimensions.getChunkNow(world,-30,41)==null,"prefetch published terrain");
+            if (PASS.equals("reopen")) {
+                verifyDamage(world);
+                check(pool.stats().slots()==0 && pool.stats().claimed()==0,"corrupt record used terrain");
+                pool.request(world,-30,41).orElseThrow();
+                awaitReady(pool);
+            }
+        }
         world.getChunkFromChunkCoords(-30,41);
+        if (pool!=null) {
+            var stats = pool.stats();
+            check(stats.slots()==0 && stats.reservedBytes()==0,"unreleased result "+stats);
+            if (PASS.equals("create")) {
+                check(stats.claimed()==1,"ready result missed "+stats);
+                for (int i=0;i<6 && pool.stats().runningTakeovers()==0;i++) {
+                    int cx = -100-i*4;
+                    pool.request(world,cx,80).orElseThrow();
+                    long deadline = System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+                    while (pool.stats().running()==0 && pool.stats().ready()==0)
+                        if (System.nanoTime()-deadline>=0) throw new AssertionError("worker did not start");
+                    world.getChunkFromChunkCoords(cx,80);
+                    check(world.getBlockId(cx*16,127,80*16)==Block.stone.blockID,"takeover result");
+                }
+                check(pool.stats().runningTakeovers()>0,"no running takeover "+pool.stats());
+            } else {
+                check(stats.claimed()==0 && stats.cancelled()==2,"disk result lost "+stats);
+            }
+            if (PASS.equals("create")) verifyFrontier(world,pool);
+            long deadline = System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+            while (pool.stats().slots()!=0 && System.nanoTime()-deadline<0)
+                java.util.concurrent.locks.LockSupport.parkNanos(100_000);
+            check(pool.stats().reservedBytes()==0,"leaked terrain reservation");
+            Files.writeString(Path.of(PASS+".prefetch"),pool.stats()+System.lineSeparator());
+        }
         int x=-480,z=656;
         check(!world.hasSkylight() && world.provider.hasNoSky && world.getSavedSkylightValue(x,255,z)==0,"no sky");
         check(world.getBlockId(x,127,z)==Block.stone.blockID,"noise top");

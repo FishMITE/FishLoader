@@ -1,6 +1,8 @@
 package net.minecraft.world.level.chunk;
 
 import java.util.*;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.PreparedTerrain;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.ChunkScheduler.Chunk;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.biome.*;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
@@ -37,18 +39,23 @@ public final class ProtoChunk<S,B,T> {
 
     public static <S,B,T> ProtoChunk<S,B,T> generate(ChunkGenerator<S,B,T> source, long seed,
             int cx, int cz, List<S> states, Tags<T> tags) {
+        return generate(source,seed,cx,cz,states,tags,Optional.empty());
+    }
+
+    public static <S,B,T> ProtoChunk<S,B,T> generate(ChunkGenerator<S,B,T> source, long seed,
+            int cx, int cz, List<S> states, Tags<T> tags, Optional<PreparedTerrain> prepared) {
         return new ProtoChunk<>(source,source.getHeightAccessorForGeneration(),source::getNoiseBiome,
-                seed,cx,cz,states,Objects.requireNonNull(tags));
+                seed,cx,cz,states,Objects.requireNonNull(tags),prepared);
     }
 
     public static <S> ProtoChunk<S,Identifier,Void> generate(NoiseBasedChunkGenerator<S,Void> source,
             int cx, int cz, List<S> states) {
         return new ProtoChunk<>(source,source.getHeightAccessorForGeneration(),source::getNoiseBiome,
-                source.seed(),cx,cz,states,null);
+                source.seed(),cx,cz,states,null,Optional.empty());
     }
 
     private ProtoChunk(ChunkGenerator<S,B,T> source, HeightRange generation, NoiseBiomeResolver<B> sampler,
-                       long seed, int cx, int cz, List<S> states, Tags<T> tags) {
+                       long seed, int cx, int cz, List<S> states, Tags<T> tags, Optional<PreparedTerrain> prepared) {
         this.cx = cx;
         this.cz = cz;
         this.tags = tags;
@@ -76,7 +83,8 @@ public final class ProtoChunk<S,B,T> {
             sections.add(new CachedChunkBiomeResolver<B>(cx,sy,cz,this::getNoiseBiome,zoom).fillSection());
         var sink = new Writer();
         try {
-            source.buildTerrain(cx,cz,sink);
+            if (prepared.isPresent()) prepared.get().write(new Chunk(cx,cz),physical,states,sink);
+            else source.buildTerrain(cx,cz,sink);
         } finally {
             sink.open = false;
         }

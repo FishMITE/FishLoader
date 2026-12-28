@@ -34,6 +34,10 @@ class TerrainCacheTest {
     }
 
     WorldgenDigest generate(Chunk target, boolean replace) {
+        return generate(target,replace,cache);
+    }
+
+    WorldgenDigest generate(Chunk target, boolean replace, TerrainCache<String> cache) {
         var region = new MemoryRegion<>(HEIGHTS,target.x(),target.z(),2,2,BiomeSourceBindingTest.STATES);
         var cover = new PlacedFeature<String>((window,random,p) -> {
             window.set(p.x(),-1,p.z(),"rock");
@@ -55,6 +59,45 @@ class TerrainCacheTest {
             digest.put("update/"+update,"water");
         }
         return digest;
+    }
+
+    @Test void negativeHeightAndDeferredUpdatesUseLocalCoordinates() {
+        var states = BiomeSourceBindingTest.STATES;
+        var work = new MemoryRegion<>(HEIGHTS,-1,-1,2,2,states);
+        var prepared = pipeline(work,(x,y,z) -> "plain",List.of()).prepareTerrain(TARGET,"test:demo",cache);
+        var recorder = new WorldgenPipelineTest.Recorder();
+        prepared.write(TARGET,HEIGHTS,states,recorder);
+        assertEquals("rock 0 -64 0",recorder.events.getFirst());
+        assertEquals("water 15 -1 15",recorder.events.get(64*256-1));
+        assertEquals(65*256,recorder.events.size());
+        for (int i=0;i<256;i++)
+            assertEquals("update "+(i%16)+" -1 "+(i/16),recorder.events.get(64*256+i));
+    }
+
+    @Test void byteBudgetAndAccessOrder() {
+        assertThrows(IllegalArgumentException.class,() -> new TerrainCache<>(1,-1));
+        var expected = generate(TARGET,false).sha256();
+        long cost = cache.estimatedBytes();
+        assertTrue(cost > 256L*384*8);
+        for (var small : List.of(new TerrainCache<String>(49,cost-1),new TerrainCache<String>(0,cost))) {
+            assertEquals(expected,generate(TARGET,false,small).sha256());
+            assertEquals(0,small.size());
+            assertEquals(0,small.estimatedBytes());
+        }
+        var bounded = new TerrainCache<String>(49,2*cost);
+        var other = new Chunk(1,0);
+        generate(TARGET,false,bounded);
+        generate(other,false,bounded);
+        assertEquals(2*cost,bounded.estimatedBytes());
+        generate(TARGET,false,bounded);
+        generate(new Chunk(2,0),false,bounded);
+        assertEquals(2,bounded.size());
+        assertEquals(2*cost,bounded.estimatedBytes());
+        int count = samples.get();
+        assertEquals(expected,generate(TARGET,false,bounded).sha256());
+        assertEquals(count,samples.get());
+        generate(other,false,bounded);
+        assertTrue(samples.get()>count);
     }
 
     @Test void coldWarmEvictionAndFinalState() {
