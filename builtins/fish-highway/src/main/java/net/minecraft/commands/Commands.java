@@ -139,7 +139,7 @@ public class Commands {
 
     private static int reload(CommandSourceStack source, String action, String query) {
         try {
-            var lines = org.moddedmite.fishloader.builtin.highway.api.ReloadDiagnostics.of(net.minecraft.Packet.class)
+            var lines = org.moddedmite.fishloader.builtin.highway.api.diagnostics.ReloadDiagnostics.of(net.minecraft.Packet.class)
                     .execute(action, query.trim());
             for (String line : lines) source.sendSuccess(line, false);
             return lines.size();
@@ -151,7 +151,7 @@ public class Commands {
 
     private static int modifier(CommandSourceStack source, String action, String query) {
         try {
-            var lines = org.moddedmite.fishloader.builtin.highway.api.ModifierDiagnostics.of(net.minecraft.Packet.class)
+            var lines = org.moddedmite.fishloader.builtin.highway.api.diagnostics.ModifierDiagnostics.of(net.minecraft.Packet.class)
                     .execute(action, query.trim());
             for (String line : lines) source.sendSuccess(line, false);
             return lines.size();
@@ -171,7 +171,7 @@ public class Commands {
     private static int payload(CommandSourceStack source, String action, String query) {
         try {
             Object target = action.equals("connection") ? attachmentTarget(source, new String[]{"player", query.trim()}) : query.trim();
-            var lines = org.moddedmite.fishloader.builtin.highway.api.PayloadDiagnostics.of(net.minecraft.Packet.class)
+            var lines = org.moddedmite.fishloader.builtin.highway.api.diagnostics.PayloadDiagnostics.of(net.minecraft.Packet.class)
                     .execute(action, target);
             for (String line : lines) source.sendSuccess(line, false);
             return lines.size();
@@ -195,13 +195,13 @@ public class Commands {
                     if (!world.isWithinBlockBounds(x, y, z) || !world.blockExists(x, y, z))
                         throw new IllegalArgumentException("Position not loaded");
                     target = action.equals("transfer_inspect")
-                            ? new org.moddedmite.fishloader.builtin.highway.api.CapabilityDiagnostics.Position(world, x, y, z)
+                            ? new org.moddedmite.fishloader.builtin.highway.api.diagnostics.CapabilityDiagnostics.Position(world, x, y, z)
                             : world.getBlock(x, y, z);
                 } else if (args.length == 2 && (args[0].equals("player") || args[0].equals("entity"))) {
                     target = attachmentTarget(source, args);
                 } else throw new IllegalArgumentException("Expected hand, player <name>, entity <id> or block <x> <y> <z>");
             }
-            var lines = org.moddedmite.fishloader.builtin.highway.api.CapabilityDiagnostics.of(net.minecraft.Packet.class)
+            var lines = org.moddedmite.fishloader.builtin.highway.api.diagnostics.CapabilityDiagnostics.of(net.minecraft.Packet.class)
                     .execute(action, target);
             for (String line : lines) source.sendSuccess(line, false);
             return lines.size();
@@ -214,7 +214,7 @@ public class Commands {
     private static int attachments(CommandSourceStack source, String action, String query) {
         try {
             Object target = action.equals("inspect") ? attachmentTarget(source, query.trim().split("\\s+")) : null;
-            var lines = org.moddedmite.fishloader.builtin.highway.api.AttachmentDiagnostics.of(net.minecraft.Packet.class)
+            var lines = org.moddedmite.fishloader.builtin.highway.api.diagnostics.AttachmentDiagnostics.of(net.minecraft.Packet.class)
                     .execute(action, target);
             for (String line : lines) source.sendSuccess(line, false);
             return lines.size();
@@ -250,7 +250,7 @@ public class Commands {
 
     private static int dataMaps(CommandSourceStack source, String action, String arguments) {
         try {
-            var lines = org.moddedmite.fishloader.builtin.highway.api.DataMapDiagnostics.of(net.minecraft.Packet.class)
+            var lines = org.moddedmite.fishloader.builtin.highway.api.diagnostics.DataMapDiagnostics.of(net.minecraft.Packet.class)
                     .execute(action, arguments);
             for (var line : lines) source.sendSuccess(line, false);
             return lines.size();

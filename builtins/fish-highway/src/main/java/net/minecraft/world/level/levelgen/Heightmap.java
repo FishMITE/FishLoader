@@ -1,7 +1,7 @@
 package net.minecraft.world.level.levelgen;
 
 import java.util.function.Predicate;
-import org.moddedmite.fishloader.builtin.worldgen.api.RegionView;
+import org.moddedmite.fishloader.builtin.highway.api.worldgen.RegionView;
 
 /** First free Y, captured before feature placement. */
 public final class Heightmap {

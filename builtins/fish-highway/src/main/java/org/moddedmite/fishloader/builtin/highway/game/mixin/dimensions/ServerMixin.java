@@ -3,7 +3,7 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin.dimensions;
 import java.io.IOException;
 import net.minecraft.*;
 import net.minecraft.server.MinecraftServer;
-import org.moddedmite.fishloader.builtin.dimensions.game.Dimensions;
+import org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.*;
@@ -14,6 +14,12 @@ public abstract class ServerMixin {
     private ISaveHandler dimensions$open(ISaveHandler storage) throws IOException {
         Dimensions.open((MinecraftServer)(Object)this,storage);
         return storage;
+    }
+
+    @Inject(method="loadAllWorlds",at=@At(value="INVOKE",
+            target="Lnet/minecraft/WorldServer;addWorldAccess(Lnet/minecraft/IWorldAccess;)V"),require=1)
+    private void dimensions$bind(CallbackInfo ci) throws IOException {
+        Dimensions.bind((net.minecraft.server.MinecraftServer)(Object)this);
     }
 
     @Inject(method="getWorldDimensionIdFromIndex",at=@At("HEAD"),cancellable=true)
@@ -42,7 +48,7 @@ public abstract class ServerMixin {
             return;
         }
         var server = (MinecraftServer)(Object)this;
-        var layout = Dimensions.layout();
+        var layout = Dimensions.starting(server);
         if (layout == null || layout.server() != server) return;
         for (var world : server.worldServers) {
             if (world != null) continue;
@@ -60,7 +66,7 @@ public abstract class ServerMixin {
     @Inject(method="stopServer",at=@At("RETURN"))
     private void dimensions$close(CallbackInfo ci) {
         var server = (MinecraftServer)(Object)this;
-        var layout = Dimensions.layout();
+        var layout = Dimensions.starting(server);
         if (layout != null && layout.server() == server) dimensions$closed = true;
         Dimensions.close(server);
     }

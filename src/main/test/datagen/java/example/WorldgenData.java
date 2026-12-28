@@ -11,8 +11,8 @@ import net.minecraft.world.level.levelgen.NoiseSettings;
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
 import net.neoforged.neoforge.data.DatapackBuiltinEntriesProvider;
 import net.neoforged.neoforge.data.event.GatherDataEvent;
-import org.moddedmite.fishloader.builtin.worldgen.game.WorldgenRegistries;
-import static org.moddedmite.fishloader.builtin.worldgen.game.WorldgenRegistries.*;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenRegistries;
+import static org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenRegistries.*;
 
 final class WorldgenData {
     static Identifier id(String path) { return Identifier.parse("example:"+path); }

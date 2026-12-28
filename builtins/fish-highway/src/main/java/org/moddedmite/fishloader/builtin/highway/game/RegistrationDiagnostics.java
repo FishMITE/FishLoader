@@ -1,6 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game;
 
-import org.moddedmite.fishloader.builtin.highway.api.HighwayDebug;
+import org.moddedmite.fishloader.builtin.highway.api.diagnostics.HighwayDebug;
 import com.google.gson.GsonBuilder;
 import java.io.IOException;
 import java.nio.file.Files;

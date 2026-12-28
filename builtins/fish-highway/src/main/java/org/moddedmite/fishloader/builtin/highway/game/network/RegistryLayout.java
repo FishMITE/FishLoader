@@ -112,7 +112,7 @@ public final class RegistryLayout {
             }
             String kind = EntitySpawn.handles(clazz) ? "highway"
                     : EntityLiving.class.isAssignableFrom(clazz) ? "mob" : "object";
-            if (EntitySpawn.handles(clazz) && net.minecraft.world.entity.SpawnData.class.isAssignableFrom(clazz)) {
+            if (EntitySpawn.handles(clazz) && org.moddedmite.fishloader.builtin.highway.api.network.SpawnData.class.isAssignableFrom(clazz)) {
                 kind += "/data";
             }
             if (type.implementation() != null) kind += SynchedEntityData.networkLayout(type.implementation());

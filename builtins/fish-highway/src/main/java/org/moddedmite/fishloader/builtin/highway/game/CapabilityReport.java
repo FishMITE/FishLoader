@@ -13,7 +13,7 @@ import net.minecraft.Packet;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.EntityType;
 import net.neoforged.neoforge.capabilities.*;
-import org.moddedmite.fishloader.builtin.highway.api.CapabilityDiagnostics;
+import org.moddedmite.fishloader.builtin.highway.api.diagnostics.CapabilityDiagnostics;
 
 /** Registration metadata only. Never call a provider while inspecting a target. */
 public final class CapabilityReport {

@@ -5,8 +5,8 @@ import net.minecraft.resources.Identifier;
 import java.util.*;
 import net.minecraft.world.level.levelgen.carver.*;
 import net.minecraft.world.level.levelgen.*;
-import org.moddedmite.fishloader.builtin.worldgen.game.*;
-import org.moddedmite.fishloader.builtin.worldgen.game.ChunkScheduler.*;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.*;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.ChunkScheduler.*;
 
 final class PackCheck {
     private static Identifier id(String path) { return Identifier.parse("example:"+path); }

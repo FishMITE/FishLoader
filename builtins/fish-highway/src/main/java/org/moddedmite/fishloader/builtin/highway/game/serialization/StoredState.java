@@ -12,8 +12,8 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /** Stable disk identity. A negative meta distinguishes named states and air from raw metadata. */
-record StoredState(String name, int meta, Map<String, String> properties) {
-    static StoredState capture(int slot, int meta, int encoded) {
+public record StoredState(String name, int meta, Map<String, String> properties) {
+    public static StoredState capture(int slot, int meta, int encoded) {
         String name = BlockSerialization.name(slot);
         if (slot == 0) {
             if (encoded != 0) throw new IllegalArgumentException("Air with extended state");
@@ -35,7 +35,7 @@ record StoredState(String name, int meta, Map<String, String> properties) {
         return property.getName(state.getValue(property));
     }
 
-    NBTTagCompound write() {
+    public NBTTagCompound write() {
         var tag = new NBTTagCompound();
         tag.setString("Name", name);
         if (meta >= 0) tag.setByte("Meta", (byte) meta);
@@ -47,7 +47,7 @@ record StoredState(String name, int meta, Map<String, String> properties) {
         return tag;
     }
 
-    static StoredState read(NBTTagCompound tag) {
+    public static StoredState read(NBTTagCompound tag) {
         if (!(tag.getTag("Name") instanceof NBTTagString key)) throw new IllegalArgumentException("Missing Name");
         String name = key.data;
         RegistrySerialization.parse(name);
@@ -68,7 +68,7 @@ record StoredState(String name, int meta, Map<String, String> properties) {
         return new StoredState(name, -1, values);
     }
 
-    BlockState resolve() {
+    public BlockState resolve() {
         int slot = BlockSerialization.readId(name);
         if (slot == 0) return BlockState.AIR;
         Block block = Block.blocksList[slot];

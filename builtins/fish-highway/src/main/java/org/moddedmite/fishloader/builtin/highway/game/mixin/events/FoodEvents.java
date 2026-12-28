@@ -5,8 +5,8 @@ import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.*;
 import static net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
-import org.moddedmite.fishloader.builtin.events.game.MetabolismEvent;
-import org.moddedmite.fishloader.builtin.events.game.MetabolismEvent.Change;
+import org.moddedmite.fishloader.builtin.highway.game.events.MetabolismEvent;
+import org.moddedmite.fishloader.builtin.highway.game.events.MetabolismEvent.Change;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 

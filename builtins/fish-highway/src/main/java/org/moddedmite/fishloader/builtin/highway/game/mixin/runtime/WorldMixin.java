@@ -8,6 +8,7 @@ import net.minecraft.World;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.WorldBlockStateAccess;
 import net.minecraft.world.level.block.state.BlockState;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.ExtendedChunk;
 import net.neoforged.neoforge.capabilities.CapabilityListenerHolder;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -34,7 +35,7 @@ public abstract class WorldMixin implements WorldBlockStateAccess, CapabilityLis
         if (!world.isWithinBlockBounds(x, y, z)) return BlockState.AIR;
         var chunk = world.getChunkFromChunkCoords(x >> 4, z >> 4);
         if (chunk.isEmpty()) return BlockState.AIR;
-        var section = chunk.getBlockStorageArray()[y >> 4];
+        var section = chunk.getBlockStorageArray()[ExtendedChunk.index(chunk,y)];
         return section == null ? BlockState.AIR :
                 ((WideSection) (Object) section).highway$state(x & 15, y & 15, z & 15);
     }

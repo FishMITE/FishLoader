@@ -5,7 +5,7 @@ import com.mojang.serialization.MapCodec;
 import java.util.function.Function;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.levelgen.placement.PlacementModifier;
-import org.moddedmite.fishloader.builtin.worldgen.game.PlacementModifierTypes;
+import net.minecraft.world.level.levelgen.placement.PlacementModifierTypes;
 
 record SymmetricPair(int distance) implements PlacementModifierTypes.Definition<String> {
     static final MapCodec<SymmetricPair> CODEC = Codec.intRange(1,8).fieldOf("distance")

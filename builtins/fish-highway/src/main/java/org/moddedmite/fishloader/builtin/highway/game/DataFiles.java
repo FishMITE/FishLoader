@@ -13,8 +13,7 @@ import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.common.conditions.ConditionContext;
 import net.neoforged.neoforge.common.conditions.ConditionalOps;
 import org.moddedmite.fishloader.api.Loader;
-import org.moddedmite.fishloader.builtin.highway.api.ConditionDiagnostics;
-
+import org.moddedmite.fishloader.builtin.highway.api.diagnostics.ConditionDiagnostics;
 import java.io.IOException;
 
 final class DataFiles {

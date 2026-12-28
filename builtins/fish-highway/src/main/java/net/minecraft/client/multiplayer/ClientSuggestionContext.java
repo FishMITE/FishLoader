@@ -24,7 +24,7 @@ import net.minecraft.commands.suggestions.SuggestionContext;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
-import org.moddedmite.fishloader.builtin.dimensions.game.DimensionLogin;
+import org.moddedmite.fishloader.builtin.highway.game.dimensions.DimensionLogin;
 import net.minecraft.server.permissions.PermissionSet;
 import org.moddedmite.fishloader.builtin.highway.game.commands.network.ClientCommandState;
 

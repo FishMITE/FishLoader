@@ -7,7 +7,7 @@ import java.nio.file.Path;
 import java.util.*;
 import net.minecraft.Packet;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
-import org.moddedmite.fishloader.builtin.highway.api.AttachmentDiagnostics;
+import org.moddedmite.fishloader.builtin.highway.api.diagnostics.AttachmentDiagnostics;
 
 final class AttachmentReport {
     private record Entry(String mod, boolean persistent, boolean synced, boolean copyOnDeath) {}

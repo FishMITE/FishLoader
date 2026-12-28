@@ -1,5 +1,7 @@
 package example;
 
+import net.minecraft.core.registries.codec.RegistryFixedCodec;
+
 import com.google.gson.JsonObject;
 import com.mojang.serialization.MapCodec;
 import net.neoforged.neoforge.common.conditions.ICondition;
@@ -31,7 +33,7 @@ import net.neoforged.neoforge.common.data.ItemTagsProvider;
 import net.minecraft.data.*;
 import net.minecraft.resources.*;
 import net.neoforged.neoforge.data.event.GatherDataEvent;
-import org.moddedmite.fishloader.builtin.datagen.game.DataEntrypoint;
+import org.moddedmite.fishloader.builtin.highway.game.datagen.DataEntrypoint;
 
 public final class ExampleData implements DataEntrypoint {
     private record Alias(Holder<String> target) {}

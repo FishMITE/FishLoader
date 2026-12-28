@@ -17,11 +17,10 @@ import net.minecraft.ShapedRecipes;
 import net.minecraft.ShapelessRecipes;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
-import org.moddedmite.fishloader.builtin.highway.api.ConditionDiagnostics;
+import org.moddedmite.fishloader.builtin.highway.api.diagnostics.ConditionDiagnostics;
 import org.moddedmite.fishloader.builtin.highway.api.CraftingDefinition;
 import org.moddedmite.fishloader.builtin.highway.api.RecipeDefinition;
 import org.moddedmite.fishloader.builtin.highway.api.SmeltingDefinition;
-
 import net.minecraft.server.ReloadableServerResources;
 
 /** Opt-in per mod. Compile named alternatives into native recipes against the staged tags. */

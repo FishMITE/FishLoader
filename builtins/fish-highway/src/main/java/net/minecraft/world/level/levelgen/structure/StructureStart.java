@@ -2,7 +2,7 @@ package net.minecraft.world.level.levelgen.structure;
 
 import java.util.List;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.*;
-import org.moddedmite.fishloader.builtin.worldgen.api.GenerationRegion;
+import org.moddedmite.fishloader.builtin.highway.api.worldgen.GenerationRegion;
 
 public record StructureStart<S>(String id, int x, int z, int step, boolean adapt,
                                 List<Piece<S>> pieces, List<Processor<S>> processors) {

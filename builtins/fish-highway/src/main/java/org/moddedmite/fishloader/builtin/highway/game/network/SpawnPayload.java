@@ -5,7 +5,7 @@ import net.minecraft.EntityArrow;
 import net.minecraft.EntityFireball;
 import net.minecraft.EntityLivingBase;
 import net.minecraft.EntityThrowable;
-import net.minecraft.world.entity.SpawnData;
+import org.moddedmite.fishloader.builtin.highway.api.network.SpawnData;
 import org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.ThrowableAccessor;
 
 import java.io.DataInput;

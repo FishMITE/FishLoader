@@ -18,8 +18,8 @@ import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.coordinates.Coordinates;
 import net.minecraft.commands.arguments.coordinates.RotationArgument;
 import net.minecraft.commands.arguments.coordinates.Vec3Argument;
-import org.moddedmite.fishloader.builtin.dimensions.game.Dimensions;
-import org.moddedmite.fishloader.builtin.dimensions.game.PlayerTravel;
+import org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions;
+import org.moddedmite.fishloader.builtin.highway.game.dimensions.PlayerTravel;
 
 public final class TeleportCommand {
     private TeleportCommand() {}

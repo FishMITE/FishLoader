@@ -16,7 +16,7 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.suggestions.SuggestionContext;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
-import org.moddedmite.fishloader.builtin.dimensions.game.Dimensions;
+import org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions;
 
 public final class DimensionArgument implements SerializableArgument.ContextFree<Identifier> {
     public static final DimensionArgument INSTANCE = new DimensionArgument();

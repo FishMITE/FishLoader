@@ -8,7 +8,7 @@ import net.minecraft.Packet;
 import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.common.loot.IGlobalLootModifier;
 import net.neoforged.neoforge.common.world.*;
-import org.moddedmite.fishloader.builtin.highway.api.ModifierDiagnostics;
+import org.moddedmite.fishloader.builtin.highway.api.diagnostics.ModifierDiagnostics;
 
 /** Static declarations and actual activation decisions. Never execute mod callbacks to explain a query. */
 final class ModifierReport {

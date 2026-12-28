@@ -63,7 +63,7 @@ def generate = tasks.register('generateFishLoaderRuntimeMetadata') {
                 capabilities: [namedDevelopment: true, intermediaryAccessWidener: true, headlessServer: true],
                 graphics: [backend: 'lwjgl3', windowSystem: 'sdl3'],
                 mixin: [group: 'org.spongepowered', version: mixinVersion.get()],
-                datagen: [version: 1, mainClass: 'org.moddedmite.fishloader.builtin.datagen.game.DataMain'],
+                datagen: [version: 1, mainClass: 'org.moddedmite.fishloader.builtin.highway.game.datagen.DataMain'],
                 mainClass: [client: 'net.xiaoyu233.fml.relaunch.client.Main',
                             server: 'net.xiaoyu233.fml.relaunch.server.Main'],
                 libraries: base.get(),

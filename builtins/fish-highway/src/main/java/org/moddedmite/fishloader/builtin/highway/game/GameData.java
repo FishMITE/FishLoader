@@ -1,7 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game;
 
 import java.io.IOException;
-import org.moddedmite.fishloader.builtin.highway.api.ConditionDiagnostics;
+import org.moddedmite.fishloader.builtin.highway.api.diagnostics.ConditionDiagnostics;
 
 /** Cross-references are checked against this attempt, before native writes or publication. */
 record GameData(LootPacks.State loot, BiomeRules biomes, BiomeRules generation, StructureRules structures,

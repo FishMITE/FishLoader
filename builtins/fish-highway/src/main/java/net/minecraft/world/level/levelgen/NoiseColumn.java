@@ -2,7 +2,7 @@ package net.minecraft.world.level.levelgen;
 
 import java.util.List;
 import net.minecraft.world.level.levelgen.densityfunction.DensitySampler;
-import org.moddedmite.fishloader.builtin.worldgen.api.HeightRange;
+import org.moddedmite.fishloader.builtin.highway.api.worldgen.HeightRange;
 
 /** Immutable pre-carving column. SOLID is a placeholder for material selection. */
 public record NoiseColumn(int minBlockY, List<Aquifer.Sample> blocks) {

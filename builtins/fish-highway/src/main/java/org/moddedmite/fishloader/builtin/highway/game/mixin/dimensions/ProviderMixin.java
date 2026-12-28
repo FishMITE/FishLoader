@@ -1,7 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.dimensions;
 
 import net.minecraft.*;
-import org.moddedmite.fishloader.builtin.dimensions.game.Dimensions;
+import org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.*;
@@ -28,6 +28,10 @@ public abstract class ProviderMixin {
 
     @Inject(method="<init>", at=@At("RETURN"))
     private void dimensions$sky(int id, String name, CallbackInfo ci) {
-        if ((Object)this instanceof Dimensions.Provider) hasNoSky = false;
+        if ((Object)this instanceof Dimensions.Provider) {
+            var active = Dimensions.layout();
+            var key = active == null ? null : active.keys().get(id);
+            hasNoSky = key != null && !active.factories().get(key).layout().hasSkyLight();
+        }
     }
 }

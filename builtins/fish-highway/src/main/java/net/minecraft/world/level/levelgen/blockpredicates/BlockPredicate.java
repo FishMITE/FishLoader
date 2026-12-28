@@ -1,7 +1,7 @@
 package net.minecraft.world.level.levelgen.blockpredicates;
 
 import net.minecraft.world.level.levelgen.feature.Feature.Pos;
-import org.moddedmite.fishloader.builtin.worldgen.api.RegionView;
+import org.moddedmite.fishloader.builtin.highway.api.worldgen.RegionView;
 import java.util.function.Predicate;
 
 @FunctionalInterface

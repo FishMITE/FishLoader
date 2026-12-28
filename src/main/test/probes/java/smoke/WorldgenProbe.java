@@ -3,7 +3,6 @@ package smoke;
 import net.minecraft.ChunkProviderGenerate;
 import net.xiaoyu233.fml.relaunch.Bootstrap;
 import net.xiaoyu233.fml.relaunch.ModEntrypoints;
-
 import java.util.Arrays;
 import org.moddedmite.fishloader.builtin.BuiltinExports;
 
@@ -107,7 +106,7 @@ public final class WorldgenProbe {
                     checkCut(2);
                 }
                 java.nio.file.Files.delete(invalid);
-                var diagnostics = org.moddedmite.fishloader.builtin.highway.api.ReloadDiagnostics.of(net.minecraft.Packet.class);
+                var diagnostics = org.moddedmite.fishloader.builtin.highway.api.diagnostics.ReloadDiagnostics.of(net.minecraft.Packet.class);
                 if (diagnostics.execute("explain", "recipe example:cut_copper").stream()
                         .noneMatch(line -> line.contains("workshop:cutting"))) throw new AssertionError("Missing machine details");
                 var target = "worldgen_example/material example:copper";

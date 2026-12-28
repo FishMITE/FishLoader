@@ -6,7 +6,7 @@ import java.util.*;
 import java.util.function.Consumer;
 import net.minecraft.*;
 import net.minecraft.resources.Identifier;
-import org.moddedmite.fishloader.builtin.highway.api.ConditionDiagnostics;
+import org.moddedmite.fishloader.builtin.highway.api.diagnostics.ConditionDiagnostics;
 import org.moddedmite.fishloader.builtin.highway.api.AdvancementDefinition;
 import org.moddedmite.fishloader.builtin.highway.api.AdvancementDefinition.Display;
 import static net.minecraft.core.registries.BuiltInRegistries.ITEM;

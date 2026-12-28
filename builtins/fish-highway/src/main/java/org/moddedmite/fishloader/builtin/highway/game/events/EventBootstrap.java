@@ -1,6 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.events;
 
-import org.moddedmite.fishloader.builtin.highway.api.HighwayDebug;
+import org.moddedmite.fishloader.builtin.highway.api.diagnostics.HighwayDebug;
 import java.io.IOException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;

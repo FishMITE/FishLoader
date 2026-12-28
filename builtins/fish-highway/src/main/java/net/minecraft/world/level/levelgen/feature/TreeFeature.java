@@ -6,7 +6,7 @@ import java.util.Map;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate;
 import net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider;
-import org.moddedmite.fishloader.builtin.worldgen.api.GenerationRegion;
+import org.moddedmite.fishloader.builtin.highway.api.worldgen.GenerationRegion;
 
 /** Small straight-trunk tree. Validate the entire footprint before committing any blocks. */
 public record TreeFeature<S>(int minHeight, int extraHeight, int radius, BlockPredicate<S> ground,

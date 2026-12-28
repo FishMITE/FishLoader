@@ -7,7 +7,7 @@ import net.minecraft.*;
 import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.common.world.StructureModifier;
 import net.neoforged.neoforge.common.world.StructureModifiers.*;
-import org.moddedmite.fishloader.builtin.highway.api.StructureIndex;
+import org.moddedmite.fishloader.builtin.highway.api.worldgen.StructureIndex;
 
 /** A present but empty override suppresses spawning. A cleared override restores biome selection. */
 public final class StructureRules {

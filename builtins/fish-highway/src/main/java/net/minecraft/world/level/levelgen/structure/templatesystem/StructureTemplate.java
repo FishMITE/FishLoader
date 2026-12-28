@@ -3,7 +3,7 @@ package net.minecraft.world.level.levelgen.structure.templatesystem;
 import java.util.List;
 import net.minecraft.world.level.levelgen.feature.Feature.Pos;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
-import org.moddedmite.fishloader.builtin.worldgen.api.GenerationRegion;
+import org.moddedmite.fishloader.builtin.highway.api.worldgen.GenerationRegion;
 
 public record StructureTemplate<S>(List<Block<S>> blocks, List<Connector> connectors) {
     public record Block<S>(Pos pos, S state) {}

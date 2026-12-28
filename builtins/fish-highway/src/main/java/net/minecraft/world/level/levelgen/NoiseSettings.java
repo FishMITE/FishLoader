@@ -3,7 +3,7 @@ package net.minecraft.world.level.levelgen;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import org.moddedmite.fishloader.builtin.worldgen.api.HeightRange;
+import org.moddedmite.fishloader.builtin.highway.api.worldgen.HeightRange;
 import java.util.Optional;
 
 public record NoiseSettings(int minY, int height) {

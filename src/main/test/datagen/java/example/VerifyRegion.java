@@ -6,8 +6,8 @@ import java.nio.file.*;
 import java.util.*;
 import javax.imageio.ImageIO;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
-import org.moddedmite.fishloader.builtin.worldgen.game.*;
-import org.moddedmite.fishloader.builtin.worldgen.game.ChunkScheduler.*;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.*;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.ChunkScheduler.*;
 import static example.WorldgenData.id;
 
 /** Headless fixture only. Exercise actual traversal order with separate requests. */

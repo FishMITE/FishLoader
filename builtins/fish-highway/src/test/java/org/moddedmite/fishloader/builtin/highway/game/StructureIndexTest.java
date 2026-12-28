@@ -3,8 +3,8 @@ package org.moddedmite.fishloader.builtin.highway.game;
 import java.util.List;
 import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
-import org.moddedmite.fishloader.builtin.highway.api.StructureIndex;
-import org.moddedmite.fishloader.builtin.highway.api.StructureIndex.*;
+import org.moddedmite.fishloader.builtin.highway.api.worldgen.StructureIndex;
+import org.moddedmite.fishloader.builtin.highway.api.worldgen.StructureIndex.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StructureIndexTest {

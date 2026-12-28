@@ -1,7 +1,7 @@
 package net.minecraft.world.level.levelgen.feature.stateproviders;
 
 import java.util.List;
-import org.moddedmite.fishloader.builtin.worldgen.api.RegionView;
+import org.moddedmite.fishloader.builtin.highway.api.worldgen.RegionView;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.levelgen.feature.Feature.Pos;
 import net.minecraft.world.level.levelgen.densityfunction.DensitySampler;

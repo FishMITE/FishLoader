@@ -1,0 +1,11 @@
+{
+  "type": "test:noise",
+  "generator": {
+    "type": "minecraft:noise",
+    "settings": "test:noise",
+    "biome_source": {
+      "type": "fixed",
+      "biome": "test:cave"
+    }
+  }
+}

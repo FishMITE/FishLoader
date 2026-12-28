@@ -2,7 +2,7 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin.dimensions;
 
 import java.io.*;
 import net.minecraft.Packet1Login;
-import org.moddedmite.fishloader.builtin.dimensions.game.DimensionLogin;
+import org.moddedmite.fishloader.builtin.highway.game.dimensions.DimensionLogin;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.*;

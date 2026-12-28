@@ -17,7 +17,7 @@ import net.neoforged.neoforge.common.conditions.ConditionalOps;
 import net.neoforged.neoforge.event.TagsUpdatedEvent;
 import net.neoforged.neoforge.registries.DataMapLoader;
 import net.neoforged.neoforge.registries.datamaps.*;
-import org.moddedmite.fishloader.builtin.highway.api.ConditionDiagnostics;
+import org.moddedmite.fishloader.builtin.highway.api.diagnostics.ConditionDiagnostics;
 import org.moddedmite.fishloader.builtin.highway.api.DataMapLayers.Layer;
 import org.moddedmite.fishloader.builtin.highway.api.DataMapLayers;
 
@@ -56,7 +56,7 @@ public final class DataMapPacks {
             NativeRecipes.switchTo(null, game.recipes(), () -> maps.storage.publish(old.batch, next));
             maps.baseline = next;
             ModifierReport.install();
-            org.moddedmite.fishloader.builtin.highway.api.ReloadDiagnostics.of(net.minecraft.Packet.class)
+            org.moddedmite.fishloader.builtin.highway.api.diagnostics.ReloadDiagnostics.of(net.minecraft.Packet.class)
                     .bind(DataMapPacks::command);
             BiomeRules.bind();
         } catch (IOException failure) {
@@ -221,7 +221,7 @@ public final class DataMapPacks {
             org.moddedmite.fishloader.builtin.highway.api.RegistryHandshake.of(net.minecraft.Packet.class)
                     .maps(supported, required);
             active = maps;
-            org.moddedmite.fishloader.builtin.highway.api.DataMapDiagnostics.of(net.minecraft.Packet.class)
+            org.moddedmite.fishloader.builtin.highway.api.diagnostics.DataMapDiagnostics.of(net.minecraft.Packet.class)
                     .bind((action, args) -> maps.local().diagnostics.query(action, args));
         } catch (IOException e) {
             throw new UncheckedIOException(e);

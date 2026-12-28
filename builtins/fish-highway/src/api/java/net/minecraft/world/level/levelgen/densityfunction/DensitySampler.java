@@ -1,6 +1,6 @@
 package net.minecraft.world.level.levelgen.densityfunction;
 
-import org.moddedmite.fishloader.builtin.worldgen.api.HeightRange;
+import org.moddedmite.fishloader.builtin.highway.api.worldgen.HeightRange;
 
 /** A bound density function. Coordinates are absolute, including for negative chunks. */
 @FunctionalInterface

@@ -2,7 +2,10 @@ package example;
 
 import java.nio.file.*;
 import java.util.*;
-import org.moddedmite.fishloader.builtin.worldgen.game.DimensionIds;
+import org.moddedmite.fishloader.builtin.highway.api.dimensions.DimensionManifest;
+import org.moddedmite.fishloader.builtin.highway.api.worldgen.HeightRange;
+import net.minecraft.resources.Identifier;
+import static org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenRegistries.*;
 import net.minecraft.world.level.levelgen.*;
 import static example.WorldgenData.id;
 
@@ -55,7 +58,19 @@ public final class VerifyWorldgen {
         var original = packs.reload(123,algorithm,List.of(root));
         Path save = Files.createTempDirectory("fish-dimension-check");
         try {
-            if (!DimensionIds.bind(save,original,Set.of()).equals(Map.of(id("basin"),2,id("ridge"),3)))
+            var layouts = new HashMap<Identifier,DimensionManifest.Layout>();
+            var stems = original.lookup().registryOrThrow(LEVEL_STEM.key());
+            for (var key : stems.keySet()) {
+                var level = stems.getValueOrThrow(key);
+                var type = original.lookup().registryOrThrow(DIMENSION_TYPE.key()).getValueOrThrow(level.type());
+                var range = new HeightRange(type.minY(),type.height());
+                var noise = original.settings(level.generator().settings()).heights();
+                layouts.put(key,new DimensionManifest.Layout(range,noise,type.logicalHeight(),type.hasSkyLight(),
+                        type.hasCeiling(),range.minY(),"minecraft:noise",1,1,"0".repeat(64)));
+            }
+            var plan = DimensionManifest.plan(save,layouts,Set.of(),Identifier::parse);
+            plan.commit();
+            if (!plan.ids().equals(Map.of(id("basin"),2,id("ridge"),3)))
                 throw new AssertionError("Generated dimension was not bound");
         } finally {
             Files.deleteIfExists(save.resolve("fish-dimensions.tsv"));
@@ -63,7 +78,7 @@ public final class VerifyWorldgen {
         }
         // Emit only stems to verify diagnostics, then satisfy all links from an explicit pack root.
         var output = new net.minecraft.data.PackOutput(root.resolveSibling("dimension-links-test"));
-        var stem = org.moddedmite.fishloader.builtin.worldgen.game.WorldgenRegistries.LEVEL_STEM;
+        var stem = org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenRegistries.LEVEL_STEM;
         var provider = new net.neoforged.neoforge.data.DatapackBuiltinEntriesProvider(output,original.lookup(),Set.of("example"))
                 .add(stem.key(),stem.codec());
         var incomplete = new net.minecraft.data.DataGenerator(output);

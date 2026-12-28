@@ -11,7 +11,7 @@ import net.minecraft.ServerPlayer;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.neoforged.neoforge.network.registration.NetworkRegistry;
-import org.moddedmite.fishloader.builtin.highway.api.PayloadDiagnostics;
+import org.moddedmite.fishloader.builtin.highway.api.diagnostics.PayloadDiagnostics;
 
 /** Counters use local registration keys only. Never retain message bodies, exceptions or players. */
 public final class PayloadReport {

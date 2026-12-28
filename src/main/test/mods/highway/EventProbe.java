@@ -54,7 +54,6 @@ import net.minecraft.resources.ResourceKey;
 import net.neoforged.neoforge.registries.NewRegistryEvent;
 import net.neoforged.neoforge.registries.RegistryBuilder;
 import net.minecraft.Block;
-
 import static net.neoforged.neoforge.common.conditions.NeoForgeConditions.*;
 
 @EventBusSubscriber(modid = "highway_example")
@@ -361,7 +360,7 @@ public final class EventProbe {
     static void common(FMLCommonSetupEvent event) {
         if (!configLoaded) throw new AssertionError("Missing config before setup");
         try {
-            var diagnostics = org.moddedmite.fishloader.builtin.highway.api.DataMapDiagnostics.of(net.minecraft.Packet.class);
+            var diagnostics = org.moddedmite.fishloader.builtin.highway.api.diagnostics.DataMapDiagnostics.of(net.minecraft.Packet.class);
             var trace = diagnostics.execute("trace", "example:magic/example:cost example:fire");
             if (trace.size() < 3 || !trace.getLast().endsWith("= 3")
                     || trace.stream().noneMatch(line -> line.contains("#example:basic")))
@@ -396,7 +395,7 @@ public final class EventProbe {
                 || attachmentFields.getCompoundTag("example:unstable").getInteger("value") != 71)
             throw new AssertionError("Write isolation");
         try {
-            var caps = org.moddedmite.fishloader.builtin.highway.api.CapabilityDiagnostics.of(net.minecraft.Packet.class);
+            var caps = org.moddedmite.fishloader.builtin.highway.api.diagnostics.CapabilityDiagnostics.of(net.minecraft.Packet.class);
             var chain = caps.execute("inspect", new net.minecraft.ItemStack(CHIP.get()));
             if (chain.stream().filter(line -> line.endsWith(" highway_example")).count() != 3
                     || chain.stream().anyMatch(line -> line.endsWith(" event_peer")) != Loader.getInstance().hasMod("event_peer")
@@ -404,7 +403,7 @@ public final class EventProbe {
                     || caps.execute("list", null).stream().noneMatch(line -> line.contains("example:probe")))
                 throw new AssertionError("Capability report " + chain);
             caps.execute("dump", null);
-            var report = org.moddedmite.fishloader.builtin.highway.api.AttachmentDiagnostics.of(net.minecraft.Packet.class);
+            var report = org.moddedmite.fishloader.builtin.highway.api.diagnostics.AttachmentDiagnostics.of(net.minecraft.Packet.class);
             var lines = report.execute("inspect", damaged);
             if (lines.size() != 3 || lines.stream().anyMatch(line -> line.contains("secret"))
                     || lines.stream().noneMatch(line -> line.startsWith("missing:original preserved nbtBytes="))

@@ -3,7 +3,7 @@ package net.minecraft.world.level.dimension;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.resources.Identifier;
-import org.moddedmite.fishloader.builtin.worldgen.game.WorldgenRegistries.Node;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenRegistries.Node;
 
 /** Unbound registry references, resolved together after pack selection. */
 public record LevelStem(Identifier type, Generator generator) {

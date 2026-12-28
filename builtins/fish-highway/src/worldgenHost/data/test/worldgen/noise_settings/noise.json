@@ -1,0 +1,17 @@
+{
+  "noise": {
+    "min_y": 0,
+    "height": 128
+  },
+  "sea_level": 0,
+  "noise_router": {
+    "chunk_surface_level": 0,
+    "continents": 0,
+    "depth": 0,
+    "erosion": 0,
+    "final_density": 1,
+    "ridges": 0,
+    "temperature": 0,
+    "vegetation": 0
+  }
+}

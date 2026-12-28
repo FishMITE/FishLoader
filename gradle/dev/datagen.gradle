@@ -11,7 +11,7 @@ def generated = providers.gradleProperty('dataOutput').orElse('build/generated/d
         group = 'datagen'
         description = label == 'checkGeneratedResources' ? 'Validate generated resources.' : "Generate resources ($side)."
         classpath = sourceSets.datagen.runtimeClasspath
-        mainClass = 'org.moddedmite.fishloader.builtin.datagen.game.DataMain'
+        mainClass = 'org.moddedmite.fishloader.builtin.highway.game.datagen.DataMain'
         systemProperty 'java.awt.headless', 'true'
         args '--existing', file('src/main/test/mods/highway').absolutePath
         args side, '--output', file(generated.get()).absolutePath
@@ -31,7 +31,7 @@ tasks.named('checkGeneratedResources') { mustRunAfter 'runServerData', 'runClien
 def fixtureRoot = layout.buildDirectory.dir('worldgen-pack-test')
 def fixtureData = tasks.register('generateWorldgenFixture', JavaExec) {
     classpath = sourceSets.datagen.runtimeClasspath
-    mainClass = 'org.moddedmite.fishloader.builtin.datagen.game.DataMain'
+    mainClass = 'org.moddedmite.fishloader.builtin.highway.game.datagen.DataMain'
     args '--existing', file('src/main/test/mods/highway').absolutePath
     args '--dependencies', file('src/main/test/datagen/dependencies.txt')
     args '--all', '--mod', 'example', '--output', fixtureRoot.get().asFile.absolutePath

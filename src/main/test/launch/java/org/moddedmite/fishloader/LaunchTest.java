@@ -6,12 +6,10 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
-
 import static org.junit.jupiter.api.Assertions.*;
 import static org.moddedmite.fishloader.GameFixture.*;
 import static org.moddedmite.fishloader.GameProcess.*;
@@ -116,7 +114,7 @@ class LaunchTest {
             }
             for (String name : new String[]{"example/ExampleData.class", "example/WorldgenData.class",
                     "example/VerifyWorldgen.class", "example/VerifyRegion.class",
-                    "META-INF/services/org.moddedmite.fishloader.builtin.datagen.game.DataEntrypoint"}) {
+                    "META-INF/services/org.moddedmite.fishloader.builtin.highway.game.datagen.DataEntrypoint"}) {
                 assertNull(jar.getEntry(name),name);
             }
         }

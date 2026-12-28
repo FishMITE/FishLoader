@@ -2,7 +2,8 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
 import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.Chunk;
-import org.moddedmite.fishloader.builtin.highway.api.StructureIndex;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.ExtendedChunk;
+import org.moddedmite.fishloader.builtin.highway.api.worldgen.StructureIndex;
 import org.moddedmite.fishloader.builtin.highway.game.StructureRules;
 import net.minecraft.world.level.block.state.BlockState;
 import com.llamalad7.mixinextras.sugar.Share;
@@ -82,7 +83,7 @@ public abstract class ChunkMixin implements StructureIndex.Holder {
         if (state.getBlock().blockID != id || state.getMetadata() != meta)
             throw new IllegalStateException("Unexpected nested state write");
         if (old == id && chunk.getBlockMetadata(x, y, z) == meta) {
-            var section = (WideSection) (Object) chunk.getBlockStorageArray()[y >> 4];
+            var section = (WideSection) (Object) chunk.getBlockStorageArray()[ExtendedChunk.index(chunk,y)];
             boolean changed = !section.highway$state(x, y & 15, z).equals(state);
             if (changed) {
                 section.highway$store(x, y & 15, z, state);

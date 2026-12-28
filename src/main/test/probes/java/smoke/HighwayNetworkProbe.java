@@ -33,7 +33,7 @@ import org.moddedmite.fishloader.builtin.highway.game.network.RegistryLayout;
 
 import org.moddedmite.fishloader.builtin.highway.game.network.EntitySpawn;
 
-import net.minecraft.world.entity.SpawnData;
+import org.moddedmite.fishloader.builtin.highway.api.network.SpawnData;
 import java.nio.ByteBuffer;
 import java.io.*;
 import java.net.Socket;

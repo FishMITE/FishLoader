@@ -1,0 +1,1 @@
+{"schemaVersion":1,"id":"worldgen_probe","version":"1.0.0","depends":{"fish-highway":"*"},"entrypoints":{"main":["example.WorldServerRoundTripTest"]}}

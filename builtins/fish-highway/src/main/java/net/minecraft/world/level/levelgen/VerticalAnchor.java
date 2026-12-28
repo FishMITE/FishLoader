@@ -4,7 +4,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import java.util.Map;
 import java.util.Locale;
-import org.moddedmite.fishloader.builtin.worldgen.api.HeightRange;
+import org.moddedmite.fishloader.builtin.highway.api.worldgen.HeightRange;
 
 public record VerticalAnchor(Type type, int offset) {
     public enum Type { ABSOLUTE, ABOVE_BOTTOM, BELOW_TOP }

@@ -6,7 +6,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.function.Function;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
-import org.moddedmite.fishloader.builtin.worldgen.game.StructureProcessorTypes;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorTypes;
 
 record PaintAbove(Identifier from, Identifier to, int minY) implements StructureProcessorTypes.Definition<String> {
     static final MapCodec<PaintAbove> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(

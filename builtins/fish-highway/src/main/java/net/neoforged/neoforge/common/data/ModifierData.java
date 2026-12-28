@@ -5,7 +5,7 @@ import com.mojang.serialization.*;
 import java.util.*;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.*;
-import org.moddedmite.fishloader.builtin.highway.api.BiomeEdits;
+import org.moddedmite.fishloader.builtin.highway.api.worldgen.BiomeEdits;
 import org.moddedmite.fishloader.builtin.highway.api.LootDefinition;
 
 /** Server data only. The generator never loads R196 classes or invokes a gameplay modifier. */

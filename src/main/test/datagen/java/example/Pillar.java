@@ -6,7 +6,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.function.Function;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.levelgen.feature.Feature;
-import org.moddedmite.fishloader.builtin.worldgen.game.FeatureTypes;
+import net.minecraft.world.level.levelgen.feature.FeatureTypes;
 
 record Pillar(Identifier state, int height) implements FeatureTypes.Definition<String> {
     static final MapCodec<Pillar> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(

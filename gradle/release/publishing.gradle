@@ -180,7 +180,7 @@ tasks.register('checkPublication') {
                 def leak = archive.entries().find { entry ->
                     entry.name.startsWith('example/') || entry.name.startsWith('data/example/') ||
                             entry.name.startsWith('assets/example/') || entry.name.startsWith('data/probe/') ||
-                            entry.name == 'META-INF/services/org.moddedmite.fishloader.builtin.datagen.game.DataEntrypoint'
+                            entry.name == 'META-INF/services/org.moddedmite.fishloader.builtin.highway.game.datagen.DataEntrypoint'
                 }
                 if (leak) throw new GradleException("Example leaked into ${file.name}: ${leak.name}")
                 def suffix = file == jar ? '.class' : '.java'

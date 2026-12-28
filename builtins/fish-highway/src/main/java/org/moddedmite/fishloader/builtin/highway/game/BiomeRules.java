@@ -8,7 +8,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagFile;
 import net.neoforged.neoforge.common.world.BiomeModifier;
 import net.neoforged.neoforge.common.world.BiomeModifiers;
-import org.moddedmite.fishloader.builtin.highway.api.BiomeEdits;
+import org.moddedmite.fishloader.builtin.highway.api.worldgen.BiomeEdits;
 import static net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE;
 
 /** Compile once per biome identity. Never mutate the R196 biome singleton. */

@@ -1,7 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.dimensions;
 
 import net.minecraft.*;
-import org.moddedmite.fishloader.builtin.dimensions.game.Dimensions;
+import org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;

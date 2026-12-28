@@ -3,7 +3,7 @@ package net.minecraft.world.level.levelgen.feature;
 import java.util.HashSet;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate;
-import org.moddedmite.fishloader.builtin.worldgen.api.GenerationRegion;
+import org.moddedmite.fishloader.builtin.highway.api.worldgen.GenerationRegion;
 
 public record OreFeature<S>(BlockPredicate<S> target, S ore, int size, float discardOnAirExposure,
                             BlockPredicate<S> air) implements Feature<S> {

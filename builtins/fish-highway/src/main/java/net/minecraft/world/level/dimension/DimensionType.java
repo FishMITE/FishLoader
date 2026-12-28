@@ -2,7 +2,7 @@ package net.minecraft.world.level.dimension;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import org.moddedmite.fishloader.builtin.worldgen.api.DimensionEnvironment;
+import org.moddedmite.fishloader.builtin.highway.api.dimensions.DimensionEnvironment;
 import java.util.Map;
 import com.mojang.datafixers.util.Either;
 import net.minecraft.world.level.levelgen.NoiseSettings;
@@ -66,10 +66,5 @@ public record DimensionType(int minY, int height, int logicalHeight, boolean has
             throw new IllegalArgumentException("Invalid coordinate_scale");
         if (!(ambientLight >= 0 && ambientLight <= 1))
             throw new IllegalArgumentException("Invalid ambient_light");
-    }
-
-    public void validateHost() {
-        if (minY != 0 || height != 256 || !hasSkyLight || hasCeiling)
-            throw new IllegalArgumentException("R196 requires min_y=0, height=256, skylight and no ceiling");
     }
 }

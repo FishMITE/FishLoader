@@ -6,8 +6,8 @@ import java.util.function.Predicate;
 import net.minecraft.world.level.levelgen.carver.WorldCarver;
 import net.minecraft.world.level.levelgen.densityfunction.DensitySampler;
 import net.minecraft.world.level.levelgen.material.MaterialRules;
-import org.moddedmite.fishloader.builtin.worldgen.api.GenerationRegion;
-import org.moddedmite.fishloader.builtin.worldgen.api.HeightRange;
+import org.moddedmite.fishloader.builtin.highway.api.worldgen.GenerationRegion;
+import org.moddedmite.fishloader.builtin.highway.api.worldgen.HeightRange;
 
 public record ChunkTerrainBuilder<S>(DensitySampler density, Aquifer aquifer, Palette<S> palette,
                                      Biomes biomes, MaterialRules.Rule<S> materials) {

@@ -7,7 +7,7 @@ import java.util.*;
 import java.util.function.Function;
 import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.common.RegisterModifierTypesEvent;
-import org.moddedmite.fishloader.builtin.highway.api.BiomeEdits;
+import org.moddedmite.fishloader.builtin.highway.api.worldgen.BiomeEdits;
 
 public final class BiomeModifiers {
     private BiomeModifiers() {}

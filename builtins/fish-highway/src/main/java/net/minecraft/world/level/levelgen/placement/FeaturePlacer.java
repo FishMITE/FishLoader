@@ -4,7 +4,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.levelgen.feature.Feature.Pos;
-import org.moddedmite.fishloader.builtin.worldgen.api.GenerationRegion;
+import org.moddedmite.fishloader.builtin.highway.api.worldgen.GenerationRegion;
 
 public record FeaturePlacer<S>(GenerationRegion<S> region) {
     public interface Trace { void visit(int modifierIndex, Pos input, int emitted); }

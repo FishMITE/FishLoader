@@ -22,7 +22,6 @@ import net.xiaoyu233.fml.relaunch.ModEntrypoints;
 import org.moddedmite.fishloader.builtin.highway.game.Highway;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.BlockSerialization;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.RegistrySerializationException;
-
 import java.io.File;
 import java.lang.reflect.InvocationTargetException;
 import java.util.Arrays;
@@ -93,7 +92,7 @@ public final class HighwaySectionProbe {
                 var chunk = new Chunk(null, 2, 3);
                 var section = new ExtendedBlockStorage(64, true);
                 chunk.getBlockStorageArray()[4] = section;
-                var ctor = org.moddedmite.fishloader.builtin.highway.game.TerrainPass.Terrain.class
+                var ctor = org.moddedmite.fishloader.builtin.highway.game.worldgen.TerrainPass.Terrain.class
                         .getDeclaredConstructor(Chunk.class);
                 ctor.setAccessible(true);
                 var terrain = ctor.newInstance(chunk);

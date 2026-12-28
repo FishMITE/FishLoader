@@ -4,7 +4,7 @@ import java.util.BitSet;
 import java.util.List;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
-import org.moddedmite.fishloader.builtin.worldgen.api.HeightRange;
+import org.moddedmite.fishloader.builtin.highway.api.worldgen.HeightRange;
 
 @FunctionalInterface
 public interface WorldCarver {

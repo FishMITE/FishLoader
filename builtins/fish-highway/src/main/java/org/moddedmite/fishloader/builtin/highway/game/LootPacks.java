@@ -8,7 +8,7 @@ import net.minecraft.*;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
-import org.moddedmite.fishloader.builtin.highway.api.ConditionDiagnostics;
+import org.moddedmite.fishloader.builtin.highway.api.diagnostics.ConditionDiagnostics;
 import org.moddedmite.fishloader.builtin.highway.api.LootDefinition;
 import org.moddedmite.fishloader.builtin.highway.api.LootDefinition.*;
 import org.moddedmite.fishloader.builtin.highway.api.LootTables;

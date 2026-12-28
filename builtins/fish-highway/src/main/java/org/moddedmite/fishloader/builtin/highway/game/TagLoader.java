@@ -1,6 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game;
 
-import org.moddedmite.fishloader.builtin.highway.api.HighwayDebug;
+import org.moddedmite.fishloader.builtin.highway.api.diagnostics.HighwayDebug;
 import com.google.gson.JsonElement;
 import com.mojang.serialization.JsonOps;
 import java.io.IOException;
@@ -21,7 +21,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.neoforged.neoforge.common.conditions.ConditionContext;
 import net.neoforged.neoforge.common.conditions.ConditionalOps;
-import org.moddedmite.fishloader.builtin.highway.api.ConditionDiagnostics;
+import org.moddedmite.fishloader.builtin.highway.api.diagnostics.ConditionDiagnostics;
 
 /** Reads one registry's tag files in pack order. Resolution never mutates the registry. */
 public final class TagLoader<T> {

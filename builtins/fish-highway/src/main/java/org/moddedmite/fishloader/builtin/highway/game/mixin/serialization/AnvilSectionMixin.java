@@ -3,6 +3,8 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin.serialization;
 import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.AnvilChunkLoader;
 import net.minecraft.Chunk;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.ExtendedChunk;
+import net.minecraft.world.level.chunk.storage.SerializableChunkData;
 import net.minecraft.ExtendedBlockStorage;
 import org.moddedmite.fishloader.builtin.highway.game.WideSection;
 import net.minecraft.CompressedStreamTools;
@@ -20,7 +22,6 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-
 import java.io.DataInput;
 
 @Mixin(AnvilChunkLoader.class)
@@ -76,17 +77,34 @@ public abstract class AnvilSectionMixin {
         }
     }
 
+    @Redirect(method="writeChunkToNBT", at=@At(value="INVOKE",
+            target="Lnet/minecraft/Chunk;getBlockStorageArray()[Lnet/minecraft/ExtendedBlockStorage;"))
+    private ExtendedBlockStorage[] highway$storage(Chunk chunk) {
+        return ExtendedChunk.of(chunk)==null ? chunk.getBlockStorageArray() : new ExtendedBlockStorage[0];
+    }
+
+    @Redirect(method="readChunkFromNBT", at=@At(value="INVOKE",
+            target="Lnet/minecraft/Chunk;setStorageArrays([Lnet/minecraft/ExtendedBlockStorage;)V"))
+    private void highway$restore(Chunk chunk, ExtendedBlockStorage[] sections, World world, NBTTagCompound level) {
+        if (ExtendedChunk.of(chunk)==null) chunk.setStorageArrays(sections);
+        else SerializableChunkData.read(chunk,level);
+    }
+
     // Capture the same seed component (including invalidate_checksum) used by the rest of Anvil.
     @Redirect(method = "writeChunkToNBT", at = @At(value = "INVOKE", ordinal = 0,
             target = "Lnet/minecraft/NBTTagCompound;setTag(Ljava/lang/String;Lnet/minecraft/NBTBase;)V"))
-    private void highway$writeSections(NBTTagCompound level, String key, NBTBase value, @Local(index = 4) int seed) {
+    private void highway$writeSections(NBTTagCompound level, String key, NBTBase value, @Local(index = 4) int seed,
+                                       @Local(argsOnly=true) Chunk chunk) {
+        if (ExtendedChunk.of(chunk)!=null) { SerializableChunkData.copyOf(chunk,level); return; }
         if (!"Sections".equals(key)) throw new RegistrySerializationException("Unexpected Anvil field " + key);
         SectionSerialization.write(level, (NBTTagList) value, seed);
     }
 
     @Redirect(method = "readChunkFromNBT", at = @At(value = "INVOKE", ordinal = 0,
             target = "Lnet/minecraft/NBTTagCompound;getTagList(Ljava/lang/String;)Lnet/minecraft/NBTTagList;"))
-    private NBTTagList highway$readSections(NBTTagCompound level, String key, @Local(index = 6) int seed) {
+    private NBTTagList highway$readSections(NBTTagCompound level, String key, @Local(index = 6) int seed,
+                                             @Local(argsOnly=true) World world) {
+        if (ExtendedChunk.layout(world)!=null) return new NBTTagList();
         if (!"Sections".equals(key)) throw new RegistrySerializationException("Unexpected Anvil field " + key);
         NBTTagList runtime = SectionSerialization.read(level, seed);
         // Only after validating the disk checksum, supply the transient checksum expected by the MITE loop.

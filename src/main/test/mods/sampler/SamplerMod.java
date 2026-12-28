@@ -5,8 +5,8 @@ import com.google.gson.JsonParser;
 import net.fabricmc.api.ModInitializer;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
-import org.moddedmite.fishloader.builtin.worldgen.game.DensityLibrary;
-import org.moddedmite.fishloader.builtin.worldgen.game.DensityTypes;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.DensityLibrary;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.DensityTypes;
 
 public final class SamplerMod implements ModInitializer {
     public void onInitialize() {

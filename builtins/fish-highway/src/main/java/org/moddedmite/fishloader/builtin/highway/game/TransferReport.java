@@ -9,7 +9,7 @@ import net.neoforged.neoforge.transfer.ResourceHandler;
 import net.neoforged.neoforge.transfer.access.ItemAccess;
 import net.neoforged.neoforge.transfer.energy.EnergyHandler;
 import net.neoforged.neoforge.transfer.resource.Resource;
-import org.moddedmite.fishloader.builtin.highway.api.CapabilityDiagnostics;
+import org.moddedmite.fishloader.builtin.highway.api.diagnostics.CapabilityDiagnostics;
 
 /** Query current views without calling insert/extract or traversing nested inventories. */
 final class TransferReport {

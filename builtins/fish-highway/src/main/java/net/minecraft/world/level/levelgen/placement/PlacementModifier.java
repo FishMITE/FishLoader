@@ -6,7 +6,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate;
 import net.minecraft.world.level.levelgen.feature.Feature.Pos;
 import net.minecraft.world.level.levelgen.heightproviders.HeightProvider;
-import org.moddedmite.fishloader.builtin.worldgen.api.RegionView;
+import org.moddedmite.fishloader.builtin.highway.api.worldgen.RegionView;
 
 @FunctionalInterface
 public interface PlacementModifier<S> {

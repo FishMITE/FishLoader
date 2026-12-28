@@ -11,7 +11,7 @@ import net.neoforged.neoforge.common.conditions.ConditionalOps;
 import net.neoforged.neoforge.common.loot.IGlobalLootModifier;
 import net.neoforged.neoforge.common.world.*;
 import org.moddedmite.fishloader.api.event.ModEvents;
-import org.moddedmite.fishloader.builtin.highway.api.ConditionDiagnostics;
+import org.moddedmite.fishloader.builtin.highway.api.diagnostics.ConditionDiagnostics;
 
 final class ModifierPacks {
     private static final Identifier NONE = Identifier.parse("fish:none");

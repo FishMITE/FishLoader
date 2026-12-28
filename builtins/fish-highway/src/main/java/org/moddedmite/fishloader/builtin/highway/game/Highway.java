@@ -1,5 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game;
 
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.TerrainPass;
+
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.Block;

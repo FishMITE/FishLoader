@@ -17,7 +17,7 @@ public final class Beardifier implements DensitySampler {
             @Override public float sampleValue(int x, int y, int z) {
                 return base.sampleValue(x,y,z)+Beardifier.this.sampleValue(x,y,z);
             }
-            @Override public float[] sampleColumn(int x, int z, org.moddedmite.fishloader.builtin.worldgen.api.HeightRange range) {
+            @Override public float[] sampleColumn(int x, int z, org.moddedmite.fishloader.builtin.highway.api.worldgen.HeightRange range) {
                 float[] column = base.sampleColumn(x,z,range);
                 for (int i = 0; i < column.length; i++) column[i] += Beardifier.this.sampleValue(x,range.minY()+i,z);
                 return column;

@@ -3,7 +3,7 @@ package org.moddedmite.fishloader.builtin.highway.game;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.neoforged.neoforge.common.conditions.ConditionalOps;
-import org.moddedmite.fishloader.builtin.highway.api.ConditionDiagnostics;
+import org.moddedmite.fishloader.builtin.highway.api.diagnostics.ConditionDiagnostics;
 import com.google.gson.stream.JsonReader;
 import java.io.*;
 import java.nio.charset.StandardCharsets;

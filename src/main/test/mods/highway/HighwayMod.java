@@ -4,7 +4,6 @@ import net.neoforged.neoforge.common.tooltip.TooltipContext;
 import net.neoforged.neoforge.common.tooltip.TooltipLocation;
 import net.neoforged.neoforge.event.RegisterTooltipAppendersEvent;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
-
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.Attribute;
 import net.minecraft.RangedAttribute;
@@ -30,7 +29,7 @@ import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.PatchedDataComponentMap;
 import static net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE;
-import net.minecraft.core.RegistryCodecs;
+import net.minecraft.core.registries.codec.RegistryCodecs;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.RegistryOps;
 import net.fabricmc.api.ModInitializer;
@@ -59,7 +58,6 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntityType;
-
 import static net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.Item;
@@ -87,13 +85,11 @@ import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.common.world.chunk.*;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import org.moddedmite.fishloader.builtin.highway.game.Highway;
-
 import static net.minecraft.core.registries.BuiltInRegistries.BLOCK;
 import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
 
 /** Compiled only against the packaged loader and the local enhanced game jar. */
 import net.minecraft.core.particles.*;
-import net.neoforged.neoforge.registries.DeferredHolder;
 
 public final class HighwayMod implements ModInitializer {
     private static final Identifier ORE = Identifier.parse("example:copper_ore");

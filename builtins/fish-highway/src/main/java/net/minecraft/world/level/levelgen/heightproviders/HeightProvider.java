@@ -2,7 +2,7 @@ package net.minecraft.world.level.levelgen.heightproviders;
 
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.levelgen.VerticalAnchor;
-import org.moddedmite.fishloader.builtin.worldgen.api.HeightRange;
+import org.moddedmite.fishloader.builtin.highway.api.worldgen.HeightRange;
 import java.util.List;
 
 @FunctionalInterface
