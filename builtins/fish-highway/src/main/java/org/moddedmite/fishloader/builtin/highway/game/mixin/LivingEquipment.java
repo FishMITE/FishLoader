@@ -23,6 +23,7 @@ abstract class LivingEquipment implements EnchantmentHooks.Equipped {
         fish$locations = null;
     }
 
+    @Unique private int fish$enchantedSlots;
     @Unique private EnchantmentHooks.Locations fish$locations;
     @Unique private List<LivingEquipmentChangeEvent> fish$changes;
     @Unique private Map<EquipmentSlot, Map<AttributeInstance, List<AttributeModifier>>> fish$installed;
@@ -41,6 +42,10 @@ abstract class LivingEquipment implements EnchantmentHooks.Equipped {
         boolean same = original.call(next, old);
         var self = (EntityLivingBase)(Object)this;
         if (!same && !self.worldObj.isRemote) {
+            // Reuse the native equipment comparison so unequipped mobs need no extra scans.
+            if (next != null && !net.minecraft.world.item.enchantment.EnchantmentHelper
+                    .getDataEnchantments(next, false).levels().isEmpty()) fish$enchantedSlots |= 1 << index;
+            else fish$enchantedSlots &= ~(1 << index);
             if (fish$changes == null) fish$changes = new ArrayList<>();
             fish$changes.add(new LivingEquipmentChangeEvent(self, EquipmentSlot.values()[index], old, next));
         }
@@ -50,10 +55,10 @@ abstract class LivingEquipment implements EnchantmentHooks.Equipped {
     @Inject(method="onUpdate", at=@At(value="INVOKE", target="Lnet/minecraft/EntityLivingBase;onLivingUpdate()V"))
     private void fish$flush(CallbackInfo ci) {
         var owner = (EntityLivingBase)(Object)this;
-        if (!owner.worldObj.isRemote && (fish$locations != null || EnchantmentHooks.hasDefinitions())) {
+        if (!owner.worldObj.isRemote && fish$enchantedSlots != 0 && EnchantmentHooks.hasDefinitions()) {
             if (fish$locations == null) fish$locations = new EnchantmentHooks.Locations();
             fish$locations.update(owner);
-        }
+        } else if (fish$locations != null) highway$clearLocationEffects();
         var changes = fish$changes;
         if (changes == null) return;
         fish$changes = null;

@@ -36,7 +36,8 @@ public final class GameTests implements net.fabricmc.api.ModInitializer {
             }));
     }
 
-    private static int hits, activated, retained, removed;
+    private static net.minecraft.EntityZombie nested;
+    private static int defenses, hits, activated, retained, removed;
 
     private record Track() implements EnchantmentLocationBasedEffect {
         static final MapCodec<Track> TYPE = MapCodec.unit(new Track());
@@ -52,7 +53,16 @@ public final class GameTests implements net.fabricmc.api.ModInitializer {
         static final MapCodec<Measure> TYPE = LevelBasedValue.CODEC.fieldOf("value").xmap(Measure::new, Measure::value);
         public MapCodec<Measure> codec() { return TYPE; }
         public float process(EnchantmentContext context, float input) {
-            if (context.target().isPresent()) hits++;
+            if (value.calculate(1) == 0) defenses++;
+            else if (context.target().isPresent()) {
+                hits++;
+                if (nested != null) {
+                    var other = nested;
+                    nested = null;
+                    other.attackEntityFrom(new net.minecraft.Damage(net.minecraft.DamageSource
+                            .causePlayerDamage((net.minecraft.EntityPlayer)context.owner()), 2));
+                }
+            }
             return input + value.calculate(context.level()) * context.level();
         }
     }
@@ -74,12 +84,31 @@ public final class GameTests implements net.fabricmc.api.ModInitializer {
         var incompatible = new ItemStack(Item.swordIron);
         incompatible.addEnchantment(net.minecraft.Enchantment.sharpness, 1);
         h.assertTrue(!EnchantmentHelper.apply(lookup, incompatible, id, 1), "Native conflict");
-        var rolled = EnchantmentHelper.rollTable(lookup, new ItemStack(Item.book), 3, new java.util.Random() {
+        var random = new java.util.Random() {
+            @Override public float nextFloat() { return 0.5F; }
+            @Override public int nextInt(int bound) { return bound - 1; }
             @Override public long nextLong(long bound) { return 0; }
-        });
+        };
+        var plain = new ItemStack(Item.book);
+        var marker = net.minecraft.core.component.DataComponentType.<Integer>builder().persistent(com.mojang.serialization.Codec.INT).build();
+        ((net.minecraft.core.component.MutableDataComponentHolder)(Object)plain).set(marker, 42);
+        var rolled = EnchantmentHelper.rollTable(lookup, plain, 3, random);
+        h.assertTrue(rolled != null && ((net.minecraft.core.component.MutableDataComponentHolder)(Object)rolled)
+                .getOrDefault(marker, 0) == 42, "Book component preservation");
+        var mixed = EnchantmentHelper.rollTable(lookup, new ItemStack(Item.swordIron), 100, random);
+        h.assertTrue(mixed != null && mixed.getEnchantmentLevel(lookup, id) == 3
+                && mixed.getEnchantmentTagList() != null && mixed.getEnchantmentLevel(net.minecraft.Enchantment.sharpness) == 0,
+                "Mixed rolls respect exclusions");
         h.assertTrue(rolled != null && rolled.getItem() == Item.enchantedBook
                 && EnchantmentHelper.getDataEnchantments(rolled, true).level(id) == 3, "Table book");
         var player = h.makeMockPlayer();
+        var grid = new net.minecraft.InventoryCrafting(player.inventoryContainer, 2, 2);
+        grid.setInventorySlotContents(0, new ItemStack(Item.swordIron).setItemDamage(50));
+        grid.setInventorySlotContents(1, new ItemStack(Item.swordIron).setItemDamage(50));
+        var crafting = net.minecraft.CraftingManager.getInstance();
+        h.assertTrue(crafting.findMatchingRecipe(grid, h.getLevel(), player) != null, "Native repair control");
+        grid.setInventorySlotContents(1, sword.copy().setItemDamage(50));
+        h.assertTrue(crafting.findMatchingRecipe(grid, h.getLevel(), player) == null, "Protect data enchantments during repair");
         var context = new EnchantmentContext(lookup, id, 2, h.getLevel(), upgraded,
                 net.minecraft.world.entity.EquipmentSlot.MAINHAND, player, java.util.Optional.empty(), player.getRNG());
         h.assertTrue(EnchantmentEffectComponents.process(def.effects(), EnchantmentEffectComponents.DAMAGE,
@@ -93,16 +122,44 @@ public final class GameTests implements net.fabricmc.api.ModInitializer {
         anvil.updateRepairOutput();
         var preview = anvil.getSlot(2).getStack();
         h.assertTrue(preview != null && preview.getEnchantmentLevel(lookup, id) == 2, "Anvil menu output");
+        var nativeBook = Item.enchantedBook.getEnchantedItemStack(new net.minecraft.EnchantmentData(net.minecraft.Enchantment.sharpness, 1));
+        anvil.getSlot(1).putStack(nativeBook);
+        anvil.updateRepairOutput();
+        h.assertTrue(anvil.getSlot(2).getStack() == null, "Native book conflict");
+        anvil.getSlot(1).putStack(Item.enchantedBook.getEnchantedItemStack(
+                new net.minecraft.EnchantmentData(net.minecraft.Enchantment.baneOfArthropods, 1)));
+        anvil.updateRepairOutput();
+        var combined = anvil.getSlot(2).getStack();
+        h.assertTrue(combined != null && combined.getEnchantmentLevel(lookup, id) == 1
+                && combined.getEnchantmentLevel(net.minecraft.Enchantment.baneOfArthropods) == 1, "Native book on data sword");
+        var manager = h.getLevel().getMinecraftServer().getCommandManager();
+        manager.executeCommand(player, "reload", true);
+        h.assertTrue(EnchantmentHelper.registries() != lookup, "Full reload with an open anvil");
+        anvil.detectAndSendChanges();
+        h.assertTrue(anvil.getSlot(2).getStack() != combined && ItemStack.areItemStacksEqual(combined,
+                anvil.getSlot(2).getStack()), "Rebuilt anvil preview after reload");
+        anvil.slotClick(2, 0, 0, false, player);
+        h.assertTrue(anvil.getSlot(0).getStack() == null && anvil.getSlot(1).getStack() == null
+                && player.inventory.getItemStack() != null, "Take output and consume both inputs");
+        player.inventory.setItemStack(null);
         player.openContainer = player.inventoryContainer;
         player.setHeldItemStack(new ItemStack(Item.swordIron));
         var commands = h.getLevel().getMinecraftServer().getCommandManager();
         h.assertTrue(commands.executeCommand(player, "enchant @s game_example:probe 2", true) == 1
                 && player.getHeldItemStack().getEnchantmentLevel(lookup, id) == 2, "Data enchant command");
+        player.setHeldItemStack(new ItemStack(Item.enchantedBook));
+        h.assertTrue(commands.executeCommand(player, "enchant @s minecraft:sharpness 1", true) == 1
+                && player.getHeldItemStack().getStoredEnchantmentTagList().tagCount() == 1
+                && !player.getHeldItemStack().isItemEnchanted(), "Native book command");
         player.setHeldItemStack(upgraded);
         var victim = new net.minecraft.EntityZombie(h.getLevel());
+        nested = new net.minecraft.EntityZombie(h.getLevel());
+        nested.setHeldItemStack(upgraded.copy());
         int before = hits;
+        defenses = 0;
         victim.attackEntityFrom(new net.minecraft.Damage(net.minecraft.DamageSource.causePlayerDamage(player), 4));
         h.assertTrue(hits == before + 1, "Exactly one attack effect");
+        h.assertTrue(defenses == 1, "Nested attack keeps the other entity's defense");
         activated = retained = removed = 0;
         victim.setPosition(player.posX, player.posY, player.posZ);
         victim.setHeldItemStack(upgraded.copy());
@@ -120,9 +177,7 @@ public final class GameTests implements net.fabricmc.api.ModInitializer {
         try {
             var field = net.minecraft.ContainerEnchantment.class.getDeclaredField("rand");
             field.setAccessible(true);
-            field.set(table, new java.util.Random() {
-                @Override public long nextLong(long bound) { return 0; }
-            });
+            field.set(table, random);
         } catch (ReflectiveOperationException ex) {
             throw new AssertionError(ex);
         }

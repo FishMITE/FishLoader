@@ -32,7 +32,7 @@ public final class EnchantmentHelper {
         var legacy = BuiltInRegistries.ENCHANTMENT.getValue(id);
         if (legacy != null) return ((IItemStackExtension) (Object) stack).getEnchantmentLevel(legacy);
         var def = lookup.lookupRegistry(Registries.ENCHANTMENT_DEFINITION).map(r -> r.getValue(id)).orElse(null);
-        return def == null ? 0 : Math.min(def.maxLevel(), getDataEnchantments(stack, false).level(id));
+        return def == null || !supports(def, stack, false) ? 0 : Math.min(def.maxLevel(), getDataEnchantments(stack, false).level(id));
     }
 
     public static Map<Identifier, Integer> getAllLevels(HolderLookup.Provider lookup, ItemStack stack) {
@@ -44,7 +44,7 @@ public final class EnchantmentHelper {
         lookup.lookupRegistry(Registries.ENCHANTMENT_DEFINITION).ifPresent(registry ->
                 getDataEnchantments(stack, false).levels().forEach((id, level) -> {
                     var def = registry.getValue(id);
-                    if (def != null) levels.put(id, Math.min(level, def.maxLevel()));
+                    if (def != null && supports(def, stack, false)) levels.put(id, Math.min(level, def.maxLevel()));
                 }));
         return Collections.unmodifiableMap(levels);
     }
@@ -102,6 +102,14 @@ public final class EnchantmentHelper {
     public static ItemStack mergeBook(HolderLookup.Provider lookup, ItemStack left, ItemStack right, ItemStack nativeOutput) {
         if (left == null || left.stackSize != 1 || right == null || right.getItem() != Item.enchantedBook) return nativeOutput;
         var stored = getDataEnchantments(right, true);
+        if (nativeOutput != null) {
+            var data = getDataEnchantments(left, false);
+            for (var id : data.levels().keySet()) {
+                if (lookup.registryOrThrow(Registries.ENCHANTMENT_DEFINITION).containsKey(id))
+                    for (var legacy : ((IItemStackExtension)(Object) nativeOutput).getAllEnchantments().keySet())
+                        if (!compatible(lookup, id, BuiltInRegistries.ENCHANTMENT.getKey(legacy))) return null;
+            }
+        }
         if (stored.levels().isEmpty()) return nativeOutput;
         // Do not silently discard native entries on a mixed book when the native merge was rejected.
         if (nativeOutput == null && right.getStoredEnchantmentTagList() != null
@@ -123,37 +131,71 @@ public final class EnchantmentHelper {
         return changed ? output : nativeOutput;
     }
 
-    /** Choose one data entry against the combined weight of eligible native entries.
-     * A native win delegates the entire multi-roll operation to MITE. */
+    private record Choice(Identifier id, int level, int weight, net.minecraft.Enchantment legacy,
+                          EnchantmentDefinition definition) {
+        boolean ranked() { return legacy == null ? definition.maxLevel() > 1 : legacy.hasLevels(); }
+
+        int cost() {
+            if (legacy == null) return definition.minimumCost(level);
+            return ranked() ? legacy.getMinEnchantmentLevelsCost(level) : legacy.getMinEnchantmentLevelsCost();
+        }
+    }
+
+    /** Use MITE's shared power budget for up to three picks. Null delegates to the native table. */
     public static ItemStack rollTable(HolderLookup.Provider lookup, ItemStack input, int power, java.util.Random random) {
         var definitions = lookup.lookupRegistry(Registries.ENCHANTMENT_DEFINITION).orElse(null);
-        if (definitions == null || definitions.size() == 0 || input.stackSize != 1
-                || !getDataEnchantments(input, false).levels().isEmpty()) return null;
+        if (definitions == null || definitions.size() == 0 || input.stackSize != 1 || power <= 0
+                || input.getItem().getItemEnchantability() <= 0 || !input.isEnchantable()) return null;
         boolean book = input.getItem() == Item.book;
-        var choices = new TreeMap<Identifier, Integer>();
-        long total = 0;
+        var eligible = new TreeMap<Identifier, EnchantmentDefinition>();
         for (var id : definitions.keySet()) {
             var def = definitions.getValueOrThrow(id);
-            if (def.levelForCost(power) == 0 || !book && !supports(def, input, true)) continue;
-            choices.put(id, def.effectiveWeight());
-            total += def.effectiveWeight();
+            if ((book || supports(def, input, true)) && def.minimumCost(1) <= power * 1.25F) eligible.put(id, def);
         }
-        if (choices.isEmpty()) return null;
-        for (var legacy : BuiltInRegistries.ENCHANTMENT) {
-            if (!book && !((net.neoforged.neoforge.common.extensions.IEnchantmentExtension) legacy).canApplyAtEnchantingTable(input))
-                continue;
-            int min = legacy.hasLevels() ? legacy.getMinEnchantmentLevelsCost(1) : legacy.getMinEnchantmentLevelsCost();
-            if (power >= min) total += Math.max(0, legacy.getWeight());
+        if (eligible.isEmpty()) return null;
+        int remaining = Math.max(1, (int)(power * (1F + (random.nextFloat() - 0.5F) * 0.5F)));
+        var picks = new java.util.ArrayList<Choice>();
+        do {
+            var pool = new java.util.ArrayList<Choice>();
+            for (var entry : eligible.entrySet()) {
+                var def = entry.getValue();
+                int rank = def.levelForCost(remaining);
+                if (rank > 0) pool.add(new Choice(entry.getKey(), rank, def.effectiveWeight(), null, def));
+            }
+            for (var legacy : BuiltInRegistries.ENCHANTMENT) {
+                if (legacy.getWeight() <= 0 || !book && !((net.neoforged.neoforge.common.extensions.IEnchantmentExtension)
+                        legacy).canApplyAtEnchantingTable(input)) continue;
+                int rank = legacy.hasLevels() ? legacy.getNumLevels() : 1;
+                while (rank > 0 && (legacy.hasLevels() ? legacy.getMinEnchantmentLevelsCost(rank)
+                        : legacy.getMinEnchantmentLevelsCost()) > remaining) rank--;
+                if (rank > 0) pool.add(new Choice(BuiltInRegistries.ENCHANTMENT.getKey(legacy), rank,
+                        legacy.getWeight(), legacy, null));
+            }
+            pool.removeIf(candidate -> picks.stream().anyMatch(old -> !compatible(lookup, candidate.id, old.id)));
+            if (pool.isEmpty()) break;
+            long roll = random.nextLong(pool.stream().mapToLong(Choice::weight).sum());
+            for (var choice : pool) {
+                roll -= choice.weight;
+                if (roll >= 0) continue;
+                if (picks.size() < 2 && pool.size() > 1 && choice.ranked() && random.nextInt(2) == 0)
+                    choice = new Choice(choice.id, random.nextInt(choice.level) + 1, choice.weight,
+                            choice.legacy, choice.definition);
+                picks.add(choice);
+                remaining -= choice.cost() + 5;
+                break;
+            }
+        } while (remaining >= 5 && picks.size() < 3);
+        if (picks.isEmpty()) return null;
+        var result = input.copy();
+        if (book) ((IItemStackExtension)(Object) result).changeItemPreservingComponents(Item.enchantedBook);
+        Collections.shuffle(picks, random);
+        for (var pick : picks) {
+            if (pick.legacy == null) {
+                if (!apply(lookup, result, pick.id, pick.level)) return null;
+            } else if (book) Item.enchantedBook.addEnchantment(result, new net.minecraft.EnchantmentData(pick.legacy, pick.level));
+            else result.addEnchantment(pick.legacy, pick.level);
+            if (book) break;
         }
-        long roll = random.nextLong(total);
-        for (var choice : choices.entrySet()) {
-            roll -= choice.getValue();
-            if (roll >= 0) continue;
-            var result = input.copy();
-            if (book) result.itemID = Item.enchantedBook.itemID;
-            var id = choice.getKey();
-            return apply(lookup, result, id, definitions.getValueOrThrow(id).levelForCost(power)) ? result : null;
-        }
-        return null;
+        return result;
     }
 }

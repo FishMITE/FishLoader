@@ -31,6 +31,12 @@ public abstract class EnchantingTable {
         return null;
     }
 
+    @Redirect(method="enchantItem", at=@At(value="FIELD", opcode=181, target="Lnet/minecraft/ItemStack;itemID:I"))
+    private void fish$convertBook(ItemStack stack, int id) {
+        ((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)stack)
+                .changeItemPreservingComponents(Item.itemsList[id]);
+    }
+
     @Unique private boolean fish$busy;
     @com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod(method="enchantItem")
     private boolean fish$attempt(EntityPlayer player,int row,com.llamalad7.mixinextras.injector.wrapoperation.Operation<Boolean> original) {

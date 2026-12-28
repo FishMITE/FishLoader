@@ -13,15 +13,24 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.enchantment.*;
 import static net.minecraft.world.item.enchantment.EnchantmentEffectComponents.*;
 
-/** Server-side dispatch. Nested damage still runs native defenses but cannot recursively fire enchantments. */
+/** Server-side dispatch. Nested hits may trigger other effects, but cannot re-enter the same dispatch. */
 public final class EnchantmentHooks {
-    private static final ScopedValue<Boolean> DISPATCHING = ScopedValue.newInstance();
+    private record Dispatch(Entity owner, EquipmentSlot slot, Identifier id, DataComponentType<?> type, Dispatch parent) {}
+    private static final ScopedValue<Dispatch> ACTIVE = ScopedValue.newInstance();
+    private static final ScopedValue<Boolean> UPDATING = ScopedValue.newInstance();
+
+    private static boolean recursive(Entity owner, EquipmentSlot slot, Identifier id, DataComponentType<?> type) {
+        int depth = 0;
+        for (var d = ACTIVE.isBound() ? ACTIVE.get() : null; d != null; d = d.parent) {
+            if (++depth >= 16 || d.owner == owner && d.slot == slot && d.type == type && d.id.equals(id)) return true;
+        }
+        return false;
+    }
     private static final EquipmentSlot[] SLOTS = EquipmentSlot.values();
 
     private EnchantmentHooks() {}
 
     public static void beforeHit(EntityLivingBase victim, Damage damage) {
-        if (DISPATCHING.isBound()) return;
         var source = damage.getSource().getImmediateEntity();
         float amount = damage.getAmount();
         if (source instanceof EntityLivingBase attacker)
@@ -31,7 +40,6 @@ public final class EnchantmentHooks {
     }
 
     public static void afterHit(EntityLivingBase victim, Damage damage) {
-        if (DISPATCHING.isBound()) return;
         var source = damage.getSource().getImmediateEntity();
         if (source instanceof EntityLivingBase attacker)
             visit(attacker, victim, POST_ATTACK, 0);
@@ -57,17 +65,17 @@ public final class EnchantmentHooks {
         public void clear() {
             var active = previous;
             previous = Map.of();
-            if (!active.isEmpty()) ScopedValue.where(DISPATCHING, true).run(() ->
+            if (!active.isEmpty()) ScopedValue.where(UPDATING, true).run(() ->
                     active.values().forEach(old -> old.effect.onDeactivated(old.context)));
         }
 
         public void update(EntityLivingBase owner) {
-            if (DISPATCHING.isBound()) return;
-            visit(owner, owner, TICK, 0);
+            if (UPDATING.isBound()) return;
+            ScopedValue.where(UPDATING, true).run(() -> visit(owner, owner, TICK, 0));
             var lookup = EnchantmentHelper.registries();
             var registry = lookup.lookupRegistry(Registries.ENCHANTMENT_DEFINITION).orElse(null);
             if ((registry == null || registry.size() == 0) && previous.isEmpty()) return;
-            ScopedValue.where(DISPATCHING, true).run(() -> {
+            ScopedValue.where(UPDATING, true).run(() -> {
                 Map<Key, Active> next = null;
                 if (registry != null && !owner.isDead) for (var slot : SLOTS) {
                     var stack = owner.getCurrentItemOrArmor(slot.index());
@@ -118,7 +126,9 @@ public final class EnchantmentHooks {
                 var context = new EnchantmentContext(lookup, entry.getKey(), Math.min(entry.getValue(), def.maxLevel()),
                         owner.worldObj, stack, slot, owner, Optional.ofNullable(target), owner.getRNG());
                 float input = value;
-                value = ScopedValue.where(DISPATCHING, true).call(() -> {
+                if (recursive(owner, slot, entry.getKey(), component)) continue;
+                var dispatch = new Dispatch(owner, slot, entry.getKey(), component, ACTIVE.isBound() ? ACTIVE.get() : null);
+                value = ScopedValue.where(ACTIVE, dispatch).call(() -> {
                     if (component == DAMAGE || component == INCOMING_DAMAGE)
                         return process(def.effects(), component == DAMAGE ? DAMAGE : INCOMING_DAMAGE, context, input);
                     var type = component == POST_ATTACK ? POST_ATTACK : component == POST_HURT ? POST_HURT : TICK;

@@ -51,6 +51,11 @@ public record EnchantmentDefinition(String description, Targets supportedItems, 
         return Math.min(maxLevel, 1 + remaining / difficulty);
     }
 
+    public int minimumCost(int level) {
+        if (level < 1 || level > maxLevel) throw new IllegalArgumentException("Invalid level " + level);
+        return 1 + Math.max(0, difficulty - 10) + (maxLevel == 1 ? 2 : level - 1) * difficulty;
+    }
+
     public int effectiveWeight() { return weight.orElse(rarity.standard_weight); }
 
     private static <E extends Enum<E>> Codec<E> names(E[] values) {
@@ -97,6 +102,17 @@ public record EnchantmentDefinition(String description, Targets supportedItems, 
                 for (var item : targets.ids)
                     if (!BuiltInRegistries.ITEM.containsKey(item))
                         errors.put(key, new IllegalArgumentException("Unknown item " + item));
+            for (var targets : List.of(def.supportedItems, def.primaryItems.orElse(Targets.EMPTY)))
+                targets.tag.ifPresent(tag -> {
+                    if (BuiltInRegistries.ITEM.getTag(TagKey.create(BuiltInRegistries.ITEM.key(), tag)).isEmpty())
+                        errors.put(key, new IllegalArgumentException("Unknown item tag #" + tag));
+                });
+            def.exclusiveSet.tag.ifPresent(tag -> {
+                var legacy = BuiltInRegistries.ENCHANTMENT;
+                if (registry.getTag(TagKey.create(registry.key(), tag)).isEmpty()
+                        && legacy.getTag(TagKey.create(legacy.key(), tag)).isEmpty())
+                    errors.put(key, new IllegalArgumentException("Unknown enchantment tag #" + tag));
+            });
             for (var other : def.exclusiveSet.ids)
                 if (!registry.containsKey(other) && !BuiltInRegistries.ENCHANTMENT.containsKey(other))
                     errors.put(key, new IllegalArgumentException("Unknown enchantment " + other));

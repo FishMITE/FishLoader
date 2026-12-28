@@ -24,6 +24,15 @@ public abstract class AnvilMenu implements AnvilWork {
     @Unique private boolean fish$checking;
     @Unique private net.minecraft.core.HolderLookup.Provider fish$definitions;
 
+    // Allow native book processing while retaining all native eligibility checks.
+    @Redirect(method="updateRepairOutput", at=@At(value="INVOKE", target="Lnet/minecraft/ItemStack;isEnchantable()Z"))
+    private boolean fish$bookTarget(ItemStack stack) {
+        if (EnchantmentHelper.getDataEnchantments(stack, false).levels().isEmpty()) return stack.isEnchantable();
+        var copy = stack.copy();
+        EnchantmentHelper.setDataEnchantments(copy, false, ItemEnchantments.EMPTY);
+        return copy.isEnchantable();
+    }
+
     @Inject(method="updateRepairOutput",at=@At("RETURN"))
     private void fish$preview(CallbackInfo ci) {
         var menu = (ContainerRepair)(Object)this;
@@ -37,7 +46,8 @@ public abstract class AnvilMenu implements AnvilWork {
         int count = right == null ? 0 : stackSizeToBeUsedInRepair > 0 ? stackSizeToBeUsedInRepair : right.stackSize;
         var proposed = original;
         if (right != null && right.getItem() == Item.enchantedBook
-                && !EnchantmentHelper.getDataEnchantments(right, true).levels().isEmpty()) {
+                && (!EnchantmentHelper.getDataEnchantments(right, true).levels().isEmpty()
+                || !EnchantmentHelper.getDataEnchantments(left, false).levels().isEmpty())) {
             fish$definitions = EnchantmentHelper.registries();
             proposed = EnchantmentHelper.mergeBook(fish$definitions, left, right, original);
             count = 1;
@@ -95,10 +105,18 @@ public abstract class AnvilMenu implements AnvilWork {
         if (index == 2 && !fish$approve(p,true)) ci.setReturnValue(null);
     }
 
+    public boolean fish$refreshDefinitions() {
+        if (fish$definitions == null || fish$definitions == EnchantmentHelper.registries()) return false;
+        // The native preview may synchronously call detectAndSendChanges again.
+        fish$definitions = null;
+        ((ContainerRepair)(Object)this).updateRepairOutput();
+        return true;
+    }
+
     public boolean fish$approve(EntityPlayer p,boolean quick) {
         var menu = (ContainerRepair)(Object)this;
         if (menu.world.isRemote) return true;
-        if (fish$definitions != null && fish$definitions != EnchantmentHelper.registries()) return false;
+        if (fish$refreshDefinitions()) return false;
         if (fish$checking || menu.player != p || p.openContainer != menu || !menu.canInteractWith(p)) return false;
         fish$pending = null;
         fish$nativeWear = false;
@@ -113,7 +131,8 @@ public abstract class AnvilMenu implements AnvilWork {
         try {
             var event = EVENT_BUS.post(new AnvilCraftEvent.Pre(p,left.copy(),copyItemStack(right),output.copy(),-1));
             fish$wear = event.getAnvilDamage();
-            boolean valid = !event.isCanceled() && fish$space(p,quick) && fish$offer == offer && menu == p.openContainer && menu.canInteractWith(p)
+            boolean valid = (fish$definitions == null || fish$definitions == EnchantmentHelper.registries())
+                    && !event.isCanceled() && fish$space(p,quick) && fish$offer == offer && menu == p.openContainer && menu.canInteractWith(p)
                     && areItemStacksEqual(left,inputSlots.getStackInSlot(0)) && areItemStacksEqual(right,inputSlots.getStackInSlot(1))
                     && areItemStacksEqual(output,outputSlot.getStackInSlot(0));
             if (valid) {

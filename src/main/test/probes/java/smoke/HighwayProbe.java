@@ -247,12 +247,15 @@ public final class HighwayProbe {
         var active = HighwayResourceReload.currentRegistries();
         if (active.registryOrThrow(Registries.ENCHANTMENT_DEFINITION).getValueOrThrow(id).maxLevel() != 2)
             throw new AssertionError("Stale enchantment definition");
-        Files.writeString(file, "{}");
-        try {
-            ReloadChecks.reload(server);
-            throw new AssertionError("Accepted invalid enchantment");
-        } catch (java.io.IOException expected) {
-            if (HighwayResourceReload.currentRegistries() != active) throw new AssertionError("Failed rollback");
+        for (var invalid : java.util.List.of("{}", source.replace("#probe:reload", "#probe:missing"),
+                source.replace("[\"minecraft:sharpness\"]", "\"#probe:missing\""))) {
+            Files.writeString(file, invalid);
+            try {
+                ReloadChecks.reload(server);
+                throw new AssertionError("Accepted invalid enchantment " + invalid);
+            } catch (java.io.IOException expected) {
+                if (HighwayResourceReload.currentRegistries() != active) throw new AssertionError("Failed rollback");
+            }
         }
         Files.delete(file);
         ReloadChecks.reload(server);
@@ -279,6 +282,24 @@ public final class HighwayProbe {
                 throw new AssertionError("Client retained deleted entry");
         } finally {
             connection.close();
+        }
+        // A later connection starts at the current version without seeing the initial snapshot.
+        var late = new DataMapSync();
+        try {
+            receive.invoke(null, late, updated);
+            if (HighwayResourceReload.clientRegistries().registryOrThrow(Registries.ENCHANTMENT_DEFINITION)
+                    .getValueOrThrow(id).maxLevel() != 2) throw new AssertionError("Late join");
+            try {
+                receive.invoke(null, connection, original);
+                throw new AssertionError("Accepted disconnected client's snapshot");
+            } catch (java.lang.reflect.InvocationTargetException expected) {
+                if (!(expected.getCause() instanceof java.io.IOException)) throw expected;
+            }
+            receive.invoke(null, late, removed);
+            if (HighwayResourceReload.clientRegistries().registryOrThrow(Registries.ENCHANTMENT_DEFINITION).containsKey(id))
+                throw new AssertionError("Late client retained deleted entry");
+        } finally {
+            late.close();
         }
         if (HighwayResourceReload.requiresTagSync() || !handle.contains(tin) || zinc.getData(MiteDataMaps.FUEL) != null)
             throw new AssertionError("Baseline not restored");

@@ -10,6 +10,14 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 
 public interface IItemStackExtension {
+    /** Keep explicit overrides and removals while switching to the new item's defaults. */
+    default void changeItemPreservingComponents(net.minecraft.Item item) {
+        var holder = (net.minecraft.core.component.MutableDataComponentHolder) this;
+        var patch = holder.getComponentsPatch();
+        ((ItemStack)(Object)this).itemID = item.itemID;
+        holder.applyComponents(patch);
+    }
+
     default int getEnchantmentLevel(HolderLookup.Provider registries, Identifier id) {
         return EnchantmentHelper.getLevel(registries, (ItemStack)(Object)this, id);
     }

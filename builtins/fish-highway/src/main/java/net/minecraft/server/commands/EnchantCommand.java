@@ -93,7 +93,9 @@ public final class EnchantCommand {
                                 held.getItem() == net.minecraft.Item.enchantedBook).levels().keySet().stream()
                                 .filter(definitions::containsKey)
                                 .anyMatch(other -> !EnchantmentHelper.compatible(lookup, id, other))) continue;
-                        held.addEnchantment(enchantment, level);
+                        if (held.getItem() == net.minecraft.Item.enchantedBook)
+                            net.minecraft.Item.enchantedBook.addEnchantment(held, new net.minecraft.EnchantmentData(enchantment, level));
+                        else held.addEnchantment(enchantment, level);
                     }
                     applied++;
                 }
