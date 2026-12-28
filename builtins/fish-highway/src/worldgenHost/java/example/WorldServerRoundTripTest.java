@@ -7,6 +7,9 @@ import org.moddedmite.fishloader.builtin.highway.api.dimensions.DimensionManifes
 import java.nio.file.Files;
 import java.nio.file.Path;
 import net.minecraft.world.level.chunk.*;
+import org.moddedmite.fishloader.builtin.highway.game.network.WorldgenChunkData;
+import org.moddedmite.fishloader.builtin.highway.game.network.PayloadSession;
+import net.minecraft.network.protocol.PacketFlow;
 import java.util.*;
 import net.minecraft.world.level.levelgen.*;
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.*;
@@ -68,12 +71,20 @@ public final class WorldServerRoundTripTest implements ModInitializer {
 
     private static final class Marker extends Block {
         static final BooleanProperty ACTIVE = BooleanProperty.create("active");
-        Marker() { super(BlockBehaviour.Properties.of().material(Material.stone).extendedStateProperties(ACTIVE)); }
+        Marker() { super(BlockBehaviour.Properties.of().material(Material.stone).extendedStateProperties(ACTIVE)); setTextureName("stone"); }
     }
 
     private Marker marker;
     private int terrainCalls;
+    private static int digEvents,useEvents;
     public void onInitialize() {
+        if (!"live".equals(PASS)) {
+            // Enable the optional menu channel without constructing a client screen.
+            var menus = net.neoforged.neoforge.registries.DeferredRegister.create(
+                    net.minecraft.core.registries.Registries.MENU,"worldgen_probe");
+            menus.register("barrier", () -> new net.minecraft.world.inventory.MenuType<>((id,inv) -> null));
+            menus.register(org.moddedmite.fishloader.api.event.ModEvents.container("worldgen_probe").getEventBus());
+        }
         var slots = org.moddedmite.fishloader.builtin.highway.api.LegacyBindings.of(Block.class);
         for (int id=256;id<8192;id++) slots.reserveSlot(id);
         marker = Highway.registerBlockOnly(Identifier.parse("worldgen_probe:marker"),Marker::new);
@@ -91,6 +102,21 @@ public final class WorldServerRoundTripTest implements ModInitializer {
                     check(seed==196,"seed "+seed);
                     return new Source();
                 }, Map.of(BIOME,BiomeGenBase.plains), states()),NOISE,noise()));
+        NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.LeftClickBlock.class,event -> {
+            if (event.getX()==-315 && event.getY()==-1 && event.getZ()==661) {
+                digEvents++;
+                event.setCanceled(true);
+            }
+            if (event.getX()==-480 && event.getY()==255 && event.getZ()==656) event.setCanceled(true);
+        });
+        NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock.class,event -> {
+            if (event.getHitVec().block_hit_y==-1) useEvents++;
+        });
+        if ("live".equals(PASS)) {
+            if (Boolean.getBoolean("probe.client")) LiveClient.install();
+            else LiveServer.install(KEY,NOISE);
+            return;
+        }
         NeoForge.EVENT_BUS.addListener(ServerStartedEvent.class,event -> {
             try {
                 for (int id : Dimensions.layout().ids()) {
@@ -107,6 +133,400 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         });
     }
 
+    /** Keep the real configuration registry, frames, codecs and tasks. Only replace the socket. */
+    private static final class Endpoint extends NetHandler implements WorldgenChunkData.Listener, WorldgenChunkData.Cache {
+        int cx = -30;
+        Chunk published;
+        int commits;
+        public boolean isServerHandler() { return false; }
+        public INetworkManager getNetManager() { return network; }
+        final WorldgenChunkData.ClientColumns columns = new WorldgenChunkData.ClientColumns();
+        public WorldgenChunkData.Cache highway$cache(World world) { return columns.bind(this); }
+        public void highway$clearColumns() { columns.clear(); }
+        public Chunk highway$current(int x,int z) { return published; }
+        public void highway$publish(int x,int z,Chunk snapshot) {
+            check(x==cx && z==41,"unexpected subscription "+x+","+z);
+            published = snapshot;
+            commits++;
+        }
+        final Queue<byte[]> frames = new ArrayDeque<>();
+        final INetworkManager network = (INetworkManager)java.lang.reflect.Proxy.newProxyInstance(
+                Endpoint.class.getClassLoader(),new Class<?>[]{INetworkManager.class,PayloadSession.Access.class},
+                this::invoke);
+        final PayloadSession session = new PayloadSession(network);
+
+        private Object invoke(Object proxy,java.lang.reflect.Method method,Object[] args) {
+            return switch (method.getName()) {
+                case "highway$payloads" -> session;
+                case "addToSendQueue" -> {
+                    if (!(args[0] instanceof Packet250CustomPayload packet)) {
+                        check(!(args[0] instanceof Packet51MapChunk || args[0] instanceof Packet52MultiBlockChange
+                                || args[0] instanceof Packet53BlockChange || args[0] instanceof Packet56MapChunks
+                                || args[0] instanceof Packet130UpdateSign || args[0] instanceof Packet132TileEntityData
+                                || args[0] instanceof Packet97MultiBlockChange),"legacy terrain packet");
+                        yield null; // Host inventory, animation and sound packets have separate handlers.
+                    }
+                    check(PayloadSession.CHANNEL.equals(packet.channel),"configuration channel");
+                    frames.add(packet.data);
+                    yield null;
+                }
+                case "setNetHandler" -> null;
+                case "hashCode" -> System.identityHashCode(proxy);
+                case "equals" -> proxy==args[0];
+                case "toString" -> "worldgen loopback";
+                default -> throw new AssertionError(method);
+            };
+        }
+    }
+
+    private static WorldgenLayout negotiate() throws Exception {
+        var server = new Endpoint();
+        var client = new Endpoint();
+        try { return negotiate(server,client); }
+        finally {
+            client.session.close();
+            server.session.close();
+            check(client.session.worldgenLayout()==null && server.session.worldgenLayout()==null,"layout leak");
+        }
+    }
+
+    private static WorldgenLayout negotiate(Endpoint server,Endpoint client) throws Exception {
+        java.util.function.Consumer<String> reject = reason -> { throw new AssertionError(reason); };
+        for (int i=0;i<64;i++) {
+            if (server.session.begin(true)) {
+                client.session.activate();
+                var received = client.session.worldgenLayout();
+                check(received!=null && received.equals(server.session.worldgenLayout()),"configuration mismatch");
+                return received;
+            }
+            while (!server.frames.isEmpty())
+                client.session.receive(server.frames.remove(),PacketFlow.CLIENTBOUND,null,reject);
+            while (!client.frames.isEmpty()) server.session.loginFrame(client.frames.remove(),reject,null);
+        }
+        throw new AssertionError("configuration did not complete");
+    }
+
+    private static final class Observer implements AutoCloseable {
+        final Endpoint server = new Endpoint(), client = new Endpoint();
+        final ServerPlayer player;
+        final WorldServer world;
+        boolean watching;
+
+        Observer(WorldServer world,String name) throws Exception { this(world,name,-30); }
+
+        Observer(WorldServer world,String name,int cx) throws Exception {
+            this.world = world;
+            client.cx = cx;
+            negotiate(server,client);
+            player = new ServerPlayer(world.getMinecraftServer(),world,name,new ItemInWorldManager(world));
+            new NetServerHandler(world.getMinecraftServer(),server.network,player);
+            player.dimension = world.getDimensionId();
+            player.setPosition(cx*16+5,140,661);
+            server.session.switchDimension(player.dimension);
+            pump();
+            watch();
+        }
+
+        void watch() {
+            world.getPlayerManager().addPlayer(player);
+            watching = true;
+        }
+
+        void remove() {
+            world.getPlayerManager().removePlayer(player);
+            watching = false;
+            pump();
+            check(client.published==null,"missing DROP");
+        }
+
+        void pump() {
+            java.util.function.Consumer<String> fail = reason -> { throw new AssertionError(reason); };
+            for (int i=0;i<12;i++) {
+                server.session.tick();
+                while (!server.frames.isEmpty())
+                    client.session.receive(server.frames.remove(),PacketFlow.CLIENTBOUND,player,fail,client);
+                client.session.tick();
+                while (!client.frames.isEmpty())
+                    server.session.receive(client.frames.remove(),PacketFlow.SERVERBOUND,player,fail,player.playerNetServerHandler);
+            }
+        }
+
+        byte[] holdFullAck() {
+            int before = client.commits;
+            server.session.streamChunks(player);
+            player.loadedChunks.clear();
+            for (int i=0;i<12;i++) {
+                server.session.tick();
+                while (!server.frames.isEmpty())
+                    client.session.receive(server.frames.remove(),PacketFlow.CLIENTBOUND,player,
+                            reason -> { throw new AssertionError(reason); },client);
+                client.session.tick();
+            }
+            check(client.commits==before+1 && client.published!=null && client.frames.size()==1,"missing FULL ACK");
+            check(!server.session.hasAppliedColumn(player.dimension,client.cx,41),"published before ACK");
+            return client.frames.remove();
+        }
+
+        void receiveColumn() throws Exception {
+            int before = client.commits;
+            server.session.streamChunks(player);
+            check(client.commits==before,"early publication");
+            pump();
+            check(client.commits==before+1 && client.published!=null,"missing column update");
+            var entry = server.session.worldgenLayout().dimensions().get(player.dimension);
+            check(Arrays.equals(WorldgenChunkData.encode(client.published,entry),
+                    WorldgenChunkData.encode(Dimensions.getChunkNow(world,client.cx,41),entry)),"stream mismatch");
+        }
+
+        public void close() {
+            if (watching) remove();
+            server.session.close();
+            client.session.close();
+        }
+    }
+
+    private static void verifyObservers(WorldServer world) throws Exception {
+        try (var a = new Observer(world,"ObserverA"); var b = new Observer(world,"ObserverB")) {
+            a.receiveColumn();
+            b.receiveColumn();
+            check(a.client.published!=b.client.published,"shared column");
+            a.remove();
+            var baseline = b.client.published;
+            check(world.setBlock(-475,159,661,Block.stone.blockID,0,0),"observer change");
+            world.getPlayerManager().markBlockForUpdate(-475,159,661);
+            b.receiveColumn();
+            check(b.client.published==baseline,"expected incremental state update");
+            check(a.client.published==null,"late column");
+            a.watch();
+            a.receiveColumn();
+            check(world.setBlock(-475,159,661,0,0,0),"observer restore");
+            world.getPlayerManager().markBlockForUpdate(-475,159,661);
+            a.receiveColumn();
+            check(a.client.published.getBlockID(5,159,5)==0,"air replacement");
+            a.remove();
+            a.watch();
+            a.receiveColumn();
+            a.player.theItemInWorldManager.onBlockClicked(-480,255,656,EnumFace.TOP);
+            a.receiveColumn();
+            check(a.client.published.getBlockID(0,255,0)==Block.glowStone.blockID,"cancelled click rollback");
+
+            // A slow client leaves the ninth column queued. Unloading one frees exactly one slot.
+            a.remove();
+            a.watch();
+            var queue = a.player.loadedChunks;
+            int total = queue.size();
+            check(total>9,"insufficient watch radius");
+            var first = (ChunkCoordIntPair)queue.getFirst();
+            for (int i=0;i<12;i++) {
+                a.server.session.streamChunks(a.player);
+                a.server.session.tick();
+            }
+            check(queue.size()==total-8,"FULL window exceeded");
+            a.server.session.dropChunk(a.player.dimension,first.chunkXPos,first.chunkZPos);
+            a.server.session.streamChunks(a.player);
+            a.server.session.streamChunks(a.player);
+            check(queue.size()==total-9,"DROP did not free exactly one FULL slot");
+            // Close without pumping the multi-column frames into the single-column fixture.
+            world.getPlayerManager().removePlayer(a.player);
+            a.watching = false;
+        }
+    }
+
+    private static void verifyActions(Observer a,int x,int z) throws Exception {
+        var player = a.player;
+        int start = digEvents;
+        a.client.session.dig(player,EnumSignal.digging_block_start,x,-1,z,EnumFace.TOP);
+        a.pump();
+        a.receiveColumn();
+        check(digEvents==start,"accepted distant action");
+        player.setPositionAndRotation(x+.5,0,z+.5,0,90);
+        var hit = player.getSelectedObject(1,false,false,null);
+        check(hit!=null && hit.isBlock() && hit.block_hit_y==-1 && hit.face_hit==EnumFace.TOP,"negative Y selection "+hit);
+        player.capabilities.allowEdit=false;
+        a.client.session.dig(player,EnumSignal.digging_block_start,x,-1,z,EnumFace.TOP);
+        a.pump();
+        a.receiveColumn();
+        check(digEvents==start,"ignored edit permission");
+        player.capabilities.allowEdit=true;
+        a.client.session.dig(player,EnumSignal.digging_block_start,x,-1,z,EnumFace.TOP);
+        a.client.frames.add(a.client.frames.element().clone());
+        a.pump();
+        a.receiveColumn();
+        check(digEvents==start+1,"cancelled or duplicated dig "+digEvents);
+        a.client.session.dig(player,EnumSignal.digging_block_complete,x,-1,z,null);
+        a.pump();
+        a.receiveColumn();
+        check(a.world.getBlockId(x,-1,z)==Block.stone.blockID,"cancelled dig completed");
+        int uses = useEvents;
+        a.client.session.useBlock(player,hit,false);
+        a.pump();
+        a.receiveColumn();
+        check(useEvents==uses+1,"use did not reach host");
+        player.setPositionAndRotation(x+.5,1.05,z+.5,0,90);
+        player.setHeldItemStack(new ItemStack(Block.dirt,2,0));
+        a.client.session.useBlock(player,hit,false);
+        a.pump();
+        a.receiveColumn();
+        check(a.world.getBlockId(x,0,z)==Block.dirt.blockID && player.getHeldItemStack().stackSize==1,
+                "placement across zero or held stack");
+        player.setHeldItemStack(new ItemStack(Item.shovelIron,1,0));
+        player.onGround = true;
+        float speed = player.getDamageVsBlock(x,0,z,true);
+        check(speed>0 && speed<1,"test dig speed "+speed);
+        a.client.session.dig(player,EnumSignal.digging_block_start,x,0,z,EnumFace.TOP);
+        a.client.session.dig(player,EnumSignal.digging_block_complete,x,0,z,null);
+        a.pump();
+        a.receiveColumn();
+        check(a.world.getBlockId(x,0,z)==Block.dirt.blockID,"early harvest");
+        long tick = a.world.getTotalWorldTime();
+        try {
+            a.client.session.dig(player,EnumSignal.digging_block_start,x,0,z,EnumFace.TOP);
+            a.pump();
+            a.world.setTotalWorldTime(tick+(long)Math.ceil(1.0/speed));
+            a.client.session.dig(player,EnumSignal.digging_block_complete,x,0,z,null);
+            a.pump();
+            a.receiveColumn();
+            check(a.world.getBlockId(x,0,z)==0 && a.client.published.getBlockID(5,0,5)==0,"harvest across zero");
+        } finally {
+            a.world.setTotalWorldTime(tick);
+        }
+    }
+
+    private static void verifyUpdates(WorldServer world) throws Exception {
+        int cx=-20, x=cx*16+5, z=661;
+        try (var a = new Observer(world,"DeltaProbe",cx); var peer = new Observer(world,"DeltaPeer",cx)) {
+            check(world.setBlock(x+1,-1,z,Block.signPost.blockID,0,0),"sign placement");
+            var sign = (TileEntitySign)world.getBlockTileEntity(x+1,-1,z);
+            sign.signText[0] = "负高度";
+            var firstAck = a.holdFullAck();
+            var attempts = new java.util.concurrent.atomic.AtomicInteger();
+            var menu = new net.minecraft.world.SimpleMenuProvider((id,inventory,viewer) -> {
+                attempts.incrementAndGet();
+                return null;
+            },"FULL barrier");
+            org.moddedmite.fishloader.builtin.highway.game.network.MenuSync.open(a.player,menu);
+            check(attempts.get()==0,"menu opened before FULL ACK");
+            peer.receiveColumn();
+            peer.player.loadedChunks.clear();
+            // Limit this fixture to the centre column while continuing to use the real PlayerManager watch.
+            a.player.loadedChunks.clear();
+            var baseline = a.client.published;
+            var data = org.moddedmite.fishloader.builtin.highway.game.chunk.ExtendedChunk.of(
+                    Dimensions.getChunkNow(world,cx,41));
+            var first = (TileEntitySign)baseline.getChunkBlockTileEntity(6,-1,5);
+            check(first!=sign && "负高度".equals(first.signText[0]) && !first.isEditable(),"sign FULL");
+            sign.signText[0] = "updated";
+            world.getPlayerManager().markBlockForUpdate(x+1,-1,z);
+            a.server.session.streamChunks(a.player);
+            a.pump();
+            check(a.client.commits==1 && "负高度".equals(first.signText[0]),"delta overtook FULL ACK");
+            a.client.frames.add(firstAck);
+            a.client.frames.add(firstAck);
+            a.pump();
+            check(a.server.session.hasAppliedColumn(a.player.dimension,cx,41),"ACK not accepted");
+            org.moddedmite.fishloader.builtin.highway.game.network.MenuSync.open(a.player,menu);
+            check(attempts.get()==1,"menu factory blocked after FULL ACK");
+            a.receiveColumn();
+            peer.receiveColumn();
+            var second = (TileEntitySign)baseline.getChunkBlockTileEntity(6,-1,5);
+            check(first.isInvalid() && "updated".equals(second.signText[0]),"sign DELTA");
+            check(world.setBlock(x+1,-1,z,0,0,0),"sign removal");
+            world.getPlayerManager().markBlockForUpdate(x+1,-1,z);
+            a.receiveColumn();
+            peer.receiveColumn();
+            check(second.isInvalid() && baseline.chunkTileEntityMap.isEmpty(),"stale sign");
+            for (int count : new int[]{63,64,65}) {
+                for (int i=0;i<count;i++) {
+                    int y = i==0 ? -1 : i==1 ? 255 : i==2 ? 319 : i-67;
+                    var state = count==64 ? BlockState.AIR : BlockState.of(i==1 ? Block.glowStone : Block.stone,0);
+                    data.set(x&15,y,z&15,state);
+                    world.getPlayerManager().markBlockForUpdate(x,y,z);
+                }
+                data.relight();
+                a.receiveColumn();
+                peer.receiveColumn();
+                check(a.client.published==baseline,"unexpected full refresh");
+            }
+            check(baseline.getBlockID(5,-1,5)==Block.stone.blockID
+                    && baseline.getBlockID(5,255,5)==Block.glowStone.blockID,"vertical alias");
+            baseline.getBiomeArray()[0]=(byte)255;
+            a.server.session.changedBiomes(a.player.dimension,cx,41);
+            a.receiveColumn();
+            check(a.client.published==baseline,"expected biome replacement");
+            baseline.storageArrays[0].setExtBlocklightValue(0,0,0,15);
+            a.server.session.changedBlock(a.player.dimension,cx*16-1,-64,z);
+            a.receiveColumn();
+            check(a.client.published==baseline,"expected light replacement");
+
+            verifyActions(a,x,z);
+            peer.receiveColumn();
+            check(peer.client.published.getBlockID(5,0,5)==0,"second observer stale placement");
+            int commits = a.client.commits;
+            check(world.setBlock(x,-1,z,0,0,0),"missed change");
+            world.getPlayerManager().markBlockForUpdate(x,-1,z);
+            a.server.session.streamChunks(a.player);
+            for (int i=0;i<12;i++) a.server.session.tick();
+            check(!a.server.frames.isEmpty(),"missing frame to drop");
+            a.server.frames.clear();
+            world.getPlayerManager().markBlockForUpdate(x,255,z);
+            a.server.session.streamChunks(a.player);
+            a.pump();
+            check(a.client.commits==commits && baseline.getBlockID(5,-1,5)==Block.stone.blockID,"gap committed");
+            peer.receiveColumn();
+            check(peer.client.published.getBlockID(5,-1,5)==0,"gap affected other observer");
+            a.receiveColumn();
+            check(a.client.published!=baseline && a.client.published.getBlockID(5,-1,5)==0,"resync failed");
+            a.client.published=null;
+            a.server.session.changedBiomes(a.player.dimension,cx,41);
+            a.server.session.streamChunks(a.player);
+            a.pump();
+            check(a.client.published==null,"missing baseline was patched");
+            a.receiveColumn();
+            var other = peer.client.published;
+            int published = a.client.commits;
+            int original = a.player.dimension;
+            a.player.dimension = 0;
+            a.server.session.switchDimension(0);
+            a.pump();
+            check(a.client.published==null && a.client.commits==published+1 && peer.client.published==other,"switch isolation");
+            a.player.dimension = original;
+            a.server.session.switchDimension(original);
+            a.pump();
+            a.player.loadedChunks.add(new ChunkCoordIntPair(cx,41));
+            var nextAck = a.holdFullAck();
+            a.client.frames.add(firstAck);
+            a.pump();
+            check(!a.server.session.hasAppliedColumn(original,cx,41),"stale ACK crossed epoch");
+            a.client.frames.add(nextAck);
+            a.pump();
+            check(a.server.session.hasAppliedColumn(original,cx,41),"new epoch ACK not accepted");
+        }
+    }
+
+    private static void verifySnapshot(WorldServer world,Chunk chunk) throws Exception {
+        var entry = WorldgenLayout.snapshot().dimensions().get(world.getDimensionId());
+        byte[] bytes = WorldgenChunkData.encode(chunk,entry);
+        int x=chunk.xPosition, z=chunk.zPosition;
+        var copy = WorldgenChunkData.decode(world,x,z,entry,bytes);
+        check(copy!=chunk && Arrays.equals(bytes,WorldgenChunkData.encode(copy,entry)),"FULL terrain snapshot");
+        for (Object value : copy.chunkTileEntityMap.values()) {
+            if (value instanceof TileEntityChest chest) check(chest.getStackInSlot(0)==null,"private inventory leaked");
+        }
+        check(copy.chunkTileEntityMap.size()==chunk.chunkTileEntityMap.size(),"missing display entity");
+        byte[] badPalette = bytes.clone(), badDisplay = bytes.clone();
+        badPalette[36]++;
+        // Fixture columns end in a chest position, or the zero display count.
+        java.nio.ByteBuffer.wrap(badDisplay).putInt(bytes.length-4,Integer.MAX_VALUE);
+        for (var invalid : List.of(Arrays.copyOf(bytes,bytes.length-1),Arrays.copyOf(bytes,bytes.length+1),badPalette,badDisplay)) {
+            try {
+                WorldgenChunkData.decode(world,x,z,entry,invalid);
+                throw new AssertionError("accepted invalid terrain snapshot");
+            } catch (java.io.IOException expected) {
+                check(Dimensions.getChunkNow(world,x,z)==chunk,"partial terrain publication");
+            }
+        }
+    }
+
     private void verifyNoise(WorldServer world) throws Exception {
         world.getChunkFromChunkCoords(-30,41);
         int x=-480,z=656;
@@ -115,12 +535,25 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         for (int y=128;y<255;y++) check(world.getBlockId(x,y,z)==0,"noise air "+y);
         if (PASS.equals("create")) check(world.setBlock(x,255,z,Block.glowStone.blockID,0,0),"high light");
         check(world.getSavedBlocklightValue(x,254,z)==14,"block light");
+        verifySnapshot(world,world.getChunkFromChunkCoords(-30,41));
+        verifyObservers(world);
         world.saveAllChunks(true,null);
     }
 
     private static NBTTagCompound itemTag;
 
     private void verify(WorldServer world) throws Exception {
+        var table = WorldgenLayout.snapshot();
+        var decoded = negotiate();
+        check(table.equals(decoded) && table.dimensions().size()==2,"layout dictionary");
+        var loginBytes = new java.io.ByteArrayOutputStream();
+        DimensionLogin.snapshot().write(new java.io.DataOutputStream(loginBytes));
+        var login = DimensionLogin.read(new java.io.DataInputStream(
+                new java.io.ByteArrayInputStream(loginBytes.toByteArray()))).bind(decoded);
+        for (var entry : decoded.dimensions().entrySet()) {
+            var provider = (Dimensions.Provider)login.provider(entry.getKey());
+            check(provider.hasNoSky!=entry.getValue().layout().hasSkyLight() && provider.layout.equals(entry.getValue().layout()),"client provider geometry");
+        }
         itemTag = new NBTTagCompound();
         check(new EntityItem(world,-464.5,0.5,660.5,new ItemStack(Block.stone,1,0))
                 .writeToNBTOptional(itemTag),"item tag");
@@ -132,6 +565,7 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         check(Dimensions.getChunkNow(world,-30,41)==null,"locate loaded target");
         var chunk = world.getChunkFromChunkCoords(-30,41);
         verifySpan(world,chunk);
+        verifySnapshot(world,chunk);
         var entries = ((StructureIndex.Holder)(Object)chunk).highway$structures().entries();
         check(entries.size()==1 && entries.getFirst().bounds().y0()==-64,"structure");
         check(chunk.getBlockStorageArray().length==24,"section count");
@@ -146,6 +580,23 @@ public final class WorldServerRoundTripTest implements ModInitializer {
             check(world.getBlockId(x,y,z)==Block.dirt.blockID,"saved "+y);
         }
         check(world.hasSkylight() && chunk.hasSkylight(),"sky flag");
+        check(chunk.getAreLevelsEmpty(-80,-65) && chunk.getAreLevelsEmpty(320,335),"outside render bounds");
+        check(!chunk.getAreLevelsEmpty(-65,-64) && !chunk.getAreLevelsEmpty(303,304),"mesh border");
+        for (int y : new int[]{-64,319}) {
+            var cache = new ChunkCache(world,x,y,z,x,y,z,1);
+            check(cache.getHeight()==384 && !cache.extendedLevelsInChunkCache(),"invisible section "+y);
+            check(cache.getBlockId(x,y,z)==Block.dirt.blockID,"render state "+y);
+            check(world.setBlock(x+1,y,z,Block.glowStone.blockID,0,0),"render lamp "+y);
+            check(cache.getSpecialBlockBrightness(EnumSkyBlock.Block,x+1,y,z)==15,"special light "+y);
+            check((cache.getLightBrightnessForSkyBlocks(x+1,y,z,0)&240)==240,"packed light "+y);
+            check(cache.getLightBrightness(x+1,y,z)==world.provider.lightBrightnessTable[15],"combined light "+y);
+            check(world.setBlock(x+1,y,z,0,0,0),"remove render lamp "+y);
+        }
+        var edge = new ChunkCache(world,x,-64,z,x,319,z,1);
+        check(edge.getSkyBlockTypeBrightness(EnumSkyBlock.Sky,x+1,-65,z)==0,"light below floor");
+        check(edge.getSkyBlockTypeBrightness(EnumSkyBlock.Sky,x,320,z)==15,"sky above ceiling");
+        check(world.getBlockTileEntity(x,-1,z)==null && world.getBlockTileEntity(x,0,z)==null,"empty tile lookup");
+        check(!world.setBlockMetadataWithNotify(x,-65,z,1,0),"out-of-range metadata");
         check(world.getHeightValue(x,z)==320 && world.getHeightValue(x+1,z)==-64,"height map");
         check(world.getSavedSkylightValue(x+1,-64,z)==15 && world.getSavedSkylightValue(x,319,z)==0,"sky column");
         for (int y : new int[]{-65,320}) check(!world.setBlock(x,y,z,Block.dirt.blockID,0,0),"bounds "+y);
@@ -203,6 +654,7 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         check(access.getBlockState(pos).equals(active),"wide state after unload");
         check(world.getBlockId(-471,319,664)==Block.stone.blockID,"terrain edit");
         check(terrainCalls==(PASS.equals("create") ? 1 : 0),"unexpected terrain calls "+terrainCalls);
+        verifyUpdates(world);
         world.saveAllChunks(true,null);
     }
 
@@ -277,6 +729,20 @@ public final class WorldServerRoundTripTest implements ModInitializer {
                     List.of(new StructureStartData.Piece("test:room",box,"test:pool")),0));
         }
         public void buildTerrain(int x,int z,ChunkAccess<BlockState,NBTTagCompound> out) {
+            if ("live".equals(PASS)) {
+                for (int i=0;i<16;i++) for (int j=0;j<16;j++) {
+                    out.setBlockState(i,-1,j,BlockState.of(Block.stone,0));
+                    out.setBlockState(i,-64,j,BlockState.of(Block.cobblestone,0));
+                    if (x==0 && z==0 && i>=4 && i<=11 && j>=6 && j<=12)
+                        out.setBlockState(i,317,j,BlockState.of(Block.oreGold,0));
+                }
+                for (int i=0;i<16;i++) {
+                    int height=1+Math.floorMod(x*16+i+z,5);
+                    for (int y=0;y<height;y++) out.setBlockState(i,y,15,BlockState.of(Block.cobblestone,0));
+                }
+                out.setBlockState(3,319,4,BlockState.of(Block.oreDiamond,0));
+                return;
+            }
             check(!PASS.equals("reopen") || x!=-30 || z!=41,"regeneration");
             if (z==91 && x>=96 && x<=160 && x%32==0) {
                 check(PASS.equals("create"),"checkpoint regeneration");

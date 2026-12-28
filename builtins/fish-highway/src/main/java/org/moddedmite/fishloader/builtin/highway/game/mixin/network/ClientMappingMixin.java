@@ -120,6 +120,10 @@ public abstract class ClientMappingMixin implements AdvancementSync.Connection, 
     @Inject(method = "handleMultiBlockChange(Lnet/minecraft/Packet97MultiBlockChange;)V",
             at = @At("HEAD"), cancellable = true)
     private void highway$changes(Packet97MultiBlockChange packet, CallbackInfo ci) {
+        if (org.moddedmite.fishloader.builtin.highway.game.chunk.ExtendedChunk.layout(worldClient)!=null) {
+            ci.cancel();
+            return;
+        }
         StateChanges.decode(packet.getBytes(), packet.num_blocks, packet.chunk_x, packet.chunk_z,
                 (x, y, z, state) -> {
                     highway$apply(x, y, z, state);
@@ -133,12 +137,20 @@ public abstract class ClientMappingMixin implements AdvancementSync.Connection, 
     @Inject(method = "handleMultiBlockChange(Lnet/minecraft/Packet52MultiBlockChange;)V",
             at = @At("HEAD"), cancellable = true)
     private void highway$packedChanges(Packet52MultiBlockChange packet, CallbackInfo ci) {
+        if (org.moddedmite.fishloader.builtin.highway.game.chunk.ExtendedChunk.layout(worldClient)!=null) {
+            ci.cancel();
+            return;
+        }
         ci.cancel();
         StateChanges.decode(packet.metadataArray, packet.size, packet.xPosition, packet.zPosition, this::highway$apply);
     }
 
     @Inject(method = "handleBlockChange", at = @At("HEAD"), cancellable = true)
     private void highway$single(Packet53BlockChange packet, CallbackInfo ci) {
+        if (org.moddedmite.fishloader.builtin.highway.game.chunk.ExtendedChunk.layout(worldClient)!=null) {
+            ci.cancel();
+            return;
+        }
         highway$apply(packet.xPosition, packet.yPosition, packet.zPosition, ((StateChanges.Single) packet).highway$state());
         ci.cancel();
     }

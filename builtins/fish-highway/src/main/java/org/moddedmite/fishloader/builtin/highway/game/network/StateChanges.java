@@ -1,6 +1,10 @@
 package org.moddedmite.fishloader.builtin.highway.game.network;
 
 import net.minecraft.Chunk;
+import net.minecraft.Packet53BlockChange;
+import net.minecraft.ServerPlayer;
+import net.minecraft.World;
+import org.moddedmite.fishloader.builtin.highway.game.chunk.ExtendedChunk;
 import net.minecraft.world.level.block.state.BlockState;
 import org.moddedmite.fishloader.builtin.highway.game.block.state.RuntimeStates;
 import org.moddedmite.fishloader.builtin.highway.game.chunk.WideSection;
@@ -11,6 +15,16 @@ import java.nio.ByteBuffer;
 public final class StateChanges {
     private StateChanges() {}
     public static final int SIZE = 6;
+
+    public static void correct(ServerPlayer player,World world,int x,int y,int z) {
+        if (player.playerNetServerHandler==null || player.worldObj!=world) return;
+        var layout = ExtendedChunk.layout(world);
+        if (layout==null) {
+            if (y>=0 && y<256) player.sendPacket(new Packet53BlockChange(x,y,z,world));
+        } else if (layout.physical().contains(y) && player.playerNetServerHandler.netManager instanceof PayloadSession.Access link) {
+            link.highway$payloads().changedBlock(world.getDimensionId(),x,y,z);
+        }
+    }
 
     public interface Single {
         BlockState highway$state();

@@ -37,6 +37,12 @@ public final class ChunkGeneratorFactory {
     }
 
     public DimensionManifest.Layout layout() { return layout; }
+    SortedMap<Identifier,Integer> projections() {
+        var result = new TreeMap<Identifier,Integer>();
+        for (var key : source.possibleBiomes()) result.put(key,mapping.get(key).biomeID);
+        return result;
+    }
+
     boolean acceptsBiome(Identifier key) { return source.possibleBiomes().contains(key); }
 
     void bind(long worldSeed) {

@@ -25,8 +25,8 @@ final class PayloadParts {
 
     static int advance(int offset) { return offset + BODY; }
 
-    synchronized void expire(long now) {
-        pending.values().removeIf(part -> {
+    synchronized boolean expire(long now) {
+        return pending.values().removeIf(part -> {
             if (now - part.start < TIMEOUT) return false;
             reserved -= part.data.capacity();
             return true;
@@ -48,9 +48,9 @@ final class PayloadParts {
         bytes += frame.length;
         if (++frames > 512 || bytes > (flow.isServerbound() ? LIMIT : 8 * LIMIT))
             throw new IOException("Payload receive rate exceeded");
+        if (expire(now)) throw new IOException("Payload fragment timeout");
         if (frame[1] != PART) return frame;
         if (flow.isServerbound() || frame.length <= HEADER) throw new IOException("Invalid payload fragment");
-        expire(now);
         var buffer = ByteBuffer.wrap(frame).position(2);
         int id = buffer.getInt(), total = buffer.getInt(), offset = buffer.getInt();
         if (total <= MAX || total > LIMIT || offset < 0 || offset >= total ||

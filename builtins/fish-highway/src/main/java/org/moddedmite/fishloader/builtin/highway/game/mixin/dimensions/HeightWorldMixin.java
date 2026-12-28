@@ -21,8 +21,9 @@ public abstract class HeightWorldMixin {
         if (layout!=null) ci.setReturnValue(layout.physical().height());
     }
 
+    // Match only the implicit zero in the Y comparison. Literal zeros include list indices and return values.
     @ModifyConstant(method={"getBlockTileEntity","setBlockMetadataWithNotify","getBlockLightValue_do"},
-            constant=@Constant(intValue=0,expandZeroConditions=Constant.Condition.LESS_THAN_ZERO),require=3)
+            constant=@Constant(expandZeroConditions=Constant.Condition.LESS_THAN_ZERO),require=3,allow=3)
     private int highway$min(int original) {
         var layout = ExtendedChunk.layout((World)(Object)this);
         return layout==null ? original : layout.physical().minY();

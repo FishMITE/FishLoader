@@ -25,6 +25,8 @@ class HostHeightAuditTest {
         return switch (anchor.charAt(0)) {
             case '#' -> instruction instanceof ConstantInstruction c &&
                     Integer.valueOf(anchor.substring(1)).equals(c.constantValue());
+            case '$' -> instruction instanceof ConstantInstruction c &&
+                    Double.valueOf(anchor.substring(1)).equals(c.constantValue());
             case '@' -> instruction instanceof InvokeInstruction call &&
                     call.name().equalsString(anchor.substring(1));
             default -> instruction.opcode().name().equals(anchor);

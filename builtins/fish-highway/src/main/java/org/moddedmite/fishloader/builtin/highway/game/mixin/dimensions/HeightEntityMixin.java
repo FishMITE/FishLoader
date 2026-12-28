@@ -16,6 +16,22 @@ public abstract class HeightEntityMixin {
                 entity instanceof EntityLivingBase living ? living.getFootPosY() : entity.posY));
     }
 
+    // R196 compares and clamps posY separately. The client player's origin is above its feet.
+    @ModifyConstant(method="moveEntity",constant=@Constant(doubleValue=255.0),require=2,allow=2)
+    private double highway$upperLimit(double vanilla) {
+        var entity = (Entity)(Object)this;
+        var layout = ExtendedChunk.layout(entity.worldObj);
+        if (layout==null) return vanilla;
+        double offset = entity instanceof EntityLivingBase living ? entity.posY-living.getFootPosY() : 0;
+        return layout.physical().getMaxY()+offset;
+    }
+
+    @ModifyConstant(method="moveEntity",constant=@Constant(doubleValue=-255.0),require=2,allow=2)
+    private double highway$lowerLimit(double vanilla) {
+        var layout = ExtendedChunk.layout(((Entity)(Object)this).worldObj);
+        return layout==null ? vanilla : layout.physical().minY()+vanilla;
+    }
+
     @ModifyConstant(method="onEntityUpdate",constant=@Constant(doubleValue=-64.0))
     private double highway$void(double vanilla) {
         var layout = ExtendedChunk.layout(((Entity)(Object)this).worldObj);

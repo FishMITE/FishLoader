@@ -20,6 +20,7 @@ public record BuiltinPayload(Type<BuiltinPayload> type, byte[] bytes) implements
 
     public static void register(PayloadRegistrar registrar) {
         ConfigSync.register(registrar);
+        WorldgenSync.register(registrar.versioned("2").optional());
         MenuSync.register(registrar);
         net.minecraft.core.particles.Particles.register(registrar);
         LIMITS.forEach((channel, limit) -> {

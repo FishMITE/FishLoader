@@ -38,6 +38,65 @@ public final class PayloadSession {
 
     private final ConfigurationQueue tasks = new ConfigurationQueue();
     private final ConfigSync settings = new ConfigSync();
+    private final WorldgenSync worldgen = new WorldgenSync();
+    public org.moddedmite.fishloader.builtin.highway.game.dimensions.WorldgenLayout worldgenLayout() {
+        return worldgen.layout();
+    }
+    public synchronized boolean canRestoreDimension(int id) {
+        var layout = worldgen.layout();
+        return phase==Phase.PLAY && layout!=null && layout.dimensions().containsKey(id);
+    }
+
+    public synchronized boolean canSwitchDimension(int source,int destination) {
+        return canRestoreDimension(destination) && worldgen.stream.ready(source);
+    }
+
+    public synchronized void retireColumns() {
+        worldgen.stream.reset(null,null);
+    }
+    public void switchDimension(int dimension) {
+        if (worldgen.layout()!=null) send(PacketFlow.CLIENTBOUND,worldgen.switchTo(dimension));
+    }
+    public synchronized boolean hasAppliedColumn(int dimension,int x,int z) {
+        return phase==Phase.PLAY && worldgen.stream.ready(dimension) && worldgen.stream.watched(x,z);
+    }
+
+    public synchronized void streamChunks(ServerPlayer player) {
+        if (phase==Phase.PLAY && queued < PayloadParts.LIMIT)
+            worldgen.stream.tick(player,msg -> send(PacketFlow.CLIENTBOUND,msg));
+    }
+
+    public synchronized void dropChunk(int dimension,int x,int z) {
+        if (phase==Phase.PLAY) worldgen.stream.drop(dimension,x,z,msg -> send(PacketFlow.CLIENTBOUND,msg));
+    }
+
+    public void dig(EntityPlayer player,EnumSignal signal,int x,int y,int z,EnumFace face) {
+        var intent = switch (signal) {
+            case digging_block_start -> WorldgenActions.Intent.START;
+            case digging_block_cancel -> WorldgenActions.Intent.CANCEL;
+            case digging_block_complete -> WorldgenActions.Intent.FINISH;
+            default -> throw new IllegalArgumentException("Invalid digging signal");
+        };
+        worldgen.stream.action(player,intent,new net.minecraft.core.BlockPos(x,y,z),
+                intent==WorldgenActions.Intent.START ? face : null,false,msg -> send(PacketFlow.SERVERBOUND,msg));
+    }
+
+    public void useBlock(EntityPlayer player,RaycastCollision hit,boolean ctrl) {
+        worldgen.stream.action(player,WorldgenActions.Intent.USE,
+                new net.minecraft.core.BlockPos(hit.block_hit_x,hit.block_hit_y,hit.block_hit_z),
+                hit.face_hit,ctrl,msg -> send(PacketFlow.SERVERBOUND,msg));
+    }
+
+    public void cancelDig() { worldgen.stream.actions.cancel(); }
+
+    public synchronized void changedBlock(int dimension,int x,int y,int z) {
+        if (phase==Phase.PLAY) worldgen.stream.changed(dimension,x,y,z);
+    }
+
+    public synchronized void changedBiomes(int dimension,int cx,int cz) {
+        if (phase==Phase.PLAY) worldgen.stream.biomes(dimension,cx,cz);
+    }
+
     private boolean collected;
     private Set<Identifier> configuration = Set.of();
 
@@ -95,6 +154,7 @@ public final class PayloadSession {
             if (!(network instanceof MemoryConnection) && net.neoforged.fml.config.ModConfig.needsSync())
                 tasks.add(settings.login());
             var event = new RegisterConfigurationTasksEvent(network);
+            worldgen.configure(event,configuration,enabled);
             ModEvents.broadcast(() -> event);
             event.getConfigurationTasks().forEach(tasks::add);
         }
@@ -115,7 +175,10 @@ public final class PayloadSession {
     public synchronized void activate() {
         if (network instanceof MemoryConnection && phase == Phase.PLAY) return;
         if (phase == Phase.NEW) {
-            // Integrated client and server share a frozen registry. Legacy peers advertise no channels.
+            // Direct activation has no layout acknowledgement. Extended saves must use MemoryLogin.
+            if (network instanceof MemoryConnection && !org.moddedmite.fishloader.builtin.highway.game.dimensions.WorldgenLayout
+                    .snapshot().dimensions().isEmpty())
+                throw new IllegalStateException("Integrated worldgen layout was not negotiated");
             agree(network instanceof MemoryConnection ? channels() : Map.of());
         } else if (phase != Phase.AGREED) throw new IllegalStateException("Unexpected payload login " + phase);
         phase = Phase.PLAY;
@@ -153,6 +216,7 @@ public final class PayloadSession {
         phase = Phase.CLOSED;
         net.neoforged.fml.config.ModConfig.disconnect(settings);
         tasks.clear();
+        worldgen.clear();
         parts.clear();
         outbound.clear();
         worker.shutdownNow();
@@ -162,8 +226,16 @@ public final class PayloadSession {
     // Called from processReadPackets on the receiving game thread, including integrated play.
     public void tick() {
         if (phase != Phase.PLAY && phase != Phase.AGREED) return;
+        long now = System.nanoTime();
+        if (worldgen.stream.timedOut(now)) {
+            network.networkShutdown("disconnect.genericReason", "Worldgen FULL acknowledgement timeout");
+            return;
+        }
+        if (parts.expire(now)) {
+            network.networkShutdown("disconnect.genericReason", "Payload fragment timeout");
+            return;
+        }
         if (phase == Phase.PLAY) settings.tick(this);
-        parts.expire(System.nanoTime());
         for (int i = 0; i < 64; i++) {
             Work<?> work;
             synchronized (this) { work = main.poll(); }
@@ -227,7 +299,7 @@ public final class PayloadSession {
         var entry = NetworkRegistry.play().get(id);
         check(entry, flow);
         try {
-            if (payload instanceof MenuSync.Open) transmit(encode(entry, payload, flow));
+            if (payload instanceof MenuSync.Open || payload instanceof WorldgenSync.Switch) transmit(encode(entry, payload, flow));
             else submit(encode(entry, payload, flow), payload instanceof BuiltinPayload && id.toString().equals("fish:datamaps"));
             traffic.count("PLAY " + id + " sent", 1);
         } catch (IOException ex) {
@@ -289,6 +361,7 @@ public final class PayloadSession {
     }
 
     final class Context implements IPayloadContext {
+        WorldgenSync worldgen() { return worldgen; }
         ConfigSync settings() { return settings; }
         private final EntityPlayer player;
         private final PacketFlow flow;

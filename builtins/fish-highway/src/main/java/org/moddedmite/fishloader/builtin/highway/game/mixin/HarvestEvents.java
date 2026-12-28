@@ -1,6 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin;
 
 import net.minecraft.*;
+import org.moddedmite.fishloader.builtin.highway.game.network.StateChanges;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
 import com.llamalad7.mixinextras.sugar.Share;
@@ -31,7 +32,7 @@ public abstract class HarvestEvents {
                 state.get(), thisPlayerMP));
         if (!event.isCanceled()) return;
         if (event.shouldNotifyClient() && thisPlayerMP.playerNetServerHandler != null)
-            thisPlayerMP.sendPacket(new Packet53BlockChange(x,y,z,theWorld));
+            StateChanges.correct(thisPlayerMP,theWorld,x,y,z);
         ci.setReturnValue(false);
     }
 }

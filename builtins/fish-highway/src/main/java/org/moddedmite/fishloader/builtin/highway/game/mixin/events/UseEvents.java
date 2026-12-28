@@ -1,6 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.events;
 
 import net.minecraft.*;
+import org.moddedmite.fishloader.builtin.highway.game.network.StateChanges;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
@@ -20,9 +21,8 @@ public abstract class UseEvents {
         if (!EVENT_BUS.post(event).isCanceled()) return;
         if (player instanceof ServerPlayer server && server.playerNetServerHandler != null) {
             if (hit != null && hit.isBlock()) {
-                server.sendPacket(new Packet53BlockChange(hit.block_hit_x,hit.block_hit_y,hit.block_hit_z,player.worldObj));
-                if (hit.neighbor_block_y >= 0 && hit.neighbor_block_y < 256)
-                    server.sendPacket(new Packet53BlockChange(hit.neighbor_block_x,hit.neighbor_block_y,hit.neighbor_block_z,player.worldObj));
+                StateChanges.correct(server,player.worldObj,hit.block_hit_x,hit.block_hit_y,hit.block_hit_z);
+                StateChanges.correct(server,player.worldObj,hit.neighbor_block_x,hit.neighbor_block_y,hit.neighbor_block_z);
             }
             server.sendContainerToPlayer(server.inventoryContainer);
         }

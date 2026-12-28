@@ -6,7 +6,7 @@ import java.util.*;
 import net.minecraft.*;
 import net.minecraft.resources.Identifier;
 
-/** Version 2 carries per-world visuals with fixed geometry: Y 0..255, skylight, no ceiling. Chunk bytes carry host biome IDs. */
+/** Version 2 carries per-world visuals and host projections. Geometry arrives during configuration. Chunk bytes carry host biome IDs. */
 public final class DimensionLogin {
     public interface Access {
         DimensionLogin dimensions$table();
@@ -43,9 +43,10 @@ public final class DimensionLogin {
 
     public static DimensionLogin snapshot() {
         var layout = Dimensions.layout();
-        if (layout != null && !layout.ids().isEmpty())
-            throw new IllegalStateException("Custom dimensions require layout negotiation");
-        try { return new DimensionLogin(Map.of()); }
+        var entries = new TreeMap<Integer,Entry>();
+        WorldgenLayout.snapshot().dimensions().forEach((id,e) -> entries.put(id,
+                new Entry(e.key(),e.projections(),layout.factories().get(e.key()).environment())));
+        try { return new DimensionLogin(entries); }
         catch (IOException e) { throw new UncheckedIOException(e); }
     }
 
@@ -83,6 +84,21 @@ public final class DimensionLogin {
         return new DimensionLogin(entries);
     }
 
+    private WorldgenLayout negotiated;
+
+    public DimensionLogin bind(WorldgenLayout table) {
+        if (table == null && entries.isEmpty()) return this;
+        if (table == null || !table.dimensions().keySet().equals(entries.keySet()))
+            throw new IllegalStateException("Missing or mismatched worldgen layout");
+        entries.forEach((id,e) -> {
+            var other = table.dimensions().get(id);
+            if (!e.key.equals(other.key()) || !e.biomes.equals(other.projections()))
+                throw new IllegalStateException("Worldgen projection mismatch for "+id);
+        });
+        negotiated = table;
+        return this;
+    }
+
     public List<Identifier> dimensionKeys() {
         return entries.values().stream().map(Entry::key).sorted().toList();
     }
@@ -93,7 +109,7 @@ public final class DimensionLogin {
     public WorldProvider provider(int id) {
         if (id>=-2 && id<=1) return WorldProvider.getProviderForDimension(id);
         var entry = entries.get(id);
-        if (entry==null) throw new IllegalArgumentException("Unmapped dimension "+id);
-        return new Dimensions.Provider(id,entry.key,null,BiomeGenBase.biomeList[entry.biomes.getFirst()],entry.environment);
+        if (entry==null || negotiated==null) throw new IllegalArgumentException("Unmapped dimension "+id);
+        return new Dimensions.Provider(id,entry.key,null,BiomeGenBase.biomeList[entry.biomes.getFirst()],entry.environment,negotiated.dimensions().get(id).layout());
     }
 }

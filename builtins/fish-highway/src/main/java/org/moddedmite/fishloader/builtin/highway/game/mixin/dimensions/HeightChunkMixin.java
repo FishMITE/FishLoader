@@ -24,6 +24,25 @@ public abstract class HeightChunkMixin implements ExtendedChunk.Access {
         for (int i=0;i<entityLists.length;i++) entityLists[i] = new ArrayList<>();
     }
 
+    // ChunkCache passes an inclusive interval including the one-block mesh border.
+    @Inject(method="getAreLevelsEmpty",at=@At("HEAD"),cancellable=true)
+    private void highway$empty(int from,int to,CallbackInfoReturnable<Boolean> ci) {
+        var data = highway$data;
+        if (data==null) return;
+        int first = Math.max(from,data.heights.minY());
+        int last = Math.min(to,data.heights.getMaxY());
+        if (first<=last) {
+            int end = data.heights.sectionIndex(last);
+            for (int i=data.heights.sectionIndex(first);i<=end;i++) {
+                if (!data.chunk.storageArrays[i].isEmpty()) {
+                    ci.setReturnValue(false);
+                    return;
+                }
+            }
+        }
+        ci.setReturnValue(true);
+    }
+
     @Inject(method="getBlockID",at=@At("HEAD"),cancellable=true)
     private void highway$id(int x,int y,int z,CallbackInfoReturnable<Integer> ci) {
         var data = highway$data;

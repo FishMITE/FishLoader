@@ -112,6 +112,14 @@ public final class MenuSync {
         org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload.requireServerThread();
         if (provider == null || !PayloadSession.of(viewer.playerNetServerHandler.getNetManager()).hasChannel(Open.ID.id()))
             return OptionalInt.empty();
+        if (viewer.worldObj.provider instanceof org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions.Provider) {
+            var session = PayloadSession.of(viewer.playerNetServerHandler.getNetManager());
+            if (!session.hasAppliedColumn(viewer.dimension,viewer.getBlockPosX()>>4,viewer.getBlockPosZ()>>4))
+                return OptionalInt.empty();
+            if (provider instanceof TileEntity tile && (tile.getWorldObj()!=viewer.worldObj
+                    || !session.hasAppliedColumn(viewer.dimension,tile.xCoord>>4,tile.zCoord>>4)))
+                return OptionalInt.empty();
+        }
         var counter = (MenuPlayer)(Object)viewer;
         counter.highway$next();
         int id = counter.highway$id();

@@ -29,7 +29,14 @@ public final class WorldgenProbe {
 
         public static void main(String[] args) throws Exception {
             if ("server".equals(args[0])) ModEntrypoints.initializeServer();
-            else ModEntrypoints.initializeClient();
+            else {
+                ModEntrypoints.initializeClient();
+                Class.forName("net.minecraft.PlayerControllerMP",false,Target.class.getClassLoader()).getDeclaredMethods();
+                Class.forName("net.minecraft.Minecraft",false,Target.class.getClassLoader()).getDeclaredMethods();
+                Class.forName("net.minecraft.NetClientHandler",false,Target.class.getClassLoader()).getDeclaredMethods();
+                Class.forName("net.minecraft.ChunkProviderClient",false,Target.class.getClassLoader()).getDeclaredMethods();
+                Class.forName("net.minecraft.RenderGlobal",false,Target.class.getClassLoader()).getDeclaredMethods();
+            }
 
             if (System.getProperty("fabric.addMods") != null) {
                 var game = Target.class.getClassLoader();
@@ -167,6 +174,8 @@ public final class WorldgenProbe {
                         .registryOrThrow(prices).size() != 0) throw new AssertionError("Previous save leaked prices");
                 org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload.close(owner);
             }
+
+            if ("client".equals(args[0]) && (System.getProperty("fabric.addMods")==null || Boolean.getBoolean("probe.worldgenGrid"))) ClientColumnProbe.run();
 
             // R196 generator sample taken before custom world generation was added. No World or saved chunk needed.
             var generator = new ChunkProviderGenerate(null, 24680L, false);

@@ -328,6 +328,7 @@ public final class HighwayExports {
             "net.neoforged.neoforge.capabilities.CapabilityListenerHolder",
             "net.neoforged.neoforge.capabilities.ICapabilityInvalidationListener",
             "net.minecraft.core.BlockPos",
+            "net.minecraft.core.SectionPos",
             "net.minecraft.world.level.WorldBlockStateAccess",
             "net.minecraft.nbt.NbtOps",
             "net.minecraft.core.registries.Registries",

@@ -215,3 +215,67 @@ tasks.register('smokeJavaCompatibility', JavaExec) {
         if (home.present) args version.toString(), file(home.get()).absolutePath
     }
 }
+
+// Opt-in only. Requires a graphical session and the requested driver.
+def gridAccelerator = providers.gradleProperty('worldgen.accelerator')
+def gridOutput = layout.buildDirectory.dir(gridAccelerator.present ? 'smoke/worldgen-grid-accelerated' : 'smoke/worldgen-grid')
+def configureWorldgenGrid = { JavaExec task, String mode ->
+    task.group = 'verification'
+    task.description = 'Check R196 worldgen renderer grids and frames on a real display.'
+    task.classpath = files(sourceSets.smokeTest.output, launchClasspaths.client)
+    if (mode == 'vulkan') task.classpath += vulkanFiles
+    task.mainClass = 'smoke.WorldgenProbe'
+    task.args 'client'
+    task.systemProperty 'minecraft.path', gameJar.get().asFile.absolutePath
+    task.systemProperty 'fish.renderer', mode
+    task.systemProperty 'probe.worldgenGrid', 'true'
+    if (gridAccelerator.present) task.systemProperty 'fabric.addMods', file(gridAccelerator.get()).absolutePath
+    task.jvmArgs '--enable-native-access=ALL-UNNAMED', '-Djava.awt.headless=true'
+    if (hostPlatform == 'macos') task.jvmArgs '-XstartOnFirstThread'
+    task.workingDir = gridOutput.get().asFile
+    task.doFirst { workingDir.mkdirs() }
+}
+
+tasks.register('worldgenClientGrid', JavaExec) {
+    configureWorldgenGrid(it, providers.systemProperty('fish.renderer').getOrElse('opengl'))
+}
+
+def glFrames = tasks.register('worldgenOpenGLFrames', JavaExec) {
+    configureWorldgenGrid(it, 'opengl')
+}
+def vkFrames = tasks.register('worldgenVulkanFrames', JavaExec) {
+    configureWorldgenGrid(it, 'vulkan')
+    mustRunAfter glFrames
+}
+tasks.register('worldgenClientFrames', JavaExec) {
+    group = 'verification'
+    description = 'Capture and compare the same R196 terrain on OpenGL and Vulkan.'
+    dependsOn glFrames, vkFrames
+    classpath = sourceSets.smokeTest.output
+    mainClass = 'smoke.ClientFrameComparison'
+    systemProperty 'java.awt.headless', 'true'
+    workingDir = gridOutput.get().asFile
+}
+
+// Explicit desktop test. Each process gets its own game directory and a fresh save.
+tasks.register('worldgenMultiplayer', JavaExec) {
+    group = 'verification'
+    description = 'Run the worldgen fixture on localhost with two graphical R196 clients.'
+    def mod = project(':builtins:fish-highway')
+    def clients = files(launchClasspaths.client, vulkanFiles)
+    def servers = launchClasspaths.server
+    dependsOn ':builtins:fish-highway:worldgenHostJar', 'prepareLwjgl3Resources', clients, servers
+    systemProperty 'probe.resources', file('run/resourcepacks/MITE Resource Pack 1.6.4.zip').absolutePath
+    classpath = sourceSets.smokeTest.output
+    mainClass = 'smoke.WorldgenMultiplayer'
+    if (gridAccelerator.present) systemProperty 'probe.accelerator', file(gridAccelerator.get()).absolutePath
+    systemProperty 'probe.game', gameJar.get().asFile.absolutePath
+    systemProperty 'probe.assets', file(providers.gradleProperty('legacyAssetsDir').getOrElse('run/assets/virtual/legacy')).absolutePath
+    systemProperty 'probe.pack', mod.file('src/worldgenHost/data').absolutePath
+    systemProperty 'probe.root', layout.buildDirectory.dir('smoke/worldgen-multiplayer').get().asFile.absolutePath
+    doFirst {
+        systemProperty 'probe.mod', mod.tasks.named('worldgenHostJar',Jar).get().archiveFile.get().asFile.absolutePath
+        systemProperty 'probe.clients', clients.asPath
+        systemProperty 'probe.servers', servers.asPath
+    }
+}

@@ -21,6 +21,33 @@ public abstract class ServerPayloadMixin {
         if (ReloadSync.waiting(((NetServerHandler)(Object)this).netManager)) ci.cancel();
     }
 
+    @Inject(method={"handleDiggingPacket","handleBlockDestroy","handleRightClick","XXXhandlePlace"},
+            at=@At("HEAD"),cancellable=true,require=4)
+    private void highway$legacyCoordinates(CallbackInfo ci) {
+        var player = ((NetServerHandler)(Object)this).playerEntity;
+        if (player.worldObj.provider instanceof org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions.Provider)
+            ci.cancel();
+    }
+
+    @Inject(method="sendPacketToPlayer",at=@At("HEAD"),cancellable=true)
+    private void highway$blockCorrection(Packet packet,CallbackInfo ci) {
+        if (!(packet instanceof Packet53BlockChange || packet instanceof Packet130UpdateSign
+                || packet instanceof Packet132TileEntityData)) return;
+        var handler = (NetServerHandler)(Object)this;
+        var world = handler.playerEntity.worldObj;
+        if (world.provider instanceof org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions.Provider) {
+            ci.cancel();
+            var session = PayloadSession.of(handler.netManager);
+            int dimension = world.getDimensionId();
+            switch (packet) {
+                case Packet53BlockChange change -> session.changedBlock(dimension,change.xPosition,change.yPosition,change.zPosition);
+                case Packet130UpdateSign sign -> session.changedBlock(dimension,sign.xPosition,sign.yPosition,sign.zPosition);
+                case Packet132TileEntityData tile -> session.changedBlock(dimension,tile.xPosition,tile.yPosition,tile.zPosition);
+                default -> throw new AssertionError();
+            }
+        }
+    }
+
     @Inject(method = "handleCustomPayload", at = @At("HEAD"), cancellable = true)
     private void highway$receive(Packet250CustomPayload packet, CallbackInfo ci) {
         if (ReloadSync.ACK.equals(packet.channel)) {

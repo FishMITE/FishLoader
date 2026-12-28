@@ -17,6 +17,31 @@ public abstract class ChunkCacheStateMixin implements Highway.CachedStates {
     @Shadow private int chunkZ;
     @Shadow private Chunk[][] chunkArray;
 
+    // Preserve R196 neighbor brightness. Let the extended chunk handle the sky above
+    // the column and darkness below it instead of sampling the old boundary blocks.
+    @ModifyConstant(method={"getSkyBlockTypeBrightness","getSpecialBlockBrightness","getLightValueExt"},
+            constant=@Constant(expandZeroConditions=Constant.Condition.LESS_THAN_ZERO,ordinal=0),require=3,allow=3)
+    private int highway$lightFloor(int original) {
+        return ExtendedChunk.layout(((ChunkCache)(Object)this).getWorld())==null ? original : Integer.MIN_VALUE;
+    }
+
+    @ModifyConstant(method={"getSkyBlockTypeBrightness","getSpecialBlockBrightness"},
+            constant=@Constant(intValue=255,ordinal=0),require=2,allow=2)
+    private int highway$lightCeiling(int original) {
+        return ExtendedChunk.layout(((ChunkCache)(Object)this).getWorld())==null ? original : Integer.MAX_VALUE;
+    }
+
+    @ModifyConstant(method="getLightValueExt",constant=@Constant(intValue=256))
+    private int highway$lightEnd(int original) {
+        return ExtendedChunk.layout(((ChunkCache)(Object)this).getWorld())==null ? original : Integer.MAX_VALUE;
+    }
+
+    @ModifyConstant(method="getHeight",constant=@Constant(intValue=256))
+    private int highway$height(int original) {
+        var layout = ExtendedChunk.layout(((ChunkCache)(Object)this).getWorld());
+        return layout==null ? original : layout.physical().height();
+    }
+
     @Inject(method="getBlockId",cancellable=true,at=@At("HEAD"))
     private void highway$id(int x,int y,int z,CallbackInfoReturnable<Integer> ci) {
         if (ExtendedChunk.layout(((ChunkCache)(Object)this).getWorld())!=null) {

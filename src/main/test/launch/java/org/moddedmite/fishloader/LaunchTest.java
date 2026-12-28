@@ -141,6 +141,8 @@ class LaunchTest {
     void worldgenUnused(String side, @TempDir Path dir) throws Exception {
         var result = run(dir, classpath(side), Map.of("minecraft.path", GAME), "smoke.WorldgenProbe", side);
         result.expect("MITE generator sample verified");
+        if (side.equals("client")) result.expect("Client column lifecycle verified",
+                "Client mesh queue verified 24","Client mesh queue verified 16");
         assertFalse(result.output().contains("Worldgen external mod verified"));
         assertFalse(result.output().contains("Sampler verified"));
     }

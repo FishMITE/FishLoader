@@ -4,6 +4,8 @@ import java.util.Objects;
 import java.util.function.BiPredicate;
 import net.minecraft.*;
 import net.minecraft.resources.Identifier;
+import org.moddedmite.fishloader.builtin.highway.game.network.PayloadSession;
+import org.moddedmite.fishloader.builtin.highway.api.worldgen.HeightRange;
 
 /** Server thread only. The calling mod supplies its server-side access policy. */
 public final class PlayerTravel {
@@ -48,6 +50,7 @@ public final class PlayerTravel {
                 .filter(i -> layout.keys().get(i).equals(key)).findFirst().orElse(-1);
         if (id<0) return Result.UNKNOWN;
         if (id==source) return Result.SAME_WORLD;
+        if (id!=0 && !streaming(player,id)) return Result.DENIED;
         var from = layout.server().worldServerForDimension(source);
         var to = layout.server().worldServerForDimension(id);
         if (player.worldObj!=from || !from.playerEntities.contains(player)) return Result.INVALID_PLAYER;
@@ -81,7 +84,16 @@ public final class PlayerTravel {
         return transfer(player, from, to, target);
     }
 
+    private static boolean streaming(ServerPlayer player,int destination) {
+        return PayloadSession.of(player.playerNetServerHandler.netManager).canSwitchDimension(player.dimension,destination);
+    }
+
+    public static boolean transferring(ServerPlayer player,int destination) {
+        return MOVE.isBound() && MOVE.get().player==player && MOVE.get().to.getDimensionId()==destination;
+    }
+
     private static Result transfer(ServerPlayer player, WorldServer from, WorldServer to, Position landing) {
+        if (to.provider instanceof Dimensions.Provider && !streaming(player,to.getDimensionId())) return Result.DENIED;
         var manager = from.getMinecraftServer().getConfigurationManager();
         int id = to.provider.dimensionId;
         try {
@@ -102,8 +114,15 @@ public final class PlayerTravel {
         return player.dimension == id && player.worldObj == to ? Result.MOVED : Result.DENIED;
     }
 
+    private static final HeightRange CLASSIC = new HeightRange(0,256);
+
+    private static HeightRange heights(WorldServer world) {
+        return world.provider instanceof Dimensions.Provider provider ? provider.layout.physical() : CLASSIC;
+    }
+
     private static boolean inside(WorldServer world, Position p) {
-        return p.y>=1 && p.y<=254 && Math.abs(p.x)<29999872 && Math.abs(p.z)<29999872
+        var range = heights(world);
+        return p.y>=range.minY()+1 && p.y<=range.endY()-2 && Math.abs(p.x)<29999872 && Math.abs(p.z)<29999872
                 && world.isWithinBlockDomain((int)Math.floor(p.x-.3),(int)Math.floor(p.z-.3))
                 && world.isWithinBlockDomain((int)Math.floor(p.x+.3),(int)Math.floor(p.z+.3));
     }
@@ -121,10 +140,11 @@ public final class PlayerTravel {
 
     private static Position nearest(WorldServer world, Position p) {
         int y = (int)Math.floor(p.y);
-        for (int delta=0;delta<254;delta++) {
+        var range = heights(world);
+        for (int delta=0;delta<range.height()-2;delta++) {
             for (int sign : new int[]{1,-1}) {
                 int candidate = y+sign*delta;
-                if (candidate<1 || candidate>254) continue;
+                if (candidate<range.minY()+1 || candidate>range.endY()-2) continue;
                 var point = new Position(p.x,candidate,p.z);
                 if (safe(world,point)) return point;
             }

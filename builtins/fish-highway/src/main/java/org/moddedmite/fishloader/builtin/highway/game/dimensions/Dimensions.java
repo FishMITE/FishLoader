@@ -123,6 +123,10 @@ public final class Dimensions {
     }
 
     public static Chunk getChunkNow(World world,int x,int z) {
+        if (world.isRemote && world.provider instanceof Provider) {
+            var chunk = world.getChunkProvider().getChunkIfItExists(x,z);
+            return chunk==null || chunk.isEmpty() ? null : chunk;
+        }
         var session = active;
         if (session == null || session.owner()!=Thread.currentThread()
                 || !(world.provider instanceof Provider provider) || provider.layout==null
@@ -141,8 +145,10 @@ public final class Dimensions {
         var layout = active;
         if (layout == null || !layout.keys.containsKey(id)) return null;
         var key = layout.keys.get(id);
-        return new Provider(id,key,layout.factories.get(key),null,DimensionEnvironment.DEFAULT);
+        return new Provider(id,key,layout.factories.get(key),null,DimensionEnvironment.DEFAULT,layout.factories.get(key).layout());
     }
+
+    public interface SkyAccess { void highway$setSkyLight(boolean enabled); }
 
     public static final class Provider extends WorldProvider {
         private final ChunkGeneratorFactory factory;
@@ -164,10 +170,11 @@ public final class Dimensions {
         public boolean acceptsBiome(Identifier id) { return factory != null && factory.acceptsBiome(id); }
         public DimensionEnvironment environment() { return environment; }
 
-        Provider(int id, Identifier key, ChunkGeneratorFactory factory, BiomeGenBase fallback, DimensionEnvironment environment) {
+        Provider(int id, Identifier key, ChunkGeneratorFactory factory, BiomeGenBase fallback, DimensionEnvironment environment, DimensionManifest.Layout layout) {
             super(id,key.toString());
             this.factory = factory;
-            this.layout = factory == null ? null : factory.layout();
+            this.layout = Objects.requireNonNull(layout);
+            ((SkyAccess)(Object)this).highway$setSkyLight(layout.hasSkyLight());
             this.key = key;
             this.fallback = fallback;
             this.environment = environment;

@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.*;
 
 @Mixin(WorldProvider.class)
-public abstract class ProviderMixin {
+public abstract class ProviderMixin implements Dimensions.SkyAccess {
     @Mutable @Shadow @Final public boolean hasNoSky;
 
     @Inject(method="isSurfaceWorld",at=@At("HEAD"),cancellable=true)
@@ -26,12 +26,5 @@ public abstract class ProviderMixin {
         if (!((Object)this instanceof Dimensions.Provider)) Minecraft.setErrorMessage(message);
     }
 
-    @Inject(method="<init>", at=@At("RETURN"))
-    private void dimensions$sky(int id, String name, CallbackInfo ci) {
-        if ((Object)this instanceof Dimensions.Provider) {
-            var active = Dimensions.layout();
-            var key = active == null ? null : active.keys().get(id);
-            hasNoSky = key != null && !active.factories().get(key).layout().hasSkyLight();
-        }
-    }
+    @Override public void highway$setSkyLight(boolean enabled) { hasNoSky = !enabled; }
 }

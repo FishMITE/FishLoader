@@ -14,7 +14,7 @@
 | M1 纯计算 | B0、B1、D1、I | T03–T06 |
 | M2 宿主 | A1、C1、E、F | T07–T10 |
 | M3 完整生成 | B1、D1、I、J | T11–T13 |
-| M4 两端 | G、H | T14–T16 |
+| M4 两端（R196 已验收） | G、H | T14–T16 |
 | M5 发布 | L、P、Q | T17–T18，复跑 T01–T16 |
 
 ### 接口验收
@@ -70,13 +70,13 @@
 
 ### G · 协议、玩家交互和维度切换
 
-- [ ] 负责 DimensionLogin、维度表同步与客户端会话、网络 Mixin、ChunkPalettes、StateChanges 及扩展消息。先验证所有入口能在旧版坐标压缩前分流。按 `ChunkHolder.blockChanged/broadcastChanges` 收集发送，按对照表校验包名和接收方法。复用现有握手，定义注册表字典、区块完整与增量、客户端反向操作、重传和卸载语义。
-- [ ] 验收两名客户端、迟加入、重连、跨维度晚包、未协商连接、乱序或重复消息、非法段号、未知状态、超限长度。至少覆盖 Y=-1 与 255、0 与 256 两对会在旧编码中碰撞的位置，验证不能互相覆盖。局部 (3,15,4) 的 `sectionRelativePos` 应为 0x34F，`Strategy.getIndex` 应为 0xF43，另测负 Y 污染 XZ。
+- [x] 负责 DimensionLogin、维度表同步与客户端会话、网络 Mixin、ChunkPalettes、StateChanges 及扩展消息。先验证所有入口能在旧版坐标压缩前分流。按 `ChunkHolder.blockChanged/broadcastChanges` 收集发送，按对照表校验包名和接收方法。复用现有握手，定义注册表字典、区块完整与增量、客户端反向操作、重传和卸载语义。
+- [x] 验收两名客户端、迟加入、重连、跨维度晚包、未协商连接、乱序或重复消息、非法段号、未知状态、超限长度。至少覆盖 Y=-1 与 255、0 与 256 两对会在旧编码中碰撞的位置，验证不能互相覆盖。局部 (3,15,4) 的 `sectionRelativePos` 应为 0x34F，`Strategy.getIndex` 应为 0xF43，另测负 Y 污染 XZ。
 
 ### H · 客户端渲染
 
-- [ ] 负责新增客户端渲染 Mixin 和群系环境表现，按动态垂直范围组织网格，修复视锥、重建队列、雾、颜色及资源卸载。按 `ViewArea` 组织区段，按 `LevelExtractor.setSectionDirtyWithNeighbors` 标脏，验证 Y=-1 对应索引 3。只读 D1 提供的群系视图。专服不得加载图形类。
-- [ ] 验收底部、地表、顶端、洞内、跨维度、负 x/z、连续飞行与快速折返，保存同机位 OpenGL/Vulkan 截图及网格计数。可选加速器单独列测试组合。
+- [x] 负责新增客户端渲染 Mixin 和群系环境表现，按动态垂直范围组织网格，修复视锥、重建队列、雾、颜色及资源卸载。按 `ViewArea` 组织区段，按 `LevelExtractor.setSectionDirtyWithNeighbors` 标脏，验证 Y=-1 对应索引 3。只读 D1 提供的群系视图。专服不得加载图形类。
+- [x] 验收底部、地表、顶端、洞内、跨维度、负 x/z、连续飞行与快速折返，保存同机位 OpenGL/Vulkan 截图及网格计数。可选加速器单独列测试组合。
 
 ### I、J、L · 通用扩展与测试工具
 
@@ -179,7 +179,7 @@ DimensionTest 验证负高度及非法参数，DimensionBindingTest 验证同一
 
 ### C0 与 T02
 
-[宿主检查](../src/test/java/org/moddedmite/fishloader/builtin/highway/game/worldgen/HostHeightAuditTest.java)按[审计表](../src/test/resources/worldgen-m0/r196.tsv)核对方法描述符与指令计数，R196 共 80 条吻合。报告在 `build/modules/fish-highway/reports/worldgen-m0/r196.tsv`。井号表示整数常量，@ 表示调用名，其余为 JVM 操作码。计数包含同方法内所有匹配，后续注入需按具体调用方、描述符和局部指令选取。表中测试号指后续行为验收。尚未做 Mixin 命中测试。
+[宿主检查](../src/test/java/org/moddedmite/fishloader/builtin/highway/game/worldgen/HostHeightAuditTest.java)按[审计表](../src/test/resources/worldgen-m0/r196.tsv)核对方法描述符与指令计数，R196 共 82 条吻合。报告在 `build/modules/fish-highway/reports/worldgen-m0/r196.tsv`。井号表示整数常量，@ 表示调用名，其余为 JVM 操作码。计数包含同方法内所有匹配，后续注入需按具体调用方、描述符和局部指令选取。表中测试号指后续行为验收。尚未做 Mixin 命中测试。
 
 独立端 MinecraftServer 和集成端 IntegratedServer 各自实现 loadAllWorlds。两处均有一个 addWorldAccess 调用点，循环第 0 次已构造并保存主世界。A1 可在该处仅对主世界读取实际种子并绑定，失败时中止后续维度构造。getWorldDimensionIdFromIndex 每次循环均调用，首次调用时主世界还未构造。Chunk 的静态初始化从 World.getMaxBlockY 加一得到 skylight_bottom_initial_value，F 要在实例使用处按布局取值。
 
@@ -222,7 +222,7 @@ bash gradlew --offline :builtins:fish-highway:test checkWorldgenPacks checkBuilt
 外部 Mod 示例见 [WorldServerRoundTripTest](../src/worldgenHost/java/example/WorldServerRoundTripTest.java) 和 [B 的数据包](../src/worldgenHost/data/test)。测试 Mod 单独构建，正式 Mod 不注册这两个维度。
 
 - [Dimensions](../src/main/java/org/moddedmite/fishloader/builtin/highway/game/dimensions/Dimensions.java) 在 open 规划槽位，两条启动路径都在主世界可用后用真实种子 bind，全部工厂成功后才提交清单。使用 [ChunkGeneratorFactory](../src/main/java/org/moddedmite/fishloader/builtin/highway/game/dimensions/ChunkGeneratorFactory.java) 显式选择扩展档。调用方提供稳定的配置摘要、版本和按种子构造的生成器，状态表首项为空气。自定义源使用 `ChunkGenerator<BlockState,Identifier,NBTTagCompound>`。查询已加载区块和三维群系用 `Dimensions.getChunkNow` 和 `Dimensions.getBiome`。
-- [ExtendedChunk](../src/main/java/org/moddedmite/fishloader/builtin/highway/game/chunk/ExtendedChunk.java) 只在扩展维度的真实区块分配物理段。生成结果先写入未发布区块，TerrainPass 只对新生成的地形执行。扩展维度启用时旧登录表拒绝编码，客户端协议留待 M4。
+- [ExtendedChunk](../src/main/java/org/moddedmite/fishloader/builtin/highway/game/chunk/ExtendedChunk.java) 只在扩展维度的真实区块分配物理段。生成结果先写入未发布区块，TerrainPass 只对新生成的地形执行。M2 阶段曾禁止扩展档登录，M4 已接入布局协商。
 - [ExtendedChunkLoader](../src/main/java/org/moddedmite/fishloader/builtin/highway/game/serialization/ExtendedChunkLoader.java) 只在区域文件或槽位明确缺失时返回空值。主线程同步校验旧修订和新记录，替换成功后推进修订。R196 Anvil 处理实体、方块实体、计划刻与附件，[SerializableChunkData](../src/main/java/net/minecraft/world/level/chunk/storage/SerializableChunkData.java) 负责扩展段、群系边缘与校验。不要用旧版打开扩展测试档。
 - [LevelLightEngine](../src/main/java/net/minecraft/world/level/lighting/LevelLightEngine.java) 从光源和顶面重算，邻块加载时重新衔接，只访问已加载的邻块。代价为每次变化扫描至多 3×3 块。当前保存每段光照、宿主 HeightMap 和 PostProcessing，重开重建地表与光照。
 
@@ -257,3 +257,53 @@ bash gradlew --offline gameTest :builtins:fish-highway:worldgenRoundTrip
 - T12 通过 OperationRecoveryTest、RegionFailureTest 和双 JVM 夹具检查排程顺序、未知操作拒绝和三个区域副本。执行阶段模拟出队并修改方块，确认阶段保存。测试未强杀进程，未覆盖跨区块或外部存储事务。
 - T13 使用 WorldgenTypes 构造九类本地注册表。WorldgenPacks 构造时冻结。自定义生成器读取 generator.config，沿用 settings 和 biome_source。通过 Snapshot.createGenerator 选择实现。WorldgenTypeTest 验证冻结、重复、配置及引用错误、快照回滚、雕刻与生成。外部类型的半径声明和统一诊断字段仍待补齐。
 - 回归命令为 `bash gradlew --offline :builtins:fish-highway:test checkWorldgenPacks checkBuiltinBoundaries checkBuiltinIndex gameTest :builtins:fish-highway:worldgenRoundTrip`。查看 `build/modules/fish-highway/test-results/test/` 和 `build/modules/fish-highway/worldgen-host/runs/` 下本次运行的 create.passed、reopen.passed 及 checkpoint-0..2.mca。
+
+## M4 实施记录
+
+R196 的 G、H 已完成。T14–T16 在 M5 发布前随整套回归复跑。R195 未提供映射，不列入本次通过范围。
+
+- T14 配置阶段接入 PayloadSession 和 RegisterConfigurationTasksEvent。WorldgenSync 只为扩展档检查四个频道，分页确认后才允许进入 PLAY。WorldgenLayout 同时校验冻结注册表摘要、物理范围、生成范围和逻辑群系字典。DimensionLogin v2 再比对维度 ID、键与宿主群系集合。Provider 的天光来自本次协商。集成服经过 MemoryLogin，有扩展布局时禁止跳过协商直接激活。
+- T14 的 PLAY 频道已接入切换和确认。ChunkSubscriptions 在单测验证缺序、重同步合并、迟包、卸载、重订阅和提交前再次检查。WorldgenStream 接管扩展维度 ServerPlayer 的待发列表与 PlayerInstance 的卸载。每次更新最多发送一个已加载区块，新订阅和刷新交替。客户端先独立解码，再按订阅身份发布至 ChunkProviderClient。刷新保留实体列表，替换地形、光照、群系与高度图。旧方块实体会失效。FULL 和 DELTA 同步告示牌文字及普通箱、陷阱箱的空显示实体。扩展维度的旧 130、132 下行包不再直接应用。
+- T14 在切换确认前清空上一轮发布的区块，重生和断开也会清理，沿原 ChunkProviderClient 卸载并通知渲染更新。双 JVM 夹具复用 ClientColumns，模拟单连接切回经典维度再返回，检查卸载、重新订阅和另一连接的隔离。覆盖负高度告示牌文字更新与移除、箱子库存隔离、非法显示位置或数量。客户端离线切换验证见 T16。
+- T15 新增 net.minecraft.core.SectionPos 和 SectionChanges。WorldInteractionTest 验证负坐标、相差 256 格的同列位置、重复变更取最终值以及 63、64、65 格批次。PlayerManager.markBlockForUpdate 在旧坐标打包前合并受影响的订阅，连同周围八块刷新光照。点击、使用、放置和采掘事件取消时通过 StateChanges.correct 请求权威刷新。扩展维度屏蔽旧版交互请求。主手 ACTION 接入 PlayerControllerMP.sendDiggingPacket 和 Minecraft.clickMouse 的方块使用分支。服务端复核目标、面、手持物品、距离、世界保护和编辑权限，调用宿主 onBlockClicked、tryHarvestBlock 和 onPlayerRightClickChecked。采掘开始与完成需匹配同一次订阅、位置、工具、方块 ID 和元数据。
+- T14 增量按连接合并。DELTA 使用最终方块状态并携带两张高度图和光照，邻块使用 LIGHT。逻辑群系及边缘可通过 PayloadSession.changedBiomes 刷新。缺序和缓存缺失都会请求 FULL。双 JVM 夹具对比 63、64、65 格变更后的逐块编码，模拟主动丢弃一次更新和移除客户端缓存。
+- T15 在扩展维度实测负 Y 射线、拒绝远距离及无编辑权限的请求、重复包、事件取消、跨零放置和铁锹采掘。测试通过调整夹具世界时间模拟采掘耗时。World.getBlockTileEntity 等方法只改写隐式零比较，避免负高度污染列表初始下标与返回值。
+- T16 在 R196 RenderGlobal 中按物理段数分配网格，初始化和重定位使用绝对 Y，标脏前裁剪垂直范围。ClientSectionTest 覆盖上下边界和空交集。WorldgenProbe 在客户端加载 NetClientHandler、ChunkProviderClient 和 RenderGlobal 检查注入。Chunk.getAreLevelsEmpty 按闭区间裁剪并遍历相交段，包含网格边缘。ChunkCache 保留宿主邻块亮度逻辑，扩展范围的光照交给区块读取。双 JVM 测试覆盖 Y=-64 和 319 的网格、打包光照、合成亮度以及界外天光。
+- T16 在涉及扩展世界的切换中清空破坏进度、渲染列表和扫描游标。断开连接时补上 R196 跳过的 RenderGlobal 解绑，停止旧网格并清空重建队列与方块实体列表。ClientColumnProbe 使用离线连接夹具创建真实 WorldClient 和 ChunkProviderClient，检查区块覆盖、告示牌注册、卸载、经典高度恢复。无窗口分支用手工初始化的渲染队列检查上下界、重复标脏和解绑。
+- T16 图形探针在本机 Apple M2 Pro 上分别通过 OpenGL 2.1 和 Vulkan 1.4.350。使用 5×5 列和同一个 RenderGlobal，依次加载 24 段扩展世界、16 段无天光世界、经典世界。实测分配 600、400、400 个 WorldRenderer。每次在底部、顶部、底部重定位并检查每层坐标。两个扩展世界分别在上下边界构建并清空石块网格，每个世界计入两次非空重建。探针使用测试图标，保留独立游戏窗口和真实后端。
+- T16 的 ClientFrameProbe 在两个扩展维度各创建 20 列相同的石质测试地形，经 WorldgenChunkData 的 FULL 编解码与客户端缓存发布后，用 R196 WorldRenderer 编译并回放显示列表。按相对机位采集底层、跨段、顶层三帧。维度 2 起始 Y 为 -64、-8、304，维度 3 为 0、120、240。移动视锥至相对高度 +512 时所有测试段均不可见。恢复机位后两端分别绘制 20、31、20 个非空段。测试从 World 读取协商后的天空色与雾色，使用固定线性雾和测试纹理。该固定机位探针未覆盖完整 EntityRenderer 天气变化、资源包或可选加速器异步队列。玩家联机飞行见下文。
+- 同后端以底层为基准，RGB 三通道绝对差之和超过 8 的像素占比不得超过 1%。跨后端比较要求每通道平均绝对差不超过 3，三通道绝对差之和超过 48 的像素不超过 1%。这些是本探针的回归阈值。本机 1280×720 的六组对照中，跨后端每通道平均绝对差最大为 0.897（满量程 255），大差异像素最多约 0.025%。
+- 使用有图形会话的终端运行 `bash gradlew --offline worldgenClientFrames` 可依次启动两个后端并比较六组图像。12 张 PNG 和 comparison.csv 位于 `build/smoke/worldgen-grid/`。单后端可分别运行 `bash gradlew --offline -Dfish.renderer=opengl worldgenClientGrid` 和 `bash gradlew --offline -Dfish.renderer=vulkan worldgenClientGrid`。无窗口测试运行 `bash gradlew --offline launchTest --tests '*LaunchTest.worldgenUnused*'`。
+- WorldServerRoundTripTest 在新建与重开时用内存队列替代网络套接字，验证真实注册表、配置帧、任务和断开清理。两个维度分别验证地形快照往返与非法数据隔离。另在无天光维度创建两名 ServerPlayer，用独立连接与内存接收端验证分片快照、卸载、重订阅、空气覆盖和取消点击后的权威纠正。测试调用 streamChunks 驱动发送。
+
+### M4 双客户端联机验收
+
+在有图形会话、R196 和本地资源包的环境运行 `bash gradlew --offline worldgenMultiplayer`。任务在回环地址启动独立专服，GridOne 使用 OpenGL，GridTwo 使用 Vulkan。每次在 `build/smoke/worldgen-multiplayer/run-*/` 创建新测试世界，保留各进程的 probe.log 和两个客户端各六张截图。阶段文件只用于同步进度和核对结果。维度、区块和玩家操作经过游戏 TCP 连接传输。
+
+| 阶段 | 通过条件 |
+| --- | --- |
+| JOIN、SNAPSHOT | 两人在主世界就绪，传送至 test:markers，看到 Y=-64 和 319 的标记 |
+| REJOIN | GridOne 退出，专服确认只剩 GridTwo 后启动新的 GridOne 进程。恢复到维度 2 的原位置，重新协商布局、订阅中心列并比对摘要 |
+| DELTA | 两端收到底部发光方块和 Y=256 的石块 |
+| PLACED、HARVESTED | GridOne 对 Y=-1 的地面使用泥土，GridTwo 用铁锹采掘 Y=0 的泥土。两端看到放置与移除，同列 Y=256 保持不变。服务端核对操作者的手持物品、数量和损耗 |
+| OUTBOUND | GridOne 从 (6.5,0,8.5) 飞到 (-119.5,24,8.5)，依次进入第 -1 至 -8 列，卸载原点列。GridTwo 留在原点，不得收到远端列 |
+| RETURN_FLIGHT | 服务端在两列 Y=256 各放置金矿石。GridOne 收到远端变更后沿原路折返，卸载远端列并从新 FULL 看到原点修改。GridTwo 在原区块对象上收到相同修改 |
+| FLOOR、ASCENT、TOP | 传送至 Y=-63 落地。服务端在两人头顶临时打开 Y=-1 和 317 的通道。两端连续上升 381 格，逐段检查渲染器归属和坐标。服务端恢复平台并关闭飞行，双方在 Y=318 落地 |
+| NO_SKY、RETURNED | 切换至无天光的 test:noise，再返回主世界，检查旧扩展世界的中心列已卸载 |
+
+本机 13 个阶段通过。两个客户端各验证了从 -4 到 19 的 24 个垂直区段。每个扩展维度阶段均比较客户端与服务端对应列的 FULL 编码摘要。OUTBOUND 时 GridOne 比较 (-8,0)，其他情况比较 (0,0)。放置后泥土由 2 减至 1，采掘后铁锹损耗为 25。交互由客户端射线与 PayloadSession 驱动，未模拟鼠标按键。临时专服设置 allow-flight=true。飞行时客户端逐刻设定速度，使用宿主碰撞、移动包和观察列表。在下一列尚未加载时等待。水平往返共 252 格，跨越 16 次边界。重连前的进程日志保存在 GridOne/first.log。
+
+T16 的连续上升复现了传送无法覆盖的高度限制。R196 的 Entity.moveEntity 用 ±255.0 分别比较并截断位置，上升时两个后端都停在第 15 段。HeightEntityMixin 在扩展维度按物理最高方块 Y 加实体原点与脚部的偏移计算上限，下限保留相对 minY 向下 255 格的范围。经典世界保留宿主值。HostHeightAuditTest 核对两个 double 常量各两处，Mixin 同时限制注入数量。
+
+T14 的四个 worldgen 频道使用版本 2。WorldServerRoundTripTest 在客户端发布后扣留 FULL 确认，检查告示牌变更不会提前提交。放回重复确认后验证更新，再切出并返回原维度，重放上一轮同坐标、同 watchId 和序号的确认，检查旧 epoch 无法解锁新订阅。另模拟不回包的慢客户端，连续调度 12 次只取出 8 列，卸载一列后只再取出 1 列。联机探针在 SNAPSHOT、NO_SKY 检查两位玩家能在客户端世界中找到彼此，服务端在扩展维度各阶段均要求对应列已确认。实体追踪在 R196 的 forceSpawn 分支前检查确认状态。
+
+已移除实验传送开关。PlayerTravel 仍检查来源维度就绪、目标布局和传送上下文。已保存的扩展维度必须在服务端维度表和该连接已协商的 PLAY 布局中，才允许原地重登。缺失维度沿用管理员恢复流程。
+
+MenuSync.open 在调用工厂前检查玩家所在列，方块实体提供的菜单还检查所属世界和方块实体所在列。未确认时返回 OptionalInt.empty()，调用方可在确认后重试。专服夹具注册菜单频道，扣留 FULL 确认时工厂调用 0 次，放行后调用 1 次。测试覆盖工厂调用顺序，未模拟 GUI 按键。
+
+### 可选加速器组合
+
+在 worldgenMultiplayer 或 worldgenClientFrames 后追加 `-Pworldgen.accelerator=/绝对路径/fish-client-performance-0.1.000.jar`。当前模组声明双端环境，单独装在客户端时 FishLoader 会拒绝连接，联机任务给专服和客户端安装相同 jar。
+
+- Fish Client Performance 0.1.000 普通模式通过 13 个联机阶段和六组 OpenGL/Vulkan 同机位对照。三个世界的网格数依次为 600、400、400。每个后端在两个扩展世界各构建并清空两次边界网格。结果单独保存在 build/smoke/worldgen-grid-accelerated/。
+- 该版光追体素网格使用 16 位段掩码，忽略 Y<0 和 Y≥256 的编辑。对启用该网格且服务器声明扩展布局的连接，客户端登录时明确拒绝并提示 fish.rt.mode=off。此限制按连接生效。模式判定有单测，未实测 Windows RTX 硬件。

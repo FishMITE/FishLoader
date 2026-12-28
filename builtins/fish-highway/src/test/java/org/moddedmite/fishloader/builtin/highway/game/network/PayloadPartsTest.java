@@ -34,6 +34,22 @@ class PayloadPartsTest {
         assertThrows(IOException.class, () -> parts.accept(last(2), CLIENTBOUND, PayloadParts.TIMEOUT));
     }
 
+    @Test void idleTimeoutReleasesOnlyStaleFragments() throws IOException {
+        assertNull(parts.accept(first(1), CLIENTBOUND, 0));
+        assertNull(parts.accept(first(2), CLIENTBOUND, 1));
+        assertFalse(parts.expire(PayloadParts.TIMEOUT - 1));
+        assertTrue(parts.expire(PayloadParts.TIMEOUT));
+        assertFalse(parts.expire(PayloadParts.TIMEOUT));
+        assertArrayEquals(data, parts.accept(last(2), CLIENTBOUND, PayloadParts.TIMEOUT));
+        assertThrows(IOException.class, () -> parts.accept(last(1), CLIENTBOUND, PayloadParts.TIMEOUT));
+    }
+
+    @Test void laterFramesCannotHideAnExpiredMessage() throws IOException {
+        assertNull(parts.accept(first(1), CLIENTBOUND, 0));
+        var frame = new byte[]{PayloadWire.VERSION, PayloadWire.DATA};
+        assertThrows(IOException.class, () -> parts.accept(frame, CLIENTBOUND, PayloadParts.TIMEOUT));
+    }
+
     @Test void limits() throws IOException {
         for (int id = 1; id <= 4; id++) assertNull(parts.accept(first(id), CLIENTBOUND, 0));
         assertThrows(IOException.class, () -> parts.accept(first(5), CLIENTBOUND, 0));

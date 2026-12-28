@@ -240,6 +240,8 @@ public final class RegistryLayout {
         return layout;
     }
 
+    byte[] digest() { return digest.clone(); }
+
     public int size() {
         return 4 + digest.length + 2 * entities.length + 4 * (blocks.length + items.length + stats.length);
     }
