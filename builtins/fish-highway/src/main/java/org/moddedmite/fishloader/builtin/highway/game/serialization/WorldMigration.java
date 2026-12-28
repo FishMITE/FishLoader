@@ -88,7 +88,7 @@ public final class WorldMigration {
                         chunks += region(file, target, world, records,
                                 match.group(1) == null ? 0 : Integer.parseInt(match.group(1)),
                                 Integer.parseInt(match.group(2)), Integer.parseInt(match.group(3)));
-                    } else if (name.endsWith(".mca") || name.endsWith(".mcr")) {
+                    } else if (name.endsWith(".mca") || name.endsWith(".mcr") || name.endsWith(".wal")) {
                         throw new IOException("Unsupported region layout");
                     } else if (name.matches("(players|playerdata)/[^/]+[.]dat") || name.matches("(DIM-?[0-9]+/)?data/Village[.]dat")) {
                         var tag = read(file);

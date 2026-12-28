@@ -44,7 +44,7 @@ public final class WorldgenTypes<S> {
     public final InlineTypes<Placement> placements = new InlineTypes<>("structure placement",
             Set.of("minecraft:origin","minecraft:random_spread","minecraft:concentric_rings"),Placement::codec);
     public final InlineTypes<Generator<S>> generators = new InlineTypes<>("chunk generator",
-            Set.of("minecraft:noise"),Generator::codec);
+            Set.of("minecraft:noise","minecraft:flat"),Generator::codec);
 
     public WorldgenTypes() {
         this(new DensityTypes(),new BiomeLibrary.Types(),new MaterialConditionTypes(),

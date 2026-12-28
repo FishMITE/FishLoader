@@ -16,7 +16,7 @@ public abstract class StorageMixin {
         var layout = Dimensions.layout();
         if (layout == null || layout.storage() != (Object)this || !layout.keys().containsKey(provider.dimensionId))
             throw new IOException("Foreign dimension "+provider.dimensionId);
-        var path = layout.directory().resolve("DIM"+provider.dimensionId);
+        var path = layout.directory(dimension.key);
         Files.createDirectories(path);
         if (!Files.isDirectory(path,LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(path.resolve("region")))
             throw new IOException("Unsafe dimension directory "+path);

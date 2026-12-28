@@ -17,6 +17,8 @@ import net.minecraft.world.level.chunk.ChunkGenerator;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.BiomeEdits;
 import com.mojang.serialization.JsonOps;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.structure.TemplateNbt;
 import net.minecraft.world.level.levelgen.material.condition.MaterialCondition;
 import java.io.IOException;
 import java.nio.file.*;
@@ -173,23 +175,28 @@ public final class WorldgenPacks<S> {
         layers.put(DataMapLayers.path(type), new DataMapLayers.Layer<>(registry, type));
     }
 
-    private void applyMaps(HolderLookup.Provider lookup, List<Pack> packs, ICondition.IContext context,
-                           ConditionDiagnostics report) throws IOException {
+    private Map<Identifier,DataMapType<?,?>> mapTypes() {
         var types = new LinkedHashMap<>(localMaps);
         for (var type : DataMapLayers.dynamic()) {
             var old = types.putIfAbsent(DataMapLayers.path(type), type);
             if (old != null && old != type) throw new IllegalArgumentException("Duplicate map " + type.id());
         }
-        if (types.isEmpty()) return;
-        var layers = new TreeMap<Identifier,DataMapLayers.Layer<?,?>>();
-        var owners = new ArrayList<MappedRegistry<?>>();
-        types.values().forEach(t -> collectLayer(lookup, t, layers, owners));
+        return types;
+    }
+
+    private static ConditionalOps<JsonElement> mapOps(HolderLookup.Provider lookup,ICondition.IContext context) {
         var combined = lookup.withFallback(context.registries());
-        var ops = new ConditionalOps<>(JsonOps.INSTANCE, combined, new ConditionContext(combined, context::isModLoaded));
-        var storage = new MappedRegistry.DataMaps<>(owners);
+        return new ConditionalOps<>(JsonOps.INSTANCE,combined,new ConditionContext(combined,context::isModLoaded));
+    }
+
+    private Map<Identifier,List<Node>> readMaps(HolderLookup.Provider lookup, List<Pack> packs, ICondition.IContext context,
+                                               ConditionDiagnostics report) throws IOException {
+        var ids = new TreeSet<>(mapTypes().keySet());
+        var result = new TreeMap<Identifier,List<Node>>();
+        if (ids.isEmpty()) return result;
+        var ops = mapOps(lookup,context);
         for (var pack : packs.stream().sorted(Comparator.comparingInt(Pack::priority)).toList()) {
-            for (var entry : layers.entrySet()) {
-                var id = entry.getKey();
+            for (var id : ids) {
                 Path file = pack.data();
                 for (var part : (id.getNamespace()+"/data_maps/"+id.getPath()+".json").split("/", -1)) {
                     if (part.isEmpty() || part.equals("..") || part.equals(".")) throw new IOException("Invalid path " + id);
@@ -199,12 +206,25 @@ public final class WorldgenPacks<S> {
                 if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) continue;
                 try (var reader = Files.newBufferedReader(file)) {
                     report.filter(ops, JsonParser.parseReader(reader), pack.name(), "data_maps", id, file.toString())
-                            .ifPresent(body -> entry.getValue().apply(ops, body));
+                            .ifPresent(body -> result.computeIfAbsent(id,k -> new ArrayList<>()).add(new Node(body)));
                 } catch (RuntimeException e) {
                     throw new IllegalArgumentException("Pack " + pack.name() + " " + file + ": " + e.getMessage(), e);
                 }
             }
         }
+        return result;
+    }
+
+    private void applyMaps(HolderLookup.Provider lookup, Map<Identifier,List<Node>> maps, ICondition.IContext context) {
+        var types = mapTypes();
+        if (!types.keySet().containsAll(maps.keySet())) throw new IllegalArgumentException("Missing saved data map type");
+        if (types.isEmpty()) return;
+        var layers = new TreeMap<Identifier,DataMapLayers.Layer<?,?>>();
+        var owners = new ArrayList<MappedRegistry<?>>();
+        types.values().forEach(t -> collectLayer(lookup, t, layers, owners));
+        var ops = mapOps(lookup,context);
+        var storage = new MappedRegistry.DataMaps<>(owners);
+        maps.forEach((id,values) -> values.forEach(body -> layers.get(id).apply(ops,body.json())));
         var batch = new MappedRegistry.DataMaps.Batch();
         layers.values().forEach(layer -> layer.stage(batch));
         storage.publish(batch);
@@ -390,6 +410,30 @@ public final class WorldgenPacks<S> {
 
     private Loaded<S> readPacks(long seed, WorldgenRandom.Algorithm algorithm, List<Pack> packs,
                                 ICondition.IContext context, ConditionDiagnostics report) throws IOException {
+        var selected = select(packs,context,report);
+        var history = selected.history;
+        var files = selected.files;
+        var binary = new LinkedHashMap<Identifier,TemplateSource<S>>();
+        selected.binary.forEach((id,path) -> binary.put(id,states -> StructureTemplate.load(states,path)));
+        try {
+            var snapshot = decode(seed,algorithm,files,binary);
+            applyMaps(snapshot.lookup(),readMaps(snapshot.lookup(),packs,context,report),context);
+            return new Loaded<>(snapshot, history);
+        } catch (RuntimeException e) {
+            var message = String.valueOf(e.getMessage());
+            for (var origins : history.values()) {
+                var origin = origins.getLast();
+                if (message.contains(origin.file().toString()))
+                    throw new IllegalArgumentException("Pack "+origin.pack().name()+" "+message,e);
+            }
+            throw e;
+        }
+    }
+
+    private record Selection(Map<Type<?>,Map<Identifier,Document>> files, Map<Identifier,Path> binary,
+                             Map<Resource,List<Origin>> history) {}
+
+    private static Selection select(List<Pack> packs,ICondition.IContext context,ConditionDiagnostics report) throws IOException {
         var ops = new ConditionalOps<>(JsonOps.INSTANCE, context.registries(), context);
         var history = new LinkedHashMap<Resource,List<Origin>>();
         var files = new LinkedHashMap<Type<?>,Map<Identifier,Document>>();
@@ -436,26 +480,99 @@ public final class WorldgenPacks<S> {
             }
         }
         history.replaceAll((key,list) -> List.copyOf(list));
-        try {
-            var snapshot = decode(seed,algorithm,files,binary);
-            applyMaps(snapshot.lookup(), packs, context, report);
-            return new Loaded<>(snapshot, history);
-        } catch (RuntimeException e) {
-            var message = String.valueOf(e.getMessage());
-            for (var origins : history.values()) {
-                var origin = origins.getLast();
-                if (message.contains(origin.file().toString()))
-                    throw new IllegalArgumentException("Pack "+origin.pack().name()+" "+message,e);
-            }
-            throw e;
+        return new Selection(files,binary,history);
+    }
+
+    @FunctionalInterface
+    private interface TemplateSource<S> {
+        StructureTemplate<S> load(BiFunction<Identifier,Map<String,String>,S> states) throws IOException;
+    }
+
+    /** Winning documents after priority and condition filtering. No source path or executable callback is persisted. */
+    public record SavedPack(Map<Identifier,Map<Identifier,Node>> registries, Map<Identifier,String> templates,
+                            Map<Identifier,List<Node>> maps) {
+        public SavedPack {
+            var tables = new TreeMap<Identifier,Map<Identifier,Node>>();
+            registries.forEach((key,values) -> tables.put(key,Collections.unmodifiableMap(new TreeMap<>(values))));
+            registries = Collections.unmodifiableMap(tables);
+            templates = Collections.unmodifiableMap(new TreeMap<>(templates));
+            var layers = new TreeMap<Identifier,List<Node>>();
+            maps.forEach((key,values) -> layers.put(key,List.copyOf(values)));
+            maps = Collections.unmodifiableMap(layers);
+        }
+
+        public static final Codec<SavedPack> CODEC = RecordCodecBuilder.create(i -> i.group(
+                Codec.unboundedMap(Identifier.CODEC,Codec.unboundedMap(Identifier.CODEC,Node.CODEC))
+                        .fieldOf("registries").forGetter(SavedPack::registries),
+                Codec.unboundedMap(Identifier.CODEC,Codec.STRING).fieldOf("templates").forGetter(SavedPack::templates),
+                Codec.unboundedMap(Identifier.CODEC,Node.CODEC.listOf()).fieldOf("data_maps").forGetter(SavedPack::maps)
+        ).apply(i,SavedPack::new));
+
+        public <V> V get(Type<V> type,Identifier id) {
+            var node = registries.getOrDefault(type.key().identifier(),Map.of()).get(id);
+            if (node==null) throw new IllegalArgumentException("Missing "+type.key()+" "+id);
+            return type.codec().parse(JsonOps.INSTANCE,node.json()).getOrThrow(IllegalArgumentException::new);
         }
     }
 
-    private Snapshot<S> decode(long seed, WorldgenRandom.Algorithm algorithm,
-                               Map<Type<?>,Map<Identifier,Document>> files, Map<Identifier,Path> binary) throws IOException {
+    public SavedPack capture(List<Pack> packs, Identifier dimension) throws IOException {
+        var report = new ConditionDiagnostics(true);
+        var context = runtimeConditions();
+        try {
+            var selected = select(packs,context,report);
+            // Do not require another dimension's generator codec to reopen this one.
+            selected.files.get(LEVEL_STEM).keySet().retainAll(Set.of(dimension));
+            var lookup = lookup(selected.files);
+            lookup.registryOrThrow(LEVEL_STEM.key()).getValueOrThrow(dimension);
+            var values = new TreeMap<Identifier,Map<Identifier,Node>>();
+            selected.files.forEach((type,files) -> {
+                var entries = new TreeMap<Identifier,Node>();
+                files.forEach((id,doc) -> entries.put(id,new Node(doc.body)));
+                if (!entries.isEmpty()) values.put(type.key().identifier(),entries);
+            });
+            var binary = new TreeMap<Identifier,String>();
+            for (var entry : selected.binary.entrySet()) {
+                if (Files.size(entry.getValue())>(8L<<20)) throw new IOException("Oversized template "+entry.getKey());
+                binary.put(entry.getKey(),Base64.getEncoder().encodeToString(Files.readAllBytes(entry.getValue())));
+            }
+            var result = new SavedPack(values,binary,readMaps(lookup,packs,context,report));
+            report.finish(null,new Gson()::toJson);
+            return result;
+        } catch (IOException | RuntimeException failure) {
+            report.finish(failure,new Gson()::toJson);
+            throw failure;
+        }
+    }
+
+    public Snapshot<S> restore(long seed, WorldgenRandom.Algorithm algorithm, SavedPack saved) throws IOException {
+        var files = new LinkedHashMap<Type<?>,Map<Identifier,Document>>();
+        var unknown = new HashSet<>(saved.registries.keySet());
+        for (var type : TYPES) {
+            var id = type.key().identifier();
+            unknown.remove(id);
+            var documents = new TreeMap<Identifier,Document>(Comparator.comparing(Identifier::toString));
+            saved.registries.getOrDefault(id,Map.of()).forEach((key,node) ->
+                    documents.put(key,new Document(Path.of("saved-worldgen"),node.json())));
+            files.put(type,documents);
+        }
+        if (!unknown.isEmpty()) throw new IOException("Unknown saved worldgen registries "+unknown);
+        var binary = new LinkedHashMap<Identifier,TemplateSource<S>>();
+        saved.templates.forEach((id,data) -> binary.put(id,states ->
+                TemplateNbt.read(new java.io.ByteArrayInputStream(Base64.getDecoder().decode(data)),states)));
+        var snapshot = decode(seed,algorithm,files,binary);
+        applyMaps(snapshot.lookup(),saved.maps,runtimeConditions());
+        return snapshot;
+    }
+
+    private static HolderLookup.Provider lookup(Map<Type<?>,Map<Identifier,Document>> files) {
         var builder = new RegistrySetBuilder();
         for (var type : TYPES) load(builder,type,files.get(type));
-        var lookup = builder.build();
+        return builder.build();
+    }
+
+    private Snapshot<S> decode(long seed, WorldgenRandom.Algorithm algorithm,
+                               Map<Type<?>,Map<Identifier,Document>> files, Map<Identifier,TemplateSource<S>> binary) throws IOException {
+        var lookup = lookup(files);
         var noises = sources(lookup,NOISE,files.get(NOISE));
         var functions = sources(lookup,DENSITY,files.get(DENSITY));
         var bindings = new LinkedHashMap<NoiseSettings,DensityLibrary.Snapshot>();
@@ -514,6 +631,14 @@ public final class WorldgenPacks<S> {
             }
             catch (RuntimeException e) {
                 throw new IllegalArgumentException("$.generator.biome_source "+e.getMessage(),e);
+            }
+            if (generator.type().equals(FlatLevelSource.TYPE)) {
+                if (!stem.structureSets().isEmpty()) throw new IllegalArgumentException("Flat terrain has no structures");
+                var body = generator.config().orElseThrow().json().getAsJsonObject();
+                checkKeys(body,"layers");
+                var layers = FlatLevelSource.LAYERS.parse(JsonOps.INSTANCE,body).getOrThrow(IllegalArgumentException::new);
+                return Optional.<ChunkGenerator<S,Identifier,NBTTagCompound>>of(
+                        new FlatLevelSource<>(type,range,resolved.possibleBiomes(),layers,states));
             }
             if (generator.type().equals(Identifier.parse("minecraft:noise"))) {
                 if (generator.config().isPresent()) throw new IllegalArgumentException("Unexpected $.generator.config");
@@ -952,9 +1077,9 @@ public final class WorldgenPacks<S> {
 
     private Map<Identifier,StructureSet<S,Identifier>> structures(long seed, HolderLookup.Provider lookup,
                                                          Map<Type<?>,Map<Identifier,Document>> files,
-                                                         Map<Identifier,Path> binary) throws IOException {
+                                                         Map<Identifier,TemplateSource<S>> binary) throws IOException {
         var available = new HashMap<>(templates);
-        for (var entry : binary.entrySet()) available.put(entry.getKey(),StructureTemplate.load(templateStates,entry.getValue()));
+        for (var entry : binary.entrySet()) available.put(entry.getKey(),entry.getValue().load(templateStates));
         available.putAll(resolve(lookup,TEMPLATE,files.get(TEMPLATE),this::template));
         var pools = resolve(lookup,POOL,files.get(POOL),pool -> {
             for (var id : pool.templates()) require(available,id);

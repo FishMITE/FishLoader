@@ -792,7 +792,7 @@ public final class WorldServerRoundTripTest implements ModInitializer {
 
     private void verifyDamage(WorldServer world) throws Exception {
         // Corrupt a disposable test record, then restore the bytes for the normal reopen test.
-        var region = Dimensions.layout().directory().resolve("DIM"+world.getDimensionId()+"/region/r.-1.1.mca");
+        var region = Dimensions.layout().directory(KEY).resolve("region/r.-1.1.mca");
         byte[] good = Files.readAllBytes(region), damaged = good.clone();
         int sector = java.nio.ByteBuffer.wrap(good).getInt(4*(2+9*32))>>>8;
         damaged[sector*4096+5] ^= 1;
@@ -815,7 +815,7 @@ public final class WorldServerRoundTripTest implements ModInitializer {
     private void verifyRecovery(WorldServer world) throws Exception {
         for (int phase=0;phase<3;phase++) {
             int cx=96+32*phase, cz=91;
-            var region = Dimensions.layout().directory().resolve("DIM"+world.getDimensionId()+"/region/r."+(cx>>5)+".2.mca");
+            var region = Dimensions.layout().directory(KEY).resolve("region/r."+(cx>>5)+".2.mca");
             var snapshot = Path.of("checkpoint-"+phase+".mca");
             if (PASS.equals("create")) {
                 var chunk = world.getChunkFromChunkCoords(cx,cz);

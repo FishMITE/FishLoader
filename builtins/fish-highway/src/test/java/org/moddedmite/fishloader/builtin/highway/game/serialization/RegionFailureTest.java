@@ -6,6 +6,8 @@ import java.io.*;
 import java.nio.file.*;
 import java.util.*;
 import net.minecraft.NBTTagCompound;
+import net.minecraft.NBTTagDouble;
+import net.minecraft.world.level.chunk.storage.SerializableChunkData.ChunkHeightMigration;
 import net.minecraft.NBTTagList;
 import net.minecraft.resources.Identifier;
 import org.moddedmite.fishloader.builtin.highway.api.dimensions.DimensionManifest;
@@ -17,10 +19,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class RegionFailureTest {
     @TempDir Path dir;
 
-    @Test void rejectInvalidMetadataEvenWithFreshChecksum() throws IOException {
-        var range = new HeightRange(-16,32);
-        var layout = new DimensionManifest.Layout(range,range,32,true,false,0,"test:demo",1,1,"a".repeat(64));
-        var key = Identifier.parse("test:demo");
+    private static NBTTagCompound metadata(Identifier key,DimensionManifest.Layout layout) {
         var level = new NBTTagCompound();
         level.setInteger("xPos",-1);
         level.setInteger("zPos",3);
@@ -46,15 +45,31 @@ class RegionFailureTest {
             section.setInteger("SectionY",sy);
             sections.appendTag(section);
         }
+        return level;
+    }
+
+    @Test void rejectInvalidMetadataEvenWithFreshChecksum() throws IOException {
+        var range = new HeightRange(-16,32);
+        var layout = new DimensionManifest.Layout(range,range,32,true,false,0,"test:demo",1,1,"a".repeat(64));
+        var key = Identifier.parse("test:demo");
+        var level = metadata(key,layout);
         byte[] valid=SerializableChunkData.write(level);
         SerializableChunkData.parse(valid,key,layout,-1,3);
+        var next = new DimensionManifest.Layout(range,range,32,true,false,0,"test:demo",2,2,"b".repeat(64));
+        var upgraded = new DimensionManifest.Entry(2,next,true,"",List.of(layout.identity()));
+        SerializableChunkData.parse(valid,key,upgraded,-1,3);
+        assertThrows(RegistrySerializationException.class,() -> SerializableChunkData.parse(valid,key,next,-1,3));
+        var mixed = (NBTTagCompound)level.copy();
+        mixed.getCompoundTag(SerializableChunkData.KEY).setInteger("GenerationVersion",2);
+        var invalid = SerializableChunkData.write(mixed);
+        assertThrows(RegistrySerializationException.class,() -> SerializableChunkData.parse(invalid,key,upgraded,-1,3));
         assertThrows(RegistrySerializationException.class,() -> SerializableChunkData.parse(valid,key,layout,-1,4));
         assertThrows(IOException.class,() -> BoundedNbt.parse(Arrays.copyOf(valid,valid.length-1)));
         for (String field : List.of("version","section","checksum","operations")) {
             var copy = (NBTTagCompound)level.copy();
             var data = copy.getCompoundTag(SerializableChunkData.KEY);
             data.removeTag("Checksum");
-            if (field.equals("version")) data.setInteger("Version",3);
+            if (field.equals("version")) data.setInteger("Version",4);
             if (field.equals("operations")) data.setTag("Operations",new NBTTagList());
             if (field.equals("section")) ((NBTTagCompound)data.getTagList("Sections").tagAt(1)).setInteger("SectionY",-1);
             var bytes = SerializableChunkData.write(copy);
@@ -69,6 +84,48 @@ class RegionFailureTest {
             var failure=assertThrows(RegistrySerializationException.class,
                     () -> SerializableChunkData.parse(damaged,key,layout,-1,3));
             assertTrue(failure.getMessage().toLowerCase(Locale.ROOT).contains(field),failure.getMessage());
+        }
+    }
+
+    private static NBTTagCompound entity(double y) {
+        var pos = new NBTTagList();
+        for (double value : new double[]{0.5,y,0.5}) pos.appendTag(new NBTTagDouble("",value));
+        var entity = new NBTTagCompound();
+        entity.setTag("Pos",pos);
+        return entity;
+    }
+
+    @Test void entityAndMountPositionsUseAbsoluteHalfOpenBounds() throws IOException {
+        var range = new HeightRange(-32,64);
+        ChunkHeightMigration.checkEntity(entity(-32),range);
+        ChunkHeightMigration.checkEntity(entity(31.999),range);
+        for (double y : new double[]{-32.1,32,Double.NaN}) {
+            var player = entity(0);
+            player.setCompoundTag("Riding",entity(y));
+            assertThrows(IOException.class,() -> ChunkHeightMigration.checkEntity(player,range));
+        }
+    }
+
+    @Test void croppingRejectsEntitiesTilesAndTicksBeforeRemovingSections() throws IOException {
+        var range = new HeightRange(-16,32);
+        var smaller = new HeightRange(0,16);
+        var key = Identifier.parse("test:moon");
+        var old = new DimensionManifest.Layout(range,range,32,true,false,0,"test:demo",1,1,"a".repeat(64));
+        var next = new DimensionManifest.Layout(smaller,smaller,16,true,false,0,"test:demo",2,2,"b".repeat(64));
+        var source = new DimensionManifest.Entry(2,old,true,"");
+        var target = new DimensionManifest.Entry(2,next,true,"",List.of(old.identity()));
+        var level = metadata(key,old);
+        for (var name : List.of("EntityData","TileEntityData","TileTicks")) {
+            var copy = (NBTTagCompound)level.copy();
+            var pending = new NBTTagList();
+            var entry = entity(-1);
+            entry.setInteger("y",-1);
+            pending.appendTag(entry);
+            copy.setTag(name,pending);
+            var bytes = SerializableChunkData.write(copy);
+            var error = assertThrows(IOException.class,
+                    () -> ChunkHeightMigration.convert(bytes,key,source,target,-1,3,id -> true));
+            assertTrue(error.getMessage().contains("outside new height"),error.getMessage());
         }
     }
 

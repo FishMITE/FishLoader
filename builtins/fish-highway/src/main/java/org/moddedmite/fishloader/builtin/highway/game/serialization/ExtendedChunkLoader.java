@@ -10,15 +10,17 @@ import org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions;
 import org.moddedmite.fishloader.builtin.highway.game.mixin.serialization.AnvilAccess;
 import org.moddedmite.fishloader.builtin.highway.game.chunk.ExtendedChunk;
 
-/** Synchronous owner-thread I/O. Only an absent region entry may fall through to generation. */
+/** Only an absent region entry may fall through to generation. All host objects stay on the owner thread. */
 public final class ExtendedChunkLoader implements IChunkLoader {
     private final RegionStorage storage;
+    private final DimensionIO io;
     private final Dimensions.Provider provider;
     private final AnvilAccess codec;
 
     public ExtendedChunkLoader(Path directory, Dimensions.Provider provider) {
         this.provider = provider;
-        storage = new RegionStorage(directory.resolve("region"));
+        io = Dimensions.layout().io();
+        storage = io.storage(directory.resolve("region"));
         codec = (AnvilAccess)(Object)new AnvilChunkLoader(directory.toFile());
     }
 
@@ -32,11 +34,12 @@ public final class ExtendedChunkLoader implements IChunkLoader {
     public synchronized Chunk loadChunk(World world,int x,int z) {
         check(world);
         try {
-            var bytes = storage.read(x,z);
+            var bytes = io.read(storage,x,z);
             if (bytes.isEmpty()) return null;
             Dimensions.discardTerrain(world,x,z);
             var level = SerializableChunkData.parse(bytes.get(),provider,x,z);
             var chunk = codec.highway$read(world,level);
+            ExtendedChunk.of(chunk).recordStorage(RegionStorage.stamp(bytes.get()));
             return ExtendedChunk.loaded(chunk);
         } catch (Exception failure) {
             Dimensions.discardTerrain(world,x,z);
@@ -49,7 +52,7 @@ public final class ExtendedChunkLoader implements IChunkLoader {
         var loaded = Dimensions.getChunkNow(world,x,z);
         if (loaded!=null) return Optional.of(ExtendedChunk.of(loaded).structures.starts());
         try {
-            var bytes = storage.read(x,z);
+            var bytes = io.read(storage,x,z);
             if (bytes.isEmpty()) return Optional.empty();
             var level = SerializableChunkData.parse(bytes.get(),provider,x,z);
             return Optional.of(StructureStorage.read(level.getCompoundTag(SerializableChunkData.KEY),
@@ -60,33 +63,34 @@ public final class ExtendedChunkLoader implements IChunkLoader {
     }
 
     public void saveChunk(World world,Chunk chunk) {
-        save(world,chunk,List.of());
+        save(world,chunk,List.of(),false);
     }
 
     /** Commit entities, tiles and the host's recoverable TileTicks before exposing any scheduled work. */
     public synchronized void prepare(World world,Chunk chunk,List<GenerationTicks> ticks) {
-        save(world,chunk,ticks);
+        save(world,chunk,ticks,true);
         for (var tick : ticks) tick.schedule(world);
     }
 
-    private synchronized void save(World world,Chunk chunk,List<GenerationTicks> ticks) {
+    private synchronized void save(World world,Chunk chunk,List<GenerationTicks> ticks,boolean prepare) {
         check(world);
         int x=chunk.xPosition, z=chunk.zPosition;
         try {
             world.checkSessionLock();
             var data = ExtendedChunk.of(chunk);
-            var old = storage.read(x,z);
-            long revision = old.isEmpty() ? 0 : SerializableChunkData.parse(old.get(),provider,x,z)
-                    .getCompoundTag(SerializableChunkData.KEY).getLong("Revision");
-            if (chunk.worldObj != world || revision != data.revision)
+            var previous = data.storageStamp();
+            if (chunk.worldObj!=world || (prepare && previous!=null))
                 throw new RegistrySerializationException("Stale chunk revision");
             var level = new NBTTagCompound();
             codec.highway$write(chunk,world,level);
             GenerationTicks.append(level,chunk,ticks);
             var bytes = SerializableChunkData.write(level);
             SerializableChunkData.parse(bytes,provider,x,z);
-            storage.write(x,z,bytes);
+            var stamp = RegionStorage.stamp(bytes);
+            if (prepare) io.prepare(storage,x,z,bytes);
+            else io.enqueue(storage,x,z,previous,bytes,() -> chunk.isModified = true);
             data.revision++;
+            data.recordStorage(stamp);
         } catch (Exception failure) {
             chunk.isModified = true;
             throw new RegistrySerializationException("Cannot save extended chunk "+provider.key+" "+x+","+z+" "+failure.getMessage(),failure);
@@ -95,5 +99,5 @@ public final class ExtendedChunkLoader implements IChunkLoader {
 
     public void saveExtraChunkData(World world,Chunk chunk) {}
     public void chunkTick() {}
-    public void saveExtraData() {}
+    public void saveExtraData() { io.flush(); }
 }

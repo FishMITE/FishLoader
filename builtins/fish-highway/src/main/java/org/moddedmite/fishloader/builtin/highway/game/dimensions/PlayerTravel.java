@@ -1,6 +1,9 @@
 package org.moddedmite.fishloader.builtin.highway.game.dimensions;
 
 import java.util.Objects;
+import java.io.IOException;
+import java.nio.file.*;
+import com.google.gson.JsonObject;
 import java.util.function.BiPredicate;
 import net.minecraft.*;
 import net.minecraft.resources.Identifier;
@@ -150,6 +153,45 @@ public final class PlayerTravel {
             }
         }
         return null;
+    }
+
+    /** Save the original position before moving a stranded player. Never auto-return to an old position. */
+    public static boolean recover(Dimensions.Layout layout, ServerPlayer player, NBTTagCompound savedPlayer) throws IOException {
+        int id = player.dimension;
+        if (layout.owner()!=Thread.currentThread() || player.mcServer!=layout.server()
+                || (id>=-2 && id<=1) || layout.keys().containsKey(id)) return false;
+        var offline = layout.offline(id).orElse(null);
+        if (offline==null && !player.getCommandSenderName().equals(System.getProperty("fish.dimensions.recoverPlayer")))
+            return false;
+        // R196 attaches the saved mount after setting the login world.
+        if (player.ridingEntity!=null || player.riddenByEntity!=null || (savedPlayer!=null && savedPlayer.hasKey("Riding")))
+            return false;
+        var world = layout.server().worldServerForDimension(0);
+        var p = spawn(world);
+        if (p==null) return false;
+        if (offline!=null) {
+            layout.storage().checkSessionLock();
+            var dir = layout.directory().resolve("fish-player-recovery");
+            Files.createDirectories(dir);
+            if (!Files.isDirectory(dir,LinkOption.NOFOLLOW_LINKS)) throw new IOException("Unsafe recovery directory "+dir);
+            var origin = new JsonObject();
+            origin.addProperty("player",player.getCommandSenderName());
+            origin.addProperty("dimension",offline.toString());
+            origin.addProperty("id",player.dimension);
+            origin.addProperty("x",player.posX);
+            origin.addProperty("y",player.posY);
+            origin.addProperty("z",player.posZ);
+            var file = Files.createTempFile(dir,"origin-",".json");
+            Files.writeString(file,origin.toString());
+            System.getLogger(PlayerTravel.class.getName()).log(System.Logger.Level.WARNING,
+                    "Returning "+player.getCommandSenderName()+" from "+offline+" to spawn. Origin saved in "+file);
+        }
+        player.dimension = 0;
+        player.setWorld(world);
+        player.setPosition(p.x(),p.y(),p.z());
+        player.motionX = player.motionY = player.motionZ = 0;
+        player.fallDistance = 0;
+        return true;
     }
 
     public static Position spawn(WorldServer world) {

@@ -39,10 +39,12 @@ def loader = rootProject.tasks.named('shadowJar',Jar).flatMap { it.archiveFile }
     def client = side=='Client'
     def dir = new File(run,side)
     def previous = null
-    ['classic','create','reopen','return'].each { phase ->
+    def phases = client ? ['classic','create','reopen','return'] : ['classic','create','upgrade','offline','preserved','reopen','convert','migrated','return']
+    phases.each { phase ->
         def dependency = previous
-        def extended = phase in ['create','reopen']
-        def name = extended ? 'extended' : 'classic'
+        def extended = phase in ['create','upgrade','reopen','convert','migrated']
+        def hasManifest = extended || phase in ['offline','preserved']
+        def name = phase in ['convert','migrated'] ? phase : hasManifest ? 'extended' : 'classic'
         previous = tasks.register("worldgenDistribution${side}${phase.capitalize()}",JavaExec) {
             group = 'verification'
             dependsOn mods.values()
@@ -55,6 +57,7 @@ def loader = rootProject.tasks.named('shadowJar',Jar).flatMap { it.archiveFile }
             workingDir dir
             systemProperties 'minecraft.client.jar':game.get().asFile.absolutePath, 'java.awt.headless':'true',
                     'distribution.pass':phase, 'distribution.dev':development
+            if (phase in ['offline','preserved']) systemProperty 'fish.dimensions.preserveMissing','true'
             if (development) {
                 def selected = extended ? unpacked.values() : [unpacked.observer]
                 dependsOn selected
@@ -108,7 +111,7 @@ def loader = rootProject.tasks.named('shadowJar',Jar).flatMap { it.archiveFile }
             doLast {
                 if (!new File(dir,"${phase}.passed").isFile()) throw new GradleException("Incomplete ${phase} in ${dir}")
                 def save = new File(dir,(client ? 'MITE/saves/1.6.4/' : '')+name)
-                if (!new File(save,'level.dat').isFile() || new File(save,'fish-dimensions.tsv').exists()!=extended) throw new GradleException("Manifest mismatch in ${save}")
+                if (!new File(save,'level.dat').isFile() || new File(save,'fish-dimensions.tsv').exists()!=hasManifest) throw new GradleException("Manifest mismatch in ${save}")
                 if (!client) {
                     // The combined R196 host resolves Minecraft and WorldClient even with no extension.
                     def loaded = new File(dir,"${phase}.classes").readLines().collect { it.split(' ')[1] }.toSet()

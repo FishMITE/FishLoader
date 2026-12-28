@@ -1,9 +1,15 @@
 package org.moddedmite.fishloader.builtin.highway.game.dimensions;
 
 import org.moddedmite.fishloader.builtin.highway.game.serialization.ExtendedChunkLoader;
+import org.moddedmite.fishloader.builtin.highway.game.serialization.DimensionIO;
+import org.moddedmite.fishloader.builtin.highway.game.serialization.RegistryPreservation;
 
 import org.moddedmite.fishloader.builtin.highway.api.dimensions.DimensionEnvironment;
 import java.io.*;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.FlatLevelSource;
+import com.mojang.serialization.MapCodec;
+import net.minecraft.world.level.block.state.BlockState;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenTypes;
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.PreparedTerrain;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -12,6 +18,7 @@ import net.minecraft.*;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import org.moddedmite.fishloader.builtin.highway.api.dimensions.DimensionManifest;
+import org.moddedmite.fishloader.builtin.highway.api.dimensions.DimensionManifest.UpgradePolicy;
 import org.moddedmite.fishloader.builtin.highway.game.mixin.dimensions.DirectoryAccess;
 
 /** Register during mod initialization. Factories are invoked separately for each world. */
@@ -22,7 +29,17 @@ public final class Dimensions {
         Map<Identifier,ChunkGeneratorFactory> load(Path save) throws IOException;
     }
 
+    @FunctionalInterface
+    public interface DefinitionSource {
+        DimensionDefinition create(Path save) throws IOException;
+    }
+
+    private static final Map<Identifier,DefinitionSource> definitions = new LinkedHashMap<>();
+    private static final Map<Identifier,MapCodec<? extends WorldgenTypes.Generator<BlockState>>> generators = new HashMap<>();
+    private static final Set<Identifier> BUILTINS = Set.of(Identifier.parse("minecraft:noise"),
+            FlatLevelSource.TYPE);
     private static final List<Source> sources = new ArrayList<>();
+    private static final Map<Identifier,UpgradePolicy> policies = new HashMap<>();
     private static final Set<Integer> reserved = new HashSet<>();
     private static volatile Layout active;
     private static Pending pending;
@@ -31,7 +48,9 @@ public final class Dimensions {
     public static Optional<TerrainPrefetch> prefetch() { return Optional.ofNullable(prefetch); }
 
     public static void tick(MinecraftServer server) {
-        if (prefetch!=null && active!=null && active.server()==server) prefetch.tick();
+        if (active==null || active.server()!=server) return;
+        active.io.tick();
+        if (prefetch!=null) prefetch.tick();
     }
 
     public static Optional<PreparedTerrain> claimTerrain(World world,int x,int z) {
@@ -41,27 +60,87 @@ public final class Dimensions {
     public static void discardTerrain(World world,int x,int z) {
         if (prefetch!=null) prefetch.discard(world,x,z);
     }
-    private record Pending(Layout layout, DimensionManifest.Plan<Identifier> plan, WorldServer[] worlds, long[][] times) {}
+    private record Pending(Layout layout, DimensionManifest.Plan<Identifier> plan, DimensionSnapshots snapshots, WorldServer[] worlds, long[][] times) {}
 
     public static synchronized void register(Source source) {
         if (active != null || pending != null) throw new IllegalStateException("Late dimension registration");
         sources.add(Objects.requireNonNull(source));
     }
 
+    /** Set during initialization. Server operators may override the choice per dimension at startup. */
+    public static synchronized void upgradePolicy(Identifier key, UpgradePolicy policy) {
+        if (active!=null || pending!=null || policies.putIfAbsent(Objects.requireNonNull(key),Objects.requireNonNull(policy))!=null)
+            throw new IllegalStateException("Duplicate or late upgrade policy for "+key);
+    }
+
+    private static UpgradePolicy policy(Identifier key) {
+        var fallback = policies.getOrDefault(key,UpgradePolicy.KEEP_EXISTING);
+        var selected = UpgradePolicy.valueOf(System.getProperty("fish.dimensions.upgrade."+key,fallback.name()));
+        if (selected==UpgradePolicy.MIGRATE)
+            throw new IllegalArgumentException("Use DimensionMigration.copy on a closed save for "+key);
+        return selected;
+    }
+
+    /** With KEEP_EXISTING the source is called only when first adding the dimension to a save. */
+    public static synchronized void registerDefinition(Identifier key, DefinitionSource source) {
+        if (active!=null || pending!=null || Objects.requireNonNull(key).equals(PlayerTravel.OVERWORLD)
+                || definitions.putIfAbsent(key,Objects.requireNonNull(source))!=null)
+            throw new IllegalStateException("Reserved, duplicate or late dimension "+key);
+    }
+
+    public static synchronized void registerGenerator(Identifier key,
+            MapCodec<? extends WorldgenTypes.Generator<BlockState>> codec) {
+        if (active!=null || pending!=null || BUILTINS.contains(key)
+                || generators.putIfAbsent(key,Objects.requireNonNull(codec))!=null)
+            throw new IllegalStateException("Reserved, duplicate or late generator "+key);
+    }
+
+    static synchronized WorldgenTypes<BlockState> generatorTypes() {
+        var types = new WorldgenTypes<BlockState>();
+        generators.forEach(types.generators::register);
+        return types;
+    }
+
+    static synchronized DimensionManifest.Catalog<Identifier> offlineCatalog(Path directory) throws IOException {
+        for (var layout : new Layout[]{active,pending==null ? null : pending.layout})
+            if (layout!=null && Files.isSameFile(directory,layout.directory)) throw new IOException("Close the world before migration");
+        return DimensionManifest.load(directory,reserved,Identifier::parse);
+    }
+
     public static synchronized void reserve(int id) {
         if (active != null || pending != null || !reserved.add(id)) throw new IllegalStateException("Duplicate or late ID "+id);
     }
 
+    public enum Status { ACTIVE, OFFLINE }
+
     public record Layout(MinecraftServer server, Thread owner, ISaveHandler storage, Path directory, List<Integer> ids,
-                         Map<Integer,Identifier> keys, Map<Identifier,ChunkGeneratorFactory> factories) {}
+                         Map<Integer,Identifier> keys, Map<Identifier,ChunkGeneratorFactory> factories,
+                         Map<Identifier,DimensionManifest.Entry> entries, DimensionIO io) {
+        public Status status(Identifier key) {
+            if (!entries.containsKey(key)) throw new IllegalArgumentException("Unknown dimension "+key);
+            return factories.containsKey(key) ? Status.ACTIVE : Status.OFFLINE;
+        }
+
+        public Optional<Identifier> offline(int id) {
+            if (keys.containsKey(id)) return Optional.empty();
+            return entries.entrySet().stream().filter(e -> e.getValue().id()==id).map(Map.Entry::getKey).findFirst();
+        }
+
+        public Path directory(Identifier key) throws IOException {
+            return entries.get(key).directory(directory,key);
+        }
+    }
 
     public static synchronized void open(MinecraftServer server, ISaveHandler storage) throws IOException {
         if (active != null || pending != null) throw new IllegalStateException("Another save is active");
         Path directory = ((DirectoryAccess)storage).dimensions$directory().toPath();
-        if (sources.isEmpty() && Files.notExists(directory.resolve("fish-dimensions.tsv"))) return;
+        if (sources.isEmpty() && definitions.isEmpty() && Files.notExists(directory.resolve("fish-dimensions.tsv"),java.nio.file.LinkOption.NOFOLLOW_LINKS)) return;
         if (!(storage instanceof AnvilSaveHandler) || server.worldServers.length != 4)
             throw new IOException("Unsupported storage or dimension layout");
         storage.checkSessionLock();
+        var catalog = DimensionManifest.load(directory,reserved,Identifier::parse);
+        if (catalog.entries().containsKey(PlayerTravel.OVERWORLD)) throw new IOException("Reserved dimension in save");
+        var blocked = ((RegistryPreservation.Access)storage).highway$preservation().prepare(directory,catalog.entries());
         Map<Identifier,ChunkGeneratorFactory> factories = new LinkedHashMap<>();
         var opened = new ArrayList<ChunkGeneratorFactory>();
         try {
@@ -71,17 +150,69 @@ public final class Dimensions {
                 opened.addAll(loaded.values());
                 for (var entry : loaded.entrySet()) {
                     var key = entry.getKey();
+                    if (blocked.contains(key)) {
+                        entry.getValue().close();
+                        continue;
+                    }
                     if (key.equals(PlayerTravel.OVERWORLD)) throw new IOException("Reserved dimension "+key);
                     if (factories.putIfAbsent(key,entry.getValue()) != null) throw new IOException("Duplicate dimension "+key);
                     layouts.put(key,entry.getValue().layout());
                 }
             }
-            var plan = DimensionManifest.plan(directory,layouts,reserved,Identifier::parse);
+            var upgrade = new HashSet<Identifier>();
+            for (var key : factories.keySet()) {
+                if (policy(key)==UpgradePolicy.NEW_CHUNKS_ONLY) upgrade.add(key);
+            }
+            var snapshots = new DimensionSnapshots(directory);
+            var hashes = new LinkedHashMap<Identifier,String>();
+            catalog.entries().forEach((key,entry) -> {
+                if (!blocked.contains(key) && !entry.snapshot().isEmpty()) hashes.put(key,entry.snapshot());
+            });
+            for (var pair : definitions.entrySet()) {
+                var key = pair.getKey();
+                if (blocked.contains(key)) continue;
+                var saved = catalog.entries().get(key);
+                if (saved!=null && saved.snapshot().isEmpty())
+                    throw new IOException("Cannot replace a code-only dimension without migration: "+key);
+                if (saved!=null && policy(key)==UpgradePolicy.KEEP_EXISTING) continue;
+                var next = pair.getValue().create(directory);
+                if (!next.key().equals(key)) throw new IOException("Wrong definition for "+key);
+                if (saved!=null) {
+                    var old = snapshots.load(key,saved.snapshot());
+                    if (!old.layout(saved.snapshot()).equals(saved.layout())) throw new IOException("Snapshot layout mismatch "+key);
+                    if (old.sameConfiguration(next)) continue;
+                    old.checkUpgrade(next);
+                    upgrade.add(key);
+                }
+                hashes.put(key,snapshots.stage(next));
+            }
+            for (var pair : hashes.entrySet()) {
+                var key = pair.getKey();
+                if (factories.containsKey(key)) throw new IOException("Duplicate dimension "+key);
+                var definition = snapshots.load(key,pair.getValue());
+                var layout = definition.layout(pair.getValue());
+                var generator = Identifier.parse(layout.generatorKey());
+                var saved = catalog.entries().get(key);
+                if (saved!=null && !upgrade.contains(key) && !saved.layout().equals(layout)) throw new IOException("Snapshot layout mismatch "+key);
+                if (!BUILTINS.contains(generator) && !generators.containsKey(generator)) {
+                    if (saved==null || upgrade.contains(key)) throw new IOException("Missing generator "+generator+" for "+key);
+                    continue;
+                }
+                var factory = definition.factory(layout,generatorTypes());
+                opened.add(factory);
+                factories.put(key,factory);
+                layouts.put(key,layout);
+            }
+            var plan = catalog.reconcile(layouts,hashes,upgrade);
+            plan.entries().forEach((key,entry) -> {
+                if (!factories.containsKey(key)) System.getLogger(Dimensions.class.getName()).log(
+                        System.Logger.Level.WARNING,"Dimension offline: "+key+" (reserved ID "+entry.id()+")");
+            });
             Map<Integer,Identifier> keys = new TreeMap<>();
             plan.ids().forEach((key,id) -> keys.put(id,key));
             var ids = List.copyOf(keys.keySet());
-            var layout = new Layout(server,Thread.currentThread(),storage,directory,ids,Map.copyOf(keys),Map.copyOf(factories));
-            pending = new Pending(layout,plan,server.worldServers,server.timeOfLastDimensionTick);
+            var layout = new Layout(server,Thread.currentThread(),storage,directory,ids,Map.copyOf(keys),Map.copyOf(factories),plan.entries(),new DimensionIO(directory));
+            pending = new Pending(layout,plan,snapshots,server.worldServers,server.timeOfLastDimensionTick);
             server.worldServers = new WorldServer[4+ids.size()];
             server.timeOfLastDimensionTick = new long[server.worldServers.length][100];
         } catch (IOException | RuntimeException | Error failure) {
@@ -112,9 +243,13 @@ public final class Dimensions {
         if (layout.owner != Thread.currentThread()) throw new IllegalStateException("Foreign bootstrap thread");
         try {
             long seed = Objects.requireNonNull(server.worldServers[0],"Missing overworld").getSeed();
-            for (var id : layout.ids) layout.factories.get(layout.keys.get(id)).bind(seed);
+            for (var id : layout.ids) {
+                var key = layout.keys.get(id);
+                layout.factories.get(key).bind(seed,!layout.entries.get(key).history().isEmpty());
+            }
             if (Boolean.getBoolean("fish.highway.terrainPrefetch")) prefetch = new TerrainPrefetch(layout);
             layout.storage.checkSessionLock();
+            candidate.snapshots.publish();
             candidate.plan.commit();
             pending = null;
             active = layout;
@@ -126,6 +261,7 @@ public final class Dimensions {
                 prefetch.close();
                 prefetch = null;
             }
+            layout.io.close();
             release(layout.factories.values(),failure);
             throw failure;
         }
@@ -142,7 +278,7 @@ public final class Dimensions {
         active = null;
         var previous = prefetch;
         prefetch = null;
-        try {
+        try (var io = layout.io) {
             if (previous!=null) previous.close();
         } finally {
             release(layout.factories.values(),null);
@@ -182,6 +318,7 @@ public final class Dimensions {
         public final DimensionManifest.Layout layout;
         private final BiomeGenBase fallback;
         public final Identifier key;
+        public final DimensionManifest.Entry entry;
         private ExtendedChunkLoader storage;
 
         public ExtendedChunkLoader storage() {
@@ -200,6 +337,7 @@ public final class Dimensions {
         Provider(int id, Identifier key, ChunkGeneratorFactory factory, BiomeGenBase fallback, DimensionEnvironment environment, DimensionManifest.Layout layout) {
             super(id,key.toString());
             this.factory = factory;
+            this.entry = factory==null ? null : Objects.requireNonNull(active.entries.get(key));
             this.layout = Objects.requireNonNull(layout);
             ((SkyAccess)(Object)this).highway$setSkyLight(layout.hasSkyLight());
             this.key = key;

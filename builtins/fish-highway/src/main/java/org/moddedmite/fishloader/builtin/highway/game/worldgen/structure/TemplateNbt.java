@@ -19,13 +19,19 @@ public final class TemplateNbt {
     }
 
     public static <S> StructureTemplate<S> read(Path file, BiFunction<Identifier,Map<String,String>,S> states) throws IOException {
-        try (var stream = Files.newInputStream(file); var gzip = new GZIPInputStream(stream)) {
+        try (var stream = Files.newInputStream(file)) {
+            return read(stream,states);
+        } catch (IOException | RuntimeException e) {
+            throw new IOException(file+": "+e.getMessage(),e);
+        }
+    }
+
+    public static <S> StructureTemplate<S> read(InputStream stream, BiFunction<Identifier,Map<String,String>,S> states) throws IOException {
+        try (var gzip = new GZIPInputStream(stream)) {
             int limit = 8 * 1024 * 1024;
             byte[] data = gzip.readNBytes(limit+1);
             if (data.length > limit) throw new IOException("Template exceeds 8 MiB");
             return new TemplateNbt(data).decode(states);
-        } catch (IOException | RuntimeException e) {
-            throw new IOException(file+": "+e.getMessage(),e);
         }
     }
 

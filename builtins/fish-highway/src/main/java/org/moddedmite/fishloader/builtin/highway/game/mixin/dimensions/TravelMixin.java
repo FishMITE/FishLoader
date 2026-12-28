@@ -1,5 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.dimensions;
 
+import java.io.IOException;
+import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.*;
 import org.moddedmite.fishloader.builtin.highway.game.network.PayloadSession;
 import org.moddedmite.fishloader.builtin.highway.game.dimensions.*;
@@ -13,7 +15,7 @@ public abstract class TravelMixin {
     @Inject(method="transferPlayerToDimension",at=@At("HEAD"),cancellable=true)
     private void dimensions$guard(ServerPlayer player, int id, CallbackInfo ci) {
         var layout = Dimensions.layout();
-        if (layout != null && layout.keys().containsKey(id) && !PlayerTravel.transferring(player,id)) ci.cancel();
+        if (layout != null && (layout.offline(id).isPresent() || layout.keys().containsKey(id) && !PlayerTravel.transferring(player,id))) ci.cancel();
     }
 
     @Inject(method="transferEntityToWorld",at=@At("HEAD"),cancellable=true)
@@ -21,10 +23,11 @@ public abstract class TravelMixin {
         if (PlayerTravel.place(entity,from,to)) ci.cancel();
     }
 
-    @Inject(method="initializeConnectionToPlayer",at=@At(value="INVOKE",shift=At.Shift.AFTER,
+    @Inject(method="initializeConnectionToPlayer",at=@At(value="INVOKE_ASSIGN",
             target="Lnet/minecraft/ServerConfigurationManager;readPlayerDataFromFile(Lnet/minecraft/ServerPlayer;)Lnet/minecraft/NBTTagCompound;"),
             cancellable=true)
-    private void dimensions$restore(INetworkManager connection, ServerPlayer player, CallbackInfo ci) {
+    private void dimensions$restore(INetworkManager connection, ServerPlayer player, CallbackInfo ci,
+                                    @Local(index=3) NBTTagCompound savedPlayer) {
         var layout = Dimensions.layout();
         int id = player.dimension;
         if (layout==null || id>=-2 && id<=1) return;
@@ -36,20 +39,14 @@ public abstract class TravelMixin {
             return;
         }
         String name = player.getCommandSenderName();
-        if (name.equals(System.getProperty("fish.dimensions.recoverPlayer"))) {
-            var world = layout.server().worldServerForDimension(0);
-            var p = PlayerTravel.spawn(world);
-            if (p!=null && player.ridingEntity==null && player.riddenByEntity==null) {
-                player.dimension = 0;
-                player.setWorld(world);
-                player.setPosition(p.x(),p.y(),p.z());
-                player.motionX = player.motionY = player.motionZ = 0;
-                player.fallDistance = 0;
-                return;
-            }
+        try {
+            if (PlayerTravel.recover(layout,player,savedPlayer)) return;
+        } catch (IOException | RuntimeException failure) {
+            System.getLogger(PlayerTravel.class.getName()).log(System.Logger.Level.ERROR,
+                    "Cannot recover "+name+" from dimension "+id,failure);
         }
         connection.addToSendQueue(new Packet255KickDisconnect("Missing dimension "+id+
-                ". Restore mod or ask admin to recover "+name+" to overworld.",false));
+                ". Cannot safely return "+name+" to spawn. Restore the dimension or contact an admin.",false));
         connection.serverShutdown();
         ci.cancel();
     }

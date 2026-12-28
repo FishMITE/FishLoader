@@ -25,6 +25,7 @@ public final class ChunkGeneratorFactory {
     private ChunkGenerator<BlockState,Identifier,NBTTagCompound> source;
     private BiomeManager<Identifier> biomes;
     private long seed;
+    private Set<Identifier> readableBiomes;
 
     public ChunkGeneratorFactory(DimensionManifest.Layout layout,
             LongFunction<? extends ChunkGenerator<BlockState,Identifier,NBTTagCompound>> bind,
@@ -40,13 +41,13 @@ public final class ChunkGeneratorFactory {
     public DimensionManifest.Layout layout() { return layout; }
     SortedMap<Identifier,Integer> projections() {
         var result = new TreeMap<Identifier,Integer>();
-        for (var key : source.possibleBiomes()) result.put(key,mapping.get(key).biomeID);
+        for (var key : readableBiomes) result.put(key,mapping.get(key).biomeID);
         return result;
     }
 
-    boolean acceptsBiome(Identifier key) { return source.possibleBiomes().contains(key); }
+    boolean acceptsBiome(Identifier key) { return readableBiomes.contains(key); }
 
-    void bind(long worldSeed) {
+    void bind(long worldSeed, boolean hasHistory) {
         if (source != null) throw new IllegalStateException("Generator already bound");
         seed = worldSeed;
         var next = Objects.requireNonNull(bind.apply(seed));
@@ -56,7 +57,10 @@ public final class ChunkGeneratorFactory {
         if (!next.getHeightAccessor().equals(layout.physical()) ||
                 !next.getHeightAccessorForGeneration().equals(layout.generation()))
             throw new IllegalArgumentException("Generator layout mismatch");
-        for (var key : next.possibleBiomes()) {
+        // A saved biome may cease to be generated, but its projection must stay usable on disk and on the wire.
+        if (!mapping.keySet().containsAll(next.possibleBiomes())) throw new IllegalArgumentException("Missing biome mapping");
+        readableBiomes = hasHistory ? mapping.keySet() : Set.copyOf(next.possibleBiomes());
+        for (var key : readableBiomes) {
             var biome = mapping.get(key);
             if (biome == null || biome.biomeID < 0 || biome.biomeID >= 255 ||
                     BiomeGenBase.biomeList[biome.biomeID] != biome)
@@ -73,6 +77,7 @@ public final class ChunkGeneratorFactory {
 
     void close() {
         source = null;
+        readableBiomes = null;
         biomes = null;
     }
 

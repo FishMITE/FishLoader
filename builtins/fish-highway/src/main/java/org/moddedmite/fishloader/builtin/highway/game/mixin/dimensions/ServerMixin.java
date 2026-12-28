@@ -1,6 +1,8 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.dimensions;
 
 import java.io.IOException;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.minecraft.*;
 import net.minecraft.server.MinecraftServer;
 import org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions;
@@ -68,11 +70,20 @@ public abstract class ServerMixin {
         }
     }
 
-    @Inject(method="stopServer",at=@At("RETURN"))
-    private void dimensions$close(CallbackInfo ci) {
+    // Also release the writer and cached readers if the host's final save throws.
+    @WrapMethod(method="stopServer")
+    private void dimensions$close(Operation<Void> original) {
         var server = (MinecraftServer)(Object)this;
         var layout = Dimensions.starting(server);
-        if (layout != null && layout.server() == server) dimensions$closed = true;
-        Dimensions.close(server);
+        if (layout==null || layout.server()!=server) {
+            original.call();
+            return;
+        }
+        try {
+            original.call();
+        } finally {
+            dimensions$closed = true;
+            Dimensions.close(server);
+        }
     }
 }

@@ -38,8 +38,8 @@ public final class BiomeRules {
                 (id, category, base) -> active().spawns(id, category, base));
     }
 
-    public BiomeRules(ModifierPacks.Snapshot snapshot, HighwayResourceManager resources) throws IOException {
-        this.snapshot = snapshot;
+    /** Stable names for R196 biome projections in saved dimension definitions. */
+    public static Map<Identifier,BiomeGenBase> legacyBiomes() {
         var bases = List.of(BiomeGenBase.ocean, BiomeGenBase.plains, BiomeGenBase.desert, BiomeGenBase.extremeHills,
                 BiomeGenBase.forest, BiomeGenBase.taiga, BiomeGenBase.swampland, BiomeGenBase.river,
                 BiomeGenBase.frozenOcean, BiomeGenBase.frozenRiver, BiomeGenBase.icePlains, BiomeGenBase.iceMountains,
@@ -49,13 +49,19 @@ public final class BiomeRules {
         var names = ("ocean plains desert windswept_hills forest taiga swamp river frozen_ocean frozen_river " +
                 "snowy_plains ice_mountains beach desert_hills forest_hills taiga_hills extreme_hills_edge " +
                 "jungle jungle_hills mite:desert_river mite:jungle_river mite:swamp_river").split(" ");
+        var result = new LinkedHashMap<Identifier,BiomeGenBase>();
+        for (int i=0;i<bases.size();i++) result.put(Identifier.parse(names[i]),bases.get(i));
+        return Collections.unmodifiableMap(result);
+    }
+
+    public BiomeRules(ModifierPacks.Snapshot snapshot, HighwayResourceManager resources) throws IOException {
+        this.snapshot = snapshot;
         var files = new HashMap<Identifier,List<TagFile.TagEntry>>();
         var overworld = new ArrayList<TagFile.TagEntry>();
-        for (int i = 0; i < bases.size(); i++) {
-            var id = Identifier.parse(names[i]);
-            legacy.put(bases.get(i), id);
+        legacyBiomes().forEach((id,biome) -> {
+            legacy.put(biome,id);
             overworld.add(new TagFile.TagEntry(id,false,true));
-        }
+        });
         files.put(Identifier.parse("is_overworld"), overworld);
         tags.putAll(WorldgenTags.load(resources, "biome", files));
         // Validate non-native selectors too, before a dimension asks for its first spawn list.

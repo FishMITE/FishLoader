@@ -1,6 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.serialization;
 
 import net.minecraft.AnvilSaveHandler;
+import org.moddedmite.fishloader.builtin.highway.game.serialization.RegistryPreservation;
 import net.minecraft.NBTBase;
 import net.minecraft.NBTTagCompound;
 import net.minecraft.NBTTagInt;
@@ -21,7 +22,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.io.File;
 
 @Mixin(SaveHandler.class)
-public abstract class SaveHandlerMixin implements HighwayResourceReload.SaveDirectory {
+public abstract class SaveHandlerMixin implements HighwayResourceReload.SaveDirectory, RegistryPreservation.Access {
+    @Unique private final RegistryPreservation highway$preserved = new RegistryPreservation();
+
+    @Override public RegistryPreservation highway$preservation() { return highway$preserved; }
+
     @Unique private static final int HIGHWAY_ANVIL_VERSION = 19133;
     @Shadow protected abstract File getWorldDirectory();
     @Shadow public abstract WorldInfo loadWorldInfo();
@@ -43,7 +48,7 @@ public abstract class SaveHandlerMixin implements HighwayResourceReload.SaveDire
             require = 2, expect = 2)
     private NBTTagCompound highway$readData(NBTTagCompound root, String key) {
         if (!"Data".equals(key)) throw new RegistrySerializationException("Unexpected world field " + key);
-        var data = WorldRegistryValidator.validate(root);
+        var data = highway$preserved.validate(root);
         if ((Object) this instanceof AnvilSaveHandler
                 && (!(data.getTag("version") instanceof NBTTagInt version) || version.data != HIGHWAY_ANVIL_VERSION)) {
             throw new RegistrySerializationException("Missing or unsupported Anvil storage version");
@@ -79,7 +84,7 @@ public abstract class SaveHandlerMixin implements HighwayResourceReload.SaveDire
         }
         // The first integrated save goes through saveWorldInfo, before Anvil sets the storage version.
         if ((Object) this instanceof AnvilSaveHandler) data.setInteger("version", HIGHWAY_ANVIL_VERSION);
-        WorldRegistryValidator.write(data);
+        highway$preserved.write(data);
         root.setCompoundTag(key, data);
     }
 }

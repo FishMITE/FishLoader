@@ -167,4 +167,29 @@ class WorldgenTypeTest {
             }
         }
     }
+
+    @Test void savedFlatLayersUseAbsoluteGenerationHeight() throws Exception {
+        var f = new BiomeSourceBindingTest();
+        f.data = data;
+        f.prepare(-64,128,-32,32,true);
+        var flat = """
+                {"type":"test:demo","generator":{"type":"minecraft:flat","settings":"test:demo",
+                 "config":{"layers":[{"block":"rock","height":2},{"block":"water","height":1}]},
+                 "biome_source":{"type":"fixed","biome":"the_end"}}}
+                """;
+        f.put("test/dimension/demo",flat);
+        var saved = f.loader.capture(f.packs(),DIM);
+        f.put("test/dimension/demo",flat.replace(":2}",":32}"));
+        var invalid = f.loader.capture(f.packs(),DIM);
+        assertThrows(IllegalArgumentException.class,() -> f.loader.restore(42,WorldgenRandom.Algorithm.LEGACY,invalid));
+        var generator = f.loader.restore(42,WorldgenRandom.Algorithm.LEGACY,saved).createGenerator(DIM,STATES,PALETTE,-64);
+        var proto = ProtoChunk.generate(generator,42,0,0,STATES,new ProtoChunk.Tags<NBTTagCompound>() {
+            public NBTTagCompound copy(NBTTagCompound tag) { throw new AssertionError(); }
+            public Feature.Pos position(NBTTagCompound tag) { throw new AssertionError(); }
+        });
+        assertEquals("air",proto.getBlockState(0,-33,0));
+        assertEquals("rock",proto.getBlockState(15,-31,15));
+        assertEquals("water",proto.getBlockState(7,-30,4));
+        assertEquals("air",proto.getBlockState(0,-29,0));
+    }
 }

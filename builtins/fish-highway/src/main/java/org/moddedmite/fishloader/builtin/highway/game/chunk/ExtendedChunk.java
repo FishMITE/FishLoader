@@ -17,6 +17,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions;
 import org.moddedmite.fishloader.builtin.highway.game.Highway;
 import org.moddedmite.fishloader.builtin.highway.api.dimensions.DimensionManifest.Layout;
+import org.moddedmite.fishloader.builtin.highway.api.dimensions.DimensionManifest.Generation;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.HeightRange;
 
 /** Per-host-chunk data. Section arrays use relative indices, all world positions remain absolute. */
@@ -30,12 +31,28 @@ public final class ExtendedChunk {
     public final HeightRange heights;
     public final Identifier[] biomes;
     public final BiomeManager<Identifier> manager;
+    public Generation generation;
+    public int storageVersion = 2;
     public long revision;
+    /** Fingerprint of the last verified load or accepted save, including its revision. */
+    private String storageStamp;
+    private long storedRevision;
+
+    public String storageStamp() {
+        if (revision!=storedRevision) throw new IllegalStateException("Stale chunk revision");
+        return storageStamp;
+    }
+
+    public void recordStorage(String stamp) {
+        storageStamp = Objects.requireNonNull(stamp);
+        storedRevision = revision;
+    }
     public StructureStorage structures = StructureStorage.EMPTY;
 
     public ExtendedChunk(Chunk chunk, Layout layout) {
         this.chunk = chunk;
         this.layout = layout;
+        generation = layout.identity();
         heights = layout.physical();
         chunk.storageArrays = new ExtendedBlockStorage[heights.getSectionsCount()];
         for (int i=0;i<chunk.storageArrays.length;i++)

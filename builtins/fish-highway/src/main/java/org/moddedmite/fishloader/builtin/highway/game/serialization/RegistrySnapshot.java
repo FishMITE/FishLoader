@@ -39,6 +39,18 @@ record RegistrySnapshot(List<String> blocks, List<String> items,
                 keys(POTION), keys(ENCHANTMENT), keys(CURSE), keys(MATERIAL));
     }
 
+    RegistrySnapshot retain(RegistrySnapshot saved) {
+        return new RegistrySnapshot(union(blocks,saved.blocks),union(items,saved.items),
+                union(entities,saved.entities),union(blockEntities,saved.blockEntities),
+                potions,enchantments,curses,materials);
+    }
+
+    private static List<String> union(List<String> live,List<String> saved) {
+        var all = new TreeSet<>(live);
+        all.addAll(saved);
+        return List.copyOf(all);
+    }
+
     private static List<String> keys(Registry<?> registry) {
         return registry.keySet().stream().map(Identifier::toString).sorted().toList();
     }
