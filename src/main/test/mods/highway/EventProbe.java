@@ -482,8 +482,9 @@ public final class EventProbe {
                 || drops.isPresent() != peer || peer && drops.get().getFirst().getItem() !=
                 BuiltInRegistries.ITEM.getValueOrThrow(Identifier.parse("event_peer:token")))
             throw new AssertionError("Optional data mismatch for event_peer=" + peer);
+        HighwayMod.verifyEnchantments();
         System.out.println("CONDITIONAL_DATA_VERIFIED peer=" + peer);
-        if (phase++ != 22) throw new AssertionError("Registry events");
+        if (phase++ != 32) throw new AssertionError("Registry events: " + (phase - 1));
     }
 
     @SubscribeEvent
@@ -494,7 +495,7 @@ public final class EventProbe {
 
     @SubscribeEvent
     static void complete(FMLLoadCompleteEvent event) {
-        if (phase++ != 24) throw new AssertionError("Setup order");
+        if (phase++ != 34) throw new AssertionError("Setup order");
         System.out.println("EVENT_SETUP_COMPLETE");
     }
 

@@ -15,7 +15,20 @@ public abstract class EnchantingTable {
     @Redirect(method="enchantItem",at=@At(value="INVOKE",
             target="Lnet/minecraft/EnchantmentHelper;buildEnchantmentList(Ljava/util/Random;Lnet/minecraft/ItemStack;I)Ljava/util/List;"))
     private java.util.List<?> fish$roll(java.util.Random random, ItemStack item, int level) {
-        return fish$selection == null ? EnchantmentHelper.buildEnchantmentList(random,item,level) : fish$selection;
+        if (fish$selection != null) return fish$selection;
+        var menu = (ContainerEnchantment)(Object)this;
+        var result = net.minecraft.world.item.enchantment.EnchantmentHelper.rollTable(
+                net.minecraft.world.item.enchantment.EnchantmentHelper.registries(), item, level, random);
+        if (result == null) return EnchantmentHelper.buildEnchantmentList(random,item,level);
+        // The native affordability and special-item checks precede this call. Null skips native payment and writes.
+        int cost = Enchantment.getExperienceCost(level);
+        if (menu.player.experience < cost && !menu.player.capabilities.isCreativeMode) return null;
+        menu.player.addExperience(-cost);
+        menu.tableInventory.setInventorySlotContents(0, result);
+        menu.getSlot(0).onSlotChanged();
+        EVENT_BUS.post(new PlayerEnchantedItemEvent(menu.player, fish$input, result.copy(),
+                Math.max(0, fish$xp - menu.player.experience)));
+        return null;
     }
 
     @Unique private boolean fish$busy;

@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.*;
+import org.moddedmite.fishloader.builtin.highway.game.item.EnchantmentHooks;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.*;
@@ -15,7 +16,14 @@ import org.moddedmite.fishloader.builtin.highway.game.entity.LivingAttributes;
 import static net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
 
 @Mixin(EntityLivingBase.class)
-abstract class LivingEquipment {
+abstract class LivingEquipment implements EnchantmentHooks.Equipped {
+    @Override
+    public void highway$clearLocationEffects() {
+        if (fish$locations != null) fish$locations.clear();
+        fish$locations = null;
+    }
+
+    @Unique private EnchantmentHooks.Locations fish$locations;
     @Unique private List<LivingEquipmentChangeEvent> fish$changes;
     @Unique private Map<EquipmentSlot, Map<AttributeInstance, List<AttributeModifier>>> fish$installed;
 
@@ -41,6 +49,11 @@ abstract class LivingEquipment {
 
     @Inject(method="onUpdate", at=@At(value="INVOKE", target="Lnet/minecraft/EntityLivingBase;onLivingUpdate()V"))
     private void fish$flush(CallbackInfo ci) {
+        var owner = (EntityLivingBase)(Object)this;
+        if (!owner.worldObj.isRemote && (fish$locations != null || EnchantmentHooks.hasDefinitions())) {
+            if (fish$locations == null) fish$locations = new EnchantmentHooks.Locations();
+            fish$locations.update(owner);
+        }
         var changes = fish$changes;
         if (changes == null) return;
         fish$changes = null;

@@ -4,6 +4,7 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.LiteralMessage;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.Dynamic2CommandExceptionType;
+import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import java.util.Collection;
 import net.minecraft.Enchantment;
@@ -15,8 +16,10 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.PrimitiveArguments;
-import net.minecraft.commands.arguments.ResourceArgument;
-import net.minecraft.core.Holder;
+import net.minecraft.commands.arguments.IdentifierArgument;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -26,6 +29,8 @@ public final class EnchantCommand {
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("enchantment"));
     private static final Dynamic2CommandExceptionType ERROR_LEVEL_TOO_HIGH =
             new Dynamic2CommandExceptionType((level, max) -> new LiteralMessage(level + " is higher than the maximum level of " + max + " supported by that enchantment"));
+    private static final DynamicCommandExceptionType ERROR_UNKNOWN =
+            new DynamicCommandExceptionType(id -> new LiteralMessage("Unknown enchantment " + id));
     private static final SimpleCommandExceptionType ERROR_NOTHING_HAPPENED =
             new SimpleCommandExceptionType(new LiteralMessage("Nothing changed. The target is either not holding an item or the enchantment cannot be applied"));
 
@@ -35,18 +40,28 @@ public final class EnchantCommand {
         dispatcher.register(Commands.literal("enchant")
                 .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
                 .then(Commands.argument("targets", EntityArgument.entities())
-                        .then(Commands.argument("enchantment", ResourceArgument.resource(ENCHANTMENT_REGISTRY))
+                        .then(Commands.argument("enchantment", IdentifierArgument.id())
+                                .suggests((ctx, builder) -> {
+                                    var prefix = builder.getRemaining();
+                                    for (var id : BuiltInRegistries.ENCHANTMENT.keySet())
+                                        if (id.toString().startsWith(prefix) || id.getPath().startsWith(prefix)) builder.suggest(id.toString());
+                                    EnchantmentHelper.registries().lookupRegistry(Registries.ENCHANTMENT_DEFINITION).ifPresent(r -> {
+                                        for (var id : r.keySet())
+                                            if (id.toString().startsWith(prefix) || id.getPath().startsWith(prefix)) builder.suggest(id.toString());
+                                    });
+                                    return builder.buildFuture();
+                                })
                                 .executes(ctx -> enchant(
                                         ctx.getSource(),
                                         EntityArgument.getEntities(ctx, "targets"),
-                                        ResourceArgument.getResource(ctx, "enchantment", ENCHANTMENT_REGISTRY),
+                                        IdentifierArgument.getId(ctx, "enchantment"),
                                         1
                                 ))
                                 .then(Commands.argument("level", PrimitiveArguments.integer(1))
                                         .executes(ctx -> enchant(
                                                 ctx.getSource(),
                                                 EntityArgument.getEntities(ctx, "targets"),
-                                                ResourceArgument.getResource(ctx, "enchantment", ENCHANTMENT_REGISTRY),
+                                                IdentifierArgument.getId(ctx, "enchantment"),
                                                 PrimitiveArguments.getInteger(ctx, "level")
                                         ))))));
     }
@@ -54,11 +69,14 @@ public final class EnchantCommand {
     private static int enchant(
             CommandSourceStack source,
             Collection<? extends Entity> targets,
-            Holder.Reference<Enchantment> holder,
+            Identifier id,
             int level
     ) throws CommandSyntaxException {
-        Enchantment enchantment = holder.value();
-        int maxLevel = Math.max(1, enchantment.getNumLevels());
+        var lookup = EnchantmentHelper.registries();
+        var enchantment = BuiltInRegistries.ENCHANTMENT.getValue(id);
+        var def = lookup.lookupRegistry(Registries.ENCHANTMENT_DEFINITION).map(r -> r.getValue(id)).orElse(null);
+        if (enchantment == null && def == null) throw ERROR_UNKNOWN.create(id);
+        int maxLevel = def != null ? def.maxLevel() : Math.max(1, enchantment.getNumLevels());
         if (level > maxLevel) {
             throw ERROR_LEVEL_TOO_HIGH.create(level, maxLevel);
         }
@@ -67,7 +85,16 @@ public final class EnchantCommand {
             if (entity instanceof EntityLivingBase living) {
                 ItemStack held = living.getHeldItemStack();
                 if (held != null) {
-                    held.addEnchantment(enchantment, level);
+                    if (def != null) {
+                        if (!EnchantmentHelper.apply(lookup, held, id, level)) continue;
+                    } else {
+                        var definitions = lookup.lookupRegistry(Registries.ENCHANTMENT_DEFINITION).orElse(null);
+                        if (definitions != null && EnchantmentHelper.getDataEnchantments(held,
+                                held.getItem() == net.minecraft.Item.enchantedBook).levels().keySet().stream()
+                                .filter(definitions::containsKey)
+                                .anyMatch(other -> !EnchantmentHelper.compatible(lookup, id, other))) continue;
+                        held.addEnchantment(enchantment, level);
+                    }
                     applied++;
                 }
             }
@@ -75,7 +102,7 @@ public final class EnchantCommand {
         if (applied == 0) {
             throw ERROR_NOTHING_HAPPENED.create();
         }
-        source.sendSuccess("Applied enchantment " + holder.key().identifier() + " " + level + " to " + applied + " target(s)", true);
+        source.sendSuccess("Applied enchantment " + id + " " + level + " to " + applied + " target(s)", true);
         return applied;
     }
 }

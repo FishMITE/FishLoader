@@ -233,6 +233,15 @@ public final class RegistryBootstrap {
         state = State.CREATING;
         // Listener factories acquire Highway's write guard themselves.
         try {
+            addRegistry(BuiltInRegistries.ENCHANTMENT_EFFECT_COMPONENT_TYPE);
+            addRegistry(BuiltInRegistries.ENCHANTMENT_LEVEL_BASED_VALUE_TYPE);
+            addRegistry(BuiltInRegistries.ENCHANTMENT_VALUE_EFFECT_TYPE);
+            addRegistry(BuiltInRegistries.ENCHANTMENT_ENTITY_EFFECT_TYPE);
+            addRegistry(BuiltInRegistries.ENCHANTMENT_LOCATION_BASED_EFFECT_TYPE);
+            addRegistry(BuiltInRegistries.ENCHANTMENT_CONDITION_TYPE);
+            addRegistry(BuiltInRegistries.ENCHANTMENT_PROVIDER_TYPE);
+            net.minecraft.world.item.enchantment.EnchantmentEffectComponents.bootstrap();
+            net.minecraft.world.item.enchantment.ItemEnchantments.bootstrap();
             addRegistry(BuiltInRegistries.CREATIVE_MODE_TAB);
             addRegistry(BuiltInRegistries.MENU);
             addRegistry(BuiltInRegistries.PARTICLE_TYPE);

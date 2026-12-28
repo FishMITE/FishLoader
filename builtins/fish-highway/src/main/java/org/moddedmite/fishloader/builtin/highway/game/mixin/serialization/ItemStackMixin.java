@@ -26,6 +26,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(ItemStack.class)
 public abstract class ItemStackMixin implements MutableDataComponentHolder {
     @Shadow public int itemID;
+
+    @Inject(method = "isEnchantable", at = @At("RETURN"), cancellable = true)
+    private void highway$preventReroll(CallbackInfoReturnable<Boolean> ci) {
+        if (ci.getReturnValueZ() && !net.minecraft.world.item.enchantment.EnchantmentHelper
+                .getDataEnchantments((ItemStack)(Object)this, false).levels().isEmpty()) ci.setReturnValue(false);
+    }
     @Unique private PatchedDataComponentMap highway$components;
     @Unique private int highway$componentItem;
 

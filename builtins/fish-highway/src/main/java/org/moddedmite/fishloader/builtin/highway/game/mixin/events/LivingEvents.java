@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalFloatRef;
 import net.minecraft.*;
+import org.moddedmite.fishloader.builtin.highway.game.item.EnchantmentHooks;
 import net.neoforged.neoforge.common.damagesource.DamageContainer;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import net.neoforged.neoforge.event.entity.living.*;
@@ -40,6 +41,8 @@ public abstract class LivingEvents {
             tracker.close();
             if (event.isCanceled()) return null;
             if (event.getAmount() != damage.getAmount()) damage.setAmount(event.getAmount());
+            if (!((EntityLivingBase)(Object)this).worldObj.isRemote)
+                EnchantmentHooks.beforeHit((EntityLivingBase)(Object)this, damage);
             var result = original.call(damage);
             if ((Object)this instanceof net.minecraft.world.entity.ai.Brain.Owner<?> && result != null && result.entityLostHealth()) {
                 var mob = (EntityLiving)(Object)this;
@@ -90,6 +93,8 @@ public abstract class LivingEvents {
     private void fish$postDamage(Damage damage, EntityDamageResult result, CallbackInfoReturnable<EntityDamageResult> ci,
                                  @Share("fishBeforeDefense") LocalFloatRef before) {
         fish$hit.finish(result.getAmountOfHealthLost());
+        var self = (EntityLivingBase)(Object)this;
+        if (!self.worldObj.isRemote && result.entityLostHealth()) EnchantmentHooks.afterHit(self, damage);
         EVENT_BUS.post(new LivingDamageEvent.Post((EntityLivingBase)(Object)this, before.get(), fish$hit));
     }
 

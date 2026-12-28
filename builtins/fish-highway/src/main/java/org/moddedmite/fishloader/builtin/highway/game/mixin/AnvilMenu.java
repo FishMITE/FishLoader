@@ -1,6 +1,8 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin;
 
 import net.minecraft.*;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.neoforged.neoforge.event.entity.player.*;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
@@ -20,19 +22,33 @@ public abstract class AnvilMenu implements AnvilWork {
     @Unique private AnvilWork.Offer fish$offer;
     @Unique private int fish$wear = -1;
     @Unique private boolean fish$checking;
+    @Unique private net.minecraft.core.HolderLookup.Provider fish$definitions;
 
     @Inject(method="updateRepairOutput",at=@At("RETURN"))
     private void fish$preview(CallbackInfo ci) {
         var menu = (ContainerRepair)(Object)this;
         if (menu.world.isRemote) return;
         fish$offer = null;
+        fish$definitions = null;
         var left = inputSlots.getStackInSlot(0);
         if (left == null) return;
         var right = inputSlots.getStackInSlot(1);
         var original = outputSlot.getStackInSlot(0);
         int count = right == null ? 0 : stackSizeToBeUsedInRepair > 0 ? stackSizeToBeUsedInRepair : right.stackSize;
+        var proposed = original;
+        if (right != null && right.getItem() == Item.enchantedBook
+                && !EnchantmentHelper.getDataEnchantments(right, true).levels().isEmpty()) {
+            fish$definitions = EnchantmentHelper.registries();
+            proposed = EnchantmentHelper.mergeBook(fish$definitions, left, right, original);
+            count = 1;
+        } else if (right != null && right.getItem() == Item.bottleOfDisenchanting
+                && !EnchantmentHelper.getDataEnchantments(left, false).levels().isEmpty()) {
+            proposed = original == null ? left.copy() : original.copy();
+            EnchantmentHelper.setDataEnchantments(proposed, false, ItemEnchantments.EMPTY);
+            count = 1;
+        }
         var event = EVENT_BUS.post(new AnvilUpdateEvent(menu.player,left.copy(),copyItemStack(right),repairedItemName,
-                menu.getBlockAnvil(),copyItemStack(original),count,null));
+                menu.getBlockAnvil(),copyItemStack(proposed),count,null));
         var result = event.getOutput();
         if (event.isCanceled() || result == null) {
             outputSlot.setInventorySlotContents(0,null);
@@ -82,6 +98,7 @@ public abstract class AnvilMenu implements AnvilWork {
     public boolean fish$approve(EntityPlayer p,boolean quick) {
         var menu = (ContainerRepair)(Object)this;
         if (menu.world.isRemote) return true;
+        if (fish$definitions != null && fish$definitions != EnchantmentHelper.registries()) return false;
         if (fish$checking || menu.player != p || p.openContainer != menu || !menu.canInteractWith(p)) return false;
         fish$pending = null;
         fish$nativeWear = false;

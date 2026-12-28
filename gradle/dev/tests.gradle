@@ -152,6 +152,7 @@ def testApi = files(gameApi, moduleFiles(configurations.launchLibs, 'authlib'))
 def game = testMod('FishGameTest', 'src/main/test/fish-gametest', 'fish-gametest', testApi)
 def framework = testMod('FishTestFramework', 'src/main/test/fish-testframework', 'fish-testframework', [testApi, game])
 def example = testMod('GameTestExample', "$fixtures/gametest", 'game-example', [testApi, game, framework])
+example.configure { from("$fixtures/gametest/data") { into "data" } }
 [game, framework, example].each { mod ->
     mod.configure { destinationDirectory = layout.buildDirectory.dir('gametest/mods') }
 }

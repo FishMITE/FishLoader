@@ -1,5 +1,9 @@
 package example;
 
+import net.minecraft.world.item.enchantment.*;
+import net.minecraft.core.HolderLookup;
+import com.mojang.serialization.JsonOps;
+
 import net.neoforged.neoforge.common.tooltip.TooltipContext;
 import net.neoforged.neoforge.common.tooltip.TooltipLocation;
 import net.neoforged.neoforge.event.RegisterTooltipAppendersEvent;
@@ -205,6 +209,37 @@ public final class HighwayMod implements ModInitializer {
         if (part.get(LEVEL) != 1 || chip.get(LEVEL) != 1 || new ItemStack(Item.ingotCopper).has(LEVEL)) {
             throw new AssertionError("Stale or leaked components");
         }
+    }
+
+    private static final DataComponentType<java.util.List<ConditionalEffect<LevelBasedValue>>> SAMPLE =
+            EnchantmentEffectComponents.conditional(LevelBasedValue.CODEC);
+
+    static void verifyEnchantments() {
+        var json = JsonParser.parseString("""
+                {"description":"enchantment.example.test","supported_items":"example:chip",
+                 "rarity":"rare","difficulty":10,"max_level":3,"slots":["mainhand"],
+                 "effects":{"example:sample":[{"effect":{"type":"fish:linear","base":1,"per_level_above_first":2}}]}}
+                """);
+        var codec = EnchantmentDefinition.CODEC;
+        var def = codec.parse(JsonOps.INSTANCE, json).getOrThrow();
+        var encoded = codec.encodeStart(JsonOps.INSTANCE, def).getOrThrow();
+        if (codec.parse(JsonOps.INSTANCE, encoded).getOrThrow().effects().get(SAMPLE).getFirst().effect().calculate(3) != 5)
+            throw new AssertionError("Effect codec");
+        var registry = new net.minecraft.core.MappedRegistry<>(Registries.ENCHANTMENT_DEFINITION);
+        var id = Identifier.parse("example:test");
+        Registry.register(registry, id, def);
+        var lookup = HolderLookup.Provider.create(registry.freeze());
+        var stack = new ItemStack(ITEM.getValueOrThrow(Identifier.parse("example:chip")));
+        var raw = ItemEnchantments.EMPTY.with(id, 5);
+        EnchantmentHelper.setDataEnchantments(stack, false, raw);
+        EnchantmentHelper.setDataEnchantments(stack, true, raw.with(id, 1));
+        var copy = ItemStack.loadItemStackFromNBT(stack.copy().writeToNBT(new NBTTagCompound()));
+        if (EnchantmentHelper.getLevel(lookup, copy, id) != 3
+                || EnchantmentHelper.getAllLevels(lookup, copy).get(id) != 3
+                || EnchantmentHelper.getLevel(HolderLookup.Provider.EMPTY, copy, id) != 0
+                || !EnchantmentHelper.getDataEnchantments(copy, false).equals(raw)
+                || EnchantmentHelper.getDataEnchantments(copy, true).level(id) != 1)
+            throw new AssertionError("Data enchantment levels");
     }
 
     public static void verifyMaterialCodec() {
@@ -461,6 +496,9 @@ public final class HighwayMod implements ModInitializer {
         bus.addListener(net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent.class, event ->
                 event.register(new net.minecraft.KeyBinding("key.example.ping", 44)));
         bus.addListener(RegisterTicketControllersEvent.class, e -> e.register(MACHINE));
+        var effects = DeferredRegister.create(Registries.ENCHANTMENT_EFFECT_COMPONENT_TYPE, "example");
+        effects.register("sample", () -> SAMPLE);
+        effects.register(bus);
         registerCombat(bus);
         ExampleFluids.register(bus);
         var sounds = DeferredRegister.create(Registries.SOUND_EVENT, "example");

@@ -28,6 +28,8 @@ public abstract class WorldEvents {
     private void fish$leave(Entity entity, CallbackInfo ci) {
         if (entity instanceof EntityLiving mob && (Object)this instanceof WorldServer world)
             net.minecraft.world.entity.ai.village.poi.PoiManager.leave(world, mob);
+        if (entity instanceof org.moddedmite.fishloader.builtin.highway.game.item.EnchantmentHooks.Equipped equipped)
+            equipped.highway$clearLocationEffects();
         EVENT_BUS.post(new EntityLeaveLevelEvent(entity, (World)(Object)this));
     }
 

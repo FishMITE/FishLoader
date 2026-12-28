@@ -10,6 +10,11 @@ import net.neoforged.neoforge.common.extensions.IItemExtension;
 public abstract class AnvilIngredient {
     @Inject(method="isItemValid",at=@At("RETURN"),cancellable=true)
     private void fish$accept(ItemStack stack,CallbackInfoReturnable<Boolean> ci) {
+        if (stack != null && !net.minecraft.world.item.enchantment.EnchantmentHelper
+                .getDataEnchantments(stack, false).levels().isEmpty()) {
+            ci.setReturnValue(false);
+            return;
+        }
         if (!ci.getReturnValueZ() && stack != null && stack.getItem() instanceof IItemExtension ext
                 && ext.isAnvilIngredient(stack)) ci.setReturnValue(true);
     }

@@ -30,6 +30,11 @@ public final class DatapackBuiltinEntriesProvider implements DataProvider {
         this.namespaces = Set.copyOf(namespaces);
     }
 
+    public DatapackBuiltinEntriesProvider addEnchantments() {
+        return add(net.minecraft.core.registries.Registries.ENCHANTMENT_DEFINITION,
+                net.minecraft.world.item.enchantment.EnchantmentDefinition.CODEC);
+    }
+
     public <T> DatapackBuiltinEntriesProvider add(ResourceKey<Registry<T>> key, Codec<T> codec) {
         if (entries.putIfAbsent(key,new Entry<>(key,codec)) != null)
             throw new IllegalArgumentException("Duplicate registry " + key);

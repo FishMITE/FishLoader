@@ -1,5 +1,7 @@
 package net.minecraft.core.registries;
 
+import com.mojang.serialization.MapCodec;
+import net.minecraft.world.item.enchantment.*;
 import net.minecraft.world.level.block.WorkbenchTier;
 
 import net.minecraft.world.entity.EntityType;
@@ -21,6 +23,22 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.core.particles.ParticleType;
 
 public final class Registries {
+    public static final ResourceKey<Registry<EnchantmentDefinition>> ENCHANTMENT_DEFINITION =
+            ResourceKey.createRegistryKey(Identifier.parse("fish:enchantment"));
+    public static final ResourceKey<Registry<DataComponentType<?>>> ENCHANTMENT_EFFECT_COMPONENT_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("enchantment_effect_component_type"));
+    public static final ResourceKey<Registry<MapCodec<? extends LevelBasedValue>>> ENCHANTMENT_LEVEL_BASED_VALUE_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("enchantment_level_based_value_type"));
+    public static final ResourceKey<Registry<MapCodec<? extends EnchantmentValueEffect>>> ENCHANTMENT_VALUE_EFFECT_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("enchantment_value_effect_type"));
+    public static final ResourceKey<Registry<MapCodec<? extends EnchantmentEntityEffect>>> ENCHANTMENT_ENTITY_EFFECT_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("enchantment_entity_effect_type"));
+    public static final ResourceKey<Registry<MapCodec<? extends EnchantmentLocationBasedEffect>>> ENCHANTMENT_LOCATION_BASED_EFFECT_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("enchantment_location_based_effect_type"));
+    public static final ResourceKey<Registry<MapCodec<? extends EnchantmentCondition>>> ENCHANTMENT_CONDITION_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("enchantment_condition_type"));
+    public static final ResourceKey<Registry<MapCodec<? extends EnchantmentProvider>>> ENCHANTMENT_PROVIDER_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("enchantment_provider_type"));
     public static final ResourceKey<Registry<net.minecraft.world.entity.schedule.Activity>> ACTIVITY =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("activity"));
     public static final ResourceKey<Registry<net.minecraft.world.entity.ai.sensing.SensorType<?>>> SENSOR_TYPE =

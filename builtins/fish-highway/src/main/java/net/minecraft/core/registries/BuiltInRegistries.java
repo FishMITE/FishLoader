@@ -1,5 +1,7 @@
 package net.minecraft.core.registries;
 
+import com.mojang.serialization.MapCodec;
+import net.minecraft.world.item.enchantment.*;
 import net.minecraft.world.level.block.WorkbenchTier;
 
 import org.moddedmite.fishloader.builtin.highway.game.resources.HighwayTags;
@@ -26,6 +28,20 @@ import org.moddedmite.fishloader.builtin.highway.game.serialization.BlockSeriali
 import net.minecraft.core.particles.ParticleType;
 
 public final class BuiltInRegistries {
+    public static final Registry<DataComponentType<?>> ENCHANTMENT_EFFECT_COMPONENT_TYPE =
+            new GameRegistry<>(Registries.ENCHANTMENT_EFFECT_COMPONENT_TYPE) {};
+    public static final Registry<MapCodec<? extends LevelBasedValue>> ENCHANTMENT_LEVEL_BASED_VALUE_TYPE =
+            new GameRegistry<>(Registries.ENCHANTMENT_LEVEL_BASED_VALUE_TYPE) {};
+    public static final Registry<MapCodec<? extends EnchantmentValueEffect>> ENCHANTMENT_VALUE_EFFECT_TYPE =
+            new GameRegistry<>(Registries.ENCHANTMENT_VALUE_EFFECT_TYPE) {};
+    public static final Registry<MapCodec<? extends EnchantmentEntityEffect>> ENCHANTMENT_ENTITY_EFFECT_TYPE =
+            new GameRegistry<>(Registries.ENCHANTMENT_ENTITY_EFFECT_TYPE) {};
+    public static final Registry<MapCodec<? extends EnchantmentLocationBasedEffect>> ENCHANTMENT_LOCATION_BASED_EFFECT_TYPE =
+            new GameRegistry<>(Registries.ENCHANTMENT_LOCATION_BASED_EFFECT_TYPE) {};
+    public static final Registry<MapCodec<? extends EnchantmentCondition>> ENCHANTMENT_CONDITION_TYPE =
+            new GameRegistry<>(Registries.ENCHANTMENT_CONDITION_TYPE) {};
+    public static final Registry<MapCodec<? extends EnchantmentProvider>> ENCHANTMENT_PROVIDER_TYPE =
+            new GameRegistry<>(Registries.ENCHANTMENT_PROVIDER_TYPE) {};
     public static final Registry<net.minecraft.world.entity.schedule.Activity> ACTIVITY = new GameRegistry<>(Registries.ACTIVITY) {};
     public static final Registry<net.minecraft.world.entity.ai.sensing.SensorType<?>> SENSOR_TYPE = new GameRegistry<>(Registries.SENSOR_TYPE) {};
     public static final Registry<net.minecraft.world.entity.ai.memory.MemoryModuleType<?>> MEMORY_MODULE_TYPE = new GameRegistry<>(Registries.MEMORY_MODULE_TYPE) {};

@@ -1,0 +1,13 @@
+{
+  "description": "enchantment.game_example.probe",
+  "supported_items": "minecraft:iron_sword",
+  "exclusive_set": ["minecraft:sharpness"],
+  "rarity": "common",
+  "difficulty": 1,
+  "max_level": 3,
+  "slots": ["mainhand"],
+  "effects": {
+    "fish:location_changed": [{"effect":{"type":"game_example:track"}}],
+    "fish:damage": [{"effect": {"type": "game_example:measure", "value": 1.5}}]
+  }
+}

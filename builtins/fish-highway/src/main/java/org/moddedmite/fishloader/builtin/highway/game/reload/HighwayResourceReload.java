@@ -77,6 +77,15 @@ public final class HighwayResourceReload {
 
     public static Set<String> registrySignatures() { return DatapackRegistries.INSTANCE.signatures(); }
 
+    /** Published world snapshot on the logical server or synchronized view on a remote client. */
+    public static HolderLookup.Provider currentRegistries() {
+        var maps = active;
+        if (maps == null) return HolderLookup.Provider.builtins();
+        var current = maps.local();
+        if (current.remote != null) return current.remote.lookup();
+        return current.listeners == null ? maps.lookup : current.listeners.getConditionContext().registries();
+    }
+
     public static HolderLookup.Provider clientRegistries() {
         var maps = active;
         if (maps == null) return HolderLookup.Provider.builtins();

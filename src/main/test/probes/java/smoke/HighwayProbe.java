@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
 import org.moddedmite.fishloader.builtin.highway.game.registry.datamaps.MiteDataMaps;
 import net.minecraft.server.ReloadableServerResources;
+import org.moddedmite.fishloader.builtin.highway.game.reload.DataMapSync;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.entity.MobCategory;
@@ -209,9 +210,20 @@ public final class HighwayProbe {
         Files.writeString(map, """
                 {"values":{"#probe:reload":{"burn_time":432,"heat_level":2}}}
                 """);
+        var definitions = Files.createDirectories(data.resolve("probe/fish/enchantment"));
+        Files.writeString(definitions.resolve("sample.json"), """
+                {"description":"enchantment.probe.sample","supported_items":"#probe:reload",
+                 "exclusive_set":["minecraft:sharpness"],"rarity":"rare","difficulty":10,
+                 "max_level":3,"slots":["mainhand"],"effects":{"example:sample":[{"effect":2}]}}
+                """);
         var server = new Object();
         HighwayResourceReload.open(server, save);
         var first = ReloadableServerResources.current();
+        var id = Identifier.parse("probe:sample");
+        var definition = first.getConditionContext().registries().registryOrThrow(Registries.ENCHANTMENT_DEFINITION)
+                .getValueOrThrow(id);
+        if (!definition.supportedItems().contains(items, Identifier.parse("example:zinc"))
+                || definition.effects().size() != 1) throw new AssertionError("World enchantment");
         if (!HighwayResourceReload.requiresTagSync() || !handle.contains(zinc) || handle.contains(tin)
                 || zinc.getData(MiteDataMaps.FUEL).burnTime() != 432) throw new AssertionError("Missing save overlay");
         Files.writeString(tag, "{\"values\":[]}");
@@ -224,7 +236,50 @@ public final class HighwayProbe {
         Files.delete(save.resolve("fish-datapacks.json"));
         if (ReloadableServerResources.current() != first) throw new AssertionError("Rebuilt listeners during map-only reload");
         if (zinc.getData(MiteDataMaps.FUEL).burnTime() != 555) throw new AssertionError("Map-only reload");
+        var wire = HighwayResourceReload.class.getDeclaredMethod("wire");
+        wire.setAccessible(true);
+        var original = wire.invoke(null);
+        var file = definitions.resolve("sample.json");
+        var source = Files.readString(file);
+        Files.writeString(file, source.replace("\"max_level\":3", "\"max_level\":2"));
+        ReloadChecks.reload(server);
+        var updated = wire.invoke(null);
+        var active = HighwayResourceReload.currentRegistries();
+        if (active.registryOrThrow(Registries.ENCHANTMENT_DEFINITION).getValueOrThrow(id).maxLevel() != 2)
+            throw new AssertionError("Stale enchantment definition");
+        Files.writeString(file, "{}");
+        try {
+            ReloadChecks.reload(server);
+            throw new AssertionError("Accepted invalid enchantment");
+        } catch (java.io.IOException expected) {
+            if (HighwayResourceReload.currentRegistries() != active) throw new AssertionError("Failed rollback");
+        }
+        Files.delete(file);
+        ReloadChecks.reload(server);
+        var removed = wire.invoke(null);
+        Files.writeString(file, source);
         HighwayResourceReload.close(server);
+        // Replay the encoded server snapshots through the client receiver, including deletion.
+        var receive = HighwayResourceReload.class.getDeclaredMethod("receive", DataMapSync.class, original.getClass());
+        receive.setAccessible(true);
+        var connection = new DataMapSync();
+        try {
+            receive.invoke(null, connection, original);
+            var client = HighwayResourceReload.clientRegistries();
+            var fixed = client.registryOrThrow(Registries.DAMAGE_TYPE);
+            if (client.registryOrThrow(Registries.ENCHANTMENT_DEFINITION).getValueOrThrow(id).maxLevel() != 3)
+                throw new AssertionError("Initial sync");
+            receive.invoke(null, connection, updated);
+            client = HighwayResourceReload.clientRegistries();
+            if (client.registryOrThrow(Registries.DAMAGE_TYPE) != fixed
+                    || client.registryOrThrow(Registries.ENCHANTMENT_DEFINITION).getValueOrThrow(id).maxLevel() != 2)
+                throw new AssertionError("Client registry replacement");
+            receive.invoke(null, connection, removed);
+            if (HighwayResourceReload.clientRegistries().registryOrThrow(Registries.ENCHANTMENT_DEFINITION).containsKey(id))
+                throw new AssertionError("Client retained deleted entry");
+        } finally {
+            connection.close();
+        }
         if (HighwayResourceReload.requiresTagSync() || !handle.contains(tin) || zinc.getData(MiteDataMaps.FUEL) != null)
             throw new AssertionError("Baseline not restored");
         reject(ReloadableServerResources::current);
@@ -250,6 +305,9 @@ public final class HighwayProbe {
         Files.writeString(ingredient, "{\"values\":[\"example:zinc\"]}");
         ReloadChecks.verify(server, save, data, ingredient);
         HighwayResourceReload.open(server, Path.of("world-b"));
+        if (ReloadableServerResources.current().getConditionContext().registries()
+                .registryOrThrow(Registries.ENCHANTMENT_DEFINITION).containsKey(id))
+            throw new AssertionError("Leaked world enchantment");
         if (ReloadableServerResources.current() == first) throw new AssertionError("Retained previous session");
         if (HighwayResourceReload.requiresTagSync() || !handle.contains(tin) || handle.contains(zinc))
             throw new AssertionError("Leaked data from world-a");

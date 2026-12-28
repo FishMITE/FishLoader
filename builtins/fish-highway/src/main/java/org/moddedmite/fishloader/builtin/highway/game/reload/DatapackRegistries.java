@@ -39,6 +39,10 @@ public final class DatapackRegistries {
             directories.put(DataMapLoader.getFolderLocation(registry.key().identifier()), registry.key().toString());
         registering = Thread.currentThread();
         try {
+            var enchantments = net.minecraft.world.item.enchantment.EnchantmentDefinition.CODEC;
+            add("fish-highway", net.minecraft.core.registries.Registries.ENCHANTMENT_DEFINITION,
+                    enchantments, enchantments, true, net.minecraft.world.item.enchantment.EnchantmentDefinition::validate,
+                    builder -> {});
             var codec = net.minecraft.world.damagesource.DamageType.CODEC;
             add("fish-highway", net.minecraft.core.registries.Registries.DAMAGE_TYPE, codec, codec, false,
                     (registry, errors) -> net.minecraft.world.damagesource.DamageTypes.builtins().keySet().forEach(key -> {
@@ -55,7 +59,9 @@ public final class DatapackRegistries {
         Objects.requireNonNull(key, "Missing registry key");
         if (registering != Thread.currentThread()) throw new IllegalStateException("Datapack registration closed");
         if (!key.equals(ResourceKey.createRegistryKey(key.identifier()))) throw new IllegalArgumentException("Invalid key " + key);
-        if (network != null && reloadable) throw new IllegalArgumentException("Cannot sync " + key);
+        // Definitions only reference other entries by name. Other synced tables may retain bound holders.
+        if (network != null && reloadable && !key.equals(net.minecraft.core.registries.Registries.ENCHANTMENT_DEFINITION))
+            throw new IllegalArgumentException("Cannot sync " + key);
         var path = DataMapLoader.getFolderLocation(key.identifier());
         directories.forEach((other, source) -> {
             if ((path + "/").startsWith(other + "/") || (other + "/").startsWith(path + "/"))
@@ -114,7 +120,15 @@ public final class DatapackRegistries {
 
     Remote receive(JsonObject entries, JsonObject tags, HolderLookup.Provider base, Remote previous,
                    MappedRegistry.DataMaps<?> storage, MappedRegistry.DataMaps.Batch batch) throws IOException {
-        var digest = DataFiles.digest(entries.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        // Only the world-lifetime tables must remain byte-stable across reloads.
+        var fixed = new JsonObject();
+        for (var table : tables.values()) {
+            if (table.network == null) continue;
+            var name = table.key.identifier().toString();
+            if (!entries.has(name)) throw new IOException("Missing network registry " + name);
+            if (!table.reloadable) fixed.add(name, entries.get(name));
+        }
+        var digest = DataFiles.digest(fixed.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
         if (previous != null && !Arrays.equals(previous.digest, digest))
             throw new IOException("World registry entries changed during session");
         var pending = new ArrayList<Pending<?>>();
@@ -124,15 +138,14 @@ public final class DatapackRegistries {
             var table = tables.get(DataMapLoader.getFolderLocation(id));
             if (table == null || table.network == null || !table.key.identifier().toString().equals(entry.getKey()))
                 throw new IOException("Unsupported network registry " + id);
-            if (previous != null) loaded.add(previous.lookup.registryOrThrow(table.key));
+            if (previous != null && !table.reloadable) loaded.add(previous.lookup.registryOrThrow(table.key));
             else {
                 var plan = table.remote(entry.getValue().getAsJsonObject());
                 pending.add(plan);
                 loaded.add(plan.registry);
             }
         }
-        var lookup = previous == null ? HolderLookup.Provider.create(loaded.toArray(Registry<?>[]::new)).withFallback(base)
-                : previous.lookup;
+        var lookup = HolderLookup.Provider.create(loaded.toArray(Registry<?>[]::new)).withFallback(base);
         var ops = RegistryOps.forLookup(lookup);
         for (var plan : pending) plan.decode(ops, true);
         for (var plan : pending) {

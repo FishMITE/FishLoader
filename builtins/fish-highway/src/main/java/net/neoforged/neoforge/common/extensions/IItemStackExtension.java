@@ -1,12 +1,23 @@
 package net.neoforged.neoforge.common.extensions;
 
 import net.minecraft.ItemStack;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.neoforged.neoforge.capabilities.ItemCapability;
 
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 
 public interface IItemStackExtension {
+    default int getEnchantmentLevel(HolderLookup.Provider registries, Identifier id) {
+        return EnchantmentHelper.getLevel(registries, (ItemStack)(Object)this, id);
+    }
+
+    default java.util.Map<Identifier, Integer> getAllEnchantments(HolderLookup.Provider registries) {
+        return EnchantmentHelper.getAllLevels(registries, (ItemStack)(Object)this);
+    }
+
     default int getEnchantmentLevel(net.minecraft.Enchantment enchantment) {
         return net.minecraft.EnchantmentHelper.getEnchantmentLevel(enchantment, (ItemStack)(Object)this);
     }
