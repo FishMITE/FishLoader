@@ -27,7 +27,7 @@ final class AttachmentReport {
 
     private List<String> query(String action, Object target) throws IOException {
         if (action.equals("dump")) {
-            var dir = Files.createDirectories(Path.of(System.getProperty("fish.attachments.reportDir", "debug/attachments")));
+            var dir = Files.createDirectories(Path.of("debug/attachments"));
             var file = dir.resolve("index.json");
             Files.writeString(file, new GsonBuilder().setPrettyPrinting().create().toJson(types));
             return List.of("Attachment types: " + file);

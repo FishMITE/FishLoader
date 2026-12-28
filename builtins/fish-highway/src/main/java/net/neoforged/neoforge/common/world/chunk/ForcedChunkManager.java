@@ -7,6 +7,9 @@ import net.minecraft.resources.Identifier;
 import org.moddedmite.fishloader.api.event.ModEvents;
 
 public final class ForcedChunkManager {
+    private static final int MAX_TICKETS_PER_CONTROLLER = 256;
+    private static final int MAX_RESIDENT_CHUNKS = 1024;
+
     private ForcedChunkManager() {}
     private static Map<Identifier, TicketController> controllers = Map.of();
     private static final Map<WorldServer, State> worlds = new IdentityHashMap<>();
@@ -92,7 +95,7 @@ public final class ForcedChunkManager {
         }
 
         void add(WorldServer level, Key key, long expiry) {
-            if (tickets.keySet().stream().filter(k -> k.id.equals(key.id)).count() >= Integer.getInteger("fish.tickets.perController", 256))
+            if (tickets.keySet().stream().filter(k -> k.id.equals(key.id)).count() >= MAX_TICKETS_PER_CONTROLLER)
                 throw new IllegalStateException("Ticket limit for " + key.id);
             int x = (int)key.pos, z = (int)(key.pos >> 32);
             if (Math.abs((long)x) > 1874997 || Math.abs((long)z) > 1874997)
@@ -100,7 +103,7 @@ public final class ForcedChunkManager {
             List<Long> fresh = new ArrayList<>();
             for (long pos : area(key.pos)) if (!refs.containsKey(pos)) fresh.add(pos);
             int required = refs.size() + fresh.size();
-            if (required > Integer.getInteger("fish.tickets.resident", 1024))
+            if (required > MAX_RESIDENT_CHUNKS)
                 throw new IllegalStateException("Ticket needs " + required + " resident chunks for " + key.id);
             var provider = level.theChunkProviderServer;
             try {

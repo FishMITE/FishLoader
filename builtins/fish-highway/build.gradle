@@ -72,5 +72,7 @@ sourceSets.main.java.srcDir(bindings)
 tasks.named('compileJava', JavaCompile) { options.incremental = false }
 
 tasks.named('test', Test) {
+    workingDir layout.buildDirectory.dir('test-work').get().asFile
+    doFirst { workingDir.mkdirs() }
     systemProperty 'fish.test.dimensions', file('src/test/resources/dimensions').absolutePath
 }

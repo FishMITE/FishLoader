@@ -125,7 +125,6 @@ tasks.named('launchTest', Test) {
         inputs.files(archive).withPropertyName(key)
         systemProperty "probe.$key", archive.singleFile.absolutePath
     }
-    systemProperty 'probe.registryReport', layout.buildDirectory.dir('reports/registries').get().asFile.absolutePath
     def apiProbe = sourceSets.apiProbe.output.classesDirs
     if (providers.gradleProperty('ricJar').isPresent()) {
         def ricJar = file(providers.gradleProperty('ricJar').get())

@@ -80,12 +80,12 @@ class ConditionalPacksTest {
     }
 
     @Test void diagnosticsReportFailuresWithoutPublishingBrokenReloads() throws IOException {
-        String property = "fish.conditions.reportDir";
-        String previous = System.setProperty(property, save.resolve("reports").toString());
+        String property = "fish.debug.dumpConditions";
+        String previous = System.setProperty(property, "true");
         try {
             var file = conditional("extra/dimension/test.json", "{}");
             var snapshot = loader.reload(42, WorldgenRandom.Algorithm.LEGACY, List.of(base.getParent(), save));
-            var reports = save.resolve("reports/worldgen");
+            var reports = Path.of("debug/conditions/worldgen");
             assertTrue(Files.readString(reports.resolve("skipped.json")).contains("MOD_NOT_LOADED"));
             assertTrue(Files.readString(reports.resolve("dependencies.json")).contains("mod extra"));
             Files.writeString(file, """

@@ -38,7 +38,7 @@ final class DataMapReport {
     List<String> query(String action, String arguments) throws IOException {
         if (action.equals("list")) return List.copyOf(types.keySet());
         if (action.equals("dump")) {
-            var directory = Files.createDirectories(Path.of(System.getProperty("fish.dataMaps.reportDir", "debug/data_maps")));
+            var directory = Files.createDirectories(Path.of("debug/data_maps"));
             var gson = new GsonBuilder().setPrettyPrinting().create();
             var data = new TreeMap<String,Object>();
             types.forEach((key,type) -> data.put(key, encode(type)));

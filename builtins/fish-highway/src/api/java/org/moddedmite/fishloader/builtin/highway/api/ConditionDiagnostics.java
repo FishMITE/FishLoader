@@ -19,9 +19,8 @@ public final class ConditionDiagnostics {
     private final List<Map<String,Object>> dependencies = new ArrayList<>();
 
     public ConditionDiagnostics(boolean worldgen) {
-        String root = System.getProperty("fish.conditions.reportDir",
-                Boolean.getBoolean("fish.debug.dumpConditions") ? "debug/conditions" : null);
-        directory = root == null ? null : worldgen ? root + "/worldgen" : root;
+        directory = Boolean.getBoolean("fish.debug.dumpConditions")
+                ? (worldgen ? "debug/conditions/worldgen" : "debug/conditions") : null;
     }
 
     public <T> Optional<T> filter(ConditionalOps<T> ops, T input, String owner, String category,

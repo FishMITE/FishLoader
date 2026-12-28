@@ -17,18 +17,6 @@ public final class PreviewReport {
         }
     }
 
-    public static void requested() {
-        String path = System.getProperty("fish.highway.preview");
-        if (path == null || path.isBlank()) return;
-        var log = System.getLogger(PreviewReport.class.getName());
-        try {
-            Path report = write(Path.of(path), System.getProperty("fish.highway.previewChunk", ""));
-            log.log(System.Logger.Level.INFO, "Fish Highway read-only preview: " + report);
-        } catch (IOException | RuntimeException error) {
-            log.log(System.Logger.Level.WARNING, "Cannot preview " + path, error);
-        }
-    }
-
     public static Path write(Path world, String chunk) throws IOException {
         var preview = WorldPreview.open(world);
         List<Cell> cells = List.of();

@@ -82,7 +82,7 @@ final class ModifierReport {
 
     List<String> query(String action, String target) throws IOException {
         if (action.equals("dump")) {
-            var dir = Files.createDirectories(Path.of(System.getProperty("fish.modifier.reportDir","debug/modifiers")));
+            var dir = Files.createDirectories(Path.of("debug/modifiers"));
             var path = dir.resolve("rules.json");
             var report = new LinkedHashMap<String,Object>();
             report.put("scope","server_data");

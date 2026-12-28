@@ -60,9 +60,8 @@ public final class RegistrationDiagnostics {
 
     static void finish(String phase, Throwable failure) {
         try {
-            String output = System.getProperty("fish.registries.reportDir");
-            if (output == null && !Boolean.getBoolean("fish.debug.dumpRegistries") && failure == null) return;
-            var dir = Files.createDirectories(Path.of(output == null ? "debug/registries" : output));
+            if (!Boolean.getBoolean("fish.debug.dumpRegistries") && failure == null) return;
+            var dir = Files.createDirectories(Path.of("debug/registries"));
             var gson = new GsonBuilder().setPrettyPrinting().create();
             var index = new TreeMap<String, Object>();
             for (var registry : tables) index.put(registry.key().identifier().toString(), entries(registry));

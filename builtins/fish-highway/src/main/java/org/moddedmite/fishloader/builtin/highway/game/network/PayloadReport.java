@@ -88,7 +88,7 @@ public final class PayloadReport {
             return lines;
         }
         if (!"dump".equals(action)) throw new IllegalArgumentException(action);
-        var dir = Files.createDirectories(Path.of(System.getProperty("fish.payload.reportDir", "debug/payload")));
+        var dir = Files.createDirectories(Path.of("debug/payload"));
         var gson = new GsonBuilder().setPrettyPrinting().create();
         var connections = new TreeMap<String,Connection>();
         for (Object value : MinecraftServer.getServer().getConfigurationManager().playerEntityList) {

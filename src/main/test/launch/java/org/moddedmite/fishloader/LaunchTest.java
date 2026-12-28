@@ -66,20 +66,22 @@ class LaunchTest {
     void registryOrder(@TempDir Path dir) throws Exception {
         String highway = System.getProperty("probe.highwayMod");
         String peer = System.getProperty("probe.eventPeer");
-        Path output = Path.of(System.getProperty("probe.registryReport", dir.resolve("reports").toString()));
         for (boolean first : new boolean[]{false, true}) {
             String mods = first ? peer + File.pathSeparator + highway : highway + File.pathSeparator + peer;
-            Path report = first ? dir.resolve("reversed") : output;
-            run(dir.resolve("game-" + first), classpath("server"), Map.of("minecraft.path", GAME,
+            Path game = dir.resolve("game-" + first);
+            Path report = game.resolve("debug");
+            run(game, classpath("server"), Map.of("minecraft.path", GAME,
                     "fabric.addMods", mods, "fish.debug.disableModIds", "fish-legacy",
-                    "fish.registries.reportDir", report, "fish.conditions.reportDir", report.resolve("conditions")), "smoke.HighwayProbe", "server").expect("EVENT_PEER_VERIFIED");
-            assertTrue(Files.readString(report.resolve("deferred.json")).contains("event_peer:token"));
-            assertTrue(Files.readString(report.resolve("index.json")).contains("example:spell_registered"));
+                    "fish.debug.dumpRegistries", "true",
+                    "fish.debug.dumpConditions", "true"), "smoke.HighwayProbe", "server").expect("EVENT_PEER_VERIFIED");
+            assertTrue(Files.readString(report.resolve("registries/deferred.json")).contains("event_peer:token"));
+            assertTrue(Files.readString(report.resolve("registries/index.json")).contains("example:spell_registered"));
             assertTrue(Files.readString(report.resolve("conditions/index.json")).contains("\"success\":true"));
-            assertTrue(Files.readString(report.resolve("dependencies.json")).contains("example:deferred_ore"));
-            assertTrue(Files.readString(report.resolve("conflicts.json")).contains("FROZEN"));
+            assertTrue(Files.readString(report.resolve("registries/dependencies.json")).contains("example:deferred_ore"));
+            assertTrue(Files.readString(report.resolve("registries/conflicts.json")).contains("FROZEN"));
         }
-        assertEquals(-1L, Files.mismatch(output.resolve("index.json"), dir.resolve("reversed/index.json")));
+        assertEquals(-1L, Files.mismatch(dir.resolve("game-false/debug/registries/index.json"),
+                dir.resolve("game-true/debug/registries/index.json")));
     }
 
     @Test

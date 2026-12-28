@@ -454,12 +454,6 @@ public final class DataMapPacks {
             NativeRecipes.switchTo(previous, next.game.recipes(), () -> storage.publish(next.batch, next));
             if (session != null && previous != next.game.recipes()) CraftingPacks.refresh(session.server);
         }
-        if (Boolean.getBoolean("fish.debug.dumpDataMaps")) {
-            try { next.diagnostics.query("dump", ""); }
-            catch (IOException | RuntimeException e) {
-                System.getLogger("fish-highway").log(System.Logger.Level.WARNING, "Cannot dump data maps", e);
-            }
-        }
         var current = next.listeners == null ? lookup : next.listeners.getConditionContext().registries();
         if (tags) post(notify, new TagsUpdatedEvent.ServerDataLoad(current, next.listeners));
         var updated = new LinkedHashSet<Registry<?>>(registries.values());

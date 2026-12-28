@@ -10,7 +10,6 @@ import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.minecraft.resources.ResourceKey;
 import java.util.*;
-import org.moddedmite.fishloader.builtin.highway.game.serialization.PreviewReport;
 import net.minecraft.Entity;
 import org.moddedmite.fishloader.api.event.ModEvents;
 import net.neoforged.fml.event.lifecycle.*;
@@ -333,6 +332,5 @@ public final class RegistryBootstrap {
             ModEvents.broadcast(FMLClientSetupEvent::new);
         } else ModEvents.broadcast(FMLDedicatedServerSetupEvent::new);
         ModEvents.broadcast(FMLLoadCompleteEvent::new);
-        PreviewReport.requested();
     }
 }
