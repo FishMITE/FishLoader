@@ -2,7 +2,7 @@ package net.minecraft.network.syncher;
 
 import net.minecraft.DataWatcher;
 import net.minecraft.ItemStack;
-import org.moddedmite.fishloader.builtin.highway.game.RuntimeStates;
+import org.moddedmite.fishloader.builtin.highway.game.block.state.RuntimeStates;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.state.BlockState;
 

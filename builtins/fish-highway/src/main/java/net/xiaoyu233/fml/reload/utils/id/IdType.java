@@ -1,6 +1,6 @@
 package net.xiaoyu233.fml.reload.utils.id;
 
-import org.moddedmite.fishloader.builtin.highway.game.RuntimeSlots;
+import org.moddedmite.fishloader.builtin.highway.game.registry.RuntimeSlots;
 
 public enum IdType {
 	BLOCK(2024, RuntimeSlots.BLOCK_COUNT - 1),

@@ -3,7 +3,7 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.minecraft.RenderBiped;
 import net.minecraft.RenderPlayer;
-import org.moddedmite.fishloader.builtin.highway.game.BlockItemSlots;
+import org.moddedmite.fishloader.builtin.highway.game.item.BlockItemSlots;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;

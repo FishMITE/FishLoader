@@ -10,7 +10,7 @@ import net.minecraft.world.level.gameevent.GameEvent;
 public abstract class ContainerSignals {
     @Inject(method="slotClick",at=@At("HEAD"),cancellable=true)
     private void fish$anvil(int slot,int button,int mode,boolean flag,EntityPlayer player,CallbackInfoReturnable<ItemStack> ci) {
-        if (slot == 2 && (Object)this instanceof org.moddedmite.fishloader.builtin.highway.game.AnvilWork work
+        if (slot == 2 && (Object)this instanceof org.moddedmite.fishloader.builtin.highway.game.menu.AnvilWork work
                 && (mode == 0 || mode == 2 || mode == 4)
                 && !work.fish$approve(player,false)) {
             if (player instanceof ServerPlayer s && s.playerNetServerHandler != null) s.sendContainerToPlayer(player.openContainer);

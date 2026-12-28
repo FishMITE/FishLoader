@@ -149,7 +149,7 @@ public final class PayloadSession {
     }
 
     public synchronized void close() {
-        org.moddedmite.fishloader.builtin.highway.game.ReloadSync.disconnect(network);
+        org.moddedmite.fishloader.builtin.highway.game.reload.ReloadSync.disconnect(network);
         phase = Phase.CLOSED;
         net.neoforged.fml.config.ModConfig.disconnect(settings);
         tasks.clear();

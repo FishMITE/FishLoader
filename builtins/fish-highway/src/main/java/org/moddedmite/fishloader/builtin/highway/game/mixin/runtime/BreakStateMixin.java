@@ -1,7 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
 import net.minecraft.Block;
-import org.moddedmite.fishloader.builtin.highway.game.LootPacks;
+import org.moddedmite.fishloader.builtin.highway.game.loot.LootPacks;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.BlockBreakInfo;
@@ -10,7 +10,7 @@ import net.minecraft.World;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.WorldBlockStateAccess;
 import net.minecraft.world.level.block.state.BlockState;
-import org.moddedmite.fishloader.builtin.highway.game.BlockItemState;
+import org.moddedmite.fishloader.builtin.highway.game.item.BlockItemState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;

@@ -3,7 +3,7 @@ package org.moddedmite.fishloader.builtin.highway.game.serialization;
 import net.minecraft.Item;
 import net.minecraft.ItemBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import org.moddedmite.fishloader.builtin.highway.game.BlockItemState;
+import org.moddedmite.fishloader.builtin.highway.game.item.BlockItemState;
 import net.minecraft.ItemMonsterPlacer;
 import net.minecraft.NBTBase;
 import net.minecraft.NBTTagByte;

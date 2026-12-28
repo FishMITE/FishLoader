@@ -3,7 +3,7 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin.serialization;
 import net.minecraft.Entity;
 import net.minecraft.NBTTagCompound;
 import net.neoforged.neoforge.attachment.AttachmentHolder;
-import org.moddedmite.fishloader.builtin.highway.game.AttachmentStorage;
+import org.moddedmite.fishloader.builtin.highway.game.attachment.AttachmentStorage;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.EntityTypeSerialization;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;

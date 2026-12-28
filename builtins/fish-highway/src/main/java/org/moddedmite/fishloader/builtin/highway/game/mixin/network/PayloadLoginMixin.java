@@ -1,9 +1,9 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.network;
 
 import java.io.IOException;
-import org.moddedmite.fishloader.builtin.highway.game.ReloadSync;
+import org.moddedmite.fishloader.builtin.highway.game.reload.ReloadSync;
 import net.minecraft.*;
-import org.moddedmite.fishloader.builtin.highway.game.DataMapPacks;
+import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
 import org.moddedmite.fishloader.builtin.highway.api.RegistryHandshake;
 import org.moddedmite.fishloader.builtin.highway.game.network.PayloadSession;
 import org.spongepowered.asm.mixin.*;
@@ -25,7 +25,7 @@ public abstract class PayloadLoginMixin extends NetHandler {
         try {
             if (!PayloadSession.of(getNetManager()).begin(highway$supported)) ci.cancel();
             else if (getNetManager() instanceof TcpConnection && !ReloadSync.supported(getNetManager())
-                    && (!DataMapPacks.registrySignatures().isEmpty() || DataMapPacks.requiresTagSync() || DataMapPacks.requiresDefinitionSync()))
+                    && (!HighwayResourceReload.registrySignatures().isEmpty() || HighwayResourceReload.requiresTagSync() || HighwayResourceReload.requiresDefinitionSync()))
                 throw new IOException("Save requires Fish server data synchronization");
         } catch (IOException | RuntimeException ex) {
             highway$reject(ex);

@@ -31,7 +31,7 @@ abstract class EquipmentTooltip {
                               @Share("tooltip") LocalRef<TooltipContext> ref) {
         var stack = (ItemStack)(Object)this;
         var context = ref.get();
-        var fuel = org.moddedmite.fishloader.builtin.highway.game.MiteDataMaps.fuel(stack);
+        var fuel = org.moddedmite.fishloader.builtin.highway.game.registry.datamaps.MiteDataMaps.fuel(stack);
         if (fuel != null) lines.add(Translator.getFormatted("fish.fuel.heat", fuel.heatLevel(), fuel.burnTime()));
         if (stack.getItem() instanceof net.minecraft.ItemBlock form) {
             if (form.getBlock() instanceof net.minecraft.world.level.block.WorkbenchBlock bench)

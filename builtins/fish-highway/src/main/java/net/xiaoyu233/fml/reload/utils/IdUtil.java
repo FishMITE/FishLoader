@@ -9,8 +9,8 @@ import net.minecraft.Skill;
 import net.xiaoyu233.fml.util.RangedIncrementNumber;
 import org.moddedmite.fishloader.builtin.highway.api.LegacyBindings;
 import org.moddedmite.fishloader.builtin.highway.api.PacketIds;
-import org.moddedmite.fishloader.builtin.highway.game.EntitySlots;
-import org.moddedmite.fishloader.builtin.highway.game.RuntimeSlots;
+import org.moddedmite.fishloader.builtin.highway.game.entity.EntitySlots;
+import org.moddedmite.fishloader.builtin.highway.game.registry.RuntimeSlots;
 
 public class IdUtil {
     private static int nextItemID = 4000;

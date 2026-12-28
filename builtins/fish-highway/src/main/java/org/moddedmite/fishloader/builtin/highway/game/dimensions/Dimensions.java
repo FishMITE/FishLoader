@@ -129,7 +129,7 @@ public final class Dimensions {
     }
 
     public static Optional<Identifier> getBiome(World world,int x,int y,int z) {
-        var data = org.moddedmite.fishloader.builtin.highway.game.worldgen.ExtendedChunk.of(getChunkNow(world,x>>4,z>>4));
+        var data = org.moddedmite.fishloader.builtin.highway.game.chunk.ExtendedChunk.of(getChunkNow(world,x>>4,z>>4));
         return data == null || !data.heights.contains(y) ? Optional.empty() : Optional.of(data.manager.getBiome(x,y,z));
     }
 

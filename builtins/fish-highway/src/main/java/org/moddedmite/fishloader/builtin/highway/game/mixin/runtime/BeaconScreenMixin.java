@@ -16,7 +16,7 @@ import net.minecraft.TileEntityBeacon;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.ItemTags;
-import org.moddedmite.fishloader.builtin.highway.game.MiteDataMaps;
+import org.moddedmite.fishloader.builtin.highway.game.registry.datamaps.MiteDataMaps;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;

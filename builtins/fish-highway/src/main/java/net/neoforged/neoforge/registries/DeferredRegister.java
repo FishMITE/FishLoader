@@ -2,7 +2,7 @@ package net.neoforged.neoforge.registries;
 
 import java.util.*;
 import java.util.function.*;
-import org.moddedmite.fishloader.builtin.highway.game.RegistrationDiagnostics;
+import org.moddedmite.fishloader.builtin.highway.game.registry.RegistrationDiagnostics;
 import net.minecraft.Block;
 import net.minecraft.Item;
 import net.minecraft.Item$Properties;
@@ -25,7 +25,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
 import net.neoforged.bus.api.IEventBus;
-import org.moddedmite.fishloader.builtin.highway.game.RegistryBootstrap;
+import org.moddedmite.fishloader.builtin.highway.game.registry.RegistryBootstrap;
 import org.moddedmite.fishloader.builtin.highway.game.Highway;
 import net.minecraft.core.registries.BuiltInRegistries;
 

@@ -8,7 +8,7 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import java.util.Map;
 import static net.minecraft.client.core.registries.BuiltInClientRegistries.*;
 import static net.minecraft.core.registries.BuiltInRegistries.*;
-import org.moddedmite.fishloader.builtin.highway.game.EntityBindings;
+import org.moddedmite.fishloader.builtin.highway.game.entity.EntityBindings;
 
 @Mixin(value = TileEntityRenderer.class, priority = 800)
 public abstract class InstallBlockEntityRenderers {

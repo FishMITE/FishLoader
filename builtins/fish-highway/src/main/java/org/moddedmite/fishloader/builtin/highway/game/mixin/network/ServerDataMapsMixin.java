@@ -1,10 +1,10 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.network;
 
-import org.moddedmite.fishloader.builtin.highway.game.AttachmentNetwork;
+import org.moddedmite.fishloader.builtin.highway.game.attachment.AttachmentNetwork;
 import net.minecraft.INetworkManager;
 import net.minecraft.ServerConfigurationManager;
 import net.minecraft.ServerPlayer;
-import org.moddedmite.fishloader.builtin.highway.game.DataMapSender;
+import org.moddedmite.fishloader.builtin.highway.game.reload.DataMapSender;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;

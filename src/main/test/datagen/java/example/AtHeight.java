@@ -6,7 +6,7 @@ import java.util.function.Predicate;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.levelgen.material.MaterialRules;
 import net.minecraft.world.level.levelgen.material.condition.MaterialCondition;
-import org.moddedmite.fishloader.builtin.highway.game.worldgen.MaterialConditionTypes;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.terrain.MaterialConditionTypes;
 
 record AtHeight(int y) implements MaterialCondition {
     static final MapCodec<AtHeight> CODEC = Codec.INT.fieldOf("y").xmap(AtHeight::new,AtHeight::y);

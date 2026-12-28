@@ -4,7 +4,7 @@ import net.minecraft.*;
 import net.minecraft.core.Holder;
 import net.minecraft.world.entity.*;
 import java.util.*;
-import org.moddedmite.fishloader.builtin.highway.game.LivingAttributes;
+import org.moddedmite.fishloader.builtin.highway.game.entity.LivingAttributes;
 import net.neoforged.bus.api.Event;
 import net.neoforged.fml.event.IModBusEvent;
 

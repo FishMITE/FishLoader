@@ -1,8 +1,8 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
 import net.minecraft.*;
-import org.moddedmite.fishloader.builtin.highway.game.AdvancementPacks;
-import org.moddedmite.fishloader.builtin.highway.game.CraftingPacks;
+import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementPacks;
+import org.moddedmite.fishloader.builtin.highway.game.crafting.CraftingPacks;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.spongepowered.asm.mixin.injection.*;

@@ -3,7 +3,7 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin;
 import net.minecraft.Item;
 import net.minecraft.ItemBlock;
 import net.minecraft.ItemStack;
-import org.moddedmite.fishloader.builtin.highway.game.ClientDescription;
+import org.moddedmite.fishloader.builtin.highway.game.client.ClientDescription;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;

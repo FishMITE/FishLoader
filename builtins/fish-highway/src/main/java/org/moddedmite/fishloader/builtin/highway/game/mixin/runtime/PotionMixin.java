@@ -1,7 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
 import net.minecraft.Potion;
-import org.moddedmite.fishloader.builtin.highway.game.LegacyEffectSlots;
+import org.moddedmite.fishloader.builtin.highway.game.registry.LegacyEffectSlots;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;

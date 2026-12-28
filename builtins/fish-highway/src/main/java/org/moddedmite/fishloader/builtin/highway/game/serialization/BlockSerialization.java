@@ -4,7 +4,7 @@ import net.minecraft.Block;
 import net.minecraft.NBTTagCompound;
 import net.minecraft.NBTTagString;
 import net.minecraft.core.registries.BuiltInRegistries;
-import org.moddedmite.fishloader.builtin.highway.game.RuntimeSlots;
+import org.moddedmite.fishloader.builtin.highway.game.registry.RuntimeSlots;
 
 import java.util.ArrayList;
 

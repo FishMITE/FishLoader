@@ -1,5 +1,13 @@
 package org.moddedmite.fishloader.builtin.highway.game.worldgen;
 
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.biome.BiomeLibrary;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.density.DensityLibrary;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.density.DensityTypes;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.MemoryRegion;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.WorldgenPipeline;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.structure.TemplateNbt;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.terrain.MaterialConditionTypes;
+
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorTypes;
 import net.minecraft.world.level.levelgen.placement.PlacementModifierTypes;
 import net.minecraft.world.level.levelgen.feature.FeatureTypes;

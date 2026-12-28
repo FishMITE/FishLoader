@@ -4,7 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import net.minecraft.WorkbenchRules;
 import net.minecraft.world.level.block.WorkbenchBlock;
-import org.moddedmite.fishloader.builtin.highway.game.DataMapPacks;
+import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
 import net.minecraft.Block;
 import net.minecraft.BlockFurnace;
 import net.minecraft.FurnaceRecipes;
@@ -39,7 +39,7 @@ final class SmeltingChecks {
                  "fish:workbench_tier":"example:titanium","result":{"id":"example:hammer"}}
                 """;
         Files.writeString(hammer, tool);
-        DataMapPacks.open(owner, root);
+        HighwayResourceReload.open(owner, root);
         try {
             var kiln = (BlockFurnace)BuiltInRegistries.BLOCK.getValueOrThrow(Identifier.parse("example:kiln"));
             var lit = (BlockFurnace)BuiltInRegistries.BLOCK.getValueOrThrow(Identifier.parse("example:lit_kiln"));
@@ -88,7 +88,7 @@ final class SmeltingChecks {
             }
             System.out.println("Technology chain verified");
         } finally {
-            DataMapPacks.close(owner);
+            HighwayResourceReload.close(owner);
         }
     }
 

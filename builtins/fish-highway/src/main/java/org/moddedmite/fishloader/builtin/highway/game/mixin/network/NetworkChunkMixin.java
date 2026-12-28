@@ -1,7 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.network;
 
 import net.minecraft.Chunk;
-import org.moddedmite.fishloader.builtin.highway.game.WideSection;
+import org.moddedmite.fishloader.builtin.highway.game.chunk.WideSection;
 import org.moddedmite.fishloader.builtin.highway.game.network.ChunkPalettes;
 import net.minecraft.ExtendedBlockStorage;
 import org.moddedmite.fishloader.builtin.highway.game.network.RegistryConnection;

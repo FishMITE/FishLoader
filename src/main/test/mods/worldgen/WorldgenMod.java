@@ -30,18 +30,18 @@ import net.minecraft.world.level.levelgen.densityfunction.DensitySampler;
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
 import com.mojang.datafixers.util.Pair;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.HeightRange;
-import org.moddedmite.fishloader.builtin.highway.game.worldgen.BasicTerrain;
-import org.moddedmite.fishloader.builtin.highway.game.worldgen.DensityLibrary;
-import org.moddedmite.fishloader.builtin.highway.game.worldgen.DensityTypes;
-import org.moddedmite.fishloader.builtin.highway.game.worldgen.MemoryRegion;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.terrain.BasicTerrain;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.density.DensityLibrary;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.density.DensityTypes;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.MemoryRegion;
 import java.util.List;
 import net.minecraft.world.level.biome.FeatureSorter;
 import net.minecraft.world.level.levelgen.*;
 import net.minecraft.world.level.levelgen.structure.*;
 import net.minecraft.world.level.levelgen.structure.placement.StructurePlacement;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
-import org.moddedmite.fishloader.builtin.highway.game.worldgen.ChunkScheduler.*;
-import org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenPipeline;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.ChunkScheduler.*;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.WorldgenPipeline;
 import com.mojang.serialization.Codec;
 
 /** Compiled against the distribution alone. No world creation or generator registration. */

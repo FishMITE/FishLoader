@@ -2,9 +2,9 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
 import net.minecraft.ExtendedBlockStorage;
 import net.minecraft.Block;
-import org.moddedmite.fishloader.builtin.highway.game.BlockDiagnostics;
+import org.moddedmite.fishloader.builtin.highway.game.block.BlockDiagnostics;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.palette.SectionIntStorage;
-import org.moddedmite.fishloader.builtin.highway.game.WideSection;
+import org.moddedmite.fishloader.builtin.highway.game.chunk.WideSection;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;

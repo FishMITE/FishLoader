@@ -5,7 +5,7 @@ import java.util.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import org.moddedmite.fishloader.builtin.highway.api.dimensions.DimensionManifest;
-import org.moddedmite.fishloader.builtin.highway.game.worldgen.ExtendedChunk;
+import org.moddedmite.fishloader.builtin.highway.game.chunk.ExtendedChunk;
 import net.minecraft.resources.Identifier;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.BiomeEdits;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.StructureIndex;

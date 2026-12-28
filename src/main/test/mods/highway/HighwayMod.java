@@ -736,14 +736,14 @@ public final class HighwayMod implements ModInitializer {
             net.xiaoyu233.fml.ModResourceManager.addResourcePackDomain("example");
         Highway.preserveOnItem(COPPER_ORE, CopperOre.LIT);
         COPPER_INGOT.setCraftingDifficultyAsComponent(10.0F);
-        org.moddedmite.fishloader.builtin.highway.game.AdvancementPacks.enable("highway_example");
-        org.moddedmite.fishloader.builtin.highway.game.CraftingPacks.enable("highway_example");
-        org.moddedmite.fishloader.builtin.highway.game.ModelBindings.bindBlock(ORE);
-        org.moddedmite.fishloader.builtin.highway.game.ModelBindings.bindItem(INGOT);
-        org.moddedmite.fishloader.builtin.highway.game.LootPacks.enable("highway_example");
-        org.moddedmite.fishloader.builtin.highway.game.LootPacks.bindEntity(Identifier.parse("minecraft:cow"), Identifier.parse("example:entities/peer"));
-        org.moddedmite.fishloader.builtin.highway.game.LootPacks.bindBlock(ORE, Identifier.parse("example:blocks/copper_ore"));
-        org.moddedmite.fishloader.builtin.highway.game.LootPacks.bindEntity(Identifier.parse("minecraft:zombie"), Identifier.parse("example:entities/zombie"));
+        org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementPacks.enable("highway_example");
+        org.moddedmite.fishloader.builtin.highway.game.crafting.CraftingPacks.enable("highway_example");
+        org.moddedmite.fishloader.builtin.highway.game.resources.ModelBindings.bindBlock(ORE);
+        org.moddedmite.fishloader.builtin.highway.game.resources.ModelBindings.bindItem(INGOT);
+        org.moddedmite.fishloader.builtin.highway.game.loot.LootPacks.enable("highway_example");
+        org.moddedmite.fishloader.builtin.highway.game.loot.LootPacks.bindEntity(Identifier.parse("minecraft:cow"), Identifier.parse("example:entities/peer"));
+        org.moddedmite.fishloader.builtin.highway.game.loot.LootPacks.bindBlock(ORE, Identifier.parse("example:blocks/copper_ore"));
+        org.moddedmite.fishloader.builtin.highway.game.loot.LootPacks.bindEntity(Identifier.parse("minecraft:zombie"), Identifier.parse("example:entities/zombie"));
         var numericBlock = new LegacyNumericBlock(3000);
         var numericItem = new LegacyNumericItem(3000);
         if (numericBlock.blockID == 3000 || numericItem.itemID == 3256) {

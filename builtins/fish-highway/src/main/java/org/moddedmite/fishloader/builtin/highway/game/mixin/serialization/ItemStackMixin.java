@@ -9,7 +9,7 @@ import net.minecraft.core.component.DataComponentHolder;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.MutableDataComponentHolder;
 import net.minecraft.core.component.PatchedDataComponentMap;
-import org.moddedmite.fishloader.builtin.highway.game.ConstructionContext;
+import org.moddedmite.fishloader.builtin.highway.game.registry.ConstructionContext;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.ComponentSerialization;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.ItemStackSerialization;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.MissingRegistryEntryException;

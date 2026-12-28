@@ -4,7 +4,7 @@ import java.util.Random;
 import net.minecraft.*;
 import net.minecraft.resources.Identifier;
 import org.moddedmite.fishloader.builtin.highway.api.LootDefinition.EntityContext;
-import org.moddedmite.fishloader.builtin.highway.game.LootPacks;
+import org.moddedmite.fishloader.builtin.highway.game.loot.LootPacks;
 import static net.minecraft.core.registries.BuiltInRegistries.*;
 
 final class LootChecks {

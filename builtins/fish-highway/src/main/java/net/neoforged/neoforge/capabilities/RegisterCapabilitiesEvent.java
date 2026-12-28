@@ -13,8 +13,8 @@ import net.neoforged.fml.event.IModBusEvent;
 import org.moddedmite.fishloader.builtin.highway.game.Highway;
 
 public final class RegisterCapabilitiesEvent extends Event implements IModBusEvent {
-    final org.moddedmite.fishloader.builtin.highway.game.CapabilityReport report =
-            new org.moddedmite.fishloader.builtin.highway.game.CapabilityReport();
+    final org.moddedmite.fishloader.builtin.highway.game.transfer.CapabilityReport report =
+            new org.moddedmite.fishloader.builtin.highway.game.transfer.CapabilityReport();
     private String mod;
 
     RegisterCapabilitiesEvent forMod(String id) {

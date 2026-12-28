@@ -1,7 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin;
 
 import net.minecraft.*;
-import org.moddedmite.fishloader.builtin.highway.game.ClientModels;
+import org.moddedmite.fishloader.builtin.highway.game.client.model.ClientModels;
 import org.spongepowered.asm.mixin.*;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;

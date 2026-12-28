@@ -4,7 +4,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.DamageSource;
 import net.minecraft.EntityLivingBase;
-import org.moddedmite.fishloader.builtin.highway.game.LootPacks;
+import org.moddedmite.fishloader.builtin.highway.game.loot.LootPacks;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 

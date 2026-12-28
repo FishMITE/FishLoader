@@ -3,7 +3,7 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin;
 import net.minecraft.*;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
-import org.moddedmite.fishloader.builtin.highway.game.BrewingBatch;
+import org.moddedmite.fishloader.builtin.highway.game.crafting.BrewingBatch;
 
 @Mixin(targets="net.minecraft.SlotBrewingStandIngredient")
 public abstract class BrewIngredient {

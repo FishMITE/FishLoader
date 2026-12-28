@@ -5,7 +5,7 @@ import net.minecraft.core.BlockPos;
 import net.neoforged.neoforge.transfer.RangedResourceHandler;
 import net.neoforged.neoforge.transfer.ResourceHandlerUtil;
 import net.neoforged.neoforge.transfer.item.VanillaContainerWrapper;
-import org.moddedmite.fishloader.builtin.highway.game.InventoryTransfers;
+import org.moddedmite.fishloader.builtin.highway.game.transfer.InventoryTransfers;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;

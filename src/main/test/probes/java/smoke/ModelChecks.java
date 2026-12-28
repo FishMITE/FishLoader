@@ -4,8 +4,8 @@ import java.util.*;
 import net.minecraft.*;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.state.BlockState;
-import org.moddedmite.fishloader.builtin.highway.game.ClientModels;
-import org.moddedmite.fishloader.builtin.highway.game.BlockItemState;
+import org.moddedmite.fishloader.builtin.highway.game.client.model.ClientModels;
+import org.moddedmite.fishloader.builtin.highway.game.item.BlockItemState;
 import org.moddedmite.fishloader.builtin.highway.game.Highway;
 import static net.minecraft.core.registries.BuiltInRegistries.*;
 

@@ -6,8 +6,8 @@ import net.minecraft.Entity;
 import net.minecraft.EnumFace;
 import net.minecraft.core.BlockPos;
 import com.llamalad7.mixinextras.sugar.Local;
-import org.moddedmite.fishloader.builtin.highway.game.StateWrite;
-import org.moddedmite.fishloader.builtin.highway.game.BlockItemState;
+import org.moddedmite.fishloader.builtin.highway.game.block.state.StateWrite;
+import org.moddedmite.fishloader.builtin.highway.game.item.BlockItemState;
 import java.util.Arrays;
 import org.spongepowered.asm.mixin.Mutable;
 import net.minecraft.EnumDirection;
@@ -20,14 +20,14 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.block.EntityBlock;
 import java.util.List;
-import org.moddedmite.fishloader.builtin.highway.game.ConstructionContext;
+import org.moddedmite.fishloader.builtin.highway.game.registry.ConstructionContext;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-import org.moddedmite.fishloader.builtin.highway.game.BlockInitialization;
-import org.moddedmite.fishloader.builtin.highway.game.RuntimeSlots;
+import org.moddedmite.fishloader.builtin.highway.game.block.BlockInitialization;
+import org.moddedmite.fishloader.builtin.highway.game.registry.RuntimeSlots;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -35,7 +35,7 @@ import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
-import org.moddedmite.fishloader.builtin.highway.game.LegacyObjectSlots;
+import org.moddedmite.fishloader.builtin.highway.game.registry.LegacyObjectSlots;
 
 @Mixin(Block.class)
 public abstract class BlockMixin implements BlockInitialization {

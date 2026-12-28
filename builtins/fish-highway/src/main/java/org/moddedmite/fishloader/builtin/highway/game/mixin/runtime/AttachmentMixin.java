@@ -2,7 +2,7 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
 import net.minecraft.*;
 import net.neoforged.neoforge.attachment.AttachmentType;
-import org.moddedmite.fishloader.builtin.highway.game.AttachmentStorage;
+import org.moddedmite.fishloader.builtin.highway.game.attachment.AttachmentStorage;
 import org.spongepowered.asm.mixin.*;
 
 @Mixin({World.class, Chunk.class, Entity.class, TileEntity.class})
@@ -18,7 +18,7 @@ public abstract class AttachmentMixin implements AttachmentStorage.Access {
     }
 
     public void syncData(AttachmentType<?> type) {
-        org.moddedmite.fishloader.builtin.highway.game.AttachmentNetwork.update(this, type);
+        org.moddedmite.fishloader.builtin.highway.game.attachment.AttachmentNetwork.update(this, type);
     }
 
     public boolean hasAttachments() {

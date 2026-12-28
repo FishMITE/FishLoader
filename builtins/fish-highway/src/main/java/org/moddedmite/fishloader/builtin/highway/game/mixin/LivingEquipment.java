@@ -11,7 +11,7 @@ import java.util.*;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.neoforged.neoforge.common.extensions.IItemStackExtension;
 import net.neoforged.neoforge.event.entity.living.LivingEquipmentChangeEvent;
-import org.moddedmite.fishloader.builtin.highway.game.LivingAttributes;
+import org.moddedmite.fishloader.builtin.highway.game.entity.LivingAttributes;
 import static net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
 
 @Mixin(EntityLivingBase.class)

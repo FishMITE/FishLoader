@@ -4,7 +4,7 @@ import net.minecraft.Entity;
 import net.minecraft.EntityList;
 import net.minecraft.NBTTagCompound;
 import net.minecraft.World;
-import org.moddedmite.fishloader.builtin.highway.game.EntityBindings;
+import org.moddedmite.fishloader.builtin.highway.game.entity.EntityBindings;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.EntityTypeSerialization;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;

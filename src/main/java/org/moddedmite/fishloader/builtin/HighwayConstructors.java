@@ -24,7 +24,7 @@ import static org.objectweb.asm.Opcodes.*;
 
 /** Shared by Knot and the development jar tool. Never resolve game classes in the parent loader. */
 public final class HighwayConstructors {
-    private static final String CONTEXT = "org/moddedmite/fishloader/builtin/highway/game/ConstructionContext";
+    private static final String CONTEXT = "org/moddedmite/fishloader/builtin/highway/game/registry/ConstructionContext";
     private static final String BLOCK = "net/minecraft/Block";
     private static final String ITEM = "net/minecraft/Item";
     private static final String COMPONENT = "net/minecraft/core/component/";
@@ -140,7 +140,7 @@ public final class HighwayConstructors {
             if (node.methods.stream().anyMatch(m -> m.name.equals("getType") && m.desc.equals(desc))) return;
             var method = new MethodNode(ACC_PUBLIC, "getType", desc, "()" + result + "<*>;", null);
             method.visitVarInsn(ALOAD, 0);
-            method.visitMethodInsn(INVOKESTATIC, "org/moddedmite/fishloader/builtin/highway/game/EntityBindings",
+            method.visitMethodInsn(INVOKESTATIC, "org/moddedmite/fishloader/builtin/highway/game/entity/EntityBindings",
                     "typeOf", "(L" + node.name + ";)" + result + ";", false);
             method.visitInsn(ARETURN);
             method.visitMaxs(1, 1);

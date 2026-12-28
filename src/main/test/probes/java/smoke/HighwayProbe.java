@@ -2,8 +2,8 @@ package smoke;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import org.moddedmite.fishloader.builtin.highway.game.DataMapPacks;
-import org.moddedmite.fishloader.builtin.highway.game.MiteDataMaps;
+import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
+import org.moddedmite.fishloader.builtin.highway.game.registry.datamaps.MiteDataMaps;
 import net.minecraft.server.ReloadableServerResources;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -27,7 +27,7 @@ import net.xiaoyu233.fml.relaunch.ModEntrypoints;
 import org.moddedmite.fishloader.builtin.HighwayExports;
 import org.moddedmite.fishloader.builtin.resource.game.AtlasTextures;
 import org.moddedmite.fishloader.builtin.highway.game.Highway;
-import org.moddedmite.fishloader.builtin.highway.game.RegistryBootstrap;
+import org.moddedmite.fishloader.builtin.highway.game.registry.RegistryBootstrap;
 
 public final class HighwayProbe {
     private HighwayProbe() {}
@@ -173,15 +173,15 @@ public final class HighwayProbe {
                 ModelChecks.renderers();
             }
             if ("server".equals(args[0])) {
-                for (String name : java.util.List.of("org.moddedmite.fishloader.builtin.highway.game.ClientModels",
-                        "org.moddedmite.fishloader.builtin.highway.game.ClientSounds",
-                        "org.moddedmite.fishloader.builtin.highway.game.ClientCreativeTabs",
+                for (String name : java.util.List.of("org.moddedmite.fishloader.builtin.highway.game.client.model.ClientModels",
+                        "org.moddedmite.fishloader.builtin.highway.game.client.sound.ClientSounds",
+                        "org.moddedmite.fishloader.builtin.highway.game.client.creativetab.ClientCreativeTabs",
                         "net.minecraft.client.particle.ClientParticles", "example.HighwayClient",
                         "net.minecraft.client.core.registries.BuiltInClientRegistries",
                         "net.minecraft.GuiAchievements",
                         "net.minecraft.GuiAchievement",
-                        "org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementToast",
-                        "org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementsScreen",
+                        "org.moddedmite.fishloader.builtin.highway.game.client.advancements.AdvancementToast",
+                        "org.moddedmite.fishloader.builtin.highway.game.client.advancements.AdvancementsScreen",
                         "net.minecraft.TextureMap", "net.minecraft.RenderBlocks")) {
                     if (net.xiaoyu233.fml.relaunch.Launch.knotLoader.isClassLoaded(name))
                         throw new AssertionError("Server loaded " + name);
@@ -210,9 +210,9 @@ public final class HighwayProbe {
                 {"values":{"#probe:reload":{"burn_time":432,"heat_level":2}}}
                 """);
         var server = new Object();
-        DataMapPacks.open(server, save);
+        HighwayResourceReload.open(server, save);
         var first = ReloadableServerResources.current();
-        if (!DataMapPacks.requiresTagSync() || !handle.contains(zinc) || handle.contains(tin)
+        if (!HighwayResourceReload.requiresTagSync() || !handle.contains(zinc) || handle.contains(tin)
                 || zinc.getData(MiteDataMaps.FUEL).burnTime() != 432) throw new AssertionError("Missing save overlay");
         Files.writeString(tag, "{\"values\":[]}");
         Files.writeString(map, """
@@ -224,13 +224,13 @@ public final class HighwayProbe {
         Files.delete(save.resolve("fish-datapacks.json"));
         if (ReloadableServerResources.current() != first) throw new AssertionError("Rebuilt listeners during map-only reload");
         if (zinc.getData(MiteDataMaps.FUEL).burnTime() != 555) throw new AssertionError("Map-only reload");
-        DataMapPacks.close(server);
-        if (DataMapPacks.requiresTagSync() || !handle.contains(tin) || zinc.getData(MiteDataMaps.FUEL) != null)
+        HighwayResourceReload.close(server);
+        if (HighwayResourceReload.requiresTagSync() || !handle.contains(tin) || zinc.getData(MiteDataMaps.FUEL) != null)
             throw new AssertionError("Baseline not restored");
         reject(ReloadableServerResources::current);
         var invalid = Files.writeString(data.resolve("probe/reject.json"), "{}");
         try {
-            DataMapPacks.open(server, save);
+            HighwayResourceReload.open(server, save);
             throw new AssertionError("Listener failure was ignored");
         } catch (java.io.IOException expected) {
             if (!expected.getMessage().contains("event_peer:check")) throw expected;
@@ -240,7 +240,7 @@ public final class HighwayProbe {
         Files.delete(invalid);
         Files.writeString(map, "{");
         try {
-            DataMapPacks.open(server, save);
+            HighwayResourceReload.open(server, save);
             throw new AssertionError("Opened an invalid pack");
         } catch (java.io.IOException expected) {
             if (!expected.getMessage().contains("fuel.json")) throw expected;
@@ -249,11 +249,11 @@ public final class HighwayProbe {
         var ingredient = Files.createDirectories(data.resolve("mite/tags/item/ingots")).resolve("copper.json");
         Files.writeString(ingredient, "{\"values\":[\"example:zinc\"]}");
         ReloadChecks.verify(server, save, data, ingredient);
-        DataMapPacks.open(server, Path.of("world-b"));
+        HighwayResourceReload.open(server, Path.of("world-b"));
         if (ReloadableServerResources.current() == first) throw new AssertionError("Retained previous session");
-        if (DataMapPacks.requiresTagSync() || !handle.contains(tin) || handle.contains(zinc))
+        if (HighwayResourceReload.requiresTagSync() || !handle.contains(tin) || handle.contains(zinc))
             throw new AssertionError("Leaked data from world-a");
-        DataMapPacks.close(server);
+        HighwayResourceReload.close(server);
         System.out.println("Server data sessions verified");
     }
 
@@ -440,7 +440,7 @@ public final class HighwayProbe {
             throw new AssertionError("Missing startup boundary fixture");
         } catch (StartupBoundary expected) {
             if (!BuiltInRegistries.isFrozen()) throw new AssertionError("Automatic registry freeze missing");
-            var states = org.moddedmite.fishloader.builtin.highway.game.RuntimeStates.get();
+            var states = org.moddedmite.fishloader.builtin.highway.game.block.state.RuntimeStates.get();
             var stone = net.minecraft.world.level.block.state.BlockState.of(Block.stone, 15);
             if (!states.decode(0).isAir() || !states.decode(states.encode(stone)).equals(stone))
                 throw new AssertionError("Frozen state ranges");

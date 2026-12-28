@@ -1,10 +1,10 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
-import org.moddedmite.fishloader.builtin.highway.game.ReloadSync;
+import org.moddedmite.fishloader.builtin.highway.game.reload.ReloadSync;
 import net.minecraft.EntityPlayer;
 import net.minecraft.ServerPlayer;
 import net.minecraft.NBTTagCompound;
-import org.moddedmite.fishloader.builtin.highway.game.AdvancementPacks;
+import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementPacks;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -22,7 +22,7 @@ public abstract class PlayerAdvancementMixin implements AdvancementPacks.Holder 
 
     @Inject(method = "clonePlayer", at = @At("RETURN"))
     private void highway$clone(EntityPlayer old, boolean keep, CallbackInfo ci) {
-        org.moddedmite.fishloader.builtin.highway.game.AttachmentStorage.copy(old, this, !keep);
+        org.moddedmite.fishloader.builtin.highway.game.attachment.AttachmentStorage.copy(old, this, !keep);
         var tag = new NBTTagCompound();
         ((AdvancementPacks.Holder)old).highway$progress().write(tag);
         highway$progress.read(tag);

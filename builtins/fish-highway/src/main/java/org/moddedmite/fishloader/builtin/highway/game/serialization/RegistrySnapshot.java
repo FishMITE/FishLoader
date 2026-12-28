@@ -9,7 +9,7 @@ import net.minecraft.Potion;
 import net.minecraft.Enchantment;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.Identifier;
-import org.moddedmite.fishloader.builtin.highway.game.RuntimeSlots;
+import org.moddedmite.fishloader.builtin.highway.game.registry.RuntimeSlots;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;

@@ -1,5 +1,12 @@
 package org.moddedmite.fishloader.builtin.highway.game.worldgen;
 
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.WorldgenPipeline;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.ChunkScheduler;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.TerrainCache;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.MemoryRegion;
+
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.spawn.SpawnCandidates;
+
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.world.level.biome.FeatureSorter;
@@ -13,7 +20,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.*;
 import org.junit.jupiter.api.Test;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.HeightRange;
-import org.moddedmite.fishloader.builtin.highway.game.worldgen.ChunkScheduler.*;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.ChunkScheduler.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class WorldgenPipelineTest {

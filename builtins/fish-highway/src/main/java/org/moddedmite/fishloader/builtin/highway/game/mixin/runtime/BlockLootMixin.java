@@ -4,7 +4,7 @@ import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.minecraft.Block;
 import net.minecraft.BlockBreakInfo;
-import org.moddedmite.fishloader.builtin.highway.game.LootPacks;
+import org.moddedmite.fishloader.builtin.highway.game.loot.LootPacks;
 import org.spongepowered.asm.mixin.Mixin;
 
 @Mixin(Block.class)

@@ -1,5 +1,10 @@
 package org.moddedmite.fishloader.builtin.highway.game.worldgen;
 
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.WorldgenPipeline;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.ChunkScheduler;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.TerrainCache;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.MemoryRegion;
+
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.world.level.biome.*;
@@ -7,7 +12,7 @@ import net.minecraft.world.level.levelgen.*;
 import net.minecraft.world.level.levelgen.placement.PlacedFeature;
 import org.junit.jupiter.api.Test;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.HeightRange;
-import org.moddedmite.fishloader.builtin.highway.game.worldgen.ChunkScheduler.Chunk;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.ChunkScheduler.Chunk;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TerrainCacheTest {

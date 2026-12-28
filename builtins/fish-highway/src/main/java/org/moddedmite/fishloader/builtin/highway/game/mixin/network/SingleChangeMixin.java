@@ -6,7 +6,7 @@ import net.minecraft.World;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.WorldBlockStateAccess;
 import net.minecraft.world.level.block.state.BlockState;
-import org.moddedmite.fishloader.builtin.highway.game.RuntimeStates;
+import org.moddedmite.fishloader.builtin.highway.game.block.state.RuntimeStates;
 import org.moddedmite.fishloader.builtin.highway.game.network.StateChanges;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;

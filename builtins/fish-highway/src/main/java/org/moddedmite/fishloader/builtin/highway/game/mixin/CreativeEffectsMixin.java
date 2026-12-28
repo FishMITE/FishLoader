@@ -7,7 +7,7 @@ import net.minecraft.GuiContainer;
 import net.minecraft.GuiContainerCreative;
 import net.minecraft.InventoryEffectRenderer;
 import org.lwjgl.opengl.GL11;
-import org.moddedmite.fishloader.builtin.highway.game.CreativeTabStrip;
+import org.moddedmite.fishloader.builtin.highway.game.client.creativetab.CreativeTabStrip;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;

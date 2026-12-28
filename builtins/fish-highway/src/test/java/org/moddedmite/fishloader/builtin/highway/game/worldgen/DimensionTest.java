@@ -1,5 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.worldgen;
 
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.density.DensityTypes;
+
 import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;

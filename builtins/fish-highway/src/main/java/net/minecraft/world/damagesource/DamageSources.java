@@ -5,7 +5,7 @@ import net.minecraft.core.*;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.ReloadableServerResources;
-import org.moddedmite.fishloader.builtin.highway.game.DataMapPacks;
+import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
 import java.util.*;
 import static net.minecraft.world.damagesource.DamageTypes.*;
 
@@ -14,7 +14,7 @@ public final class DamageSources {
     private DamageSources(World world) { this.world = Objects.requireNonNull(world); }
     public static DamageSources forWorld(World world) { return new DamageSources(world); }
     public Registry<DamageType> registry() {
-        var lookup = world.isRemote ? DataMapPacks.clientRegistries()
+        var lookup = world.isRemote ? HighwayResourceReload.clientRegistries()
                 : ReloadableServerResources.current().getConditionContext().registries();
         return lookup.registryOrThrow(Registries.DAMAGE_TYPE);
     }

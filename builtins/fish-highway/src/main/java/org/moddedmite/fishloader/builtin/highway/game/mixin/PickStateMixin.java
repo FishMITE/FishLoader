@@ -9,7 +9,7 @@ import net.minecraft.RaycastCollision;
 import net.minecraft.WorldClient;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.WorldBlockStateAccess;
-import org.moddedmite.fishloader.builtin.highway.game.BlockItemState;
+import org.moddedmite.fishloader.builtin.highway.game.item.BlockItemState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;

@@ -2,7 +2,7 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin;
 
 import net.minecraft.*;
 import org.lwjgl.input.Mouse;
-import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementsScreen;
+import org.moddedmite.fishloader.builtin.highway.game.client.advancements.AdvancementsScreen;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;

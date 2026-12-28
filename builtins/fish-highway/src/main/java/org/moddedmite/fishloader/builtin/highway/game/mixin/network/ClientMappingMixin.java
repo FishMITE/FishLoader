@@ -1,18 +1,18 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.network;
 
 import com.llamalad7.mixinextras.sugar.Local;
-import org.moddedmite.fishloader.builtin.highway.game.AttachmentNetwork;
-import org.moddedmite.fishloader.builtin.highway.game.ReloadSync;
+import org.moddedmite.fishloader.builtin.highway.game.attachment.AttachmentNetwork;
+import org.moddedmite.fishloader.builtin.highway.game.reload.ReloadSync;
 import net.minecraft.*;
 import net.minecraft.network.protocol.PacketFlow;
 import org.moddedmite.fishloader.builtin.highway.game.network.PayloadSession;
-import org.moddedmite.fishloader.builtin.highway.game.ClientAttachmentFile;
+import org.moddedmite.fishloader.builtin.highway.game.client.attachment.ClientAttachmentFile;
 import net.neoforged.neoforge.attachment.SessionData;
-import org.moddedmite.fishloader.builtin.highway.game.DataMapSync;
-import org.moddedmite.fishloader.builtin.highway.game.AdvancementSync;
+import org.moddedmite.fishloader.builtin.highway.game.reload.DataMapSync;
+import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementSync;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
-import org.moddedmite.fishloader.builtin.highway.game.StateWrite;
+import org.moddedmite.fishloader.builtin.highway.game.block.state.StateWrite;
 import org.moddedmite.fishloader.builtin.highway.game.network.StateChanges;
 import org.spongepowered.asm.mixin.Unique;
 import org.moddedmite.fishloader.builtin.highway.game.network.RegistryConnection;

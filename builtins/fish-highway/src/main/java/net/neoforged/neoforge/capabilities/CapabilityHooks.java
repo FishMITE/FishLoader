@@ -16,7 +16,7 @@ public final class CapabilityHooks {
             event.setProxyable(Capabilities.Energy.BLOCK);
             event.setProxyable(Capabilities.Fluid.BLOCK);
             ModEvents.broadcastWithOwner(event::forMod);
-            org.moddedmite.fishloader.builtin.highway.game.InventoryTransfers.register(event.forMod("fish-highway"));
+            org.moddedmite.fishloader.builtin.highway.game.transfer.InventoryTransfers.register(event.forMod("fish-highway"));
             net.neoforged.neoforge.transfer.fluid.BucketResourceHandler.register(event);
             event.report.install();
         } finally {

@@ -5,14 +5,14 @@ import net.minecraft.core.Registry;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.neoforged.neoforge.registries.datamaps.DataMapType;
-import org.moddedmite.fishloader.builtin.highway.game.RegistryBootstrap;
+import org.moddedmite.fishloader.builtin.highway.game.registry.RegistryBootstrap;
 
 public final class RegistryManager {
     private RegistryManager() {}
 
     /** Current connection's registry view, or the local startup registries when disconnected. */
     public static net.minecraft.core.HolderLookup.Provider clientRegistries() {
-        return org.moddedmite.fishloader.builtin.highway.game.DataMapPacks.clientRegistries();
+        return org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload.clientRegistries();
     }
 
     @SuppressWarnings("unchecked")

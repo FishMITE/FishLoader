@@ -1,9 +1,9 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
-import org.moddedmite.fishloader.builtin.highway.game.AttachmentNetwork;
+import org.moddedmite.fishloader.builtin.highway.game.attachment.AttachmentNetwork;
 import net.minecraft.Entity;
 import net.minecraft.EntityTracker;
-import org.moddedmite.fishloader.builtin.highway.game.EntityBindings;
+import org.moddedmite.fishloader.builtin.highway.game.entity.EntityBindings;
 import org.moddedmite.fishloader.builtin.highway.game.network.EntitySpawn;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.Inject;

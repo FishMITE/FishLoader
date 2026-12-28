@@ -3,7 +3,7 @@ package net.minecraft.world.level.block;
 import net.minecraft.BlockWorkbench;
 import net.minecraft.resources.Identifier;
 import net.minecraft.core.registries.BuiltInRegistries;
-import org.moddedmite.fishloader.builtin.highway.game.ConstructionContext;
+import org.moddedmite.fishloader.builtin.highway.game.registry.ConstructionContext;
 
 public class WorkbenchBlock extends BlockWorkbench {
     public final Identifier tierId;

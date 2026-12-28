@@ -2,7 +2,7 @@ package org.moddedmite.fishloader.builtin.highway.game.network;
 
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.Entity;
-import org.moddedmite.fishloader.builtin.highway.game.BlockItemState;
+import org.moddedmite.fishloader.builtin.highway.game.item.BlockItemState;
 import net.minecraft.world.level.block.state.BlockStateAccess;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.Property;
@@ -16,9 +16,9 @@ import net.minecraft.Packet;
 import net.minecraft.network.syncher.SynchedEntityData;
 import org.moddedmite.fishloader.builtin.highway.api.RegistryHandshake;
 import org.moddedmite.fishloader.builtin.highway.game.Highway;
-import org.moddedmite.fishloader.builtin.highway.game.CraftingPacks;
-import org.moddedmite.fishloader.builtin.highway.game.AdvancementPacks;
-import org.moddedmite.fishloader.builtin.highway.game.RuntimeSlots;
+import org.moddedmite.fishloader.builtin.highway.game.crafting.CraftingPacks;
+import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementPacks;
+import org.moddedmite.fishloader.builtin.highway.game.registry.RuntimeSlots;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.StatSerialization;
 
 import java.io.DataInput;
@@ -166,7 +166,7 @@ public final class RegistryLayout {
         var menus = net.minecraft.core.registries.BuiltInRegistries.MENU;
         for (var id : new TreeSet<>(menus.keySet()))
             hash.update(("menu/" + id + "/" + menus.getValue(id).extended() + ";").getBytes(StandardCharsets.UTF_8));
-        names(hash, org.moddedmite.fishloader.builtin.highway.game.LivingAttributes.layout());
+        names(hash, org.moddedmite.fishloader.builtin.highway.game.entity.LivingAttributes.layout());
         digest = hash.digest();
     }
 

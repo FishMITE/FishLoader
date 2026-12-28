@@ -4,7 +4,7 @@ import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import net.minecraft.FurnaceRecipes;
 import net.minecraft.ItemStack;
 import net.minecraft.TileEntityFurnace;
-import org.moddedmite.fishloader.builtin.highway.game.MiteDataMaps;
+import org.moddedmite.fishloader.builtin.highway.game.registry.datamaps.MiteDataMaps;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 

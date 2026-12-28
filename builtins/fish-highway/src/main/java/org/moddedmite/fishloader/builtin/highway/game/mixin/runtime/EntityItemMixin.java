@@ -5,7 +5,7 @@ import net.minecraft.EntityItem;
 import net.minecraft.core.component.MutableDataComponentHolder;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-import org.moddedmite.fishloader.builtin.highway.game.BlockItemSlots;
+import org.moddedmite.fishloader.builtin.highway.game.item.BlockItemSlots;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;

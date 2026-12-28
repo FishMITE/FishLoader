@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.injection.callback.*;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 
 import net.minecraft.world.level.gameevent.GameEvent;
-import org.moddedmite.fishloader.builtin.highway.game.LootingContext;
+import org.moddedmite.fishloader.builtin.highway.game.loot.LootingContext;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 
 @Mixin(EntityLivingBase.class)

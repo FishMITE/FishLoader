@@ -1,7 +1,7 @@
 import java.time.Duration
 // Compile field references against the mapped MITE jar. No numeric IDs or runtime reflection.
 def table = layout.projectDirectory.file('vanilla.tsv')
-def generated = layout.buildDirectory.dir('generated/sources/highway')
+def generated = layout.buildDirectory.dir('generated/sources/highwayRegistry')
 def bindings = tasks.register('generateVanillaBindings') {
     inputs.file(table).withPathSensitivity(PathSensitivity.RELATIVE)
     outputs.dir(generated)
@@ -30,9 +30,9 @@ def bindings = tasks.register('generateVanillaBindings') {
             if (block) blockLines.add("        block(blocks, items, $field, \"$name\", \"$item\");")
             else itemLines.add("        item(items, \"$name\", $field);")
         }
-        def output = generated.get().file('org/moddedmite/fishloader/builtin/highway/game/VanillaBindings.java').asFile
+        def output = generated.get().file('org/moddedmite/fishloader/builtin/highway/game/registry/VanillaBindings.java').asFile
         output.parentFile.mkdirs()
-        output.setText("""package org.moddedmite.fishloader.builtin.highway.game;
+        output.setText("""package org.moddedmite.fishloader.builtin.highway.game.registry;
 
 import net.minecraft.Block;
 import net.minecraft.Item;

@@ -1,5 +1,7 @@
 package example;
 
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.density.DensityTypes;
+
 import org.moddedmite.fishloader.builtin.highway.api.dimensions.DimensionManifest;
 
 import java.nio.file.Files;

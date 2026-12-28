@@ -6,7 +6,7 @@ import net.minecraft.*;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import org.moddedmite.fishloader.builtin.highway.game.AttachmentNetwork;
+import org.moddedmite.fishloader.builtin.highway.game.attachment.AttachmentNetwork;
 import org.moddedmite.fishloader.builtin.highway.game.network.PayloadSession;
 
 public final class PacketDistributor {

@@ -40,7 +40,7 @@ public class DeferredHolder<R, T extends R> implements Holder.Delegating<R>, Sup
 
     @SuppressWarnings("unchecked")
     public T value() {
-        org.moddedmite.fishloader.builtin.highway.game.RegistrationDiagnostics.read(key, isBound());
+        org.moddedmite.fishloader.builtin.highway.game.registry.RegistrationDiagnostics.read(key, isBound());
         if (!isBound()) throw new IllegalStateException("Unbound " + key + ". Wait for registration before reading its value");
         return (T) delegate.value();
     }

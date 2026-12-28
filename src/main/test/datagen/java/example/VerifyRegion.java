@@ -1,5 +1,7 @@
 package example;
 
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.MemoryRegion;
+
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.*;
@@ -7,7 +9,7 @@ import java.util.*;
 import javax.imageio.ImageIO;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.*;
-import org.moddedmite.fishloader.builtin.highway.game.worldgen.ChunkScheduler.*;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.ChunkScheduler.*;
 import static example.WorldgenData.id;
 
 /** Headless fixture only. Exercise actual traversal order with separate requests. */

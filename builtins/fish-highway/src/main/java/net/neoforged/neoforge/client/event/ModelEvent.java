@@ -61,6 +61,6 @@ public abstract class ModelEvent extends Event implements IModBusEvent {
         public boolean isBlockAtlas() { return block; }
     }
     public static List<Icon> getStandalone(Identifier id) {
-        return org.moddedmite.fishloader.builtin.highway.game.ClientModels.standalone(id);
+        return org.moddedmite.fishloader.builtin.highway.game.client.model.ClientModels.standalone(id);
     }
 }

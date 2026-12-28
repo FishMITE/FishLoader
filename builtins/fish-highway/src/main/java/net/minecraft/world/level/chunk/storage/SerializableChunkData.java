@@ -11,8 +11,8 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.levelgen.feature.Feature.Pos;
 import org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions;
 import org.moddedmite.fishloader.builtin.highway.api.dimensions.DimensionManifest.Layout;
-import org.moddedmite.fishloader.builtin.highway.game.WideSection;
-import org.moddedmite.fishloader.builtin.highway.game.worldgen.ExtendedChunk;
+import org.moddedmite.fishloader.builtin.highway.game.chunk.WideSection;
+import org.moddedmite.fishloader.builtin.highway.game.chunk.ExtendedChunk;
 
 /** Stable palettes for extended sections. Anvil still owns entities, tiles, ticks and attachments. */
 public final class SerializableChunkData {

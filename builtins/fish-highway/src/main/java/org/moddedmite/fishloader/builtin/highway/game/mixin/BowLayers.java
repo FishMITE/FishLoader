@@ -4,8 +4,8 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.*;
 import org.lwjgl.opengl.GL11;
-import org.moddedmite.fishloader.builtin.highway.game.ClientModels;
-import org.moddedmite.fishloader.builtin.highway.game.ModelBindings;
+import org.moddedmite.fishloader.builtin.highway.game.client.model.ClientModels;
+import org.moddedmite.fishloader.builtin.highway.game.resources.ModelBindings;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 

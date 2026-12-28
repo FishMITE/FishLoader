@@ -1,8 +1,8 @@
 package smoke;
 
 import net.minecraft.*;
-import org.moddedmite.fishloader.builtin.highway.game.BlockItemState;
-import org.moddedmite.fishloader.builtin.highway.game.BlockDiagnostics;
+import org.moddedmite.fishloader.builtin.highway.game.item.BlockItemState;
+import org.moddedmite.fishloader.builtin.highway.game.block.BlockDiagnostics;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.MigrationPlan;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.WorldMigration;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.WorldPreview;
@@ -11,9 +11,9 @@ import org.moddedmite.fishloader.builtin.highway.game.serialization.PreviewRepor
 import java.nio.file.Files;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.*;
-import org.moddedmite.fishloader.builtin.highway.game.BlockInitialization;
-import org.moddedmite.fishloader.builtin.highway.game.StateWrite;
-import org.moddedmite.fishloader.builtin.highway.game.WideSection;
+import org.moddedmite.fishloader.builtin.highway.game.block.BlockInitialization;
+import org.moddedmite.fishloader.builtin.highway.game.block.state.StateWrite;
+import org.moddedmite.fishloader.builtin.highway.game.chunk.WideSection;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -92,7 +92,7 @@ public final class HighwaySectionProbe {
                 var chunk = new Chunk(null, 2, 3);
                 var section = new ExtendedBlockStorage(64, true);
                 chunk.getBlockStorageArray()[4] = section;
-                var ctor = org.moddedmite.fishloader.builtin.highway.game.worldgen.TerrainPass.Terrain.class
+                var ctor = org.moddedmite.fishloader.builtin.highway.game.worldgen.terrain.TerrainPass.Terrain.class
                         .getDeclaredConstructor(Chunk.class);
                 ctor.setAccessible(true);
                 var terrain = ctor.newInstance(chunk);

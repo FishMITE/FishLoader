@@ -43,7 +43,9 @@ M1 的群系与缓存修复可以独立合并。M2 前不放开真实扩展档�
 | 游戏 · `net.minecraft.world.level.chunk`、`net.minecraft.world.level.chunk.status` | ProtoChunk 及独立的 ChunkStatus、ChunkStep、ChunkPyramid、ChunkStatusTasks |
 | 游戏 · `net.minecraft.server.level`、`net.minecraft.world.level.lighting` | WorldGenRegion、LevelLightEngine |
 | `builtin.highway.api.worldgen` | ChunkView、HeightRange、GenerationRegion、RegionView、BiomeEdits、StructureIndex 及结构传输对象 StructureStartData |
-| `builtin.highway.game.worldgen` | ExtendedChunk、TerrainPass、WorldgenPacks、调度、解码与缓存 |
+| `builtin.highway.game.chunk` | ExtendedChunk 与 WideSection 管理宿主区块的扩展存储 |
+| `builtin.highway.game.worldgen` | WorldgenPacks 与注册入口。子包 scheduler 管理调度、窗口和缓存，terrain 管理 TerrainPass，biome、density、structure、modifier、spawn 分别处理群系、密度、结构、修改器和刷怪 |
+| `builtin.highway.game.resources`、`builtin.highway.game.reload` | HighwayResourceManager 读取资源，HighwayTags 将有序定义交给 net.minecraft.tags.TagLoader 解析。HighwayResourceReload 协调快照发布和同步 |
 | `builtin.highway.api.dimensions`、`builtin.highway.game.dimensions` | DimensionManifest、DimensionEnvironment 属于 API，生成器绑定、登录和传送由游戏层管理 |
 | `builtin.highway.game.serialization` | ExtendedChunkLoader、受限 NBT、旧版方块映射与区域文件保护 |
 | `builtin.highway.game.datagen`、`builtin.highway.game.events` | 数据生成服务入口、事件注册与 MITE 特有事件 |

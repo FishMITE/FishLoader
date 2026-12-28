@@ -1,5 +1,13 @@
 package smoke;
 
+import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementPacks;
+import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementSync;
+import org.moddedmite.fishloader.builtin.highway.game.crafting.CraftingPacks;
+import org.moddedmite.fishloader.builtin.highway.game.crafting.NativeRecipes;
+import org.moddedmite.fishloader.builtin.highway.game.loot.LootPacks;
+import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.modifier.StructureRules;
+
 import java.lang.reflect.InvocationTargetException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -11,7 +19,6 @@ import org.moddedmite.fishloader.builtin.highway.api.worldgen.BiomeEdits;
 import org.moddedmite.fishloader.builtin.highway.api.diagnostics.ModifierDiagnostics;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.StructureIndex;
 import org.moddedmite.fishloader.builtin.highway.api.LootDefinition.EntityContext;
-import org.moddedmite.fishloader.builtin.highway.game.*;
 import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
 
 final class ReloadChecks {
@@ -24,7 +31,7 @@ final class ReloadChecks {
             """;
 
     static void reload(Object owner) throws Exception {
-        var method = DataMapPacks.class.getDeclaredMethod("reloadAll", Object.class);
+        var method = HighwayResourceReload.class.getDeclaredMethod("reloadAll", Object.class);
         method.setAccessible(true);
         try { method.invoke(null, owner); }
         catch (InvocationTargetException ex) {
@@ -78,7 +85,7 @@ final class ReloadChecks {
         Files.writeString(modifier, """
                 {"type":"fish:add_features","biomes":"example:plain","features":"example:ore","step":"raw_generation"}
                 """);
-        DataMapPacks.open(owner, save);
+        HighwayResourceReload.open(owner, save);
         for (int i = 0; i <= 100; i++) {
             boolean added = (i % 2) == 0;
             if (i > 0) {
@@ -123,7 +130,7 @@ final class ReloadChecks {
         var shaped = file(data, "example/recipe/shaped");
         Files.writeString(shaped, OFF);
         reject(owner, "example:shaped");
-        if (!current.equals(manager) || !currentSlots.equals(furnace) || !DataMapPacks.requiresTagSync())
+        if (!current.equals(manager) || !currentSlots.equals(furnace) || !HighwayResourceReload.requiresTagSync())
             throw new AssertionError("Failed advancement validation changed recipes or tags");
 
         var progress = new AdvancementPacks.Progress();
@@ -164,7 +171,7 @@ final class ReloadChecks {
         progress.flush(client::receive);
         other.flush(second::receive);
         if (!AdvancementPacks.order().isEmpty() || client.count(copper) != 0 || client.pollToast() != null
-                || second.visibilityRevision() == 0 || !DataMapPacks.requiresDefinitionSync()
+                || second.visibilityRevision() == 0 || !HighwayResourceReload.requiresDefinitionSync()
                 || CraftingPacks.result(Identifier.parse("example:shaped")) != null)
             throw new AssertionError("Deleted recipes or advancement progress still visible");
         if (rollZombie() || plan.features().isEmpty() || !plan.equals(BiomeEdits.plan(plain))
@@ -186,7 +193,7 @@ final class ReloadChecks {
         other.flush(second::receive);
         if (!client.completed(copper) || second.completed(copper) || client.pollToast() != null || !messages.isEmpty()
                 || !rollZombie() || !BiomeEdits.spawns(plain, EntityAnimal.class, List.of()).isEmpty()
-                || DataMapPacks.requiresDefinitionSync())
+                || HighwayResourceReload.requiresDefinitionSync())
             throw new AssertionError("History, loot binding or spawn cache not restored");
         if (client.count(craft) != 1 || CraftingPacks.recipeId(oldRecipe) != null
                 || !StructureRules.spawns(index, 2, 2, 2, "animal", List.of()).isEmpty())
@@ -196,10 +203,10 @@ final class ReloadChecks {
                 messages::add);
         progress.flush(client::receive);
         if (!client.completed(craft) || !messages.equals(List.of("Copper work"))) throw new AssertionError("Retained criterion");
-        DataMapPacks.close(owner);
-        DataMapPacks.open(owner, save);
+        HighwayResourceReload.close(owner);
+        HighwayResourceReload.open(owner, save);
         if (!BiomeEdits.plan(plain).features().isEmpty()) throw new AssertionError("Generation plan persisted after reopen");
-        DataMapPacks.close(owner);
+        HighwayResourceReload.close(owner);
         if (!recipes.equals(manager) || !slots.equals(furnace) || !before.equals(ItemState.read(output))
                 || !original.equals(ItemState.read(zinc))) throw new AssertionError("Lost native startup state");
         System.out.println("Reloaded game data 100 times and verified rollback");

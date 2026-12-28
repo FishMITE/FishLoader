@@ -9,15 +9,15 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTabs;
-import org.moddedmite.fishloader.builtin.highway.game.ClientCreativeTabs;
-import org.moddedmite.fishloader.builtin.highway.game.CreativeTabOrder;
-import org.moddedmite.fishloader.builtin.highway.game.CreativeTabStrip;
+import org.moddedmite.fishloader.builtin.highway.game.client.creativetab.ClientCreativeTabs;
+import org.moddedmite.fishloader.builtin.highway.game.client.creativetab.CreativeTabOrder;
+import org.moddedmite.fishloader.builtin.highway.game.client.creativetab.CreativeTabStrip;
 
 import java.util.ArrayList;
 import java.util.List;
 
 import static net.minecraft.core.registries.BuiltInRegistries.*;
-import static org.moddedmite.fishloader.builtin.highway.game.CreativeTabStrip.*;
+import static org.moddedmite.fishloader.builtin.highway.game.client.creativetab.CreativeTabStrip.*;
 
 final class CreativeTabChecks {
     static void verify() {

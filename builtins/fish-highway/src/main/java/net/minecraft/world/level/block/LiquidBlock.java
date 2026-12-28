@@ -9,7 +9,7 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.neoforged.neoforge.fluids.FluidInteractionRegistry;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.block.CreateFluidSourceEvent;
-import org.moddedmite.fishloader.builtin.highway.game.ConstructionContext;
+import org.moddedmite.fishloader.builtin.highway.game.registry.ConstructionContext;
 
 public class LiquidBlock extends BlockFluid {
     public String still="water_still", flowing="water_flow";

@@ -6,7 +6,7 @@ import net.minecraft.NBTTagCompound;
 import net.minecraft.NBTTagInt;
 import net.minecraft.SaveHandler;
 import net.minecraft.WorldInfo;
-import org.moddedmite.fishloader.builtin.highway.game.DataMapPacks;
+import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.RegistrySerializationException;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.WorldRegistryValidator;
 import org.spongepowered.asm.mixin.Mixin;
@@ -21,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.io.File;
 
 @Mixin(SaveHandler.class)
-public abstract class SaveHandlerMixin implements DataMapPacks.SaveDirectory {
+public abstract class SaveHandlerMixin implements HighwayResourceReload.SaveDirectory {
     @Unique private static final int HIGHWAY_ANVIL_VERSION = 19133;
     @Shadow protected abstract File getWorldDirectory();
     @Shadow public abstract WorldInfo loadWorldInfo();

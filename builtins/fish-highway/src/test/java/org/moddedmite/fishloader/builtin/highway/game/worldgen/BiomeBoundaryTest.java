@@ -1,5 +1,8 @@
 package org.moddedmite.fishloader.builtin.highway.game.worldgen;
 
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.ChunkScheduler;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.MemoryRegion;
+
 import java.util.List;
 import net.minecraft.world.level.biome.*;
 import org.junit.jupiter.api.Test;

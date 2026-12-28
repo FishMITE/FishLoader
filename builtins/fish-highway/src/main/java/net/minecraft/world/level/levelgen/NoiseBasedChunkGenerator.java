@@ -1,5 +1,9 @@
 package net.minecraft.world.level.levelgen;
 
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.biome.BiomeLibrary;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.MemoryRegion;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.TerrainCache;
+
 import org.moddedmite.fishloader.builtin.highway.api.dimensions.DimensionEnvironment;
 
 import java.util.*;
@@ -9,7 +13,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.biome.*;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.*;
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.*;
-import org.moddedmite.fishloader.builtin.highway.game.worldgen.ChunkScheduler.Chunk;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.ChunkScheduler.Chunk;
 
 import static org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenRegistries.*;
 

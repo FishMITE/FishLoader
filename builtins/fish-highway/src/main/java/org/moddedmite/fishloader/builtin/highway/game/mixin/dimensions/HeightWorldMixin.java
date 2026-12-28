@@ -1,7 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.dimensions;
 
 import net.minecraft.*;
-import org.moddedmite.fishloader.builtin.highway.game.worldgen.ExtendedChunk;
+import org.moddedmite.fishloader.builtin.highway.game.chunk.ExtendedChunk;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.*;

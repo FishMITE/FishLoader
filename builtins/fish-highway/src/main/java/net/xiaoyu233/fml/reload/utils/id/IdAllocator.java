@@ -5,9 +5,9 @@ import net.minecraft.Item;
 import net.minecraft.resources.Identifier;
 import net.xiaoyu233.fml.FishLoader;
 import org.moddedmite.fishloader.builtin.highway.api.LegacyBindings;
-import org.moddedmite.fishloader.builtin.highway.game.EntitySlots;
-import org.moddedmite.fishloader.builtin.highway.game.RegistryBootstrap;
-import org.moddedmite.fishloader.builtin.highway.game.RuntimeSlots;
+import org.moddedmite.fishloader.builtin.highway.game.entity.EntitySlots;
+import org.moddedmite.fishloader.builtin.highway.game.registry.RegistryBootstrap;
+import org.moddedmite.fishloader.builtin.highway.game.registry.RuntimeSlots;
 
 import java.io.BufferedReader;
 import java.io.File;

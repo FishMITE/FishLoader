@@ -8,7 +8,7 @@ import net.minecraft.StatCollector;
 import net.minecraft.StringHelper;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.neoforged.neoforge.common.extensions.ICurseExtension;
-import org.moddedmite.fishloader.builtin.highway.game.LegacyEffectSlots;
+import org.moddedmite.fishloader.builtin.highway.game.registry.LegacyEffectSlots;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;

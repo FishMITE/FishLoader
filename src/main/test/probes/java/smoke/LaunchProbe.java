@@ -6,7 +6,7 @@ import net.xiaoyu233.fml.FishModLoader;
 import net.xiaoyu233.fml.relaunch.Bootstrap;
 import net.xiaoyu233.fml.relaunch.Launch;
 import org.moddedmite.fishloader.api.Loader;
-import org.moddedmite.fishloader.builtin.highway.game.ResourceLocations;
+import org.moddedmite.fishloader.builtin.highway.game.resources.ResourceLocations;
 import org.moddedmite.fishloader.smoke.SaveBaseline;
 
 import java.nio.file.Path;

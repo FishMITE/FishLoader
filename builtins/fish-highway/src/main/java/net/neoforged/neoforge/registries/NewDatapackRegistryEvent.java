@@ -6,7 +6,7 @@ import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
 import net.neoforged.bus.api.Event;
 import net.neoforged.fml.event.IModBusEvent;
-import org.moddedmite.fishloader.builtin.highway.game.DatapackRegistries;
+import org.moddedmite.fishloader.builtin.highway.game.reload.DatapackRegistries;
 
 /** Declares server data tables once, before data map types are collected. */
 public final class NewDatapackRegistryEvent extends Event implements IModBusEvent {

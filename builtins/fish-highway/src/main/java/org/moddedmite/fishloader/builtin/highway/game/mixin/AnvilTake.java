@@ -4,7 +4,7 @@ import net.minecraft.*;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.*;
-import org.moddedmite.fishloader.builtin.highway.game.AnvilWork;
+import org.moddedmite.fishloader.builtin.highway.game.menu.AnvilWork;
 
 @Mixin(targets="net.minecraft.ContainerRepairINNER2")
 public abstract class AnvilTake {

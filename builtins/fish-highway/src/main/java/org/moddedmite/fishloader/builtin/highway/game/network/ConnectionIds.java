@@ -1,14 +1,14 @@
 package org.moddedmite.fishloader.builtin.highway.game.network;
 
 import net.minecraft.Entity;
-import org.moddedmite.fishloader.builtin.highway.game.RuntimeSlots;
-import org.moddedmite.fishloader.builtin.highway.game.WideSection;
+import org.moddedmite.fishloader.builtin.highway.game.registry.RuntimeSlots;
+import org.moddedmite.fishloader.builtin.highway.game.chunk.WideSection;
 import net.minecraft.EntityEnderman;
 import net.minecraft.EntityMinecart;
 import net.minecraft.ExtendedBlockStorage;
 import net.minecraft.Item;
 import net.minecraft.WatchableObject;
-import org.moddedmite.fishloader.builtin.highway.game.RuntimeStates;
+import org.moddedmite.fishloader.builtin.highway.game.block.state.RuntimeStates;
 
 import java.util.List;
 import java.util.Map;

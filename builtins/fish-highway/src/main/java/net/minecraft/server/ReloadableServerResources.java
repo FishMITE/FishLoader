@@ -10,7 +10,7 @@ import net.neoforged.neoforge.common.conditions.ICondition;
 import net.neoforged.neoforge.event.AddServerReloadListenersEvent;
 import net.neoforged.neoforge.resource.ContextAwareReloadListener;
 import net.neoforged.neoforge.resource.ListenerKey;
-import org.moddedmite.fishloader.builtin.highway.game.DataMapPacks;
+import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
 
 /** Only listeners that completed successfully can be queried by a later listener. */
 public final class ReloadableServerResources {
@@ -37,7 +37,7 @@ public final class ReloadableServerResources {
 
     private ReloadableServerResources(ICondition.IContext conditions) { this.conditions = conditions; }
 
-    public static ReloadableServerResources current() { return DataMapPacks.serverResources(); }
+    public static ReloadableServerResources current() { return HighwayResourceReload.serverResources(); }
     public ICondition.IContext getConditionContext() { return conditions; }
 
     @SuppressWarnings("unchecked")

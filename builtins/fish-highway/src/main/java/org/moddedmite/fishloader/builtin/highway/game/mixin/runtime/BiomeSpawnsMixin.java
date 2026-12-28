@@ -3,9 +3,9 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 import com.llamalad7.mixinextras.injector.wrapoperation.*;
 import java.util.List;
 import com.llamalad7.mixinextras.sugar.Local;
-import org.moddedmite.fishloader.builtin.highway.game.StructureRules;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.modifier.StructureRules;
 import net.minecraft.*;
-import org.moddedmite.fishloader.builtin.highway.game.BiomeRules;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.modifier.BiomeRules;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 

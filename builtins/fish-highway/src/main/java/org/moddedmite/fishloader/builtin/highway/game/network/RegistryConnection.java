@@ -1,7 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.network;
 
 import net.minecraft.*;
-import org.moddedmite.fishloader.builtin.highway.game.RuntimeSlots;
+import org.moddedmite.fishloader.builtin.highway.game.registry.RuntimeSlots;
 
 import java.io.DataInput;
 import java.io.DataOutput;

@@ -1,11 +1,11 @@
 package smoke;
 
 import java.util.*;
-import org.moddedmite.fishloader.builtin.highway.game.AdvancementSync;
+import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementSync;
 import net.minecraft.*;
 import net.minecraft.resources.Identifier;
-import org.moddedmite.fishloader.builtin.highway.game.AdvancementPacks.Progress;
-import org.moddedmite.fishloader.builtin.highway.game.CraftingPacks;
+import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementPacks.Progress;
+import org.moddedmite.fishloader.builtin.highway.game.crafting.CraftingPacks;
 
 final class AdvancementChecks {
     static void verify(Item ingot) {

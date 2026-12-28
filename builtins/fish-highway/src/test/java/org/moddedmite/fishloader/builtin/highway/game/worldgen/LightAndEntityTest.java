@@ -1,5 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.worldgen;
 
+import org.moddedmite.fishloader.builtin.highway.game.chunk.ExtendedChunk;
+
 import org.junit.jupiter.api.Test;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.HeightRange;

@@ -3,7 +3,7 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 import net.minecraft.Block;
 import net.minecraft.BlockPistonBase;
 import net.minecraft.World;
-import org.moddedmite.fishloader.builtin.highway.game.RuntimeStates;
+import org.moddedmite.fishloader.builtin.highway.game.block.state.RuntimeStates;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;

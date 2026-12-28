@@ -222,7 +222,7 @@ bash gradlew --offline :builtins:fish-highway:test checkWorldgenPacks checkBuilt
 外部 Mod 示例见 [WorldServerRoundTripTest](../src/worldgenHost/java/example/WorldServerRoundTripTest.java) 和 [B 的数据包](../src/worldgenHost/data/test)。测试 Mod 单独构建，正式 Mod 不注册这两个维度。
 
 - [Dimensions](../src/main/java/org/moddedmite/fishloader/builtin/highway/game/dimensions/Dimensions.java) 在 open 规划槽位，两条启动路径都在主世界可用后用真实种子 bind，全部工厂成功后才提交清单。使用 [ChunkGeneratorFactory](../src/main/java/org/moddedmite/fishloader/builtin/highway/game/dimensions/ChunkGeneratorFactory.java) 显式选择扩展档。调用方提供稳定的配置摘要、版本和按种子构造的生成器，状态表首项为空气。自定义源使用 `ChunkGenerator<BlockState,Identifier,NBTTagCompound>`。查询已加载区块和三维群系用 `Dimensions.getChunkNow` 和 `Dimensions.getBiome`。
-- [ExtendedChunk](../src/main/java/org/moddedmite/fishloader/builtin/highway/game/worldgen/ExtendedChunk.java) 只在扩展维度的真实区块分配物理段。生成结果先写入未发布区块，TerrainPass 只对新生成的地形执行。扩展维度启用时旧登录表拒绝编码，客户端协议留待 M4。
+- [ExtendedChunk](../src/main/java/org/moddedmite/fishloader/builtin/highway/game/chunk/ExtendedChunk.java) 只在扩展维度的真实区块分配物理段。生成结果先写入未发布区块，TerrainPass 只对新生成的地形执行。扩展维度启用时旧登录表拒绝编码，客户端协议留待 M4。
 - [ExtendedChunkLoader](../src/main/java/org/moddedmite/fishloader/builtin/highway/game/serialization/ExtendedChunkLoader.java) 只在区域文件或槽位明确缺失时返回空值。主线程同步校验旧修订和新记录，替换成功后推进修订。R196 Anvil 处理实体、方块实体、计划刻与附件，[SerializableChunkData](../src/main/java/net/minecraft/world/level/chunk/storage/SerializableChunkData.java) 负责扩展段、群系边缘与校验。不要用旧版打开扩展测试档。
 - [LevelLightEngine](../src/main/java/net/minecraft/world/level/lighting/LevelLightEngine.java) 从光源和顶面重算，邻块加载时重新衔接，只访问已加载的邻块。代价为每次变化扫描至多 3×3 块。当前保存每段光照、宿主 HeightMap 和 PostProcessing，重开重建地表与光照。
 

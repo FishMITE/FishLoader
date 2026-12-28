@@ -73,11 +73,11 @@ public final class WorldgenProbe {
                          {"fish:ingredient_type":"fish:compound","children":["mite:copper_ingot","minecraft:iron_ingot"]}]}}
                         """);
                 var owner = new Object();
-                org.moddedmite.fishloader.builtin.highway.game.DataMapPacks.open(owner, save);
+                org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload.open(owner, save);
                 checkCut(1);
-                if (org.moddedmite.fishloader.builtin.highway.game.CraftingPacks.manifest().contains("example:cut_copper"))
+                if (org.moddedmite.fishloader.builtin.highway.game.crafting.CraftingPacks.manifest().contains("example:cut_copper"))
                     throw new AssertionError("Machine in public manifest");
-                var nativeVersion = org.moddedmite.fishloader.builtin.highway.game.CraftingPacks.version();
+                var nativeVersion = org.moddedmite.fishloader.builtin.highway.game.crafting.CraftingPacks.version();
                 java.nio.file.Files.writeString(file, "{\"revision\":2}");
                 var prices = net.minecraft.resources.ResourceKey.<Integer>createRegistryKey(
                         net.minecraft.resources.Identifier.parse("worldgen_example:price"));
@@ -91,7 +91,7 @@ public final class WorldgenProbe {
                 java.nio.file.Files.writeString(price, "2");
                 ReloadChecks.reload(owner);
                 checkCut(2);
-                if (nativeVersion != org.moddedmite.fishloader.builtin.highway.game.CraftingPacks.version())
+                if (nativeVersion != org.moddedmite.fishloader.builtin.highway.game.crafting.CraftingPacks.version())
                     throw new AssertionError("Reinstalled native recipes");
                 var invalid = recipes.resolve("invalid.json");
                 java.nio.file.Files.writeString(invalid, """
@@ -156,16 +156,16 @@ public final class WorldgenProbe {
                     if (!expected.getMessage().contains("copper.json")
                             || net.minecraft.server.ReloadableServerResources.current() != committed) throw expected;
                 }
-                org.moddedmite.fishloader.builtin.highway.game.DataMapPacks.close(owner);
+                org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload.close(owner);
                 if (current.getData(cost) != null) throw new AssertionError("Closed save retained dynamic data");
                 var other = java.nio.file.Path.of("other-save");
                 var otherRoot = java.nio.file.Files.createDirectories(
                         other.resolve("datapacks/second/data/example/worldgen_example/material"));
                 java.nio.file.Files.writeString(otherRoot.resolve("tin.json"), "5");
-                org.moddedmite.fishloader.builtin.highway.game.DataMapPacks.open(owner, other);
+                org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload.open(owner, other);
                 if (net.minecraft.server.ReloadableServerResources.current().getConditionContext().registries()
                         .registryOrThrow(prices).size() != 0) throw new AssertionError("Previous save leaked prices");
-                org.moddedmite.fishloader.builtin.highway.game.DataMapPacks.close(owner);
+                org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload.close(owner);
             }
 
             // R196 generator sample taken before custom world generation was added. No World or saved chunk needed.

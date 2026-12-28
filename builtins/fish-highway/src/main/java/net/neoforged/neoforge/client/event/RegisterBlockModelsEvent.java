@@ -9,11 +9,11 @@ import java.util.function.*;
 public final class RegisterBlockModelsEvent extends Event implements IModBusEvent {
 
     public void register(Block block) {
-        org.moddedmite.fishloader.builtin.highway.game.ModelBindings.bindBlock(
+        org.moddedmite.fishloader.builtin.highway.game.resources.ModelBindings.bindBlock(
                 net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(block));
     }
     public void registerItem(Item item) {
-        org.moddedmite.fishloader.builtin.highway.game.ModelBindings.bindItem(
+        org.moddedmite.fishloader.builtin.highway.game.resources.ModelBindings.bindItem(
                 net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item));
     }
 }

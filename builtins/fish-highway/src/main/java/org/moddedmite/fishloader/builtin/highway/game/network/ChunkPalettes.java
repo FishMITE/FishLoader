@@ -2,9 +2,9 @@ package org.moddedmite.fishloader.builtin.highway.game.network;
 
 import net.minecraft.Chunk;
 import net.minecraft.world.level.block.state.BlockState;
-import org.moddedmite.fishloader.builtin.highway.game.RuntimeStates;
+import org.moddedmite.fishloader.builtin.highway.game.block.state.RuntimeStates;
 import net.minecraft.ExtendedBlockStorage;
-import org.moddedmite.fishloader.builtin.highway.game.WideSection;
+import org.moddedmite.fishloader.builtin.highway.game.chunk.WideSection;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.palette.SimpleBitStorage;
 
 import java.io.DataInput;

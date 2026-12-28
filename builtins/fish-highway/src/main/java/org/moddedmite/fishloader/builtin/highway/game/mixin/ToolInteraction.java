@@ -6,7 +6,7 @@ import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.*;
 import net.neoforged.neoforge.common.ToolUseContext;
 import net.neoforged.neoforge.common.extensions.IEntityExtension;
-import org.moddedmite.fishloader.builtin.highway.game.Shearing;
+import org.moddedmite.fishloader.builtin.highway.game.item.Shearing;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 

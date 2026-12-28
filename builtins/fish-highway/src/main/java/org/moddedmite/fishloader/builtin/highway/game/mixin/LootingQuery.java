@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.injection.callback.*;
 import static net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
 
 import net.neoforged.neoforge.event.enchanting.EnchantedEntityLootEvent;
-import org.moddedmite.fishloader.builtin.highway.game.LootingContext;
+import org.moddedmite.fishloader.builtin.highway.game.loot.LootingContext;
 
 @Mixin(DamageSource.class)
 public abstract class LootingQuery {

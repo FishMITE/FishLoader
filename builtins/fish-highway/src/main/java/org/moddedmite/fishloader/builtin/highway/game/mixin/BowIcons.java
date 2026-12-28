@@ -1,8 +1,8 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin;
 
 import net.minecraft.*;
-import org.moddedmite.fishloader.builtin.highway.game.ClientModels;
-import org.moddedmite.fishloader.builtin.highway.game.ModelBindings;
+import org.moddedmite.fishloader.builtin.highway.game.client.model.ClientModels;
+import org.moddedmite.fishloader.builtin.highway.game.resources.ModelBindings;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.*;

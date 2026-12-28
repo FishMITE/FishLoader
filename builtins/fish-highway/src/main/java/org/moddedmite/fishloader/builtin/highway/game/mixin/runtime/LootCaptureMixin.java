@@ -2,7 +2,7 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
 import net.minecraft.Entity;
 import net.minecraft.World;
-import org.moddedmite.fishloader.builtin.highway.game.LootPacks;
+import org.moddedmite.fishloader.builtin.highway.game.loot.LootPacks;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;

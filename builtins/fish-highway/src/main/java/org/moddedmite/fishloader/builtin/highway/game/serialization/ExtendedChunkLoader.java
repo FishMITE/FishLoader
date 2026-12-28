@@ -6,7 +6,7 @@ import java.nio.file.Path;
 import net.minecraft.*;
 import org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions;
 import org.moddedmite.fishloader.builtin.highway.game.mixin.serialization.AnvilAccess;
-import org.moddedmite.fishloader.builtin.highway.game.worldgen.ExtendedChunk;
+import org.moddedmite.fishloader.builtin.highway.game.chunk.ExtendedChunk;
 
 /** Synchronous owner-thread I/O. Only an absent region entry may fall through to generation. */
 public final class ExtendedChunkLoader implements IChunkLoader {

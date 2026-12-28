@@ -4,10 +4,10 @@ import net.minecraft.*;
 import java.nio.ByteBuffer;
 import net.minecraft.resources.Identifier;
 import org.moddedmite.fishloader.builtin.highway.api.AdvancementDefinition.Frame;
-import org.moddedmite.fishloader.builtin.highway.game.AdvancementPacks;
-import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementToast;
-import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementTab;
-import org.moddedmite.fishloader.builtin.highway.game.AdvancementSync;
+import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementPacks;
+import org.moddedmite.fishloader.builtin.highway.game.client.advancements.AdvancementToast;
+import org.moddedmite.fishloader.builtin.highway.game.client.advancements.AdvancementTab;
+import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementSync;
 
 final class AdvancementScreenChecks extends GuiAchievements {
     AdvancementScreenChecks() { super(null); }

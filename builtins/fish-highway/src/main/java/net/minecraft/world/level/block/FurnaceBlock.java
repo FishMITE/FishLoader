@@ -3,7 +3,7 @@ package net.minecraft.world.level.block;
 import net.minecraft.BlockFurnaceCobblestone;
 import net.minecraft.resources.Identifier;
 import net.minecraft.core.registries.BuiltInRegistries;
-import org.moddedmite.fishloader.builtin.highway.game.ConstructionContext;
+import org.moddedmite.fishloader.builtin.highway.game.registry.ConstructionContext;
 
 /** Register both states with the same pair. Resolve their numeric slots only after registration. */
 public class FurnaceBlock extends BlockFurnaceCobblestone {

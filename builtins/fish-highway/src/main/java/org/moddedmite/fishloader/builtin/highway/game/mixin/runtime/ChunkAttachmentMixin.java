@@ -1,8 +1,8 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
 import net.minecraft.*;
-import org.moddedmite.fishloader.builtin.highway.game.StructureRules;
-import org.moddedmite.fishloader.builtin.highway.game.AttachmentStorage;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.modifier.StructureRules;
+import org.moddedmite.fishloader.builtin.highway.game.attachment.AttachmentStorage;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.*;

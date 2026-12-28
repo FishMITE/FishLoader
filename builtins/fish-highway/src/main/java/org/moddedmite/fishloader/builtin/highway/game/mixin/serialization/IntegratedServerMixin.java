@@ -3,7 +3,7 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin.serialization;
 import java.io.IOException;
 import net.minecraft.ISaveHandler;
 import net.minecraft.IntegratedServer;
-import org.moddedmite.fishloader.builtin.highway.game.DataMapPacks;
+import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.WorldRegistryValidator;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class IntegratedServerMixin {
     @ModifyVariable(method = "loadAllWorlds", at = @At("STORE"), ordinal = 0, order = 900)
     private ISaveHandler highway$openData(ISaveHandler storage) throws IOException {
-        DataMapPacks.open(this, ((DataMapPacks.SaveDirectory) storage).highway$dataDirectory());
+        HighwayResourceReload.open(this, ((HighwayResourceReload.SaveDirectory) storage).highway$dataDirectory());
         return storage;
     }
 

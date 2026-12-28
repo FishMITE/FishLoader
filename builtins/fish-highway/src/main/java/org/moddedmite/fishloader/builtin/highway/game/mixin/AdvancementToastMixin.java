@@ -1,8 +1,8 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin;
 
 import net.minecraft.*;
-import org.moddedmite.fishloader.builtin.highway.game.AdvancementSync;
-import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementToast;
+import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementSync;
+import org.moddedmite.fishloader.builtin.highway.game.client.advancements.AdvancementToast;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;

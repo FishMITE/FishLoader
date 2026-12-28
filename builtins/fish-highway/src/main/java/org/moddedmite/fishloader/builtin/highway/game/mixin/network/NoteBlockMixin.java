@@ -9,6 +9,6 @@ import org.spongepowered.asm.mixin.injection.ModifyConstant;
 public abstract class NoteBlockMixin {
     @ModifyConstant(method = {"readPacketData", "writePacketData"}, constant = @Constant(intValue = 4095), require = 2)
     private int highway$wideField(int original) {
-        return org.moddedmite.fishloader.builtin.highway.game.RuntimeSlots.BLOCK_MASK;
+        return org.moddedmite.fishloader.builtin.highway.game.registry.RuntimeSlots.BLOCK_MASK;
     }
 }

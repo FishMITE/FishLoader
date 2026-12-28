@@ -5,12 +5,12 @@ import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.*;
 import static net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
-import org.moddedmite.fishloader.builtin.highway.game.BrewingBatch;
-import org.moddedmite.fishloader.builtin.highway.game.DataMapPacks;
+import org.moddedmite.fishloader.builtin.highway.game.crafting.BrewingBatch;
+import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
 import net.neoforged.neoforge.event.brewing.*;
 
 @Mixin(TileEntityBrewingStand.class)
-public abstract class BrewStand implements org.moddedmite.fishloader.builtin.highway.game.BrewingBatch.Stand {
+public abstract class BrewStand implements org.moddedmite.fishloader.builtin.highway.game.crafting.BrewingBatch.Stand {
     @Unique private final ItemStack[] fish$products = new ItemStack[3];
     @Unique private NBTTagCompound fish$saved;
     public boolean fish$claim(int slot, ItemStack taken) {
@@ -39,7 +39,7 @@ public abstract class BrewStand implements org.moddedmite.fishloader.builtin.hig
     private void fish$refresh(CallbackInfo ci) {
         var stand = (TileEntityBrewingStand)(Object)this;
         if (stand.getWorldObj().isRemote) return;
-        var manager = DataMapPacks.currentRecipes();
+        var manager = HighwayResourceReload.currentRecipes();
         if (fish$manager == manager && BrewingBatch.same(fish$inputs,brewingItemStacks)) return;
         var previous = fish$batch == null ? fish$saved : fish$batch.signature(fish$inputs);
         fish$saved = null;
@@ -88,7 +88,7 @@ public abstract class BrewStand implements org.moddedmite.fishloader.builtin.hig
         }
         fish$blocked = true;
         var pre = EVENT_BUS.post(new PotionBrewEvent.Pre(stand,BrewingBatch.copy(live),out));
-        if (pre.isCanceled() || !BrewingBatch.same(fish$inputs,live) || fish$manager != DataMapPacks.currentRecipes()) return;
+        if (pre.isCanceled() || !BrewingBatch.same(fish$inputs,live) || fish$manager != HighwayResourceReload.currentRecipes()) return;
         for (int i = 0; i < 4; i++) {
             if (out[i] != null && (out[i].stackSize < 1 || out[i].stackSize > (i == 3 ? 64 : 1))) return;
         }

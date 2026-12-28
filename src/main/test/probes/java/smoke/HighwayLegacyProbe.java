@@ -35,7 +35,7 @@ import net.xiaoyu233.fml.reload.event.MITEEvents;
 import net.xiaoyu233.fml.reload.event.RecipeRegistryEvent;
 import net.xiaoyu233.fml.reload.utils.id.IdAllocator;
 import net.xiaoyu233.fml.reload.utils.id.IdType;
-import org.moddedmite.fishloader.builtin.highway.game.BlockItemSlots;
+import org.moddedmite.fishloader.builtin.highway.game.item.BlockItemSlots;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.BlockSerialization;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.ItemStackSerialization;
 

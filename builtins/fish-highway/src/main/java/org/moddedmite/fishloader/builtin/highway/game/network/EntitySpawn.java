@@ -6,7 +6,7 @@ import net.minecraft.Packet23VehicleSpawn;
 import net.minecraft.SpatialScaler;
 import net.minecraft.World;
 import net.minecraft.core.registries.BuiltInRegistries;
-import org.moddedmite.fishloader.builtin.highway.game.EntityBindings;
+import org.moddedmite.fishloader.builtin.highway.game.entity.EntityBindings;
 
 import java.util.function.IntFunction;
 

@@ -2,7 +2,7 @@ package net.minecraft.core.registries;
 
 import net.minecraft.world.level.block.WorkbenchTier;
 
-import org.moddedmite.fishloader.builtin.highway.game.TagLoader;
+import org.moddedmite.fishloader.builtin.highway.game.resources.HighwayTags;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.Block;
@@ -13,13 +13,13 @@ import net.minecraft.Potion;
 import net.minecraft.Enchantment;
 import net.minecraft.Curse;
 import net.minecraft.Material;
-import org.moddedmite.fishloader.builtin.highway.game.EntityBindings;
+import org.moddedmite.fishloader.builtin.highway.game.entity.EntityBindings;
 import net.minecraft.core.MappedRegistry;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.resources.ResourceKey;
-import org.moddedmite.fishloader.builtin.highway.game.RegistryBootstrap;
-import org.moddedmite.fishloader.builtin.highway.game.RuntimeSlots;
+import org.moddedmite.fishloader.builtin.highway.game.registry.RegistryBootstrap;
+import org.moddedmite.fishloader.builtin.highway.game.registry.RuntimeSlots;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.BlockSerialization;
 
 /** MITE constructors have already assigned a slot before Registry.register receives the object. */
@@ -47,7 +47,7 @@ public final class BuiltInRegistries {
             super(key);
         }
 
-        private Runnable prepareTags(TagLoader.Startup startup) {
+        private Runnable prepareTags(HighwayTags.Startup startup) {
             var definitions = startup.load(this);
             return () -> bindTags(definitions);
         }
@@ -188,7 +188,7 @@ public final class BuiltInRegistries {
     /** Class initialization performs the binding on first use, including direct field access. */
     public static void bootStrap() {}
 
-    public static void bindStartupTags(TagLoader.Startup startup) {
+    public static void bindStartupTags(HighwayTags.Startup startup) {
         if (!RegistryBootstrap.freezing()) throw new IllegalStateException("Not freezing registries");
         var bindings = java.util.List.<Registry<?>>of(MATERIAL, BLOCK, BLOCK_ENTITY_TYPE, CURSE, DATA_COMPONENT_TYPE, ENCHANTMENT, ENTITY_TYPE, ITEM, POTION, FLUID)
                 .stream().map(table -> ((GameRegistry<?>) table).prepareTags(startup)).toList();

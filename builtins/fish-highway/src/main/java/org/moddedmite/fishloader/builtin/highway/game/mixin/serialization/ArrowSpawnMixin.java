@@ -20,7 +20,7 @@ public abstract class ArrowSpawnMixin {
     @Redirect(method = "writePacketData", at = @At(value = "INVOKE", ordinal = 3,
             target = "Ljava/io/DataOutput;writeByte(I)V"))
     private void highway$writeBlock(DataOutput output, int id) throws IOException {
-        if (id < 0 || id >= org.moddedmite.fishloader.builtin.highway.game.RuntimeSlots.BLOCK_LIMIT) throw new IOException("Invalid embedded arrow block " + id);
+        if (id < 0 || id >= org.moddedmite.fishloader.builtin.highway.game.registry.RuntimeSlots.BLOCK_LIMIT) throw new IOException("Invalid embedded arrow block " + id);
         output.writeInt(id);
     }
 

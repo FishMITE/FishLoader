@@ -10,7 +10,7 @@ import org.moddedmite.fishloader.builtin.highway.api.worldgen.StructureIndex;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.StructureStartData;
 import net.minecraft.world.ticks.TickContainerAccess;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.HeightRange;
-import org.moddedmite.fishloader.builtin.highway.game.worldgen.MemoryRegion;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.MemoryRegion;
 
 /** A single unpublished FEATURES result. No live world, sampler or generator is retained. */
 public final class ProtoChunk<S,B,T> {

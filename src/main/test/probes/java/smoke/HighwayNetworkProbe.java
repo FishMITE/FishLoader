@@ -1,10 +1,10 @@
 package smoke;
 
 import net.minecraft.*;
-import org.moddedmite.fishloader.builtin.highway.game.BlockItemState;
+import org.moddedmite.fishloader.builtin.highway.game.item.BlockItemState;
 import net.minecraft.world.level.block.state.properties.*;
-import org.moddedmite.fishloader.builtin.highway.game.BlockInitialization;
-import org.moddedmite.fishloader.builtin.highway.game.WideSection;
+import org.moddedmite.fishloader.builtin.highway.game.block.BlockInitialization;
+import org.moddedmite.fishloader.builtin.highway.game.chunk.WideSection;
 import org.moddedmite.fishloader.builtin.highway.game.network.StateChanges;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponentType;
@@ -25,7 +25,7 @@ import net.xiaoyu233.fml.relaunch.Bootstrap;
 import net.xiaoyu233.fml.relaunch.ModEntrypoints;
 import org.moddedmite.fishloader.builtin.highway.api.RegistryHandshake;
 import org.moddedmite.fishloader.builtin.highway.game.Highway;
-import org.moddedmite.fishloader.builtin.highway.game.ConstructionContext;
+import org.moddedmite.fishloader.builtin.highway.game.registry.ConstructionContext;
 import org.moddedmite.fishloader.builtin.highway.game.network.MapItemSlot;
 import org.moddedmite.fishloader.builtin.highway.game.network.RegistryConnection;
 import org.moddedmite.fishloader.builtin.highway.game.network.ChunkPalettes;

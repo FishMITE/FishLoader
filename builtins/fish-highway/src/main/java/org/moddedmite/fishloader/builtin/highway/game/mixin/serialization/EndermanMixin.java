@@ -1,12 +1,12 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.serialization;
 
 import net.minecraft.EntityEnderman;
-import org.moddedmite.fishloader.builtin.highway.game.RuntimeStates;
+import org.moddedmite.fishloader.builtin.highway.game.block.state.RuntimeStates;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.minecraft.Block;
 import org.spongepowered.asm.mixin.Shadow;
 import net.minecraft.NBTTagCompound;
-import org.moddedmite.fishloader.builtin.highway.game.RuntimeSlots;
+import org.moddedmite.fishloader.builtin.highway.game.registry.RuntimeSlots;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.BlockSerialization;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;

@@ -4,8 +4,8 @@ import net.minecraft.*;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.*;
-import org.moddedmite.fishloader.builtin.highway.game.BrewingBatch;
-import org.moddedmite.fishloader.builtin.highway.game.DataMapPacks;
+import org.moddedmite.fishloader.builtin.highway.game.crafting.BrewingBatch;
+import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
 
 @Mixin(ContainerBrewingStand.class)
 public abstract class BrewProgress implements BrewingBatch.Menu {
@@ -37,7 +37,7 @@ public abstract class BrewProgress implements BrewingBatch.Menu {
         int left = tileBrewingStand.getBrewTime();
         if (fish$total != total) player.sendProgressBarUpdate(menu,4,fish$total = total);
         if (fish$remaining != left) player.sendProgressBarUpdate(menu,5,fish$remaining = left);
-        var recipes = DataMapPacks.currentRecipes();
+        var recipes = HighwayResourceReload.currentRecipes();
         if (recipes == fish$recipes) return;
         fish$recipes = recipes;
         fish$values.clear();

@@ -2,7 +2,7 @@ package smoke;
 
 import java.util.*;
 import net.minecraft.SimpleReloadableResourceManager;
-import org.moddedmite.fishloader.builtin.highway.game.ClientSounds;
+import org.moddedmite.fishloader.builtin.highway.game.client.sound.ClientSounds;
 
 final class SoundChecks {
     static void verify() throws Exception {

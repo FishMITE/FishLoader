@@ -2,7 +2,7 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin;
 
 import net.minecraft.Entity;
 import net.minecraft.StatCollector;
-import org.moddedmite.fishloader.builtin.highway.game.EntityBindings;
+import org.moddedmite.fishloader.builtin.highway.game.entity.EntityBindings;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;

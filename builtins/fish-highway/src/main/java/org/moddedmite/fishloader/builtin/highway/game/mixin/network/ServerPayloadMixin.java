@@ -1,6 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.network;
 
-import org.moddedmite.fishloader.builtin.highway.game.ReloadSync;
+import org.moddedmite.fishloader.builtin.highway.game.reload.ReloadSync;
 import net.minecraft.*;
 import net.minecraft.network.protocol.PacketFlow;
 import org.moddedmite.fishloader.builtin.highway.game.network.PayloadSession;

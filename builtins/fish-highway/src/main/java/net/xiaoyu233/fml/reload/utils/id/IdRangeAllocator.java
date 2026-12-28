@@ -1,6 +1,6 @@
 package net.xiaoyu233.fml.reload.utils.id;
 
-import org.moddedmite.fishloader.builtin.highway.game.EntitySlots;
+import org.moddedmite.fishloader.builtin.highway.game.entity.EntitySlots;
 
 import java.util.Set;
 

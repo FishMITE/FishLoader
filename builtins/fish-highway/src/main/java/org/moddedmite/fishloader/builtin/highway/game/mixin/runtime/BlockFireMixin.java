@@ -1,13 +1,13 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
 import net.minecraft.BlockFire;
-import org.moddedmite.fishloader.builtin.highway.game.MiteDataMaps;
+import org.moddedmite.fishloader.builtin.highway.game.registry.datamaps.MiteDataMaps;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
-import org.moddedmite.fishloader.builtin.highway.game.FireTables;
+import org.moddedmite.fishloader.builtin.highway.game.block.FireTables;
 import org.spongepowered.asm.mixin.Shadow;
 import java.util.Arrays;
-import org.moddedmite.fishloader.builtin.highway.game.RuntimeSlots;
+import org.moddedmite.fishloader.builtin.highway.game.registry.RuntimeSlots;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;

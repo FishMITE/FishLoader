@@ -1,8 +1,8 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin;
 
 import net.minecraft.Minecraft;
-import org.moddedmite.fishloader.builtin.highway.game.ClientCreativeTabs;
-import org.moddedmite.fishloader.builtin.highway.game.RegistryBootstrap;
+import org.moddedmite.fishloader.builtin.highway.game.client.creativetab.ClientCreativeTabs;
+import org.moddedmite.fishloader.builtin.highway.game.registry.RegistryBootstrap;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;

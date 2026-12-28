@@ -9,8 +9,8 @@ import net.minecraft.*;
 import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.registries.datamaps.DataMapType;
 import net.neoforged.neoforge.registries.DataMapLoader;
-import org.moddedmite.fishloader.builtin.highway.game.DataMapPacks;
-import org.moddedmite.fishloader.builtin.highway.game.MiteDataMaps;
+import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
+import org.moddedmite.fishloader.builtin.highway.game.registry.datamaps.MiteDataMaps;
 
 import static net.minecraft.core.registries.BuiltInRegistries.*;
 
@@ -66,7 +66,7 @@ public final class MiteMapChecks {
                 {"values":{"%s":{"harvest_level":8,"harvest_efficiency":12.5}}}
                 """.formatted(ITEM.getKey(tool)));
         var owner = new Object();
-        DataMapPacks.open(owner, root);
+        HighwayResourceReload.open(owner, root);
         try {
             if (Item.appleRed.getNutrition() != 7 || Item.appleRed.getSatiation(null) != 6
                     || ITEM.wrapAsHolder(Item.appleRed).getData(MiteDataMaps.SHELF_LIFE) != 24000
@@ -103,7 +103,7 @@ public final class MiteMapChecks {
                     || FurnaceRecipes.smelting().doesSmeltingRecipeExistFor(new ItemStack(zinc)))
                 throw new AssertionError("Map-only reload retained rules");
         } finally {
-            DataMapPacks.close(owner);
+            HighwayResourceReload.close(owner);
         }
         if (tool.getMaterialHarvestEfficiency() != speed || Item.appleRed.getNutrition() != nutrition
                 || ITEM.wrapAsHolder(Item.appleRed).getData(MiteDataMaps.SHELF_LIFE) != null)

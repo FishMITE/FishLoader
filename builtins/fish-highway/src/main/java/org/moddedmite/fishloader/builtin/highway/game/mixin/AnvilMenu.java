@@ -6,7 +6,7 @@ import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.*;
 import static net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
-import org.moddedmite.fishloader.builtin.highway.game.AnvilWork;
+import org.moddedmite.fishloader.builtin.highway.game.menu.AnvilWork;
 import net.neoforged.neoforge.event.AnvilUpdateEvent;
 import static net.minecraft.ItemStack.copyItemStack;
 import static net.minecraft.ItemStack.areItemStacksEqual;

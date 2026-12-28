@@ -1,12 +1,16 @@
 package example;
 
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.density.DensityTypes;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.MemoryRegion;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.WorldgenPipeline;
+
 import com.google.gson.JsonParser;
 import net.minecraft.resources.Identifier;
 import java.util.*;
 import net.minecraft.world.level.levelgen.carver.*;
 import net.minecraft.world.level.levelgen.*;
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.*;
-import org.moddedmite.fishloader.builtin.highway.game.worldgen.ChunkScheduler.*;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.ChunkScheduler.*;
 
 final class PackCheck {
     private static Identifier id(String path) { return Identifier.parse("example:"+path); }

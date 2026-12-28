@@ -5,7 +5,7 @@ import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
-import org.moddedmite.fishloader.builtin.highway.game.ConstructionContext;
+import org.moddedmite.fishloader.builtin.highway.game.registry.ConstructionContext;
 
 import java.util.Objects;
 
@@ -91,7 +91,7 @@ public final class Item$Properties {
         if (layeredBow) {
             String directory = ConstructionContext.defaultTexture(validate());
             item.setTextureName(directory + "/standby");
-            org.moddedmite.fishloader.builtin.highway.game.ModelBindings.bindBow(item, directory);
+            org.moddedmite.fishloader.builtin.highway.game.resources.ModelBindings.bindBow(item, directory);
         } else if (item instanceof ItemBow || item instanceof ItemArrow)
             item.setTextureName(ConstructionContext.defaultTexture(validate()));
         else if (material != null) item.setMaterial(material);

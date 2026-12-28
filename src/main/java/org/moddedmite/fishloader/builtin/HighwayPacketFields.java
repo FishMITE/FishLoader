@@ -56,7 +56,7 @@ public final class HighwayPacketFields {
 
     // Keep R196's terrain sampling. Replace only counts[id] += weight and the initial best ID.
     private static void compactMapSamples(ClassNode node) {
-        String helper = "org/moddedmite/fishloader/builtin/highway/game/MapSamples";
+        String helper = "org/moddedmite/fishloader/builtin/highway/game/item/map/MapSamples";
         int updates = 0, selections = 0;
         for (var method : node.methods) {
             if (!method.name.equals("updateMapData")) continue;

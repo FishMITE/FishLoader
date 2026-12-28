@@ -6,8 +6,8 @@ import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 import org.lwjglx.opengl.Display;
-import org.moddedmite.fishloader.builtin.highway.game.ClientCreativeTabs;
-import org.moddedmite.fishloader.builtin.highway.game.CreativeTabStrip;
+import org.moddedmite.fishloader.builtin.highway.game.client.creativetab.ClientCreativeTabs;
+import org.moddedmite.fishloader.builtin.highway.game.client.creativetab.CreativeTabStrip;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -19,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.List;
 
-import static org.moddedmite.fishloader.builtin.highway.game.CreativeTabStrip.*;
+import static org.moddedmite.fishloader.builtin.highway.game.client.creativetab.CreativeTabStrip.*;
 
 @Mixin(GuiContainerCreative.class)
 public abstract class CreativeInventoryMixin extends InventoryEffectRenderer {

@@ -1,14 +1,14 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
 import com.llamalad7.mixinextras.sugar.Local;
-import org.moddedmite.fishloader.builtin.highway.game.StateWrite;
-import org.moddedmite.fishloader.builtin.highway.game.WideSection;
+import org.moddedmite.fishloader.builtin.highway.game.block.state.StateWrite;
+import org.moddedmite.fishloader.builtin.highway.game.chunk.WideSection;
 import net.minecraft.ExtendedBlockStorage;
 import net.minecraft.World;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.WorldBlockStateAccess;
 import net.minecraft.world.level.block.state.BlockState;
-import org.moddedmite.fishloader.builtin.highway.game.worldgen.ExtendedChunk;
+import org.moddedmite.fishloader.builtin.highway.game.chunk.ExtendedChunk;
 import net.neoforged.neoforge.capabilities.CapabilityListenerHolder;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;

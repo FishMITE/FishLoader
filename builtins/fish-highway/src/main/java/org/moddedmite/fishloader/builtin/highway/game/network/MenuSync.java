@@ -109,7 +109,7 @@ public final class MenuSync {
     }
 
     public static OptionalInt open(ServerPlayer viewer, MenuProvider provider) {
-        org.moddedmite.fishloader.builtin.highway.game.DataMapPacks.requireServerThread();
+        org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload.requireServerThread();
         if (provider == null || !PayloadSession.of(viewer.playerNetServerHandler.getNetManager()).hasChannel(Open.ID.id()))
             return OptionalInt.empty();
         var counter = (MenuPlayer)(Object)viewer;

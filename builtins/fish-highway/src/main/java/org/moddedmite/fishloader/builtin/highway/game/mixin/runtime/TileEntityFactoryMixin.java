@@ -2,7 +2,7 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
 import net.minecraft.NBTTagCompound;
 import net.minecraft.TileEntity;
-import org.moddedmite.fishloader.builtin.highway.game.EntityBindings;
+import org.moddedmite.fishloader.builtin.highway.game.entity.EntityBindings;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.EntityTypeSerialization;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;

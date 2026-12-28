@@ -1,6 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
-import org.moddedmite.fishloader.builtin.highway.game.AttachmentNetwork;
+import org.moddedmite.fishloader.builtin.highway.game.attachment.AttachmentNetwork;
 import net.minecraft.Entity;
 import net.minecraft.EntityTrackerEntry;
 import net.minecraft.Packet;
