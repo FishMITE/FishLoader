@@ -1,5 +1,8 @@
 package org.lwjglx.vulkan;
 
+import org.lwjglx.graphics.LightingProgram.Feature;
+import static org.lwjglx.graphics.LightingProgram.enabled;
+
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.SharedLibrary;
 import org.lwjgl.util.vma.VmaAllocatorCreateInfo;
@@ -93,7 +96,7 @@ public final class VulkanContext implements AutoCloseable {
             check(vkEnumerateInstanceExtensionProperties((ByteBuffer) null, count, null), "Count instance extensions");
             var available = VkExtensionProperties.malloc(count.get(0), stack);
             check(vkEnumerateInstanceExtensionProperties((ByteBuffer) null, count, available), "List instance extensions");
-            if (RTX && Boolean.getBoolean("fish.rtx.hdr10")
+            if (RTX && enabled(Feature.HDR10)
                     && available.stream().anyMatch(e -> e.extensionNameString().equals("VK_EXT_swapchain_colorspace"))) {
                 extensions.put(stack.UTF8("VK_EXT_swapchain_colorspace"));
                 colorSpaces = true;
@@ -249,7 +252,7 @@ public final class VulkanContext implements AutoCloseable {
                     && limits.maxDescriptorSetStorageBuffers() >= 4 && limits.maxPerStageDescriptorStorageImages() >= 10
                     && limits.maxDescriptorSetStorageImages() >= 10)) && (!NATIVE_WATER || limits.maxBoundDescriptorSets() >= 5)) {
                 var optional = VkPhysicalDeviceFeatures2.calloc(stack).sType$Default();
-                if (MAC && supportsMetal && System.getProperty("fish.rt.metalLibrary") != null) {
+                if (MAC && supportsMetal && enabled(Feature.METAL_LIBRARY)) {
                     var timeline = VkPhysicalDeviceTimelineSemaphoreFeatures.calloc(stack).sType$Default();
                     vkGetPhysicalDeviceFeatures2(gpu, optional.pNext(timeline));
                     if (timeline.timelineSemaphore()) {

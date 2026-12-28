@@ -1,5 +1,8 @@
 package org.lwjglx.vulkan;
 
+import org.lwjglx.graphics.LightingProgram.Feature;
+import static org.lwjglx.graphics.LightingProgram.enabled;
+
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.*;
 import org.lwjglx.graphics.FrameMetrics;
@@ -137,7 +140,7 @@ final class Swapchain implements AutoCloseable {
         var formats = VkSurfaceFormatKHR.malloc(n.get(0), stack);
         check(vkGetPhysicalDeviceSurfaceFormatsKHR(vk.physical, vk.surface, n, formats), "Get surface formats");
         vk.hdr10 = false;
-        if (VulkanContext.RTX && Boolean.getBoolean("fish.rtx.hdr10")) {
+        if (VulkanContext.RTX && enabled(Feature.HDR10)) {
             if (vk.colorSpaces) for (var candidate : formats) {
                 if (candidate.colorSpace() == VK_COLOR_SPACE_HDR10_ST2084_EXT
                         && (candidate.format() == VK_FORMAT_A2B10G10R10_UNORM_PACK32

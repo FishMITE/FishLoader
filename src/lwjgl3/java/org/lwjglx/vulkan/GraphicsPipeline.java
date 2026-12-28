@@ -1,5 +1,8 @@
 package org.lwjglx.vulkan;
 
+import org.lwjglx.graphics.LightingProgram.Feature;
+import static org.lwjglx.graphics.LightingProgram.enabled;
+
 import org.lwjglx.graphics.LightingProgram;
 import org.lwjglx.graphics.LightingProgram.Variant;
 
@@ -20,9 +23,9 @@ final class GraphicsPipeline implements AutoCloseable {
     private long layout, pipeline;
     private final boolean batch;
     private boolean hdrWater, srgb;
-    static final boolean WATER_OPTICS = VulkanContext.CINEMATIC && !"false".equalsIgnoreCase(System.getProperty("fish.rt.waterOptics"));
-    static final boolean REFRACTION = WATER_OPTICS && !"false".equalsIgnoreCase(System.getProperty("fish.rt.refraction"));
-    static final boolean CAUSTICS = WATER_OPTICS && !VulkanContext.RTX && !"false".equalsIgnoreCase(System.getProperty("fish.rt.caustics"));
+    static final boolean WATER_OPTICS = VulkanContext.CINEMATIC && enabled(Feature.WATER_OPTICS);
+    static final boolean REFRACTION = WATER_OPTICS && enabled(Feature.REFRACTION);
+    static final boolean CAUSTICS = WATER_OPTICS && !VulkanContext.RTX && enabled(Feature.CAUSTICS);
 
     GraphicsPipeline(VulkanContext vk) { this.device = vk.device; this.batch = vk.maxBatch > 1; }
 

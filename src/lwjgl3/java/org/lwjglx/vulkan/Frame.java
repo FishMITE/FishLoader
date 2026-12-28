@@ -1,5 +1,8 @@
 package org.lwjglx.vulkan;
 
+import org.lwjglx.graphics.LightingProgram.Feature;
+import static org.lwjglx.graphics.LightingProgram.enabled;
+
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.*;
 import org.lwjglx.graphics.FrameMetrics;
@@ -24,7 +27,7 @@ public final class Frame {
     private long submitted = -1;
     private static final int QUERIES = 7;
     private int markers;
-    private static final boolean PROFILE_AS = VulkanContext.RTX && Boolean.getBoolean("fish.rtx.dynamicStats");
+    private static final boolean PROFILE_AS = VulkanContext.RTX && enabled(Feature.DYNAMIC_STATS);
     private long structureQueries;
     private boolean timedStructures, acquiredConsumed;
     private int structureFrames;

@@ -1,5 +1,8 @@
 package org.lwjglx.vulkan;
 
+import org.lwjglx.graphics.LightingProgram.Feature;
+import static org.lwjglx.graphics.LightingProgram.enabled;
+
 import org.lwjglx.graphics.LightingProgram.Variant;
 
 import org.joml.Matrix4f;
@@ -18,16 +21,16 @@ public final class ComputePipeline implements AutoCloseable {
     // Extent at 96, probe flags at 104/108, then the atmosphere vector at 112.
     public static final int LIGHT_PUSH_SIZE = VulkanContext.CINEMATIC ? 128 : 96;
     private long layout, pipeline, meter, probes, shafts, diffuseFilter;
-    static final boolean EXPOSURE_RAMP = !"false".equalsIgnoreCase(System.getProperty("fish.rt.exposureRamp"));
-    private static final boolean FIXED_EXPOSURE = Boolean.getBoolean("fish.rt.fixedExposure")
-            || (VulkanContext.RTX && Boolean.getBoolean("fish.rtx.fixedExposure"));
-    private static final boolean AUTO_EXPOSURE = !"false".equalsIgnoreCase(System.getProperty("fish.rtx.autoExposure"));
+    static final boolean EXPOSURE_RAMP = enabled(Feature.EXPOSURE_RAMP);
+    private static final boolean FIXED_EXPOSURE = enabled(Feature.FIXED_EXPOSURE)
+            || (VulkanContext.RTX && enabled(Feature.RTX_FIXED_EXPOSURE));
+    private static final boolean AUTO_EXPOSURE = enabled(Feature.AUTO_EXPOSURE);
     private boolean previousProbes;
     private final Matrix4f inverseClip = new Matrix4f();
     private long lastExposure;
     private boolean srgb;
     private static final boolean COMPRESS_HIGHLIGHTS =
-            !"false".equalsIgnoreCase(System.getProperty("fish.rt.highlightCompression"));
+            enabled(Feature.HIGHLIGHT_COMPRESSION);
     private final Matrix4f previousClip = new Matrix4f();
     private final Matrix4f previousColorClip = new Matrix4f();
     private final Matrix4f reprojection = new Matrix4f();

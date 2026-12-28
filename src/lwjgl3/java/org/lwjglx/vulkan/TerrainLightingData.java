@@ -1,5 +1,8 @@
 package org.lwjglx.vulkan;
 
+import org.lwjglx.graphics.LightingProgram.Feature;
+import static org.lwjglx.graphics.LightingProgram.enabled;
+
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 import org.lwjglx.graphics.TerrainLightingScope.Instance;
@@ -31,20 +34,20 @@ public final class TerrainLightingData {
     static final int SLOTS = 512;
     private static final int HEADER = 112, STRIDE = 4 + 128;
     static final int PALETTE_BYTES = (VulkanContext.CINEMATIC ? 36 : 16) * 16;
-    static final boolean FOLIAGE = VulkanContext.CINEMATIC && !"false".equalsIgnoreCase(System.getProperty("fish.rt.foliage"));
-    static final boolean FOLIAGE_AA = FOLIAGE && !"false".equalsIgnoreCase(System.getProperty("fish.rt.foliageAA"));
-    static final boolean WIND = FOLIAGE && !VulkanContext.RTX && !"false".equalsIgnoreCase(System.getProperty("fish.rt.wind"));
-    static final boolean CONTACTS = FOLIAGE && !"false".equalsIgnoreCase(System.getProperty("fish.rt.contactShadows"));
-    public static final boolean MATERIALS = VulkanContext.CINEMATIC && !"false".equalsIgnoreCase(System.getProperty("fish.rt.materials"));
-    static final boolean REFLECTION_HISTORY = MATERIALS && !"false".equalsIgnoreCase(System.getProperty("fish.rt.reflectionHistory"));
-    static final boolean SKY_TRANSPORT = VulkanContext.CINEMATIC && Boolean.getBoolean("fish.rt.skyTransport");
-    static final boolean SECOND_BOUNCE = VulkanContext.CINEMATIC && !"false".equalsIgnoreCase(System.getProperty("fish.rt.secondBounce"))
-            && !"false".equalsIgnoreCase(System.getProperty("fish.rt.probes"));
-    static final boolean THIRD_BOUNCE = SKY_TRANSPORT && SECOND_BOUNCE && Boolean.getBoolean("fish.rt.thirdBounce")
-            && !"false".equalsIgnoreCase(System.getProperty("fish.rt.spatialLights"));
-    static final boolean DEEP_BOUNCE = THIRD_BOUNCE && Boolean.getBoolean("fish.rt.deepBounce");
-    public static final boolean MATERIAL_MAPS = MATERIALS && !"false".equalsIgnoreCase(System.getProperty("fish.rt.materialMaps"));
-    static final boolean ROUGH_REFLECTIONS = MATERIALS && Boolean.getBoolean("fish.rt.roughReflections");
+    static final boolean FOLIAGE = VulkanContext.CINEMATIC && enabled(Feature.FOLIAGE);
+    static final boolean FOLIAGE_AA = FOLIAGE && enabled(Feature.FOLIAGE_AA);
+    static final boolean WIND = FOLIAGE && !VulkanContext.RTX && enabled(Feature.WIND);
+    static final boolean CONTACTS = FOLIAGE && enabled(Feature.CONTACT_SHADOWS);
+    public static final boolean MATERIALS = VulkanContext.CINEMATIC && enabled(Feature.MATERIALS);
+    static final boolean REFLECTION_HISTORY = MATERIALS && enabled(Feature.REFLECTION_HISTORY);
+    static final boolean SKY_TRANSPORT = VulkanContext.CINEMATIC && enabled(Feature.SKY_TRANSPORT);
+    static final boolean SECOND_BOUNCE = VulkanContext.CINEMATIC && enabled(Feature.SECOND_BOUNCE)
+            && enabled(Feature.PROBES);
+    static final boolean THIRD_BOUNCE = SKY_TRANSPORT && SECOND_BOUNCE && enabled(Feature.THIRD_BOUNCE)
+            && enabled(Feature.SPATIAL_LIGHTS);
+    static final boolean DEEP_BOUNCE = THIRD_BOUNCE && enabled(Feature.DEEP_BOUNCE);
+    public static final boolean MATERIAL_MAPS = MATERIALS && enabled(Feature.MATERIAL_MAPS);
+    static final boolean ROUGH_REFLECTIONS = MATERIALS && enabled(Feature.ROUGH_REFLECTIONS);
     public static final int MAP_WORDS = 32 * 32 * 32;
     static final int MAX_MAP_WORDS = VulkanContext.RTX ? MAP_WORDS * 51 : MAP_WORDS;
     static final int LIGHT_WORDS = 4096 * 12;

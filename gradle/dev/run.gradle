@@ -54,10 +54,7 @@ tasks.register('runClient', JavaExec) {
     systemProperty 'fish.lwjgl3.hidpi', providers.gradleProperty('hidpi').getOrElse('true')
     systemProperty 'log.file.prefix', 'client-lwjgl3'
     if (providers.systemProperty('fish.renderer').isPresent()) systemProperty 'fish.renderer', renderer
-    // Forward the renderer namespaces without duplicating the mod's option list.
-    for (prefix in ['fish.rt.', 'fish.rtx.', 'fish.vulkan.']) {
-        systemProperties providers.systemPropertiesPrefixedBy(prefix).get()
-    }
+    systemProperties providers.systemPropertiesPrefixedBy('fish.vulkan.').get()
     doFirst {
         def sounds = new File(assetsDir, 'sound')
         if (!new File(sounds, 'random/click.ogg').isFile() || !new File(sounds, 'dig/grass1.ogg').isFile()) {

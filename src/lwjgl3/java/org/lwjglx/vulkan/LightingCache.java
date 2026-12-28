@@ -1,5 +1,8 @@
 package org.lwjglx.vulkan;
 
+import org.lwjglx.graphics.LightingProgram.Feature;
+import static org.lwjglx.graphics.LightingProgram.enabled;
+
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.util.vma.VmaAllocationCreateInfo;
 import org.lwjgl.vulkan.*;
@@ -23,19 +26,19 @@ final class LightingCache {
 
     void create(VulkanContext vk, MemoryStack stack, int width, int height) {
         long tiles = ((width + 1L) / 2) * ((height + 1L) / 2);
-        boolean spatial = !"false".equalsIgnoreCase(System.getProperty("fish.rt.spatialLights"));
-        probes = spatial && !"false".equalsIgnoreCase(System.getProperty("fish.rt.probes"));
-        nearProbes = probes && TerrainLightingData.SKY_TRANSPORT && Boolean.getBoolean("fish.rt.nearProbes")
+        boolean spatial = enabled(Feature.SPATIAL_LIGHTS);
+        probes = spatial && enabled(Feature.PROBES);
+        nearProbes = probes && TerrainLightingData.SKY_TRANSPORT && enabled(Feature.NEAR_PROBES)
                 && 2 * PROBE_BYTES <= vk.maxStorageBufferRange;
-        nearAO = nearProbes && Boolean.getBoolean("fish.rt.nearAO");
-        fastProbes = probes && TerrainLightingData.SKY_TRANSPORT && Boolean.getBoolean("fish.rt.fastProbes");
-        subcellProbes = nearAO && Boolean.getBoolean("fish.rt.subcellProbes")
+        nearAO = nearProbes && enabled(Feature.NEAR_AO);
+        fastProbes = probes && TerrainLightingData.SKY_TRANSPORT && enabled(Feature.FAST_PROBES);
+        subcellProbes = nearAO && enabled(Feature.SUBCELL_PROBES)
                 && 5 * PROBE_BYTES <= vk.maxStorageBufferRange;
-        adaptiveProbes = subcellProbes && Boolean.getBoolean("fish.rt.adaptiveProbes");
+        adaptiveProbes = subcellProbes && enabled(Feature.ADAPTIVE_PROBES);
         // The shader's fixed site array precedes the variable reservoir slabs.
         long siteBytes = layers() * PROBE_BYTES;
         // Reusing correlated light samples can increase flicker in dense indoor scenes.
-        reservoirs = spatial && Boolean.getBoolean("fish.rt.reservoirs")
+        reservoirs = spatial && enabled(Feature.RESERVOIRS)
                 && tiles * 16 + siteBytes <= vk.maxStorageBufferRange;
         // The descriptor remains valid even when the two runtime branches are disabled.
         bytes = reservoirs ? siteBytes + tiles * 16 : probes ? siteBytes : 16;

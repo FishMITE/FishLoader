@@ -29,7 +29,51 @@ public final class LightingProgram {
             boolean diagnostics,
             int options) {}
 
+    /** Renderer defaults when no extension supplies an override. */
+    public enum Feature {
+        ADAPTIVE_PROBES(false),
+        AUTO_EXPOSURE(true),
+        CAUSTICS(true),
+        CONTACT_SHADOWS(true),
+        DEEP_BOUNCE(false),
+        DYNAMIC_STATS(false),
+        EXPOSURE_RAMP(true),
+        FAST_PROBES(false),
+        FIXED_EXPOSURE(false),
+        FOLIAGE(true),
+        FOLIAGE_AA(true),
+        HDR10(false),
+        HIGHLIGHT_COMPRESSION(true),
+        MATERIALS(true),
+        MATERIAL_MAPS(true),
+        METAL_LIBRARY(false),
+        NEAR_AO(false),
+        NEAR_PROBES(false),
+        PROBES(true),
+        REFLECTION_HISTORY(true),
+        REFRACTION(true),
+        RESERVOIRS(false),
+        ROUGH_REFLECTIONS(false),
+        RTX_FIXED_EXPOSURE(false),
+        SECOND_BOUNCE(true),
+        SKY_TRANSPORT(false),
+        SPATIAL_LIGHTS(true),
+        SPLIT_DENOISE(false),
+        SUBCELL_PROBES(false),
+        SUN_SHAFTS(true),
+        TAA(false),
+        TEMPORAL_UPSCALE(false),
+        THIRD_BOUNCE(false),
+        WATER_OPTICS(true),
+        WIND(true);
+
+        public final boolean defaultEnabled;
+        Feature(boolean defaultEnabled) { this.defaultEnabled = defaultEnabled; }
+    }
+
     public interface Provider {
+        default boolean enabled(Feature feature) { return feature.defaultEnabled; }
+        default float renderScale() { return 1; }
         TraceSettings settings(boolean materialMaps, boolean materials);
         int sceneOptions(int flags, boolean water, boolean emitters, float rain);
         org.lwjglx.vulkan.PostPass newPostPass();
@@ -46,6 +90,11 @@ public final class LightingProgram {
     }
 
     private static volatile Provider provider;
+
+    public static boolean enabled(Feature feature) {
+        return installed() ? provider.enabled(feature) : feature.defaultEnabled;
+    }
+    public static float renderScale() { return installed() ? provider.renderScale() : 1; }
 
     public static boolean installed() { return provider != null; }
     public static Provider provider() { return Objects.requireNonNull(provider, "No lighting provider"); }

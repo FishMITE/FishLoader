@@ -1,5 +1,8 @@
 package org.lwjglx.vulkan;
 
+import org.lwjglx.graphics.LightingProgram.Feature;
+import static org.lwjglx.graphics.LightingProgram.enabled;
+
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.*;
 
@@ -18,20 +21,11 @@ public final class TerrainTargets implements AutoCloseable {
     private final VulkanContext vk;
     private final ColorTarget[] images = {new ColorTarget(), new ColorTarget(), new ColorTarget(),
             new ColorTarget(), new ColorTarget(), new ColorTarget(), new ColorTarget(), new ColorTarget()};
-    static final float SCALE = VulkanContext.CINEMATIC && !VulkanContext.RTX ? scale(System.getProperty("fish.rt.renderScale", "1")) : 1;
+    static final float SCALE = VulkanContext.CINEMATIC && !VulkanContext.RTX ? org.lwjglx.graphics.LightingProgram.renderScale() : 1;
     int lightWidth, lightHeight;
 
-    static float scale(String value) {
-        try {
-            float scale = Float.parseFloat(value);
-            if (scale >= .5f && scale <= 1) return scale;
-        } catch (NumberFormatException ignored) {}
-        System.err.println("FishLoader ignoring fish.rt.renderScale=" + value + " (expected 0.5 to 1.0)");
-        return 1;
-    }
-
-    static final boolean TAA = VulkanContext.CINEMATIC && !VulkanContext.RTX && Boolean.getBoolean("fish.rt.taa");
-    static final boolean TEMPORAL_UPSCALE = TAA && SCALE < 1 && Boolean.getBoolean("fish.rt.temporalUpscale");
+    static final boolean TAA = VulkanContext.CINEMATIC && !VulkanContext.RTX && enabled(Feature.TAA);
+    static final boolean TEMPORAL_UPSCALE = TAA && SCALE < 1 && enabled(Feature.TEMPORAL_UPSCALE);
     // Read one resolved color/depth texture and write the other in the tone map pass.
     private final ColorTarget[] temporal = {new ColorTarget(), new ColorTarget()};
     final LightingCache cache = new LightingCache();
@@ -43,7 +37,7 @@ public final class TerrainTargets implements AutoCloseable {
     // planes. Sharing R32_UINT keeps the storage image count at four.
     private int reflectionRows;
     boolean splitDenoise;
-    static final boolean SUN_SHAFTS = VulkanContext.CINEMATIC && !"false".equalsIgnoreCase(System.getProperty("fish.rt.sunShafts"));
+    static final boolean SUN_SHAFTS = VulkanContext.CINEMATIC && enabled(Feature.SUN_SHAFTS);
     static final int SHAFT_TILE = 8;
 
     int reflectionOffset() { return next * reflectionRows; }
@@ -75,8 +69,8 @@ public final class TerrainTargets implements AutoCloseable {
             int rows = (lightHeight + 1) / 2;
             if (TerrainLightingData.REFLECTION_HISTORY && rows * 2 <= vk.maxTextureSize)
                 reflectionRows = rows;
-            splitDenoise = TerrainLightingData.SKY_TRANSPORT && Boolean.getBoolean("fish.rt.splitDenoise")
-                    && !"false".equalsIgnoreCase(System.getProperty("fish.rt.spatialLights"))
+            splitDenoise = TerrainLightingData.SKY_TRANSPORT && enabled(Feature.SPLIT_DENOISE)
+                    && enabled(Feature.SPATIAL_LIGHTS)
                     && rows * 3 + reflectionRows <= vk.maxTextureSize;
             require(HDR, VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT);
             require(VK_FORMAT_R32_SFLOAT, VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT);
