@@ -236,6 +236,12 @@ public final class RegistryBootstrap {
             addRegistry(BuiltInRegistries.CREATIVE_MODE_TAB);
             addRegistry(BuiltInRegistries.MENU);
             addRegistry(BuiltInRegistries.PARTICLE_TYPE);
+            addRegistry(BuiltInRegistries.MEMORY_MODULE_TYPE);
+            net.minecraft.world.entity.ai.memory.MemoryModuleType.bootstrap();
+            addRegistry(BuiltInRegistries.SENSOR_TYPE);
+            net.minecraft.world.entity.ai.sensing.SensorType.bootstrap();
+            addRegistry(BuiltInRegistries.ACTIVITY);
+            net.minecraft.world.entity.schedule.Activity.bootstrap();
             addRegistry(BuiltInRegistries.ATTRIBUTE);
             net.minecraft.world.entity.ai.attributes.Attributes.bootstrap();
             addRegistry(BuiltInRegistries.WORKBENCH_TIER);

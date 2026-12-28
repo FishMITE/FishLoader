@@ -40,7 +40,13 @@ public abstract class LivingEvents {
             tracker.close();
             if (event.isCanceled()) return null;
             if (event.getAmount() != damage.getAmount()) damage.setAmount(event.getAmount());
-            return original.call(damage);
+            var result = original.call(damage);
+            if ((Object)this instanceof net.minecraft.world.entity.ai.Brain.Owner<?> && result != null && result.entityLostHealth()) {
+                var mob = (EntityLiving)(Object)this;
+                if (mob.worldObj instanceof WorldServer)
+                    net.minecraft.world.entity.ai.sensing.HurtBySensor.record(mob, damage.getSource());
+            }
+            return result;
         } finally {
             tracker.close();
             fish$hit = previous;

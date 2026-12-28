@@ -21,6 +21,12 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.core.particles.ParticleType;
 
 public final class Registries {
+    public static final ResourceKey<Registry<net.minecraft.world.entity.schedule.Activity>> ACTIVITY =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("activity"));
+    public static final ResourceKey<Registry<net.minecraft.world.entity.ai.sensing.SensorType<?>>> SENSOR_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("sensor_type"));
+    public static final ResourceKey<Registry<net.minecraft.world.entity.ai.memory.MemoryModuleType<?>>> MEMORY_MODULE_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("memory_module_type"));
     public static final ResourceKey<Registry<Material>> MATERIAL =
             ResourceKey.createRegistryKey(Identifier.parse("mite:material"));
     public static final ResourceKey<Registry<WorkbenchTier>> WORKBENCH_TIER =

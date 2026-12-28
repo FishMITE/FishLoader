@@ -26,6 +26,9 @@ import org.moddedmite.fishloader.builtin.highway.game.serialization.BlockSeriali
 import net.minecraft.core.particles.ParticleType;
 
 public final class BuiltInRegistries {
+    public static final Registry<net.minecraft.world.entity.schedule.Activity> ACTIVITY = new GameRegistry<>(Registries.ACTIVITY) {};
+    public static final Registry<net.minecraft.world.entity.ai.sensing.SensorType<?>> SENSOR_TYPE = new GameRegistry<>(Registries.SENSOR_TYPE) {};
+    public static final Registry<net.minecraft.world.entity.ai.memory.MemoryModuleType<?>> MEMORY_MODULE_TYPE = new GameRegistry<>(Registries.MEMORY_MODULE_TYPE) {};
     public static final Registry<WorkbenchTier> WORKBENCH_TIER =
             new GameRegistry<>(Registries.WORKBENCH_TIER) {};
     public static final Registry<CreativeModeTab> CREATIVE_MODE_TAB = new GameRegistry<>(Registries.CREATIVE_MODE_TAB) {};

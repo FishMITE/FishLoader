@@ -641,6 +641,7 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         check(Dimensions.getChunkNow(world,-30,41)==null,"locate loaded target");
         var chunk = world.getChunkFromChunkCoords(-30,41);
         verifySpan(world,chunk);
+        BrainHostTest.verify(world);
         verifySnapshot(world,chunk);
         var entries = ((StructureIndex.Holder)(Object)chunk).highway$structures().entries();
         check(entries.size()==1 && entries.getFirst().bounds().y0()==-64,"structure");

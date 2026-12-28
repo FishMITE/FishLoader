@@ -3,9 +3,15 @@ package net.neoforged.neoforge.common.extensions;
 import net.minecraft.*;
 import net.minecraft.core.Holder;
 import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.ai.Brain;
 import java.util.*;
 
 public interface ILivingEntityExtension {
+    /** Only mobs implementing Brain.Owner participate in the brain lifecycle. */
+    default Brain<?> getBrain() {
+        throw new IllegalStateException("Entity has no Brain.Owner");
+    }
+
     default AttributeInstance getAttribute(Holder<Attribute> key) {
         return ((EntityLivingBase)this).getEntityAttribute(key.value());
     }
