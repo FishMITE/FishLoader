@@ -18,6 +18,10 @@ import org.moddedmite.fishloader.builtin.highway.api.worldgen.StructureIndex;
 import net.minecraft.*;
 import net.minecraft.resources.Identifier;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
+import org.moddedmite.fishloader.builtin.highway.game.serialization.PoiSectionStorage;
+import net.minecraft.world.entity.ai.village.poi.PoiManager;
+import net.minecraft.world.entity.ai.village.poi.PoiType;
 import net.minecraft.world.level.WorldBlockStateAccess;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockStateAccess;
@@ -78,6 +82,7 @@ public final class WorldServerRoundTripTest implements ModInitializer {
     private int terrainCalls;
     private static int digEvents,useEvents;
     public void onInitialize() {
+        ActivityTimelineHostTest.register();
         if (!"live".equals(PASS)) {
             // Enable the optional menu channel without constructing a client screen.
             var menus = net.neoforged.neoforge.registries.DeferredRegister.create(
@@ -88,6 +93,11 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         var slots = org.moddedmite.fishloader.builtin.highway.api.LegacyBindings.of(Block.class);
         for (int id=256;id<8192;id++) slots.reserveSlot(id);
         marker = Highway.registerBlockOnly(Identifier.parse("worldgen_probe:marker"),Marker::new);
+        var sites = net.neoforged.neoforge.registries.DeferredRegister.create(
+                net.minecraft.core.registries.Registries.POINT_OF_INTEREST_TYPE, "worldgen_probe");
+        sites.register("marker", () -> new PoiType(Set.of(((BlockStateAccess)(Object)marker)
+                .defaultBlockState().setValue(Marker.ACTIVE, true)), 2, 1));
+        sites.register(org.moddedmite.fishloader.api.event.ModEvents.container("worldgen_probe").getEventBus());
         Highway.registerTerrainPass(Identifier.parse("worldgen_probe:terrain"),(world,terrain) -> {
             if (world.provider instanceof Dimensions.Provider p && p.key.equals(KEY)
                     && terrain.chunkX()==-30 && terrain.chunkZ()==41) {
@@ -124,6 +134,7 @@ public final class WorldServerRoundTripTest implements ModInitializer {
                     if (Dimensions.layout().keys().get(id).equals(KEY)) verify(world);
                     else verifyNoise(world);
                 }
+                verifyOrdinarySites(event.getServer().worldServerForDimension(0));
                 Files.createFile(Path.of(PASS+".passed"));
             } catch (Throwable failure) {
                 failure.printStackTrace();
@@ -618,6 +629,36 @@ public final class WorldServerRoundTripTest implements ModInitializer {
 
     private static NBTTagCompound itemTag;
 
+    private void verifyOrdinarySites(WorldServer world) {
+        var pos = new BlockPos(-474, 180, 660);
+        var chunk = world.getChunkFromBlockCoords(pos.getX(), pos.getZ());
+        var sites = PoiManager.of(world);
+        if (PASS.equals("create")) {
+            var active = ((BlockStateAccess)(Object)marker).defaultBlockState().setValue(Marker.ACTIVE, true);
+            check(((WorldBlockStateAccess)(Object)world).setBlock(pos, active, 0), "ordinary marker");
+            check(sites.take(t -> true, (type, p) -> true, pos, 0).isPresent(), "ordinary POI");
+            var adjacent = new BlockPos(pos.getX() + 1, pos.getY(), pos.getZ());
+            var access = (WorldBlockStateAccess)(Object)world;
+            check(access.setBlock(adjacent, active, 0), "adjacent marker");
+            var tag = new NBTTagCompound();
+            PoiSectionStorage.write(chunk, tag);
+            String section = Integer.toString(pos.getY() >> 4);
+            String key = Short.toString(SectionPos.sectionRelativePos(adjacent));
+            tag.getCompoundTag("fish:poi").getCompoundTag(section).getCompoundTag(key).setString("type", "BAD ID");
+            PoiSectionStorage.read(chunk, tag);
+            check(sites.getType(adjacent).isEmpty() && sites.getType(pos).isPresent(), "isolate invalid POI");
+            var retained = new NBTTagCompound();
+            PoiSectionStorage.write(chunk, retained);
+            check(retained.getCompoundTag("fish:poi").getCompoundTag(section).getCompoundTag(key)
+                    .getString("type").equals("BAD ID"), "retain invalid POI");
+            check(access.setBlock(adjacent, active.setValue(Marker.ACTIVE, false), 0)
+                    && access.setBlock(adjacent, active, 0) && sites.getType(adjacent).isPresent(), "repair POI");
+        } else {
+            check(sites.getCountInRange(t -> true, pos, 0, PoiManager.Occupancy.IS_OCCUPIED) == 1, "ordinary POI saved");
+            check(sites.release(pos) && !sites.release(pos), "ordinary ticket bound");
+        }
+    }
+
     private void verify(WorldServer world) throws Exception {
         var table = WorldgenLayout.snapshot();
         var decoded = negotiate();
@@ -698,6 +739,20 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         check(marker.blockID>4095,"narrow id "+marker.blockID);
         if (PASS.equals("create")) check(access.setBlock(pos,active,0),"wide write");
         check(access.getBlockState(pos).equals(active),"wide state");
+        var sites = PoiManager.of(world);
+        check(sites.findClosest(t -> true, pos, 0, PoiManager.Occupancy.ANY).orElseThrow().equals(pos), "POI lookup");
+        if (PASS.equals("create")) {
+            check(sites.take(t -> true, (t,p) -> true, pos, 0).isPresent(), "first ticket");
+        } else {
+            check(sites.getCountInRange(t -> true, pos, 0, PoiManager.Occupancy.IS_OCCUPIED) == 1, "POI saved");
+        }
+        check(sites.take(t -> true, (t,p) -> true, pos, 0).isPresent(), "second ticket");
+        check(sites.take(t -> true, (t,p) -> true, pos, 0).isEmpty(), "POI overflow");
+        check(sites.release(pos), "POI release");
+        if (PASS.equals("reopen")) {
+            check(access.setBlock(pos, active.setValue(Marker.ACTIVE, false), 0) && sites.getType(pos).isEmpty(), "POI removal");
+            check(access.setBlock(pos, active, 0) && sites.getType(pos).isPresent(), "POI replacement");
+        }
         var entity = new EntityItem(world);
         entity.setPosition(x+1,-1,z);
         chunk.addEntity(entity);

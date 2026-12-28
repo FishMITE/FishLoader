@@ -5,6 +5,7 @@ import org.moddedmite.fishloader.builtin.highway.game.block.state.StateWrite;
 import org.moddedmite.fishloader.builtin.highway.game.chunk.WideSection;
 import net.minecraft.ExtendedBlockStorage;
 import net.minecraft.World;
+import org.moddedmite.fishloader.builtin.highway.game.reload.TimelineReload;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.WorldBlockStateAccess;
 import net.minecraft.world.level.block.state.BlockState;
@@ -16,7 +17,15 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(World.class)
-public abstract class WorldMixin implements WorldBlockStateAccess, CapabilityListenerHolder.Access {
+public abstract class WorldMixin implements WorldBlockStateAccess, CapabilityListenerHolder.Access, TimelineReload.Access {
+    @org.spongepowered.asm.mixin.Unique private TimelineReload highway$timelines;
+
+    public TimelineReload highway$timelines() {
+        if (!((Object)this instanceof net.minecraft.WorldServer world)) throw new IllegalStateException("Server timelines only");
+        if (highway$timelines == null) highway$timelines = new TimelineReload(world);
+        return highway$timelines;
+    }
+
     @org.spongepowered.asm.mixin.Unique private CapabilityListenerHolder highway$capabilities;
 
     @Override public CapabilityListenerHolder highway$listeners() {

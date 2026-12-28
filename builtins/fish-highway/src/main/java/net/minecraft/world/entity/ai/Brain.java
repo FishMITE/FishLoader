@@ -20,6 +20,10 @@ import java.util.Set;
 import java.util.TreeMap;
 import net.minecraft.EntityLivingBase;
 import net.minecraft.WorldServer;
+import net.minecraft.Vec3;
+import net.minecraft.world.attribute.EnvironmentAttribute;
+import net.minecraft.world.attribute.EnvironmentAttributeSystem;
+import org.moddedmite.fishloader.builtin.highway.game.entity.ai.LegacySchedule;
 import net.minecraft.world.entity.ai.behavior.Behavior;
 import net.minecraft.world.entity.ai.behavior.BehaviorControl;
 import net.minecraft.world.entity.ai.memory.ExpirableValue;
@@ -39,6 +43,8 @@ public class Brain<E extends EntityLivingBase> {
 
     private final Map<MemoryModuleType<?>, MemorySlot<?>> memories = new HashMap<>();
     private final Map<SensorType<? extends Sensor<? super E>>, Sensor<? super E>> sensors = new LinkedHashMap<>();
+    private final List<BehaviorControl<? super E>> orderedBehaviors = new java.util.ArrayList<>();
+    private boolean orderDirty;
     private final Map<Integer, Map<Activity, Set<BehaviorControl<? super E>>>> availableBehaviorsByPriority = new TreeMap<>();
     private final Map<Activity, Set<Pair<MemoryModuleType<?>, MemoryStatus>>> activityRequirements = new HashMap<>();
     private final Map<Activity, Set<MemoryModuleType<?>>> activityMemoriesToEraseWhenStopped = new HashMap<>();
@@ -148,6 +154,12 @@ public class Brain<E extends EntityLivingBase> {
         return this.checkMemory(type, MemoryStatus.VALUE_PRESENT);
     }
 
+    /** Distinguishes a deliberately erased slot from a value we could not load. */
+    public boolean wasMemoryWritten(MemoryModuleType<?> type) {
+        var slot = getMemorySlotIfPresent(type);
+        return slot != null && slot.wasWritten();
+    }
+
     public void clearMemories() {
         this.memories.values().forEach(MemorySlot::clear);
     }
@@ -227,29 +239,40 @@ public class Brain<E extends EntityLivingBase> {
     }
 
     public void setCoreActivities(Set<Activity> activities) {
-        this.coreActivities = activities;
+        this.activeActivities.removeAll(this.coreActivities);
+        this.coreActivities = Set.copyOf(activities);
+        this.activeActivities.addAll(this.coreActivities);
     }
 
     @Deprecated
     public Set<Activity> getActiveActivities() {
-        return this.activeActivities;
+        return Set.copyOf(this.activeActivities);
     }
 
     @Deprecated
     public List<BehaviorControl<? super E>> getRunningBehaviors() {
-        List<BehaviorControl<? super E>> runningBehaviours = new java.util.ArrayList<>();
+        var running = new java.util.ArrayList<BehaviorControl<? super E>>();
+        for (var behavior : orderedBehaviors()) {
+            if (behavior.getStatus() == Behavior.Status.RUNNING) running.add(behavior);
+        }
+        return running;
+    }
 
-        for (Map<Activity, Set<BehaviorControl<? super E>>> behavioursByActivities : this.availableBehaviorsByPriority.values()) {
-            for (Set<BehaviorControl<? super E>> behaviors : behavioursByActivities.values()) {
-                for (BehaviorControl<? super E> behavior : behaviors) {
-                    if (behavior.getStatus() == Behavior.Status.RUNNING) {
-                        runningBehaviours.add(behavior);
+    // Flatten only when the activity layout changes. One control can belong to several activities.
+    private List<BehaviorControl<? super E>> orderedBehaviors() {
+        if (orderDirty) {
+            var seen = new java.util.IdentityHashMap<BehaviorControl<? super E>, Boolean>();
+            orderedBehaviors.clear();
+            for (var groups : availableBehaviorsByPriority.values()) {
+                for (var group : groups.values()) {
+                    for (var behavior : group) {
+                        if (seen.put(behavior, true) == null) orderedBehaviors.add(behavior);
                     }
                 }
             }
+            orderDirty = false;
         }
-
-        return runningBehaviours;
+        return orderedBehaviors;
     }
 
     public void useDefaultActivity() {
@@ -285,7 +308,7 @@ public class Brain<E extends EntityLivingBase> {
 
     private void eraseMemoriesForOtherActivitesThan(Activity activity) {
         for (Activity oldActivity : this.activeActivities) {
-            if (oldActivity != activity) {
+            if (oldActivity != activity && !coreActivities.contains(oldActivity)) {
                 Set<MemoryModuleType<?>> memoryModuleTypes = this.activityMemoriesToEraseWhenStopped.get(oldActivity);
                 if (memoryModuleTypes != null) {
                     for (MemoryModuleType<?> memoryModuleType : memoryModuleTypes) {
@@ -305,22 +328,43 @@ public class Brain<E extends EntityLivingBase> {
         }
     }
 
-    private Schedule schedule;
-    private long lastScheduleUpdate = -9999;
+    private LegacySchedule legacy;
+    private EnvironmentAttribute<Activity> schedule;
+    private EnvironmentAttributeSystem lastEnvironment;
+    private long lastScheduleUpdate;
 
+    @Deprecated
     public void setSchedule(Schedule schedule) {
-        if (this.schedule != schedule) lastScheduleUpdate = -9999;
-        this.schedule = schedule;
+        if (legacy == null || legacy.schedule() != schedule) legacy = new LegacySchedule(schedule);
+        this.schedule = null;
+        lastEnvironment = null;
     }
 
+    @Deprecated
     public void updateActivityFromSchedule(WorldServer world) {
         updateActivityFromSchedule(world.getTimeOfDay(), world.getTotalWorldTime());
     }
 
+    @Deprecated
     public void updateActivityFromSchedule(long dayTime, long gameTime) {
-        if (gameTime >= lastScheduleUpdate && gameTime - lastScheduleUpdate <= 20) return;
+        if (schedule != null) throw new IllegalStateException("Environment schedules require a position");
+        if (legacy == null) legacy = new LegacySchedule(null);
+        legacy.sample(dayTime, gameTime).ifPresent(this::setActiveActivityIfPossible);
+    }
+
+    public void setEnvironmentSchedule(EnvironmentAttribute<Activity> schedule) {
+        if (this.schedule != schedule) lastEnvironment = null;
+        this.schedule = schedule;
+        legacy = null;
+    }
+
+    public void updateActivityFromSchedule(EnvironmentAttributeSystem environment, long gameTime, Vec3 position) {
+        if (lastEnvironment == environment && gameTime >= lastScheduleUpdate
+                && gameTime - lastScheduleUpdate <= 20) return;
+        var selected = schedule == null ? Activity.IDLE : environment.getValue(schedule, position);
         lastScheduleUpdate = gameTime;
-        setActiveActivityIfPossible(schedule == null ? Activity.IDLE : schedule.getActivityAt(dayTime));
+        lastEnvironment = environment;
+        if (!isActive(selected)) setActiveActivityIfPossible(selected);
     }
 
     public void setDefaultActivity(Activity activity) {
@@ -333,12 +377,11 @@ public class Brain<E extends EntityLivingBase> {
         Set<Pair<MemoryModuleType<?>, MemoryStatus>> conditions,
         Set<MemoryModuleType<?>> memoriesToEraseWhenStopped
     ) {
+        orderDirty = true;
         conditions.forEach(condition -> registerMemory(condition.getFirst()));
         memoriesToEraseWhenStopped.forEach(this::registerMemory);
-        this.activityRequirements.put(activity, conditions);
-        if (!memoriesToEraseWhenStopped.isEmpty()) {
-            this.activityMemoriesToEraseWhenStopped.put(activity, memoriesToEraseWhenStopped);
-        }
+        this.activityRequirements.put(activity, Set.copyOf(conditions));
+        this.activityMemoriesToEraseWhenStopped.put(activity, Set.copyOf(memoriesToEraseWhenStopped));
 
         for (Pair<Integer, ? extends BehaviorControl<? super E>> pair : behaviorPriorityPairs) {
             BehaviorControl<? super E> behavior = (BehaviorControl<? super E>)pair.getSecond();
@@ -356,6 +399,7 @@ public class Brain<E extends EntityLivingBase> {
 
     public void removeAllBehaviors() {
         this.availableBehaviorsByPriority.clear();
+        orderDirty = true;
     }
 
     public boolean isActive(Activity activity) {
@@ -431,6 +475,8 @@ public class Brain<E extends EntityLivingBase> {
     private static boolean isEmptyCollection(Object object) {
         return object instanceof Collection<?> collection && collection.isEmpty();
     }
+
+    public boolean hasSensor(SensorType<?> type) { return sensors.containsKey(type); }
 
     public boolean isBrainDead() {
         return this.memories.isEmpty() && this.sensors.isEmpty() && this.availableBehaviorsByPriority.isEmpty();

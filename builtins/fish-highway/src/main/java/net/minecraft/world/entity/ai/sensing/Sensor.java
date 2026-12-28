@@ -1,6 +1,8 @@
 package net.minecraft.world.entity.ai.sensing;
 
 import java.util.Random;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.targeting.TargetingConditions;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiPredicate;
@@ -38,12 +40,20 @@ public abstract class Sensor<E extends EntityLivingBase> {
 
     public abstract Set<MemoryModuleType<?>> requires();
 
+    private static TargetingConditions conditions(EntityLivingBase body, EntityLivingBase target, boolean combat) {
+        var test = combat ? TargetingConditions.forCombat() : TargetingConditions.forNonCombat();
+        test.range(body.getEntityAttributeValue(Attributes.FOLLOW_RANGE.value()));
+        if (body instanceof Brain.Owner<?> && Brain.of(body).isMemoryValue(MemoryModuleType.ATTACK_TARGET, target))
+            test.ignoreInvisibilityTesting();
+        return test;
+    }
+
     public static boolean isEntityTargetable(WorldServer level, EntityLivingBase body, EntityLivingBase target) {
-        return body != target && target.worldObj == level && target.isEntityAlive() && body.canSeeEntity(target);
+        return conditions(body, target, false).test(level, body, target);
     }
 
     public static boolean isEntityAttackable(WorldServer level, EntityLivingBase body, EntityLivingBase target) {
-        return isEntityAttackableIgnoringLineOfSight(level, body, target) && body.canSeeEntity(target);
+        return conditions(body, target, true).test(level, body, target);
     }
 
     public static BiPredicate<WorldServer, EntityLivingBase> wasEntityAttackableLastNTicks(EntityLivingBase body, int ticks) {
@@ -51,10 +61,7 @@ public abstract class Sensor<E extends EntityLivingBase> {
     }
 
     public static boolean isEntityAttackableIgnoringLineOfSight(WorldServer level, EntityLivingBase body, EntityLivingBase target) {
-        return body != target && target.worldObj == level && target.isEntityAlive()
-            && !body.isOnSameTeam(target)
-            && (!(body instanceof net.minecraft.EntityLiving mob) || mob.canAttackClass(target.getClass()))
-            && !(target instanceof net.minecraft.EntityPlayer player && player.capabilities.disableDamage);
+        return conditions(body, target, true).ignoreLineOfSight().test(level, body, target);
     }
 
     public static <T, U> BiPredicate<T, U> rememberPositives(int invocations, BiPredicate<T, U> predicate) {

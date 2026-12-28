@@ -5,6 +5,7 @@ import java.util.NavigableMap;
 import java.util.TreeMap;
 
 /** A repeating day expressed in unadjusted world ticks. */
+@Deprecated
 public final class Schedule {
     private final NavigableMap<Integer, Activity> frames;
 

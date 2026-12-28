@@ -3,6 +3,7 @@ package net.minecraft.world.entity.ai.behavior;
 import java.util.function.Predicate;
 import net.minecraft.EntityLivingBase;
 import net.minecraft.EntityLiving;
+import org.moddedmite.fishloader.builtin.highway.game.entity.ai.CombatBridge;
 import net.minecraft.world.entity.ai.sensing.Sensor;
 import net.minecraft.world.entity.ai.behavior.declarative.BehaviorBuilder;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
@@ -25,7 +26,7 @@ public class MeleeAttack {
                     i,
                     (lookTarget, attackTarget, attackCoolingDown, nearestEntities) -> (level, body, timestamp) -> {
                         EntityLivingBase target = i.get(attackTarget);
-                        if (canAttackPredicate.test(body)
+                        if (canAttackPredicate.test(body) && !CombatBridge.ranged(body)
                             && Sensor.isEntityAttackableIgnoringLineOfSight(level, body, target)
                             && body.hasLineOfStrikeAndTargetIsWithinStrikingDistance(target)
                             && i.<NearestVisibleLivingEntities>get(nearestEntities).contains(target)) {

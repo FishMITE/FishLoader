@@ -11,7 +11,6 @@ import net.minecraft.world.entity.ai.behavior.LookAtTargetSink;
 import net.minecraft.world.entity.ai.behavior.OneShot;
 import net.minecraft.world.entity.ai.behavior.*;
 import net.minecraft.world.entity.ai.memory.WalkTarget;
-import net.minecraft.world.entity.ai.memory.NearestVisibleLivingEntities;
 import net.minecraft.world.entity.schedule.Schedule;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.ai.village.poi.PoiManager;
@@ -61,7 +60,10 @@ final class BrainHostTest {
         var other = new Watcher(world);
         world.playerEntities.add(player);
         try {
+            var extension = (net.neoforged.neoforge.common.extensions.ILivingEntityExtension)(Object)mob;
+            check(extension.getBrainIfPresent().isEmpty(), "peek should not construct");
             var brain = Brain.of(mob);
+            check(extension.getBrainIfPresent().orElseThrow() == brain, "peek live brain");
             check(brain.isActive(Activity.IDLE) && brain.isActive(Activity.CORE), "initial activities");
             for (int n = 0; n < 22; n++) mob.step();
             check(brain.isMemoryValue(NEAREST_VISIBLE_PLAYER, player), "player sensor");
@@ -73,10 +75,15 @@ final class BrainHostTest {
             check(brain.isActive(Activity.REST), "rest activity");
             var tag = new NBTTagCompound();
             mob.writeEntityToNBT(tag);
+            tag.getCompoundTag("Brain").getCompoundTag("memories").setInteger("missing:foo", 123);
             other.readEntityFromNBT(tag);
             var restored = Brain.of(other);
             check(restored.getTimeUntilExpiry(HAS_HUNTING_COOLDOWN) == 1 &&
                     restored.isMemoryValue(HAS_HUNTING_COOLDOWN, true), "saved cooldown");
+            var roundTrip = new NBTTagCompound();
+            other.writeEntityToNBT(roundTrip);
+            check(roundTrip.getCompoundTag("Brain").getCompoundTag("memories").getInteger("missing:foo") == 123,
+                    "unknown memory round trip");
             check(!restored.hasMemoryValue(LOOK_TARGET), "transient memory");
             other.step();
             check(restored.isActive(Activity.REST), "ttl zero until next step");
@@ -85,6 +92,19 @@ final class BrainHostTest {
             check(brain.hasMemoryValue(HAS_HUNTING_COOLDOWN), "isolated cooldown");
             brain.setActiveActivityIfPossible(Activity.IDLE);
             check(!brain.hasMemoryValue(HAS_HUNTING_COOLDOWN), "erase on exit");
+            var broken = new NBTTagCompound();
+            var fields = new NBTTagCompound();
+            fields.setString("minecraft:has_hunting_cooldown", "bad");
+            broken.setCompoundTag("memories", fields);
+            tag.setCompoundTag("Brain", broken);
+            other.readEntityFromNBT(tag);
+            other.writeEntityToNBT(roundTrip);
+            check(roundTrip.getCompoundTag("Brain").getCompoundTag("memories").hasKey("minecraft:has_hunting_cooldown"),
+                    "preserve bad slot");
+            Brain.of(other).eraseMemory(HAS_HUNTING_COOLDOWN);
+            other.writeEntityToNBT(roundTrip);
+            check(!roundTrip.getCompoundTag("Brain").getCompoundTag("memories").hasKey("minecraft:has_hunting_cooldown"),
+                    "erased bad slot must not return");
             verifyAdvanced(world);
         } finally {
             world.playerEntities.remove(player);
@@ -93,7 +113,7 @@ final class BrainHostTest {
 
     private static final class Fighter extends EntityCreature implements Brain.Owner<Fighter> {
         private static final Brain.Provider<Fighter> PROVIDER = Brain.<Fighter>provider(
-                List.of(SensorType.HURT_BY), mob -> List.of(
+                List.of(SensorType.HURT_BY, SensorType.NEAREST_LIVING_ENTITIES), mob -> List.of(
                         ActivityData.create(Activity.CORE, 0, ImmutableList.of(new MoveToTargetSink())),
                         ActivityData.create(Activity.IDLE, 2, ImmutableList.of(StartAttacking.<Fighter>create(
                                 (world, self) -> Brain.of(self).getMemory(HURT_BY_ENTITY)))),
@@ -119,7 +139,7 @@ final class BrainHostTest {
         void step() { updateAITasks(); }
     }
 
-    private static void verifyAdvanced(WorldServer world) {
+    private static void verifyAdvanced(WorldServer world) throws java.io.IOException {
         var schedule = new Schedule(Map.of(10, Activity.IDLE, 12000, Activity.REST));
         check(schedule.getActivityAt(9) == Activity.REST && schedule.getActivityAt(10) == Activity.IDLE
                 && schedule.getActivityAt(24010) == Activity.IDLE && schedule.getActivityAt(-1) == Activity.REST,
@@ -140,10 +160,39 @@ final class BrainHostTest {
         check(scheduled.isActive(Activity.REST), "scheduled activity");
         scheduled.updateActivityFromSchedule(10, 121);
         check(scheduled.isActive(Activity.IDLE), "scheduled transition");
+        ActivityTimelineHostTest.verify(world, scheduled);
 
         for (int x = -477; x <= -466; x++) for (int z = 661; z <= 665; z++)
             world.setBlock(x, 142, z, Block.stone.blockID, 0, 0);
         try {
+            var legacy = new Fighter(world);
+            legacy.setPosition(-475.5, 143, 663.5);
+            legacy.onGround = true;
+            var nav = legacy.getNavigator();
+            check(nav.tryMoveToXYZ(-470, 143, 663, 1), "legacy route");
+            var original = nav.getPath();
+            Brain.of(legacy).setMemory(WALK_TARGET, new WalkTarget(new BlockPos(-4000,143,663), 1, 0));
+            legacy.step();
+            check(nav.getPath() == original && !Brain.of(legacy).hasMemoryValue(PATH), "leave legacy path alone");
+            nav.clearPathEntity();
+            Brain.of(legacy).setMemory(WALK_TARGET, new WalkTarget(new BlockPos(-470,143,663), 1, 0));
+            legacy.step();
+            var owned = nav.getPath();
+            check(owned != null, "owner route");
+            nav.setPath(owned, 0.8);
+            legacy.step();
+            check(nav.getPath() == owned && !Brain.of(legacy).hasMemoryValue(PATH), "same path taken over");
+            check(Brain.of(legacy).hasMemoryValue(WALK_TARGET), "preserve request after handover");
+            nav.clearPathEntity();
+
+            legacy.step();
+            check(Brain.of(legacy).hasMemoryValue(PATH), "resume after external release");
+            var savedLegacy = new NBTTagCompound();
+            legacy.writeEntityToNBT(savedLegacy);
+            var previousBrain = Brain.of(legacy);
+            legacy.readEntityFromNBT(savedLegacy);
+            check(Brain.of(legacy) != previousBrain && previousBrain.getRunningBehaviors().isEmpty()
+                    && nav.noPath(), "restore releases active navigation");
             var mob = new Fighter(world);
             mob.setPosition(-475.5, 143, 663.5);
             mob.onGround = true;
@@ -156,26 +205,37 @@ final class BrainHostTest {
 
             var enemy = new Fighter(world);
             enemy.setPosition(mob.posX + 1, mob.posY, mob.posZ);
-            enemy.attackEntityAsMob(mob);
-            check(brain.isMemoryValue(HURT_BY_ENTITY, enemy), "hurt sensor");
-            mob.step();
-            check(brain.isActive(Activity.FIGHT), "retaliation");
-            brain.setMemory(NEAREST_VISIBLE_LIVING_ENTITIES, new NearestVisibleLivingEntities(world, mob, List.of(enemy)));
-            enemy.setPosition(-475.5, 143, 663.5);
-            mob.step();
-            check(brain.getMemory(WALK_TARGET).orElseThrow().getTarget() instanceof EntityTracker tracker
-                    && tracker.getEntity() == enemy && mob.strikes == 0, "pursue distant attacker");
-            mob.step();
-            check(brain.hasMemoryValue(PATH), "pursuit path, ground=" + mob.onGround + ", x=" + mob.posX + ", failed=" + brain.hasMemoryValue(CANT_REACH_WALK_TARGET_SINCE));
-            enemy.setPosition(mob.posX - 1, mob.posY, mob.posZ);
-            float health = enemy.getHealth();
-            mob.step();
-            check(enemy.getHealth() < health && brain.hasMemoryValue(ATTACK_COOLING_DOWN), "melee damage");
-            mob.step();
-            check(mob.strikes == 1 && !brain.hasMemoryValue(PATH), "attack cooldown and pursuit cleanup");
-            enemy.setDead();
-            mob.step();
-            check(brain.isActive(Activity.IDLE) && !brain.hasMemoryValue(ATTACK_TARGET), "stop attack");
+            var chunk = world.getChunkFromBlockCoords(-470, 663);
+            chunk.addEntity(enemy);
+            try {
+                for (int i = 0; i < 21; i++) mob.step();
+                check(brain.getMemory(NEAREST_VISIBLE_LIVING_ENTITIES).orElseThrow().contains(enemy), "real sensor");
+                enemy.attackEntityAsMob(mob);
+                mob.step();
+                check(brain.isMemoryValue(HURT_BY_ENTITY, enemy), "hurt sensor");
+                check(brain.isActive(Activity.FIGHT), "retaliation");
+                enemy.setPosition(-475.5, 143, 663.5);
+                mob.step();
+                check(brain.getMemory(WALK_TARGET).orElseThrow().getTarget() instanceof EntityTracker tracker
+                        && tracker.getEntity() == enemy && mob.strikes == 0, "pursue distant attacker");
+                mob.step();
+                check(brain.hasMemoryValue(PATH), "pursuit path, ground=" + mob.onGround + ", x=" + mob.posX + ", failed=" + brain.hasMemoryValue(CANT_REACH_WALK_TARGET_SINCE));
+                enemy.setPosition(mob.posX - 1, mob.posY, mob.posZ);
+                float health = enemy.getHealth();
+                mob.step();
+                check(enemy.getHealth() < health && brain.hasMemoryValue(ATTACK_COOLING_DOWN), "melee damage");
+                mob.step();
+                check(mob.strikes == 1 && !brain.hasMemoryValue(PATH), "attack cooldown and pursuit cleanup");
+                for (int n = 0; n < 9; n++) mob.step();
+                check(mob.strikes == 1, "cooldown until zero");
+                mob.step();
+                check(mob.strikes == 2, "second strike after expiry");
+                enemy.setDead();
+                mob.step();
+                check(brain.isActive(Activity.IDLE) && !brain.hasMemoryValue(ATTACK_TARGET), "stop attack");
+            } finally {
+                chunk.removeEntity(enemy);
+            }
         } finally {
             for (int x = -477; x <= -466; x++) for (int z = 661; z <= 665; z++)
                 world.setBlock(x, 142, z, 0, 0, 0);

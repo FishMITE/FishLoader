@@ -153,6 +153,7 @@ public final class EventProbe {
 
     private static int calls;
     private static int phase;
+    private static final java.util.Set<String> observedRegistries = new java.util.TreeSet<>();
 
     @EventBusSubscriber(net.fabricmc.api.EnvType.CLIENT)
     public static class ClientOnly {
@@ -259,8 +260,8 @@ public final class EventProbe {
         event.register(Registries.FLUID, Identifier.parse("example:oil"), () -> OIL);
         event.register(Registries.DATA_COMPONENT_TYPE, Identifier.parse("example:tank"), () -> TANK);
         event.register(Registries.DATA_COMPONENT_TYPE, Identifier.parse("example:bag"), () -> BAG);
-        if (event.getRegistry(MAGIC) == null && !java.util.Set.of("minecraft:menu_screen", "minecraft:entity_renderer",
-                "minecraft:block_entity_renderer", "minecraft:particle_provider", "fish:unbaked_model_loader").contains(event.getRegistryKey().identifier().toString())) phase++;
+        var key = event.getRegistryKey().identifier().toString();
+        if (!observedRegistries.add(key)) throw new AssertionError("Duplicate registry " + key);
         event.register(Registries.DATA_COMPONENT_TYPE, Identifier.parse("example:event_probe"),
                 () -> DataComponentType.<Integer>builder().persistent(Codec.INT).build());
     }
@@ -484,7 +485,29 @@ public final class EventProbe {
             throw new AssertionError("Optional data mismatch for event_peer=" + peer);
         HighwayMod.verifyEnchantments();
         System.out.println("CONDITIONAL_DATA_VERIFIED peer=" + peer);
-        if (phase++ != 32) throw new AssertionError("Registry events: " + (phase - 1));
+        var expected = new java.util.TreeSet<String>();
+        for (var key : java.util.List.of(MAGIC, Registries.MATERIAL, Registries.DATA_COMPONENT_TYPE, Registries.FLUID,
+                Registries.BLOCK, Registries.ITEM, Registries.ENTITY_TYPE, Registries.BLOCK_ENTITY_TYPE,
+                Registries.POTION, Registries.ENCHANTMENT, Registries.CURSE, Registries.ENCHANTMENT_EFFECT_COMPONENT_TYPE,
+                Registries.ENCHANTMENT_LEVEL_BASED_VALUE_TYPE, Registries.ENCHANTMENT_VALUE_EFFECT_TYPE,
+                Registries.ENCHANTMENT_ENTITY_EFFECT_TYPE, Registries.ENCHANTMENT_LOCATION_BASED_EFFECT_TYPE,
+                Registries.ENCHANTMENT_CONDITION_TYPE, Registries.ENCHANTMENT_PROVIDER_TYPE, Registries.CREATIVE_MODE_TAB,
+                Registries.MENU, Registries.PARTICLE_TYPE, Registries.MEMORY_MODULE_TYPE, Registries.SENSOR_TYPE,
+                Registries.ACTIVITY, Registries.ATTRIBUTE_TYPE, Registries.ENVIRONMENT_ATTRIBUTE,
+                Registries.POINT_OF_INTEREST_TYPE, Registries.ATTRIBUTE, Registries.WORKBENCH_TIER,
+                Registries.SOUND_EVENT, Registries.CUSTOM_STAT, Registries.RECIPE_TYPE, Registries.RECIPE_SERIALIZER,
+                net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.CONDITION_SERIALIZERS,
+                net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.INGREDIENT_TYPES,
+                net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.ATTACHMENT_TYPES))
+            expected.add(key.identifier().toString());
+        if (org.moddedmite.fishloader.api.Loader.getInstance().getEnvironmentType() == net.fabricmc.api.EnvType.CLIENT)
+            expected.addAll(java.util.Set.of("minecraft:menu_screen", "minecraft:entity_renderer",
+                    "minecraft:block_entity_renderer", "minecraft:particle_provider", "fish:unbaked_model_loader"));
+        var extra = new java.util.TreeSet<>(observedRegistries);
+        extra.removeAll(expected);
+        expected.removeAll(observedRegistries);
+        if (phase++ != 0 || !extra.isEmpty() || !expected.isEmpty())
+            throw new AssertionError("Registry events missing=" + expected + " extra=" + extra);
     }
 
     @SubscribeEvent
@@ -495,7 +518,7 @@ public final class EventProbe {
 
     @SubscribeEvent
     static void complete(FMLLoadCompleteEvent event) {
-        if (phase++ != 34) throw new AssertionError("Setup order");
+        if (phase++ != 2) throw new AssertionError("Setup order");
         System.out.println("EVENT_SETUP_COMPLETE");
     }
 

@@ -39,6 +39,11 @@ public final class DatapackRegistries {
             directories.put(DataMapLoader.getFolderLocation(registry.key().identifier()), registry.key().toString());
         registering = Thread.currentThread();
         try {
+            add("fish-highway", net.minecraft.core.registries.Registries.WORLD_CLOCK,
+                    net.minecraft.world.clock.WorldClock.DIRECT_CODEC, null, true, (registry, errors) -> {}, builder -> {});
+            add("fish-highway", net.minecraft.core.registries.Registries.TIMELINE,
+                    net.minecraft.world.timeline.Timeline.DIRECT_CODEC, null, true,
+                    net.minecraft.world.timeline.Timeline::validateRegistry, builder -> {});
             var enchantments = net.minecraft.world.item.enchantment.EnchantmentDefinition.CODEC;
             add("fish-highway", net.minecraft.core.registries.Registries.ENCHANTMENT_DEFINITION,
                     enchantments, enchantments, true, net.minecraft.world.item.enchantment.EnchantmentDefinition::validate,

@@ -251,6 +251,10 @@ public final class RegistryBootstrap {
             net.minecraft.world.entity.ai.sensing.SensorType.bootstrap();
             addRegistry(BuiltInRegistries.ACTIVITY);
             net.minecraft.world.entity.schedule.Activity.bootstrap();
+            addRegistry(BuiltInRegistries.POINT_OF_INTEREST_TYPE);
+            addRegistry(BuiltInRegistries.ATTRIBUTE_TYPE);
+            net.minecraft.world.attribute.AttributeTypes.bootstrap();
+            addRegistry(BuiltInRegistries.ENVIRONMENT_ATTRIBUTE);
             addRegistry(BuiltInRegistries.ATTRIBUTE);
             net.minecraft.world.entity.ai.attributes.Attributes.bootstrap();
             addRegistry(BuiltInRegistries.WORKBENCH_TIER);
@@ -318,6 +322,7 @@ public final class RegistryBootstrap {
             BuiltInRegistries.CURSE.freeze();
             NeoForgeRegistries.CONDITION_SERIALIZERS.freeze();
             custom.values().forEach(Registry::freeze);
+            net.minecraft.world.entity.ai.village.poi.PoiTypes.bootstrap();
             for (var sound : BuiltInRegistries.SOUND_EVENT) {
                 var ns = sound.location().getNamespace();
                 if (!"minecraft".equals(ns)) SoundBindings.enable(ns);

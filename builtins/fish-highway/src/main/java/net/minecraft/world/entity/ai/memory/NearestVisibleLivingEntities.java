@@ -24,7 +24,8 @@ public class NearestVisibleLivingEntities {
         this.nearbyEntities = livingEntities;
         var cache = new IdentityHashMap<EntityLivingBase, Boolean>(livingEntities.size());
         Predicate<EntityLivingBase> targetTest = targetEntity -> Sensor.isEntityTargetable(level, body, targetEntity);
-        this.lineOfSightTest = otherEntity -> cache.computeIfAbsent(otherEntity, targetTest::test);
+        this.lineOfSightTest = otherEntity -> otherEntity.worldObj == level && otherEntity.isEntityAlive()
+                && cache.computeIfAbsent(otherEntity, targetTest::test);
     }
 
     public static NearestVisibleLivingEntities empty() {

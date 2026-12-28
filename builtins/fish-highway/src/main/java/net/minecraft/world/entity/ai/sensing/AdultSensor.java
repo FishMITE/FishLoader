@@ -12,8 +12,10 @@ public final class AdultSensor extends Sensor<EntityLivingBase> {
 
     protected void doTick(WorldServer world, EntityLivingBase body) {
         var brain = Brain.of(body);
+        var type = org.moddedmite.fishloader.builtin.highway.game.Highway.getEntityType(body.getClass());
         brain.setMemory(NEAREST_VISIBLE_ADULT, brain.getMemory(NEAREST_VISIBLE_LIVING_ENTITIES)
-                .flatMap(nearby -> nearby.findClosest(e -> e.getClass() == body.getClass() && e.isEntityAlive()
+                .flatMap(nearby -> nearby.findClosest(e -> (type.isEmpty() ? e.getClass() == body.getClass()
+                        : type.equals(org.moddedmite.fishloader.builtin.highway.game.Highway.getEntityType(e.getClass()))) && e.isEntityAlive()
                         && e.worldObj == world && !e.isChild())));
     }
 }

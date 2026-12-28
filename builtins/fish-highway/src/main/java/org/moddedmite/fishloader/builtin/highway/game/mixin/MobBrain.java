@@ -3,7 +3,7 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin;
 import net.minecraft.EntityLiving;
 import net.minecraft.NBTTagCompound;
 import net.minecraft.WorldServer;
-import net.minecraft.nbt.NbtOps;
+import org.moddedmite.fishloader.builtin.highway.game.entity.ai.*;
 import net.minecraft.world.entity.ai.Brain;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -12,43 +12,41 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(EntityLiving.class)
-abstract class MobBrain {
-    @Unique private Brain<EntityLiving> fish$brain;
+abstract class MobBrain implements BrainAccess {
+    @Unique private BrainRuntime fish$runtime;
 
-    @SuppressWarnings("unchecked")
-    public Brain<?> getBrain() {
-        if (fish$brain == null) {
-            if (!((Object)this instanceof Brain.Owner<?> owner)) throw new IllegalStateException("Entity has no Brain.Owner");
-            fish$brain = (Brain<EntityLiving>) owner.makeBrain(Brain.Packed.EMPTY);
-        }
-        return fish$brain;
+    public BrainRuntime highway$peekBrainRuntime() { return fish$runtime; }
+
+    public BrainRuntime highway$brainRuntime() {
+        if (!((Object)this instanceof Brain.Owner<?>)) throw new IllegalStateException("Entity has no Brain.Owner");
+        if (fish$runtime == null) fish$runtime = new BrainRuntime();
+        return fish$runtime;
     }
 
-    @SuppressWarnings("unchecked")
+    public java.util.Optional<Brain<?>> getBrainIfPresent() {
+        return java.util.Optional.ofNullable(fish$runtime == null ? null : fish$runtime.peek());
+    }
+
+    public Brain<?> getBrain() {
+        return highway$brainRuntime().getOrCreate((EntityLiving)(Object)this);
+    }
+
     @Inject(method = "updateAITasks", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/EntityLiving;updateAITick()V", shift = At.Shift.AFTER))
     private void fish$tickBrain(CallbackInfo ci) {
         var mob = (EntityLiving)(Object)this;
-        if (!(mob instanceof Brain.Owner<?> owner) || !(mob.worldObj instanceof WorldServer level)) return;
-        var brain = (Brain<EntityLiving>) getBrain();
-        brain.tick(level, mob);
-        ((Brain.Owner<EntityLiving>) owner).updateActivity(brain);
+        if (mob instanceof Brain.Owner<?> && mob.worldObj instanceof WorldServer level)
+            highway$brainRuntime().tick(level, mob);
     }
 
     @Inject(method = "writeEntityToNBT", at = @At("RETURN"))
     private void fish$saveBrain(NBTTagCompound tag, CallbackInfo ci) {
-        if (fish$brain != null) tag.setTag("Brain", Brain.Packed.CODEC.encodeStart(NbtOps.INSTANCE, fish$brain.pack()).getOrThrow());
+        if (fish$runtime != null) fish$runtime.save(tag);
     }
 
-    @SuppressWarnings("unchecked")
     @Inject(method = "readEntityFromNBT", at = @At("RETURN"))
     private void fish$loadBrain(NBTTagCompound tag, CallbackInfo ci) {
-        if (!((Object)this instanceof Brain.Owner<?> owner)) return;
-        var packed = tag.getTag("Brain") instanceof NBTTagCompound data
-                ? Brain.Packed.CODEC.parse(NbtOps.INSTANCE, data)
-                    .resultOrPartial(error -> System.getLogger("FishLoader").log(System.Logger.Level.WARNING, error))
-                    .orElse(Brain.Packed.EMPTY)
-                : Brain.Packed.EMPTY;
-        fish$brain = (Brain<EntityLiving>) owner.makeBrain(packed);
+        if ((Object)this instanceof Brain.Owner<?>)
+            highway$brainRuntime().restore((EntityLiving)(Object)this, tag);
     }
 }

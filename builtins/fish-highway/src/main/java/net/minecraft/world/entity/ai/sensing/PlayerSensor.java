@@ -36,7 +36,7 @@ public class PlayerSensor extends Sensor<EntityLivingBase> {
         brain.setMemory(MemoryModuleType.NEAREST_PLAYERS, players);
         List<EntityPlayer> visiblePlayers = players.stream().filter(livingEntity -> isEntityTargetable(level, body, livingEntity)).collect(Collectors.toList());
         brain.setMemory(MemoryModuleType.NEAREST_VISIBLE_PLAYER, visiblePlayers.isEmpty() ? null : visiblePlayers.get(0));
-        List<EntityPlayer> visibleAttackablePlayers = visiblePlayers.stream().filter(livingEntity -> isEntityAttackable(level, body, livingEntity)).toList();
+        List<EntityPlayer> visibleAttackablePlayers = visiblePlayers.stream().filter(livingEntity -> isEntityAttackableIgnoringLineOfSight(level, body, livingEntity)).toList();
         brain.setMemory(MemoryModuleType.NEAREST_VISIBLE_ATTACKABLE_PLAYERS, visibleAttackablePlayers);
         brain.setMemory(MemoryModuleType.NEAREST_VISIBLE_ATTACKABLE_PLAYER, visibleAttackablePlayers.isEmpty() ? null : visibleAttackablePlayers.get(0));
     }

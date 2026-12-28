@@ -7,6 +7,9 @@ import net.minecraft.world.entity.ai.Brain;
 import java.util.*;
 
 public interface ILivingEntityExtension {
+    /** Query without constructing a brain. */
+    default java.util.Optional<Brain<?>> getBrainIfPresent() { return java.util.Optional.empty(); }
+
     /** Only mobs implementing Brain.Owner participate in the brain lifecycle. */
     default Brain<?> getBrain() {
         throw new IllegalStateException("Entity has no Brain.Owner");

@@ -28,6 +28,9 @@ import org.moddedmite.fishloader.builtin.highway.game.serialization.BlockSeriali
 import net.minecraft.core.particles.ParticleType;
 
 public final class BuiltInRegistries {
+    public static final Registry<net.minecraft.world.attribute.EnvironmentAttribute<?>> ENVIRONMENT_ATTRIBUTE = new GameRegistry<>(Registries.ENVIRONMENT_ATTRIBUTE) {};
+    public static final Registry<net.minecraft.world.attribute.AttributeType<?>> ATTRIBUTE_TYPE = new GameRegistry<>(Registries.ATTRIBUTE_TYPE) {};
+    public static final Registry<net.minecraft.world.entity.ai.village.poi.PoiType> POINT_OF_INTEREST_TYPE = new GameRegistry<>(Registries.POINT_OF_INTEREST_TYPE) {};
     public static final Registry<DataComponentType<?>> ENCHANTMENT_EFFECT_COMPONENT_TYPE =
             new GameRegistry<>(Registries.ENCHANTMENT_EFFECT_COMPONENT_TYPE) {};
     public static final Registry<MapCodec<? extends LevelBasedValue>> ENCHANTMENT_LEVEL_BASED_VALUE_TYPE =

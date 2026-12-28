@@ -24,7 +24,9 @@ public final class SetWalkTargetAwayFrom {
                     var old = i.tryGet(walk).orElse(null);
                     if (old != null) {
                         var goal = old.getTarget().currentPosition();
-                        if (!interrupt || (old.getSpeedModifier() == speed && goal.squareDistanceTo(from) > current)) return false;
+                        if (!interrupt || (old.getSpeedModifier() == speed && (goal.xCoord - mob.posX) * (from.xCoord - mob.posX)
+                                + (goal.yCoord - mob.posY) * (from.yCoord - mob.posY)
+                                + (goal.zCoord - mob.posZ) * (from.zCoord - mob.posZ) < 0)) return false;
                     }
                     for (int n = 0; n < 5; n++) {
                         var next = RandomPositionGenerator.findRandomTargetBlockAwayFrom(mob, 16, 7, from);

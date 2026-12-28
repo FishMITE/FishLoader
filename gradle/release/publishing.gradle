@@ -184,7 +184,7 @@ tasks.register('checkPublication') {
                 }
                 if (leak) throw new GradleException("Example leaked into ${file.name}: ${leak.name}")
                 def suffix = file == jar ? '.class' : '.java'
-                ['worldgen/game/WorldgenPipeline', 'datagen/game/DataMain'].each { type ->
+                ['highway/game/worldgen/scheduler/WorldgenPipeline', 'highway/game/datagen/DataMain'].each { type ->
                     def path = "org/moddedmite/fishloader/builtin/${type}${suffix}"
                     if (!archive.getEntry(path)) throw new GradleException("Missing ${path} in ${file.name}")
                 }

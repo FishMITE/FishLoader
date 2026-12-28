@@ -8,6 +8,16 @@ import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.NearestVisibleLivingEntities;
 
 public class SetEntityLookTarget {
+    public static BehaviorControl<EntityLivingBase> create(net.minecraft.world.entity.MobCategory category, float maxDist) {
+        return create(mob -> org.moddedmite.fishloader.builtin.highway.game.Highway.getEntityType(mob.getClass())
+                .map(type -> type.getCategory() == category).orElse(false), maxDist);
+    }
+
+    public static OneShot<EntityLivingBase> create(net.minecraft.world.entity.EntityType<?> type, float maxDist) {
+        return create(mob -> org.moddedmite.fishloader.builtin.highway.game.Highway.getEntityType(mob.getClass())
+                .orElse(null) == type, maxDist);
+    }
+
     public static OneShot<EntityLivingBase> create(float maxDist) {
         return create(mob -> true, maxDist);
     }

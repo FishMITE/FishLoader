@@ -77,7 +77,7 @@
     "ArmorSlot",
     "EquipmentTooltip",
     "LivingEquipment",
-    "MobBrain",
+    "MobBrain", "NavigationWrites",
     "ToolInteraction", "ShearTarget", "ShearTool", "RiderSelection",
     "MenuPlayer",
     "MenuLogout",

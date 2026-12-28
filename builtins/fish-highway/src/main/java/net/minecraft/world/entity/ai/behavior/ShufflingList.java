@@ -93,7 +93,11 @@ public class ShufflingList<U> implements Iterable<U> {
                     Dynamic<T> map = new Dynamic<>(ops, input);
                     return map.get("data")
                         .flatMap(elementCodec::parse)
-                        .map(data -> new ShufflingList.WeightedEntry<>(data, map.get("weight").asInt(1)))
+                        .flatMap(data -> {
+                            int weight = map.get("weight").asInt(1);
+                            return weight > 0 ? DataResult.success(new WeightedEntry<>(data, weight))
+                                    : DataResult.error(() -> "Weight must be positive");
+                        })
                         .map(r -> Pair.of((ShufflingList.WeightedEntry<E>)r, ops.empty()));
                 }
 

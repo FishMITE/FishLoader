@@ -2,6 +2,7 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
 import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.Chunk;
+import org.moddedmite.fishloader.builtin.highway.game.serialization.PoiSectionStorage;
 import org.moddedmite.fishloader.builtin.highway.game.chunk.ExtendedChunk;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.StructureIndex;
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.modifier.StructureRules;
@@ -20,7 +21,14 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Chunk.class)
-public abstract class ChunkMixin implements StructureIndex.Holder {
+public abstract class ChunkMixin implements StructureIndex.Holder, PoiSectionStorage.Access {
+    @org.spongepowered.asm.mixin.Unique private PoiSectionStorage highway$poiStorage;
+
+    public PoiSectionStorage highway$poi(boolean create) {
+        if (create && highway$poiStorage == null) highway$poiStorage = new PoiSectionStorage();
+        return highway$poiStorage;
+    }
+
     @org.spongepowered.asm.mixin.Unique
     private StructureIndex highway$index = StructureIndex.EMPTY;
 
@@ -33,6 +41,7 @@ public abstract class ChunkMixin implements StructureIndex.Holder {
     @org.spongepowered.asm.mixin.Unique
     private void highway$invalidate(int x, int y, int z) {
         var chunk = (Chunk) (Object) this;
+        if (highway$poiStorage != null) PoiSectionStorage.changed(chunk, x, y, z);
         if (!chunk.isChunkLoaded || chunk.worldObj == null) return;
         var listeners = CapabilityListenerHolder.of(chunk.worldObj);
         if (!listeners.isEmpty()) listeners.invalidatePos(new net.minecraft.core.BlockPos(

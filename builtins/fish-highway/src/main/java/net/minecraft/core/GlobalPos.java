@@ -19,5 +19,13 @@ public record GlobalPos(Identifier dimension, BlockPos pos) {
         return key != null ? key : Identifier.parse("mite:dimension/" + id);
     }
 
+    public static GlobalPos of(Identifier dimension, BlockPos pos) { return new GlobalPos(dimension, pos); }
+
+    public boolean isCloseEnough(Identifier dimension, BlockPos other, int distance) {
+        return this.dimension.equals(dimension) && Math.abs((long) pos.getX() - other.getX()) <= distance
+                && Math.abs((long) pos.getY() - other.getY()) <= distance
+                && Math.abs((long) pos.getZ() - other.getZ()) <= distance;
+    }
+
     public static GlobalPos of(World world, BlockPos pos) { return new GlobalPos(dimensionOf(world), pos); }
 }

@@ -1,6 +1,10 @@
 package net.neoforged.neoforge.common.extensions;
 
 import net.minecraft.World;
+import org.moddedmite.fishloader.builtin.highway.game.reload.TimelineReload;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.attribute.EnvironmentAttributeSystem;
+import net.minecraft.world.clock.ClockInstance;
 import net.neoforged.neoforge.capabilities.CapabilityListenerHolder;
 import net.neoforged.neoforge.capabilities.ICapabilityInvalidationListener;
 import net.minecraft.TileEntity;
@@ -9,6 +13,18 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.capabilities.BlockCapability;
 
 public interface ILevelExtension {
+    default EnvironmentAttributeSystem environmentAttributes() {
+        return ((TimelineReload.Access)this).highway$timelines().get();
+    }
+
+    default void bindTimelines(java.util.List<Identifier> ids) {
+        ((TimelineReload.Access)this).highway$timelines().bind(ids);
+    }
+
+    default void bindClock(Identifier id, ClockInstance instance) {
+        ((TimelineReload.Access)this).highway$timelines().bindClock(id, instance);
+    }
+
     default net.minecraft.world.level.material.FluidState getFluidState(BlockPos pos) {
         return ((net.minecraft.world.level.WorldBlockStateAccess)this).getBlockState(pos).getFluidState();
     }

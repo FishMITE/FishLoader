@@ -8,8 +8,14 @@ import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.MemoryStatus;
 
 public class LookAtTargetSink extends Behavior<EntityLiving> {
+    private PositionTracker tracked;
+
     public LookAtTargetSink(int minDuration, int maxDuration) {
         super(ImmutableMap.of(MemoryModuleType.LOOK_TARGET, MemoryStatus.VALUE_PRESENT), minDuration, maxDuration);
+    }
+
+    protected void start(WorldServer level, EntityLiving body, long timestamp) {
+        tracked = Brain.of(body).getMemory(MemoryModuleType.LOOK_TARGET).orElseThrow();
     }
 
     protected boolean canStillUse(WorldServer level, EntityLiving body, long timestamp) {
@@ -17,11 +23,15 @@ public class LookAtTargetSink extends Behavior<EntityLiving> {
     }
 
     protected void stop(WorldServer level, EntityLiving body, long timestamp) {
-        Brain.of(body).eraseMemory(MemoryModuleType.LOOK_TARGET);
+        var brain = Brain.of(body);
+        if (brain.getMemory(MemoryModuleType.LOOK_TARGET).orElse(null) == tracked)
+            brain.eraseMemory(MemoryModuleType.LOOK_TARGET);
+        tracked = null;
     }
 
     protected void tick(WorldServer level, EntityLiving body, long timestamp) {
         Brain.of(body).getMemory(MemoryModuleType.LOOK_TARGET).ifPresent(target -> {
+            tracked = target;
             var pos = target.currentPosition();
             body.getLookHelper().setLookPosition(pos.xCoord, pos.yCoord, pos.zCoord, 30, 30);
         });

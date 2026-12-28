@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalFloatRef;
 import net.minecraft.*;
+import org.moddedmite.fishloader.builtin.highway.game.entity.ai.BrainAccess;
 import org.moddedmite.fishloader.builtin.highway.game.item.EnchantmentHooks;
 import net.neoforged.neoforge.common.damagesource.DamageContainer;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
@@ -44,11 +45,9 @@ public abstract class LivingEvents {
             if (!((EntityLivingBase)(Object)this).worldObj.isRemote)
                 EnchantmentHooks.beforeHit((EntityLivingBase)(Object)this, damage);
             var result = original.call(damage);
-            if ((Object)this instanceof net.minecraft.world.entity.ai.Brain.Owner<?> && result != null && result.entityLostHealth()) {
-                var mob = (EntityLiving)(Object)this;
-                if (mob.worldObj instanceof WorldServer)
-                    net.minecraft.world.entity.ai.sensing.HurtBySensor.record(mob, damage.getSource());
-            }
+            if (result != null && result.entityLostHealth() && (Object)this instanceof EntityLiving mob
+                    && mob instanceof net.minecraft.world.entity.ai.Brain.Owner<?> && mob.worldObj instanceof WorldServer level)
+                ((BrainAccess) mob).highway$brainRuntime().hit(level, damage.getSource());
             return result;
         } finally {
             tracker.close();

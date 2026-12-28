@@ -23,6 +23,16 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.core.particles.ParticleType;
 
 public final class Registries {
+    public static final ResourceKey<Registry<net.minecraft.world.attribute.EnvironmentAttribute<?>>> ENVIRONMENT_ATTRIBUTE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("environment_attribute"));
+    public static final ResourceKey<Registry<net.minecraft.world.attribute.AttributeType<?>>> ATTRIBUTE_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("attribute_type"));
+    public static final ResourceKey<Registry<net.minecraft.world.timeline.Timeline>> TIMELINE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("timeline"));
+    public static final ResourceKey<Registry<net.minecraft.world.clock.WorldClock>> WORLD_CLOCK =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("world_clock"));
+    public static final ResourceKey<Registry<net.minecraft.world.entity.ai.village.poi.PoiType>> POINT_OF_INTEREST_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("point_of_interest_type"));
     public static final ResourceKey<Registry<EnchantmentDefinition>> ENCHANTMENT_DEFINITION =
             ResourceKey.createRegistryKey(Identifier.parse("fish:enchantment"));
     public static final ResourceKey<Registry<DataComponentType<?>>> ENCHANTMENT_EFFECT_COMPONENT_TYPE =

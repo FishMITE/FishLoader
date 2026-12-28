@@ -5,6 +5,9 @@ import net.minecraft.world.entity.ai.Brain;
 public class MemorySlot<T> {
     private static final long NEVER_EXPIRE = Long.MAX_VALUE;
     private T value;
+    private boolean written;
+
+    public boolean wasWritten() { return written; }
     private long timeToLive;
 
     private MemorySlot(T value, long timeToLive) {
@@ -27,6 +30,7 @@ public class MemorySlot<T> {
     }
 
     public void set(T value, long timeToLive) {
+        written = true;
         this.value = value;
         this.timeToLive = timeToLive;
     }
@@ -36,6 +40,7 @@ public class MemorySlot<T> {
     }
 
     public void clear() {
+        written = true;
         this.value = null;
         this.timeToLive = Long.MAX_VALUE;
     }

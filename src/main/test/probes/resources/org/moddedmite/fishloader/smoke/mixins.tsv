@@ -333,3 +333,16 @@ fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.Recycl
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.ToolStatsMixin	net.minecraft.ItemTool	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.BeaconScreenMixin	net.minecraft.GuiBeacon	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.CompostReferenceMixin	net.minecraft.ReferenceFileWriter	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.MobBrain	net.minecraft.EntityLiving	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.NavigationWrites	net.minecraft.PathNavigate	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.dimensions.ChunkWatchMixin	net.minecraft.PlayerInstance	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.dimensions.ClientChunkCacheMixin	net.minecraft.ChunkProviderClient	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.dimensions.ClientDigMixin	net.minecraft.PlayerControllerMP	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.dimensions.ClientLevelMixin	net.minecraft.Minecraft	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.dimensions.ClientUseMixin	net.minecraft.Minecraft	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.dimensions.HeightChunkMixin	net.minecraft.Chunk	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.dimensions.HeightEntityMixin	net.minecraft.Entity	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.dimensions.HeightWorldMixin	net.minecraft.World	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.dimensions.RenderGlobalMixin	net.minecraft.RenderGlobal	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.dimensions.ServerChunkStreamMixin	net.minecraft.ServerPlayer	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.serialization.AnvilAccess	net.minecraft.AnvilChunkLoader	accessor

@@ -19,6 +19,10 @@ public final class HurtBySensor extends Sensor<EntityLivingBase> {
 
     protected void doTick(WorldServer world, EntityLivingBase body) {
         var brain = Brain.of(body);
+        if (body instanceof EntityLiving mob && mob instanceof org.moddedmite.fishloader.builtin.highway.game.entity.ai.BrainAccess access) {
+            var source = access.highway$brainRuntime().consume(world);
+            if (source != null) record(mob, source);
+        }
         var attacker = brain.getMemory(HURT_BY_ENTITY).orElse(null);
         if (attacker != null && (!attacker.isEntityAlive() || attacker.worldObj != world)) brain.eraseMemory(HURT_BY_ENTITY);
     }
