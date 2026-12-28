@@ -1,11 +1,34 @@
 package net.minecraft.world.level.levelgen.structure.templatesystem;
 
-import java.util.List;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.*;
+import java.util.function.BiFunction;
+import net.minecraft.resources.Identifier;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.structure.TemplateNbt;
 import net.minecraft.world.level.levelgen.feature.Feature.Pos;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.GenerationRegion;
 
 public record StructureTemplate<S>(List<Block<S>> blocks, List<Connector> connectors) {
+    public static <S> StructureTemplate<S> load(BiFunction<Identifier,Map<String,String>,S> states,Path path)
+            throws IOException {
+        return TemplateNbt.read(path,states);
+    }
+
+    public static <S> List<Block<S>> processBlockInfos(List<Block<S>> blocks,List<Processor<S>> processors) {
+        var result = new ArrayList<Block<S>>();
+        for (var block : blocks) {
+            S state = block.state;
+            for (var processor : processors) {
+                state = processor.process(block.pos,state);
+                if (state == null) break;
+            }
+            if (state != null) result.add(new Block<>(block.pos,state));
+        }
+        return List.copyOf(result);
+    }
+
     public record Block<S>(Pos pos, S state) {}
     /** Faces 0–3 clockwise from north, 4 up, 5 down. */
     public record Connector(Pos pos, int face, String name, String target, String pool) {
@@ -22,22 +45,27 @@ public record StructureTemplate<S>(List<Block<S>> blocks, List<Connector> connec
         if (blocks.isEmpty()) throw new IllegalArgumentException("Empty template");
     }
     public interface Processor<S> { S process(Pos absolute, S state); }
-    public record Piece<S>(List<Block<S>> blocks, List<Connector> connectors, BoundingBox bounds) {
+    public record Piece<S>(List<Block<S>> blocks, List<Connector> connectors, BoundingBox bounds,
+                           String template, String pool) {
+        public Piece(List<Block<S>> blocks,List<Connector> connectors,BoundingBox bounds) {
+            this(blocks,connectors,bounds,null,null);
+        }
+        public Piece<S> named(String template,String pool) {
+            return new Piece<>(blocks,connectors,bounds,template,pool);
+        }
         public Piece {
             blocks = List.copyOf(blocks);
             connectors = List.copyOf(connectors);
         }
-        public void place(GenerationRegion<S> region, int cx, int cz, List<Processor<S>> processors) {
-            for (var block : blocks) {
+        public boolean placeInWorld(GenerationRegion<S> region, int cx, int cz, List<Processor<S>> processors) {
+            var clipped = blocks.stream().filter(block -> (block.pos.x()>>4)==cx && (block.pos.z()>>4)==cz
+                    && region.heights().contains(block.pos.y())).toList();
+            var processed = processBlockInfos(clipped,processors);
+            for (var block : processed) {
                 Pos p = block.pos;
-                if (p.x() >> 4 != cx || p.z() >> 4 != cz || !region.heights().contains(p.y())) continue;
-                S state = block.state;
-                for (var processor : processors) {
-                    state = processor.process(p,state);
-                    if (state == null) break;
-                }
-                if (state != null) region.set(p.x(),p.y(),p.z(),state);
+                region.set(p.x(),p.y(),p.z(),block.state);
             }
+            return !processed.isEmpty();
         }
     }
     public static Pos transform(Pos p, int rotation, boolean mirror) {

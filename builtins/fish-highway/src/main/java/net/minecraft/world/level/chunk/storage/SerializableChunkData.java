@@ -3,12 +3,12 @@ package net.minecraft.world.level.chunk.storage;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.BoundedNbt;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.RegistrySerializationException;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.StoredState;
+import org.moddedmite.fishloader.builtin.highway.game.serialization.StructureStorage;
 import java.io.*;
 import java.util.*;
 import java.util.function.*;
 import net.minecraft.*;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.level.levelgen.feature.Feature.Pos;
 import org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions;
 import org.moddedmite.fishloader.builtin.highway.api.dimensions.DimensionManifest.Layout;
 import org.moddedmite.fishloader.builtin.highway.game.chunk.WideSection;
@@ -90,7 +90,7 @@ public final class SerializableChunkData {
         var data = ExtendedChunk.of(chunk);
         var layout=data.layout;
         var tag=new NBTTagCompound();
-        tag.setInteger("Version",1);
+        tag.setInteger("Version",2);
         tag.setString("Dimension",((Dimensions.Provider)chunk.worldObj.provider).key.toString());
         tag.setInteger("MinY",data.heights.minY());
         tag.setInteger("Height",data.heights.height());
@@ -118,14 +118,7 @@ public final class SerializableChunkData {
         }
         tag.setTag("Sections",sections);
         tag.setCompoundTag("BiomeBorder",pack(data.heights.height()*5,i -> data.biomes[border(i)],SerializableChunkData::biome));
-        int[] positions=new int[data.updates.size()*3];
-        int n=0;
-        for (var p : data.updates) {
-            positions[n++]=p.x();
-            positions[n++]=p.y();
-            positions[n++]=p.z();
-        }
-        tag.setIntArray("PostProcessing",positions);
+        data.structures.write(tag);
         level.setCompoundTag(KEY,tag);
     }
 
@@ -143,7 +136,7 @@ public final class SerializableChunkData {
         int checksum=tag.getInteger("Checksum");
         tag.removeTag("Checksum");
         require(BoundedNbt.checksum(level)==checksum,"checksum");
-        require(tag.getInteger("Version")==1 && tag.getString("Status").equals("full")
+        require(tag.getInteger("Version")==2 && tag.getString("Status").equals("full")
                 && tag.getLong("Revision")>0,"version/status/revision");
         require(tag.getString("Dimension").equals(dimension.toString())
                 && tag.getInteger("MinY")==layout.physical().minY() && tag.getInteger("Height")==layout.physical().height()
@@ -151,6 +144,8 @@ public final class SerializableChunkData {
                 && tag.getInteger("GenerationVersion")==layout.generationVersion()
                 && tag.getInteger("ConfigVersion")==layout.configVersion()
                 && tag.getString("ConfigDigest").equals(layout.configDigest()),"layout");
+        require(!tag.hasKey("Operations"),"unresolved external Operations");
+        StructureStorage.read(tag,dimension.toString(),x,z,layout.generation());
         require(level.getByteArray("Biomes").length==256 && level.getIntArray("HeightMap").length==256,"columns");
         for (int y : level.getIntArray("HeightMap"))
             require(y>=layout.physical().minY() && y<=layout.physical().endY(),"heightmap");
@@ -169,6 +164,7 @@ public final class SerializableChunkData {
         var data=ExtendedChunk.of(chunk);
         var tag=level.getCompoundTag(KEY);
         var provider=(Dimensions.Provider)chunk.worldObj.provider;
+        data.structures=StructureStorage.read(tag,provider.key.toString(),chunk.xPosition,chunk.zPosition,provider.layout.generation());
         Function<NBTTagCompound,Identifier> decode = entry -> {
             var id=Identifier.parse(entry.getString("Name"));
             require(provider.acceptsBiome(id),"unknown biome "+id);
@@ -192,13 +188,6 @@ public final class SerializableChunkData {
             }
         }
         unpack(tag.getCompoundTag("BiomeBorder"),data.heights.height()*5,decode,(j,id) -> data.biomes[border(j)]=id);
-        var positions=tag.getIntArray("PostProcessing");
-        require(positions.length%3==0,"updates");
-        for (int i=0;i<positions.length;i+=3) {
-            var pos = new Pos(positions[i],positions[i+1],positions[i+2]);
-            require((pos.x()>>4)==chunk.xPosition && (pos.z()>>4)==chunk.zPosition && data.heights.contains(pos.y()),"update");
-            data.updates.add(pos);
-        }
         data.revision=tag.getLong("Revision");
     }
 

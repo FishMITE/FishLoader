@@ -248,4 +248,12 @@ bash gradlew --offline gameTest :builtins:fish-highway:worldgenRoundTrip
 
 - T07 尚未在真实同进程中覆盖启动失败后换档、双注册者冲突和集成服。R195、正 minY 世界、实体追踪、寻路、天气、地图与长时间随机刻尚未实机验收。
 - E、F 首版使用同步写入和加载时补光。尚未实现四类独立运行时高度图、持久化光照边队列、增量传播等价性和真实磁盘故障注入。整区域临时副本和全块补光需做性能验收。
-- 结构包围盒走现有 StructureIndex。自定义写入方提交新结构起点、起点键引用或独立方块与流体刻队列时显式报错，完整提交及延迟操作执行留给 M3。M4 前只做隔离服务端测试。
+- M2 只支持 StructureIndex 包围盒。M3 已接入起点、跨块引用和宿主刻队列。M4 前只做隔离服务端测试。
+
+## M3 实施记录
+
+- B1 与 D1 使用 ChunkStatusTasks 交接生成和读取结果。只有生成路径运行 TerrainPass 与实体创建。加载保留群系边缘，沿用三维群系与 StructureIndex 的刷怪查询。R196 提供者的 findClosestStructure 以 8 块为半径查询，按起点区块距离排序。内存、已保存记录、未生成候选依次生效，已保存空列表不触发预测。自定义生成器用 createStructures 提供纯预测。
+- T11 通过 StructurePersistenceTest 和 WorldServerRoundTripTest 检查起点唯一性、引用半径、跨块箱子朝向和内容、掉落物数量、卸载和重开。扩展记录升到 v2，不读 v1。维度 JSON 顶层 structure_sets 按给出顺序选择结构集合，省略时为空。模板加载支持显式属性解析器，处理器可删除方块。二进制模板内的方块实体和实体仍拒绝，测试箱子与实体由 ChunkAccess 写入。方向属性旋转、镜像和战利品初始化仍待实现。
+- T12 通过 OperationRecoveryTest、RegionFailureTest 和双 JVM 夹具检查排程顺序、未知操作拒绝和三个区域副本。执行阶段模拟出队并修改方块，确认阶段保存。测试未强杀进程，未覆盖跨区块或外部存储事务。
+- T13 使用 WorldgenTypes 构造九类本地注册表。WorldgenPacks 构造时冻结。自定义生成器读取 generator.config，沿用 settings 和 biome_source。通过 Snapshot.createGenerator 选择实现。WorldgenTypeTest 验证冻结、重复、配置及引用错误、快照回滚、雕刻与生成。外部类型的半径声明和统一诊断字段仍待补齐。
+- 回归命令为 `bash gradlew --offline :builtins:fish-highway:test checkWorldgenPacks checkBuiltinBoundaries checkBuiltinIndex gameTest :builtins:fish-highway:worldgenRoundTrip`。查看 `build/modules/fish-highway/test-results/test/` 和 `build/modules/fish-highway/worldgen-host/runs/` 下本次运行的 create.passed、reopen.passed 及 checkpoint-0..2.mca。

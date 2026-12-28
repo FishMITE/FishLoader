@@ -46,6 +46,8 @@ public final class NoiseBasedChunkGenerator<S,T> implements ChunkGenerator<S,Ide
         this.snapshot = snapshot;
         var stem = snapshot.lookup().registryOrThrow(LEVEL_STEM.key()).getValueOrThrow(dimension);
         var generator = stem.generator();
+        if (!generator.type().equals(Identifier.parse("minecraft:noise")))
+            throw new IllegalArgumentException("Not a noise dimension "+dimension);
         var type = snapshot.lookup().registryOrThrow(DIMENSION_TYPE.key()).getValueOrThrow(stem.type());
         this.dimension = dimension;
         physical = new HeightRange(type.minY(),type.height());
@@ -70,6 +72,15 @@ public final class NoiseBasedChunkGenerator<S,T> implements ChunkGenerator<S,Ide
     public Set<Identifier> possibleBiomes() { return biomes; }
     public Optional<Metrics> lastGeneration() { return Optional.ofNullable(last); }
 
+    @Override
+    public List<org.moddedmite.fishloader.builtin.highway.api.worldgen.StructureStartData> createStructures(int cx,int cz) {
+        if (snapshot.structures(dimension).stream().noneMatch(set -> set.placement().isStructureChunk(seed(),cx,cz)))
+            return List.of();
+        var region = new MemoryRegion<>(physical,cx,cz,2,2,states);
+        return snapshot.pipeline(dimension,region,palette,lavaLevel).createStructures(cx,cz).stream()
+                .map(start -> start.data(dimension.toString())).toList();
+    }
+
     public synchronized void buildTerrain(int cx, int cz, ChunkAccess<S,T> writer) {
         if (generating) throw new IllegalStateException("Recursive chunk generation");
         generating = true;
@@ -85,7 +96,7 @@ public final class NoiseBasedChunkGenerator<S,T> implements ChunkGenerator<S,Ide
                     S state = region.get(cx*16+x,y,cz*16+z);
                     if (!palette.air().equals(state)) writer.setBlockState(x,y,z,state);
                 }
-            pipeline.writeReferences(target, writer);
+            pipeline.writeReferences(target, dimension.toString(), writer);
             for (var update : pipeline.terrain(target).orElseThrow().updates())
                 writer.markPosForPostProcessing(update.x() & 15,update.y(),update.z() & 15);
             last = new Metrics(System.nanoTime()-start,pipeline.computedChunks(),cache.size(),

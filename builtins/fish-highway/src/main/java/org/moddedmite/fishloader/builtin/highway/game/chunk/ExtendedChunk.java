@@ -1,7 +1,10 @@
 package org.moddedmite.fishloader.builtin.highway.game.chunk;
 
 import net.minecraft.world.level.chunk.ProtoChunk;
+import net.minecraft.world.level.chunk.status.ChunkStatusTasks;
 import net.minecraft.world.level.lighting.LevelLightEngine;
+import org.moddedmite.fishloader.builtin.highway.game.serialization.StructureStorage;
+import org.moddedmite.fishloader.builtin.highway.game.serialization.GenerationTicks;
 import java.util.*;
 import java.util.function.ToIntFunction;
 import net.minecraft.world.level.chunk.ChunkGenerator;
@@ -28,7 +31,7 @@ public final class ExtendedChunk {
     public final Identifier[] biomes;
     public final BiomeManager<Identifier> manager;
     public long revision;
-    public final List<net.minecraft.world.level.levelgen.feature.Feature.Pos> updates = new ArrayList<>();
+    public StructureStorage structures = StructureStorage.EMPTY;
 
     public ExtendedChunk(Chunk chunk, Layout layout) {
         this.chunk = chunk;
@@ -65,11 +68,11 @@ public final class ExtendedChunk {
     public static Chunk generate(World world,int cx,int cz,ChunkGenerator<BlockState,Identifier,NBTTagCompound> generator,
                                  List<BlockState> states,ToIntFunction<Identifier> project) {
         var proto = ProtoChunk.generate(generator,world.getSeed(),cx,cz,states,TAGS);
-        if (!proto.getBlockTicks().isEmpty() || !proto.getFluidTicks().isEmpty()
-                || !proto.getAllStarts().isEmpty() || !proto.getAllReferences().isEmpty())
-            throw new UnsupportedOperationException("Extended tick queues and structure starts require a host adapter");
+        var provider = (Dimensions.Provider)world.provider;
         var chunk = new Chunk(world,cx,cz);
         var data = of(chunk);
+        data.structures = new StructureStorage(proto.getAllStarts(),proto.getAllReferences())
+                .validate(provider.key.toString(),cx,cz,data.layout.generation());
         int cursor = 0;
         for (int y=data.heights.minY()/4;y<data.heights.endY()/4;y++)
             for (int u=-1;u<=4;u++) for (int v=-1;v<=4;v++)
@@ -83,16 +86,62 @@ public final class ExtendedChunk {
             }
         }
         Highway.generateTerrain(chunk);
-        data.updates.addAll(proto.postProcessing());
         ((StructureIndex.Holder)(Object)chunk).highway$structures(proto.structures());
-        for (var tag : proto.blockEntities().values())
-            chunk.addTileEntity(Objects.requireNonNull(TileEntity.createAndLoadEntity(tag)));
-        for (var tag : proto.entities())
-            chunk.addEntity(Objects.requireNonNull(EntityList.createEntityFromNBT((NBTTagCompound)tag,world)));
-        data.relight();
-        chunk.isTerrainPopulated = true;
-        chunk.isModified = true;
-        return chunk;
+        for (var entry : proto.blockEntities().entrySet()) {
+            if (data.matches(proto,entry.getKey()))
+                chunk.addTileEntity(Objects.requireNonNull(TileEntity.createAndLoadEntity(entry.getValue())));
+        }
+        return new Handoff(provider,proto).run(Optional.empty(),() -> chunk);
+    }
+
+    /** A TerrainPass can supersede deferred work, including metadata-only edits. */
+    public boolean matches(ProtoChunk<BlockState,Identifier,NBTTagCompound> proto,Pos pos) {
+        var section = (WideSection)(Object)chunk.storageArrays[heights.sectionIndex(pos.y())];
+        return section.highway$state(pos.x()&15,pos.y()&15,pos.z()&15)
+                .equals(proto.getBlockState(pos.x(),pos.y(),pos.z()));
+    }
+
+    public static Chunk loaded(Chunk chunk) {
+        return new Handoff((Dimensions.Provider)chunk.worldObj.provider,null).run(Optional.of(chunk),
+                () -> { throw new IllegalStateException("Loading cannot regenerate terrain"); });
+    }
+
+    private record Handoff(Dimensions.Provider provider,ProtoChunk<BlockState,Identifier,NBTTagCompound> proto)
+            implements ChunkStatusTasks<Chunk> {
+        public void loadStructureStarts(Chunk chunk) {
+            if (of(chunk).revision<=0) throw new IllegalStateException("Missing saved chunk revision");
+        }
+        public void dropNoiseBiomes(Chunk chunk) {
+            // The saved border is required for no-load biome queries. No sampler cache survives decoding.
+        }
+        public void initializeLight(Chunk chunk) {
+            if (chunk.storageArrays.length!=of(chunk).heights.getSectionsCount())
+                throw new IllegalStateException("Wrong light section count");
+        }
+        public void light(Chunk chunk) { of(chunk).relight(); }
+        public void generateSpawn(Chunk chunk) {
+            var ids = new HashSet<UUID>();
+            for (var tag : proto.entities()) {
+                var entity = Objects.requireNonNull(EntityList.createEntityFromNBT(tag,chunk.worldObj));
+                if (entity.isExpectedToHaveUUID() && !ids.add(Objects.requireNonNull(entity.getUniqueID())))
+                    throw new IllegalArgumentException("Duplicate generated entity "+entity.getUniqueID());
+                chunk.addEntity(entity);
+            }
+        }
+        public void full(Chunk chunk) {
+            var session = Dimensions.layout();
+            if (session==null || Thread.currentThread()!=session.owner()
+                    || session.server().worldServerForDimension(provider.dimensionId)!=chunk.worldObj)
+                throw new IllegalStateException("Stale chunk handoff");
+            if (proto==null) return;
+            chunk.isTerrainPopulated = true;
+            chunk.isModified = true;
+            var ticks = GenerationTicks.collect(chunk,proto);
+            var structures = of(chunk).structures;
+            if (!ticks.isEmpty() || !proto.blockEntities().isEmpty() || !proto.entities().isEmpty()
+                    || !structures.starts().isEmpty() || !structures.references().isEmpty())
+                provider.storage().prepare(chunk.worldObj,chunk,ticks);
+        }
     }
 
     public static Layout layout(World world) {

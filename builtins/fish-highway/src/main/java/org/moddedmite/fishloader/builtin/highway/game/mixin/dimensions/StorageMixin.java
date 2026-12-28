@@ -1,7 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.dimensions;
 
 import java.io.IOException;
-import org.moddedmite.fishloader.builtin.highway.game.serialization.ExtendedChunkLoader;
 import java.nio.file.*;
 import net.minecraft.*;
 import org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions;
@@ -21,6 +20,6 @@ public abstract class StorageMixin {
         Files.createDirectories(path);
         if (!Files.isDirectory(path,LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(path.resolve("region")))
             throw new IOException("Unsafe dimension directory "+path);
-        ci.setReturnValue(new ExtendedChunkLoader(path,dimension));
+        ci.setReturnValue(dimension.attachStorage(path));
     }
 }

@@ -3,7 +3,7 @@ package org.moddedmite.fishloader.builtin.highway.game.worldgen.structure;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 import java.util.zip.GZIPInputStream;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.levelgen.feature.Feature.Pos;
@@ -18,7 +18,7 @@ public final class TemplateNbt {
         input = new DataInputStream(new ByteArrayInputStream(data));
     }
 
-    public static <S> StructureTemplate<S> read(Path file, Function<Identifier,S> states) throws IOException {
+    public static <S> StructureTemplate<S> read(Path file, BiFunction<Identifier,Map<String,String>,S> states) throws IOException {
         try (var stream = Files.newInputStream(file); var gzip = new GZIPInputStream(stream)) {
             int limit = 8 * 1024 * 1024;
             byte[] data = gzip.readNBytes(limit+1);
@@ -58,7 +58,7 @@ public final class TemplateNbt {
         return new Pos((int)list.get(0),(int)list.get(1),(int)list.get(2));
     }
 
-    private <S> StructureTemplate<S> decode(Function<Identifier,S> states) throws IOException {
+    private <S> StructureTemplate<S> decode(BiFunction<Identifier,Map<String,String>,S> states) throws IOException {
         if (input.readUnsignedByte() != 10) throw new IOException("Expected root compound");
         input.readUTF();
         var root = (Map<?,?>)tag(10,0);
@@ -70,9 +70,16 @@ public final class TemplateNbt {
         var palette = new ArrayList<S>();
         for (var entry : (List<?>)root.get("palette")) {
             var block = (Map<?,?>)entry;
-            if (block.containsKey("Properties")) throw new IOException("Unsupported block properties");
+            var properties = new TreeMap<String,String>();
+            if (block.containsKey("Properties")) {
+                if (!(block.get("Properties") instanceof Map<?,?> values)) throw new IOException("Invalid Properties");
+                for (var property : values.entrySet()) {
+                    if (!(property.getValue() instanceof String value)) throw new IOException("Invalid property "+property.getKey());
+                    properties.put((String)property.getKey(),value);
+                }
+            }
             var id = Identifier.parse((String)block.get("Name"));
-            palette.add(Objects.requireNonNull(states.apply(id),"Missing state "+id));
+            palette.add(Objects.requireNonNull(states.apply(id,Map.copyOf(properties)),"Missing state "+id));
         }
         var blocks = new ArrayList<StructureTemplate.Block<S>>();
         var occupied = new HashSet<Pos>();

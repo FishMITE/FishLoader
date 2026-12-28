@@ -1,5 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.dimensions;
 
+import org.moddedmite.fishloader.builtin.highway.game.serialization.ExtendedChunkLoader;
+
 import org.moddedmite.fishloader.builtin.highway.api.dimensions.DimensionEnvironment;
 import java.io.*;
 import java.nio.file.Files;
@@ -147,6 +149,16 @@ public final class Dimensions {
         public final DimensionManifest.Layout layout;
         private final BiomeGenBase fallback;
         public final Identifier key;
+        private ExtendedChunkLoader storage;
+
+        public ExtendedChunkLoader storage() {
+            return Objects.requireNonNull(storage,"Dimension storage not attached");
+        }
+
+        public IChunkLoader attachStorage(java.nio.file.Path directory) {
+            if (storage != null) throw new IllegalStateException("Storage already attached");
+            return storage = new ExtendedChunkLoader(directory,this);
+        }
 
         private DimensionEnvironment environment;
         public boolean acceptsBiome(Identifier id) { return factory != null && factory.acceptsBiome(id); }

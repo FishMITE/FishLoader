@@ -37,7 +37,8 @@ class RegionFailureTest {
         root.setString("ConfigDigest",layout.configDigest());
         root.setLong("Revision",1);
         root.setString("Status","full");
-        root.setInteger("Version",1);
+        root.setInteger("Version",2);
+        StructureStorage.EMPTY.write(root);
         var sections=new NBTTagList();
         root.setTag("Sections",sections);
         for (int sy=-1;sy<1;sy++) {
@@ -49,11 +50,12 @@ class RegionFailureTest {
         SerializableChunkData.parse(valid,key,layout,-1,3);
         assertThrows(RegistrySerializationException.class,() -> SerializableChunkData.parse(valid,key,layout,-1,4));
         assertThrows(IOException.class,() -> BoundedNbt.parse(Arrays.copyOf(valid,valid.length-1)));
-        for (String field : List.of("version","section","checksum")) {
+        for (String field : List.of("version","section","checksum","operations")) {
             var copy = (NBTTagCompound)level.copy();
             var data = copy.getCompoundTag(SerializableChunkData.KEY);
             data.removeTag("Checksum");
-            if (field.equals("version")) data.setInteger("Version",2);
+            if (field.equals("version")) data.setInteger("Version",3);
+            if (field.equals("operations")) data.setTag("Operations",new NBTTagList());
             if (field.equals("section")) ((NBTTagCompound)data.getTagList("Sections").tagAt(1)).setInteger("SectionY",-1);
             var bytes = SerializableChunkData.write(copy);
             if (field.equals("checksum")) {

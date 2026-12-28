@@ -98,7 +98,14 @@ public final class ChunkGeneratorFactory {
                         .highway$structureSpawns(x,y,z,type.name(),base);
             }
             @Override public ChunkPosition findClosestStructure(World level,String name,int x,int y,int z) {
-                return null;
+                if (level != world || generator != source || Thread.currentThread() != owner)
+                    throw new IllegalStateException("Foreign structure search");
+                var provider = (Dimensions.Provider)world.provider;
+                return generator.findNearestMapStructure((cx,cz) -> provider.storage().checkStructurePresence(world,cx,cz),
+                        provider.key.toString(),name,x>>4,z>>4,8).map(start -> {
+                    var b = start.bounds();
+                    return new ChunkPosition((int)(((long)b.x0()+b.x1())>>1),b.y0(),(int)(((long)b.z0()+b.z1())>>1));
+                }).orElse(null);
             }
             @Override public Chunk provideChunk(int cx,int cz) {
                 if (Thread.currentThread() != owner) throw new IllegalStateException("Off-thread chunk creation");

@@ -22,10 +22,13 @@ public record JigsawPlacement<S>(Map<String,StructureTemplate<S>> templates, Map
     }
     private record Node<S>(Piece<S> piece, int depth, Connector incoming) {}
     public List<Piece<S>> layout(String root, Pos origin, int depth, int limit, RandomSource random) {
+        return layout(root,null,origin,depth,limit,random);
+    }
+    public List<Piece<S>> layout(String root,String pool,Pos origin,int depth,int limit,RandomSource random) {
         if (depth < 0 || limit < 1) throw new IllegalArgumentException("Layout limits");
         var pieces = new ArrayList<Piece<S>>();
         var queue = new ArrayDeque<Node<S>>();
-        pieces.add(require(root).piece(origin,0,false));
+        pieces.add(require(root).piece(origin,0,false).named(root,pool));
         queue.add(new Node<>(pieces.getFirst(),0,null));
         while (!queue.isEmpty() && pieces.size() < limit) {
             var node = queue.remove();
@@ -50,7 +53,8 @@ public record JigsawPlacement<S>(Map<String,StructureTemplate<S>> templates, Map
             if (pool == null) throw new IllegalArgumentException("Missing pool " + id);
             var choices = new ArrayList<>(pool.entries);
             while (!choices.isEmpty()) {
-                var template = require(choices.remove(random.nextInt(choices.size())));
+                var key = choices.remove(random.nextInt(choices.size()));
+                var template = require(key);
                 for (int i = 0; i < template.connectors().size(); i++) {
                     var link = template.connectors().get(i);
                     if (!link.name().equals(joint.target())) continue;
@@ -62,7 +66,7 @@ public record JigsawPlacement<S>(Map<String,StructureTemplate<S>> templates, Map
                         Pos p = StructureTemplate.transform(link.pos(),rotation,false);
                         var candidate = template.piece(joint.adjacent().offset(-p.x(),-p.y(),-p.z()),rotation,false);
                         if (pieces.stream().noneMatch(old -> old.bounds().intersects(candidate.bounds())))
-                            return new Node<>(candidate,depth,candidate.connectors().get(i));
+                            return new Node<>(candidate.named(key,id),depth,candidate.connectors().get(i));
                     }
                 }
             }

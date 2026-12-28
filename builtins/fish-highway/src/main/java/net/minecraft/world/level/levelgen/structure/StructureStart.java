@@ -1,6 +1,8 @@
 package net.minecraft.world.level.levelgen.structure;
 
 import java.util.List;
+import org.moddedmite.fishloader.builtin.highway.api.worldgen.StructureStartData;
+import org.moddedmite.fishloader.builtin.highway.api.worldgen.StructureIndex.Box;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.*;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.GenerationRegion;
 
@@ -31,8 +33,15 @@ public record StructureStart<S>(String id, int x, int z, int step, boolean adapt
     public boolean intersects(int cx, int cz, int margin) {
         return pieces.stream().anyMatch(p -> p.bounds().intersectsChunk(cx,cz,margin));
     }
-    public void place(GenerationRegion<S> region, int cx, int cz) {
+    private static Box box(BoundingBox b) {
+        return new Box(b.minX(),b.minY(),b.minZ(),b.maxX(),b.maxY(),b.maxZ());
+    }
+    public StructureStartData data(String dimension) {
+        return new StructureStartData(dimension,id,x,z,box(bounds()),pieces.stream()
+                .map(p -> new StructureStartData.Piece(p.template()==null ? id : p.template(),box(p.bounds()),p.pool())).toList(),0);
+    }
+    public void placeInChunk(GenerationRegion<S> region, int cx, int cz) {
         for (var piece : pieces) if (piece.bounds().intersectsChunk(cx,cz,0))
-            piece.place(region,cx,cz,processors);
+            piece.placeInWorld(region,cx,cz,processors);
     }
 }

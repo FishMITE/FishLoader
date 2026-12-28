@@ -39,7 +39,7 @@ public final class WorldServerRoundTripTest implements ModInitializer {
     private static List<BlockState> states() {
         return List.of(BlockState.AIR, BlockState.of(Block.stone,0),BlockState.of(Block.cobblestone,0),
                 BlockState.of(Block.oreGold,0),BlockState.of(Block.oreIron,0),
-                BlockState.of(Block.oreCoal,0),BlockState.of(Block.oreDiamond,0));
+                BlockState.of(Block.oreCoal,0),BlockState.of(Block.oreDiamond,0),BlockState.of(Block.chest,2),BlockState.of(Block.waterStill,0));
     }
 
     private static ChunkGeneratorFactory noise() {
@@ -118,10 +118,20 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         world.saveAllChunks(true,null);
     }
 
+    private static NBTTagCompound itemTag;
+
     private void verify(WorldServer world) throws Exception {
+        itemTag = new NBTTagCompound();
+        check(new EntityItem(world,-464.5,0.5,660.5,new ItemStack(Block.stone,1,0))
+                .writeToNBTOptional(itemTag),"item tag");
+        verifyRecovery(world);
         check(Dimensions.getChunkNow(world,-30,41)==null,"unexpected load");
         if (PASS.equals("reopen")) verifyDamage(world);
+        var found = world.getChunkProvider().findClosestStructure(world,"test:span",-450,0,660);
+        check(found!=null && found.x==-465 && found.y==-1,"locate");
+        check(Dimensions.getChunkNow(world,-30,41)==null,"locate loaded target");
         var chunk = world.getChunkFromChunkCoords(-30,41);
+        verifySpan(world,chunk);
         var entries = ((StructureIndex.Holder)(Object)chunk).highway$structures().entries();
         check(entries.size()==1 && entries.getFirst().bounds().y0()==-64,"structure");
         check(chunk.getBlockStorageArray().length==24,"section count");
@@ -183,9 +193,13 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         world.theChunkProviderServer.unloadChunksIfNotNearSpawn(-30,41);
         world.theChunkProviderServer.unloadQueuedChunks();
         check(Dimensions.getChunkNow(world,-30,41)==null,"unload");
-        world.getChunkFromChunkCoords(-29,41);
+        var neighbor = world.getChunkFromChunkCoords(-29,41);
+        check(world.getBlockId(-464,-1,660)==Block.stone.blockID,"span neighbor");
+        var located = world.getChunkProvider().findClosestStructure(world,"test:span",-464,0,660);
+        check(located!=null && located.x==-465,"stored start");
         check(Dimensions.getChunkNow(world,-30,41)==null,"neighbor forced load");
         world.getChunkFromChunkCoords(-30,41);
+        verifySpan(world,world.getChunkFromChunkCoords(-30,41));
         check(access.getBlockState(pos).equals(active),"wide state after unload");
         check(world.getBlockId(-471,319,664)==Block.stone.blockID,"terrain edit");
         check(terrainCalls==(PASS.equals("create") ? 1 : 0),"unexpected terrain calls "+terrainCalls);
@@ -213,13 +227,85 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         }
     }
 
+    // Each checkpoint owns a distinct region. Reopen a copy of its bytes in the next server JVM.
+    private void verifyRecovery(WorldServer world) throws Exception {
+        for (int phase=0;phase<3;phase++) {
+            int cx=96+32*phase, cz=91;
+            var region = Dimensions.layout().directory().resolve("DIM"+world.getDimensionId()+"/region/r."+(cx>>5)+".2.mca");
+            var snapshot = Path.of("checkpoint-"+phase+".mca");
+            if (PASS.equals("create")) {
+                var chunk = world.getChunkFromChunkCoords(cx,cz);
+                if (phase>0) {
+                    var pending = world.getPendingBlockUpdates(chunk,true);
+                    check(pending!=null && pending.size()==1,"consume pending");
+                    world.setBlock(cx*16+8,-1,cz*16+8,Block.dirt.blockID,0,0);
+                    if (phase==2) world.saveAllChunks(true,null);
+                }
+                Files.copy(region,snapshot);
+            } else {
+                Files.copy(snapshot,region,java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                var chunk = world.getChunkFromChunkCoords(cx,cz);
+                var pending = world.getPendingBlockUpdates(chunk,false);
+                check((pending==null ? 0 : pending.size())==(phase==2 ? 0 : 1),"checkpoint tick "+phase);
+                check(chunk.getBlockID(8,-1,8)==(phase==2 ? Block.dirt : Block.stone).blockID,"checkpoint state "+phase);
+            }
+        }
+    }
+
+    private void verifySpan(WorldServer world,Chunk chunk) {
+        check(world.getBlockMetadata(-465,-1,660)==2,"structure chest facing");
+        var chest = (TileEntityChest)world.getBlockTileEntity(-465,-1,660);
+        check(chest!=null && chest.getStackInSlot(0).stackSize==2,"generated chest");
+        long items = 0;
+        for (var bucket : chunk.getEntityListsForReadingOnly())
+            for (Object value : bucket) if (value instanceof EntityItem) items++;
+        check(items==1,"generated entity count "+items);
+        var pending = (List<?>)world.getPendingBlockUpdates(chunk,false);
+        check(pending!=null && pending.stream().map(NextTickListEntry.class::cast)
+                .filter(e -> e.yCoord==-1 && (e.xCoord==-468 || e.xCoord==-467)).count()==2,"generated ticks "+pending);
+    }
+
     private static final class Source implements ChunkGenerator<BlockState,Identifier,NBTTagCompound> {
         public HeightRange getHeightAccessor() { return RANGE; }
         public HeightRange getHeightAccessorForGeneration() { return RANGE; }
         public Set<Identifier> possibleBiomes() { return Set.of(BIOME); }
         public Identifier getNoiseBiome(int x,int y,int z) { return BIOME; }
+        public List<StructureStartData> createStructures(int x,int z) {
+            if (x!=-30 || z!=41) return List.of();
+            var box = new StructureIndex.Box(-465,-1,660,-464,0,660);
+            return List.of(new StructureStartData(KEY.toString(),"test:span",x,z,box,
+                    List.of(new StructureStartData.Piece("test:room",box,"test:pool")),0));
+        }
         public void buildTerrain(int x,int z,ChunkAccess<BlockState,NBTTagCompound> out) {
             check(!PASS.equals("reopen") || x!=-30 || z!=41,"regeneration");
+            if (z==91 && x>=96 && x<=160 && x%32==0) {
+                check(PASS.equals("create"),"checkpoint regeneration");
+                out.setBlockState(8,-1,8,states().get(1));
+                var stone = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(Block.stone).toString();
+                out.getBlockTicks().schedule(stone,x*16+8,-1,z*16+8,600,0,1);
+            }
+            if (z==41 && (x==-30 || x==-29)) {
+                out.addReferenceForStructure("test:span",-30,41);
+                if (x==-29) out.setBlockState(0,-1,4,states().get(1));
+                else {
+                    out.setStartForStructure(createStructures(x,z).getFirst());
+                    out.setBlockState(15,-1,4,BlockState.of(Block.chest,2));
+                    var chest = new TileEntityChest();
+                    chest.xCoord=-465;
+                    chest.yCoord=-1;
+                    chest.zCoord=660;
+                    chest.setInventorySlotContents(0,new ItemStack(Block.stone,2,0));
+                    var tag = new NBTTagCompound();
+                    chest.writeToNBT(tag);
+                    out.setBlockEntityNbt(tag);
+                    out.addEntity(itemTag);
+                    out.setBlockState(12,-1,4,states().get(1));
+                    out.setBlockState(13,-1,4,BlockState.of(Block.waterStill,0));
+                    var blocks = net.minecraft.core.registries.BuiltInRegistries.BLOCK;
+                    out.getBlockTicks().schedule(blocks.getKey(Block.stone).toString(),-468,-1,660,600,1,0);
+                    out.getFluidTicks().schedule(blocks.getKey(Block.waterStill).toString(),-467,-1,660,600,1,1);
+                }
+            }
             out.addStructureBounds("test:gallery",new int[]{x*16,-64,z*16,x*16+15,319,z*16+15});
             for (int i=0;i<MARKERS.length;i++) out.setBlockState(3,MARKERS[i],4,states().get(i+1));
         }

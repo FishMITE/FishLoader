@@ -75,7 +75,7 @@ final class WorldgenData {
                     {"type":"minecraft:fixed","biome":"example:plain"}
                     """));
             ctx.register(ResourceKey.create(LEVEL_STEM.key(),id("basin")),new LevelStem(id("midnight"),generator));
-            ctx.register(ResourceKey.create(LEVEL_STEM.key(),id("ridge")),new LevelStem(id("sky"),generator));
+            ctx.register(ResourceKey.create(LEVEL_STEM.key(),id("ridge")),new LevelStem(id("sky"),generator,List.of(id("posts"))));
         });
         builder.add(SETTINGS.key(),ctx -> {
             ctx.register(ResourceKey.create(SETTINGS.key(),id("ridge")),new Settings(new NoiseSettings(0,256),0,router));

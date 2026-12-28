@@ -77,8 +77,17 @@ public final class WorldgenPipeline<S,B> {
         return Objects.requireNonNull(references.get(c),"References not generated");
     }
     /** Include chunks in the gaps between pieces without changing placement or terrain adaptation. */
-    public void writeReferences(Chunk c, ChunkAccess<S,?> writer) {
+    public List<StructureStart<S>> createStructures(int x,int z) {
+        var selected = new LinkedHashMap<String,StructureStart<S>>();
+        for (var set : sets) set.select(seed,x,z,source,(u,v) -> base.getBaseColumn(u,v,generation))
+                .filter(s -> generation.contains(s.bounds().minY()) && generation.contains(s.bounds().maxY()))
+                .ifPresent(s -> selected.putIfAbsent(s.id(),s));
+        return List.copyOf(selected.values());
+    }
+
+    public void writeReferences(Chunk c, String dimension, ChunkAccess<S,?> writer) {
         references(c);
+        for (var start : starts.get(c)) writer.setStartForStructure(start.data(dimension));
         for (int i = -8; i <= 8; i++) for (int j = -8; j <= 8; j++) {
             for (var start : starts.get(new Chunk(c.x()+i,c.z()+j))) {
                 var bounds = start.bounds();
@@ -156,11 +165,7 @@ public final class WorldgenPipeline<S,B> {
         switch (stage) {
             case EMPTY -> {}
             case STRUCTURE_STARTS -> {
-                var selected = new LinkedHashMap<String,StructureStart<S>>();
-                for (var set : sets) set.select(seed,x,z,source,(u,v) -> base.getBaseColumn(u,v,generation))
-                        .filter(s -> generation.contains(s.bounds().minY()) && generation.contains(s.bounds().maxY()))
-                        .ifPresent(s -> selected.putIfAbsent(s.id(),s));
-                starts.put(c,List.copyOf(selected.values()));
+                starts.put(c,createStructures(x,z));
             }
             case STRUCTURE_REFERENCES -> references.put(c,nearby(c,0));
             case NOISE_BIOMES -> {
@@ -318,7 +323,7 @@ public final class WorldgenPipeline<S,B> {
         long decoration = random.setDecorationSeed(seed,origin.x(),origin.z());
         var placer = new FeaturePlacer<>(window);
         for (int step : steps) {
-            for (var start : references(c)) if (start.step() == step) start.place(window,c.x(),c.z());
+            for (var start : references(c)) if (start.step() == step) start.placeInChunk(window,c.x(),c.z());
             for (var entry : features.at(step,present)) {
                 random.setFeatureSeed(decoration,entry.index(),step);
                 placer.place(entry.feature(),random,origin);

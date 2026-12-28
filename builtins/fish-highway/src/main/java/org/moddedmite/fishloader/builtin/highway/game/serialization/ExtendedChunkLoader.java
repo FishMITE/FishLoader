@@ -3,6 +3,8 @@ package org.moddedmite.fishloader.builtin.highway.game.serialization;
 import net.minecraft.world.level.chunk.storage.SerializableChunkData;
 
 import java.nio.file.Path;
+import java.util.*;
+import org.moddedmite.fishloader.builtin.highway.api.worldgen.StructureStartData;
 import net.minecraft.*;
 import org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions;
 import org.moddedmite.fishloader.builtin.highway.game.mixin.serialization.AnvilAccess;
@@ -34,14 +36,38 @@ public final class ExtendedChunkLoader implements IChunkLoader {
             if (bytes.isEmpty()) return null;
             var level = SerializableChunkData.parse(bytes.get(),provider,x,z);
             var chunk = codec.highway$read(world,level);
-            ExtendedChunk.of(chunk).relight();
-            return chunk;
+            return ExtendedChunk.loaded(chunk);
         } catch (Exception failure) {
             throw new RegistrySerializationException("Cannot read extended chunk "+provider.key+" "+x+","+z+" "+failure.getMessage(),failure);
         }
     }
 
-    public synchronized void saveChunk(World world,Chunk chunk) {
+    public Optional<List<StructureStartData>> checkStructurePresence(World world,int x,int z) {
+        check(world);
+        var loaded = Dimensions.getChunkNow(world,x,z);
+        if (loaded!=null) return Optional.of(ExtendedChunk.of(loaded).structures.starts());
+        try {
+            var bytes = storage.read(x,z);
+            if (bytes.isEmpty()) return Optional.empty();
+            var level = SerializableChunkData.parse(bytes.get(),provider,x,z);
+            return Optional.of(StructureStorage.read(level.getCompoundTag(SerializableChunkData.KEY),
+                    provider.key.toString(),x,z,provider.layout.generation()).starts());
+        } catch (Exception failure) {
+            throw new RegistrySerializationException("Cannot inspect structure starts "+provider.key+" "+x+","+z,failure);
+        }
+    }
+
+    public void saveChunk(World world,Chunk chunk) {
+        save(world,chunk,List.of());
+    }
+
+    /** Commit entities, tiles and the host's recoverable TileTicks before exposing any scheduled work. */
+    public synchronized void prepare(World world,Chunk chunk,List<GenerationTicks> ticks) {
+        save(world,chunk,ticks);
+        for (var tick : ticks) tick.schedule(world);
+    }
+
+    private synchronized void save(World world,Chunk chunk,List<GenerationTicks> ticks) {
         check(world);
         int x=chunk.xPosition, z=chunk.zPosition;
         try {
@@ -54,6 +80,7 @@ public final class ExtendedChunkLoader implements IChunkLoader {
                 throw new RegistrySerializationException("Stale chunk revision");
             var level = new NBTTagCompound();
             codec.highway$write(chunk,world,level);
+            GenerationTicks.append(level,chunk,ticks);
             var bytes = SerializableChunkData.write(level);
             SerializableChunkData.parse(bytes,provider,x,z);
             storage.write(x,z,bytes);

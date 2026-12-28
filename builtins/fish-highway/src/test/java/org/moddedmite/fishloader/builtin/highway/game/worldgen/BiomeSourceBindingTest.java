@@ -114,7 +114,7 @@ class BiomeSourceBindingTest {
         }
     }
 
-    private record TestSource(Identifier biome) implements BiomeLibrary.Definition {
+    record TestSource(Identifier biome) implements BiomeLibrary.Definition {
         static final MapCodec<TestSource> CODEC = Identifier.CODEC.fieldOf("biome").xmap(TestSource::new,TestSource::biome);
         public MapCodec<TestSource> codec() { return CODEC; }
         public Stream<Identifier> collectPossibleBiomes() { return Stream.of(biome); }

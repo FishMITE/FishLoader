@@ -95,7 +95,10 @@ public final class DensityTypes {
         register(Identifier.parse("gradient"), Gradient.class, gradient(coordinate));
     }
 
+    private boolean frozen;
+
     public <T extends DensitySampler> DensityTypes register(Identifier id, Class<T> implementation, MapCodec<T> codec) {
+        if (frozen) throw new IllegalStateException("Density types frozen: "+id);
         if (DensityDecoder.reserved(id)) throw new IllegalArgumentException("Reserved density type " + id);
         var type = new Type<>(Objects.requireNonNull(implementation), Objects.requireNonNull(codec));
         if (implementations.containsKey(implementation)) {
@@ -108,6 +111,7 @@ public final class DensityTypes {
 
     public DensityTypes freeze() {
         types.freeze();
+        frozen = true;
         return this;
     }
 

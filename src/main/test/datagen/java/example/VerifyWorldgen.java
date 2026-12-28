@@ -7,6 +7,7 @@ import org.moddedmite.fishloader.builtin.highway.api.worldgen.HeightRange;
 import net.minecraft.resources.Identifier;
 import static org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenRegistries.*;
 import net.minecraft.world.level.levelgen.*;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import static example.WorldgenData.id;
 
 public final class VerifyWorldgen {
@@ -23,6 +24,14 @@ public final class VerifyWorldgen {
                 out.writeByte(8);
                 out.writeUTF("Name");
                 out.writeUTF(state);
+                if (index==-1) {
+                    out.writeByte(10);
+                    out.writeUTF("Properties");
+                    out.writeByte(8);
+                    out.writeUTF("facing");
+                    out.writeUTF("east");
+                    out.writeByte(0);
+                }
                 out.writeByte(0);
             }
             out.writeByte(9);
@@ -33,7 +42,7 @@ public final class VerifyWorldgen {
                 vector(out,"pos",y);
                 out.writeByte(3);
                 out.writeUTF("state");
-                out.writeInt(y == 0 ? index : 1);
+                out.writeInt(y == 0 ? Math.max(index,0) : 1);
                 out.writeByte(0);
             }
             out.writeByte(0);
@@ -131,6 +140,12 @@ public final class VerifyWorldgen {
                     .getAsJsonObject();
             config.addProperty("terrain_adaptation","beard_thin");
             Files.writeString(structure,config.toString());
+            writePost(post,-1);
+            var template = StructureTemplate.load((key,properties) -> key+"/"+properties.get("facing"),post);
+            if (!template.blocks().getFirst().state().equals("example:leaf/east"))
+                throw new AssertionError("Lost template properties");
+            if (!StructureTemplate.processBlockInfos(template.blocks(),List.of((pos,state) -> null)).isEmpty())
+                throw new AssertionError("Ignored processor deletion");
             writePost(post,0);
             var binary = packs.reload(123,algorithm,List.of(root,override));
             PackCheck.checkPaint(binary,"leaf",true);
