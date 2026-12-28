@@ -18,6 +18,13 @@ public final class Item$Properties {
     private Material material;
     private float difficulty = -1;
     private Identifier texture;
+    private boolean layeredBow;
+
+    /** Use standby and pulling_0..2 under the texture directory, with the arrow drawn separately. */
+    public Item$Properties layeredBow() {
+        layeredBow = true;
+        return this;
+    }
 
     public <T> Item$Properties component(DataComponentType<T> type, T value) {
         components.set(type, value);
@@ -72,12 +79,26 @@ public final class Item$Properties {
         return texture == null ? null : texture.toString();
     }
 
+    Material archeryMaterial(boolean arrow) {
+        Material result = material != null ? material : arrow ? Material.flint : Material.wood;
+        if (arrow && ItemArrow.getArrowIndex(result) < 0)
+            throw new IllegalArgumentException("Unsupported arrowhead material for " + ConstructionContext.currentName());
+        return result;
+    }
+
     void apply(Item item) {
+        // The vanilla constructors already added wood and the reinforcement or arrowhead.
+        if (layeredBow) {
+            String directory = ConstructionContext.defaultTexture(validate());
+            item.setTextureName(directory + "/standby");
+            org.moddedmite.fishloader.builtin.highway.game.ModelBindings.bindBow(item, directory);
+        } else if (item instanceof ItemBow || item instanceof ItemArrow)
+            item.setTextureName(ConstructionContext.defaultTexture(validate()));
+        else if (material != null) item.setMaterial(material);
         if (durability > 0 && !item.isDamageable()) {
             throw new IllegalArgumentException("durability requires IDamageableItem: " + ConstructionContext.currentName());
         }
         if (item.isDamageable() && stackSize > 1) throw new IllegalArgumentException("Damageable items cannot stack");
-        if (material != null) item.setMaterial(material);
         if (stackSize != 0) item.setMaxStackSize(stackSize);
         if (durability > 0) item.setMaxDamage(durability);
         if (difficulty >= 0) item.setCraftingDifficultyAsComponent(difficulty);

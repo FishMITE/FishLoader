@@ -73,9 +73,60 @@ final class ModelChecks {
         if (ore.getIcon(2, 0) != original) throw new AssertionError("Duplicate variant fallback");
     }
 
+    private static void bows() {
+        var manager = new SimpleReloadableResourceManager(null);
+        var icons = new HashMap<String, Icon>();
+        IconRegister atlas = name -> icons.computeIfAbsent(name, key -> new TextureAtlasSprite(key) {});
+        var bow = (ItemBow) ITEM.getValueOrThrow(Identifier.parse("example:river_bow"));
+        var arrow = ITEM.getValueOrThrow(Identifier.parse("example:river_arrow"));
+        bow.registerIcons(atlas);
+        arrow.registerIcons(atlas);
+        if (!icons.keySet().equals(Set.of("example:river_bow/standby", "example:river_arrow")))
+            throw new AssertionError("Unexpected layered registrations " + icons.keySet());
+        var old = new HashSet<String>();
+        Item.bow.registerIcons(name -> { old.add(name); return atlas.registerIcon(name); });
+        if (old.size() != 1 + ItemBow.bow_pull_icon_name_array.length)
+            throw new AssertionError("Legacy combinations lost");
+        ClientModels.prepare(manager, false, atlas, icons::get).run();
+        if (ClientModels.bowStage(0) != -1 || ClientModels.bowStage(0.01F) != 0
+                || ClientModels.bowStage(0.65F) != 1 || ClientModels.bowStage(0.9F) != 2)
+            throw new AssertionError("Draw thresholds");
+        for (int i = 0; i < 3; i++) {
+            var expected = icons.get("example:river_bow/pulling_" + i);
+            if (expected == null || bow.getItemIconForUseDuration(i, null) != expected
+                    || ClientModels.bowFrame(Item.bow, i) != null)
+                throw new AssertionError("Draw frame " + i);
+        }
+        ClientModels.prepare(manager, false, atlas, name -> name.endsWith("pulling_1") ? null : icons.get(name)).run();
+        if (bow.getItemIconForUseDuration(2, null) != icons.get("example:river_bow/standby"))
+            throw new AssertionError("Stale bow sprites after partial reload");
+    }
+
+    private static void buckets() {
+        var bucket = (net.neoforged.neoforge.fluids.SharedBucketItem)
+                ITEM.getValueOrThrow(Identifier.parse("example:copper_fluid_bucket"));
+        var fluid = (net.minecraft.world.level.material.FlowingFluid)
+                FLUID.getValueOrThrow(Identifier.parse("example:etchant"));
+        var icons = new HashMap<String, Icon>();
+        IconRegister atlas = name -> icons.computeIfAbsent(name, key -> new TextureAtlasSprite(key) {});
+        Item.bucketCopperEmpty.registerIcons(atlas);
+        bucket.registerIcons(atlas);
+        var stack = new ItemStack(bucket);
+        bucket.setFluid(stack, fluid);
+        if (!bucket.requiresMultipleRenderPasses() || bucket.getIconFromSubtypeForRenderPass(0,0) == null
+                || bucket.getIconFromSubtypeForRenderPass(0,0) != Item.bucketCopperEmpty.getIconFromSubtype(0)
+                || !icons.containsKey("example:bucket_surface")
+                || bucket.getIconFromSubtypeForRenderPass(0,1) != icons.get("example:bucket_surface")
+                || bucket.getColorFromItemStack(stack,0) != 0xffffff
+                || bucket.getColorFromItemStack(stack,1) != 0x95df31)
+            throw new AssertionError("Shared bucket layers " + icons.keySet());
+    }
+
     static void renderers() {
         var shot = ENTITY_TYPE.getValue(Identifier.parse("example:new_shot"));
         if (shot == null) return;
+        bows();
+        buckets();
         var tile = BLOCK_ENTITY_TYPE.getValueOrThrow(Identifier.parse("example:new_storage"));
         if (!(RenderManager.instance.getEntityClassRenderObject(shot.implementation()) instanceof RenderSnowball)
                 || TileEntityRenderer.instance.getSpecialRendererForClass(tile.implementation()) == null

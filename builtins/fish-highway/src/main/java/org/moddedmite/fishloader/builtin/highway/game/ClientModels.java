@@ -17,6 +17,17 @@ import static net.minecraft.core.registries.BuiltInRegistries.*;
 public final class ClientModels {
     private record Cube(List<List<Icon>> states, List<Icon> inventory) {}
     private static volatile Map<Block, Cube> blocks = Map.of();
+    private static volatile Map<Item, List<Icon>> pulls = Map.of();
+
+    public static Icon bowFrame(Item bow, int stage) {
+        var frames = pulls.get(bow);
+        return frames == null || stage < 0 || stage >= frames.size() ? null : frames.get(stage);
+    }
+
+    public static int bowStage(float pull) {
+        return pull >= 0.9F ? 2 : pull >= 0.65F ? 1 : pull > 0 ? 0 : -1;
+    }
+
     private static volatile Map<Item, Icon> items = Map.of();
 
     private static final Map<Identifier,List<Icon>> extra = new HashMap<>();
@@ -93,6 +104,13 @@ public final class ClientModels {
     /** Register before stitching, then publish only sprites present in the finished atlas. */
     public static Runnable prepare(ResourceManager manager, boolean block, IconRegister atlas, Function<String, Icon> lookup) {
         ModelEvent.prepare(block, atlas);
+        var bows = new IdentityHashMap<Item, List<String>>();
+        if (!block) ModelBindings.bows.forEach((bow, directory) -> {
+            String base = directory + "/pulling_";
+            var names = List.of(base + "0", base + "1", base + "2");
+            names.forEach(atlas::registerIcon);
+            bows.put(bow, names);
+        });
         Runnable particles = block ? ParticleSprites.prepare(manager, atlas, lookup) : () -> {};
         var resolver = new ModelResolver(id -> read(manager, "models", id));
         var independent = new HashMap<Identifier,List<String>>();
@@ -151,7 +169,17 @@ public final class ClientModels {
                 } catch (RuntimeException e) { warn(id, e); }
             });
             if (block) blocks = cubes;
-            else items = flat;
+            else {
+                var frames = new IdentityHashMap<Item, List<Icon>>();
+                bows.forEach((bow, names) -> {
+                    var icons = names.stream().map(lookup).toList();
+                    for (int i = 0; i < names.size(); i++)
+                        if (icons.get(i) == null || !names.get(i).equals(icons.get(i).getIconName())) return;
+                    frames.put(bow, icons);
+                });
+                pulls = frames;
+                items = flat;
+            }
             ModEvents.broadcast(() -> new ModelEvent.BakingCompleted(block));
         };
     }

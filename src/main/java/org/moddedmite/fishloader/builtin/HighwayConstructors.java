@@ -35,7 +35,8 @@ public final class HighwayConstructors {
     private HighwayConstructors() {}
 
     public static boolean targets(String name) {
-        return name.equals("net.minecraft.Enchantment") || name.equals("net.minecraft.Material") || name.equals("net.minecraft.Curse")
+        return name.equals("net.minecraft.ItemBow") || name.equals("net.minecraft.ItemArrow")
+                || name.equals("net.minecraft.Enchantment") || name.equals("net.minecraft.Material") || name.equals("net.minecraft.Curse")
                 || name.equals("net.minecraft.ServerPlayer") || name.equals("net.minecraft.DamageSource")
                 || name.equals("net.minecraft.EntityLivingBase") || name.equals("net.minecraft.World")
                 || name.equals("net.minecraft.Chunk") || name.equals("net.minecraft.ItemStack")
@@ -94,6 +95,10 @@ public final class HighwayConstructors {
     }
 
     private static void apply(ClassNode node, boolean extensions) {
+        if (node.name.equals(ITEM + "Bow") || node.name.equals(ITEM + "Arrow")) {
+            addArcheryConstructor(node);
+            return;
+        }
         String extension = switch (node.name) {
             case "net/minecraft/EntityLivingBase" -> "net/neoforged/neoforge/common/extensions/ILivingEntityExtension";
             case "net/minecraft/DamageSource" -> "net/neoforged/neoforge/common/extensions/IDamageSourceExtension";
@@ -227,11 +232,29 @@ public final class HighwayConstructors {
         node.methods.add(method);
     }
 
+    private static void addArcheryConstructor(ClassNode node) {
+        String descriptor = "(L" + PROPERTIES + ";)V";
+        if (constructor(node, descriptor) != null) return;
+        var ctor = new MethodNode(ACC_PUBLIC, "<init>", descriptor, null, null);
+        ctor.visitVarInsn(ALOAD, 0);
+        ctor.visitMethodInsn(INVOKESTATIC, CONTEXT, "takeItemId", "()I", false);
+        ctor.visitVarInsn(ALOAD, 1);
+        ctor.visitInsn(node.name.equals(ITEM + "Arrow") ? ICONST_1 : ICONST_0);
+        ctor.visitMethodInsn(INVOKEVIRTUAL, PROPERTIES, "archeryMaterial", "(Z)Lnet/minecraft/Material;", false);
+        ctor.visitMethodInsn(INVOKESPECIAL, node.name, "<init>", "(ILnet/minecraft/Material;)V", false);
+        ctor.visitVarInsn(ALOAD, 0);
+        ctor.visitVarInsn(ALOAD, 1);
+        ctor.visitMethodInsn(INVOKEVIRTUAL, ITEM, "highway$applyProperties", descriptor, false);
+        ctor.visitInsn(RETURN);
+        ctor.visitMaxs(4, 2);
+        node.methods.add(ctor);
+    }
+
     private static void addPropertiesConstructor(ClassNode node) {
         String descriptor = "(L" + PROPERTIES + ";)V";
         if (constructor(node, descriptor) != null) return;
         node.interfaces.add(COMPONENT + "DataComponentHolder");
-        node.fields.add(new FieldNode(ACC_PRIVATE | ACC_FINAL, "highway$defaults", MAP, null, null));
+        node.fields.add(new FieldNode(ACC_PRIVATE, "highway$defaults", MAP, null, null));
         var getter = new MethodNode(ACC_PUBLIC, "getComponents", "()" + MAP, null, null);
         getter.visitVarInsn(ALOAD, 0);
         getter.visitVarInsn(ALOAD, 0);
@@ -251,6 +274,14 @@ public final class HighwayConstructors {
         method.visitVarInsn(ALOAD, 1);
         method.visitMethodInsn(INVOKEVIRTUAL, PROPERTIES, "validate", "()Ljava/lang/String;", false);
         method.visitMethodInsn(INVOKESPECIAL, ITEM, "<init>", "(Ljava/lang/String;)V", false);
+        method.visitVarInsn(ALOAD, 0);
+        method.visitVarInsn(ALOAD, 1);
+        method.visitMethodInsn(INVOKEVIRTUAL, ITEM, "highway$applyProperties", descriptor, false);
+        method.visitInsn(RETURN);
+        method.visitMaxs(2, 2);
+        node.methods.add(method);
+
+        method = new MethodNode(ACC_FINAL, "highway$applyProperties", descriptor, null, null);
         method.visitVarInsn(ALOAD, 0);
         method.visitVarInsn(ALOAD, 1);
         method.visitMethodInsn(INVOKEVIRTUAL, PROPERTIES, "buildComponents", "()" + MAP, false);
@@ -301,7 +332,7 @@ public final class HighwayConstructors {
     }
 
     private static void enhance(Path input, Path output) throws IOException {
-        var missing = new HashSet<>(Set.of(BLOCK + ".class", ITEM + ".class", ITEM + "Stack.class",
+        var missing = new HashSet<>(Set.of(BLOCK + ".class", ITEM + ".class", ITEM + "Stack.class", ITEM + "Bow.class", ITEM + "Arrow.class",
                 "net/minecraft/EntityLivingBase.class", "net/minecraft/DamageSource.class", "net/minecraft/Enchantment.class",
                 "net/minecraft/Material.class", "net/minecraft/Curse.class", "net/minecraft/ServerPlayer.class",
                 "net/minecraft/World.class", "net/minecraft/Chunk.class", "net/minecraft/Entity.class", "net/minecraft/TileEntity.class"));

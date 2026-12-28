@@ -214,6 +214,7 @@ public final class HighwayExports {
             "net.minecraft.world.level.block.DispenserBlock",
             "net.neoforged.neoforge.fluids.FluidContact",
             "net.neoforged.neoforge.fluids.FluidBucketItem",
+            "net.neoforged.neoforge.fluids.SharedBucketItem",
             "net.neoforged.neoforge.transfer.fluid.RegisterFluidBucketsEvent",
             "net.minecraft.world.level.block.BucketPickup",
             "net.minecraft.world.level.block.LiquidBlockContainer",

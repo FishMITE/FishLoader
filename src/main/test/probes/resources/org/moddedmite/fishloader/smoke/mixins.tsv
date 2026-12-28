@@ -184,6 +184,8 @@ fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.LootCa
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.EntityLootMixin	net.minecraft.EntityLivingBase	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.HarvestLootMixin	net.minecraft.ItemInWorldManager	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.ExplosionLootMixin	net.minecraft.Explosion	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.BowIcons	net.minecraft.ItemBow	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.BowLayers	net.minecraft.ItemRenderer	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.ModelAtlasMixin	net.minecraft.TextureMap	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.BlockModelMixin	net.minecraft.Block	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.FlatModelMixin	net.minecraft.Item	applied
@@ -307,6 +309,8 @@ fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.BrewProgress	n
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.AnvilIngredient	net.minecraft.SlotRepairOrEnchantConsumable	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.AnvilMenu	net.minecraft.ContainerRepair	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.AnvilTake	net.minecraft.ContainerRepairINNER2	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.ArrowInventory	net.minecraft.InventoryPlayer	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.BowUse	net.minecraft.Item	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.FishingCast	net.minecraft.ItemFishingRod	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.FishingHook	net.minecraft.EntityFishHook	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.DrinkSignal	net.minecraft.EntityPlayer	applied

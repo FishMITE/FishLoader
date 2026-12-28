@@ -63,7 +63,7 @@ public final class FluidUtil {
     public static Boolean useBucket(EntityPlayer player, float partial, boolean ctrl) {
         var stack=player.getHeldItemStack();
         var item=stack.getItem();
-        var content=BucketResourceHandler.contents(item);
+        var content=BucketResourceHandler.contents(stack);
         boolean empty=BucketResourceHandler.empty(item);
         if (!empty && !(content instanceof FlowingFluid) && !(item instanceof net.minecraft.ItemBucket)) return null;
         var hit=player.getSelectedObject(partial,true);

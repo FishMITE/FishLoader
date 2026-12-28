@@ -98,6 +98,7 @@ public final class EventProbe {
         var resources = net.minecraft.server.ReloadableServerResources.current();
         var treasure = BuiltInRegistries.ENCHANTMENT.getValueOrThrow(Identifier.parse("example:treasure"));
         var rod = new net.minecraft.ItemStack(BuiltInRegistries.ITEM.getValueOrThrow(Identifier.parse("example:river_rod")));
+        verifyArchery();
         rod.addEnchantment(treasure,1);
         rod.setItemDamage(1);
         var bus = net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
@@ -116,8 +117,19 @@ public final class EventProbe {
         var cells=new ItemStacksResourceHandler(1);
         var held=ItemAccess.forHandlerIndex(cells,0);
         tanks.set(0,FluidResource.of(HighwayMod.ExampleFluids.acid.get()),1000);
-        cells.set(0,ItemResource.of(Item.bucketCopperEmpty),1);
+        cells.set(0,ItemResource.of(Item.bucketSilverEmpty),1);
         if (FluidUtil.interactWithFluidHandler(held,tanks,null)) throw new AssertionError("Unpaired bucket");
+        cells.set(0,ItemResource.of(Item.bucketCopperEmpty),1);
+        var copper = HighwayMod.ExampleFluids.copper.get();
+        if (!FluidUtil.interactWithFluidHandler(held,tanks,null) || !held.getResource().is(copper))
+            throw new AssertionError("Shared bucket fill");
+        var full = held.getResource().toStack();
+        var restored = net.minecraft.ItemStack.loadItemStackFromNBT(full.writeToNBT(new net.minecraft.NBTTagCompound()));
+        cells.set(0,ItemResource.of(restored),1);
+        if (copper.fluid(restored) != HighwayMod.ExampleFluids.acid.get()
+                || !FluidUtil.interactWithFluidHandler(held,tanks,null)
+                || !held.getResource().equals(ItemResource.of(Item.bucketCopperEmpty)))
+            throw new AssertionError("Shared bucket persistence and drain");
         cells.set(0,ItemResource.of(Item.bucketIronEmpty),1);
         if (!FluidUtil.interactWithFluidHandler(held,tanks,null)
                 || !held.getResource().is(HighwayMod.ExampleFluids.bucket.get())
@@ -635,5 +647,30 @@ public final class EventProbe {
                 }
             }
         }
+    }
+
+    private static void verifyArchery() {
+        var bow = new net.minecraft.ItemStack(BuiltInRegistries.ITEM.getValueOrThrow(Identifier.parse("example:river_bow")));
+        var arrow = BuiltInRegistries.ITEM.getValueOrThrow(Identifier.parse("example:river_arrow"));
+        var plain = new net.minecraft.ItemStack(BuiltInRegistries.ITEM.getValueOrThrow(Identifier.parse("example:reed_bow")));
+        if (plain.getMaxItemUseDuration() != bow.getMaxItemUseDuration()
+                || plain.getItem().getItemInUseAction(plain, null) != net.minecraft.EnumItemInUseAction.BOW)
+            throw new AssertionError("Bow ability");
+        var reed = BuiltInRegistries.ITEM.getValueOrThrow(Identifier.parse("example:reed_arrow"));
+        var inventory = new net.minecraft.InventoryPlayer(null) {
+            // No player or world is attached to this isolated inventory.
+            @Override public void setInventorySlotContents(int slot, net.minecraft.ItemStack stack) {
+                mainInventory[slot] = stack;
+            }
+        };
+        inventory.mainInventory[0] = bow;
+        inventory.mainInventory[1] = new net.minecraft.ItemStack(reed);
+        inventory.mainInventory[2] = new net.minecraft.ItemStack(arrow);
+        if (!bow.canPerformAction(net.neoforged.neoforge.common.ItemAbilities.BOW_SHOOT)
+                || inventory.getReadiedArrow() != Item.arrowIron || !inventory.consumeArrow()
+                || inventory.getReadiedArrow() != arrow || !inventory.consumeArrow()
+                || inventory.getReadiedArrow() != null || inventory.consumeArrow())
+            throw new AssertionError("Bow and arrow selection or consumption");
+        System.out.println("Archery verified");
     }
 }

@@ -363,6 +363,9 @@ public final class HighwayMod implements ModInitializer {
         static LiquidBlock block() { return liquid.get(); }
         static final net.neoforged.neoforge.registries.DeferredItem<FluidBucketItem> bucket =
                 items.registerItem("iron_etchant_bucket", p -> new FluidBucketItem(acid,p));
+        static final net.neoforged.neoforge.registries.DeferredItem<SharedBucketItem> copper =
+                items.registerItem("copper_fluid_bucket", p -> new SharedBucketItem(() -> Item.bucketCopperEmpty,
+                        p.texture(Identifier.parse("example:bucket_surface"))));
         static void register(net.neoforged.bus.api.IEventBus bus) {
             var kinds=DeferredRegister.create(Registries.RECIPE_TYPE,"example");
             kinds.register("etching", () -> ETCHING);
@@ -478,6 +481,21 @@ public final class HighwayMod implements ModInitializer {
         var curses = DeferredRegister.createCurses("example");
         var heavySteps = curses.registerSimpleCurse("heavy_steps");
         var bossMark = curses.registerCurse("boss_mark", slot -> new net.minecraft.Curse(slot, "example.boss_mark").setRandomlySelectable(false));
+        items.registerItem("river_bow", net.minecraft.ItemBow::new, p -> p.layeredBow().material(net.minecraft.Material.wood).durability(192));
+        items.registerItem("river_arrow", net.minecraft.ItemArrow::new, p -> p.material(net.minecraft.Material.iron));
+        items.registerItem("reed_bow", p -> new Item(p.layeredBow().stacksTo(1)) {
+            @Override public boolean canPerformAction(ItemStack stack, ItemAbility action) {
+                return action == ItemAbilities.BOW_SHOOT || super.canPerformAction(stack, action);
+            }
+        });
+        items.registerItem("reed_arrow", p -> new Item(p) {
+            @Override public boolean canPerformAction(ItemStack stack, ItemAbility action) {
+                return action == ItemAbilities.ARROW_AMMO || super.canPerformAction(stack, action);
+            }
+            @Override public net.minecraft.ItemArrow getArrowProjectile(ItemStack stack) {
+                return Item.arrowIron;
+            }
+        });
         if (System.getProperty("probe.packRoot") != null) {
             var tiers = DeferredRegister.create(Registries.WORKBENCH_TIER, "example");
             tiers.register("titanium", () -> new WorkbenchTier(titanium.get(), .8f));

@@ -18,7 +18,7 @@ public final class FluidDispenser extends BehaviorDefaultDispenseItem {
         var p=new BlockPos(src.getXInt()+side.getFrontOffsetX(),src.getYInt()+side.getFrontOffsetY(),
                 src.getZInt()+side.getFrontOffsetZ());
         var w=src.getWorld();
-        var fluid=BucketResourceHandler.contents(stack.getItem());
+        var fluid=BucketResourceHandler.contents(stack);
         if (!(fluid instanceof FlowingFluid) && !(FluidState.read(w,p).getType() instanceof FlowingFluid))
             return null;
         var slots=new ItemStacksResourceHandler(java.util.List.of(stack.copy()));
