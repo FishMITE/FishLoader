@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game;
 
+import org.moddedmite.fishloader.builtin.highway.api.HighwayDebug;
 import com.google.gson.GsonBuilder;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -60,7 +61,7 @@ public final class RegistrationDiagnostics {
 
     static void finish(String phase, Throwable failure) {
         try {
-            if (!Boolean.getBoolean("fish.debug.dumpRegistries") && failure == null) return;
+            if (!HighwayDebug.REGISTRIES.enabled() && failure == null) return;
             var dir = Files.createDirectories(Path.of("debug/registries"));
             var gson = new GsonBuilder().setPrettyPrinting().create();
             var index = new TreeMap<String, Object>();

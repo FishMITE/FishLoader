@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game;
 
+import org.moddedmite.fishloader.builtin.highway.api.HighwayDebug;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -197,9 +198,9 @@ final class RegistryReport {
         if (!unresolved.isEmpty()) {
             LOGGER.log(System.Logger.Level.WARNING, "Keeping " + unresolved.size()
                     + " numeric-only slots without registry keys: " + unresolved.keySet().stream().limit(10).toList()
-                    + ". Use -Dfish.debug.dumpRegistries=true for the full report.");
+                    + ". Use -Dfish.debug.highway=registries for the full report.");
         }
-        if (!Boolean.getBoolean("fish.debug.dumpRegistries")) return;
+        if (!HighwayDebug.REGISTRIES.enabled()) return;
         try {
             var dir = Files.createDirectories(Path.of(System.getProperty("user.dir"), "debug", "registries"));
             var gson = new GsonBuilder().setPrettyPrinting().create();

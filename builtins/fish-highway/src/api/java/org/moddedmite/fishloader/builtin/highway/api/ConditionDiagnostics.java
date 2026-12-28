@@ -19,7 +19,7 @@ public final class ConditionDiagnostics {
     private final List<Map<String,Object>> dependencies = new ArrayList<>();
 
     public ConditionDiagnostics(boolean worldgen) {
-        directory = Boolean.getBoolean("fish.debug.dumpConditions")
+        directory = HighwayDebug.CONDITIONS.enabled()
                 ? (worldgen ? "debug/conditions/worldgen" : "debug/conditions") : null;
     }
 

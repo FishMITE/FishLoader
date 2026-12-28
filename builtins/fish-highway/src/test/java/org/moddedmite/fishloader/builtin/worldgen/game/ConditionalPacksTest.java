@@ -80,8 +80,8 @@ class ConditionalPacksTest {
     }
 
     @Test void diagnosticsReportFailuresWithoutPublishingBrokenReloads() throws IOException {
-        String property = "fish.debug.dumpConditions";
-        String previous = System.setProperty(property, "true");
+        String property = "fish.debug.highway";
+        String previous = System.setProperty(property, "conditions");
         try {
             var file = conditional("extra/dimension/test.json", "{}");
             var snapshot = loader.reload(42, WorldgenRandom.Algorithm.LEGACY, List.of(base.getParent(), save));

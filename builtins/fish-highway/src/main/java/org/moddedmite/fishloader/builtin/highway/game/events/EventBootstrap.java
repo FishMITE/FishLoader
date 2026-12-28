@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.events;
 
+import org.moddedmite.fishloader.builtin.highway.api.HighwayDebug;
 import java.io.IOException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -89,7 +90,7 @@ public final class EventBootstrap implements Consumer<List<ModContainer>> {
                     throw new IllegalStateException(id + " subscriber " + method, failure);
                 }
             });
-            if (Boolean.getBoolean("fish.events.trace")) {
+            if (HighwayDebug.EVENTS.enabled()) {
                 System.out.println("[fish-highway] mod=%s bus=%s event=%s priority=%s receiveCanceled=%s handler=%s#%s".formatted(
                         id, local ? "mod" : "game", event.getName(), sub.priority(), sub.receiveCanceled(),
                         type.getName(), method.getName()));

@@ -24,7 +24,7 @@ class LaunchTest {
         String peer = System.getProperty("probe.eventPeer");
         String mods = peerFirst ? peer + File.pathSeparator + highway : highway + File.pathSeparator + peer;
         run(dir, classpath(side), Map.of("minecraft.path", GAME, "fabric.addMods", mods,
-                "fish.debug.disableModIds", "fish-legacy", "fish.events.trace", true, "fish.debug.dumpConditions", true),
+                "fish.debug.disableModIds", "fish-legacy", "fish.debug.highway", "events,conditions"),
                 "smoke.HighwayProbe", side).expect("EVENT_PEER_VERIFIED", "EVENT_SETUP_COMPLETE",
                 "mod=event_peer bus=game", "mod=highway_example bus=mod", "CONDITIONAL_DATA_VERIFIED peer=true");
         var reports = dir.resolve("debug/conditions");
@@ -72,8 +72,7 @@ class LaunchTest {
             Path report = game.resolve("debug");
             run(game, classpath("server"), Map.of("minecraft.path", GAME,
                     "fabric.addMods", mods, "fish.debug.disableModIds", "fish-legacy",
-                    "fish.debug.dumpRegistries", "true",
-                    "fish.debug.dumpConditions", "true"), "smoke.HighwayProbe", "server").expect("EVENT_PEER_VERIFIED");
+                    "fish.debug.highway", "registries,conditions"), "smoke.HighwayProbe", "server").expect("EVENT_PEER_VERIFIED");
             assertTrue(Files.readString(report.resolve("registries/deferred.json")).contains("event_peer:token"));
             assertTrue(Files.readString(report.resolve("registries/index.json")).contains("example:spell_registered"));
             assertTrue(Files.readString(report.resolve("conditions/index.json")).contains("\"success\":true"));
@@ -329,7 +328,7 @@ class LaunchTest {
                       {"6000":"wrong:manual", "3005":"compat:aliased_block"}
                       """);
         }
-        var result = run(dir, classpath(side), Map.of("minecraft.path", GAME, "fish.debug.dumpRegistries", true,
+        var result = run(dir, classpath(side), Map.of("minecraft.path", GAME, "fish.debug.highway", "registries",
                 "fabric.addMods", System.getProperty("probe.highwayMod")),
                 "smoke.HighwayLegacyProbe", side, order);
         if (order.equals("conflict")) {

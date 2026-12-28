@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game;
 
+import org.moddedmite.fishloader.builtin.highway.api.HighwayDebug;
 import com.google.gson.JsonElement;
 import com.mojang.serialization.JsonOps;
 import java.io.IOException;
@@ -54,7 +55,7 @@ public final class TagLoader<T> {
             var loader = new TagLoader<>(registry, conditions);
             try {
                 var result = loader.readAll(resources, DataFiles.REPORT);
-                if (Boolean.getBoolean("fish.debug.dumpRegistries")) {
+                if (HighwayDebug.REGISTRIES.enabled()) {
                     var tags = new java.util.TreeMap<String, Object>();
                     result.forEach((key, members) -> tags.put(key.identifier().toString(), Map.of(
                             "sources", loader.sources.get(key.identifier()),
