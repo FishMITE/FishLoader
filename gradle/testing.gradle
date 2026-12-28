@@ -194,9 +194,22 @@ ext.configureModuleTests = { Project module ->
     tasks.named('checkBuiltinBaseline') { dependsOn module.tasks.named('test') }
 }
 
-def config = project(':config')
-config.sourceSets.test.java.setSrcDirs([file('tests/unit/config/java')])
-configureModuleTests(config)
+def loader = project(':loader')
+loader.sourceSets.test.java.setSrcDirs([file('tests/unit/config/java')])
+configureModuleTests(loader)
+loader.configurations.testImplementation.extendsFrom(loader.configurations.loaderApiImplementation)
+loader.sourceSets.test.compileClasspath = loader.configurations.testCompileClasspath
+loader.sourceSets.test.runtimeClasspath = files(loader.sourceSets.test.output, loader.configurations.testRuntimeClasspath)
+// Keep the standalone configuration tests isolated from FishLoader and the builtins.
+def configClasses = tasks.register('prepareConfigTestClasses', Sync) {
+    into layout.buildDirectory.dir('config-test-classes')
+    from(project(':loader').sourceSets.main.output.classesDirs) {
+        include 'net/neoforged/neoforge/common/ModConfigSpec*.class'
+        include 'net/xiaoyu233/fml/config/ConfigAccess*.class', 'net/xiaoyu233/fml/config/ConfigDraft*.class'
+        include 'net/xiaoyu233/fml/config/VideoSettingsRegistry*.class'
+    }
+}
+loader.dependencies.add('testImplementation', files(configClasses, project(':loader-compat').sourceSets.legacyConfig.output.classesDirs))
 
 tasks.register('checkEventsRelease') {
     group = 'verification'

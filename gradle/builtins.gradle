@@ -6,6 +6,16 @@ def declarations = fileTree('builtins') {
 }
 def runtimeProjects = modules.collect { project(":builtins:$it") }.findAll { it.file('builtin.json').isFile() }
 def implementations = runtimeProjects.collectEntries { [(it.name): it] }
+sourceSets {
+    builtinTools {
+        def parser = files(loaderCoreClasses, configurations.shaded.incoming.artifactView {
+            componentFilter { id -> id instanceof ModuleComponentIdentifier && id.module in ['gson', 'asm', 'asm-commons'] }
+        }.files)
+        compileClasspath += parser
+        runtimeClasspath += parser
+    }
+}
+
 apply from: 'gradle/builtin-access.gradle'
 implementations.values().each { mod ->
     mod.pluginManager.apply('org.moddedmite.fishloader.builtin')
@@ -67,21 +77,11 @@ def exportedClasses = files(runtimeProjects.collect { it.sourceSets.api.output.c
     }
 }
 
-sourceSets {
-    builtinIndex {
-        def parser = files(loaderCoreClasses, configurations.shaded.incoming.artifactView {
-            componentFilter { id -> id instanceof ModuleComponentIdentifier && id.module in ['gson', 'asm', 'asm-commons'] }
-        }.files)
-        compileClasspath += parser
-        runtimeClasspath += parser
-    }
-}
-
 def catalog = 'META-INF/fishloader/builtins'
 def index = tasks.register('generateBuiltinIndex', JavaExec) {
     group = 'build'
     description = 'Validate builtin declarations and generate the ordered loader index.'
-    classpath = sourceSets.builtinIndex.runtimeClasspath
+    classpath = sourceSets.builtinTools.runtimeClasspath
     mainClass = 'org.moddedmite.fishloader.builtin.GenerateBuiltinIndex'
     inputs.property('modules', modules)
     inputs.files(declarations).withPathSensitivity(PathSensitivity.RELATIVE)
@@ -188,7 +188,7 @@ tasks.named('checkBuiltinBaseline') { dependsOn boundaries }
 def eventIndex = tasks.register('generateEventIndex', JavaExec) {
     group = 'documentation'
     description = 'Index concrete game and mod events, JVM methods and legacy counterparts.'
-    classpath = sourceSets.builtinIndex.runtimeClasspath
+    classpath = sourceSets.builtinTools.runtimeClasspath
     mainClass = 'org.moddedmite.fishloader.builtin.GenerateEventIndex'
     def roots = files(runtimeProjects.collect { it.sourceSets.main.output.classesDirs }, exportedClasses)
     inputs.files(roots).withPathSensitivity(PathSensitivity.RELATIVE)

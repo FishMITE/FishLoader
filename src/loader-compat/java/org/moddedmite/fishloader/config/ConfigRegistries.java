@@ -53,9 +53,4 @@ public final class ConfigRegistries {
     public static synchronized List<ConfigRegistry> snapshot() {
         return List.copyOf(registries);
     }
-
-    public static void reloadAll() {
-        // Mod callbacks can register more configs while a reload is in progress.
-        net.xiaoyu233.fml.config.ConfigAccess.reloadAll(message -> System.getLogger("fish-config").log(System.Logger.Level.INFO, message));
-    }
 }

@@ -67,6 +67,11 @@ public final class ConfigAccess {
         return List.copyOf(all);
     }
 
+    public static void reloadAll() {
+        // Mod callbacks can register more configs while a reload is in progress.
+        reloadAll(message -> System.getLogger("fish-config").log(System.Logger.Level.INFO, message));
+    }
+
     public static void reloadAll(Consumer<String> report) {
         for (var file : files()) {
             String name = file.getPathToConfigFile().getName();

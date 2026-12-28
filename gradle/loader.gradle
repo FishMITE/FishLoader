@@ -1,13 +1,7 @@
 // Parent-loaded projects are compiled separately and assembled once by the root.
-def config = project(':config')
-def api = project(':loader-api')
 def core = project(':loader')
 def compat = project(':loader-compat')
-def mapping = project(':mapping')
-def lwjglTransform = project(':lwjgl-transform')
-def diagnostics = project(':diagnostics')
-def startup = [mapping, lwjglTransform, diagnostics]
-def components = [config, api, core, compat] + startup
+def components = [core, compat]
 components.each { component ->
     component.pluginManager.apply('java-library')
     component.layout.buildDirectory.set(layout.buildDirectory.dir(component.name))
@@ -20,17 +14,84 @@ components.each { component ->
     sourceSets.main.output.dir(compile.flatMap { it.destinationDirectory })
     tasks.named('compileJava') { dependsOn compile }
 }
-ext.loaderJavaSources = components.collect { it.sourceSets.main.java }
+// ModInitializer exposes legacy configuration types before the other facades can compile.
+def legacyPaths = ['net/xiaoyu233/fml/config/**', 'net/xiaoyu233/fml/util/FieldReference.java',
+                   'org/moddedmite/fishloader/config/**']
+def lateFacades = ['net/xiaoyu233/fml/config/Configs.java', 'net/xiaoyu233/fml/config/InjectionConfig.java']
+def legacyConfig = compat.sourceSets.create('legacyConfig') {
+    java.setSrcDirs([compat.file('java')])
+    java.include(legacyPaths)
+    java.exclude(lateFacades)
+}
+compat.sourceSets.main.java.exclude { entry -> !entry.directory && legacyConfig.java.contains(entry.file) }
+def legacyClasses = legacyConfig.output.classesDirs
+compat.tasks.named('jar') { from legacyClasses }
+sourceSets.main.output.dir(legacyClasses.singleFile, builtBy: compat.tasks.named('compileLegacyConfigJava'))
+// Mapping and LWJGL transformers need the API before the rest of the loader can compile.
+def apiPaths = ['net/fabricmc/api/**', 'net/fabricmc/loader/api/**',
+                'net/fabricmc/loader/impl/util/DefaultLanguageAdapter.java',
+                'net/fabricmc/loader/impl/util/version/**',
+                'net/fabricmc/loader/util/version/SemanticVersionImpl.java',
+                'net/fabricmc/loader/util/version/VersionParsingException.java',
+                'net/xiaoyu233/fml/LifecyclePhase.java', 'org/moddedmite/fishloader/api/Loader.java',
+                'org/moddedmite/fishloader/api/internal/LoaderAccess.java']
+def loaderApi = core.sourceSets.create('loaderApi') {
+    java.setSrcDirs([core.file('java')])
+    java.include(apiPaths)
+}
+core.sourceSets.main.java.exclude(apiPaths)
+def apiClasses = loaderApi.output.classesDirs
+core.tasks.named('jar') { from apiClasses }
+sourceSets.main.output.dir(apiClasses.singleFile, builtBy: core.tasks.named('compileLoaderApiJava'))
+dependencies.add('apiProbeCompileOnly', files(apiClasses, legacyClasses))
+// The LWJGL transformer needs runtime mappings before the loader can compile.
+def mappingPaths = ['net/xiaoyu233/fml/mapping/RuntimeNamespace.java',
+                    'net/xiaoyu233/fml/mapping/FishMappingResolver.java',
+                    'net/xiaoyu233/fml/mapping/CachedMappedJar.java',
+                    'net/xiaoyu233/fml/mapping/MappingSnapshot.java',
+                    'net/xiaoyu233/fml/util/MITEReleaseReader.java',
+                    'net/xiaoyu233/fml/util/MITEReleaseAccess.java',
+                    'net/xiaoyu233/fml/util/ModRemapper.java',
+                    'org/moddedmite/fishloader/mapping/**']
+def mapping = core.sourceSets.create('mapping') {
+    java.setSrcDirs([core.file('java')])
+    java.include(mappingPaths)
+}
+core.sourceSets.main.java.exclude(mappingPaths)
+def mappingClasses = mapping.output.classesDirs
+def compileMapping = core.tasks.named(mapping.compileJavaTaskName, JavaCompile) {
+    options.release = 25
+    options.encoding = 'UTF-8'
+}
+core.tasks.named('jar') { from mappingClasses }
+sourceSets.main.output.dir(compileMapping.flatMap { it.destinationDirectory })
+
+// These classes run in the parent loader, including on servers without LWJGL.
+def transformPaths = ['net/xiaoyu233/fml/classloading/Lwjgl3Transformer.java',
+                      'net/xiaoyu233/fml/classloading/LegacyGlMethods.java',
+                      'org/moddedmite/fishloader/lwjgl/ClientLibraries.java']
+sourceSets.lwjgl3.java.exclude(transformPaths)
+def transform = sourceSets.create('lwjglTransform') {
+    java.setSrcDirs([file('src/lwjgl3/java')])
+    java.include(transformPaths)
+}
+def compileTransform = tasks.named(transform.compileJavaTaskName, JavaCompile) {
+    options.release = 25
+    options.encoding = 'UTF-8'
+}
+sourceSets.main.output.dir(compileTransform.flatMap { it.destinationDirectory })
+def transformClasses = transform.output.classesDirs
+ext.loaderJavaSources = components.collect { it.sourceSets.main.java } + [legacyConfig.java, loaderApi.java, mapping.java, transform.java]
 // Assembly and unpacked launches include the old facades. Builtins and index code cannot import them.
-ext.loaderCoreClasses = files((components - compat).collect { it.sourceSets.main.output.classesDirs })
+ext.loaderCoreClasses = files(apiClasses, legacyClasses, mappingClasses, transformClasses, core.sourceSets.main.output.classesDirs)
 ext.loaderClasses = files(loaderCoreClasses, compat.sourceSets.main.output.classesDirs)
 
+core.dependencies.add('loaderApiCompileOnly', legacyClasses)
 // These four direct dependencies are also supplied by the locked shaded distribution.
-config.dependencies.add('api', libs.gson) { transitive = false }
-config.dependencies.add('api', libs.commonsLang3) { transitive = false }
-config.dependencies.add('compileOnly', libs.jsr305) { transitive = false }
-config.dependencies.add('implementation', libs.log4jApi) { transitive = false }
-api.dependencies.add('api', config)
+core.dependencies.add('loaderApiImplementation', libs.gson) { transitive = false }
+core.dependencies.add('loaderApiImplementation', libs.commonsLang3) { transitive = false }
+core.dependencies.add('loaderApiCompileOnly', libs.jsr305) { transitive = false }
+core.dependencies.add('loaderApiImplementation', libs.log4jApi) { transitive = false }
 
 ext.lockModuleClasspaths = { Project module, String... names ->
     if (module.repositories.empty) module.repositories.mavenCentral()
@@ -42,7 +103,7 @@ ext.lockModuleClasspaths = { Project module, String... names ->
     }
 }
 
-[config, api].each { lockModuleClasspaths(it, 'compileClasspath', 'runtimeClasspath') }
+lockModuleClasspaths(core, 'loaderApiCompileClasspath', 'loaderApiRuntimeClasspath')
 
 // Select exact modules from the distribution lock without pulling the full shaded classpath into startup.
 def shadedModules = { String... modules ->
@@ -50,14 +111,14 @@ def shadedModules = { String... modules ->
         componentFilter { id -> id instanceof ModuleComponentIdentifier && modules.contains(id.module) }
     }.files
 }
-def startupLibraries = [
-        (mapping): files(api.sourceSets.main.output.classesDirs, config.sourceSets.main.output.classesDirs,
-                shadedModules('asm', 'guava', 'log4j-api', 'mapping-io', 'tiny-remapper')),
-        (lwjglTransform): files(api.sourceSets.main.output.classesDirs, mapping.sourceSets.main.output.classesDirs,
-                shadedModules('asm', 'asm-commons')),
-        (diagnostics): files(config.sourceSets.main.output.classesDirs, shadedModules('asm', 'asm-tree', 'log4j-api'))
-]
-startupLibraries.each { component, classpath -> component.dependencies.add('compileOnly', classpath) }
+def legacyLibraries = shadedModules('gson', 'commons-lang3', 'jsr305', 'log4j-api')
+compat.dependencies.add('legacyConfigCompileOnly', legacyLibraries)
+def mappingLibraries = files(legacyClasses, apiClasses,
+        shadedModules('asm', 'guava', 'log4j-api', 'mapping-io', 'tiny-remapper'))
+core.dependencies.add('mappingCompileOnly', mappingLibraries)
+def transformLibraries = files(apiClasses, mappingClasses,
+        shadedModules('asm', 'asm-commons'))
+dependencies.add('lwjglTransformCompileOnly', transformLibraries)
 
 def checkClasspaths = { allowed ->
     allowed.each { component, libraries ->
@@ -69,13 +130,18 @@ def checkClasspaths = { allowed ->
 def checkStartup = tasks.register('checkStartupComponents') {
     group = 'verification'
     description = 'Compile startup components without the loader, builtins, game or graphics libraries.'
-    dependsOn startup.collect { it.tasks.named('compileJava') }
-    doLast { checkClasspaths(startupLibraries) }
+    dependsOn compileTransform, compileMapping
+    doLast {
+        [(compileMapping): mappingLibraries, (compileTransform): transformLibraries].each { task, libraries ->
+            def extras = task.get().classpath.files - libraries.files
+            if (extras) throw new GradleException("Unexpected ${task.get().path} compile dependencies: $extras")
+        }
+    }
 }
 
 core.sourceSets.main.java.srcDir(tasks.named('generateLoaderVersion'))
-def coreLibraries = files(sourceSets.bootstrap.output, configurations.shaded, config.sourceSets.main.output.classesDirs,
-        api.sourceSets.main.output.classesDirs, startup.collect { it.sourceSets.main.output.classesDirs })
+def coreLibraries = files(sourceSets.bootstrap.output, configurations.shaded, legacyClasses,
+        apiClasses, mappingClasses, transformClasses)
 core.dependencies.add('compileOnly', coreLibraries)
 def compatLibraries = files(loaderCoreClasses, configurations.shaded)
 compat.dependencies.add('compileOnly', compatLibraries)
@@ -84,10 +150,7 @@ def checkLoaderCore = tasks.register('checkLoaderCore') {
     group = 'verification'
     description = 'Compile the loader and its libraries without game or builtin dependencies.'
     dependsOn checkStartup, core.tasks.named('compileJava')
-    def publicLibraries = shadedModules('gson', 'commons-lang3')
     def allowed = [
-            (config): files(publicLibraries, shadedModules('jsr305', 'log4j-api')),
-            (api): files(config.sourceSets.main.output.classesDirs, publicLibraries),
             (core): coreLibraries,
             (compat): compatLibraries
     ]

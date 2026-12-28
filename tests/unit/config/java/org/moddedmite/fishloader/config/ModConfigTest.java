@@ -38,7 +38,7 @@ class ModConfigTest {
             assertFalse(Thread.holdsLock(ConfigRegistries.class));
             next.register();
         });
-        ConfigRegistries.reloadAll();
+        net.xiaoyu233.fml.config.ConfigAccess.reloadAll();
         assertEquals(1, nextCalls.get());
         assertEquals(1, initial.size());
         assertEquals(2, ConfigRegistries.snapshot().size());

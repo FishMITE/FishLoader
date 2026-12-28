@@ -1,20 +1,22 @@
 // Only public API trees are shared. Select from the owning project, even for split packages.
 def shared = tasks.register('prepareBuiltinApi', Sync) {
     into layout.buildDirectory.dir('builtin-api')
-    from(project(':loader-api').sourceSets.main.output.classesDirs) {
+    from(project(':loader').sourceSets.loaderApi.output.classesDirs) {
         include 'net/fabricmc/api/**', 'net/fabricmc/loader/api/**',
                 'org/moddedmite/fishloader/api/Loader.class', 'net/xiaoyu233/fml/LifecyclePhase.class'
         exclude '**/internal/**'
     }
-    from(project(':config').sourceSets.main.output.classesDirs) {
-        include 'net/xiaoyu233/fml/config/VideoSettingsRegistry*.class'
-        include 'net/xiaoyu233/fml/config/ConfigAccess*.class', 'net/xiaoyu233/fml/config/ConfigDraft*.class'
-        include 'net/neoforged/neoforge/common/ModConfigSpec*.class'
+    from(project(':loader-compat').sourceSets.legacyConfig.output.classesDirs) {
         include 'net/xiaoyu233/fml/util/FieldReference.class'
         ['Codec', 'Config', 'Config$ReadResult', 'ConfigCategory', 'ConfigEntry', 'ConfigLoadResult',
          'ConfigRegistry', 'ConfigRoot', 'ConfigValue', 'ModConfig', 'RangedConfigEntry', 'ValueCodec'].each {
             include "net/xiaoyu233/fml/config/${it}.class"
         }
+    }
+    from(project(':loader').sourceSets.main.output.classesDirs) {
+        include 'net/xiaoyu233/fml/config/VideoSettingsRegistry*.class'
+        include 'net/xiaoyu233/fml/config/ConfigAccess*.class', 'net/xiaoyu233/fml/config/ConfigDraft*.class'
+        include 'net/neoforged/neoforge/common/ModConfigSpec*.class'
     }
 }
 def mixinApi = tasks.register('prepareBuiltinMixinApi', Sync) {
@@ -33,7 +35,7 @@ def mixinApi = tasks.register('prepareBuiltinMixinApi', Sync) {
 }
 def mixinPluginApi = tasks.register('prepareBuiltinMixinPluginApi', Sync) {
     into layout.buildDirectory.dir('builtin-mixin-plugin-api')
-    from(project(':loader-api').sourceSets.main.output.classesDirs) {
+    from(project(':loader').sourceSets.loaderApi.output.classesDirs) {
         include 'net/fabricmc/loader/util/version/VersionParsingException.class'
     }
     from(project(':loader').sourceSets.main.output.classesDirs) {
@@ -54,11 +56,12 @@ def mixinFullApi = tasks.register('prepareBuiltinMixinFullApi', Sync) {
         include 'org/spongepowered/asm/**'
     }
 }
-sourceSets { builtinChecker }
 def checker = tasks.register('builtinCheckerJar', Jar) {
     archiveClassifier = 'builtin-checker'
     destinationDirectory = layout.buildDirectory.dir('builtin-tools')
-    from sourceSets.builtinChecker.output
+    from(sourceSets.builtinTools.output) {
+        include 'org/moddedmite/fishloader/checker/**', 'META-INF/services/com.sun.source.util.Plugin'
+    }
 }
 
 // Loader exceptions and their removal conditions are tracked in docs/p11-builtin-boundaries.md.

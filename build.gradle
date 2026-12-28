@@ -11,7 +11,7 @@ sourceSets {
     apiProbe { java.srcDirs = ['tests/compatibility/api/java'] }
     bootstrap
     lwjgl3
-    shaderCompiler
+    shaderCompiler { java.srcDirs = ['src/lwjgl3/shaderCompiler'] }
     lwjglCheck {
         java.srcDirs = ['tests/compatibility/lwjgl/java']
         resources.srcDirs = ['tests/compatibility/lwjgl/resources']
@@ -224,7 +224,8 @@ dependencies {
     miteMappings 'org.moddedmite:intermediary:196:v2'
     miteInstaller variantOf(libs.miteInstaller) { artifactType('zip') }
 
-    apiProbeCompileOnly project(':loader-api')
+    apiProbeCompileOnly(libs.gson) { transitive = false }
+    apiProbeCompileOnly(libs.commonsLang3) { transitive = false }
     implementation sourceSets.bootstrap.output
 
     // fastutil is already supplied by launchLibs on both sides.

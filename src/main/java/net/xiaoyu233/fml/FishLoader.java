@@ -75,7 +75,7 @@ public final class FishLoader {
    }
 
    public static void reloadAllConfigs() {
-      ConfigRegistries.reloadAll();
+      net.xiaoyu233.fml.config.ConfigAccess.reloadAll();
    }
 
    public static EnvType getEnvironmentType() {
