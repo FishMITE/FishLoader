@@ -176,17 +176,13 @@ tasks.register('copyLogConfig', Copy) {
 // Exercise the packaged loader in isolation without opening a window or starting a world.
 sourceSets {
     lwjgl3Test {
-        java.srcDirs = ['tests/graphics/lwjgl3/java']
-        resources.srcDirs = ['tests/graphics/lwjgl3/resources']
+        java.srcDirs = ['src/lwjgl3/test/java']
+        resources.srcDirs = ['src/lwjgl3/test/resources']
         compileClasspath += sourceSets.lwjgl3.runtimeClasspath + sourceSets.main.output + configurations.shaded + configurations.vulkanLibraries
     }
-    benchmark {
-        java.srcDirs = ['tests/benchmark/java']
-        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath + configurations.gameCompile + launchLibraries + sourceSets.lwjgl3.output
-    }
     smokeTest {
-        java.srcDirs = ['tests/probes/java', 'tests/compatibility/java']
-        resources.srcDirs = ['tests/probes/resources']
+        java.srcDirs = ['src/main/test/probes/java']
+        resources.srcDirs = ['src/main/test/probes/resources']
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath + configurations.gameCompile + launchLibraries + sourceSets.lwjgl3.output
     }
 }
@@ -234,21 +230,6 @@ tasks.named('check') { dependsOn checkRendererModes }
 ext.probeClasspaths = [client: files(sourceSets.smokeTest.output, clientFiles),
                        server: files(sourceSets.smokeTest.output, serverFiles)]
 apply from: 'gradle/testing.gradle'
-
-// Time the packaged loader in fresh JVMs, keeping game data and caches out of run/.
-tasks.register('benchmarkStartup', JavaExec) {
-    group = 'verification'
-    description = 'Measure startup through mod initialization with empty and populated loader caches.'
-    dependsOn shadowJar, smokeTestClasses, benchmarkClasses
-    workingDir = layout.buildDirectory.dir('benchmark/startup').get().asFile
-    classpath = files(sourceSets.benchmark.output, sourceSets.smokeTest.output, clientFiles)
-    systemProperty 'probe.serverClasspath', files(sourceSets.benchmark.output, sourceSets.smokeTest.output, serverFiles).asPath
-    mainClass = 'smoke.StartupBenchmark'
-    systemProperty 'fishloader.profileStartup', providers.gradleProperty('profileStartup').getOrElse('false')
-    args runConfig.localJar.absolutePath, file('tests/mods/lifecycle').absolutePath,
-            providers.gradleProperty('benchmarkRuns').getOrElse('3')
-    doFirst { workingDir.mkdirs() }
-}
 
 tasks.register('checkLaunchClasspath', JavaExec) {
     group = 'verification'
@@ -303,21 +284,6 @@ tasks.register('smokeJavaCompatibility', JavaExec) {
         def home = providers.gradleProperty("java${version}Home").orElse(providers.environmentVariable("JAVA${version}_HOME"))
         if (home.present) args version.toString(), file(home.get()).absolutePath
     }
-}
-
-tasks.register('benchmarkHighway', JavaExec) {
-    group = 'verification'
-    description = 'Register and verify real block, block item and standalone item instances in an isolated server JVM.'
-    dependsOn shadowJar, smokeTestClasses, prepareMite
-    workingDir = layout.buildDirectory.dir('benchmark/highway').get().asFile
-    doFirst { workingDir.mkdirs() }
-    classpath = probeClasspaths.server
-    mainClass = 'smoke.HighwayCapacityProbe'
-    systemProperty 'probe.capacityTags', providers.gradleProperty('highwayTags').getOrElse('false')
-    systemProperty 'minecraft.path', namedGame.absolutePath
-    systemProperty 'java.awt.headless', true
-    args providers.gradleProperty('highwayBlocks').getOrElse('5000'),
-            providers.gradleProperty('highwayItems').getOrElse('10000')
 }
 
 // Keep the live fixture out of normal launch tasks and the user's run directory.

@@ -75,7 +75,7 @@ def builds = ['a', 'b'].collect { label ->
     def snapshot = tasks.register("snapshot${label.toUpperCase()}", Sync) {
         from(projectDir) {
             include 'build-logic/*.gradle', 'build-logic/gradle.lockfile', 'build-logic/src/**'
-            include '*.gradle', 'gradle.properties', 'gradle.lockfile', 'settings-gradle.lockfile', 'gradle/**', 'src/**', 'tests/**', 'builtins/*/*.json', 'builtins/*/*.gradle', 'builtins/*/gradle.lockfile', 'builtins/*/src/**'
+            include '*.gradle', 'gradle.properties', 'gradle.lockfile', 'settings-gradle.lockfile', 'gradle/**', 'src/**', 'builtins/*/*.json', 'builtins/*/*.gradle', 'builtins/*/gradle.lockfile', 'builtins/*/src/**'
         }
         into root
         outputs.upToDateWhen { false }

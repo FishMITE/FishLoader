@@ -1,7 +1,7 @@
 // Separate from main so providers and their service descriptors never enter the loader jar.
 sourceSets.create('datagen') {
-    java.srcDirs = ['tests/fixtures/datagen/java']
-    resources.srcDirs = ['tests/fixtures/datagen/resources']
+    java.srcDirs = ['src/main/test/datagen/java']
+    resources.srcDirs = ['src/main/test/datagen/resources']
     compileClasspath = files(tasks.named('shadowJar'))
     runtimeClasspath = output + compileClasspath + configurations.gameCompile.incoming.artifactView {
         componentFilter { id -> id instanceof ModuleComponentIdentifier && id.module == 'fastutil' }
@@ -14,7 +14,7 @@ def generated = providers.gradleProperty('dataOutput').orElse('build/generated/d
         classpath = sourceSets.datagen.runtimeClasspath
         mainClass = 'org.moddedmite.fishloader.builtin.datagen.game.DataMain'
         systemProperty 'java.awt.headless', 'true'
-        args '--existing', file('tests/mods/highway').absolutePath
+        args '--existing', file('src/main/test/mods/highway').absolutePath
         args side, '--output', file(generated.get()).absolutePath
         if (providers.gradleProperty('dataExisting').isPresent()) args '--existing', file(providers.gradleProperty('dataExisting').get())
         if (providers.gradleProperty('dataDependencies').isPresent())
@@ -33,8 +33,8 @@ def fixtureRoot = layout.buildDirectory.dir('worldgen-pack-test')
 def fixtureData = tasks.register('generateWorldgenFixture', JavaExec) {
     classpath = sourceSets.datagen.runtimeClasspath
     mainClass = 'org.moddedmite.fishloader.builtin.datagen.game.DataMain'
-    args '--existing', file('tests/mods/highway').absolutePath
-    args '--dependencies', file('tests/worldgen-loom/dependencies.txt')
+    args '--existing', file('src/main/test/mods/highway').absolutePath
+    args '--dependencies', file('src/main/test/datagen/dependencies.txt')
     args '--all', '--mod', 'example', '--output', fixtureRoot.get().asFile.absolutePath
 }
 tasks.register('checkWorldgenPacks', JavaExec) {
@@ -71,7 +71,7 @@ tasks.register('checkDatagenRelease') {
 
 // Use the exact same dimension definitions for offline comparisons and the live R196 probe.
 project(':builtins:fish-highway').tasks.named('test', Test) {
-    def fixture = rootProject.file('tests/mods/dimensions')
+    def fixture = rootProject.file('src/main/test/mods/dimensions')
     inputs.dir(fixture)
     systemProperty 'fish.test.dimensions', fixture.absolutePath
 }

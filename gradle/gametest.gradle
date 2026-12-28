@@ -21,7 +21,7 @@ def module = { String name, String path, String archive, deps ->
 }
 def game = module('FishGameTest', 'dev/fish-gametest', 'fish-gametest', [])
 def framework = module('FishTestFramework', 'dev/fish-testframework', 'fish-testframework', [game])
-def example = module('GameTestExample', 'tests/mods/gametest', 'game-example', [game, framework])
+def example = module('GameTestExample', 'src/main/test/mods/gametest', 'game-example', [game, framework])
 def mods = files(game, framework, example)
 def runRoot = layout.buildDirectory.dir('gametest/runs')
 def launch = layout.buildDirectory.dir('benchmark/highway-live')
