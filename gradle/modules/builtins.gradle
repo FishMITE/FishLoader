@@ -6,37 +6,19 @@ def declarations = fileTree('builtins') {
 }
 def runtimeProjects = modules.collect { project(":builtins:$it") }.findAll { it.file('builtin.json').isFile() }
 def implementations = runtimeProjects.collectEntries { [(it.name): it] }
+ext.builtinProjects = runtimeProjects
 sourceSets {
     builtinTools {
-        def parser = files(loaderCoreClasses, configurations.shaded.incoming.artifactView {
-            componentFilter { id -> id instanceof ModuleComponentIdentifier && id.module in ['gson', 'asm', 'asm-commons'] }
-        }.files)
+        def parser = files(loaderCoreClasses, shadedModules('gson', 'asm', 'asm-commons'))
         compileClasspath += parser
         runtimeClasspath += parser
     }
 }
 
-apply from: 'gradle/builtin-access.gradle'
 implementations.values().each { mod ->
     mod.pluginManager.apply('org.moddedmite.fishloader.builtin')
     mod.fishBuiltin.modulesDirectory.set(layout.buildDirectory.dir('modules'))
     configureBuiltinAccess(mod)
-    if (mod.file('src/test/java').isDirectory()) {
-        mod.fishBuiltin.testLibraries.from(loaderCoreClasses)
-        if (mod.name == 'fish-highway') {
-            mod.fishBuiltin.testLibraries.from(configurations.gameCompile, configurations.shaded.incoming.artifactView {
-                componentFilter { id -> id instanceof ModuleComponentIdentifier && id.module in [
-                        'gson', 'guava', 'datafixerupper', 'slf4j-api', 'brigadier', 'bus', 'jsr305',
-                        'typetools', 'asm', 'asm-tree', 'asm-commons', 'log4j-api', 'log4j-core'] }
-            }.files)
-        }
-        if (mod.name == 'conditional-mixin') {
-            mod.fishBuiltin.testLibraries.from(configurations.shaded.incoming.artifactView {
-                componentFilter { id -> id instanceof ModuleComponentIdentifier && id.module in ['asm', 'asm-tree', 'guava', 'log4j-api', 'log4j-core'] }
-            }.files)
-        }
-        configureModuleTests(mod)
-    }
 }
 runtimeProjects.each { mod ->
     mod.fishBuiltin.connectApis(mod.file('builtin.json'), implementations)
@@ -64,17 +46,7 @@ def pluginTests = tasks.named('builtinPluginTest', Test) {
     }
 }
 
-def builtinOutputs = files(runtimeProjects.collect { it.sourceSets.main.output })
-sourceSets.smokeTest.compileClasspath += builtinOutputs
 def exportedClasses = files(runtimeProjects.collect { it.sourceSets.api.output.classesDirs })
-['jar', 'shadowJar'].each { name ->
-    tasks.named(name, Jar) {
-        runtimeProjects.each { mod ->
-            from(mod.sourceSets.main.output) { duplicatesStrategy = DuplicatesStrategy.FAIL }
-        }
-    }
-}
-
 def catalog = 'META-INF/fishloader/builtins'
 def index = tasks.register('generateBuiltinIndex', JavaExec) {
     group = 'build'
@@ -162,26 +134,12 @@ def checkIndex = tasks.register('checkBuiltinIndex') {
         }
     }
 }
-tasks.named('check') { dependsOn checkIndex }
-tasks.named('checkDistribution') { dependsOn checkIndex }
 
-// Unpacked classes and resources are separate roots. Packaged launches always use the loader JAR.
-tasks.named('test', Test) {
-    systemProperty 'fishloader.builtinResources', sourceSets.main.output.resourcesDir.absolutePath
-}
-['runClient', 'runServer'].each { name ->
-    tasks.named(name, JavaExec) {
-        def disabled = providers.systemProperty('fish.debug.disableModIds')
-        if (disabled.present) systemProperty 'fish.debug.disableModIds', disabled.get()
-    }
-}
-
-def boundaries = tasks.register('checkBuiltinBoundaries') {
+tasks.register('checkBuiltinBoundaries') {
     group = 'verification'
     description = 'Validate builtin bytecode and test the compile-time access policy.'
     dependsOn index, pluginTests
 }
-tasks.named('checkBuiltinBaseline') { dependsOn boundaries }
 
 def eventIndex = tasks.register('generateEventIndex', JavaExec) {
     group = 'documentation'

@@ -1,8 +1,0 @@
-{
-  "schemaVersion": 1,
-  "id": "modifier_peer",
-  "version": "1.0.0",
-  "depends": {
-    "dimension_live": "*"
-  }
-}

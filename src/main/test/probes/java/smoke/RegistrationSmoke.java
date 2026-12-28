@@ -3,15 +3,18 @@ package smoke;
 import com.google.common.eventbus.Subscribe;
 import net.fabricmc.api.ModInitializer;
 import net.minecraft.Block;
+import net.minecraft.BlockConstants;
 import net.minecraft.CraftingManager;
 import net.minecraft.CreativeTabs;
 import net.minecraft.EntityItem;
 import net.minecraft.EntityList;
 import net.minecraft.Item;
 import net.minecraft.ItemStack;
+import net.minecraft.Material;
 import net.minecraft.Packet;
 import net.minecraft.Packet97MultiBlockChange;
 import net.minecraft.World;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.xiaoyu233.fml.FishLoader;
 import net.xiaoyu233.fml.LifecyclePhase;
 import net.xiaoyu233.fml.api.block.IBlock;
@@ -20,6 +23,8 @@ import net.xiaoyu233.fml.api.item.IItemStack;
 import net.xiaoyu233.fml.relaunch.ModEntrypoints;
 import net.xiaoyu233.fml.reload.event.*;
 import net.xiaoyu233.fml.reload.utils.EntityUtil;
+import net.xiaoyu233.fml.reload.utils.id.IdAllocator;
+import net.xiaoyu233.fml.reload.utils.id.IdType;
 import org.moddedmite.fishloader.builtin.mite.api.LanguageReloadListener;
 
 import java.util.Arrays;
@@ -30,6 +35,7 @@ import java.util.stream.Collectors;
 
 /** A second mod exercises the real bus while the normal lifecycle fixture runs alongside it. */
 public final class RegistrationSmoke implements ModInitializer, Runnable {
+    private static final String MOD_ID = "fishloader_registration_probe";
     private static int customCalls;
     private static int runtimeCalls;
 
@@ -44,7 +50,9 @@ public final class RegistrationSmoke implements ModInitializer, Runnable {
             RecipeProbe.verify();
             LegacyApiProbe.verify();
             CraftingManager.getInstance();
-            if (EntityList.getClassFromID(201) != ProbeItem.class || !"probe".equals(EntityUtil.getNamespace(ProbeItem.class))) {
+            int slot = EntityList.getEntityID(ProbeItem.class);
+            if (slot == 201 || EntityList.getClassFromID(slot) != ProbeItem.class
+                    || !MOD_ID.equals(EntityUtil.getNamespace(ProbeItem.class))) {
                 throw new AssertionError("Missing entity mapping");
             }
             early.checkPreload(true);
@@ -86,27 +94,33 @@ public final class RegistrationSmoke implements ModInitializer, Runnable {
                 event.register(ProbeItem.class, "other", "Duplicate", 202, 1, 2);
                 throw new AssertionError("Duplicate entity accepted");
             } catch (IllegalArgumentException expected) {
-                if (!expected.getMessage().contains("probe and other")) throw expected;
+                if (!expected.getMessage().contains("Duplicate entity " + ProbeItem.class.getName()
+                        + " in namespaces " + MOD_ID + " and " + MOD_ID)) throw expected;
             }
         }
     }
 
     private static void checkApi() throws Exception {
-        // This fixture exits immediately after the checks. No game or world uses these objects.
-        Block block = Block.stone;
+        // Legacy registrations use allocator keys and cannot replace vanilla entries.
+        BuiltInRegistries.bootStrap();
+        var ids = new IdAllocator("probe").setCount(IdType.BLOCK, 1).setCount(IdType.ITEM, 1);
+        Block block = new Block(ids.getBlockId("stone"), Material.stone, new BlockConstants()) {};
+        new ItemRegistryEvent().registerItemBlock("probe", block);
         new BlockRegistryEvent().registerBlock("probe", "stone_texture", "stone_key", block);
         var texture = Block.class.getDeclaredField("textureName");
         texture.setAccessible(true);
         if (!"tile.stone_key".equals(block.getUnlocalizedName()) || !"stone_texture".equals(texture.get(block))
-                || !"probe".equals(((IBlock) block).getNamespace())) throw new AssertionError("Block parameters");
+                || !"probe".equals(((IBlock) block).getNamespace())) throw new AssertionError(
+                "Block parameters: " + block.getUnlocalizedName() + ", " + texture.get(block) + ", " + ((IBlock) block).getNamespace());
 
-        Item item = Item.stick;
+        Item item = new Item(ids.getItemId("stick") - 256, Material.stone, "stick") {};
         var result = new ItemRegistryEvent().register("probe", "stick_texture", "stick_key", item, CreativeTabs.tabMisc);
         var icon = Item.class.getDeclaredField("iconString");
         icon.setAccessible(true);
         if (result != item || !"item.stick_key".equals(item.getUnlocalizedName())
                 || !"stick_texture".equals(icon.get(item)) || item.getCreativeTab() != CreativeTabs.tabMisc
-                || !"probe".equals(((IItem) item).getNamespace())) throw new AssertionError("Item parameters");
+                || !"probe".equals(((IItem) item).getNamespace())) throw new AssertionError(
+                "Item parameters: " + item.getUnlocalizedName() + ", " + icon.get(item) + ", " + ((IItem) item).getNamespace());
         if (!"probe".equals(IItemStack.class.cast(new ItemStack(block)).getNamespace())
                 || !"probe".equals(IItemStack.class.cast(new ItemStack(item)).getNamespace())) {
             throw new AssertionError("Stack namespace does not match its registered block or item");

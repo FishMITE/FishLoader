@@ -64,7 +64,6 @@ def checker = tasks.register('builtinCheckerJar', Jar) {
     }
 }
 
-// Loader exceptions and their removal conditions are tracked in docs/p11-builtin-boundaries.md.
 // Each grant names an exact consumer, declaring class and member (erased parameter types).
 def fml = 'net.xiaoyu233.fml.'
 def loader = fml + 'FishLoader'
@@ -120,17 +119,11 @@ ext.configureBuiltinAccess = { Project mod ->
     def inputs = mod.fishBuiltin
     inputs.sharedApi.from(shared)
     if (mod.name == 'fish-highway') {
-        inputs.compileLibraries.from(configurations.launchLibs.incoming.artifactView {
-            componentFilter { id -> id instanceof ModuleComponentIdentifier && id.module == 'authlib' }
-        }.files)
-        inputs.sharedApi.from(configurations.shaded.incoming.artifactView {
-            componentFilter { id -> id instanceof ModuleComponentIdentifier && id.module in ['datafixerupper', 'gson', 'bus'] }
-        }.files)
+        inputs.compileLibraries.from(moduleFiles(configurations.launchLibs, 'authlib'))
+        inputs.sharedApi.from(shadedModules('datafixerupper', 'gson', 'bus'))
     }
     if (mod.name == 'conditional-mixin') {
-        inputs.sharedApi.from(mixinPluginApi, configurations.shaded.incoming.artifactView {
-            componentFilter { id -> id instanceof ModuleComponentIdentifier && id.module in ['asm', 'asm-tree', 'log4j-api'] }
-        }.files)
+        inputs.sharedApi.from(mixinPluginApi, shadedModules('asm', 'asm-tree', 'log4j-api'))
     }
     if (mod.name == 'mixinextras') {
         inputs.compileLibraries.from(mixinFullApi)

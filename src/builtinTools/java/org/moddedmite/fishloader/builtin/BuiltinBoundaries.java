@@ -57,7 +57,7 @@ final class BuiltinBoundaries {
                 members.put(name, declaredMembers(parents.get(name)));
             }
             if (!members.containsKey(name) || !(grant.endsWith("#-") || members.get(name).contains(grant))) {
-                errors.add(mod.id() + ": stale grant " + grant + " (gradle/builtin-access.gradle)");
+                errors.add(mod.id() + ": stale grant " + grant + " (gradle/modules/builtin-access.gradle)");
             }
         }
         collect(mod, main, false, grants);

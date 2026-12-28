@@ -1,8 +1,0 @@
-{
-  "type": "missing:ignored",
-  "fish:conditions": [
-    {
-      "type": "fish:never"
-    }
-  ]
-}

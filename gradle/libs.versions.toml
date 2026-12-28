@@ -29,6 +29,8 @@ joml = "1.10.8"
 mappingIo = "0.9.2"
 antlr4Runtime = "4.13.1"
 miteInstaller = "1.6.4-R196"
+neoBus = "8.0.5"
+typeTools = "0.6.3"
 patchy = "1.1"
 oshiCore = "1.1"
 sat4j = "2.3.6"
@@ -72,6 +74,8 @@ lwjglUtil = { module = "org.lwjgl.lwjgl:lwjgl_util", version.ref = "lwjgl" }
 mappingIo = { module = "net.fabricmc:mapping-io", version.ref = "mappingIo" }
 antlr4Runtime = { module = "org.antlr:antlr4-runtime", version.ref = "antlr4Runtime" }
 miteInstaller = { module = "org.moddedmite:mite-installer", version.ref = "miteInstaller" }
+neoBus = { module = "net.neoforged:bus", version.ref = "neoBus" }
+typeTools = { module = "net.jodah:typetools", version.ref = "typeTools" }
 oshiCore = { module = "oshi-project:oshi-core", version.ref = "oshiCore" }
 patchy = { module = "com.mojang:patchy", version.ref = "patchy" }
 sat4jCore = { module = "org.ow2.sat4j:org.ow2.sat4j.core", version.ref = "sat4j" }

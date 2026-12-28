@@ -1,0 +1,219 @@
+import java.time.Duration
+import java.nio.file.Files
+
+def loaderJar = tasks.named('shadowJar', Jar).flatMap { it.archiveFile }
+def gameJar = tasks.named('prepareMite').flatMap { it.outputJar }
+sourceSets.test.java.srcDirs = ['src/main/test/java']
+sourceSets.launchTest.java.srcDirs = ['src/main/test/launch/java']
+sourceSets.create('smokeTest') {
+    java.srcDirs = ['src/main/test/probes/java']
+    resources.srcDirs = ['src/main/test/probes/resources']
+    compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath + configurations.gameCompile +
+            launchLibraries + sourceSets.lwjgl3.output + files(builtinProjects.collect { it.sourceSets.main.output })
+}
+
+tasks.named('test', Test) {
+    systemProperty 'fishloader.builtinResources', sourceSets.main.output.resourcesDir.absolutePath
+    workingDir = layout.buildDirectory.dir('smoke/test').get().asFile
+    doFirst { workingDir.mkdirs() }
+}
+
+// Keep module tests independent of the distribution and of other builtins.
+def configureModuleTests = { Project module ->
+    module.pluginManager.apply('org.moddedmite.fishloader.module-tests')
+    module.fishModuleTests.junitVersion.set(libs.versions.junit)
+    lockModuleClasspaths(module, 'testCompileClasspath', 'testRuntimeClasspath')
+    tasks.named('check') { dependsOn module.tasks.named('test') }
+}
+
+builtinProjects.findAll { it.file('src/test/java').isDirectory() }.each { mod ->
+    configureModuleTests(mod)
+    mod.fishBuiltin.testLibraries.from(loaderCoreClasses)
+    if (mod.name == 'fish-highway') {
+        mod.fishBuiltin.testLibraries.from(configurations.gameCompile, shadedModules(
+                'gson', 'guava', 'datafixerupper', 'slf4j-api', 'brigadier', 'bus', 'jsr305',
+                'typetools', 'asm', 'asm-tree', 'asm-commons', 'log4j-api', 'log4j-core'))
+    }
+    if (mod.name == 'conditional-mixin') {
+        mod.fishBuiltin.testLibraries.from(shadedModules('asm', 'asm-tree', 'guava', 'log4j-api', 'log4j-core'))
+    }
+}
+
+def loader = project(':loader')
+loader.sourceSets.test.java.setSrcDirs([file('src/main/test/config/java')])
+configureModuleTests(loader)
+loader.configurations.testImplementation.extendsFrom(loader.configurations.loaderApiImplementation)
+loader.sourceSets.test.compileClasspath = loader.configurations.testCompileClasspath
+loader.sourceSets.test.runtimeClasspath = files(loader.sourceSets.test.output, loader.configurations.testRuntimeClasspath)
+// Keep the standalone configuration tests isolated from FishLoader and the builtins.
+def configClasses = tasks.register('prepareConfigTestClasses', Sync) {
+    into layout.buildDirectory.dir('config-test-classes')
+    from(project(':loader').sourceSets.main.output.classesDirs) {
+        include 'net/neoforged/neoforge/common/ModConfigSpec*.class'
+        include 'org/moddedmite/fishloader/config/ConfigAccess*.class', 'org/moddedmite/fishloader/config/ConfigDraft*.class'
+        include 'net/xiaoyu233/fml/config/VideoSettingsRegistry*.class'
+    }
+}
+loader.dependencies.add('testImplementation', files(configClasses, project(':loader-compat').sourceSets.legacyConfig.output.classesDirs))
+
+// 测试模组按外部消费者的方式单独编译，避免把测试类和 JUnit 带进游戏。
+def fixtures = file('src/main/test/mods')
+def gameApi = files(loaderJar, tasks.named('enhanceHighway'))
+def testMod = { String name, String path, String archive, libraries, List extraSources = [] ->
+    def classes = tasks.register("compile${name}", JavaCompile) {
+        source fileTree(path) { include '**/*.java' }
+        extraSources.each { source "src/main/test/datagen/java/example/${it}.java" }
+        classpath = files(libraries)
+        destinationDirectory = layout.buildDirectory.dir("${archive}/classes")
+        options.release = 25
+    }
+    tasks.register("${name.uncapitalize()}Jar", Jar) {
+        from classes
+        from "$path/fish.mod.json"
+        archiveFileName = "${archive}.jar"
+        destinationDirectory = layout.buildDirectory.dir(archive)
+    }
+}
+def highwayMod = testMod('HighwayMod', "$fixtures/highway", 'highway-example', gameApi, ['SpellRegistered'])
+def worldgenMod = testMod('WorldgenMod', "$fixtures/worldgen", 'worldgen-example', gameApi,
+        ['SpellRegistered', 'PackCheck', 'AtHeight', 'Pillar', 'SymmetricPair', 'PaintAbove'])
+def peerJar = testMod('EventPeer', "$fixtures/event-peer", 'event-peer', gameApi)
+def samplerMod = testMod('SamplerMod', "$fixtures/sampler", 'sampler-example', loaderJar)
+
+def pack = layout.buildDirectory.dir('worldgen-pack-test')
+[highwayMod, worldgenMod].each { mod ->
+    mod.configure {
+        dependsOn 'generateWorldgenFixture'
+        from(pack) {
+            include 'assets/example/lang/*.json', 'assets/example/blockstates/**/*.json',
+                    'assets/example/models/**/*.json', 'assets/example/items/**/*.json', 'assets/example/sounds.json',
+                    'data/example/tags/**/*.json', 'data/example/recipe/**/*.json',
+                    'data/example/loot_table/**/*.json', 'data/example/advancement/**/*.json'
+        }
+        from("$fixtures/highway/assets") { into 'assets' }
+    }
+}
+highwayMod.configure { from("$fixtures/highway/data") { into 'data' } }
+peerJar.configure { from("$fixtures/event-peer/data") { into 'data' } }
+worldgenMod.configure {
+    from(pack.map { it.dir('data/workshop/recipe') }) { into 'fixtures' }
+    from(pack) {
+        include 'data/example/loot_modifiers/**/*.json', 'data/example/fish/**/*.json',
+                'data/example/data_maps/**/*.json', 'data/example/dimension*/*.json', 'data/example/worldgen/**/*.json'
+    }
+}
+
+def probeClasspaths = launchClasspaths.collectEntries { side, paths ->
+    [(side): files(sourceSets.smokeTest.output, paths)]
+}
+// JarMain 隔离进程类路径，只读取加载器与服务端 JAR。开发用游戏 JAR 缺少服务端依赖。
+def serverFixture = tasks.register('serverFixtureJar', Jar) {
+    def fastutil = moduleFiles(configurations.launchLibs, 'fastutil')
+    inputs.files(gameJar, fastutil)
+    from { zipTree(gameJar.get().asFile) }
+    destinationDirectory = layout.buildDirectory.dir('test-fixtures')
+    archiveFileName = 'MITE-HDS.jar'
+    doFirst { manifest.attributes('Class-Path': fastutil.singleFile.toURI().toASCIIString()) }
+}
+
+tasks.named('launchTest', Test) {
+    def external = providers.gradleProperty('worldgenModJar')
+    def worldgen = external.present ? file(external.get()) : worldgenMod
+    [eventPeer: peerJar, highwayMod: highwayMod, worldgenMod: worldgen, samplerMod: samplerMod,
+     serverJar: serverFixture].each { key, mod ->
+        def archive = files(mod)
+        inputs.files(archive).withPropertyName(key)
+        systemProperty "probe.$key", archive.singleFile.absolutePath
+    }
+    systemProperty 'probe.registryReport', layout.buildDirectory.dir('reports/registries').get().asFile.absolutePath
+    def apiProbe = sourceSets.apiProbe.output.classesDirs
+    if (providers.gradleProperty('ricJar').isPresent()) {
+        def ricJar = file(providers.gradleProperty('ricJar').get())
+        inputs.file(ricJar)
+        systemProperty 'probe.ricJar', ricJar.absolutePath
+    }
+    inputs.files(apiProbe).withPropertyName('apiProbe')
+    systemProperty 'probe.apiClasses', apiProbe.singleFile.absolutePath
+    inputs.files(probeClasspaths.values()).withPropertyName('gameClasspaths')
+    inputs.dir(fixtures).withPropertyName('fixtures')
+    systemProperty 'probe.fixtures', fixtures.absolutePath
+    systemProperty 'probe.game', gameJar.get().asFile.absolutePath
+    systemProperty 'probe.loader', loaderJar.get().asFile.absolutePath
+    systemProperty 'probe.smokeClasses', sourceSets.smokeTest.output.classesDirs.singleFile.absolutePath
+    systemProperty 'probe.build', layout.buildDirectory.get().asFile.absolutePath
+    // Each run must observe the current machine and recreate the per-side Mixin reports.
+    doNotTrackState('Launch probes use isolated JVMs and game caches')
+    doFirst {
+        probeClasspaths.each { side, paths -> systemProperty "probe.${side}Classpath", paths.asPath }
+    }
+}
+
+// GameTest 直接复用独立服务端的类路径，每次在新目录中运行。
+def testApi = files(gameApi, moduleFiles(configurations.launchLibs, 'authlib'))
+def game = testMod('FishGameTest', 'src/main/test/fish-gametest', 'fish-gametest', testApi)
+def framework = testMod('FishTestFramework', 'src/main/test/fish-testframework', 'fish-testframework', [testApi, game])
+def example = testMod('GameTestExample', "$fixtures/gametest", 'game-example', [testApi, game, framework])
+[game, framework, example].each { mod ->
+    mod.configure { destinationDirectory = layout.buildDirectory.dir('gametest/mods') }
+}
+def mods = files(game, framework, example)
+def runRoot = layout.buildDirectory.dir('gametest/runs')
+tasks.register('gameTest', JavaExec) {
+    group = 'fishloader'
+    description = '运行隔离服务端 GameTest，生成 JUnit XML。'
+    dependsOn mods
+    classpath = launchClasspaths.server
+    systemProperty 'minecraft.client.jar', gameJar.get().asFile.absolutePath
+    timeout = Duration.ofMinutes(3)
+    mainClass = 'net.xiaoyu233.fml.relaunch.server.Main'
+    args 'nogui'
+    maxHeapSize = '2G'
+    systemProperties 'java.awt.headless':'true', 'fabric.development':'true', 'fish.gametest':'true'
+    ['mod','group','id','list'].each { key ->
+        systemProperty "fish.gametest.$key", providers.gradleProperty("gameTest.${key}").getOrElse('')
+    }
+    doFirst {
+        systemProperty 'fabric.addMods', mods.asPath
+        def runs = runRoot.get().asFile
+        runs.mkdirs()
+        def work = Files.createTempDirectory(runs.toPath(), 'server-').toFile()
+        workingDir work
+        logger.lifecycle("GameTest directory: $work")
+        new ServerSocket(0, 1, InetAddress.getByName('127.0.0.1')).withCloseable { socket ->
+            new File(work,'server.properties').text = "server-ip=127.0.0.1\nserver-port=${socket.localPort}\nonline-mode=false\nview-distance=3\nlevel-seed=196\n"
+        }
+        new File(work,'.fish-gametest').createNewFile()
+    }
+    doLast {
+        if (!new File(workingDir, 'passed').isFile() || !new File(workingDir,'results.xml').isFile())
+            throw new GradleException("GameTest failed or incomplete. See $workingDir")
+    }
+}
+
+// CI 的三种渲染模式都使用同一个无窗口探针。
+[smokeLwjgl3: null, smokeVulkanMenu: 'vulkan', smokeAutoRenderer: 'auto'].each { name, mode ->
+    tasks.register(name, JavaExec) {
+        group = 'verification'
+        classpath = files(sourceSets.lwjgl3Test.output, launchClasspaths.client)
+        mainClass = 'smoke.Lwjgl3Probe'
+        args gameJar.get().asFile.absolutePath
+        if (mode) {
+            classpath += vulkanFiles
+            systemProperty 'fish.renderer', mode
+        }
+        if (mode == 'vulkan') systemProperty 'fish.vulkan.menu', true
+    }
+}
+
+tasks.register('smokeJavaCompatibility', JavaExec) {
+    group = 'verification'
+    description = 'Check packaged launcher bytecode and JVM version messages on configured legacy Java runtimes.'
+    dependsOn shadowJar, smokeTestClasses
+    classpath = files(shadowJar.archiveFile, sourceSets.smokeTest.output)
+    mainClass = 'smoke.JavaCompatibilityProbe'
+    args shadowJar.archiveFile.get().asFile.absolutePath
+    [8, 17, 21].each { version ->
+        def home = providers.gradleProperty("java${version}Home").orElse(providers.environmentVariable("JAVA${version}_HOME"))
+        if (home.present) args version.toString(), file(home.get()).absolutePath
+    }
+}

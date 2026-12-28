@@ -391,7 +391,7 @@ class LaunchTest {
     @ValueSource(strings = {"fml.mod.json", "fabric.mod.json", "fish.mod.json"})
     void jarServer(String descriptor, @TempDir Path dir) throws Exception {
         // New metadata can still reference legacy APIs with both fallback formats disabled.
-        Files.copy(GAME, dir.resolve(GAME.getFileName()));
+        Files.copy(Path.of(System.getProperty("probe.serverJar")), dir.resolve("MITE-HDS.jar"));
         Path mod = dir.resolve("mods/probe");
         Files.createDirectories(mod.resolve("smoke"));
         Files.copy(CLASSES.resolve("smoke/JarServerProbe.class"), mod.resolve("smoke/JarServerProbe.class"));

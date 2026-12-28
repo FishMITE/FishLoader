@@ -1,5 +1,3 @@
-import java.security.MessageDigest
-
 plugins {
     id 'java'
     id 'maven-publish'
@@ -7,121 +5,15 @@ plugins {
     alias(libs.plugins.mitePatcher)
 }
 
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+// 主源码由 :loader 和 :loader-compat 编译，根项目负责资源、启动和打包。
 sourceSets {
-    apiProbe { java.srcDirs = ['src/main/test/api/java'] }
+    main.java.setSrcDirs([])
     bootstrap
     lwjgl3
     shaderCompiler { java.srcDirs = ['src/lwjgl3/shaderCompiler'] }
-    lwjglCheck {
-        java.srcDirs = ['src/lwjgl3/test/compatibility/java']
-        resources.srcDirs = ['src/lwjgl3/test/compatibility/resources']
-        compileClasspath += sourceSets.main.runtimeClasspath
-        runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.lwjgl3.runtimeClasspath
-    }
-}
-
-tasks.named('compileBootstrapJava', JavaCompile) {
-    options.release = 8
-    options.encoding = 'UTF-8'
-}
-
-// The root owns assembly and resources. Only :loader compiles the core sources.
-sourceSets.main.java.setSrcDirs([])
-
-java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(25)
-    }
-}
-
-def generateLoaderVersion = tasks.register('generateLoaderVersion') {
-    def loaderVersion = project.version.toString()
-    def output = layout.buildDirectory.dir('generated/sources/loaderVersion/java')
-    inputs.property('version', loaderVersion)
-    outputs.dir(output)
-    doLast {
-        if (!(loaderVersion ==~ /[0-9][0-9A-Za-z.+_-]*/)) {
-            throw new GradleException("Invalid FishLoader version: $loaderVersion")
-        }
-        def source = output.get().file('net/xiaoyu233/fml/util/BuildVersion.java').asFile
-        source.parentFile.mkdirs()
-        source.setText("""package net.xiaoyu233.fml.util;
-
-final class BuildVersion {
-    static final String VERSION = "$loaderVersion";
-}
-""", 'UTF-8')
-    }
-}
-
-def mappingsRepo = providers.gradleProperty('fishMappingsRepo').getOrElse(
-        file('../mite-mappings/build/distributions/org/moddedmite/intermediary/196/intermediary-196-v2.jar').isFile()
-                ? '../mite-mappings/build/distributions' : 'https://maven.limingzxc.top/repository/maven-public/')
-
-repositories {
-    exclusiveContent {
-        forRepository {
-            maven {
-                name = 'ModdedMITEMappings'
-                url = uri(mappingsRepo)
-            }
-        }
-        filter { includeModule 'org.moddedmite', 'intermediary' }
-    }
-    exclusiveContent {
-        forRepository {
-            maven {
-                name = 'ModdedMITEInstallers'
-                url = 'https://maven.limingzxc.top/repository/maven-releases/'
-                metadataSources { artifact() }
-            }
-        }
-        filter { includeModule 'org.moddedmite', 'mite-installer' }
-    }
-    exclusiveContent {
-        forRepository { maven { url = 'https://maven.neoforged.net/releases/' } }
-        filter { includeModule 'net.neoforged', 'bus' }
-    }
-    mavenCentral()
-    maven {
-        name = "Spongepowered"
-        url = "https://repo.spongepowered.org/repository/maven-public/"
-    }
-    maven {
-        name = "ModdedMITE"
-        url = "https://maven.limingzxc.top/repository/maven-public/"
-    }
-    maven {
-        name = 'legacy-fabric'
-        url = 'https://maven.legacyfabric.net'
-    }
-    maven {
-        name = 'fabric'
-        url = 'https://maven.fabricmc.net'
-    }
-    maven {
-        name = 'Minecraft'
-        url = 'https://libraries.minecraft.net'
-    }
-}
-
-configurations {
-    miteMappings {
-        canBeConsumed = false
-        transitive = false
-    }
-    miteTools
-    shaded.extendsFrom miteTools
-    implementation.extendsFrom shaded
-    gameCompile { canBeConsumed = false }
-    launchLibs
-    legacyRuntime.extendsFrom launchLibs
-    lwjgl3Natives
-    vulkanLibraries { transitive = false; canBeConsumed = false }
-    vulkanNatives { transitive = false; canBeConsumed = false }
-    shaderNatives { transitive = false; canBeConsumed = false }
-    lwjgl3CompileOnly.extendsFrom vulkanLibraries
-    legacyUtilitySources { transitive = false; canBeConsumed = false }
+    apiProbe { java.srcDirs = ['src/main/test/api/java'] }
 }
 
 testing {
@@ -132,348 +24,34 @@ testing {
     }
 }
 
-// Keep both launch graphs independently locked, including optional development libraries.
-ext.lockedConfigurations = ['miteInstaller', 'miteMappings', 'miteTools', 'shaded', 'gameCompile', 'compileClasspath',
-                            'runtimeClasspath', 'launchLibs', 'legacyRuntime',
-                            'testCompileClasspath', 'testRuntimeClasspath', 'apiProbeCompileClasspath',
-                            'builtinPluginTestCompileClasspath', 'builtinPluginTestRuntimeClasspath',
-                            'launchTestCompileClasspath', 'launchTestRuntimeClasspath',
-                            'lwjgl3CompileClasspath', 'lwjgl3RuntimeClasspath', 'lwjgl3Natives',
-                            'vulkanLibraries', 'vulkanNatives', 'shaderCompilerCompileClasspath',
-                            'shaderCompilerRuntimeClasspath', 'shaderNatives'].collect {
-    configurations.getByName(it)
-}
-lockedConfigurations.each { it.resolutionStrategy.activateDependencyLocking() }
-dependencyLocking { lockMode = LockMode.STRICT }
+// 依赖版本见 gradle/libs.versions.toml，模块列表见 settings.gradle。
+apply from: 'gradle/dependencies.gradle'
 
-tasks.register('resolveLockedDependencies') {
-    group = 'verification'
-    description = 'Resolve all locked configurations, including classifiers and optional launch libraries.'
-    doLast {
-        lockedConfigurations.each { config ->
-            logger.lifecycle("${config.name}: ${config.resolve().size()} files")
-        }
-    }
-}
+// 编译游戏、加载器、图形桥接和内置模组。
+apply from: 'gradle/modules/mite.gradle'
+apply from: 'gradle/modules/loader.gradle'
+apply from: 'gradle/modules/lwjgl3.gradle'
+apply from: 'gradle/modules/builtin-access.gradle'
+apply from: 'gradle/modules/builtins.gradle'
 
-// Bootstrap only when producing the first intermediary archive from a fresh mapping checkout.
-def bootstrapSnapshot = providers.gradleProperty('fishMcpBootstrap')
-def prepareMappings = tasks.register('prepareLoaderMappings') {
-    def bootstrap = bootstrapSnapshot.isPresent()
-    def source = bootstrap ? files(bootstrapSnapshot.get()) : configurations.miteMappings
-    def snapshot = layout.buildDirectory.file('generated/resources/mcp/mappings.tiny')
-    inputs.property('bootstrap', bootstrap)
-    inputs.files(source)
-    outputs.file(snapshot)
-    doLast {
-        byte[] data
-        if (bootstrap) {
-            data = source.singleFile.bytes
-        } else {
-            data = new java.util.zip.ZipFile(source.singleFile).withCloseable { zip ->
-                def entry = zip.getEntry('mappings/mcp.tiny')
-                if (!entry) throw new GradleException('Missing mappings/mcp.tiny in intermediary:196:v2')
-                zip.getInputStream(entry).bytes
-            }
-        }
-        def hash = MessageDigest.getInstance('SHA-256').digest(data)
-        if (HexFormat.of().formatHex(hash) != '7f7b57a17174aeffd52ef68419c8ed28575a137dba279271eabb70f6c2198aba') {
-            throw new GradleException('Unexpected MCP snapshot for MITE 196')
-        }
-        snapshot.get().asFile.bytes = data
-    }
+// 生成运行时清单，组装 JAR，校验发布文件。
+apply from: 'gradle/release/runtime-metadata.gradle'
+apply from: 'gradle/release/publishing.gradle'
+apply from: 'gradle/release/reproducibility.gradle'
+
+// 本地开发和测试共用打包后的加载器。
+apply from: 'gradle/dev/run.gradle'
+apply from: 'gradle/dev/datagen.gradle'
+apply from: 'gradle/dev/tests.gradle'
+
+tasks.named('check') {
+    dependsOn 'checkLoaderCore', 'checkBuiltinIndex', 'checkBuiltinBoundaries', 'checkFishLoaderRuntimeMetadata'
+    dependsOn 'checkLegacyInput', 'checkLegacyGl', 'checkLegacyAudio', 'checkRendererModes'
+    dependsOn 'launchTest', gradle.includedBuild('build-logic').task(':check')
 }
 
-// The patcher's download mode bypasses the launcher cache. Give it a tracked
-// local input when possible and let it verify the client size and SHA-256.
-def localVanillaClient = {
-    def home = providers.systemProperty('user.home').get()
-    def os = providers.systemProperty('os.name').get().toLowerCase(Locale.ROOT)
-    def gameDir = new File(home, '.minecraft')
-    if (os.startsWith('mac')) {
-        gameDir = new File(home, 'Library/Application Support/minecraft')
-    } else if (os.startsWith('windows')) {
-        def appData = providers.environmentVariable('APPDATA').getOrElse(new File(home, 'AppData/Roaming').path)
-        gameDir = new File(appData, '.minecraft')
-    }
-    return [
-            new File(gameDir, 'cache/SHA-1/17/1703704407101cf72bd88e68579e3696ce733ecd'),
-            new File(gameDir, 'versions/1.6.4/1.6.4.jar')
-    ].find { it.isFile() }
-}
-
-mitePatcher {
-    if (!providers.gradleProperty('miteAutoDownload').isPresent() && !vanillaJar.isPresent() && !patchedJar.isPresent()) {
-        def client = localVanillaClient()
-        if (client != null) {
-            vanillaJar.fileValue(client)
-        } else if (!gradle.startParameter.offline) {
-            download.convention(true)
-        }
-    }
-    mappings = layout.file(prepareMappings.map { it.outputs.files.singleFile })
-    accessWidener = file('src/main/resources/fishmodloader.accesswidener')
-    tools.from(configurations.miteTools)
-}
-
-ext.lwjgl3Platforms = ['windows', 'windows-arm64', 'linux', 'linux-arm64', 'macos', 'macos-arm64']
-// The Vulkan loader comes from the driver, except for MoltenVK on macOS.
-ext.vulkanModules = ['lwjgl-vma': lwjgl3Platforms, 'lwjgl-vulkan': lwjgl3Platforms.findAll { it.startsWith('macos') }]
-
-dependencies {
-    miteMappings 'org.moddedmite:intermediary:196:v2'
-    miteInstaller variantOf(libs.miteInstaller) { artifactType('zip') }
-
-    apiProbeCompileOnly(libs.gson) { transitive = false }
-    apiProbeCompileOnly(libs.commonsLang3) { transitive = false }
-    implementation sourceSets.bootstrap.output
-
-    // fastutil is already supplied by launchLibs on both sides.
-    shaded(libs.datafixerupper) {
-        exclude group: 'it.unimi.dsi', module: 'fastutil'
-    }
-    shaded libs.brigadier
-    shaded libs.gson
-    shaded libs.guava
-    shaded libs.jsr305
-    shaded libs.antlr4Runtime
-
-    miteTools libs.accessWidener
-    miteTools libs.tinyRemapper
-    miteTools libs.mappingIo
-
-    shaded('net.neoforged:bus:8.0.5') { transitive = false }
-    shaded('net.jodah:typetools:0.6.3') { transitive = false }
-    shaded libs.log4jApi
-    shaded libs.log4jCore
-    shaded libs.commonsLang3
-
-    // MITE 196 signatures use the original API. Never resolve LWJGL 2 natives or launch with it.
-    gameCompile(libs.lwjgl) { transitive = false }
-    legacyUtilitySources("org.lwjgl.lwjgl:lwjgl_util:${libs.versions.lwjgl.get()}:sources")
-    gameCompile(libs.lwjglUtil) { transitive = false }
-    gameCompile(libs.jinput) { transitive = false }
-
-    miteTools libs.asm
-    miteTools libs.asmAnalysis
-    miteTools libs.asmCommons
-    miteTools libs.asmUtil
-    miteTools libs.asmTree
-
-    shaded libs.sat4jPb
-    shaded libs.sat4jCore
-
-    // Resolve every supported classifier for verification, launch with only the host's natives.
-    ['lwjgl', 'lwjgl-sdl', 'lwjgl-opengl', 'lwjgl-openal'].each { module ->
-        def coordinate = "org.lwjgl:${module}:${libs.versions.lwjgl3.get()}"
-        lwjgl3Implementation coordinate
-        lwjgl3Platforms.each { platform ->
-            lwjgl3Natives("${coordinate}:natives-${platform}") { transitive = false }
-        }
-    }
-
-    vulkanLibraries(libs.joml) { transitive = false }
-    def shaderc = "org.lwjgl:lwjgl-shaderc:${libs.versions.lwjgl3.get()}"
-    shaderCompilerImplementation shaderc
-    lwjgl3Platforms.each { platform -> shaderNatives "${shaderc}:natives-${platform}" }
-    vulkanModules.each { module, platforms ->
-        def coordinate = "org.lwjgl:${module}:${libs.versions.lwjgl3.get()}"
-        vulkanLibraries coordinate
-        platforms.each { platform -> vulkanNatives "${coordinate}:natives-${platform}" }
-    }
-
-    // MITE's SimpleResource closes metadata readers through Commons IO.
-    launchLibs libs.commonsIo
-    // Older mods use FastUtil directly on the shared game classpath.
-    launchLibs libs.fastutil
-    gameCompile libs.fastutil
-    launchLibs libs.joptSimple
-    launchLibs libs.icu4j
-    // The bundled loader supplies these libraries for both Mojang dependencies.
-    def useBundledLibraries = { dep ->
-        dep.exclude group: 'com.google.guava', module: 'guava'
-        dep.exclude group: 'org.apache.logging.log4j', module: 'log4j-api'
-        dep.exclude group: 'org.apache.logging.log4j', module: 'log4j-core'
-    }
-    launchLibs(libs.authlib) {
-        useBundledLibraries(it)
-        exclude group: 'org.apache.commons', module: 'commons-lang3'
-        exclude group: 'com.google.code.gson', module: 'gson'
-        exclude group: 'com.google.code.findbugs', module: 'jsr305'
-    }
-    // Authlib 1.5.21 otherwise resolves Commons Codec 1.9.
-    launchLibs libs.commonsCodec
-
-    // Optional support for mods and logging configs that used the old development classpath.
-    legacyRuntime libs.patchy
-    legacyRuntime(libs.oshiCore) {
-        exclude group: 'net.java.dev.jna', module: 'platform'
-    }
-    legacyRuntime libs.jna
-    legacyRuntime libs.jnaPlatform
-    legacyRuntime(libs.text2speech) {
-        useBundledLibraries(it)
-    }
-    launchLibs libs.soundsystem
-    launchLibs libs.codecwav
-    launchLibs libs.libraryjavasound
-    launchLibs(libs.librarylwjglopenal) {
-        // Knot transforms Paulscode's OpenAL calls before class definition.
-        exclude group: 'org.lwjgl.lwjgl'
-    }
-    launchLibs libs.codecjorbis
-    launchLibs libs.argo
-    launchLibs libs.bcprov
-}
-
-
-// Shading removes individual manifests. Preserve resolved tool versions for the remap cache.
-tasks.named('processResources') {
-    from(prepareMappings)
-    def toolVersions = configurations.shaded.incoming.artifacts.resolvedArtifacts.map { artifacts ->
-        artifacts.collect { it.id.componentIdentifier }
-                .findAll { it.group in ['net.fabricmc', 'org.ow2.asm'] }
-                .collect { it.displayName }.sort().join('\n')
-    }
-    inputs.property('toolVersions', toolVersions)
-    filesMatching('org/moddedmite/fishloader/mapping/remap-tools.txt') {
-        expand(toolVersions: toolVersions.get())
-    }
-}
-
-tasks.named('jar', Jar) {
-    from sourceSets.bootstrap.output
-}
-
-// Preserve dependency notices that would otherwise collide in the merged META-INF.
-def shadedNotices = tasks.register('collectShadedNotices') {
-    def libraries = configurations.shaded
-    def notices = layout.buildDirectory.file('generated/notices/THIRD-PARTY.txt')
-    inputs.files(libraries)
-    outputs.file(notices)
-    doLast {
-        notices.get().asFile.withWriter('UTF-8') { writer ->
-            libraries.files.sort { it.name }.each { file ->
-                new java.util.zip.ZipFile(file).withCloseable { archive ->
-                    archive.entries().findAll {
-                        !it.directory && it.name ==~ /META-INF\/(LICENSE|NOTICE)[^\/]*/
-                    }.sort { it.name }.each { entry ->
-                        writer.write("===== ${file.name} / ${entry.name} =====\n")
-                        writer.write(archive.getInputStream(entry).getText('UTF-8'))
-                        writer.write('\n')
-                    }
-                }
-            }
-        }
-    }
-}
-
-tasks.register('shadowJar', Jar) {
+tasks.register('checkSmoke') {
     group = 'fishloader'
-
-    archiveClassifier = 'all'
-    from(shadedNotices) { into 'META-INF' }
-    from sourceSets.main.output
-    from sourceSets.bootstrap.output
-
-    from {
-        configurations.shaded.collect { it.isDirectory() ? it : zipTree(it) }
-    } {
-        duplicatesStrategy = DuplicatesStrategy.WARN
-        exclude 'META-INF/*.SF'
-        exclude 'META-INF/*.RSA'
-        exclude 'META-INF/*.DSA'
-        exclude 'META-INF/*LICENSE*'
-        exclude 'META-INF/*NOTICE*'
-        exclude 'META-INF/DEPENDENCIES'
-        exclude 'META-INF/services/javax.annotation.processing.Processor'
-        exclude '**/module-info.class'
-        exclude 'about.html'
-    }
-
-    manifest {
-        // Preserve the Java 9+ Log4j StackLocator when merging dependency JARs.
-        attributes 'Main-Class': 'net.xiaoyu233.fml.relaunch.DevLaunchInjector', 'Multi-Release': 'true'
-    }
+    description = '检查启动类路径、三种渲染配置和 Java 版本兼容性。'
+    dependsOn 'checkLaunchClasspath', 'smokeLwjgl3', 'smokeVulkanMenu', 'smokeAutoRenderer', 'smokeJavaCompatibility'
 }
-
-apply from: 'gradle/loader.gradle'
-// Compile against the same constructor overloads that Knot adds before Mixin processing.
-def highwayGame = layout.buildDirectory.file('generated/1.6.4-MITE-highway.jar')
-def enhanceGame = { String taskName, targetJar, boolean internal ->
-    tasks.register(taskName, JavaExec) {
-        group = 'fishloader'
-        description = 'Add Highway constructors to the local development game jar.'
-        def widened = tasks.named('applyAccessWidener').flatMap { it.outputJar }
-        inputs.file(widened)
-        outputs.file(targetJar)
-        classpath = files(project(':loader').sourceSets.main.output.classesDirs, configurations.miteTools)
-        mainClass = 'org.moddedmite.fishloader.builtin.HighwayConstructors'
-        systemProperty "fish.compileBuiltins", internal
-        doFirst { args widened.get().asFile, targetJar.get().asFile }
-    }
-}
-enhanceGame('enhanceHighway', highwayGame, false)
-// Builtins compile before the Knot-side game extensions are available.
-def internalGame = enhanceGame('enhanceBuiltinGame', layout.buildDirectory.file('generated/1.6.4-MITE-builtin.jar'), true)
-dependencies.add('gameCompile', files(internalGame))
-
-apply from: 'tasks.gradle'
-apply from: 'gradle/builtins.gradle'
-apply from: 'gradle/runtime-metadata.gradle'
-apply from: 'publishing.gradle'
-apply from: 'reproducibility.gradle'
-
-tasks.register('scanLwjglCompatibility', JavaExec) {
-    group = 'verification'
-    description = 'Check transformed LWJGL calls in mod jars (-PmodsDir=...).'
-    classpath = sourceSets.lwjglCheck.runtimeClasspath
-    mainClass = 'compat.LwjglScan'
-    args file(providers.gradleProperty('modsDir').getOrElse('run/mods'))
-}
-
-dependencies {
-    lwjglCheckCompileOnly(libs.lwjgl) { transitive = false }
-    lwjglCheckCompileOnly(libs.lwjglUtil) { transitive = false }
-}
-
-tasks.register('checkLegacyInput', JavaExec) {
-    group = 'verification'
-    classpath = sourceSets.lwjglCheck.runtimeClasspath
-    mainClass = 'compat.BridgeCheck'
-}
-tasks.named('check') { dependsOn 'checkLegacyInput' }
-
-// Compile only the Java math and GLU helpers. Never put LWJGL 2 bindings on the client classpath.
-def legacyUtilities = tasks.register('prepareLegacyUtilities', Sync) {
-    def archive = configurations.legacyUtilitySources
-    from({ zipTree(archive.singleFile) }) {
-        include 'org/lwjgl/util/vector/*.java'
-        ['Cylinder', 'Sphere', 'Disk', 'Quadric', 'PartialDisk', 'Project', 'Registry',
-         'MipMap', 'Util', 'PixelStoreState'].each { include "org/lwjgl/util/glu/${it}.java" }
-        includeEmptyDirs = false
-        eachFile { path = path.replace('org/lwjgl/util/', 'org/lwjglx/util/') }
-        filteringCharset = 'UTF-8'
-        filter { String line ->
-            line.replace('org.lwjgl.util.', 'org.lwjglx.util.')
-                .replace('glMultMatrix(matrix)', 'glMultMatrixf(matrix)')
-                .replace('glGetInteger(what, scratch)', 'org.lwjgl.opengl.GL11.glGetIntegerv(what, scratch)')
-        }
-    }
-    into layout.buildDirectory.dir('generated/sources/legacyUtilities')
-}
-sourceSets.lwjgl3.java.srcDir(legacyUtilities)
-
-[checkLegacyGl: 'GlLinkCheck', checkLegacyAudio: 'AudioLinkCheck'].each { taskName, probe ->
-    def verify = tasks.register(taskName, JavaExec) {
-        group = 'verification'
-        classpath = sourceSets.lwjglCheck.runtimeClasspath
-        mainClass = "net.xiaoyu233.fml.classloading.$probe"
-        def bindings = configurations.lwjglCheckCompileClasspath.filter { it.name == "lwjgl-${libs.versions.lwjgl.get()}.jar" }
-        inputs.files(bindings)
-        doFirst { args bindings.singleFile }
-    }
-    tasks.named('check') { dependsOn verify }
-}
-apply from: 'gradle/datagen.gradle'
-apply from: 'gradle/gametest.gradle'

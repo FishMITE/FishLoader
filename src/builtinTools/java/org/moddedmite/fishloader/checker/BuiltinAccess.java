@@ -82,7 +82,7 @@ public final class BuiltinAccess implements Plugin {
             if (!type && allowed.contains(member)) return;
             String target = type ? name : name + "#" + member;
             trees.printMessage(Diagnostic.Kind.ERROR, module + " cannot access " + target
-                    + " (gradle/builtin-access.gradle)", tree, getCurrentPath().getCompilationUnit());
+                    + " (gradle/modules/builtin-access.gradle)", tree, getCurrentPath().getCompilationUnit());
         }
 
         @Override public Void visitIdentifier(IdentifierTree tree, Void unused) {

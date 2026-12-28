@@ -1,0 +1,221 @@
+def mappingsRepo = providers.gradleProperty('fishMappingsRepo').getOrElse(
+        file('../mite-mappings/build/distributions/org/moddedmite/intermediary/196/intermediary-196-v2.jar').isFile()
+                ? '../mite-mappings/build/distributions' : 'https://maven.limingzxc.top/repository/maven-public/')
+
+repositories {
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'ModdedMITEMappings'
+                url = uri(mappingsRepo)
+            }
+        }
+        filter { includeModule 'org.moddedmite', 'intermediary' }
+    }
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'ModdedMITEInstallers'
+                url = 'https://maven.limingzxc.top/repository/maven-releases/'
+                metadataSources { artifact() }
+            }
+        }
+        filter { includeModule 'org.moddedmite', 'mite-installer' }
+    }
+    exclusiveContent {
+        forRepository { maven { url = 'https://maven.neoforged.net/releases/' } }
+        filter { includeModule 'net.neoforged', 'bus' }
+    }
+    mavenCentral()
+    maven {
+        name = "Spongepowered"
+        url = "https://repo.spongepowered.org/repository/maven-public/"
+    }
+    maven {
+        name = "ModdedMITE"
+        url = "https://maven.limingzxc.top/repository/maven-public/"
+    }
+    maven {
+        name = 'legacy-fabric'
+        url = 'https://maven.legacyfabric.net'
+    }
+    maven {
+        name = 'fabric'
+        url = 'https://maven.fabricmc.net'
+    }
+    maven {
+        name = 'Minecraft'
+        url = 'https://libraries.minecraft.net'
+    }
+}
+
+configurations {
+    miteMappings {
+        canBeConsumed = false
+        transitive = false
+    }
+    miteTools
+    shaded.extendsFrom miteTools
+    implementation.extendsFrom shaded
+    gameCompile { canBeConsumed = false }
+    launchLibs
+    legacyRuntime.extendsFrom launchLibs
+    lwjgl3Natives
+    vulkanLibraries { transitive = false; canBeConsumed = false }
+    vulkanNatives { transitive = false; canBeConsumed = false }
+    shaderNatives { transitive = false; canBeConsumed = false }
+    lwjgl3CompileOnly.extendsFrom vulkanLibraries
+    legacyUtilitySources { transitive = false; canBeConsumed = false }
+}
+
+ext.lwjgl3Platforms = ['windows', 'windows-arm64', 'linux', 'linux-arm64', 'macos', 'macos-arm64']
+// The Vulkan loader comes from the driver, except for MoltenVK on macOS.
+ext.vulkanModules = ['lwjgl-vma': lwjgl3Platforms, 'lwjgl-vulkan': lwjgl3Platforms.findAll { it.startsWith('macos') }]
+
+dependencies {
+    miteMappings 'org.moddedmite:intermediary:196:v2'
+    miteInstaller variantOf(libs.miteInstaller) { artifactType('zip') }
+
+    apiProbeCompileOnly(libs.gson) { transitive = false }
+    apiProbeCompileOnly(libs.commonsLang3) { transitive = false }
+    implementation sourceSets.bootstrap.output
+
+    // fastutil is already supplied by launchLibs on both sides.
+    shaded(libs.datafixerupper) {
+        exclude group: 'it.unimi.dsi', module: 'fastutil'
+    }
+    shaded libs.brigadier
+    shaded libs.gson
+    shaded libs.guava
+    shaded libs.jsr305
+    shaded libs.antlr4Runtime
+
+    miteTools libs.accessWidener
+    miteTools libs.tinyRemapper
+    miteTools libs.mappingIo
+
+    shaded(libs.neoBus) { transitive = false }
+    shaded(libs.typeTools) { transitive = false }
+    shaded libs.log4jApi
+    shaded libs.log4jCore
+    shaded libs.commonsLang3
+
+    // MITE 196 signatures use the original API. Never resolve LWJGL 2 natives or launch with it.
+    gameCompile(libs.lwjgl) { transitive = false }
+    legacyUtilitySources("org.lwjgl.lwjgl:lwjgl_util:${libs.versions.lwjgl.get()}:sources")
+    gameCompile(libs.lwjglUtil) { transitive = false }
+    gameCompile(libs.jinput) { transitive = false }
+
+    miteTools libs.asm
+    miteTools libs.asmAnalysis
+    miteTools libs.asmCommons
+    miteTools libs.asmUtil
+    miteTools libs.asmTree
+
+    shaded libs.sat4jPb
+    shaded libs.sat4jCore
+
+    // Resolve every supported classifier for verification, launch with only the host's natives.
+    ['lwjgl', 'lwjgl-sdl', 'lwjgl-opengl', 'lwjgl-openal'].each { module ->
+        def coordinate = "org.lwjgl:${module}:${libs.versions.lwjgl3.get()}"
+        lwjgl3Implementation coordinate
+        lwjgl3Platforms.each { platform ->
+            lwjgl3Natives("${coordinate}:natives-${platform}") { transitive = false }
+        }
+    }
+
+    vulkanLibraries(libs.joml) { transitive = false }
+    def shaderc = "org.lwjgl:lwjgl-shaderc:${libs.versions.lwjgl3.get()}"
+    shaderCompilerImplementation shaderc
+    lwjgl3Platforms.each { platform -> shaderNatives "${shaderc}:natives-${platform}" }
+    vulkanModules.each { module, platforms ->
+        def coordinate = "org.lwjgl:${module}:${libs.versions.lwjgl3.get()}"
+        vulkanLibraries coordinate
+        platforms.each { platform -> vulkanNatives "${coordinate}:natives-${platform}" }
+    }
+
+    // MITE's SimpleResource closes metadata readers through Commons IO.
+    launchLibs libs.commonsIo
+    // Older mods use FastUtil directly on the shared game classpath.
+    launchLibs libs.fastutil
+    gameCompile libs.fastutil
+    launchLibs libs.joptSimple
+    launchLibs libs.icu4j
+    // The bundled loader supplies these libraries for both Mojang dependencies.
+    def useBundledLibraries = { dep ->
+        dep.exclude group: 'com.google.guava', module: 'guava'
+        dep.exclude group: 'org.apache.logging.log4j', module: 'log4j-api'
+        dep.exclude group: 'org.apache.logging.log4j', module: 'log4j-core'
+    }
+    launchLibs(libs.authlib) {
+        useBundledLibraries(it)
+        exclude group: 'org.apache.commons', module: 'commons-lang3'
+        exclude group: 'com.google.code.gson', module: 'gson'
+        exclude group: 'com.google.code.findbugs', module: 'jsr305'
+    }
+    // Authlib 1.5.21 otherwise resolves Commons Codec 1.9.
+    launchLibs libs.commonsCodec
+
+    // Optional support for mods and logging configs that used the old development classpath.
+    legacyRuntime libs.patchy
+    legacyRuntime(libs.oshiCore) {
+        exclude group: 'net.java.dev.jna', module: 'platform'
+    }
+    legacyRuntime libs.jna
+    legacyRuntime libs.jnaPlatform
+    legacyRuntime(libs.text2speech) {
+        useBundledLibraries(it)
+    }
+    launchLibs libs.soundsystem
+    launchLibs libs.codecwav
+    launchLibs libs.libraryjavasound
+    launchLibs(libs.librarylwjglopenal) {
+        // Knot transforms Paulscode's OpenAL calls before class definition.
+        exclude group: 'org.lwjgl.lwjgl'
+    }
+    launchLibs libs.codecjorbis
+    launchLibs libs.argo
+    launchLibs libs.bcprov
+}
+
+// 只从已锁定的依赖中选取模块，避免把整个运行环境暴露给编译器。
+ext.moduleFiles = { configuration, String... names ->
+    configuration.incoming.artifactView {
+        componentFilter { id -> id instanceof ModuleComponentIdentifier && names.contains(id.module) }
+    }.files
+}
+ext.shadedModules = { String... names -> moduleFiles(configurations.shaded, *names) }
+
+// Keep both launch graphs independently locked, including optional development libraries.
+def lockedConfigurations = ['miteInstaller', 'miteMappings', 'miteTools', 'shaded', 'gameCompile', 'compileClasspath',
+                            'runtimeClasspath', 'launchLibs', 'legacyRuntime',
+                            'testCompileClasspath', 'testRuntimeClasspath', 'apiProbeCompileClasspath',
+                            'builtinPluginTestCompileClasspath', 'builtinPluginTestRuntimeClasspath',
+                            'launchTestCompileClasspath', 'launchTestRuntimeClasspath',
+                            'lwjgl3CompileClasspath', 'lwjgl3RuntimeClasspath', 'lwjgl3Natives',
+                            'vulkanLibraries', 'vulkanNatives', 'shaderCompilerCompileClasspath',
+                            'shaderCompilerRuntimeClasspath', 'shaderNatives'].collect {
+    configurations.getByName(it)
+}
+lockedConfigurations.each { it.resolutionStrategy.activateDependencyLocking() }
+dependencyLocking { lockMode = LockMode.STRICT }
+
+ext.lockModuleClasspaths = { Project module, String... names ->
+    if (module.repositories.empty) module.repositories.mavenCentral()
+    module.dependencyLocking { lockMode = LockMode.STRICT }
+    names.each { name ->
+        def classpath = module.configurations.getByName(name)
+        classpath.resolutionStrategy.activateDependencyLocking()
+        lockedConfigurations.add(classpath)
+    }
+}
+
+tasks.register('resolveLockedDependencies') {
+    group = 'verification'
+    description = 'Resolve all locked configurations, including classifiers and optional launch libraries.'
+    doLast {
+        lockedConfigurations.each { config ->
+            logger.lifecycle("${config.name}: ${config.resolve().size()} files")
+        }
+    }
+}

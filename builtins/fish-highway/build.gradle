@@ -70,3 +70,7 @@ sourceSets.main.java.srcDir(bindings)
 
 // The generated game jar and the Item$Properties source must be resolved in the same javac invocation.
 tasks.named('compileJava', JavaCompile) { options.incremental = false }
+
+tasks.named('test', Test) {
+    systemProperty 'fish.test.dimensions', file('src/test/resources/dimensions').absolutePath
+}

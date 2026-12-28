@@ -15,11 +15,15 @@ pluginManagement {
 rootProject.name = 'fishloader'
 
 include 'loader', 'loader-compat'
-project(':loader-compat').projectDir = file('src/loader-compat')
 project(':loader').projectDir = file('src/main')
+project(':loader-compat').projectDir = file('src/loader-compat')
 
-include 'builtins:fish-mite', 'builtins:fish-resource'
-include 'builtins:fish-legacy'
-
-include 'builtins:fish-fixes', 'builtins:fish-debug'
-include 'builtins:fish-highway', 'builtins:fish-handshake', 'builtins:conditional-mixin', 'builtins:mixinextras'
+include 'builtins:conditional-mixin',
+        'builtins:fish-debug',
+        'builtins:fish-fixes',
+        'builtins:fish-handshake',
+        'builtins:fish-highway',
+        'builtins:fish-legacy',
+        'builtins:fish-mite',
+        'builtins:fish-resource',
+        'builtins:mixinextras'

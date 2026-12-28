@@ -1,0 +1,106 @@
+// Compile only the Java math and GLU helpers. Never put LWJGL 2 bindings on the client classpath.
+def legacyUtilities = tasks.register('prepareLegacyUtilities', Sync) {
+    def archive = configurations.legacyUtilitySources
+    from({ zipTree(archive.singleFile) }) {
+        include 'org/lwjgl/util/vector/*.java'
+        ['Cylinder', 'Sphere', 'Disk', 'Quadric', 'PartialDisk', 'Project', 'Registry',
+         'MipMap', 'Util', 'PixelStoreState'].each { include "org/lwjgl/util/glu/${it}.java" }
+        includeEmptyDirs = false
+        eachFile { path = path.replace('org/lwjgl/util/', 'org/lwjglx/util/') }
+        filteringCharset = 'UTF-8'
+        filter { String line ->
+            line.replace('org.lwjgl.util.', 'org.lwjglx.util.')
+                .replace('glMultMatrix(matrix)', 'glMultMatrixf(matrix)')
+                .replace('glGetInteger(what, scratch)', 'org.lwjgl.opengl.GL11.glGetIntegerv(what, scratch)')
+        }
+    }
+    into layout.buildDirectory.dir('generated/sources/legacyUtilities')
+}
+sourceSets.lwjgl3.java.srcDir(legacyUtilities)
+
+def osName = providers.systemProperty('os.name').get().toLowerCase(Locale.ROOT)
+def arch = providers.systemProperty('os.arch').get()
+ext.hostPlatform = osName.startsWith('mac') ? 'macos' : osName.startsWith('windows') ? 'windows' : 'linux'
+def classifier = hostPlatform + (arch in ['aarch64', 'arm64'] ? '-arm64' : '')
+ext.hostNatives = configurations.lwjgl3Natives.filter { it.name.endsWith("-natives-${classifier}.jar") }
+ext.hostVulkanNatives = configurations.vulkanNatives.filter { it.name.endsWith("-natives-${classifier}.jar") }
+ext.vulkanFiles = files(configurations.vulkanLibraries, hostVulkanNatives)
+
+ext.shaderSources = fileTree('src/lwjgl3/shaders') { include '**/*.vert', '**/*.frag' }
+def shaderOutput = layout.buildDirectory.dir('generated/spirv')
+def shaderPaths = shaderSources.files.collect { shaderSources.dir.toPath().relativize(it.toPath()).toString().replace('\\', '/') }.sort()
+shaderPaths.add('org/lwjglx/vulkan/legacy-batch.vert')
+def compileShaders = tasks.register('compileVulkanShaders', JavaExec) {
+    group = 'build'
+    classpath = files(sourceSets.shaderCompiler.runtimeClasspath,
+            hostNatives.filter { it.name.startsWith("lwjgl-${libs.versions.lwjgl3.get()}-natives-") },
+            configurations.shaderNatives.filter { it.name.endsWith("-natives-${classifier}.jar") })
+    mainClass = 'ShaderCompiler'
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+    inputs.files(shaderSources).withPathSensitivity(PathSensitivity.RELATIVE)
+    args shaderSources.dir, shaderOutput.get().asFile
+    args shaderPaths
+    outputs.dir(shaderOutput)
+}
+tasks.named('processLwjgl3Resources') {
+    from(compileShaders) { include shaderPaths.collect { it + '.spv' } }
+}
+tasks.register('lwjgl3Jar', Jar) {
+    group = 'fishloader'
+    description = '打包客户端 LWJGL 3 桥接库。'
+    archiveClassifier = 'lwjgl3'
+    from sourceSets.lwjgl3.output
+}
+
+// 兼容性检查不需要启动游戏窗口。
+sourceSets {
+    lwjglCheck {
+        java.srcDirs = ['src/lwjgl3/test/compatibility/java']
+        resources.srcDirs = ['src/lwjgl3/test/compatibility/resources']
+        compileClasspath += sourceSets.main.runtimeClasspath
+        runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.lwjgl3.runtimeClasspath
+    }
+    lwjgl3Test {
+        java.srcDirs = ['src/lwjgl3/test/java']
+        resources.srcDirs = ['src/lwjgl3/test/resources']
+        compileClasspath += sourceSets.lwjgl3.runtimeClasspath + sourceSets.main.output + configurations.shaded + configurations.vulkanLibraries
+    }
+}
+
+tasks.register('scanLwjglCompatibility', JavaExec) {
+    group = 'verification'
+    description = 'Check transformed LWJGL calls in mod jars (-PmodsDir=...).'
+    classpath = sourceSets.lwjglCheck.runtimeClasspath
+    mainClass = 'compat.LwjglScan'
+    args file(providers.gradleProperty('modsDir').getOrElse('run/mods'))
+}
+
+dependencies {
+    lwjglCheckCompileOnly(libs.lwjgl) { transitive = false }
+    lwjglCheckCompileOnly(libs.lwjglUtil) { transitive = false }
+}
+
+tasks.register('checkLegacyInput', JavaExec) {
+    group = 'verification'
+    classpath = sourceSets.lwjglCheck.runtimeClasspath
+    mainClass = 'compat.BridgeCheck'
+}
+
+[checkLegacyGl: 'GlLinkCheck', checkLegacyAudio: 'AudioLinkCheck'].each { taskName, probe ->
+    tasks.register(taskName, JavaExec) {
+        group = 'verification'
+        classpath = sourceSets.lwjglCheck.runtimeClasspath
+        mainClass = "net.xiaoyu233.fml.classloading.$probe"
+        def bindings = configurations.lwjglCheckCompileClasspath.filter { it.name == "lwjgl-${libs.versions.lwjgl.get()}.jar" }
+        inputs.files(bindings)
+        doFirst { args bindings.singleFile }
+    }
+}
+
+tasks.register('checkRendererModes', JavaExec) {
+    group = 'verification'
+    description = 'Check startup policy and optional Vulkan libraries without initializing SDL or a GPU.'
+    classpath = files(sourceSets.lwjgl3Test.output, sourceSets.lwjgl3.runtimeClasspath, vulkanFiles)
+    mainClass = 'org.lwjglx.graphics.RendererModeProbe'
+    systemProperty 'fish.renderer', 'vulkan'
+}

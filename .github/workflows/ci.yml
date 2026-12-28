@@ -76,8 +76,7 @@ jobs:
             publish=(-Dmaven.repo.local="$PWD/build/test-maven-lowercase" publishToMavenLocal)
           fi
           bash gradlew --no-daemon --stacktrace --continue "${publish[@]}" \
-            verifyMite build shadowJar checkPublication checkLaunchClasspath \
-            smokeLwjgl3 smokeVulkanMenu smokeAutoRenderer smokeJavaCompatibility
+            verifyMite build checkSmoke
           jars=(build/libs/fishloader-*-all.jar)
           if [[ ${#jars[@]} != 1 || ! -f ${jars[0]} || -L ${jars[0]} ]]; then
             echo "::error::Expected exactly one bundled FishLoader JAR"

@@ -3,14 +3,13 @@ sourceSets.create('datagen') {
     java.srcDirs = ['src/main/test/datagen/java']
     resources.srcDirs = ['src/main/test/datagen/resources']
     compileClasspath = files(tasks.named('shadowJar'))
-    runtimeClasspath = output + compileClasspath + configurations.gameCompile.incoming.artifactView {
-        componentFilter { id -> id instanceof ModuleComponentIdentifier && id.module == 'fastutil' }
-    }.files
+    runtimeClasspath = output + compileClasspath + moduleFiles(configurations.gameCompile, 'fastutil')
 }
 def generated = providers.gradleProperty('dataOutput').orElse('build/generated/datagen')
 [runData: '--all', runServerData: '--server', runClientData: '--client', checkGeneratedResources: '--all'].each { label, side ->
     tasks.register(label, JavaExec) {
         group = 'datagen'
+        description = label == 'checkGeneratedResources' ? 'Validate generated resources.' : "Generate resources ($side)."
         classpath = sourceSets.datagen.runtimeClasspath
         mainClass = 'org.moddedmite.fishloader.builtin.datagen.game.DataMain'
         systemProperty 'java.awt.headless', 'true'
@@ -54,52 +53,3 @@ tasks.register('checkWorldgenRegion', JavaExec) {
     args fixtureRoot.get().asFile.absolutePath, layout.buildDirectory.dir('reports/worldgen').get().asFile.absolutePath
 }
 tasks.named('checkWorldgenPacks') { dependsOn 'checkWorldgenRegion' }
-
-tasks.register('checkWorldgenRelease') {
-    group = 'verification'
-    description = 'Verify worldgen modules, example packs, region diagnostics and the packaged loader locally.'
-    dependsOn 'checkBuiltinBoundaries', 'checkBuiltinIndex', 'checkPublication',
-            ':builtins:fish-highway:test',
-            'checkWorldgenPacks', 'worldgenLaunchTest'
-}
-
-tasks.register('checkDatagenRelease') {
-    group = 'verification'
-    description = 'Verify generated resources, the packaged loader and Highway consumers on both sides.'
-    dependsOn 'checkWorldgenRelease', 'datagenLaunchTest'
-}
-
-// Use the exact same dimension definitions for offline comparisons and the live R196 probe.
-project(':builtins:fish-highway').tasks.named('test', Test) {
-    def fixture = rootProject.file('src/main/test/mods/dimensions')
-    inputs.dir(fixture)
-    systemProperty 'fish.test.dimensions', fixture.absolutePath
-}
-
-// Use independent disposable saves and run the graphical probes sequentially.
-tasks.register('checkDimensionStorage', Exec) {
-    group = 'verification'
-    dependsOn 'prepareHighwayLive', 'checkDatagenRelease'
-    commandLine 'python3', '-B', 'tools/dimensions_live.py'
-}
-tasks.register('checkLegacyDimensionSave', Exec) {
-    group = 'verification'
-    dependsOn 'checkDimensionStorage'
-    commandLine 'python3', '-B', 'tools/highway_live.py'
-}
-tasks.register('checkDimensionsRelease', Exec) {
-    group = 'verification'
-    description = 'Run local release checks, reopen a dedicated save and verify two clients on loopback.'
-    dependsOn 'checkLegacyDimensionSave'
-    commandLine 'python3', '-B', 'tools/dimensions_login.py'
-}
-
-tasks.named('checkDimensionStorage') {
-    def distribution = tasks.named('shadowJar').flatMap { it.archiveFile }
-    doFirst {
-        def leaked = zipTree(distribution.get()).matching {
-            include 'data/probe/**', 'data/example/dimension*/**', 'smoke/**', 'dimensions.live.json'
-        }.files
-        if (!leaked.empty) throw new GradleException("Dimension test resources in distribution: $leaked")
-    }
-}

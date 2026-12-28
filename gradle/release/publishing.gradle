@@ -1,6 +1,71 @@
 import groovy.xml.XmlSlurper
 import java.util.jar.JarFile
 
+tasks.named('jar', Jar) {
+    from sourceSets.bootstrap.output
+}
+
+// Preserve dependency notices that would otherwise collide in the merged META-INF.
+def shadedNotices = tasks.register('collectShadedNotices') {
+    def libraries = configurations.shaded
+    def notices = layout.buildDirectory.file('generated/notices/THIRD-PARTY.txt')
+    inputs.files(libraries)
+    outputs.file(notices)
+    doLast {
+        notices.get().asFile.withWriter('UTF-8') { writer ->
+            libraries.files.sort { it.name }.each { file ->
+                new java.util.zip.ZipFile(file).withCloseable { archive ->
+                    archive.entries().findAll {
+                        !it.directory && it.name ==~ /META-INF\/(LICENSE|NOTICE)[^\/]*/
+                    }.sort { it.name }.each { entry ->
+                        writer.write("===== ${file.name} / ${entry.name} =====\n")
+                        writer.write(archive.getInputStream(entry).getText('UTF-8'))
+                        writer.write('\n')
+                    }
+                }
+            }
+        }
+    }
+}
+
+tasks.register('shadowJar', Jar) {
+    group = 'fishloader'
+    description = '打包加载器、内置模组和依赖。'
+
+    archiveClassifier = 'all'
+    from(shadedNotices) { into 'META-INF' }
+    from sourceSets.main.output
+    from sourceSets.bootstrap.output
+
+    from {
+        configurations.shaded.collect { it.isDirectory() ? it : zipTree(it) }
+    } {
+        duplicatesStrategy = DuplicatesStrategy.WARN
+        exclude 'META-INF/*.SF'
+        exclude 'META-INF/*.RSA'
+        exclude 'META-INF/*.DSA'
+        exclude 'META-INF/*LICENSE*'
+        exclude 'META-INF/*NOTICE*'
+        exclude 'META-INF/DEPENDENCIES'
+        exclude 'META-INF/services/javax.annotation.processing.Processor'
+        exclude '**/module-info.class'
+        exclude 'about.html'
+    }
+
+    manifest {
+        // Preserve the Java 9+ Log4j StackLocator when merging dependency JARs.
+        attributes 'Main-Class': 'net.xiaoyu233.fml.relaunch.DevLaunchInjector', 'Multi-Release': 'true'
+    }
+}
+
+['jar', 'shadowJar'].each { name ->
+    tasks.named(name, Jar) {
+        builtinProjects.each { mod ->
+            from(mod.sourceSets.main.output) { duplicatesStrategy = DuplicatesStrategy.FAIL }
+        }
+    }
+}
+
 def loaderSources = tasks.register('loaderSourcesJar', Jar) {
     group = 'build'
     archiveClassifier = 'sources'
@@ -11,7 +76,6 @@ def loaderSources = tasks.register('loaderSourcesJar', Jar) {
 
 def bundle = tasks.named('shadowJar', Jar)
 def lwjgl3 = tasks.named('lwjgl3Jar', Jar)
-def shaderSources = fileTree('src/lwjgl3/shaders') { include '**/*.vert', '**/*.frag' }
 def lwjgl3Sources = tasks.register('lwjgl3SourcesJar', Jar) {
     group = 'build'
     archiveClassifier = 'lwjgl3-sources'
@@ -58,7 +122,26 @@ publishing {
     }
 }
 
-def checkPublication = tasks.register('checkPublication') {
+tasks.register('checkDistribution', JavaExec) {
+    group = 'verification'
+    dependsOn 'checkBuiltinIndex', 'checkFishLoaderRuntimeMetadata'
+    description = 'Check the bundled loader for game files and nested archives.'
+    def bundleFile = bundle.flatMap { it.archiveFile }
+    def games = files(['patchMite', 'prepareMite', 'applyAccessWidener'].collect { taskName ->
+        tasks.named(taskName).flatMap { it.outputJar }
+    }, tasks.named('enhanceHighway'))
+    def sources = loaderSources.flatMap { it.archiveFile }
+    def workspace = projectDir.absolutePath
+    inputs.files(bundleFile, sources, games)
+    classpath = files(sourceSets.smokeTest.output, project(':loader').sourceSets.main.output.classesDirs)
+    mainClass = 'smoke.DistributionProbe'
+    doFirst {
+        args bundleFile.get().asFile, sources.get().asFile, workspace
+        args games.files.toList()
+    }
+}
+
+tasks.register('checkPublication') {
     group = 'verification'
     description = 'Verify the loader, LWJGL 3 bridge and their source archives.'
     // checkDistribution validates Highway's exact Mojmap names in both loader archives.
@@ -96,7 +179,7 @@ def checkPublication = tasks.register('checkPublication') {
             new JarFile(file).withCloseable { archive ->
                 def leak = archive.entries().find { entry ->
                     entry.name.startsWith('example/') || entry.name.startsWith('data/example/') ||
-                            entry.name.startsWith('assets/example/') ||
+                            entry.name.startsWith('assets/example/') || entry.name.startsWith('data/probe/') ||
                             entry.name == 'META-INF/services/org.moddedmite.fishloader.builtin.datagen.game.DataEntrypoint'
                 }
                 if (leak) throw new GradleException("Example leaked into ${file.name}: ${leak.name}")
@@ -152,11 +235,8 @@ def checkPublication = tasks.register('checkPublication') {
     }
 }
 
-tasks.withType(PublishToMavenLocal).configureEach {
-    dependsOn checkPublication
-}
+// 本地与远程发布都通过 verifyChecksums 依赖 checkPublication。
 tasks.withType(PublishToMavenRepository).configureEach {
-    dependsOn checkPublication
     doFirst {
         if (!hasCredentials) {
             throw new GradleException('ModdedMITE requires both MAVEN_USERNAME and MAVEN_PASSWORD in the environment. ' +

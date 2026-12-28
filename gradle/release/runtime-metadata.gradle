@@ -126,7 +126,7 @@ def verifyNativeBinary = { File archive, String platform ->
 
 // Verify the actual publication, including every native classifier, independently
 // of the build host and of the optional -PlegacyLaunchLibs development flag.
-def verify = tasks.register('checkFishLoaderRuntimeMetadata') {
+tasks.register('checkFishLoaderRuntimeMetadata') {
     group = 'verification'
     description = 'Check the packaged runtime descriptor against the locked launch graphs.'
     def bundle = tasks.named('shadowJar', Jar).flatMap { it.archiveFile }
@@ -192,8 +192,6 @@ def verify = tasks.register('checkFishLoaderRuntimeMetadata') {
         }
     }
 }
-tasks.named('check') { dependsOn verify }
-tasks.named('checkDistribution') { dependsOn verify }
 
 // The upstream ZIP retains its historical coordinate. Stage the exact verified bytes locally.
 tasks.register('stageMiteInstaller', Copy) {

@@ -1,3 +1,28 @@
+tasks.named('compileBootstrapJava', JavaCompile) {
+    options.release = 8
+    options.encoding = 'UTF-8'
+}
+
+tasks.register('generateLoaderVersion') {
+    def loaderVersion = project.version.toString()
+    def output = layout.buildDirectory.dir('generated/sources/loaderVersion/java')
+    inputs.property('version', loaderVersion)
+    outputs.dir(output)
+    doLast {
+        if (!(loaderVersion ==~ /[0-9][0-9A-Za-z.+_-]*/)) {
+            throw new GradleException("Invalid FishLoader version: $loaderVersion")
+        }
+        def source = output.get().file('net/xiaoyu233/fml/util/BuildVersion.java').asFile
+        source.parentFile.mkdirs()
+        source.setText("""package net.xiaoyu233.fml.util;
+
+final class BuildVersion {
+    static final String VERSION = "$loaderVersion";
+}
+""", 'UTF-8')
+    }
+}
+
 // Parent-loaded projects are compiled separately and assembled once by the root.
 def core = project(':loader')
 def compat = project(':loader-compat')
@@ -100,24 +125,8 @@ core.dependencies.add('loaderApiImplementation', libs.commonsLang3) { transitive
 core.dependencies.add('loaderApiCompileOnly', libs.jsr305) { transitive = false }
 core.dependencies.add('loaderApiImplementation', libs.log4jApi) { transitive = false }
 
-ext.lockModuleClasspaths = { Project module, String... names ->
-    if (module.repositories.empty) module.repositories.mavenCentral()
-    module.dependencyLocking { lockMode = LockMode.STRICT }
-    names.each { name ->
-        def classpath = module.configurations.getByName(name)
-        classpath.resolutionStrategy.activateDependencyLocking()
-        lockedConfigurations.add(classpath)
-    }
-}
-
 lockModuleClasspaths(core, 'loaderApiCompileClasspath', 'loaderApiRuntimeClasspath')
 
-// Select exact modules from the distribution lock without pulling the full shaded classpath into startup.
-def shadedModules = { String... modules ->
-    configurations.shaded.incoming.artifactView {
-        componentFilter { id -> id instanceof ModuleComponentIdentifier && modules.contains(id.module) }
-    }.files
-}
 def legacyLibraries = shadedModules('gson', 'commons-lang3', 'jsr305', 'log4j-api')
 compat.dependencies.add('legacyConfigCompileOnly', legacyLibraries)
 def mappingLibraries = files(legacyClasses, apiClasses,
@@ -175,4 +184,3 @@ def checkLoaderCore = tasks.register('checkLoaderCore') {
         }
     }
 }
-tasks.named('check') { dependsOn checkLoaderCore }

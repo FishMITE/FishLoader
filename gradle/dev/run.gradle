@@ -1,0 +1,223 @@
+import groovy.json.JsonSlurper
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+
+def runDir = file('run')
+def assetsDir = file(providers.gradleProperty('legacyAssetsDir').getOrElse('run/assets/virtual/legacy'))
+def game = tasks.named('prepareMite').flatMap { it.outputJar }
+def renderer = providers.systemProperty('fish.renderer').orElse('auto').get().trim().toLowerCase(Locale.ROOT)
+def useVulkanLibraries = renderer in ['auto', 'vulkan']
+ext.launchLibraries = providers.gradleProperty('legacyLaunchLibs').map { it.toBoolean() }.getOrElse(false)
+        ? configurations.legacyRuntime : configurations.launchLibs
+
+// 启动和回归测试共用同一套依赖，服务端不加载图形库。
+def serverFiles = files(tasks.named('shadowJar'), game, launchLibraries)
+def clientFiles = files(serverFiles, tasks.named('lwjgl3Jar'), configurations.lwjgl3RuntimeClasspath, hostNatives)
+if (useVulkanLibraries) clientFiles.from(vulkanFiles)
+ext.launchClasspaths = [server: serverFiles, client: clientFiles]
+
+def configureLaunch = { JavaExec task ->
+    task.group = 'fishloader'
+    task.dependsOn 'copyLogConfig'
+    task.workingDir = runDir
+    task.jvmArgs '-Xmx2G', '-Xms1G', '-XX:+UseZGC', '-XX:+UnlockExperimentalVMOptions',
+            '-XX:MaxGCPauseMillis=100', '-XX:+DisableExplicitGC'
+    task.systemProperty 'minecraft.client.jar', game.get().asFile.absolutePath
+    task.systemProperty 'log4j.configurationFile', 'log4j2.xml'
+    task.systemProperty 'Log4jContextSelector', 'org.apache.logging.log4j.core.selector.BasicContextSelector'
+    task.systemProperty 'log4j2.debug', false
+    task.systemProperty 'log4j2.disableJmx', true
+    task.systemProperty 'log4j2.skipJansi', true
+    task.systemProperty 'fabric.development', true
+    def disabled = providers.systemProperty('fish.debug.disableModIds')
+    if (disabled.present) task.systemProperty 'fish.debug.disableModIds', disabled.get()
+}
+
+tasks.register('runClient', JavaExec) {
+    configureLaunch(it)
+    description = '启动 LWJGL 3 客户端。'
+    dependsOn 'prepareLwjgl3Resources', 'prepareLegacyAudio'
+    mainClass = 'net.xiaoyu233.fml.relaunch.client.Main'
+    classpath = clientFiles
+    args '--version', '1.6.4', '--gameDir', runDir, '--assetsDir', assetsDir,
+            '--accessToken', '0', '--userProperties', '{}', '--username', project.username,
+            '--session', 'a.a.a.a', '--width', 854, '--height', 480
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+    if (hostPlatform == 'macos') {
+        // AWT can take over Cocoa's main loop during world loading. SDL owns it here.
+        jvmArgs '-XstartOnFirstThread', '-Djava.awt.headless=true'
+    }
+    systemProperty 'fish.lwjgl3.hidpi', providers.gradleProperty('hidpi').getOrElse('true')
+    systemProperty 'log.file.prefix', 'client-lwjgl3'
+    if (providers.systemProperty('fish.renderer').isPresent()) systemProperty 'fish.renderer', renderer
+    // Forward the renderer namespaces without duplicating the mod's option list.
+    for (prefix in ['fish.rt.', 'fish.rtx.', 'fish.vulkan.']) {
+        systemProperties providers.systemPropertiesPrefixedBy(prefix).get()
+    }
+    doFirst {
+        def sounds = new File(assetsDir, 'sound')
+        if (!new File(sounds, 'random/click.ogg').isFile() || !new File(sounds, 'dig/grass1.ogg').isFile()) {
+            logger.warn("Missing Minecraft 1.6.4 sounds in $sounds. Set -PlegacyAssetsDir=/path/to/.minecraft/assets/virtual/legacy.")
+        }
+    }
+}
+
+tasks.register('runServer', JavaExec) {
+    configureLaunch(it)
+    description = '启动无图形界面的独立服务端。'
+    mainClass = 'net.xiaoyu233.fml.relaunch.server.Main'
+    classpath = serverFiles
+    systemProperty 'java.awt.headless', true
+    systemProperty 'log.file.prefix', 'server'
+    args 'nogui'
+}
+
+tasks.register('showLaunchParams') {
+    group = 'fishloader'
+
+    def client = tasks.named('runClient', JavaExec)
+    description = '打印客户端启动命令。'
+    dependsOn clientFiles
+    doLast {
+        def launch = client.get()
+        println "java ${launch.allJvmArgs.join(' ')} -cp ${launch.classpath.asPath} ${launch.mainClass.get()} ${launch.args.join(' ')}"
+    }
+}
+
+tasks.register('copyLogConfig', Copy) {
+    from 'src/main/resources/log4j2.xml'
+    into runDir
+}
+
+tasks.register('checkLaunchClasspath', JavaExec) {
+    group = 'verification'
+    description = 'Reject duplicate launch classes and check Authlib texture decoding offline.'
+    dependsOn shadowJar, prepareMite, smokeTestClasses
+    def launchFiles = tasks.named('runClient', JavaExec).get().classpath
+    def serverLaunchFiles = tasks.named('runServer', JavaExec).get().classpath
+    inputs.files(serverLaunchFiles, vulkanFiles)
+    inputs.files(launchFiles)
+    classpath = files(sourceSets.smokeTest.output, launchFiles)
+    mainClass = 'smoke.LaunchClasspathProbe'
+    doFirst {
+        assert serverLaunchFiles.files == serverFiles.files
+        assert launchFiles.files == clientFiles.files
+        assert !serverLaunchFiles.files.any { it.name.startsWith('lwjgl') || it.name.contains('-lwjgl3') ||
+                it.name.startsWith('jinput-') || it.name.contains('-natives-') }
+        assert serverLaunchFiles.files.disjoint(vulkanFiles.files)
+        def expectedNatives = hostNatives.files + (useVulkanLibraries ? hostVulkanNatives.files : [])
+        assert launchFiles.files.findAll { it.name.contains('-natives-') } == expectedNatives
+        if (useVulkanLibraries) assert launchFiles.files.containsAll(vulkanFiles.files)
+        else assert launchFiles.files.disjoint(vulkanFiles.files)
+        args launchFiles.files.toList()
+    }
+}
+
+// R196 looks for this ZIP by name, even when no optional resource packs are selected.
+def packName = 'MITE Resource Pack 1.6.4'
+def packDir = new File(runDir, 'resourcepacks')
+def installer = configurations.miteInstaller
+tasks.register('prepareLwjgl3Resources') {
+    onlyIf { !new File(packDir, packName).exists() && !new File(packDir, packName + '.zip').exists() }
+    doLast {
+        packDir.mkdirs()
+        new java.util.zip.ZipFile(installer.singleFile).withCloseable { zip ->
+            def entry = zip.getEntry("MITE 1.6.4 Installation Files/1.6.4-MITE/${packName}.zip")
+            if (!entry) throw new GradleException("Missing ${packName} in the R196 installer")
+            zip.getInputStream(entry).withCloseable { input ->
+                java.nio.file.Files.copy(input, new File(packDir, packName + '.zip').toPath())
+            }
+        }
+    }
+}
+
+def legacyRoot = assetsDir.toPath()
+def indexFile = new File(runDir, "assets/indexes/legacy-${LegacyAudio.INDEX}.json").toPath()
+def enabled = !gradle.startParameter.offline && !providers.gradleProperty('legacyAssetsDir').isPresent() &&
+        providers.gradleProperty('downloadLegacyAudio').getOrElse('true').toBoolean()
+
+tasks.register('prepareLegacyAudio') {
+    description = 'Download and verify the original Minecraft 1.6.4 sounds, music and records from Mojang.'
+    onlyIf { enabled }
+    doLast {
+        LegacyAudio.prepare(legacyRoot, indexFile, logger)
+    }
+}
+
+// Pinned by Mojang's 1.6.4 version metadata. Never execute or package any downloaded files.
+class LegacyAudio {
+    static final String INDEX = '770572e819335b6c0a053f8378ad88eda189fc14'
+
+    static boolean matches(byte[] data, String hash) {
+        HexFormat.of().formatHex(MessageDigest.getInstance('SHA-1').digest(data)) == hash
+    }
+
+    static byte[] download(String url, String hash, int size) {
+        for (int attempt = 1; ; attempt++) {
+            HttpURLConnection connection = (HttpURLConnection) URI.create(url).toURL().openConnection()
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = 10000
+            connection.readTimeout = 20000
+            try {
+                byte[] data = connection.inputStream.withCloseable { it.readNBytes(size + 1) }
+                if (data.length != size || !matches(data, hash)) throw new IOException("Size or SHA-1 mismatch for $url")
+                return data
+            } catch (IOException failure) {
+                if (attempt >= 3) throw new IOException("Could not download $url", failure)
+                Thread.sleep(500L * attempt)
+            } finally {
+                connection.disconnect()
+            }
+        }
+    }
+
+    static void install(Path path, byte[] data) {
+        Files.createDirectories(path.parent)
+        Path staged = Files.createTempFile(path.parent, '.audio-', '.part')
+        try {
+            Files.write(staged, data)
+            Files.move(staged, path, StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            Files.deleteIfExists(staged)
+        }
+    }
+
+    static boolean valid(Path path, String hash, int size) {
+        Files.isRegularFile(path) && Files.size(path) == size && matches(Files.readAllBytes(path), hash)
+    }
+
+    static void prepare(Path root, Path index, def logger) {
+        if (!valid(index, INDEX, 109634)) {
+            install(index, download("https://launchermeta.mojang.com/v1/packages/${INDEX}/legacy.json", INDEX, 109634))
+        }
+        // 1.6.4 indexes the singular sound/ directory. The later sounds/ tree is unused.
+        def audio = new JsonSlurper().parse(index.toFile(), 'UTF-8').objects.findAll { name, asset ->
+            name.startsWith('sound/') || name.startsWith('music/') || name.startsWith('records/')
+        }
+        def missing = audio.findAll { name, asset -> !valid(root.resolve(name), asset.hash, asset.size) }
+        if (missing.isEmpty()) {
+            logger.lifecycle("Verified ${audio.size()} cached Minecraft 1.6.4 audio files")
+            return
+        }
+
+        logger.lifecycle("Fetching ${missing.size()} Minecraft 1.6.4 audio files from Mojang")
+        def workers = Executors.newFixedThreadPool(8)
+        try {
+            def jobs = missing.groupBy { name, asset -> asset.hash }.collect { hash, entries ->
+                workers.submit({
+                    def url = "https://resources.download.minecraft.net/${hash.substring(0, 2)}/$hash"
+                    byte[] data = download(url, hash, entries.values().first().size)
+                    entries.keySet().each { name -> install(root.resolve(name), data) }
+                } as Callable)
+            }
+            jobs.each { it.get() }
+        } finally {
+            workers.shutdownNow()
+        }
+        logger.lifecycle("Verified ${audio.size()} Minecraft 1.6.4 audio files")
+    }
+}
