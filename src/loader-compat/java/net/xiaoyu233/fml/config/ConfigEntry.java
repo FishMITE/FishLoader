@@ -78,7 +78,7 @@ public class ConfigEntry<T> extends Config {
 
     void resetDefault() { setCurrentValue(defaultValue); }
 
-    T normalize(T value) { return value; }
+    public T normalize(T value) { return value; }
 
     JsonElement prepare(JsonElement json, JsonElement edit, boolean firstLoad, List<Runnable> changes) {
         JsonObject wrapper = json != null && json.isJsonObject() ? json.getAsJsonObject() : null;

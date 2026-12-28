@@ -192,7 +192,7 @@ public final class Lwjgl3Transformer {
 
     private Lwjgl3Transformer() {}
 
-    static byte[] transformAfterMixin(EnvType environment, String name, byte[] bytes) {
+    public static byte[] transformAfterMixin(EnvType environment, String name, byte[] bytes) {
         if (environment == EnvType.SERVER) {
             return name.equals(CLIENT_CLASS) ? transformServerClientClass(bytes) : bytes;
         }

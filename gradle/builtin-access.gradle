@@ -15,7 +15,7 @@ def shared = tasks.register('prepareBuiltinApi', Sync) {
     }
     from(project(':loader').sourceSets.main.output.classesDirs) {
         include 'net/xiaoyu233/fml/config/VideoSettingsRegistry*.class'
-        include 'net/xiaoyu233/fml/config/ConfigAccess*.class', 'net/xiaoyu233/fml/config/ConfigDraft*.class'
+        include 'org/moddedmite/fishloader/config/ConfigAccess*.class', 'org/moddedmite/fishloader/config/ConfigDraft*.class'
         include 'net/neoforged/neoforge/common/ModConfigSpec*.class'
     }
 }
@@ -104,7 +104,7 @@ allow 'fish-mite', 'com.chocohead.mm.api.EnumAdder', 'build()'
 allow 'fish-resource', loader, 'invokeEntrypoints(java.lang.String,java.lang.Class,java.util.function.Consumer)'
 allow 'fish-resource', fml + 'ModResourceManager', 'getNamespaces()', 'resourceSources()',
         'assetDirectory(net.fabricmc.loader.api.ModContainer)'
-allow 'fish-resource', fml + 'relaunch.StartupProfiler', 'active()', 'resourceQuery(long)'
+allow 'fish-resource', 'org.moddedmite.fishloader.diagnostics.StartupProfiler', 'active()', 'resourceQuery(long)'
 allow 'fish-fixes', fml + 'relaunch.Launch', 'knotLoader'
 allow 'fish-fixes', fml + 'classloading.KnotClassLoaderInterface', 'getClassLoader()'
 allow 'fish-highway', fml + 'config.VideoOption', 'VULKAN', 'BATCH', 'METAL',

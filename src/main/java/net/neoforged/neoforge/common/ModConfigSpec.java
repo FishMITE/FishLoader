@@ -124,7 +124,7 @@ public final class ModConfigSpec {
         if (isLoaded()) throw new IllegalStateException("Already loaded");
         path = file;
         apply(false);
-        if (changed != null) editor = net.xiaoyu233.fml.config.ConfigAccess.attach(this, file, storage.editorRoot(), synced);
+        if (changed != null) editor = org.moddedmite.fishloader.config.ConfigAccess.attach(this, file, storage.editorRoot(), synced);
     }
 
     public synchronized int pendingRestarts() {
@@ -188,7 +188,7 @@ public final class ModConfigSpec {
     public synchronized void worldStarted() { if (running != null) publish(true); }
 
     public synchronized void unload() {
-        if (editor != null) net.xiaoyu233.fml.config.ConfigAccess.detach(editor);
+        if (editor != null) org.moddedmite.fishloader.config.ConfigAccess.detach(editor);
         editor = null;
         running = null;
         path = null;

@@ -92,7 +92,7 @@ public class Commands {
                 source.sendFailure("Only the console or local host may reload configs");
                 return 0;
             }
-            net.xiaoyu233.fml.config.ConfigAccess.reloadAll(line -> source.sendSuccess(line, false));
+            org.moddedmite.fishloader.config.ConfigAccess.reloadAll(line -> source.sendSuccess(line, false));
             return 1;
         }));
         var payload = literal("payload");

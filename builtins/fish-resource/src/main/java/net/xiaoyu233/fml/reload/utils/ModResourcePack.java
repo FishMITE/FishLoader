@@ -6,7 +6,7 @@ import net.minecraft.ResourceLocation;
 import net.minecraft.ResourcePack;
 import net.xiaoyu233.fml.FishLoader;
 import net.xiaoyu233.fml.ModResourceManager;
-import net.xiaoyu233.fml.relaunch.StartupProfiler;
+import org.moddedmite.fishloader.diagnostics.StartupProfiler;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;

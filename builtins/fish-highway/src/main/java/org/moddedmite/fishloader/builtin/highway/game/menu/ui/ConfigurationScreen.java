@@ -11,8 +11,8 @@ import net.minecraft.GuiScreen;
 import net.minecraft.GuiTextField;
 import net.minecraft.I18n;
 import net.neoforged.neoforge.common.ModConfigSpec.RestartType;
-import net.xiaoyu233.fml.config.ConfigDraft;
-import net.xiaoyu233.fml.config.ConfigDraft.Item;
+import org.moddedmite.fishloader.config.ConfigDraft;
+import org.moddedmite.fishloader.config.ConfigDraft.Item;
 import org.lwjgl.input.Keyboard;
 
 import static org.moddedmite.fishloader.builtin.highway.game.menu.ui.ModernChrome.*;

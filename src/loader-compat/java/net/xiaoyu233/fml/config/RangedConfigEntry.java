@@ -34,7 +34,7 @@ public class RangedConfigEntry<T extends Comparable<T>> extends ConfigEntry<T> {
     }
 
     @Override
-    T normalize(T element) {
+    public T normalize(T element) {
         Objects.requireNonNull(element, "element");
         if (valueRange.isAfter(element)) {
             return valueRange.getMinimum();

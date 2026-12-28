@@ -6,7 +6,7 @@ import com.google.gson.JsonParser;
 import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
-import org.moddedmite.fishloader.config.FileReplacement;
+import org.moddedmite.fishloader.util.FileReplacement;
 
 import java.io.IOException;
 import java.nio.file.Files;

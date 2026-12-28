@@ -8,7 +8,7 @@ import net.minecraft.GuiButton;
 import net.minecraft.GuiScreen;
 import net.minecraft.GuiTextField;
 import net.minecraft.I18n;
-import net.xiaoyu233.fml.config.ConfigDraft;
+import org.moddedmite.fishloader.config.ConfigDraft;
 import org.lwjgl.input.Keyboard;
 
 import static org.moddedmite.fishloader.builtin.highway.game.menu.ui.ConfigurationScreen.*;

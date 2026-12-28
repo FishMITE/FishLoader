@@ -1,8 +1,6 @@
 package org.moddedmite.fishloader.mapping;
 
-import net.xiaoyu233.fml.mapping.CachedMappedJar;
 import net.xiaoyu233.fml.mapping.RuntimeNamespace;
-import net.xiaoyu233.fml.util.MITEReleaseReader;
 
 import java.io.IOException;
 import java.nio.file.Path;

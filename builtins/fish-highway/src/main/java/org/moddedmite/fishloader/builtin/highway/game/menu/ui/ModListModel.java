@@ -9,7 +9,7 @@ import net.fabricmc.loader.api.ModContainer;
 import net.fabricmc.loader.api.metadata.ModDependency;
 import net.fabricmc.loader.api.metadata.ModMetadata;
 import net.fabricmc.loader.api.metadata.Person;
-import net.xiaoyu233.fml.config.ConfigAccess;
+import org.moddedmite.fishloader.config.ConfigAccess;
 import net.xiaoyu233.fml.config.ConfigRegistry;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import org.moddedmite.fishloader.api.Loader;

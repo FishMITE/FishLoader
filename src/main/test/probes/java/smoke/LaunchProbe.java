@@ -97,10 +97,10 @@ public final class LaunchProbe {
             } else {
                 LoaderProbe.verify();
                 LifecycleProbe.verify(side);
-                var owned = net.xiaoyu233.fml.config.ConfigAccess.legacyFiles("fishloader_lifecycle_probe");
+                var owned = org.moddedmite.fishloader.config.ConfigAccess.legacyFiles("fishloader_lifecycle_probe");
                 if (!owned.stream().map(r -> r.getPathToConfigFile().getName()).toList()
                         .equals(List.of("api-probe.json", "probe.json"))
-                        || !net.xiaoyu233.fml.config.ConfigAccess.legacyFiles("fishloader").contains(FishLoader.CONFIG_REGISTRY)) {
+                        || !org.moddedmite.fishloader.config.ConfigAccess.legacyFiles("fishloader").contains(FishLoader.CONFIG_REGISTRY)) {
                     throw new AssertionError("Wrong legacy config owner " + owned);
                 }
                 if (!FishLoader.isServer()) org.moddedmite.fishloader.builtin.highway.game.menu.ui.ModListChecks.verify();
@@ -155,7 +155,11 @@ public final class LaunchProbe {
             }
             for (String name : List.of("net.xiaoyu233.fml.FishLoader", "net.xiaoyu233.fml.FishModLoader",
                     "net.xiaoyu233.fml.ModResourceManager", "net.xiaoyu233.fml.config.LoaderConfig",
-                    "net.xiaoyu233.fml.relaunch.StartupProfiler", "org.moddedmite.fishloader.diagnostics.LoaderLog",
+                    "org.moddedmite.fishloader.loader.ModRegistry", "org.moddedmite.fishloader.launch.LaunchDelegate",
+                    "org.moddedmite.fishloader.classloading.KnotClassDelegate", "org.moddedmite.fishloader.util.UrlUtil",
+                    "org.moddedmite.fishloader.mixin.service.MixinService", "org.moddedmite.fishloader.config.ConfigAccess",
+                    "org.moddedmite.fishloader.mapping.CachedMappedJar", "org.moddedmite.fishloader.diagnostics.dump.ClassDumper",
+                    "org.moddedmite.fishloader.diagnostics.StartupProfiler", "org.moddedmite.fishloader.diagnostics.LoaderLog",
                     "org.moddedmite.fishloader.diagnostics.ClassDumpWriter", "net.xiaoyu233.fml.classloading.Lwjgl3Transformer",
                     "org.moddedmite.fishloader.mapping.RuntimeMappings", "net.xiaoyu233.fml.mapping.FishMappingResolver",
                     "org.moddedmite.fishloader.api.Loader", "org.moddedmite.fishloader.api.internal.LoaderAccess",

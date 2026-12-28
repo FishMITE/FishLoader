@@ -5,7 +5,7 @@ import com.chocohead.mm.api.ClassTinkerers;
 import net.fabricmc.loader.api.entrypoint.PreLaunchEntrypoint;
 import net.xiaoyu233.fml.FishLoader;
 import net.xiaoyu233.fml.LifecyclePhase;
-import net.xiaoyu233.fml.mixin.service.MixinService;
+import org.moddedmite.fishloader.mixin.service.MixinService;
 import net.xiaoyu233.fml.relaunch.Launch;
 import net.xiaoyu233.fml.reload.utils.LoginPayload;
 import net.xiaoyu233.fml.util.EnumExtends;

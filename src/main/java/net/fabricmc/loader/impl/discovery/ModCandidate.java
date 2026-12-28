@@ -20,8 +20,8 @@ import com.google.common.io.ByteSource;
 import net.fabricmc.loader.api.Version;
 import net.fabricmc.loader.api.metadata.ModDependency;
 import net.fabricmc.loader.impl.metadata.*;
-import net.xiaoyu233.fml.util.FileSystemUtil;
-import net.xiaoyu233.fml.relaunch.StartupProfiler;
+import org.moddedmite.fishloader.util.FileSystemUtil;
+import org.moddedmite.fishloader.diagnostics.StartupProfiler;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;

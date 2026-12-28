@@ -1,1 +1,1 @@
-net.xiaoyu233.fml.mapping.ObfuscationServiceFish
+org.moddedmite.fishloader.mixin.obfuscation.ObfuscationServiceFish

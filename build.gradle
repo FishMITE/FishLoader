@@ -336,7 +336,7 @@ tasks.named('processResources') {
                 .collect { it.displayName }.sort().join('\n')
     }
     inputs.property('toolVersions', toolVersions)
-    filesMatching('net/xiaoyu233/fml/mapping/remap-tools.txt') {
+    filesMatching('org/moddedmite/fishloader/mapping/remap-tools.txt') {
         expand(toolVersions: toolVersions.get())
     }
 }

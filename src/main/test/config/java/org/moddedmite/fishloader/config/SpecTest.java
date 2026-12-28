@@ -31,19 +31,19 @@ class SpecTest {
         var callbacks = new java.util.concurrent.atomic.AtomicInteger();
         spec.bind(file, true, callbacks::incrementAndGet);
         spec.load(file);
-        var view = net.xiaoyu233.fml.config.ConfigAccess.files().stream()
+        var view = org.moddedmite.fishloader.config.ConfigAccess.files().stream()
                 .filter(v -> v.getPathToConfigFile().equals(file.toFile())).findFirst().orElseThrow();
         var entry = (net.xiaoyu233.fml.config.ConfigEntry<?>) view.getRoot().getChild().getFirst();
-        var edit = net.xiaoyu233.fml.config.ConfigAccess.submit(view, java.util.Map.of(entry, new com.google.gson.JsonPrimitive(3)));
-        net.xiaoyu233.fml.config.ConfigAccess.tick(false);
+        var edit = org.moddedmite.fishloader.config.ConfigAccess.submit(view, java.util.Map.of(entry, new com.google.gson.JsonPrimitive(3)));
+        org.moddedmite.fishloader.config.ConfigAccess.tick(false);
         assertFalse(edit.isDone());
-        net.xiaoyu233.fml.config.ConfigAccess.tick(true);
+        org.moddedmite.fishloader.config.ConfigAccess.tick(true);
         assertFalse(edit.join());
         assertEquals(3, cost.get());
-        var stale = net.xiaoyu233.fml.config.ConfigAccess.submit(view, java.util.Map.of(entry, new com.google.gson.JsonPrimitive(4)));
+        var stale = org.moddedmite.fishloader.config.ConfigAccess.submit(view, java.util.Map.of(entry, new com.google.gson.JsonPrimitive(4)));
         spec.unload();
         spec.load(file);
-        net.xiaoyu233.fml.config.ConfigAccess.tick(true);
+        org.moddedmite.fishloader.config.ConfigAccess.tick(true);
         assertTrue(stale.isCompletedExceptionally());
         assertEquals(3, cost.get());
         assertEquals(1, callbacks.get());

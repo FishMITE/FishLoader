@@ -13,7 +13,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 public abstract class ClientEvents {
     @Inject(method="runTick", at=@At("HEAD"))
     private void fish$pre(CallbackInfo ci) {
-        net.xiaoyu233.fml.config.ConfigAccess.tick(false);
+        org.moddedmite.fishloader.config.ConfigAccess.tick(false);
         EVENT_BUS.post(new ClientTickEvent.Pre());
     }
 

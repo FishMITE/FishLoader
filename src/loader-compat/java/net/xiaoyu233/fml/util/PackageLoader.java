@@ -1,5 +1,7 @@
 package net.xiaoyu233.fml.util;
 
+import org.moddedmite.fishloader.util.UrlUtil;
+
 import net.xiaoyu233.fml.FishLoader;
 import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.ClassReader;

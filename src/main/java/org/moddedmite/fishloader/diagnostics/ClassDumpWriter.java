@@ -1,6 +1,6 @@
 package org.moddedmite.fishloader.diagnostics;
 
-import net.xiaoyu233.fml.classloading.dump.DumpStage;
+import org.moddedmite.fishloader.diagnostics.dump.DumpStage;
 import net.xiaoyu233.fml.config.ConfigValue;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.tree.ClassNode;

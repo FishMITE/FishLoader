@@ -14,16 +14,27 @@ components.each { component ->
     sourceSets.main.output.dir(compile.flatMap { it.destinationDirectory })
     tasks.named('compileJava') { dependsOn compile }
 }
+// The old package spans several compilation stages. Compile the runtime entrypoints
+// alongside their implementations, leaving only the independent facades for the last stage.
+def loaderRoots = [core.file('java'), compat.file('java')]
+def lateFacades = ['net/xiaoyu233/fml/AbstractMod.java', 'net/xiaoyu233/fml/FishModLoader.java',
+                   'net/xiaoyu233/fml/util/PackageLoader.java', 'net/xiaoyu233/fml/config/Configs.java',
+                   'net/xiaoyu233/fml/config/InjectionConfig.java']
+compat.sourceSets.main.java.include(lateFacades)
+def runtimeConfig = ['net/xiaoyu233/fml/config/LoaderConfig.java', 'net/xiaoyu233/fml/config/VideoOption.java',
+                     'net/xiaoyu233/fml/config/VideoSettingsRegistry.java']
 // ModInitializer exposes legacy configuration types before the other facades can compile.
 def legacyPaths = ['net/xiaoyu233/fml/config/**', 'net/xiaoyu233/fml/util/FieldReference.java',
-                   'org/moddedmite/fishloader/config/**']
-def lateFacades = ['net/xiaoyu233/fml/config/Configs.java', 'net/xiaoyu233/fml/config/InjectionConfig.java']
+                   'org/moddedmite/fishloader/config/ConfigRegistries.java',
+                   'org/moddedmite/fishloader/util/FileReplacement.java']
 def legacyConfig = compat.sourceSets.create('legacyConfig') {
-    java.setSrcDirs([compat.file('java')])
+    java.setSrcDirs(loaderRoots)
     java.include(legacyPaths)
-    java.exclude(lateFacades)
+    java.exclude(lateFacades + runtimeConfig)
 }
-compat.sourceSets.main.java.exclude { entry -> !entry.directory && legacyConfig.java.contains(entry.file) }
+core.sourceSets.main.java.srcDir(compat.file('java'))
+core.sourceSets.main.java.exclude(lateFacades)
+core.sourceSets.main.java.exclude { entry -> !entry.directory && legacyConfig.java.contains(entry.file) }
 def legacyClasses = legacyConfig.output.classesDirs
 compat.tasks.named('jar') { from legacyClasses }
 sourceSets.main.output.dir(legacyClasses.singleFile, builtBy: compat.tasks.named('compileLegacyConfigJava'))
@@ -36,7 +47,7 @@ def apiPaths = ['net/fabricmc/api/**', 'net/fabricmc/loader/api/**',
                 'net/xiaoyu233/fml/LifecyclePhase.java', 'org/moddedmite/fishloader/api/Loader.java',
                 'org/moddedmite/fishloader/api/internal/LoaderAccess.java']
 def loaderApi = core.sourceSets.create('loaderApi') {
-    java.setSrcDirs([core.file('java')])
+    java.setSrcDirs(loaderRoots)
     java.include(apiPaths)
 }
 core.sourceSets.main.java.exclude(apiPaths)
@@ -47,14 +58,10 @@ dependencies.add('apiProbeCompileOnly', files(apiClasses, legacyClasses))
 // The LWJGL transformer needs runtime mappings before the loader can compile.
 def mappingPaths = ['net/xiaoyu233/fml/mapping/RuntimeNamespace.java',
                     'net/xiaoyu233/fml/mapping/FishMappingResolver.java',
-                    'net/xiaoyu233/fml/mapping/CachedMappedJar.java',
-                    'net/xiaoyu233/fml/mapping/MappingSnapshot.java',
-                    'net/xiaoyu233/fml/util/MITEReleaseReader.java',
-                    'net/xiaoyu233/fml/util/MITEReleaseAccess.java',
                     'net/xiaoyu233/fml/util/ModRemapper.java',
                     'org/moddedmite/fishloader/mapping/**']
 def mapping = core.sourceSets.create('mapping') {
-    java.setSrcDirs([core.file('java')])
+    java.setSrcDirs(loaderRoots)
     java.include(mappingPaths)
 }
 core.sourceSets.main.java.exclude(mappingPaths)

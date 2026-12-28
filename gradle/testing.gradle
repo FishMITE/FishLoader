@@ -205,7 +205,7 @@ def configClasses = tasks.register('prepareConfigTestClasses', Sync) {
     into layout.buildDirectory.dir('config-test-classes')
     from(project(':loader').sourceSets.main.output.classesDirs) {
         include 'net/neoforged/neoforge/common/ModConfigSpec*.class'
-        include 'net/xiaoyu233/fml/config/ConfigAccess*.class', 'net/xiaoyu233/fml/config/ConfigDraft*.class'
+        include 'org/moddedmite/fishloader/config/ConfigAccess*.class', 'org/moddedmite/fishloader/config/ConfigDraft*.class'
         include 'net/xiaoyu233/fml/config/VideoSettingsRegistry*.class'
     }
 }
