@@ -9,7 +9,6 @@ import net.minecraft.resources.Identifier;
 public class SensorType<U extends Sensor<?>> {
     public static final SensorType<AdultSensor> NEAREST_ADULT = register("nearest_adult", AdultSensor::new);
     public static final SensorType<HurtBySensor> HURT_BY = register("hurt_by", HurtBySensor::new);
-    public static final SensorType<VillageSensor> VILLAGE = register("village", VillageSensor::new);
     public static final SensorType<DummySensor> DUMMY = register("dummy", DummySensor::new);
     public static final SensorType<NearestLivingEntitySensor<EntityLivingBase>> NEAREST_LIVING_ENTITIES = register(
         "nearest_living_entities", NearestLivingEntitySensor::new

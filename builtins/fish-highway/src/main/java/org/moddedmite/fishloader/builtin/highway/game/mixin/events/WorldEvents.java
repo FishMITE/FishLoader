@@ -26,8 +26,8 @@ public abstract class WorldEvents {
 
     @Inject(method="onEntityRemoved", at=@At("RETURN"))
     private void fish$leave(Entity entity, CallbackInfo ci) {
-        if (entity instanceof EntityVillager villager && (Object)this instanceof WorldServer world)
-            net.minecraft.world.entity.ai.village.poi.PoiManager.leave(world, villager);
+        if (entity instanceof EntityLiving mob && (Object)this instanceof WorldServer world)
+            net.minecraft.world.entity.ai.village.poi.PoiManager.leave(world, mob);
         EVENT_BUS.post(new EntityLeaveLevelEvent(entity, (World)(Object)this));
     }
 

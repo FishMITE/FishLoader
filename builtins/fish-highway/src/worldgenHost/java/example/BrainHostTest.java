@@ -14,7 +14,8 @@ import net.minecraft.world.entity.ai.memory.WalkTarget;
 import net.minecraft.world.entity.ai.memory.NearestVisibleLivingEntities;
 import net.minecraft.world.entity.schedule.Schedule;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.GlobalPos;
+import net.minecraft.world.entity.ai.village.poi.PoiManager;
+import java.util.Map;
 import net.minecraft.world.entity.ai.behavior.declarative.BehaviorBuilder;
 import net.minecraft.world.entity.ai.sensing.SensorType;
 import net.minecraft.world.entity.schedule.Activity;
@@ -118,17 +119,28 @@ final class BrainHostTest {
         void step() { updateAITasks(); }
     }
 
-    private static final class Resident extends EntityVillager implements VillagerGoalPackages.Owner {
-        Resident(World world) { super(world); }
-        void step() { updateAITasks(); }
-    }
-
     private static void verifyAdvanced(WorldServer world) {
-        check(Schedule.VILLAGER_DEFAULT.getActivityAt(9) == Activity.REST
-                && Schedule.VILLAGER_DEFAULT.getActivityAt(10) == Activity.IDLE
-                && Schedule.VILLAGER_DEFAULT.getActivityAt(9000) == Activity.MEET
-                && Schedule.VILLAGER_BABY.getActivityAt(27000) == Activity.PLAY
-                && Schedule.VILLAGER_BABY.getActivityAt(-1) == Activity.REST, "day rollover");
+        var schedule = new Schedule(Map.of(10, Activity.IDLE, 12000, Activity.REST));
+        check(schedule.getActivityAt(9) == Activity.REST && schedule.getActivityAt(10) == Activity.IDLE
+                && schedule.getActivityAt(24010) == Activity.IDLE && schedule.getActivityAt(-1) == Activity.REST,
+                "day rollover");
+        var first = new Watcher(world);
+        var second = new Fighter(world);
+        var sites = PoiManager.of(world);
+        var pos = new BlockPos(-472, 143, 664);
+        check(sites.take(pos, first) && !sites.take(pos, second), "exclusive site");
+        sites.release(pos, first);
+        check(sites.take(pos, second), "site reuse");
+        PoiManager.leave(world, second);
+        check(sites.available(pos, first), "release on leave");
+        var scheduled = Brain.of(first);
+        scheduled.setMemory(HAS_HUNTING_COOLDOWN, true);
+        scheduled.setSchedule(schedule);
+        scheduled.updateActivityFromSchedule(12000, 100);
+        check(scheduled.isActive(Activity.REST), "scheduled activity");
+        scheduled.updateActivityFromSchedule(10, 121);
+        check(scheduled.isActive(Activity.IDLE), "scheduled transition");
+
         for (int x = -477; x <= -466; x++) for (int z = 661; z <= 665; z++)
             world.setBlock(x, 142, z, Block.stone.blockID, 0, 0);
         try {
@@ -164,46 +176,7 @@ final class BrainHostTest {
             enemy.setDead();
             mob.step();
             check(brain.isActive(Activity.IDLE) && !brain.hasMemoryValue(ATTACK_TARGET), "stop attack");
-
-            var villager = new Resident(world);
-            villager.setPosition(-472.5, 143, 663.5);
-            villager.onGround = true;
-            var village = Brain.of(villager);
-            var work = new BlockPos(-472, 143, 664);
-            world.setBlock(-472, 143, 664, Block.workbench.blockID, 0, 0);
-            for (int n = 0; n < 81; n++) villager.step();
-            check(village.isMemoryValue(JOB_SITE, GlobalPos.of(world, work)), "job site");
-            village.eraseMemory(WALK_TARGET);
-            village.setSchedule(Schedule.VILLAGER_DEFAULT);
-            village.updateActivityFromSchedule(2000, world.getTotalWorldTime()+30);
-            check(village.isActive(Activity.WORK), "work schedule");
-            villager.step();
-            check(village.hasMemoryValue(LAST_WORKED_AT_POI), "visited workstation");
-            var tag = new NBTTagCompound();
-            villager.writeEntityToNBT(tag);
-            var friend = new Resident(world);
-            friend.readEntityFromNBT(tag);
-            friend.setPosition(-474.5, 143, 663.5);
-            check(Brain.of(friend).isMemoryValue(JOB_SITE, GlobalPos.of(world, work)), "job persistence");
-            for (int n = 0; n < 81; n++) friend.step();
-            check(!Brain.of(friend).hasMemoryValue(JOB_SITE), "exclusive workstation");
-            world.setBlock(-472, 143, 664, 0, 0, 0);
-            for (int n = 0; n < 81; n++) villager.step();
-            check(!village.hasMemoryValue(JOB_SITE), "removed workstation");
-            var chunk = world.getChunkFromChunkCoords(-30, 41);
-            chunk.addEntity(friend);
-            try {
-                for (int n = 0; n < 21; n++) villager.step();
-                check(village.getMemory(NEAREST_VISIBLE_LIVING_ENTITIES).orElseThrow().contains(friend), "visible neighbor");
-                village.setMemoryWithExpiry(HURT_BY_ENTITY, mob, 40);
-                villager.step();
-                friend.step();
-                check(village.isActive(Activity.PANIC) && Brain.of(friend).isActive(Activity.PANIC), "village alarm");
-            } finally {
-                chunk.removeEntity(friend);
-            }
         } finally {
-            world.setBlock(-472, 143, 664, 0, 0, 0);
             for (int x = -477; x <= -466; x++) for (int z = 661; z <= 665; z++)
                 world.setBlock(x, 142, z, 0, 0, 0);
         }

@@ -13,13 +13,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(EntityLiving.class)
 abstract class MobBrain {
-    // The villager package supplies its own goals. All other owners keep both legacy selectors.
-    @com.llamalad7.mixinextras.injector.v2.WrapWithCondition(method = "updateAITasks", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/EntityAITasks;onUpdateTasks()V"))
-    private boolean fish$useTasks(net.minecraft.EntityAITasks tasks) {
-        return !((Object)this instanceof net.minecraft.world.entity.ai.behavior.VillagerGoalPackages.Owner);
-    }
-
     @Unique private Brain<EntityLiving> fish$brain;
 
     @SuppressWarnings("unchecked")

@@ -3,14 +3,9 @@ package net.minecraft.world.entity.schedule;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.TreeMap;
-import static net.minecraft.world.entity.schedule.Activity.*;
 
-/** A repeating day, expressed in unadjusted world ticks, matching the 26.4 villager timelines. */
+/** A repeating day expressed in unadjusted world ticks. */
 public final class Schedule {
-    public static final Schedule VILLAGER_DEFAULT = new Schedule(Map.of(
-            10, IDLE, 2000, WORK, 9000, MEET, 11000, IDLE, 12000, REST));
-    public static final Schedule VILLAGER_BABY = new Schedule(Map.of(
-            10, IDLE, 3000, PLAY, 6000, IDLE, 10000, PLAY, 12000, REST));
     private final NavigableMap<Integer, Activity> frames;
 
     public Schedule(Map<Integer, Activity> frames) {

@@ -20,7 +20,6 @@ public class MemoryModuleType<U> {
     public static final MemoryModuleType<Void> DUMMY = register("dummy");
     public static final MemoryModuleType<List<EntityLivingBase>> NEAREST_LIVING_ENTITIES = register("mobs");
     public static final MemoryModuleType<NearestVisibleLivingEntities> NEAREST_VISIBLE_LIVING_ENTITIES = register("visible_mobs");
-    public static final MemoryModuleType<List<EntityLivingBase>> VISIBLE_VILLAGER_BABIES = register("visible_villager_babies");
     public static final MemoryModuleType<List<EntityPlayer>> NEAREST_PLAYERS = register("nearest_players");
     public static final MemoryModuleType<EntityPlayer> NEAREST_VISIBLE_PLAYER = register("nearest_visible_player");
     public static final MemoryModuleType<EntityPlayer> NEAREST_VISIBLE_ATTACKABLE_PLAYER = register("nearest_visible_targetable_player");
@@ -33,9 +32,7 @@ public class MemoryModuleType<U> {
     public static final MemoryModuleType<EntityLivingBase> AVOID_TARGET = register("avoid_target");
     public static final MemoryModuleType<EntityLivingBase> NEAREST_HOSTILE = register("nearest_hostile");
     public static final MemoryModuleType<EntityLivingBase> NEAREST_ATTACKABLE = register("nearest_attackable");
-    public static final MemoryModuleType<Long> HEARD_BELL_TIME = register("heard_bell_time");
     public static final MemoryModuleType<Long> CANT_REACH_WALK_TARGET_SINCE = register("cant_reach_walk_target_since");
-    public static final MemoryModuleType<Boolean> GOLEM_DETECTED_RECENTLY = register("golem_detected_recently", Codec.BOOL);
     public static final MemoryModuleType<Boolean> DANGER_DETECTED_RECENTLY = register("danger_detected_recently", Codec.BOOL);
     public static final MemoryModuleType<Long> LAST_SLEPT = register("last_slept", Codec.LONG);
     public static final MemoryModuleType<Long> LAST_WOKEN = register("last_woken", Codec.LONG);
