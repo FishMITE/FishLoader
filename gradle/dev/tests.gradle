@@ -200,7 +200,6 @@ tasks.register('gameTest', JavaExec) {
             classpath += vulkanFiles
             systemProperty 'fish.renderer', mode
         }
-        if (mode == 'vulkan') systemProperty 'fish.vulkan.menu', true
     }
 }
 

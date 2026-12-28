@@ -13,7 +13,6 @@ import static org.moddedmite.fishloader.config.VideoSettings.VIDEO;
 /** Client settings read before the transformer and LWJGL select their backends. */
 public enum VideoOption {
     VULKAN(VideoSettings.VULKAN, "fish.renderer"),
-    BATCH(VideoSettings.BATCH, "fish.vulkan.terrainBatch"),
     METAL(VideoSettings.METAL, "fish.vulkan.macPresenter");
 
     private final ConfigValue<Boolean> setting;

@@ -25,7 +25,7 @@ import static org.objectweb.asm.Opcodes.*;
 public final class Lwjgl3Probe {
     private static final boolean AUTO = "auto".equals(System.getProperty("fish.renderer"));
     private static int bridges;
-    private static final boolean MENU = Boolean.getBoolean("fish.vulkan.menu");
+    private static final boolean MENU = "vulkan".equalsIgnoreCase(System.getProperty("fish.renderer"));
     private static final String LEGACY = "org/lwjglx/vulkan/LegacyGL";
     private static final ClassLoader LOADER = Lwjgl3Probe.class.getClassLoader();
     private static final Set<String> checked = new HashSet<>();

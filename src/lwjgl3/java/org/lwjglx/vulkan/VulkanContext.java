@@ -1,5 +1,6 @@
 package org.lwjglx.vulkan;
 
+import org.lwjglx.graphics.LightingProgram;
 import org.lwjglx.graphics.LightingProgram.Feature;
 import static org.lwjglx.graphics.LightingProgram.enabled;
 
@@ -45,7 +46,7 @@ public final class VulkanContext implements AutoCloseable {
     static final boolean CINEMATIC = RTX || "cinematic".equalsIgnoreCase(MODE);
     static final boolean QUALITY = CINEMATIC || "quality".equalsIgnoreCase(MODE);
     public static final boolean GI = QUALITY || "gi".equalsIgnoreCase(MODE) || "native-gi".equalsIgnoreCase(MODE);
-    static final boolean BATCH = Boolean.getBoolean("fish.vulkan.terrainBatch");
+    static final boolean BATCH = LightingProgram.performance().terrainBatch();
     public static final boolean MAC = org.lwjgl.system.Platform.get() == org.lwjgl.system.Platform.MACOSX;
     static final boolean LAYER = MAC && Boolean.getBoolean("fish.vulkan.macPresenter");
     static final boolean COPY = MAC && Boolean.getBoolean("fish.vulkan.offscreen");

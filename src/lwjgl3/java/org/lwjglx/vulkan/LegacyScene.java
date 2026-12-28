@@ -1,5 +1,6 @@
 package org.lwjglx.vulkan;
 
+import org.lwjglx.graphics.LightingProgram;
 import org.lwjglx.graphics.RayScene;
 
 import org.joml.Matrix4f;
@@ -135,7 +136,7 @@ final class LegacyScene implements AutoCloseable {
     final TerrainPages pages;
     final RayScene rtx;
     final DynamicGeometry actors;
-    private final boolean budgetUploads = VulkanContext.CINEMATIC && Boolean.getBoolean("fish.vulkan.terrainBudget");
+    private final boolean budgetUploads = VulkanContext.CINEMATIC && LightingProgram.performance().terrainBudget();
     private long frameNumber, promotedBytes, temporaryBytes;
     private final int stride;
     final WorldState world = new WorldState();

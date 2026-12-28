@@ -208,7 +208,6 @@ public final class VideoScreen extends GuiVideoSettings {
         y = addSection(tr("section.engine"), y + 4);
         grid = new Grid(y);
         coreOption(grid, VULKAN, "renderer");
-        coreOption(grid, BATCH, "batch");
         for (Panel panel : panels) panel.engine(grid, draft.contains(VULKAN));
         if (MAC) coreOption(grid, METAL, "metal");
         y = grid.finish();
@@ -396,7 +395,6 @@ public final class VideoScreen extends GuiVideoSettings {
     private boolean supported(VideoOption option) {
         return switch (option) {
             case METAL -> MAC && (!Display.isVulkan() || Display.metalAvailable());
-            case BATCH -> !Display.isVulkan() || Display.terrainBatchAvailable();
             default -> true;
         };
     }
@@ -405,7 +403,7 @@ public final class VideoScreen extends GuiVideoSettings {
         EnumSet<VideoOption> result = draft.clone();
         for (VideoOption option : VideoOption.values()) {
             if (option.locked()) continue;
-            boolean enabled = index == 2 || index == 1 && (option == VULKAN || option == BATCH);
+            boolean enabled = index == 2 || index == 1 && option == VULKAN;
             if (enabled && supported(option) && (option == VULKAN || result.contains(VULKAN))) result.add(option);
             else result.remove(option);
         }

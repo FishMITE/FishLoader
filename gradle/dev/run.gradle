@@ -54,7 +54,10 @@ tasks.register('runClient', JavaExec) {
     systemProperty 'fish.lwjgl3.hidpi', providers.gradleProperty('hidpi').getOrElse('true')
     systemProperty 'log.file.prefix', 'client-lwjgl3'
     if (providers.systemProperty('fish.renderer').isPresent()) systemProperty 'fish.renderer', renderer
-    systemProperties providers.systemPropertiesPrefixedBy('fish.vulkan.').get()
+    for (key in ['fish.vulkan.validation', 'fish.vulkan.macPresenter', 'fish.vulkan.offscreen']) {
+        def value = providers.systemProperty(key)
+        if (value.isPresent()) systemProperty key, value.get()
+    }
     doFirst {
         def sounds = new File(assetsDir, 'sound')
         if (!new File(sounds, 'random/click.ogg').isFile() || !new File(sounds, 'dig/grass1.ogg').isFile()) {

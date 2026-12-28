@@ -71,7 +71,21 @@ public final class LightingProgram {
         Feature(boolean defaultEnabled) { this.defaultEnabled = defaultEnabled; }
     }
 
-    public interface Provider {
+    /** Performance switches are independent of the selected lighting mode. */
+    public interface Performance {
+        default boolean profiling() { return false; }
+        default boolean minimalProfile() { return false; }
+        default boolean terrainBatch() { return false; }
+        default boolean terrainBudget() { return false; }
+    }
+
+    private static final Performance DEFAULT_PERFORMANCE = new Performance() {};
+
+    public static Performance performance() {
+        return installed() ? provider : DEFAULT_PERFORMANCE;
+    }
+
+    public interface Provider extends Performance {
         default boolean enabled(Feature feature) { return feature.defaultEnabled; }
         default float renderScale() { return 1; }
         TraceSettings settings(boolean materialMaps, boolean materials);

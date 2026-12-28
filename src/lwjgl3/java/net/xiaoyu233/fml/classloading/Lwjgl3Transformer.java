@@ -26,7 +26,6 @@ import static org.objectweb.asm.Opcodes.PUTFIELD;
 
 /** Adapt game and mod references after Mixin. Unchanged GL/AL calls go directly to LWJGL 3. */
 public final class Lwjgl3Transformer {
-    private static final boolean MENU_ONLY = Boolean.getBoolean("fish.vulkan.menu");
     private static final boolean AUTO = "auto".equalsIgnoreCase(Selection.MODE);
     private static final boolean LEGACY = AUTO || "vulkan".equalsIgnoreCase(Selection.MODE);
 
@@ -50,11 +49,6 @@ public final class Lwjgl3Transformer {
     private static final String MENU = type("GuiMainMenu");
     private static final String CHUNK = type("WorldRenderer");
     private static final String LOAD_WORLD = method("Minecraft", "loadWorld", "(Lnet/minecraft/WorldClient;Ljava/lang/String;)V");
-    private static final String BUTTON = type("GuiButton");
-    private static final String ENABLED = MAPPINGS == null ? "enabled"
-            : MAPPINGS.mapFieldName("intermediary", "net.minecraft.GuiButton", "enabled", "Z");
-    private static final String WORLD_BUTTONS = method("GuiMainMenu", "addSingleplayerMultiplayerButtons", "(II)V");
-    private static final String DEMO_BUTTONS = method("GuiMainMenu", "addDemoButtons", "(II)V");
     private static final String SCREEN = type("GuiScreen");
     private static final String CONFIRM = type("GuiConfirmOpenLink");
     private static final String SCREENSHOT = type("ScreenShotHelper");
@@ -345,15 +339,6 @@ public final class Lwjgl3Transformer {
 
                     @Override
                     public void visitMethodInsn(int opcode, String owner, String name, String desc, boolean itf) {
-                        // R196 adds only world entry buttons in these two helpers. Disable them at insertion
-                        // after the game has applied its own resource pack and Java version checks.
-                        if (LEGACY && MENU_ONLY && className.equals(MENU)
-                                && (method.equals(WORLD_BUTTONS) || method.equals(DEMO_BUTTONS))
-                                && owner.equals("java/util/List") && name.equals("add") && desc.equals("(Ljava/lang/Object;)Z")) {
-                            super.visitInsn(DUP);
-                            super.visitInsn(ICONST_0);
-                            super.visitFieldInsn(PUTFIELD, BUTTON, ENABLED, "Z");
-                        }
                         if (game && opcode == INVOKESPECIAL && method.equals(TOGGLE)
                                 && owner.equals(CLIENT) && name.equals(UPDATE) && desc.equals("()V")) {
                             // MITE 196 otherwise restores the launch size even after the user resized the window.
