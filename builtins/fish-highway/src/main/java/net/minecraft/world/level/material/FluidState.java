@@ -1,6 +1,7 @@
 package net.minecraft.world.level.material;
 
 import net.minecraft.*;
+import org.moddedmite.fishloader.builtin.highway.game.Highway;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.block.LiquidBlock;
@@ -43,12 +44,8 @@ public record FluidState(Fluid getType, int metadata) {
     }
     public static FluidState read(IBlockAccess world, BlockPos pos) {
         int x=pos.getX(), y=pos.getY(), z=pos.getZ();
-        if (y<0 || y>=256 || world instanceof World w && !w.blockExists(x,y,z)) return Fluids.EMPTY.defaultFluidState();
-        var block=world.getBlock(x,y,z);
-        if (block instanceof net.minecraft.world.level.block.LiquidBlockContainer
-                && world instanceof net.minecraft.world.level.WorldBlockStateAccess access)
-            return access.getBlockState(pos).getFluidState();
-        return of(block,world.getBlockMetadata(x,y,z));
+        if (world instanceof World level && !level.blockExists(x,y,z)) return Fluids.EMPTY.defaultFluidState();
+        return Highway.getBlockState(world,x,y,z).getFluidState();
     }
     public BlockState createLegacyBlock() {
         if (isEmpty()) return BlockState.AIR;

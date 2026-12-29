@@ -1,6 +1,7 @@
 package net.minecraft.world.level.block;
 
 import java.util.*;
+import org.moddedmite.fishloader.builtin.highway.game.chunk.ExtendedChunk;
 import net.minecraft.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.material.*;
@@ -55,11 +56,14 @@ public class LiquidBlock extends BlockFluid {
     }
     private static void wakeColumn(Chunk chunk,int x,int z) {
         var sections=chunk.getBlockStorageArray();
-        for (int i=0;i<sections.length;i++) if (sections[i]!=null)
-            for (int y=i*16;y<i*16+16;y++) {
+        var range=ExtendedChunk.heights(chunk.worldObj);
+        for (int i=0;i<sections.length;i++) if (sections[i]!=null) {
+            int base=(range.minY() & ~15)+i*16;
+            for (int y=Math.max(base,range.minY());y<Math.min(base+16,range.endY());y++) {
                 if (Block.blocksList[chunk.getBlockID(x&15,y,z&15)] instanceof LiquidBlock block)
                     block.schedule(chunk.worldObj,x,y,z);
             }
+        }
     }
     private void schedule(World w, int x,int y,int z) {
         if (!w.isRemote) w.scheduleBlockUpdate(x,y,z,blockID,fluid.settings.delay());
@@ -137,8 +141,8 @@ public class LiquidBlock extends BlockFluid {
             }
             int next=8-strongest+drop;
             if (next>=8) next=-1;
-            if (y<255 && w.getBlock(x,y+1,z)==this) next=8;
-            else if (sources>=2 && y>0 && w.getBlockMaterial(x,y-1,z).isSolid()) {
+            if (loaded(w,p.above()) && w.getBlock(x,y+1,z)==this) next=8;
+            else if (sources>=2 && loaded(w,p.below()) && w.getBlockMaterial(x,y-1,z).isSolid()) {
                 var event=new CreateFluidSourceEvent(w,p,state.createLegacyBlock(),fluid.settings.sources());
                 if (NeoForge.EVENT_BUS.post(event).canConvert()) next=0;
                 if (!state.equals(FluidState.read(w,p))) return false;

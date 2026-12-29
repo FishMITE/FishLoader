@@ -8,7 +8,7 @@ import java.util.function.BiPredicate;
 import net.minecraft.*;
 import net.minecraft.resources.Identifier;
 import org.moddedmite.fishloader.builtin.highway.game.network.PayloadSession;
-import org.moddedmite.fishloader.builtin.highway.api.worldgen.HeightRange;
+import static org.moddedmite.fishloader.builtin.highway.game.chunk.ExtendedChunk.heights;
 
 /** Server thread only. The calling mod supplies its server-side access policy. */
 public final class PlayerTravel {
@@ -115,12 +115,6 @@ public final class PlayerTravel {
         if (player.playerNetServerHandler.isConnectionClosed()) return Result.INVALID_PLAYER;
         ScopedValue.where(MOVE, new Move(player, from, to, landing)).run(() -> manager.transferPlayerToDimension(player,id));
         return player.dimension == id && player.worldObj == to ? Result.MOVED : Result.DENIED;
-    }
-
-    private static final HeightRange CLASSIC = new HeightRange(0,256);
-
-    private static HeightRange heights(WorldServer world) {
-        return world.provider instanceof Dimensions.Provider provider ? provider.layout.physical() : CLASSIC;
     }
 
     private static boolean inside(WorldServer world, Position p) {

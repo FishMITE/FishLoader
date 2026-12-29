@@ -5,6 +5,8 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
 
+import net.neoforged.neoforge.registries.callback.*;
+import net.neoforged.neoforge.registries.RegistrySnapshot;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -27,6 +29,77 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
     private final IdentityHashMap<T, Entry<T>> byValue = new IdentityHashMap<>();
     private final ArrayList<T> byId = new ArrayList<>();
     private boolean frozen;
+    private int maxId = Integer.MAX_VALUE;
+    private boolean sync;
+    private Identifier defaultKey;
+    private IdentityHashMap<T, Holder.Reference<T>> intrusive;
+    private final Map<Identifier, Identifier> aliases = new LinkedHashMap<>();
+    private final List<AddCallback<T>> additions = new ArrayList<>();
+    private final List<BakeCallback<T>> bakes = new ArrayList<>();
+    private final List<ClearCallback<T>> clears = new ArrayList<>();
+
+    protected MappedRegistry(ResourceKey<? extends Registry<T>> key, Set<Identifier> selected,
+            Identifier defaultKey, int maxId, boolean sync, boolean intrusive) {
+        this(key, selected);
+        this.defaultKey = defaultKey;
+        this.maxId = maxId;
+        this.sync = sync;
+        if (intrusive) {
+            if (!selected.isEmpty()) throw new IllegalArgumentException("Intrusive entries cannot be predeclared");
+            this.intrusive = new IdentityHashMap<>();
+        }
+    }
+
+    public boolean doesSync() { return sync; }
+    /** Native R196 tables use connection-local translations instead of replacing global game slots. */
+    public final boolean usesSnapshot() { return sync; }
+    public int getMaxId() { return maxId; }
+    public Identifier getDefaultKey() { return defaultKey; }
+    public boolean containsValue(T value) { return byValue.containsKey(value); }
+    public int getId(Identifier id) { return getId(getValue(id)); }
+    public int getId(ResourceKey<T> name) { return getId(getValue(name)); }
+
+    public void addCallback(RegistryCallback<T> callback) {
+        if (frozen) throw new IllegalStateException("Frozen registry " + key);
+        Objects.requireNonNull(callback);
+        if (callback instanceof AddCallback<T> add) additions.add(add);
+        if (callback instanceof BakeCallback<T> bake) bakes.add(bake);
+        if (callback instanceof ClearCallback<T> clear) clears.add(clear);
+    }
+
+    public void addAlias(Identifier from, Identifier to) {
+        if (frozen) throw new IllegalStateException("Frozen registry " + key);
+        if (Objects.requireNonNull(from).equals(Objects.requireNonNull(to))) return;
+        for (var id = to; id != null; id = aliases.get(id))
+            if (id.equals(from)) throw new IllegalArgumentException("Alias cycle " + from + " -> " + to);
+        var previous = aliases.putIfAbsent(from, to);
+        if (previous != null && !previous.equals(to)) throw new IllegalArgumentException("Conflicting alias " + from);
+    }
+
+    public Map<Identifier,Identifier> aliases() {
+        var order = order();
+        return order == null ? Collections.unmodifiableMap(aliases) : order.snapshot.aliases();
+    }
+
+    public Identifier resolve(Identifier id) {
+        if (byName.containsKey(id)) return id;
+        var mappings = aliases();
+        while (!byName.containsKey(id) && mappings.containsKey(id)) id = mappings.get(id);
+        return id;
+    }
+
+    public ResourceKey<T> resolve(ResourceKey<T> name) {
+        if (!name.isFor(key)) throw new IllegalArgumentException("Foreign key " + name);
+        var id = resolve(name.identifier());
+        return id == name.identifier() ? name : ResourceKey.create(key, id);
+    }
+
+    public Holder.Reference<T> createIntrusiveHolder(T value) {
+        if (frozen || intrusive == null) throw new IllegalStateException("Cannot create intrusive holder in " + key);
+        var bound = byValue.get(value);
+        if (bound != null) return bound.holder();
+        return intrusive.computeIfAbsent(Objects.requireNonNull(value), v -> new Holder.Reference<>(this, null, v));
+    }
     private volatile DataMaps<?> dataMaps = new DataMaps<>();
 
     private final Map<ResourceKey<T>, Holder.Reference<T>> pending = new LinkedHashMap<>();
@@ -125,6 +198,25 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
         }
 
         public static final class Batch {
+            private final Map<MappedRegistry<?>, Order<?>> orders = new IdentityHashMap<>();
+
+            /** Validate the entire permutation before exposing a server's numeric IDs. */
+            public <R> void order(MappedRegistry<R> owner, RegistrySnapshot snapshot) {
+                var names = snapshot.names();
+                if (!owner.sync || !owner.frozen || names.size() != owner.size())
+                    throw new IllegalArgumentException("Invalid registry order for " + owner.key);
+                var values = new ArrayList<R>();
+                var ids = new IdentityHashMap<R,Integer>();
+                for (var name : names) {
+                    var value = owner.byName.get(name);
+                    if (value == null || ids.put(value, values.size()) != null)
+                        throw new IllegalArgumentException("Unknown or duplicate " + name + " in " + owner.key);
+                    values.add(value);
+                }
+                orders.put(owner, new Order<>(List.copyOf(values), ids, snapshot));
+                owners.add(owner);
+            }
+
             private final Map<MappedRegistry<?>, Tags<?>> tags = new IdentityHashMap<>();
 
             public <R> void tags(MappedRegistry<R> owner, Map<TagKey<R>, List<Holder.Reference<R>>> definitions) {
@@ -156,6 +248,7 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
 
             public Batch copy() {
                 var copy = tagsOnly();
+                copy.orders.putAll(orders);
                 copy.values.putAll(values);
                 copy.sources.putAll(sources);
                 copy.owners.addAll(owners);
@@ -170,10 +263,14 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
             public <R, A> void put(MappedRegistry<R> owner, DataMapType<R, A> type, Map<ResourceKey<R>, A> data) {
                 if (!owner.frozen) throw new IllegalStateException("Data maps require frozen registry " + owner.key());
                 if (!owner.key().equals(type.registryKey())) throw new IllegalArgumentException("Foreign data map " + type.id());
-                var copy = Map.copyOf(data);
-                for (var target : copy.keySet()) {
-                    if (!owner.containsKey(target)) throw new IllegalArgumentException("Unknown data map target " + target);
-                }
+                var canonical = new LinkedHashMap<ResourceKey<R>, A>();
+                data.forEach((target, value) -> {
+                    var key = owner.resolve(target);
+                    if (!owner.byName.containsKey(key.identifier())) throw new IllegalArgumentException("Unknown data map target " + key);
+                    if (canonical.putIfAbsent(key, Objects.requireNonNull(value)) != null)
+                        throw new IllegalArgumentException("Duplicate data map target " + key);
+                });
+                var copy = Map.copyOf(canonical);
                 owners.add(owner);
                 var prior = sources.putIfAbsent(type, owner);
                 if (prior != null && prior != owner) throw new IllegalArgumentException("Foreign registry instance " + owner.key());
@@ -191,7 +288,33 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
 
         public void publish(Batch next, S state) {
             validate(next);
-            current = new Published<>(next.copy(), state);
+            var previous = current;
+            if (previous.batch.orders.isEmpty() && next.orders.isEmpty()) {
+                current = new Published<>(next.copy(), state);
+                return;
+            }
+            var changed = new LinkedHashSet<>(previous.batch.orders.keySet());
+            changed.addAll(next.orders.keySet());
+            changed.removeIf(r -> {
+                var before = previous.batch.orders.get(r);
+                var after = next.orders.get(r);
+                return before != null && after != null && before.snapshot.equals(after.snapshot);
+            });
+            try {
+                for (var registry : changed) registry.clearForSync();
+                var prepared = new Published<>(next.copy(), state);
+                ScopedValue.where(staged, prepared.batch).run(() -> changed.forEach(MappedRegistry::rebake));
+                current = prepared;
+            } catch (RuntimeException | Error failure) {
+                current = previous;
+                for (var registry : changed) {
+                    try {
+                        registry.clearForSync();
+                        registry.rebake();
+                    } catch (RuntimeException | Error restore) { failure.addSuppressed(restore); }
+                }
+                throw failure;
+            }
         }
     }
 
@@ -222,15 +345,22 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
         var previous = byValue.get(value);
         if (previous != null) throw new IllegalArgumentException(name + " already registered as " + previous.holder().key());
         int id = idForRegistration(value);
-        if (id < 0 || byId(id) != null) throw new IllegalArgumentException("Invalid or occupied slot " + id + " for " + name);
+        if (id > maxId) throw new IllegalStateException("Registry full " + key);
+        if (id < 0 || id < byId.size() && byId.get(id) != null) throw new IllegalArgumentException("Invalid or occupied slot " + id + " for " + name);
 
+        if (intrusive != null && !intrusive.containsKey(value))
+            throw new IllegalStateException("Missing intrusive holder for " + name);
         while (byId.size() <= id) byId.add(null);
         byId.set(id, value);
         var holder = pending.remove(name);
-        if (holder == null) holder = new Holder.Reference<>(this,name,value);
+        if (intrusive != null) {
+            holder = intrusive.remove(value);
+            holder.bindKey(name);
+        } else if (holder == null) holder = new Holder.Reference<>(this,name,value);
         else holder.bind(value);
         byValue.put(value, new Entry<>(holder,id));
         byName.put(name.identifier(), value);
+        for (var callback : additions) callback.onAdd(this, id, name, value);
     }
 
     private Optional<Holder.Reference<T>> reference(T value) {
@@ -240,16 +370,17 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
 
     @Override
     public Optional<Holder.Reference<T>> getHolder(Identifier id) {
+        id = resolve(id);
         if (loadingEntries) {
             var ref = pending.get(ResourceKey.create(key, id));
             if (ref != null) return Optional.of(ref);
         }
-        return reference(getValue(id));
+        return reference(byName.get(id));
     }
 
     @Override
     public Optional<Holder.Reference<T>> getHolder(int id) {
-        return reference(byId(id));
+        return reference(exactById(id));
     }
 
     @Override
@@ -304,13 +435,13 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
 
     @Override
     public T getValue(Identifier id) {
-        return byName.get(id);
+        return byName.getOrDefault(resolve(id), byName.get(defaultKey));
     }
 
     @Override
     public Identifier getKey(T value) {
         var entry = byValue.get(value);
-        return entry == null ? null : entry.holder().key().identifier();
+        return entry == null ? defaultKey : entry.holder().key().identifier();
     }
 
     @Override
@@ -322,12 +453,39 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
     @Override
     public int getId(T value) {
         var entry = byValue.get(value);
-        return entry == null ? DEFAULT : entry.id();
+        if (entry == null && defaultKey != null) entry = byValue.get(byName.get(defaultKey));
+        if (entry == null) return DEFAULT;
+        var order = order();
+        return order == null ? entry.id() : order.ids.get(entry.holder().value());
     }
 
     @Override
     public T byId(int id) {
-        return id < 0 || id >= byId.size() ? null : byId.get(id);
+        var value = exactById(id);
+        return value == null ? byName.get(defaultKey) : value;
+    }
+
+    private T exactById(int id) {
+        var order = order();
+        var values = order == null ? byId : order.values;
+        return id < 0 || id >= values.size() ? null : values.get(id);
+    }
+
+    private record Order<T>(List<T> values, IdentityHashMap<T,Integer> ids, RegistrySnapshot snapshot) {}
+
+    @SuppressWarnings("unchecked")
+    private Order<T> order() {
+        return sync ? (Order<T>) dataMaps.view().orders.get(this) : null;
+    }
+
+    private void clearForSync() { clears.forEach(callback -> callback.onClear(this)); }
+
+    private void rebake() {
+        for (var value : this) {
+            var entry = byValue.get(value);
+            for (var callback : additions) callback.onAdd(this, getId(value), entry.holder.key(), value);
+        }
+        bakes.forEach(callback -> callback.onBake(this));
     }
 
     @Override
@@ -342,14 +500,20 @@ public class MappedRegistry<T> implements WritableRegistry<T> {
 
     @Override
     public Iterator<T> iterator() {
+        var order = order();
+        if (order != null) return order.values.iterator();
         return byId.stream().filter(Objects::nonNull).iterator();
     }
 
     @Override
     public Registry<T> freeze() {
+        if (frozen) return this;
+        if (defaultKey != null && !byName.containsKey(defaultKey)) throw new IllegalStateException("Missing default " + defaultKey);
+        if (intrusive != null && !intrusive.isEmpty()) throw new IllegalStateException("Unregistered intrusive holders in " + key);
         if (!pending.isEmpty()) throw new IllegalStateException("Missing entries " + pending.keySet());
         loadingEntries = false;
         frozen = true;
+        bakes.forEach(callback -> callback.onBake(this));
         return this;
     }
 }

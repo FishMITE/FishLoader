@@ -1,6 +1,7 @@
 package net.neoforged.neoforge.transfer.fluid;
 
 import net.minecraft.ItemStack;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.level.material.*;
 import net.minecraft.world.level.WorldBlockStateAccess;
 import net.minecraft.world.level.block.*;
@@ -88,7 +89,7 @@ public final class FluidUtil {
         if (empty && !(target.getFluidState().getType() instanceof FlowingFluid)) return false;
         if (!player.canPlayerEdit(p.getX(),p.getY(),p.getZ(),stack)) return false;
         if (w.isRemote) return true;
-        var held=ItemAccess.forPlayerInteraction(player).oneByOne().getCapability(Capabilities.Fluid.ITEM);
+        var held=ItemAccess.forPlayerInteraction(player, InteractionHand.MAIN_HAND).oneByOne().getCapability(Capabilities.Fluid.ITEM);
         if (empty && (held==null || !held.isValid(0,FluidResource.of(target.getFluidState().getType())))) return false;
         boolean creative = player.inCreativeMode();
         boolean source = !empty && net.minecraft.ItemBucket.shouldContainedLiquidBePlacedAsSourceBlock(player,ctrl);
@@ -114,11 +115,11 @@ public final class FluidUtil {
         return FluidStack.EMPTY;
     }
 
-    public static boolean interactWithFluidHandler(EntityPlayer player, World world, BlockPos pos,
+    public static boolean interactWithFluidHandler(EntityPlayer player, InteractionHand hand, World world, BlockPos pos,
                                                    Direction side, TransactionContext tx) {
-        if (world.isRemote || player.worldObj != world) return false;
+        if (world.isRemote || player.worldObj != world || !world.blockExists(pos.getX(),pos.getY(),pos.getZ())) return false;
         var handler = Capabilities.Fluid.BLOCK.getCapability(world, pos, null, null, side);
-        return handler != null && interactWithFluidHandler(ItemAccess.forPlayerInteraction(player), handler, tx);
+        return handler != null && interactWithFluidHandler(ItemAccess.forPlayerInteraction(player, hand), handler, tx);
     }
 
     /** Fill one held container first, otherwise drain it into the target. */

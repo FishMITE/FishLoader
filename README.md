@@ -30,6 +30,12 @@ Add these options to your launcher's JVM arguments, for example `-Dfish.renderer
 
 [FishHighway world events (中文)](builtins/fish-highway/WORLD_EVENTS.md) covers server commands, world and entity lifecycles, player files and display names, containers, interactions, spawning, combat and tracking.
 
+[FishHighway item transfers (中文)](builtins/fish-highway/ITEM_TRANSFERS.md) covers entity inventories, equipment slots and transactional item returns.
+
+[FishHighway registries (中文)](builtins/fish-highway/REGISTRIES.md) covers registration, synchronization, holder sets and data maps.
+
+[FishHighway recipes (中文)](builtins/fish-highway/RECIPES.md) covers matching, priorities, slot filters and network codecs.
+
 ## License
 
 FishLoader is licensed under the [GNU General Public License v3.0](LICENSE) (GPL-3.0-only). Third-party components retain their respective licenses.

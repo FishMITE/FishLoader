@@ -18,6 +18,11 @@ import org.moddedmite.fishloader.builtin.highway.api.worldgen.StructureIndex;
 import net.minecraft.*;
 import net.minecraft.resources.Identifier;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 import net.minecraft.core.SectionPos;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.PoiSectionStorage;
 import net.minecraft.world.entity.ai.village.poi.PoiManager;
@@ -735,6 +740,25 @@ public final class WorldServerRoundTripTest implements ModInitializer {
             check(world.setBlock(x+1,y,z,0,0,0),"remove render lamp "+y);
         }
         var edge = new ChunkCache(world,x,-64,z,x,319,z,1);
+        for (int y : new int[]{-64,-1,256,319}) {
+            var pos = new BlockPos(x+1,y,z);
+            check(world.blockExists(x+1,y,z) && world.checkChunksExist(x+1,y,z,x+1,y,z), "loaded height "+y);
+            check(world.setBlock(x+1,y,z,Block.waterStill.blockID,0,0), "water "+y);
+            check(FluidState.read(world,pos).is(Fluids.WATER) && FluidState.read(edge,pos).is(Fluids.WATER), "fluid "+y);
+            check(world.setBlock(x+1,y,z,0,0,0), "remove water "+y);
+        }
+        for (int y : new int[]{-65,320}) check(!world.blockExists(x,y,z),"outside height "+y);
+        var horse = new EntityHorse(world);
+        var horseChest = Capabilities.Item.ENTITY.getCapability(horse,null);
+        var mob = new EntityZombie(world);
+        var gear = Capabilities.Item.ENTITY.getCapability(mob,null);
+        var stick = ItemResource.of(Item.stick);
+        check(horseChest.isValid(0,ItemResource.of(Item.saddle)) && !horseChest.isValid(0,stick),"horse inventory");
+        check(gear.size()==5 && Capabilities.Item.ENTITY_AUTOMATION.getCapability(mob,null)==null,"mob inventory");
+        try (var tx = Transaction.openRoot()) {
+            check(gear.insert(0,stick,1,tx)==1 && stick.matches(mob.getHeldItemStack()),"mob hand");
+        }
+        check(mob.getHeldItemStack()==null,"mob rollback");
         check(edge.getSkyBlockTypeBrightness(EnumSkyBlock.Sky,x+1,-65,z)==0,"light below floor");
         check(edge.getSkyBlockTypeBrightness(EnumSkyBlock.Sky,x,320,z)==15,"sky above ceiling");
         check(world.getBlockTileEntity(x,-1,z)==null && world.getBlockTileEntity(x,0,z)==null,"empty tile lookup");

@@ -1,5 +1,8 @@
 package net.neoforged.neoforge.fluids.crafting;
 
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.*;
+import net.minecraft.world.level.material.Fluid;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.neoforged.neoforge.fluids.FluidStack;
@@ -12,6 +15,11 @@ public record SizedFluidIngredient(FluidIngredient ingredient,int amount) {
             FluidIngredient.CODEC.fieldOf("ingredient").forGetter(SizedFluidIngredient::ingredient),
             Codec.intRange(1,Integer.MAX_VALUE).fieldOf("amount").forGetter(SizedFluidIngredient::amount)
     ).apply(b,SizedFluidIngredient::new));
+    public static final StreamCodec<RegistryFriendlyByteBuf,SizedFluidIngredient> STREAM_CODEC = StreamCodec.composite(
+            FluidIngredient.STREAM_CODEC, SizedFluidIngredient::ingredient, ByteBufCodecs.VAR_INT, SizedFluidIngredient::amount, SizedFluidIngredient::new);
+    public static SizedFluidIngredient of(Fluid value, int amount) {
+        return new SizedFluidIngredient(FluidIngredient.of(value), amount);
+    }
     public SizedFluidIngredient {
         java.util.Objects.requireNonNull(ingredient);
         if (amount<=0) throw new IllegalArgumentException("Expected positive mB");

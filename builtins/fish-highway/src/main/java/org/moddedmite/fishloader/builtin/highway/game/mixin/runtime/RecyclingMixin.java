@@ -2,6 +2,7 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import net.minecraft.FurnaceRecipes;
+import org.moddedmite.fishloader.builtin.highway.game.crafting.CraftingPacks;
 import net.minecraft.ItemStack;
 import net.minecraft.TileEntityFurnace;
 import org.moddedmite.fishloader.builtin.highway.game.registry.datamaps.MiteDataMaps;
@@ -12,14 +13,17 @@ import org.spongepowered.asm.mixin.injection.At;
 abstract class RecyclingMixin {
     @ModifyReturnValue(method = "doesSmeltingRecipeExistFor", at = @At("RETURN"))
     private boolean highway$acceptScrap(boolean original, ItemStack input) {
-        return original || MiteDataMaps.recycling(input.itemID) != null;
+        return original || CraftingPacks.smelt(input) != null || MiteDataMaps.recycling(input.itemID) != null;
     }
 
     @ModifyReturnValue(method = "getSmeltingResult", at = @At("RETURN"))
     private ItemStack highway$recycle(ItemStack original, ItemStack input, int heat) {
+        var match = CraftingPacks.smelt(input);
+        if (match != null) return heat == -1 || heat >= Math.max(match.definition().heatLevel(),
+                TileEntityFurnace.getHeatLevelRequired(input.itemID)) ? match.result() : null;
         if (original != null || input == null) return original;
         var rule = MiteDataMaps.recycling(input.itemID);
-        if (rule == null || heat != -1 && heat < TileEntityFurnace.getHeatLevelRequired(input.itemID)) return null;
+        if (rule == null || heat != -1 && heat < Math.max(rule.heatLevel(), TileEntityFurnace.getHeatLevelRequired(input.itemID))) return null;
         return new ItemStack(rule.result(), rule.count());
     }
 }

@@ -144,7 +144,7 @@ public final class EventProbe {
 
     @SubscribeEvent
     static void create(NewRegistryEvent event) {
-        magic = event.create(new RegistryBuilder<>(MAGIC).maxId(3));
+        magic = event.create(new RegistryBuilder<>(MAGIC).sync(true).maxId(3));
         try {
             event.register(magic);
             throw new AssertionError("Duplicate custom registry");
@@ -211,6 +211,7 @@ public final class EventProbe {
         codecs.register(SpellRegistered.ID.getPath(), () -> SpellRegistered.CODEC);
         codecs.register(local);
         ATTACHMENTS.register(local);
+        SPELLS.addAlias(Identifier.parse("example:flame"), FIRE.getId());
         SPELLS.register(local);
         HighwayMod.deferred(local);
         ITEMS.register(local);
@@ -436,6 +437,11 @@ public final class EventProbe {
                 || furnace.getItemBurnTime(nativeFuel) != nativeFuel.getItem().getBurnTime(nativeFuel)
                 || !net.minecraft.BlockFire.canBlockCatchFire(ORE.get()))
             throw new AssertionError("Fuel or fire data map");
+        if (net.minecraft.world.level.material.Fluids.WATER.getTemperature() != 309
+                || net.minecraft.world.level.material.Fluids.LAVA.getTemperature() != 1300
+                || !magic.doesSync() || magic.getValueOrThrow(Identifier.parse("example:flame")) != FIRE.get()
+                || !RegistryManager.getFrozenSnapshot().containsKey(MAGIC.identifier()))
+            throw new AssertionError("Registry snapshot or fluid temperature map");
         if (RegistryManager.getDataMap(MAGIC, COST) != MANA
                 || RegistryManager.getDataMap(Registries.ITEM, COST) != PRICE
                 || updates != 1 || !Integer.valueOf(3).equals(FIRE.getData(MANA))
@@ -497,7 +503,7 @@ public final class EventProbe {
                 Registries.POINT_OF_INTEREST_TYPE, Registries.ATTRIBUTE, Registries.WORKBENCH_TIER,
                 Registries.SOUND_EVENT, Registries.CUSTOM_STAT, Registries.RECIPE_TYPE, Registries.RECIPE_SERIALIZER,
                 net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.CONDITION_SERIALIZERS,
-                net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.INGREDIENT_TYPES,
+                NeoForgeRegistries.Keys.HOLDER_SET_TYPES, NeoForgeRegistries.Keys.INGREDIENT_TYPES, NeoForgeRegistries.Keys.FLUID_INGREDIENT_TYPES,
                 net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.ATTACHMENT_TYPES))
             expected.add(key.identifier().toString());
         if (org.moddedmite.fishloader.api.Loader.getInstance().getEnvironmentType() == net.fabricmc.api.EnvType.CLIENT)

@@ -57,7 +57,7 @@ public final class FakePlayer extends ServerPlayer {
         return editable(x,y,z) && theItemInWorldManager.tryHarvestBlock(x,y,z);
     }
     private boolean editable(int x, int y, int z) {
-        return y >= 0 && y < 256 && level.theChunkProviderServer.chunkExists(x >> 4,z >> 4)
+        return level.isWithinBlockBounds(x,y,z) && level.theChunkProviderServer.chunkExists(x >> 4,z >> 4)
                 && level.canMineBlock(this,x,y,z) && canPlayerEdit(x,y,z,getHeldItemStack());
     }
     public RightClickFilter use(RaycastCollision hit, RightClickFilter filter) {

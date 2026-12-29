@@ -1,1 +1,1 @@
-{"type":"example:etching","cost":{"ingredient":{"tag":"example:etchants"},"amount":250}}
+{"type":"example:etching","cost":{"ingredient":"#example:etchants","amount":250}}

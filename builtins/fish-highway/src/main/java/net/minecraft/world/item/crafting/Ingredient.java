@@ -1,7 +1,12 @@
 package net.minecraft.world.item.crafting;
 
+import net.minecraft.world.item.crafting.display.SlotDisplay;
+import net.minecraft.core.component.DataComponentPatch;
 import com.mojang.serialization.*;
 import com.mojang.datafixers.util.Either;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.*;
+import java.io.IOException;
 import java.util.*;
 import java.util.stream.Stream;
 import net.minecraft.Item;
@@ -50,11 +55,46 @@ public final class Ingredient {
     }
 
     private static final Codec<ICustomIngredient> CUSTOM = INGREDIENT_TYPES.byNameCodec()
-            .dispatch("fish:ingredient_type", ICustomIngredient::getType, Ingredient::codec);
+            .dispatch("neoforge:ingredient_type", ICustomIngredient::getType, Ingredient::codec);
     public static final Codec<Ingredient> CODEC = Codec.either(CUSTOM,
             Codec.either(Codec.STRING, Identifier.CODEC.listOf())).xmap(
             v -> v.map(Ingredient::new, Ingredient::new),
             i -> i.isCustom() ? Either.left(i.custom) : Either.right(i.source));
+
+    static Ingredient bind(org.moddedmite.fishloader.builtin.highway.api.CraftingDefinition.Ingredient raw) {
+        if (raw.custom() != null) return raw.custom().read(CODEC).getOrThrow();
+        return new Ingredient(raw.tag() ? Either.left("#" + raw.choices().getFirst()) : Either.right(raw.choices()));
+    }
+
+    public static Ingredient of(Item... items) {
+        return new Ingredient(Either.right(Arrays.stream(items).map(i -> ITEM.getResourceKeyOrThrow(i).identifier()).toList()));
+    }
+    public static Ingredient of(TagKey<Item> tag) { return new Ingredient(Either.left("#" + tag.identifier())); }
+
+    public static final StreamCodec<RegistryFriendlyByteBuf,Ingredient> STREAM_CODEC = StreamCodec.of((buf, value) -> {
+        ByteBufCodecs.BOOL.encode(buf, value.isCustom());
+        if (!value.isCustom()) {
+            ByteBufCodecs.fromCodecWithRegistries(CODEC).encode(buf, value);
+        } else {
+            var type = value.custom.getType();
+            buf.writeIdentifier(INGREDIENT_TYPES.getResourceKeyOrThrow(type).identifier());
+            writeCustom(buf, type, value.custom);
+        }
+    }, buf -> {
+        if (!ByteBufCodecs.BOOL.decode(buf)) return ByteBufCodecs.fromCodecWithRegistries(CODEC).decode(buf);
+        var type = INGREDIENT_TYPES.getValueOrThrow(buf.readIdentifier());
+        if (!(type.streamCodec().decode(buf) instanceof ICustomIngredient custom) || custom.getType() != type)
+            throw new IOException("Mismatched ingredient type");
+        return custom.toVanilla();
+    });
+    public static final StreamCodec<RegistryFriendlyByteBuf,Optional<Ingredient>> OPTIONAL_STREAM_CODEC =
+            ByteBufCodecs.optional(STREAM_CODEC);
+
+    @SuppressWarnings("unchecked")
+    private static <T> void writeCustom(RegistryFriendlyByteBuf buf, IngredientType<T> type, ICustomIngredient value)
+            throws IOException {
+        type.streamCodec().encode(buf, (T)value);
+    }
 
     public boolean isCustom() { return custom != null; }
     public ICustomIngredient getCustomIngredient() { return custom; }
@@ -68,4 +108,8 @@ public final class Ingredient {
         return o instanceof Ingredient i && Objects.equals(custom, i.custom) && Objects.equals(source, i.source);
     }
     @Override public int hashCode() { return Objects.hash(custom, source); }
+    public SlotDisplay display() {
+        if (isCustom()) return custom.display();
+        return new SlotDisplay(items().map(h -> SlotDisplay.item(h.value(), DataComponentPatch.EMPTY)).toList());
+    }
 }

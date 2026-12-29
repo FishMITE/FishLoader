@@ -25,7 +25,7 @@ public interface Registry<T> extends IdMap<T>, IRegistryExtension<T> {
         return Identifier.CODEC.flatXmap(id -> getHolder(id).<DataResult<Holder<T>>>map(DataResult::success)
                         .orElseGet(() -> DataResult.error(() -> "Unknown " + id + " in " + key())),
                 holder -> holder.unwrapKey().filter(k -> getHolder(k).orElse(null) == holder.getDelegate())
-                        .map(ResourceKey::identifier).map(DataResult::success)
+                        .map(this::resolve).map(ResourceKey::identifier).map(DataResult::success)
                         .orElseGet(() -> DataResult.error(() -> "Direct or foreign holder in " + key())));
     }
 
@@ -62,11 +62,11 @@ public interface Registry<T> extends IdMap<T>, IRegistryExtension<T> {
     }
 
     default Optional<T> getOptional(Identifier id) {
-        return Optional.ofNullable(getValue(id));
+        return getHolder(id).filter(Holder::isBound).map(Holder::value);
     }
 
     default Optional<T> getOptional(ResourceKey<T> key) {
-        return Optional.ofNullable(getValue(key));
+        return key.isFor(key()) ? getOptional(key.identifier()) : Optional.empty();
     }
 
     default T getValueOrThrow(Identifier id) {
@@ -80,12 +80,14 @@ public interface Registry<T> extends IdMap<T>, IRegistryExtension<T> {
     Set<Identifier> keySet();
 
     default boolean containsKey(Identifier id) {
-        return keySet().contains(id);
+        return keySet().contains(resolve(id));
     }
 
     default boolean containsKey(ResourceKey<T> key) {
         return key.isFor(key()) && containsKey(key.identifier());
     }
+
+    Holder.Reference<T> createIntrusiveHolder(T value);
 
     Registry<T> freeze();
 

@@ -62,11 +62,18 @@ public final class BuiltInRegistries {
     public static final Registry<net.minecraft.sounds.SoundEvent> SOUND_EVENT =
             new GameRegistry<>(Registries.SOUND_EVENT) {};
     public static final Registry<net.minecraft.resources.Identifier> CUSTOM_STAT =
-            new GameRegistry<>(Registries.CUSTOM_STAT) {};
+            new GameRegistry<>(Registries.CUSTOM_STAT);
 
-    private abstract static class GameRegistry<T> extends MappedRegistry<T> {
+    private static class GameRegistry<T> extends MappedRegistry<T> {
         GameRegistry(ResourceKey<? extends Registry<T>> key) {
             super(key);
+        }
+
+        @Override public boolean doesSync() {
+            var key = key();
+            return key.equals(Registries.BLOCK) || key.equals(Registries.ITEM) || key.equals(Registries.ENTITY_TYPE)
+                    || key.equals(Registries.CUSTOM_STAT) || key.equals(Registries.FLUID) || key.equals(Registries.POTION)
+                    || key.equals(Registries.ENCHANTMENT) || key.equals(Registries.CURSE);
         }
 
         private Runnable prepareTags(HighwayTags.Startup startup) {

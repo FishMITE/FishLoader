@@ -22,14 +22,16 @@ public abstract class HeightWorldMixin {
     }
 
     // Match only the implicit zero in the Y comparison. Literal zeros include list indices and return values.
-    @ModifyConstant(method={"getBlockTileEntity","setBlockMetadataWithNotify","getBlockLightValue_do"},
-            constant=@Constant(expandZeroConditions=Constant.Condition.LESS_THAN_ZERO),require=3,allow=3)
+    @ModifyConstant(method={"getBlockTileEntity","setBlockMetadataWithNotify","getBlockLightValue_do",
+            "blockExists","checkChunksExist(IIIIIIZ)Z"},
+            constant=@Constant(expandZeroConditions=Constant.Condition.LESS_THAN_ZERO),require=5,allow=5)
     private int highway$min(int original) {
         var layout = ExtendedChunk.layout((World)(Object)this);
         return layout==null ? original : layout.physical().minY();
     }
 
-    @ModifyConstant(method={"getBlockTileEntity","setBlockMetadataWithNotify","getBlockLightValue_do"},constant=@Constant(intValue=256),require=3)
+    @ModifyConstant(method={"getBlockTileEntity","setBlockMetadataWithNotify","getBlockLightValue_do",
+            "blockExists","checkChunksExist(IIIIIIZ)Z"},constant=@Constant(intValue=256),require=5)
     private int highway$end(int original) {
         var layout = ExtendedChunk.layout((World)(Object)this);
         return layout==null ? original : layout.physical().endY();

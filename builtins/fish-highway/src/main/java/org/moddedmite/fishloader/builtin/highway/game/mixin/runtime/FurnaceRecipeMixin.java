@@ -63,6 +63,23 @@ public abstract class FurnaceRecipeMixin {
         return CraftingPacks.requiredHeat(slot, original);
     }
 
+    @Shadow private ItemStack[] furnaceItemStacks;
+    @Shadow private boolean canSmelt(int heat) { throw new AssertionError(); }
+
+    // Native sand and clay batching must not alter a data recipe's one-input contract.
+    @Inject(method = "smeltItem", at = @At("HEAD"), cancellable = true)
+    private void highway$smelt(int heat, CallbackInfo ci) {
+        var input = getInputItemStack();
+        var match = CraftingPacks.smelt(input);
+        if (match == null) return;
+        ci.cancel();
+        if (!canSmelt(heat)) return;
+        var output = getOutputItemStack();
+        if (output == null) furnaceItemStacks[2] = match.result();
+        else output.stackSize += match.definition().count();
+        if (--input.stackSize == 0) furnaceItemStacks[0] = null;
+    }
+
     // R196 only checks that at least one item fits, even when the recipe produces more.
     @ModifyReturnValue(method = "canSmelt", at = @At("RETURN"))
     private boolean highway$checkOutputSpace(boolean allowed, int heat) {

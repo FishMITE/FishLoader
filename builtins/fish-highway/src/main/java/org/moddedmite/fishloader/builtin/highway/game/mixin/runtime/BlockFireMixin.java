@@ -1,6 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
 import net.minecraft.BlockFire;
+import net.neoforged.neoforge.registries.datamaps.builtin.Flammable;
 import org.moddedmite.fishloader.builtin.highway.game.registry.datamaps.MiteDataMaps;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -16,6 +17,12 @@ import org.spongepowered.asm.mixin.injection.ModifyConstant;
 public abstract class BlockFireMixin implements FireTables {
     @Shadow private int[] chanceToEncourageFire;
     @Shadow private int[] abilityToCatchFire;
+
+    @Override public Flammable highway$defaults(int slot) {
+        if (slot < 0 || slot >= chanceToEncourageFire.length) return null;
+        int ignite = chanceToEncourageFire[slot], burn = abilityToCatchFire[slot];
+        return ignite == 0 && burn == 0 ? null : new Flammable(ignite, burn);
+    }
 
     @Override public void highway$growFire(int size) {
         chanceToEncourageFire = Arrays.copyOf(chanceToEncourageFire, size);

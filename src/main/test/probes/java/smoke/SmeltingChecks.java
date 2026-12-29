@@ -108,19 +108,28 @@ final class SmeltingChecks {
         var custom = BuiltInRegistries.ITEM.getValueOrThrow(Identifier.parse("example:copper_ingot"));
         var original = new ItemStack(Item.stick);
         recipes.addSmelting(custom.itemID, original);
-        int before = net.minecraft.CraftingManager.getInstance().getRecipeList().size();
-        try {
-            BuiltInRegistries.freeze();
-            throw new AssertionError("Overwrote existing furnace input");
-        } catch (IllegalArgumentException expected) {
-            if (!expected.getMessage().contains("example:smelt_copper")
-                    || !expected.getCause().getMessage().contains("Existing furnace input example:copper_ingot")) throw expected;
-        }
+        BuiltInRegistries.freeze();
         if (recipes.getSmeltingResult(new ItemStack(custom), -1) != original
-                || recipes.doesSmeltingRecipeExistFor(new ItemStack(Item.ingotCopper))
-                || net.minecraft.CraftingManager.getInstance().getRecipeList().size() != before)
-            throw new AssertionError("Failed batch changed recipes");
-        System.out.println("Furnace conflict rejected");
+                || !recipes.doesSmeltingRecipeExistFor(new ItemStack(Item.ingotCopper)))
+            throw new AssertionError("Expected native tie winner and other tag members");
+        System.out.println("Furnace conflict resolved");
+    }
+
+    @SuppressWarnings("unchecked")
+    static void marked(boolean preferred) {
+        var input = new ItemStack(Item.ingotCopper);
+        var recipes = FurnaceRecipes.smelting();
+        if (recipes.getSmeltingResult(input, 2).getItem() != Item.copperNugget)
+            throw new AssertionError("Unmarked copper matched component filter");
+        var key = (net.minecraft.core.component.DataComponentType<Boolean>)
+                BuiltInRegistries.DATA_COMPONENT_TYPE.getValueOrThrow(Identifier.parse("example:maintenance"));
+        ((net.minecraft.core.component.MutableDataComponentHolder)(Object)input).set(key, true);
+        var expected = preferred ? Item.stick : Item.copperNugget;
+        var match = net.minecraft.world.item.crafting.RecipeManager.current().getRecipeFor(
+                net.minecraft.world.item.crafting.RecipeType.SMELTING,
+                new net.minecraft.world.item.crafting.SingleRecipeInput(input), null).orElseThrow();
+        if (match.value().result().getItem() != expected || recipes.getSmeltingResult(input, 2).getItem() != expected)
+            throw new AssertionError("Component priority mismatch");
     }
 
     static void verify() {

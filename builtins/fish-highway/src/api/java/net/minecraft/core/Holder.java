@@ -49,13 +49,17 @@ public sealed interface Holder<T> extends IWithData<T> {
 
     final class Reference<T> implements Holder<T> {
         private final MappedRegistry<T> owner;
-        private final ResourceKey<T> key;
+        private volatile ResourceKey<T> key;
+        void bindKey(ResourceKey<T> key) {
+            if (this.key != null) throw new IllegalStateException("Already keyed");
+            this.key = Objects.requireNonNull(key);
+        }
         private volatile T value;
         void bind(T value) {
             if (isBound()) throw new IllegalStateException("Already bound " + key);
             this.value = Objects.requireNonNull(value);
         }
-        public boolean isBound() { return value != null; }
+        public boolean isBound() { return value != null && key != null; }
 
         Reference(MappedRegistry<T> owner, ResourceKey<T> key, T value) {
             this.owner = owner;
@@ -68,13 +72,13 @@ public sealed interface Holder<T> extends IWithData<T> {
             return isBound() ? owner.getDataMap(type).get(key) : null;
         }
 
-        public ResourceKey<T> key() { return key; }
+        public ResourceKey<T> key() { return Objects.requireNonNull(key, "Unregistered intrusive holder"); }
         public T value() {
-            if (!isBound()) throw new IllegalStateException("Unbound " + key);
+            if (value == null) throw new IllegalStateException("Unbound " + key);
             return value;
         }
         public Kind kind() { return Kind.REFERENCE; }
-        public Optional<ResourceKey<T>> unwrapKey() { return Optional.of(key); }
+        public Optional<ResourceKey<T>> unwrapKey() { return Optional.ofNullable(key); }
         public boolean is(TagKey<T> tag) { return owner.tagsOf(this).contains(tag); }
         public Stream<TagKey<T>> tags() { return owner.tagsOf(this).stream(); }
         boolean belongsTo(MappedRegistry<T> registry) { return owner == registry; }

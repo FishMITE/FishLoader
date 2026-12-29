@@ -6,6 +6,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.MapCodec;
 import java.util.*;
+import com.mojang.serialization.Dynamic;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 
@@ -17,10 +18,15 @@ public record CraftingDefinition(List<String> pattern, Map<String, Ingredient> k
                               List<Ingredient> ingredients, Identifier result, int count) {
         this(pattern, key, ingredients, result, count, Optional.empty());
     }
-    public record Ingredient(List<Identifier> choices, boolean tag) {
+    public record Ingredient(List<Identifier> choices, boolean tag, Dynamic<?> custom) {
+        public Ingredient(List<Identifier> choices, boolean tag) { this(choices, tag, null); }
+        public static Ingredient of(Dynamic<?> definition) { return new Ingredient(List.of(), false, definition); }
         public Ingredient {
             choices = List.copyOf(choices);
-            if (choices.isEmpty() || tag && choices.size() != 1 || choices.stream().anyMatch(id -> id.getPath().isEmpty()))
+            if (custom != null) {
+                if (!choices.isEmpty() || tag || custom.get("neoforge:ingredient_type").asString().result().isEmpty())
+                    throw new IllegalArgumentException("Expected a typed ingredient");
+            } else if (choices.isEmpty() || tag && choices.size() != 1 || choices.stream().anyMatch(id -> id.getPath().isEmpty()))
                 throw new IllegalArgumentException("Invalid ingredient " + choices);
         }
         public static Ingredient of(Identifier... items) { return new Ingredient(List.of(items), false); }
@@ -28,10 +34,13 @@ public record CraftingDefinition(List<String> pattern, Map<String, Ingredient> k
             if (!tag.registry().identifier().equals(Identifier.parse("item"))) throw new IllegalArgumentException("Expected item tag");
             return new Ingredient(List.of(tag.identifier()), true);
         }
-        static final Codec<Ingredient> CODEC = Codec.either(Codec.STRING, Identifier.CODEC.listOf()).xmap(
+        private static final Codec<Ingredient> SIMPLE = Codec.either(Codec.STRING, Identifier.CODEC.listOf()).xmap(
                 either -> either.map(s -> new Ingredient(List.of(Identifier.parse(s.startsWith("#") ? s.substring(1) : s)),
                         s.startsWith("#")), list -> new Ingredient(list, false)),
                 i -> i.choices.size() == 1 ? Either.left((i.tag ? "#" : "") + i.choices.getFirst()) : Either.right(i.choices));
+        public static final Codec<Ingredient> CODEC = Codec.either(SIMPLE, Codec.PASSTHROUGH).xmap(
+                value -> value.map(i -> i, Ingredient::of),
+                i -> i.custom == null ? Either.left(i) : Either.right(i.custom()));
     }
 
     public CraftingDefinition {

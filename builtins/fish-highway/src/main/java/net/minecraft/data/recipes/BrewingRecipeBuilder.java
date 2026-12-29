@@ -17,13 +17,7 @@ public final class BrewingRecipeBuilder {
     }
 
     private void input(String name,Ingredient value) {
-        if (value.choices().size() == 1)
-            body.addProperty(name,(value.tag() ? "#" : "") + value.choices().get(0));
-        else {
-            var choices = new com.google.gson.JsonArray();
-            value.choices().forEach(id -> choices.add(id.toString()));
-            body.add(name,choices);
-        }
+        body.add(name, Ingredient.CODEC.encodeStart(com.mojang.serialization.JsonOps.INSTANCE, value).getOrThrow());
     }
 
     private BrewingRecipeBuilder number(String key,int value,int min) {

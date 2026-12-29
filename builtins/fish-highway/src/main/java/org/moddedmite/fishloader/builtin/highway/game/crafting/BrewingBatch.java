@@ -29,7 +29,9 @@ public record BrewingBatch(ItemStack[] outputs, int time, String[] keys) {
     }
     public static boolean accepts(ItemStack stack, boolean catalyst) {
         var manager = HighwayResourceReload.currentRecipes();
-        if (manager == null || stack == null) return false;
+        if (stack == null) return false;
+        if (manager == null) return RecipePropertySet.current(catalyst ? RecipePropertySet.BREWING_REAGENTS
+                : RecipePropertySet.BREWING_INPUT).test(stack);
         for (var holder : manager.getAllRecipesFor(BrewingRecipe.TYPE)) {
             var recipe = holder.value();
             if (catalyst ? recipe.ingredient().test(stack) : recipe.accepts(stack)) return true;

@@ -1,5 +1,13 @@
 package net.minecraft.network.codec;
 
+import net.minecraft.core.Holder;
+import net.minecraft.tags.TagKey;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import net.neoforged.neoforge.registries.holdersets.*;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.Registry;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.resources.ResourceKey;
 import java.io.DataInput;
 import java.io.DataOutput;
 import java.io.IOException;
@@ -42,6 +50,74 @@ public final class ByteBufCodecs {
             var values = new java.util.ArrayList<T>();
             for (int i = 0; i < count; i++) values.add(codec.decode(buf));
             return java.util.List.copyOf(values);
+        });
+    }
+
+    /** A bounded fallback for registered types without a dedicated binary representation. */
+    public static <T> StreamCodec<RegistryFriendlyByteBuf,T> fromCodecWithRegistries(com.mojang.serialization.Codec<T> codec) {
+        var text = stringUtf8(1 << 20);
+        return StreamCodec.of((buf, value) -> {
+            var ops = net.minecraft.resources.RegistryOps.forLookup(buf.registryAccess());
+            text.encode(buf, codec.encodeStart(ops, value).getOrThrow(IOException::new).toString());
+        }, buf -> {
+            var ops = net.minecraft.resources.RegistryOps.forLookup(buf.registryAccess());
+            var json = com.google.gson.JsonParser.parseString(text.decode(buf));
+            return codec.parse(ops, json).getOrThrow(IOException::new);
+        });
+    }
+
+    /** Keep the set expression on the wire so a retained tag remains live after a reload. */
+    public static <T> StreamCodec<RegistryFriendlyByteBuf, HolderSet<T>> holderSet(ResourceKey<? extends Registry<T>> key) {
+        return holderSet(key, 0);
+    }
+
+    private static <T> StreamCodec<RegistryFriendlyByteBuf, HolderSet<T>> holderSet(
+            ResourceKey<? extends Registry<T>> key, int depth) {
+        var types = NeoForgeRegistries.HOLDER_SET_TYPES;
+        return StreamCodec.of((buf, set) -> {
+            if (depth > 64) throw new IOException("Holder set nesting exceeds 64");
+            var registry = buf.registryAccess().registryOrThrow(key);
+            if (set instanceof ICustomHolderSet<T> custom) {
+                if (set instanceof AnyHolderSet<T> any && any.registry() != registry
+                        || set instanceof NotHolderSet<T> not && not.registry() != registry)
+                    throw new IOException("Foreign holder set");
+                buf.writeVarInt(2);
+                buf.writeIdentifier(types.getResourceKeyOrThrow(custom.type()).identifier());
+                @SuppressWarnings("unchecked")
+                var codec = (StreamCodec<RegistryFriendlyByteBuf, ICustomHolderSet<T>>)
+                        custom.type().makeStreamCodec(registry, holderSet(key, depth + 1));
+                codec.encode(buf, custom);
+            } else if (set instanceof HolderSet.Named<T> named) {
+                if (!named.belongsTo(registry) || registry.getTag(named.key()).isEmpty()) throw new IOException("Foreign tag");
+                buf.writeVarInt(1);
+                buf.writeIdentifier(named.key().identifier());
+            } else {
+                if (set.size() > 65536) throw new IOException("Too many holders");
+                buf.writeVarInt(0);
+                buf.writeVarInt(set.size());
+                for (var holder : set) {
+                    var name = holder.unwrapKey().orElseThrow(() -> new IOException("Direct holder"));
+                    if (registry.getHolder(name).orElse(null) != holder.getDelegate()) throw new IOException("Foreign holder");
+                    buf.writeIdentifier(registry.resolve(name).identifier());
+                }
+            }
+        }, buf -> {
+            if (depth > 64) throw new IOException("Holder set nesting exceeds 64");
+            var registry = buf.registryAccess().registryOrThrow(key);
+            return switch (buf.readVarInt()) {
+                case 0 -> {
+                    int count = buf.readVarInt();
+                    if (count < 0 || count > 65536) throw new IOException("Invalid holder count");
+                    var holders = new java.util.ArrayList<Holder<T>>();
+                    for (int i = 0; i < count; i++)
+                        holders.add(registry.getHolder(buf.readIdentifier()).orElseThrow(() -> new IOException("Unknown holder")));
+                    yield HolderSet.direct(holders);
+                }
+                case 1 -> registry.getTag(TagKey.create(key, buf.readIdentifier())).orElseThrow(() -> new IOException("Unknown tag"));
+                case 2 -> types.getOptional(buf.readIdentifier()).orElseThrow(() -> new IOException("Unknown holder set type"))
+                        .makeStreamCodec(registry, holderSet(key, depth + 1)).decode(buf);
+                default -> throw new IOException("Unknown holder set encoding");
+            };
         });
     }
 

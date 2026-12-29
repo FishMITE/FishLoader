@@ -17,10 +17,14 @@ public record IntersectionIngredient(List<Ingredient> children) implements ICust
     }
     public static final IngredientType<IntersectionIngredient> TYPE = new IngredientType<>(CODEC);
     public IngredientType<IntersectionIngredient> getType() { return TYPE; }
+    public static Ingredient of(Ingredient... values) { return of(List.of(values)); }
+    public static Ingredient of(List<Ingredient> values) {
+        return values.size() == 1 ? values.getFirst() : new IntersectionIngredient(values).toVanilla();
+    }
     public boolean isSimple() { return children.stream().allMatch(Ingredient::isSimple); }
     public boolean test(ItemStack stack) { return children.stream().allMatch(i -> i.test(stack)); }
     public Stream<Holder<Item>> items() {
-        return children.stream().flatMap(Ingredient::items).distinct()
-                .filter(h -> !isSimple() || test(new ItemStack(h.value())));
+        return children.getFirst().items().filter(h -> children.stream().skip(1)
+                .allMatch(i -> i.items().anyMatch(other -> other.value() == h.value())));
     }
 }

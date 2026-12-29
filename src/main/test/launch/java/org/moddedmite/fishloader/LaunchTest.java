@@ -85,7 +85,7 @@ class LaunchTest {
     void highwayFurnaceConflict(@TempDir Path dir) throws Exception {
         run(dir, classpath("server"), Map.of("minecraft.path", GAME, "fish.debug.disableModIds", "fish-legacy",
                 "fabric.addMods", System.getProperty("probe.highwayMod")),
-                "smoke.HighwayProbe", "server", "furnaceConflict").expect("Furnace conflict rejected");
+                "smoke.HighwayProbe", "server", "furnaceConflict").expect("Furnace conflict resolved");
     }
 
     @Test

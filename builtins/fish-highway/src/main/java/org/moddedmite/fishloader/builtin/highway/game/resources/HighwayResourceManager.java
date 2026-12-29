@@ -220,8 +220,11 @@ public final class HighwayResourceManager implements ResourceManager {
         return Collections.unmodifiableMap(result);
     }
 
-    public static HighwayResourceManager remote(com.google.gson.JsonObject json) {
+    public static HighwayResourceManager remote(com.google.gson.JsonObject json) throws IOException {
         var resources = new HighwayResourceManager();
+        var priorities = new JsonObject();
+        priorities.add("entries", json.getAsJsonObject("recipe_priorities"));
+        resources.add("server", "neoforge/recipe_priorities.json", priorities.toString().getBytes(StandardCharsets.UTF_8));
         for (String directory : List.of("recipe", "advancement")) {
             json.getAsJsonObject(directory).entrySet().forEach(entry -> {
                 var id = Identifier.parse(entry.getKey());

@@ -37,6 +37,13 @@ public class Fluid {
                 p.extinguishes,p.drowns,p.drag,p.push,p.buoyancy,p.fallMultiplier);
         for (int i=0;i<16;i++) states[i] = new FluidState(this,i);
     }
+    /** Temperature in kelvin. Unspecified fluids use ambient temperature. */
+    public int getTemperature() {
+        var data = BuiltInRegistries.FLUID.wrapAsHolder(this).getData(
+                net.neoforged.neoforge.registries.datamaps.builtin.NeoForgeDataMaps.FLUID_TEMPERATURES);
+        return data == null ? 300 : data.kelvin();
+    }
+
     public boolean isEmpty() { return this == Fluids.EMPTY; }
     public boolean is(TagKey<Fluid> tag) { return BuiltInRegistries.FLUID.wrapAsHolder(this).is(tag); }
     public FluidState defaultFluidState() { return states[0]; }

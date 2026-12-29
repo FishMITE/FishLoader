@@ -13,8 +13,10 @@ import org.spongepowered.asm.mixin.injection.callback.*;
 abstract class LiquidRender {
     @Inject(method="shouldSideBeRendered",at=@At("HEAD"),cancellable=true)
     private void fish$border(IBlockAccess w,int x,int y,int z,int face,CallbackInfoReturnable<Boolean> ci) {
-        if (y>=0 && y<256 && (Object)this instanceof LiquidBlock self && w.getBlock(x,y,z) instanceof LiquidBlock other)
-            ci.setReturnValue(self.fluid!=other.fluid);
+        if ((Object)this instanceof LiquidBlock self) {
+            var neighbor=FluidState.read(w,new BlockPos(x,y,z));
+            if (neighbor.getType() instanceof FlowingFluid) ci.setReturnValue(!neighbor.is(self.fluid));
+        }
     }
 
     @Inject(method="getFlowDirection", at=@At("HEAD"), cancellable=true)

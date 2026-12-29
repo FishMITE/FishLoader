@@ -31,12 +31,15 @@ import org.moddedmite.fishloader.api.event.ModEvents;
 import net.neoforged.fml.event.lifecycle.*;
 import net.neoforged.neoforge.registries.RegisterEvent;
 import net.neoforged.neoforge.registries.NewRegistryEvent;
+import net.neoforged.neoforge.registries.ModifyRegistriesEvent;
+import net.neoforged.neoforge.registries.RegistryManager;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.Identifier;
 import net.minecraft.Item;
 import net.minecraft.TileEntity;
 import net.minecraft.core.Registry;
+import net.neoforged.neoforge.registries.datamaps.builtin.NeoForgeDataMaps;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.material.Fluids;
 import net.xiaoyu233.fml.LifecyclePhase;
@@ -111,7 +114,9 @@ public final class RegistryBootstrap {
                     throw new IllegalArgumentException("Duplicate data map " + type.id() + " in " + key);
             };
             MiteDataMaps.TYPES.forEach(register);
-            register.accept(net.neoforged.neoforge.registries.datamaps.builtin.NeoForgeDataMaps.FLAMMABLE);
+            register.accept(NeoForgeDataMaps.FLAMMABLE);
+            register.accept(NeoForgeDataMaps.FLUID_TEMPERATURES);
+            register.accept(NeoForgeDataMaps.MONSTER_ROOM_MOBS);
             ModEvents.broadcast(() -> new RegisterDataMapTypesEvent(register));
         } finally {
             open.set(false);
@@ -134,7 +139,7 @@ public final class RegistryBootstrap {
                     .orElseThrow(() -> new IllegalArgumentException("Unsupported registry " + plan.getRegistryKey()));
             for (var holder : plan.getEntries()) {
                 var previous = seen.putIfAbsent(holder.key(), holder);
-                if (previous != null || registry.containsKey(holder.getId()))
+                if (previous != null || registry.keySet().contains(holder.getId()))
                     throw new IllegalArgumentException("Duplicate registration " + holder.key() + " between "
                             + RegistrationDiagnostics.describe(previous) + " and " + RegistrationDiagnostics.describe(holder));
             }
@@ -231,6 +236,7 @@ public final class RegistryBootstrap {
         if (state != State.REGISTERING) throw new IllegalStateException("Cannot freeze during " + state);
         net.neoforged.fml.config.ModConfig.freeze();
         state = State.CREATING;
+        List<Registry<?>> commonRegistries;
         // Listener factories acquire Highway's write guard themselves.
         try {
             addRegistry(BuiltInRegistries.ENCHANTMENT_EFFECT_COMPONENT_TYPE);
@@ -262,10 +268,13 @@ public final class RegistryBootstrap {
             addRegistry(BuiltInRegistries.CUSTOM_STAT);
             addRegistry(BuiltInRegistries.RECIPE_TYPE);
             addRegistry(BuiltInRegistries.RECIPE_SERIALIZER);
+            addRegistry(NeoForgeRegistries.HOLDER_SET_TYPES);
             addRegistry(NeoForgeRegistries.INGREDIENT_TYPES);
+            addRegistry(NeoForgeRegistries.FLUID_INGREDIENT_TYPES);
             CraftingPacks.bootstrap();
             addRegistry(NeoForgeRegistries.ATTACHMENT_TYPES);
             ModEvents.broadcast(NewRegistryEvent::new);
+            RegistryManager.finishRegistration(custom.values());
             state = State.DISPATCHING;
             var registries = new ArrayList<>(List.<Registry<?>>of(BuiltInRegistries.MATERIAL, BuiltInRegistries.DATA_COMPONENT_TYPE,
                     BuiltInRegistries.FLUID, BuiltInRegistries.BLOCK, BuiltInRegistries.ITEM, BuiltInRegistries.ENTITY_TYPE,
@@ -275,6 +284,8 @@ public final class RegistryBootstrap {
             var lookup = HolderLookup.Provider.create(registries.toArray(Registry<?>[]::new));
             HolderLookup.Provider.bindBuiltins(() -> lookup);
             boolean client = loader.getEnvironmentType() == net.fabricmc.api.EnvType.CLIENT;
+            commonRegistries = List.copyOf(registries);
+            ModEvents.broadcast(() -> new ModifyRegistriesEvent(commonRegistries, lookup));
             int commonCount = registries.size();
             if (client) registries.addAll(net.minecraft.client.core.registries.BuiltInClientRegistries.tables());
             preflight(registries);
@@ -322,6 +333,7 @@ public final class RegistryBootstrap {
             BuiltInRegistries.CURSE.freeze();
             NeoForgeRegistries.CONDITION_SERIALIZERS.freeze();
             custom.values().forEach(Registry::freeze);
+            RegistryManager.capture(commonRegistries);
             net.minecraft.world.entity.ai.village.poi.PoiTypes.bootstrap();
             for (var sound : BuiltInRegistries.SOUND_EVENT) {
                 var ns = sound.location().getNamespace();
@@ -338,6 +350,7 @@ public final class RegistryBootstrap {
             LivingAttributes.initialize();
             net.neoforged.neoforge.transfer.fluid.BucketResourceHandler.initialize();
             AttachmentReport.install();
+            net.neoforged.neoforge.common.crafting.RecipePropertySetManager.init();
             HighwayResourceReload.install(tags);
             HighwayResourceReload.installGame(tags.resources());
             StatSerialization.initialize();

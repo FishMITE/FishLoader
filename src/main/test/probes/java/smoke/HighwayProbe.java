@@ -210,6 +210,15 @@ public final class HighwayProbe {
         Files.writeString(map, """
                 {"values":{"#probe:reload":{"burn_time":432,"heat_level":2}}}
                 """);
+        var marked = Files.createDirectories(data.resolve("probe/recipe")).resolve("special_copper.json");
+        Files.writeString(marked, """
+                {"type":"minecraft:smelting","ingredient":{"neoforge:ingredient_type":"neoforge:components",
+                 "items":"mite:copper_ingot","components":{"example:maintenance":true}},"result":{"id":"minecraft:stick"}}
+                """);
+        var priorities = Files.createDirectories(data.resolve("neoforge")).resolve("recipe_priorities.json");
+        Files.writeString(priorities, """
+                {"entries":{"probe:special_copper":8}}
+                """);
         var definitions = Files.createDirectories(data.resolve("probe/fish/enchantment"));
         Files.writeString(definitions.resolve("sample.json"), """
                 {"description":"enchantment.probe.sample","supported_items":"#probe:reload",
@@ -239,11 +248,15 @@ public final class HighwayProbe {
         var wire = HighwayResourceReload.class.getDeclaredMethod("wire");
         wire.setAccessible(true);
         var original = wire.invoke(null);
+        SmeltingChecks.marked(true);
+        Files.delete(priorities);
         var file = definitions.resolve("sample.json");
         var source = Files.readString(file);
         Files.writeString(file, source.replace("\"max_level\":3", "\"max_level\":2"));
         ReloadChecks.reload(server);
         var updated = wire.invoke(null);
+        SmeltingChecks.marked(false);
+        Files.delete(marked);
         var active = HighwayResourceReload.currentRegistries();
         if (active.registryOrThrow(Registries.ENCHANTMENT_DEFINITION).getValueOrThrow(id).maxLevel() != 2)
             throw new AssertionError("Stale enchantment definition");
@@ -268,11 +281,13 @@ public final class HighwayProbe {
         var connection = new DataMapSync();
         try {
             receive.invoke(null, connection, original);
+            SmeltingChecks.marked(true);
             var client = HighwayResourceReload.clientRegistries();
             var fixed = client.registryOrThrow(Registries.DAMAGE_TYPE);
             if (client.registryOrThrow(Registries.ENCHANTMENT_DEFINITION).getValueOrThrow(id).maxLevel() != 3)
                 throw new AssertionError("Initial sync");
             receive.invoke(null, connection, updated);
+            SmeltingChecks.marked(false);
             client = HighwayResourceReload.clientRegistries();
             if (client.registryOrThrow(Registries.DAMAGE_TYPE) != fixed
                     || client.registryOrThrow(Registries.ENCHANTMENT_DEFINITION).getValueOrThrow(id).maxLevel() != 2)
@@ -451,9 +466,10 @@ public final class HighwayProbe {
             slots[1] = new net.minecraft.ItemStack(pair[1]);
             grid.setInventory(slots);
             int count = 0;
-            for (Object entry : recipes.subList(recipes.size() - 4, recipes.size())) {
+            for (Object entry : recipes) {
                 var recipe = (net.minecraft.IRecipe) entry;
-                if (recipe.matches(grid, null)) {
+                if (org.moddedmite.fishloader.builtin.highway.game.crafting.CraftingPacks.recipeId(recipe) != null
+                        && recipe.matches(grid, null)) {
                     var result = recipe.getCraftingResult(grid);
                     if (result.item_stack.getItem() != Item.copperNugget || result.getUnmodifiedDifficulty() <= 0)
                         throw new AssertionError("Incorrect result or missing MITE difficulty");

@@ -242,7 +242,39 @@ public final class HighwayMod implements ModInitializer {
             throw new AssertionError("Data enchantment levels");
     }
 
+    private static <T> T throughWire(net.minecraft.network.codec.StreamCodec<net.minecraft.network.RegistryFriendlyByteBuf,T> codec, T value) {
+        var provider = net.minecraft.core.HolderLookup.Provider.builtins();
+        var bytes = new java.io.ByteArrayOutputStream();
+        try {
+            codec.encode(new net.minecraft.network.RegistryFriendlyByteBuf(new java.io.DataOutputStream(bytes), provider), value);
+            var input = new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes.toByteArray()));
+            var result = codec.decode(new net.minecraft.network.RegistryFriendlyByteBuf(input, provider));
+            if (input.available() != 0) throw new AssertionError("Trailing data");
+            return result;
+        } catch (java.io.IOException ex) { throw new AssertionError(ex); }
+    }
+
     public static void verifyMaterialCodec() {
+        var marked = new ItemStack(Item.ingotCopper);
+        marked.set(MAINTENANCE, true);
+        var ingredient = throughWire(net.minecraft.world.item.crafting.Ingredient.STREAM_CODEC,
+                net.neoforged.neoforge.common.crafting.DataComponentIngredient.of(false, marked));
+        if (!ingredient.test(marked) || ingredient.test(new ItemStack(Item.ingotCopper))
+                || !ingredient.test(ingredient.display().items().getFirst()))
+            throw new AssertionError("Item predicate sync");
+        var resource = net.neoforged.neoforge.transfer.item.ItemResource.of(marked);
+        if (!throughWire(net.neoforged.neoforge.transfer.item.ItemResource.STREAM_CODEC, resource).matches(marked))
+            throw new AssertionError("Item resource sync");
+        var water = net.minecraft.world.level.material.Fluids.WATER;
+        var fluid = new net.neoforged.neoforge.fluids.FluidStack(water, 250);
+        fluid.set(MAINTENANCE, true);
+        var plain = new net.neoforged.neoforge.fluids.FluidStack(water, 250);
+        var diff = net.neoforged.neoforge.fluids.crafting.DifferenceFluidIngredient.of(
+                net.neoforged.neoforge.fluids.crafting.FluidIngredient.of(water),
+                net.neoforged.neoforge.fluids.crafting.DataComponentFluidIngredient.of(true, plain));
+        var cost = throughWire(SizedFluidIngredient.STREAM_CODEC, new SizedFluidIngredient(diff, 250));
+        if (cost.test(plain) || !cost.test(throughWire(net.neoforged.neoforge.fluids.FluidStack.STREAM_CODEC, fluid))
+                || cost.test(fluid.copyWithAmount(249))) throw new AssertionError("Fluid predicate sync");
         verifyStackComponents(ITEM.getValueOrThrow(Identifier.parse("example:chip")));
         RegistryOps.json(DATA_COMPONENT_TYPE);
         var components = new PatchedDataComponentMap(DataComponentMap.builder().set(LEVEL, 1).build());

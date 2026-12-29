@@ -87,6 +87,9 @@ public final class StatSerialization {
         for (Object output : FurnaceRecipes.smelting().getSmeltingList().values()) {
             ensureOutput((ItemStack) output);
         }
+        for (var holder : net.minecraft.world.item.crafting.RecipeManager.current()
+                .getAllRecipesFor(net.minecraft.world.item.crafting.RecipeType.SMELTING))
+            ensureOutput(holder.value().result());
         var customBound = new HashMap<Identifier, StatBase>();
         for (Identifier key : BuiltInRegistries.CUSTOM_STAT.keySet()) {
             Identifier value = BuiltInRegistries.CUSTOM_STAT.getValue(key);

@@ -5,6 +5,10 @@ import java.util.*;
 import org.moddedmite.fishloader.builtin.highway.game.network.PayloadSession;
 import net.minecraft.*;
 import net.minecraft.core.BlockPos;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
+import net.neoforged.neoforge.transfer.item.PlayerInventoryWrapper;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.common.extensions.IItemEntityExtension;
 import net.minecraft.util.TriState;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
@@ -63,6 +67,16 @@ final class EventHostTest {
         check(level.spawnEntityInWorld(player), "initial entry");
         manager.playerEntityList.add(player);
         try {
+            var inventory = PlayerInventoryWrapper.of(player);
+            var sticks = ItemResource.of(Item.stick);
+            try (var tx = Transaction.openRoot()) {
+                check(inventory.insert(0,sticks,1,tx)==1 && inventory.insert(2,sticks,1,tx)==1,"hotbar setup");
+                player.inventory.currentItem = 2;
+                check(inventory.insert(sticks,1,tx)==1 && inventory.getMainHandSlot().getAmountAsInt(0)==2,"hand priority");
+                inventory.drop(sticks,1,false,false,tx);
+            }
+            check(inventory.getMainHandSlot().getResource(0).isEmpty(),"hand rollback");
+            player.inventory.currentItem = 0;
             var joins = new ArrayList<EntityJoinLevelEvent>();
             EVENT_BUS.addListener(EntityJoinLevelEvent.class, event -> {
                 if (event.getEntity() instanceof ServerPlayer next && next.getCommandSenderName().equals("EventProbe")) {
@@ -141,9 +155,17 @@ final class EventHostTest {
         var trace = new ArrayList<String>();
         EVENT_BUS.addListener(ItemTossEvent.class, event -> {
             if (event.getPlayer() != player) return;
-            trace.add("toss " + event.getEntity().getEntityItem().stackSize);
+            var name = ((IItemEntityExtension)event.getEntity()).getThrowerName();
+            trace.add(name == null ? "toss " + event.getEntity().getEntityItem().stackSize : name);
             event.setCanceled(true);
         });
+        try (var tx = Transaction.openRoot()) {
+            PlayerInventoryWrapper.of(player).drop(ItemResource.of(Item.stick),1,false,true,tx);
+            check(trace.isEmpty(),"premature toss");
+            tx.commit();
+        }
+        check(trace.equals(List.of(player.getCommandSenderName())),"committed toss "+trace);
+        trace.clear();
         player.setHeldItemStack(new ItemStack(Block.dirt, 3, 0));
         check(player.dropOneItem(false) == null && player.getHeldItemStack().stackSize == 2, "Q toss");
         player.inventory.setItemStack(new ItemStack(Block.dirt, 1, 0));

@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 
-public sealed interface HolderSet<T> extends Iterable<Holder<T>> {
+public interface HolderSet<T> extends Iterable<Holder<T>> {
     List<Holder<T>> contents();
     Optional<TagKey<T>> unwrapKey();
 
@@ -42,6 +42,7 @@ public sealed interface HolderSet<T> extends Iterable<Holder<T>> {
             this.contents = List.copyOf(contents);
         }
 
+        public boolean belongsTo(Registry<T> registry) { return owner == registry; }
         public TagKey<T> key() { return key; }
         List<Holder<T>> initialContents() { return contents; }
 

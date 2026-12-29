@@ -5,6 +5,14 @@ import net.minecraft.resources.ResourceKey;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
+import net.minecraft.tags.TagKey;
+import net.minecraft.core.registries.codec.RegistryCodecs;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.neoforged.neoforge.registries.RegistryBuilder;
+import net.neoforged.neoforge.registries.RegistrySnapshot;
+import net.neoforged.neoforge.registries.holdersets.*;
 import java.util.Set;
 import java.util.stream.StreamSupport;
 
@@ -95,5 +103,63 @@ class RegistryTest {
         assertNull(registry.byId(4094));
         assertEquals("4095", registry.byId(4095));
         assertEquals(List.of("1", "4095"), StreamSupport.stream(registry.spliterator(), false).toList());
+    }
+
+    @Test
+    void synchronizedOrderAndAliasesFollowOnlyCommittedSnapshots() {
+        var log = new java.util.ArrayList<String>();
+        var registry = new RegistryBuilder<>(TYPE).defaultKey(NAME).sync(true)
+                .onClear(r -> log.add("clear")).onAdd((r,i,k,v) -> log.add(i + v)).onBake(r -> log.add("bake"))
+                .create(Set.of());
+        var second = Identifier.parse("test:second");
+        var old = Identifier.parse("test:old");
+        registry.addAlias(old, NAME);
+        assertThrows(IllegalArgumentException.class, () -> registry.addAlias(NAME, old));
+        Registry.register(registry, NAME, "a");
+        Registry.register(registry, second, "b");
+        registry.freeze();
+        assertEquals("a", registry.getValue(Identifier.parse("absent")));
+        assertTrue(registry.getOptional(Identifier.parse("absent")).isEmpty());
+        assertEquals(List.of("0a","1b","bake"),log);
+        var storage = new MappedRegistry.DataMaps<Void>(List.of(registry));
+        var batch = new MappedRegistry.DataMaps.Batch();
+        batch.order(registry, new RegistrySnapshot(List.of(second,NAME), Map.of(old,second)));
+        assertEquals("b",storage.withTags(batch, () -> registry.byId(0)));
+        assertEquals("a",registry.getValue(old));
+        storage.publish(batch);
+        assertEquals(0, registry.getId(old));
+        assertEquals("b", registry.getValue(old));
+        assertEquals("b",registry.getHolder(0).orElseThrow().value());
+        storage.publish(new MappedRegistry.DataMaps.Batch());
+        assertEquals("a",registry.getValue(old));
+        assertEquals(List.of("0a","1b","bake","clear","0b","1a","bake","clear","0a","1b","bake"),log);
+    }
+
+    @Test
+    void compositeSetsStayLiveThroughBothCodecs() throws Exception {
+        var registry = new MappedRegistry<>(TYPE);
+        Registry.register(registry, NAME, "a");
+        Registry.register(registry, "test:second", "b");
+        registry.freeze();
+        var tag = TagKey.create(TYPE, NAME);
+        registry.bindStartupTags(Map.of(tag,List.of(registry.getHolder(0).orElseThrow())));
+        var storage = new MappedRegistry.DataMaps<Void>(List.of(registry));
+        var provider = HolderLookup.Provider.create(registry);
+        var set = new AndHolderSet<>(new AnyHolderSet<>(registry), new OrHolderSet<>(
+                new NotHolderSet<>(registry,registry.getTag(tag).orElseThrow()), HolderSet.<String>direct()));
+        var codec = RegistryCodecs.homogeneousList(TYPE);
+        var ops = provider.jsonOps();
+        var json = codec.encodeStart(ops,set).getOrThrow();
+        var bytes = new java.io.ByteArrayOutputStream();
+        var stream = ByteBufCodecs.holderSet(TYPE);
+        stream.encode(new RegistryFriendlyByteBuf(new java.io.DataOutputStream(bytes),provider),codec.parse(ops,json).getOrThrow());
+        var decoded = stream.decode(new RegistryFriendlyByteBuf(new java.io.DataInputStream(
+                new java.io.ByteArrayInputStream(bytes.toByteArray())),provider));
+        assertEquals("b",decoded.get(0).value());
+        var batch = new MappedRegistry.DataMaps.Batch();
+        batch.tags(registry, Map.of(tag,List.of(registry.getHolder(1).orElseThrow())));
+        storage.publish(batch);
+        assertEquals("a",decoded.get(0).value());
+        assertEquals(json,codec.encodeStart(ops,decoded).getOrThrow());
     }
 }

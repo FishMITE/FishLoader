@@ -1,6 +1,7 @@
 package net.neoforged.neoforge.fluids;
 
 import java.util.*;
+import org.moddedmite.fishloader.builtin.highway.game.chunk.ExtendedChunk;
 import net.minecraft.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.material.*;
@@ -13,16 +14,17 @@ public final class FluidContact {
     private static Map<Fluid,Contact> contacts(Entity e, boolean custom) {
         var box=e.boundingBox;
         Map<Fluid,Contact> result=null;
-        for (int y=Math.max(0,(int)Math.floor(box.minY));y<box.maxY && y<256;y++)
+        var w=e.worldObj;
+        var range=ExtendedChunk.heights(w);
+        int end=Math.min(range.endY(),(int)Math.ceil(box.maxY));
+        for (int y=Math.max(range.minY(),(int)Math.floor(box.minY));y<end;y++)
             for (int x=(int)Math.floor(box.minX);x<box.maxX;x++)
                 for (int z=(int)Math.floor(box.minZ);z<box.maxZ;z++) {
-                    var w=e.worldObj;
-                    if (!w.blockExists(x,y,z) || !(w.getBlock(x,y,z) instanceof BlockFluid block)
-                            || custom && !(block instanceof net.minecraft.world.level.block.LiquidBlock)) continue;
                     var p=new BlockPos(x,y,z);
-                    var s=FluidState.of(block,w.getBlockMetadata(x,y,z));
+                    var s=FluidState.read(w,p);
+                    if (s.isEmpty() || custom && !(s.getType() instanceof FlowingFluid)) continue;
                     double depth=y+s.getHeight(w,p)-box.minY;
-                    if (s.isEmpty() || depth<=0) continue;
+                    if (depth<=0) continue;
                     if (result==null) result=new LinkedHashMap<>();
                     var old=result.get(s.getType());
                     if (old==null || depth>old.depth) result.put(s.getType(),new Contact(depth,p,s));

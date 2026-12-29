@@ -84,6 +84,9 @@ public final class Registries {
     public static final ResourceKey<Registry<net.minecraft.world.inventory.MenuType<?>>> MENU =
             ResourceKey.createRegistryKey(Identifier.parse("minecraft:menu"));
 
+    public static final ResourceKey<Registry<net.minecraft.world.item.crafting.RecipePropertySet>> RECIPE_PROPERTY_SET =
+            ResourceKey.createRegistryKey(Identifier.parse("minecraft:recipe_property_set"));
+
     public static final ResourceKey<Registry<net.minecraft.world.item.crafting.RecipeType<?>>> RECIPE_TYPE =
             ResourceKey.createRegistryKey(Identifier.parse("minecraft:recipe_type"));
 

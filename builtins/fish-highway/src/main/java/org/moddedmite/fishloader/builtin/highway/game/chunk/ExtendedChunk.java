@@ -162,6 +162,13 @@ public final class ExtendedChunk {
         }
     }
 
+    private static final HeightRange CLASSIC = new HeightRange(0,256);
+
+    public static HeightRange heights(World world) {
+        var layout = layout(world);
+        return layout == null ? CLASSIC : layout.physical();
+    }
+
     public static Layout layout(World world) {
         return world != null && world.provider instanceof Dimensions.Provider p ? p.layout : null;
     }

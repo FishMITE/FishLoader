@@ -125,6 +125,10 @@ final class BuiltinBoundaries {
         var target = classes.get(name);
         if (source.exported) {
             if (source.module.id().equals("fish-highway") && name.startsWith("net.neoforged.bus.api.")) return null;
+            // Registry-aware stream codecs use the same JSON representation as RegistryOps.
+            if (source.module.id().equals("fish-highway")
+                    && source.reader.getClassName().equals("net/minecraft/network/codec/ByteBufCodecs")
+                    && (name.equals("com.google.gson.JsonElement") || name.equals("com.google.gson.JsonParser"))) return null;
             // ICondition exposes JSON helpers shared by game loaders and standalone data providers.
             if (source.module.id().equals("fish-highway")
                     && source.reader.getClassName().equals("net/neoforged/neoforge/common/conditions/ICondition")

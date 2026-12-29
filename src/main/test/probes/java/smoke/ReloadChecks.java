@@ -79,6 +79,7 @@ final class ReloadChecks {
         var original = ItemState.read(zinc);
         List<IRecipe> manager = CraftingManager.getInstance().getRecipeList();
         var recipes = List.copyOf(manager);
+        var startupDefinitions = CraftingPacks.manifest();
         Map<Integer,ItemStack> furnace = FurnaceRecipes.smelting().getSmeltingList();
         var slots = Map.copyOf(furnace);
         var modifier = file(data, "example/fish/biome_modifier/plain_ore");
@@ -92,15 +93,15 @@ final class ReloadChecks {
                 Files.writeString(ingredient, added ? ZINC : "{\"values\":[]}");
                 reload(owner);
             }
-            int delta = added ? 2 : 0;
-            if (!manager.contains(foreign) || manager.size() != recipes.size() + delta || output.num_recipes != before.count + delta
+            if (!manager.contains(foreign) || manager.size() != recipes.size() || output.num_recipes != before.count
                     || furnace.containsKey(zinc.itemID) != added
                     || (added && furnace.get(zinc.itemID).getItem() != output))
                 throw new AssertionError("Native recipe leak at " + i);
             if (!added && !original.equals(ItemState.read(zinc))) throw new AssertionError("Stale reverse index");
-            if (added && manager.stream().filter(recipe -> CraftingPacks.recipeId(recipe) != null)
-                    .filter(recipe -> Arrays.stream(recipe.getComponents()).anyMatch(s -> s != null && s.getItem() == zinc))
-                    .count() != 2) throw new AssertionError("Ingredient missing from native recipes");
+            var grid = new InventoryCrafting(null, 3, 3);
+            grid.setInventory(new ItemStack[]{new ItemStack(zinc), new ItemStack(Item.stick), null, null, null, null, null, null, null});
+            if (manager.stream().anyMatch(r -> CraftingPacks.recipeId(r) != null && r.matches(grid, null)) != added)
+                throw new AssertionError("Stale crafting predicate");
         }
         var current = List.copyOf(manager);
         var currentSlots = Map.copyOf(furnace);
@@ -119,13 +120,19 @@ final class ReloadChecks {
         Files.writeString(broken, """
                 {"type":"minecraft:smelting","ingredient":"minecraft:sand","result":{"id":"mite:copper_nugget"}}
                 """);
-        reject(owner, "Existing furnace input");
+        reload(owner);
+        if (FurnaceRecipes.smelting().getSmeltingResult(new ItemStack(Block.sand, 4), 2).itemID != Block.glass.blockID)
+            throw new AssertionError("Native priority tie");
         Files.writeString(broken, """
                 {"type":"minecraft:crafting_shaped","key":{"C":"#example:copper"},"pattern":["CCC","CCC","CCC"],
                  "result":{"id":"mite:copper_nugget"}}
                 """);
-        reject(owner, "Not enough native recipe slots");
+        reload(owner);
+        if (manager.size() != current.size() + 1) throw new AssertionError("Expanded alternatives");
         Files.delete(broken);
+        reload(owner);
+        current = List.copyOf(manager);
+        currentSlots = Map.copyOf(furnace);
         Files.delete(ingredient);
         var shaped = file(data, "example/recipe/shaped");
         Files.writeString(shaped, OFF);
@@ -193,7 +200,9 @@ final class ReloadChecks {
         other.flush(second::receive);
         if (!client.completed(copper) || second.completed(copper) || client.pollToast() != null || !messages.isEmpty()
                 || !rollZombie() || !BiomeEdits.spawns(plain, EntityAnimal.class, List.of()).isEmpty()
-                || HighwayResourceReload.requiresDefinitionSync())
+                || !startupDefinitions.equals(CraftingPacks.manifest())
+                || !net.minecraft.world.item.crafting.RecipePropertySet.current(
+                        net.minecraft.world.item.crafting.RecipePropertySet.BREWING_INPUT).test(new ItemStack(Item.potion)))
             throw new AssertionError("History, loot binding or spawn cache not restored");
         if (client.count(craft) != 1 || CraftingPacks.recipeId(oldRecipe) != null
                 || !StructureRules.spawns(index, 2, 2, 2, "animal", List.of()).isEmpty())

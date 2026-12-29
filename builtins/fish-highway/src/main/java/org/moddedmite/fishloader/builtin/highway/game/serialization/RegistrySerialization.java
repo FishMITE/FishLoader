@@ -17,7 +17,7 @@ public final class RegistrySerialization {
 
     public static <T> T resolve(Registry<T> registry, String value) {
         var name = parse(value);
-        T entry = registry.getValue(name);
+        T entry = registry.getOptional(name).orElse(null);
         if (entry == null) {
             throw new MissingRegistryEntryException("Missing entry " + name + " in " + registry.key().identifier());
         }

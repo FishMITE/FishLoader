@@ -17,6 +17,10 @@ public record CompoundIngredient(List<Ingredient> children) implements ICustomIn
     }
     public static final IngredientType<CompoundIngredient> TYPE = new IngredientType<>(CODEC);
     public IngredientType<CompoundIngredient> getType() { return TYPE; }
+    public static Ingredient of(Ingredient... values) { return of(List.of(values)); }
+    public static Ingredient of(List<Ingredient> values) {
+        return values.size() == 1 ? values.getFirst() : new CompoundIngredient(values).toVanilla();
+    }
     public boolean isSimple() { return children.stream().allMatch(Ingredient::isSimple); }
     public boolean test(ItemStack stack) { return children.stream().anyMatch(i -> i.test(stack)); }
     public Stream<Holder<Item>> items() {

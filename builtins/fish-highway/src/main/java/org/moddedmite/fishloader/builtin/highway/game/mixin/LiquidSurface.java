@@ -23,9 +23,10 @@ abstract class LiquidSurface {
         int weight=0;
         for (int i=0;i<4;i++) {
             int bx=x-(i&1), bz=z-(i>>1);
-            if (blockAccess.getBlock(bx,y,bz)==self) {
-                if (y<255 && blockAccess.getBlock(bx,y+1,bz)==self) return 1;
-                var state=self.fluid.state(blockAccess.getBlockMetadata(bx,y,bz));
+            var pos=new BlockPos(bx,y,bz);
+            var state=FluidState.read(blockAccess,pos);
+            if (state.is(self.fluid)) {
+                if (FluidState.read(blockAccess,pos.above()).is(self.fluid)) return 1;
                 int factor=state.getAmount()==8 ? 11 : 1;
                 sum+=factor*state.getOwnHeight();
                 weight+=factor;

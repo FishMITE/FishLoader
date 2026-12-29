@@ -4,6 +4,9 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.*;
+import java.io.IOException;
 import java.util.Objects;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.*;
@@ -33,6 +36,23 @@ public final class FluidStack implements FluidInstance, MutableDataComponentHold
             ? DataResult.success(value.fluid.toStack(value.amount))
             : DataResult.error(() -> "Inconsistent fluid amount"),
             stack -> new Stored(FluidResource.of(stack), stack.getAmount()));
+
+    public static final StreamCodec<RegistryFriendlyByteBuf,FluidStack> OPTIONAL_STREAM_CODEC = StreamCodec.of((buf, value) -> {
+        buf.writeVarInt(value.getAmount());
+        if (!value.isEmpty()) FluidResource.STREAM_CODEC.encode(buf, FluidResource.of(value));
+    }, buf -> {
+        int amount = buf.readVarInt();
+        if (amount < 0) throw new IOException("Negative fluid amount");
+        return amount == 0 ? EMPTY : FluidResource.STREAM_CODEC.decode(buf).toStack(amount);
+    });
+    public static final StreamCodec<RegistryFriendlyByteBuf,FluidStack> STREAM_CODEC = StreamCodec.of((buf, value) -> {
+        if (value.isEmpty()) throw new IOException("Empty FluidStack");
+        OPTIONAL_STREAM_CODEC.encode(buf, value);
+    }, buf -> {
+        var value = OPTIONAL_STREAM_CODEC.decode(buf);
+        if (value.isEmpty()) throw new IOException("Empty FluidStack");
+        return value;
+    });
 
     private final Fluid fluid;
     private int amount;

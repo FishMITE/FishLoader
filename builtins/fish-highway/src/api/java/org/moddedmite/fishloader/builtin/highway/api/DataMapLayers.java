@@ -43,6 +43,12 @@ public final class DataMapLayers {
                     ? advanced.merger() : DataMapValueMerger.defaultMerger();
         }
 
+        public void seed(ResourceKey<R> key, T value) {
+            if (!registry.containsKey(key)) throw new IllegalArgumentException("Unknown data map default " + key);
+            values.put(key, value);
+            sources.put(key, Either.right(key));
+        }
+
         public DataMapType<R,T> type() { return type; }
 
         public void stage(MappedRegistry.DataMaps.Batch batch) { batch.put(registry, type, values); }
@@ -53,7 +59,7 @@ public final class DataMapLayers {
                     throw new IllegalArgumentException(type.id() + ": " + advanced.getNoTagsReason());
                 for (var holder : registry.getTagOrEmpty(tag)) action.accept(holder.unwrapKey().orElseThrow());
             }).ifRight(key -> {
-                if (registry.containsKey(key)) action.accept(key);
+                if (registry.containsKey(key)) action.accept(registry.resolve(key));
                 else if (required) throw new IllegalArgumentException("Unknown target " + key + " for " + type.id());
             });
         }

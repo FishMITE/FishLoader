@@ -7,6 +7,8 @@
 package net.neoforged.neoforge.transfer.access;
 
 import net.minecraft.Container;
+import net.minecraft.world.InteractionHand;
+import net.neoforged.neoforge.transfer.item.PlayerInventoryWrapper;
 import net.minecraft.EntityPlayer;
 import net.minecraft.ItemStack;
 import net.neoforged.neoforge.capabilities.ItemCapability;
@@ -19,10 +21,12 @@ import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 
 /** Transactional access to an item and its replacement destination. */
 public interface ItemAccess {
-    static ItemAccess forPlayerInteraction(EntityPlayer player) {
+    static ItemAccess forPlayerInteraction(EntityPlayer player, InteractionHand hand) {
+        var inventory = PlayerInventoryWrapper.of(player);
+        var slot = inventory.getHandSlot(hand);
         return player.capabilities.isCreativeMode
                 ? forInfiniteMaterials(player, player.inventory.getCurrentItemStack())
-                : forPlayerSlot(player, player.inventory.currentItem);
+                : new PlayerItemAccess(inventory, slot);
     }
 
     static ItemAccess forInfiniteMaterials(EntityPlayer player, ItemStack contents) {
@@ -32,12 +36,13 @@ public interface ItemAccess {
 
     static ItemAccess forPlayerCursor(EntityPlayer player, Container menu) {
         if (menu == null || menu != player.openContainer) throw new IllegalArgumentException("Inactive menu");
-        return new PlayerItemAccess(player.inventory, -1);
+        var inventory = PlayerInventoryWrapper.of(player);
+        return new PlayerItemAccess(inventory, inventory.getCursorSlot());
     }
 
     static ItemAccess forPlayerSlot(EntityPlayer player, int slot) {
-        java.util.Objects.checkIndex(slot, player.inventory.mainInventory.length);
-        return new PlayerItemAccess(player.inventory, slot);
+        var inventory = PlayerInventoryWrapper.of(player);
+        return new PlayerItemAccess(inventory, inventory.getSlot(slot));
     }
 
     static ItemAccess forHandlerIndex(ResourceHandler<ItemResource> handler, int index) {

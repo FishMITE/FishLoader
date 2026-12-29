@@ -7,10 +7,22 @@ import net.minecraft.Block;
 import net.minecraft.Item;
 import net.minecraft.ItemStack;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.Identifier;
+import net.minecraft.core.registries.Registries;
 import org.moddedmite.fishloader.builtin.highway.game.Highway;
 
 public final class DeferredBlock<T extends Block> extends DeferredHolder<Block, T> {
     DeferredBlock(ResourceKey<Block> key) { super(key); }
+    private DeferredBlock(ResourceKey<Block> key, boolean lookup) { super(key, lookup); }
+
+    public static <T extends Block> DeferredBlock<T> createBlock(Identifier id) {
+        return createBlock(ResourceKey.create(Registries.BLOCK, id));
+    }
+
+    public static <T extends Block> DeferredBlock<T> createBlock(ResourceKey<Block> key) {
+        if (!key.isFor(Registries.BLOCK)) throw new IllegalArgumentException("Foreign key " + key);
+        return new DeferredBlock<>(key, true);
+    }
     Function<? super T, ? extends ItemBlock> form;
     DeferredItem<?> item;
 

@@ -37,6 +37,14 @@ public class DeferredRegister<T> {
     private final Map<Identifier, Entry<T>> entries = new LinkedHashMap<>();
     private boolean attached;
     private boolean dispatched;
+    private final Map<Identifier, Identifier> aliases = new LinkedHashMap<>();
+
+    public void addAlias(Identifier from, Identifier to) {
+        if (dispatched || attached && !RegistryBootstrap.acceptingDeclarations())
+            throw new IllegalStateException("Late alias " + from);
+        var previous = aliases.putIfAbsent(Objects.requireNonNull(from), Objects.requireNonNull(to));
+        if (previous != null && !previous.equals(to)) throw new IllegalArgumentException("Conflicting alias " + from);
+    }
 
     protected DeferredRegister(ResourceKey<? extends Registry<T>> key, String namespace) {
         this.key = Objects.requireNonNull(key);
@@ -104,6 +112,7 @@ public class DeferredRegister<T> {
         if (dispatched) throw new IllegalStateException("Repeated RegisterEvent for " + key);
         dispatched = true;
         Registry<T> registry = (Registry<T>) event.getRegistry();
+        aliases.forEach(registry::addAlias);
         for (var entry : entries.values()) {
             var holder = entry.holder();
 

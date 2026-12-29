@@ -1,13 +1,15 @@
 package net.neoforged.neoforge.registries;
 
 import java.util.Objects;
+import java.util.ArrayList;
+import net.neoforged.neoforge.registries.callback.*;
 import java.util.Set;
 import net.minecraft.resources.Identifier;
 import net.minecraft.core.MappedRegistry;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
 
-/** Static, local registry. Numeric IDs are valid only for the current runtime. */
+/** Configures a static registry or a fresh datapack registry snapshot. */
 public final class RegistryBuilder<T> {
     private final ResourceKey<? extends Registry<T>> key;
     private int maxId = Integer.MAX_VALUE;
@@ -22,17 +24,37 @@ public final class RegistryBuilder<T> {
         return this;
     }
 
-    public Registry<T> create() { return create(Set.of()); }
+    private Identifier defaultKey;
+    private boolean sync, intrusive;
+    private boolean checkRegistration = true;
+    private final ArrayList<RegistryCallback<T>> callbacks = new ArrayList<>();
 
-    /** Predeclare only selected entries. Pending references disappear when the registry freezes. */
+    public RegistryBuilder<T> defaultKey(Identifier id) { defaultKey = Objects.requireNonNull(id); return this; }
+    public RegistryBuilder<T> defaultKey(ResourceKey<T> name) {
+        if (!name.isFor(key)) throw new IllegalArgumentException("Foreign default " + name);
+        return defaultKey(name.identifier());
+    }
+    public RegistryBuilder<T> withIntrusiveHolders() { intrusive = true; return this; }
+    public RegistryBuilder<T> sync(boolean value) { sync = value; return this; }
+    public RegistryBuilder<T> disableRegistrationCheck() { checkRegistration = false; return this; }
+    public RegistryBuilder<T> callback(RegistryCallback<T> callback) {
+        callbacks.add(Objects.requireNonNull(callback));
+        return this;
+    }
+    public RegistryBuilder<T> onAdd(AddCallback<T> callback) { return callback(callback); }
+    public RegistryBuilder<T> onBake(BakeCallback<T> callback) { return callback(callback); }
+    public RegistryBuilder<T> onClear(ClearCallback<T> callback) { return callback(callback); }
+
+    public Registry<T> create() {
+        var registry = create(Set.of());
+        if (checkRegistration) RegistryManager.track(registry);
+        return registry;
+    }
+
+    /** Datapack loading owns the lifetime of predeclared snapshots. */
     public MappedRegistry<T> create(Set<Identifier> selected) {
-        int limit = maxId;
-        return new MappedRegistry<T>(key, selected) {
-            @Override
-            protected int idForRegistration(T value) {
-                if (size() > limit) throw new IllegalStateException("Registry full " + key());
-                return size();
-            }
-        };
+        var registry = new MappedRegistry<T>(key, selected, defaultKey, maxId, sync, intrusive) {};
+        callbacks.forEach(registry::addCallback);
+        return registry;
     }
 }

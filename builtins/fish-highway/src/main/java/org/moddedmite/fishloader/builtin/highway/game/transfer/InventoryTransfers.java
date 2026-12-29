@@ -6,6 +6,8 @@ import net.minecraft.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.neoforged.neoforge.capabilities.*;
 import net.neoforged.neoforge.transfer.*;
 import net.neoforged.neoforge.transfer.item.*;
@@ -41,6 +43,16 @@ public final class InventoryTransfers {
                     (entity, unused) -> VanillaContainerWrapper.of((IInventory) entity));
             event.registerEntity(Capabilities.Item.ENTITY_AUTOMATION, type,
                     (entity, side) -> VanillaContainerWrapper.of((IInventory) entity));
+        }
+        for (var type : BuiltInRegistries.ENTITY_TYPE) {
+            if (type == EntityTypes.PLAYER) continue;
+            event.registerEntity(Capabilities.Item.ENTITY, type, (entity, unused) -> {
+                if (entity instanceof EntityHorse horse) return VanillaContainerWrapper.of(horse);
+                if (!(entity instanceof EntityLivingBase living)) return null;
+                return new CombinedResourceHandler<>(
+                        LivingEntityEquipmentWrapper.of(living, EquipmentSlot.Type.HAND),
+                        LivingEntityEquipmentWrapper.of(living, EquipmentSlot.Type.HUMANOID_ARMOR));
+            });
         }
         event.registerBlock(Capabilities.Item.BLOCK, (world, pos, state, tile, side) -> {
             if (!(tile instanceof IInventory inventory)) return null;

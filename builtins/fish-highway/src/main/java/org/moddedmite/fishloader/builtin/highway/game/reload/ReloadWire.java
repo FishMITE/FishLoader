@@ -6,6 +6,10 @@ import java.nio.charset.StandardCharsets;
 import static org.moddedmite.fishloader.builtin.highway.game.resources.DataFiles.digest;
 import java.util.*;
 import net.minecraft.core.*;
+import net.minecraft.network.FriendlyByteBuf;
+import net.neoforged.neoforge.registries.RegistryManager;
+import net.neoforged.neoforge.registries.RegistrySnapshot;
+import java.io.*;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 
@@ -45,10 +49,17 @@ final class ReloadWire {
         batch.tags(registry, tags);
     }
 
-    static Snapshot encode(UUID session, long version, List<MappedRegistry<?>> registries, byte[] maps, GameData game, HolderLookup.Provider projection) {
+    static Snapshot encode(UUID session, long version, List<MappedRegistry<?>> registries, byte[] maps, GameData game, HolderLookup.Provider projection) throws IOException {
         var json = new JsonObject();
         var tags = new JsonObject();
         for (var registry : registries) tags.add(registry.key().identifier().toString(), tags(registry));
+        var orders = new JsonObject();
+        for (var entry : RegistryManager.getFrozenSnapshot().entrySet()) {
+            var out = new ByteArrayOutputStream();
+            RegistrySnapshot.STREAM_CODEC.encode(new FriendlyByteBuf(new DataOutputStream(out)), entry.getValue());
+            orders.addProperty(entry.getKey().toString(), Base64.getEncoder().encodeToString(out.toByteArray()));
+        }
+        json.add("static_ids", orders);
         var entries = DatapackRegistries.INSTANCE.encode(projection, tags);
         if (entries.size() > 0) json.add("registries", entries);
         json.add("tags", tags);
@@ -57,6 +68,16 @@ final class ReloadWire {
         var names = game.recipes().manifest();
         for (int i = 0; i < names.size(); i += 2) recipes.add(names.get(i), JsonParser.parseString(names.get(i+1)));
         json.add("recipe", recipes);
+        var priorities = new JsonObject();
+        game.recipes().priorities().getRecipePriorities().forEach((id, value) -> priorities.addProperty(id.toString(), value));
+        json.add("recipe_priorities", priorities);
+        var properties = new JsonObject();
+        game.recipes().properties().forEach((key, set) -> {
+            var items = new JsonArray();
+            set.items().stream().sorted().forEach(item -> items.add(item.toString()));
+            properties.add(key.identifier().toString(), items);
+        });
+        json.add("recipe_properties", properties);
         var advancements = new JsonObject();
         game.advancements().definitions().forEach((id, def) -> advancements.add(id.toString(),
                 org.moddedmite.fishloader.builtin.highway.api.AdvancementDefinition.CODEC

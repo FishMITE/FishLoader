@@ -1,6 +1,8 @@
 package net.minecraft.core.registries.codec;
 
 import net.minecraft.core.HolderSet;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import net.neoforged.neoforge.registries.holdersets.*;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import com.mojang.datafixers.util.Either;
@@ -21,6 +23,21 @@ public final class RegistryCodecs {
     }
 
     private static <T> Codec<HolderSet<T>> holderSet(Registry<T> registry) {
+        var nested = homogeneousList(registry.key());
+        Codec<ICustomHolderSet<T>> custom = NeoForgeRegistries.HOLDER_SET_TYPES.byNameCodec()
+                .dispatch("type", ICustomHolderSet::type, type -> type.makeCodec(registry, nested));
+        return Codec.either(custom, simpleSet(registry)).flatXmap(
+                either -> DataResult.success(either.map(set -> set, set -> set)),
+                set -> {
+                    if (set instanceof AnyHolderSet<T> any && any.registry() != registry
+                            || set instanceof NotHolderSet<T> not && not.registry() != registry)
+                        return DataResult.error(() -> "Foreign registry in holder set");
+                    return DataResult.success(set instanceof ICustomHolderSet<T> object
+                            ? Either.left(object) : Either.right(set));
+                });
+    }
+
+    private static <T> Codec<HolderSet<T>> simpleSet(Registry<T> registry) {
         Codec<List<Identifier>> names = Codec.either(Identifier.CODEC, Identifier.CODEC.listOf()).xmap(
                 either -> either.map(List::of, list -> list),
                 list -> list.size() == 1 ? Either.left(list.getFirst()) : Either.right(list));
@@ -37,11 +54,11 @@ public final class RegistryCodecs {
         }, members -> {
             var ids = new ArrayList<Identifier>(members.size());
             for (var member : members) {
-                var key = member.unwrapKey().filter(k -> registry.getHolder(k).orElse(null) == member);
+                var key = member.unwrapKey().filter(k -> registry.getHolder(k).orElse(null) == member.getDelegate());
                 if (key.isEmpty()) {
                     return DataResult.error(() -> "[" + ids.size() + "] Direct or foreign holder in " + registry.key());
                 }
-                ids.add(key.get().identifier());
+                ids.add(registry.resolve(key.get()).identifier());
             }
             return DataResult.success(ids);
         });
@@ -51,7 +68,7 @@ public final class RegistryCodecs {
                         list -> DataResult.success(HolderSet.direct(list))),
                 set -> {
                     if (set instanceof HolderSet.Named<T> named) {
-                        if (registry.getTag(named.key()).orElse(null) != named) {
+                        if (!named.belongsTo(registry) || registry.getTag(named.key()).isEmpty()) {
                             return DataResult.error(() -> "Foreign tag set " + named.key());
                         }
                         return DataResult.success(Either.left(named.key()));

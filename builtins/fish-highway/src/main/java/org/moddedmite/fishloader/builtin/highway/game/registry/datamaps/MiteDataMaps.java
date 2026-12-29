@@ -123,8 +123,12 @@ public final class MiteDataMaps {
         return stack == null ? null : item(stack.itemID, FUEL);
     }
 
+    private static final Flammable INERT = new Flammable(0, 0);
+
     public static Flammable fire(int slot) {
-        return RegistryBootstrap.frozen() ? lookup(BuiltInRegistries.BLOCK, slot, NeoForgeDataMaps.FLAMMABLE) : null;
+        if (!RegistryBootstrap.frozen()) return null;
+        var holder = BuiltInRegistries.BLOCK.getHolder(slot).orElse(null);
+        return holder == null ? null : java.util.Objects.requireNonNullElse(holder.getData(NeoForgeDataMaps.FLAMMABLE), INERT);
     }
 
     public static Boolean beaconBase(int slot) {

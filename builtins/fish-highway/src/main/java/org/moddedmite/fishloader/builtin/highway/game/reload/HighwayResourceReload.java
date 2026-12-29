@@ -20,6 +20,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import net.minecraft.core.*;
 import net.minecraft.resources.Identifier;
+import net.neoforged.neoforge.registries.RegistrySnapshot;
+import net.neoforged.neoforge.registries.RegistryManager;
+import net.neoforged.neoforge.registries.datamaps.builtin.NeoForgeDataMaps;
+import net.neoforged.neoforge.registries.datamaps.AdvancedDataMapType;
+import org.moddedmite.fishloader.builtin.highway.game.registry.datamaps.DungeonMobs;
 import net.minecraft.server.ReloadableServerResources;
 import net.minecraft.server.packs.resources.PreparableReloadListener;
 import net.neoforged.bus.api.Event;
@@ -75,7 +80,11 @@ public final class HighwayResourceReload {
         }
     }
 
-    public static Set<String> registrySignatures() { return DatapackRegistries.INSTANCE.signatures(); }
+    public static Set<String> registrySignatures() {
+        var signatures = new TreeSet<>(DatapackRegistries.INSTANCE.signatures());
+        RegistryManager.getFrozenSnapshot().keySet().forEach(id -> signatures.add("fish-static/" + id));
+        return signatures;
+    }
 
     /** Published world snapshot on the logical server or synchronized view on a remote client. */
     public static HolderLookup.Provider currentRegistries() {
@@ -100,7 +109,9 @@ public final class HighwayResourceReload {
         if (maps == null || maps.baseline.game == null) return false;
         var current = maps.local().game;
         var baseline = maps.baseline.game;
-        return !current.recipes().manifest().equals(baseline.recipes().manifest())
+        return !current.recipes().properties().equals(baseline.recipes().properties())
+                || !current.recipes().priorities().equals(baseline.recipes().priorities())
+                || !current.recipes().manifest().equals(baseline.recipes().manifest())
                 || !current.advancements().definitions().equals(baseline.advancements().definitions());
     }
 
@@ -115,6 +126,18 @@ public final class HighwayResourceReload {
         var resources = HighwayResourceManager.remote(json);
         var base = maps.baseline;
         var batch = base.batch.copy();
+        var orders = json.getAsJsonObject("static_ids");
+        for (var registry : maps.tagged) {
+            if (!registry.usesSnapshot()) continue;
+            var name = registry.key().identifier().toString();
+            var ids = orders == null ? null : orders.remove(name);
+            if (ids == null) throw new IOException("Missing synchronized registry " + name);
+            var bytes = Base64.getDecoder().decode(ids.getAsString());
+            var input = new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes));
+            batch.order(registry, RegistrySnapshot.STREAM_CODEC.decode(new net.minecraft.network.FriendlyByteBuf(input)));
+            if (input.available() != 0) throw new IOException("Trailing registry data for " + name);
+        }
+        if (orders != null && orders.size() != 0) throw new IOException("Unexpected registries " + orders.keySet());
         for (var registry : maps.tagged)
             ReloadWire.stage(registry, json.getAsJsonObject("tags").getAsJsonObject(registry.key().identifier().toString()), batch);
         var next = maps.storage.withTags(batch, () -> {
@@ -123,7 +146,7 @@ public final class HighwayResourceReload {
             var remote = DatapackRegistries.INSTANCE.receive(entries, json.getAsJsonObject("tags"), maps.lookup,
                     maps.local().remote, maps.storage, batch);
             var decoded = DataMapSync.decode(remote.lookup(), maps.networkTypes(remote.lookup()), batch, bytes);
-            var recipes = CraftingPacks.receive(resources, remote.lookup());
+            var recipes = CraftingPacks.receive(resources, remote.lookup(), json.getAsJsonObject("recipe_properties"));
             var advancements = AdvancementPacks.prepare(resources, null, recipes);
             var existing = maps.local().game.advancements();
             if (existing.definitions().equals(advancements.definitions())) advancements = existing;
@@ -336,7 +359,7 @@ public final class HighwayResourceReload {
                 var data = Map.of("version",current.version, "attempt",maps.attempt, "failure",maps.failure,
                         "packs",current.selection.stream().map(HighwayResourceManager.Root::pack).distinct().toList(),
                         "listeners",current.listeners.listenerOrder(),"resources",maps.report,
-                        "machineRecipeCounts",current.listeners.getRecipeManager().countsByType(),
+                        "recipeCounts",current.listeners.getRecipeManager().countsByType(),
                         "recipes",current.listeners.recipeDetails(), "registries",current.tables.tables());
                 java.nio.file.Files.writeString(file,new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(data));
                 lines.add("Wrote " + file);
@@ -463,6 +486,8 @@ public final class HighwayResourceReload {
             }
         }
         layers.values().forEach(layer -> layer.stage(batch));
+        if (selected.contains(NeoForgeDataMaps.MONSTER_ROOM_MOBS))
+            DungeonMobs.validate(batch.get(NeoForgeDataMaps.MONSTER_ROOM_MOBS));
     }
 
     void restore(Consumer<Event> notify) { publish(baseline, true, notify); }
@@ -472,7 +497,7 @@ public final class HighwayResourceReload {
         else {
             var previous = local().game.recipes();
             NativeRecipes.switchTo(previous, next.game.recipes(), () -> storage.publish(next.batch, next));
-            if (session != null && previous != next.game.recipes()) CraftingPacks.refresh(session.server);
+            if (session != null && previous.nativeRecipes() != next.game.recipes().nativeRecipes()) CraftingPacks.refresh(session.server);
         }
         var current = next.listeners == null ? lookup : next.listeners.getConditionContext().registries();
         if (tags) post(notify, new TagsUpdatedEvent.ServerDataLoad(current, next.listeners));
@@ -493,7 +518,11 @@ public final class HighwayResourceReload {
     private <R, T> void add(Map<Identifier, Layer<?, ?>> layers, DataMapType<R, T> type, HolderLookup.Provider candidate) {
         var path = DataMapLayers.path(type);
         var registry = (MappedRegistry<R>) candidate.registryOrThrow(type.registryKey());
-        if (layers.putIfAbsent(path, new Layer<>(registry, type)) != null)
+        var layer = new Layer<>(registry, type);
+        if ((type == NeoForgeDataMaps.FLAMMABLE || type == NeoForgeDataMaps.FLUID_TEMPERATURES)
+                && type instanceof AdvancedDataMapType<R,T,?> builtin)
+            builtin.getClientDefaults().accept(layer::seed);
+        if (layers.putIfAbsent(path, layer) != null)
             throw new IllegalArgumentException("Ambiguous data map path " + path);
     }
 }

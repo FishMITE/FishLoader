@@ -9,22 +9,39 @@ import net.neoforged.neoforge.common.conditions.*;
 
 import net.neoforged.neoforge.attachment.AttachmentType;
 import java.util.Map;
+import net.neoforged.neoforge.registries.holdersets.*;
 import net.neoforged.neoforge.common.crafting.IngredientType;
+import net.neoforged.neoforge.fluids.crafting.FluidIngredientType;
 
 /** Shared by the game registration lifecycle and the standalone data entrypoint. */
 public final class NeoForgeRegistries {
     private NeoForgeRegistries() {}
     public static final Registry<IngredientType<?>> INGREDIENT_TYPES = new MappedRegistry<>(Keys.INGREDIENT_TYPES);
 
+    public static final Registry<FluidIngredientType<?>> FLUID_INGREDIENT_TYPES = new MappedRegistry<>(Keys.FLUID_INGREDIENT_TYPES);
+
     public static final class Keys {
+        public static final ResourceKey<Registry<FluidIngredientType<?>>> FLUID_INGREDIENT_TYPES =
+                ResourceKey.createRegistryKey(Identifier.parse("neoforge:fluid_ingredient_type"));
         private Keys() {}
+        public static final ResourceKey<Registry<HolderSetType>> HOLDER_SET_TYPES =
+                ResourceKey.createRegistryKey(Identifier.parse("neoforge:holder_set_type"));
         public static final ResourceKey<Registry<IngredientType<?>>> INGREDIENT_TYPES =
-                ResourceKey.createRegistryKey(Identifier.parse("fish:ingredient_serializer"));
+                ResourceKey.createRegistryKey(Identifier.parse("neoforge:ingredient_serializer"));
         public static final ResourceKey<Registry<AttachmentType<?>>> ATTACHMENT_TYPES =
                 ResourceKey.createRegistryKey(Identifier.parse("fish:attachment_types"));
         public static final ResourceKey<Registry<MapCodec<? extends ICondition>>> CONDITION_CODECS =
                 ResourceKey.createRegistryKey(Identifier.parse("fish:condition_codecs"));
         public static final ResourceKey<Registry<MapCodec<? extends ICondition>>> CONDITION_SERIALIZERS = CONDITION_CODECS;
+    }
+
+    public static final Registry<HolderSetType> HOLDER_SET_TYPES =
+            new MappedRegistry<HolderSetType>(Keys.HOLDER_SET_TYPES, java.util.Set.of(), null, Integer.MAX_VALUE, true, false) {};
+    static {
+        Registry.register(HOLDER_SET_TYPES, "neoforge:and", AndHolderSet.TYPE);
+        Registry.register(HOLDER_SET_TYPES, "neoforge:or", OrHolderSet.TYPE);
+        Registry.register(HOLDER_SET_TYPES, "neoforge:not", NotHolderSet.TYPE);
+        Registry.register(HOLDER_SET_TYPES, "neoforge:any", AnyHolderSet.TYPE);
     }
 
     public static final Registry<AttachmentType<?>> ATTACHMENT_TYPES = new MappedRegistry<>(Keys.ATTACHMENT_TYPES);

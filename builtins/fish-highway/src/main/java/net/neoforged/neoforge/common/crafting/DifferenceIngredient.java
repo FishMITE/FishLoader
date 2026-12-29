@@ -14,10 +14,13 @@ public record DifferenceIngredient(Ingredient base, Ingredient subtracted) imple
             .xmap(p -> new DifferenceIngredient(p.getFirst(), p.getSecond()), d -> Pair.of(d.base, d.subtracted));
     public static final IngredientType<DifferenceIngredient> TYPE = new IngredientType<>(CODEC);
     public IngredientType<DifferenceIngredient> getType() { return TYPE; }
+    public static Ingredient of(Ingredient base, Ingredient subtracted) {
+        return new DifferenceIngredient(base, subtracted).toVanilla();
+    }
     public boolean isSimple() { return base.isSimple() && subtracted.isSimple(); }
     public boolean test(ItemStack stack) { return base.test(stack) && !subtracted.test(stack); }
     public Stream<Holder<Item>> items() {
         return base.items()
-                .filter(h -> !isSimple() || test(new ItemStack(h.value())));
+                .filter(h -> !subtracted.isSimple() || !subtracted.test(new ItemStack(h.value())));
     }
 }

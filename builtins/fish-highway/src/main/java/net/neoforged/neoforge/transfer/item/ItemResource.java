@@ -3,6 +3,9 @@ package net.neoforged.neoforge.transfer.item;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.Dynamic;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.*;
+import java.io.IOException;
 import java.util.Objects;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -32,6 +35,18 @@ public final class ItemResource implements DataComponentHolderResource<Item> {
             ? new NBTTagCompound() : resource.toStack().writeToNBT(new NBTTagCompound())))
             .validate(r -> r.isEmpty() ? DataResult.error(() -> "Empty item") : DataResult.success(r));
     public static final Codec<ItemResource> OPTIONAL_CODEC = CODEC.optionalFieldOf("stack", EMPTY).codec();
+
+    public static final StreamCodec<RegistryFriendlyByteBuf,ItemResource> OPTIONAL_STREAM_CODEC = StreamCodec.of(
+            (buf, value) -> net.minecraft.Packet.writeItemStack(value.toStack(), buf.output()),
+            buf -> of(net.minecraft.Packet.readItemStack(buf.input())));
+    public static final StreamCodec<RegistryFriendlyByteBuf,ItemResource> STREAM_CODEC = StreamCodec.of((buf, value) -> {
+        if (value.isEmpty()) throw new IOException("Empty ItemResource");
+        OPTIONAL_STREAM_CODEC.encode(buf, value);
+    }, buf -> {
+        var value = OPTIONAL_STREAM_CODEC.decode(buf);
+        if (value.isEmpty()) throw new IOException("Empty ItemResource");
+        return value;
+    });
 
     private final ItemStack stack;
 

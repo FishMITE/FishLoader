@@ -75,9 +75,9 @@ public final class WorldgenProbe {
                 }
                 java.nio.file.Files.writeString(recipes.resolve("trim_copper.json"), """
                         {"type":"workshop:trim","rate":"example:copper","input":{
-                         "fish:ingredient_type":"fish:intersection","children":[
-                         {"fish:ingredient_type":"workshop:batch","minimum":2},
-                         {"fish:ingredient_type":"fish:compound","children":["mite:copper_ingot","minecraft:iron_ingot"]}]}}
+                         "neoforge:ingredient_type":"neoforge:intersection","children":[
+                         {"neoforge:ingredient_type":"workshop:batch","minimum":2},
+                         {"neoforge:ingredient_type":"neoforge:compound","children":["mite:copper_ingot","minecraft:iron_ingot"]}]}}
                         """);
                 var owner = new Object();
                 org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload.open(owner, save);
@@ -100,19 +100,36 @@ public final class WorldgenProbe {
                 checkCut(2);
                 if (nativeVersion != org.moddedmite.fishloader.builtin.highway.game.crafting.CraftingPacks.version())
                     throw new AssertionError("Reinstalled native recipes");
-                var invalid = recipes.resolve("invalid.json");
-                java.nio.file.Files.writeString(invalid, """
-                        {"type":"minecraft:crafting_shapeless","ingredients":[
-                        {"fish:ingredient_type":"workshop:batch","minimum":2}],"result":{"id":"minecraft:stick"}}
+                var batch = recipes.resolve("batch.json");
+                java.nio.file.Files.writeString(batch, """
+                        {"type":"minecraft:crafting_shapeless","ingredients":["mite:copper_ingot",
+                        {"neoforge:ingredient_type":"workshop:batch","minimum":2}],"result":{"id":"minecraft:stick"}}
                         """);
-                try {
-                    ReloadChecks.reload(owner);
-                    throw new AssertionError("Complex native ingredient accepted");
-                } catch (java.io.IOException expected) {
-                    if (!expected.getMessage().contains("Complex ingredient")) throw expected;
-                    checkCut(2);
-                }
-                java.nio.file.Files.delete(invalid);
+                var priority = java.nio.file.Files.createDirectories(recipes.getParent().getParent().resolve("neoforge"))
+                        .resolve("recipe_priorities.json");
+                java.nio.file.Files.writeString(priority, """
+                        {"entries":{"example:trim_copper":5,"example:batch":10}}
+                        """);
+                ReloadChecks.reload(owner);
+                var grid = new net.minecraft.InventoryCrafting(null, 2, 2);
+                var big = new net.minecraft.ItemStack(net.minecraft.Item.ingotCopper, 2);
+                grid.setInventory(new net.minecraft.ItemStack[]{big, new net.minecraft.ItemStack(net.minecraft.Item.ingotCopper), null, null});
+                var nativeRecipe = (net.minecraft.IRecipe)net.minecraft.CraftingManager.getInstance().getRecipeList().get(0);
+                if (!nativeRecipe.matches(grid, null)) throw new AssertionError("Failed to reassign overlapping predicates");
+                var typedManager = net.minecraft.server.ReloadableServerResources.current().getRecipeManager();
+                var match = typedManager.getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING,
+                        new net.minecraft.world.item.crafting.CraftingInput(grid), null).orElseThrow();
+                if (!match.id().toString().equals("example:batch")) throw new AssertionError("Native recipe not indexed");
+                big.stackSize = 1;
+                if (nativeRecipe.matches(grid, null)) throw new AssertionError("Ignored stack predicate");
+                var machines = net.minecraft.server.ReloadableServerResources.current().getRecipeManager();
+                var trim = net.minecraft.resources.Identifier.parse("example:trim_copper");
+                if (!machines.getAllRecipesFor(machines.byKey(trim).orElseThrow().value().getType()).getFirst().id().equals(trim))
+                    throw new AssertionError("Ignored machine priority");
+                java.nio.file.Files.delete(priority);
+                java.nio.file.Files.delete(batch);
+                ReloadChecks.reload(owner);
+                checkCut(2);
                 var diagnostics = org.moddedmite.fishloader.builtin.highway.api.diagnostics.ReloadDiagnostics.of(net.minecraft.Packet.class);
                 if (diagnostics.execute("explain", "recipe example:cut_copper").stream()
                         .noneMatch(line -> line.contains("workshop:cutting"))) throw new AssertionError("Missing machine details");

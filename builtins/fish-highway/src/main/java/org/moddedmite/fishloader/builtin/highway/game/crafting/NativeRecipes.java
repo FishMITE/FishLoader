@@ -27,7 +27,7 @@ public final class NativeRecipes {
         }
 
         void restore(Item item) {
-            System.arraycopy(recipes, 0, item.recipes, 0, recipes.length);
+            item.recipes = recipes.clone();
             item.num_recipes = count;
             var access = (Access)item;
             access.highway$products().clear();
@@ -64,6 +64,7 @@ public final class NativeRecipes {
         }
 
         void attach(Item item) {
+            reserve(item, recipes.size());
             int index = Math.min(item.num_recipes, before.count);
             System.arraycopy(item.recipes, index, item.recipes, index + recipes.size(), item.num_recipes - index);
             for (var recipe : recipes) item.recipes[index++] = recipe;
@@ -82,10 +83,10 @@ public final class NativeRecipes {
     private final List<IRecipe> ordered = new ArrayList<>();
     private int start = -1;
 
-    int available(Item item) {
-        int slots = item.recipes.length - item.num_recipes;
-        for (int i = 0; i < item.num_recipes; i++) if (identities.containsKey(item.recipes[i])) slots++;
-        return slots;
+    private static void reserve(Item item, int count) {
+        int needed = item.num_recipes + count;
+        if (needed > item.recipes.length)
+            item.recipes = Arrays.copyOf(item.recipes, Math.max(needed, item.recipes.length * 2));
     }
 
     boolean occupied(int slot) {
@@ -95,7 +96,7 @@ public final class NativeRecipes {
 
     @SuppressWarnings("unchecked")
     public static void switchTo(CraftingPacks.State old, CraftingPacks.State next, Runnable publish) {
-        if (old == next || old == null && next.manifest().isEmpty()) {
+        if (old == null ? next.manifest().isEmpty() : old.nativeRecipes() == next.nativeRecipes()) {
             publish.run();
             return;
         }
@@ -108,7 +109,7 @@ public final class NativeRecipes {
         var touched = Collections.newSetFromMap(new IdentityHashMap<Item,Boolean>());
         for (var variant : next.variants()) {
             touched.add(variant.output().getItem());
-            for (var input : variant.inputs()) if (input != null) touched.add(input.getItem());
+            variant.choices().forEach(touched::addAll);
         }
         var restore = new IdentityHashMap<Item,Before>();
         previous.changes.keySet().forEach(item -> restore.put(item, Before.capture(item)));
@@ -121,7 +122,10 @@ public final class NativeRecipes {
             });
             if (incoming.start < 0) incoming.construct(next, touched, manager.size());
             else incoming.changes.forEach((item, delta) -> delta.attach(item));
-            manager.addAll(Math.min(incoming.start, manager.size()), incoming.ordered);
+            int first = 0;
+            while (first < next.variants().size() && next.variants().get(first).priority() > 0) first++;
+            manager.addAll(Math.min(incoming.start, manager.size()), incoming.ordered.subList(first, incoming.ordered.size()));
+            manager.addAll(0, incoming.ordered.subList(0, first));
             incoming.furnace.forEach((slot, value) -> {
                 if (smelting.putIfAbsent(slot, value) != null) throw new IllegalStateException("Occupied furnace slot " + slot);
             });
@@ -141,6 +145,7 @@ public final class NativeRecipes {
         touched.forEach(item -> before.put(item, Before.capture(item)));
         for (var variant : state.variants()) {
             var item = variant.output().getItem();
+            reserve(item, 1);
             int index = item.num_recipes;
             var recipe = variant.construct();
             if (item.num_recipes != index + 1 || item.recipes[index] != recipe)
@@ -149,7 +154,12 @@ public final class NativeRecipes {
             ordered.add(recipe);
         }
         before.forEach((item, snapshot) -> changes.put(item, Delta.capture(item, snapshot)));
-        state.furnaceInputs().forEach((slot, smelt) -> furnace.put(slot, new ItemStack(smelt.output(), smelt.definition().count())));
+        // Only project unconditional winners into the legacy ID-only index.
+        state.furnaceInputs().forEach((slot, candidates) -> {
+            var first = candidates.getFirst();
+            if (first.input().isSimple() && !occupied(slot) && slot != net.minecraft.Block.sand.blockID)
+                furnace.put(slot, first.result());
+        });
         start = position;
     }
 }
