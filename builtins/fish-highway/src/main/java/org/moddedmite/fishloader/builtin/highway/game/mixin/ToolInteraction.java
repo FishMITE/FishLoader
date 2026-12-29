@@ -1,10 +1,12 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin;
 
+import org.moddedmite.fishloader.builtin.highway.game.events.Placement;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.*;
 import net.neoforged.neoforge.common.ToolUseContext;
+import net.neoforged.neoforge.common.ToolUseResult;
 import net.neoforged.neoforge.common.extensions.IEntityExtension;
 import org.moddedmite.fishloader.builtin.highway.game.item.Shearing;
 import org.spongepowered.asm.mixin.Mixin;
@@ -20,10 +22,16 @@ abstract class ToolInteraction {
             Boolean bucket = net.neoforged.neoforge.transfer.fluid.FluidUtil.useBucket(player,partial,ctrl);
             if (bucket != null) return bucket;
             if (hit == null || !hit.isBlock()) return original.call(item,player,partial,ctrl);
-            switch (ToolUseContext.dispatch(player, hit, partial)) {
+            if (item instanceof ItemBucket) return original.call(item,player,partial,ctrl);
+            var result = ToolUseContext.dispatch(player, hit, partial);
+            if (result == ToolUseResult.PASS) {
+                result = Placement.use(player.worldObj,player,hit.face_hit,() ->
+                        original.call(item,player,partial,ctrl) ? ToolUseResult.SUCCESS : ToolUseResult.PASS);
+            }
+            switch (result) {
                 case SUCCESS -> { return true; }
                 case DENY -> { player.cancelRightClick(); return true; }
-                case PASS -> {}
+                case PASS -> { return false; }
             }
         }
         return original.call(item, player, partial, ctrl);

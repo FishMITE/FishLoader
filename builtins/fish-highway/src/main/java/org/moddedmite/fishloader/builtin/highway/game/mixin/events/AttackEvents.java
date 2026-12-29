@@ -46,6 +46,13 @@ public abstract class AttackEvents {
 
     @Inject(method="attackTargetEntityWithCurrentItem", at=@At("HEAD"), cancellable=true)
     private void fish$attack(Entity target, CallbackInfo ci) {
-        if (EVENT_BUS.post(new AttackEntityEvent((EntityPlayer)(Object)this, target)).isCanceled()) ci.cancel();
+        var player = (EntityPlayer)(Object)this;
+        if (EVENT_BUS.post(new AttackEntityEvent(player, target)).isCanceled()) {
+            ci.cancel();
+            return;
+        }
+        var held = player.getHeldItemStack();
+        if (held != null && ((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)held)
+                .onLeftClickEntity(player, target)) ci.cancel();
     }
 }

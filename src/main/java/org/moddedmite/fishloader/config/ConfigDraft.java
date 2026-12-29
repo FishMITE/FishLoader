@@ -14,7 +14,7 @@ import net.neoforged.neoforge.common.ModConfigSpec.RestartType;
 @SuppressWarnings("deprecation")
 public final class ConfigDraft {
     public static final class Item {
-        public final String path, group, translation, range;
+        public final String path, group, translation, range, groupTranslation, groupComment;
         public final ConfigEntry<?> entry;
         public final RestartType restart;
         public final Object elementExample;
@@ -22,10 +22,13 @@ public final class ConfigDraft {
         private JsonElement initial;
         private final ModConfigSpec.ConfigValue<?> definition;
 
-        private Item(String group, ConfigEntry<?> entry, ModConfigSpec.ConfigValue<?> spec) {
+        private Item(ModConfigSpec schema, String group, ConfigEntry<?> entry, ModConfigSpec.ConfigValue<?> spec) {
             this.entry = entry;
             definition = spec;
             this.group = group;
+            var parts = List.of(group.split("\\."));
+            groupTranslation = schema == null ? null : schema.getLevelTranslationKey(parts);
+            groupComment = schema == null ? null : schema.getLevelComment(parts);
             path = group.isEmpty() ? entry.getName() : group + "." + entry.getName();
             translation = spec == null ? null : spec.getTranslationKey();
             range = spec == null ? null : spec.getRange();
@@ -81,14 +84,14 @@ public final class ConfigDraft {
             if (ConfigAccess.clientFile(spec).orElse(null) != file) throw new IllegalStateException("Inactive config");
             for (var value : spec.getValues()) definitions.put(String.join(".", value.getPath()), value);
         }
-        collect(file.getRoot(), "", definitions);
+        collect(spec, file.getRoot(), "", definitions);
     }
 
-    private void collect(ConfigCategory category, String group, Map<String, ModConfigSpec.ConfigValue<?>> definitions) {
+    private void collect(ModConfigSpec schema, ConfigCategory category, String group, Map<String, ModConfigSpec.ConfigValue<?>> definitions) {
         for (var child : category.getChild()) {
             String path = group.isEmpty() ? child.getName() : group + "." + child.getName();
-            if (child instanceof ConfigCategory sub) collect(sub, path, definitions);
-            else if (child instanceof ConfigEntry<?> entry) items.add(new Item(group, entry, definitions.get(path)));
+            if (child instanceof ConfigCategory sub) collect(schema, sub, path, definitions);
+            else if (child instanceof ConfigEntry<?> entry) items.add(new Item(schema, group, entry, definitions.get(path)));
         }
     }
 

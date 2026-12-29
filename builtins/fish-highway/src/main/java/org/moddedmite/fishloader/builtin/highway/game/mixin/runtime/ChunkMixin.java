@@ -1,7 +1,13 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
+import org.moddedmite.fishloader.builtin.highway.game.events.Placement;
 import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.Chunk;
+import net.minecraft.TileEntity;
+import org.moddedmite.fishloader.builtin.highway.game.block.state.PistonMovement;
+import net.minecraft.Block;
+import net.minecraft.World;
+import com.llamalad7.mixinextras.injector.wrapoperation.*;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.PoiSectionStorage;
 import org.moddedmite.fishloader.builtin.highway.game.chunk.ExtendedChunk;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.StructureIndex;
@@ -61,7 +67,10 @@ public abstract class ChunkMixin implements StructureIndex.Holder, PoiSectionSto
 
     @Inject(method = "setChunkBlockTileEntity", at = @At("RETURN"))
     private void highway$tileChanged(int x, int y, int z, net.minecraft.TileEntity tile, CallbackInfo ci) {
+        var chunk = (Chunk)(Object)this;
         highway$invalidate(x, y, z);
+        if (chunk.isChunkLoaded && !tile.isInvalid() && chunk.chunkTileEntityMap.containsValue(tile))
+            ((net.neoforged.neoforge.common.extensions.IBlockEntityExtension)tile).onLoad();
     }
 
     @Inject(method = "removeChunkBlockTileEntity", at = @At("RETURN"))
@@ -131,5 +140,34 @@ public abstract class ChunkMixin implements StructureIndex.Holder, PoiSectionSto
     private void highway$readPackedBlock(int xz, int y, CallbackInfoReturnable<Integer> result,
                                          @Local ExtendedBlockStorage section) {
         result.setReturnValue(section.getExtBlockID(xz & 15, y & 15, (xz >>> 4) & 15));
+    }
+
+    @WrapOperation(method="setBlockIDWithMetadata", at=@At(value="INVOKE",
+            target="Lnet/minecraft/Block;onBlockAdded(Lnet/minecraft/World;III)V"))
+    private void highway$added(Block block, World world, int x, int y, int z, Operation<Void> original) {
+        var landing = PistonMovement.landing(world, x, y, z);
+        if (landing != null) world.setBlockTileEntity(x, y, z, landing);
+        if (!Placement.capturing(world) && !Placement.restoring(world)) original.call(block,world,x,y,z);
+    }
+
+    @WrapOperation(method="setBlockIDWithMetadata", at=@At(value="INVOKE",
+            target="Lnet/minecraft/Block;breakBlock(Lnet/minecraft/World;IIIII)V"))
+    private void highway$break(Block block, World world, int x, int y, int z, int id, int meta, Operation<Void> original) {
+        if (Placement.restoring(world)) world.removeBlockTileEntity(x,y,z);
+        else original.call(block,world,x,y,z,id,meta);
+    }
+
+    @WrapOperation(method="setBlockIDWithMetadata", at=@At(value="INVOKE",
+            target="Lnet/minecraft/Block;onBlockPreDestroy(Lnet/minecraft/World;IIII)V"))
+    private void highway$destroy(Block block, World world, int x, int y, int z, int meta, Operation<Void> original) {
+        if (!Placement.restoring(world)) original.call(block,world,x,y,z,meta);
+    }
+
+    // During the tile tick the restored instance may still be in World's pending list.
+    @WrapOperation(method="setBlockIDWithMetadata", at=@At(value="INVOKE", ordinal=0,
+            target="Lnet/minecraft/Chunk;getChunkBlockTileEntity(III)Lnet/minecraft/TileEntity;"))
+    private TileEntity highway$landing(Chunk chunk, int x, int y, int z, Operation<TileEntity> original) {
+        var tile = PistonMovement.landing(chunk.worldObj, chunk.xPosition * 16 + x, y, chunk.zPosition * 16 + z);
+        return tile != null ? tile : original.call(chunk, x, y, z);
     }
 }

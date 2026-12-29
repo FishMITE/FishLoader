@@ -134,7 +134,10 @@ public final class MenuSync {
                 || title.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 512)
             throw new IllegalArgumentException("Invalid menu " + key);
         menu.bindWindow(SERIAL.incrementAndGet());
-        if (viewer.openContainer != viewer.inventoryContainer) viewer.closeScreen();
+        if (viewer.openContainer != viewer.inventoryContainer) {
+            if (provider.shouldTriggerClientSideContainerClosingOnOpen()) viewer.closeScreen();
+            else viewer.closeContainer();
+        }
         PacketDistributor.sendToPlayer(viewer, new Open(id, menu.sequence(), key, title,
                 menu.inventorySlots.size(), menu.dataCount(), bytes.toByteArray()));
         viewer.openContainer = menu;

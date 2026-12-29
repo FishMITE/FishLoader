@@ -18,6 +18,7 @@ import org.moddedmite.fishloader.builtin.highway.api.worldgen.StructureIndex;
 import net.minecraft.*;
 import net.minecraft.resources.Identifier;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.capabilities.Capabilities;
@@ -81,11 +82,45 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         if (!success) throw new AssertionError(field);
     }
 
-    private static final class Marker extends Block {
+    private static final class Marker extends Block implements net.neoforged.neoforge.common.extensions.IBlockExtension {
+        @Override public PathType getBlockPathType(BlockState state, IBlockAccess view, BlockPos pos, Entity entity) {
+            return state.getValue(ACTIVE) ? PathType.OPEN : PathType.BLOCKED;
+        }
+        @Override public PathType getAdjacentBlockPathType(BlockState state, IBlockAccess view, BlockPos pos, Entity entity, PathType original) {
+            return state.getValue(ACTIVE) ? PathType.FENCE : original;
+        }
+        @Override public boolean canConnectRedstone(BlockState state, IBlockAccess view, BlockPos pos, int side) { return side == 1; }
+        @Override public boolean shouldCheckWeakPower(BlockState state, World world, BlockPos pos, EnumFace face) { return false; }
+        @Override public int isProvidingWeakPower(IBlockAccess view, int x, int y, int z, int side) { return 9; }
+        @Override public float getEnchantPowerBonus(BlockState state, IBlockAccess view, BlockPos pos) { return 1.5F; }
+        @Override public ChunkCoordinates getRespawnPosition(BlockState state, World world, BlockPos pos, boolean forced) {
+            return new ChunkCoordinates(pos.getX(),pos.getY()+1,pos.getZ());
+        }
+        @Override public boolean supportsExternalFaceHiding(BlockState state) { return true; }
+        @Override public boolean hidesNeighborFace(IBlockAccess view, BlockPos pos, BlockState state, BlockState neighbor, EnumFace side) {
+            return side == EnumFace.WEST;
+        }
+        @Override public boolean canHarvestBlock(BlockState state, World world, BlockPos pos, EntityPlayer player) { return true; }
+        @Override public int getExpDrop(BlockState state, World world, BlockPos pos, TileEntity tile, Entity breaker, ItemStack tool) {
+            return state.getValue(ACTIVE) ? 5 : 0;
+        }
+        @Override public int dropBlockAsEntityItem(BlockBreakInfo info) {
+            dropXpOnBlockBreak(info.world,info.x,info.y,info.z,10);
+            return 0;
+        }
         static final BooleanProperty ACTIVE = BooleanProperty.create("active");
         Marker() { super(BlockBehaviour.Properties.of().material(Material.stone).extendedStateProperties(ACTIVE)); setTextureName("stone"); }
     }
 
+    private static final class Cargo extends Block implements net.minecraft.world.level.block.EntityBlock, net.neoforged.neoforge.common.extensions.IBlockExtension {
+        Cargo() {
+            super(BlockBehaviour.Properties.of().material(Material.stone).extendedStateProperties(Marker.ACTIVE));
+            setTextureName("stone");
+        }
+        @Override public boolean canMoveBlockEntity(BlockState state, World world, BlockPos pos) { return true; }
+    }
+    public static final class CargoTile extends TileEntity implements net.neoforged.neoforge.common.extensions.IBlockEntityExtension {}
+    private Cargo cargo;
     private Marker marker;
     private int terrainCalls;
     private static int digEvents,useEvents;
@@ -101,6 +136,10 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         var slots = org.moddedmite.fishloader.builtin.highway.api.LegacyBindings.of(Block.class);
         for (int id=256;id<8192;id++) slots.reserveSlot(id);
         marker = Highway.registerBlockOnly(Identifier.parse("worldgen_probe:marker"),Marker::new);
+        var cargoId = Identifier.parse("worldgen_probe:cargo");
+        cargo = Highway.registerBlockOnly(cargoId, Cargo::new);
+        Highway.registerBlockEntityType(cargoId, CargoTile.class,
+                net.minecraft.world.level.block.entity.BlockEntityType.Builder.of(CargoTile::new, cargo));
         var sites = net.neoforged.neoforge.registries.DeferredRegister.create(
                 net.minecraft.core.registries.Registries.POINT_OF_INTEREST_TYPE, "worldgen_probe");
         sites.register("marker", () -> new PoiType(Set.of(((BlockStateAccess)(Object)marker)
@@ -143,6 +182,7 @@ public final class WorldServerRoundTripTest implements ModInitializer {
                     if (Dimensions.layout().keys().get(id).equals(KEY)) verify(world);
                     else verifyNoise(world);
                 }
+                verifyBlockHooks(event.getServer().worldServerForDimension(0));
                 verifyOrdinarySites(event.getServer().worldServerForDimension(0));
                 EventHostTest.verify(event.getServer().worldServerForDimension(0));
                 Files.createFile(Path.of(PASS+".passed"));
@@ -820,6 +860,7 @@ public final class WorldServerRoundTripTest implements ModInitializer {
             entity.setPosition(x+.5,y+.25,z+.5);
             check(!world.getCollidingBlockBounds(entity.boundingBox,entity).isEmpty(),"collision "+y);
         }
+        startPiston(world, chunk);
         world.saveAllChunks(true,null);
         world.theChunkProviderServer.unloadChunksIfNotNearSpawn(-30,41);
         world.theChunkProviderServer.unloadQueuedChunks();
@@ -831,6 +872,7 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         check(Dimensions.getChunkNow(world,-30,41)==null,"neighbor forced load");
         world.getChunkFromChunkCoords(-30,41);
         verifySpan(world,world.getChunkFromChunkCoords(-30,41));
+        finishPiston(world);
         check(access.getBlockState(pos).equals(active),"wide state after unload");
         check(world.getBlockId(-471,319,664)==Block.stone.blockID,"terrain edit");
         check(terrainCalls==(PASS.equals("create") ? 1 : 0),"unexpected terrain calls "+terrainCalls);
@@ -955,5 +997,90 @@ public final class WorldServerRoundTripTest implements ModInitializer {
             out.addStructureBounds("test:gallery",new int[]{x*16,-64,z*16,x*16+15,319,z*16+15});
             for (int i=0;i<MARKERS.length;i++) out.setBlockState(3,MARKERS[i],4,states().get(i+1));
         }
+    }
+
+    private void startPiston(WorldServer world, Chunk chunk) throws Exception {
+        int x = -475, y = 300, z = 666;
+        var level = (WorldBlockStateAccess)(Object)world;
+        var start = new BlockPos(x+1,y,z);
+        var end = start.offset(1,0,0);
+        var state = ((BlockStateAccess)(Object)cargo).defaultBlockState().setValue(Marker.ACTIVE,true);
+        var next = ((BlockStateAccess)(Object)marker).defaultBlockState().setValue(Marker.ACTIVE,true);
+        for (int dx=-1; dx<=3; dx++) world.setBlock(x+dx,y,z,0,0,0);
+        level.setBlock(start,state,0);
+        level.setBlock(end,next,0);
+        var tile = (CargoTile)world.getBlockTileEntity(x+1,y,z);
+        tile.getPersistentData().setInteger("payload", 42);
+        world.setBlock(x,y,z,Block.pistonStickyBase.blockID,5,0);
+        world.setBlock(x-1,y,z,Block.blockRedstone.blockID,0,0);
+        check(Block.pistonStickyBase.onBlockEventReceived(world,x,y,z,0,5),"extend piston at 300");
+        check(tile.isInvalid(), "source tile still active");
+        var moving = (TileEntityPiston)world.getBlockTileEntity(x+2,y,z);
+        var packet = (Packet132TileEntityData)moving.getDescriptionPacket();
+        check(!packet.data.hasKey("MovedTile"), "piston packet leaked private data");
+        var entry = WorldgenLayout.snapshot().dimensions().get(world.getDimensionId());
+        var copy = WorldgenChunkData.decode(world,chunk.xPosition,chunk.zPosition,entry,WorldgenChunkData.encode(chunk,entry));
+        var display = (TileEntityPiston)copy.getChunkBlockTileEntity((x+2)&15,y,z&15);
+        check(display != null && display.getStoredBlockID() == cargo.blockID, "missing moving display");
+    }
+
+    private void finishPiston(WorldServer world) {
+        int x = -475, y = 300, z = 666;
+        var level = (WorldBlockStateAccess)(Object)world;
+        var start = new BlockPos(x+1,y,z);
+        var end = start.offset(1,0,0);
+        var state = ((BlockStateAccess)(Object)cargo).defaultBlockState().setValue(Marker.ACTIVE,true);
+        var next = ((BlockStateAccess)(Object)marker).defaultBlockState().setValue(Marker.ACTIVE,true);
+        for (int dx=3; dx>0; dx--) {
+            var piston = (TileEntityPiston)world.getBlockTileEntity(x+dx,y,z);
+            for (int tick=0; tick<3; tick++) piston.updateEntity();
+        }
+        check(level.getBlockState(end).equals(state) && level.getBlockState(end.offset(1,0,0)).equals(next), "chain state");
+        var landed = (CargoTile)world.getBlockTileEntity(x+2,y,z);
+        check(landed.xCoord == x+2 && landed.getPersistentData().getInteger("payload") == 42, "push payload");
+        world.setBlock(x-1,y,z,0,0,0);
+        check(Block.pistonStickyBase.onBlockEventReceived(world,x,y,z,1,5),"sticky retraction");
+        ((TileEntityPiston)world.getBlockTileEntity(x+1,y,z)).clearPistonTileEntity();
+        ((TileEntityPiston)world.getBlockTileEntity(x,y,z)).clearPistonTileEntity();
+        check(level.getBlockState(start).equals(state) && level.getBlockState(end).isAir(), "pull state");
+        var returned = (CargoTile)world.getBlockTileEntity(x+1,y,z);
+        check(returned.xCoord == x+1 && returned.getPersistentData().getInteger("payload") == 42, "pull payload");
+        for (int dx=0; dx<=3; dx++) world.setBlock(x+dx,y,z,0,0,0);
+    }
+
+    private void verifyBlockHooks(WorldServer world) throws Exception {
+        var player = net.neoforged.neoforge.common.util.FakePlayerFactory.get(world,UUID.randomUUID(),"BlockProbe");
+        int x=42, y=200, z=42;
+        player.setPosition(x,y,z+2);
+        var view = (WorldBlockStateAccess)(Object)world;
+        var pos = new BlockPos(x,y,z);
+        var active = ((BlockStateAccess)(Object)marker).defaultBlockState().setValue(Marker.ACTIVE,true);
+        view.setBlock(pos,active,0);
+        var size = new PathPoint(1,1,1);
+        check(PathFinder.func_82565_a(player,x,y,z,size,false,false,false)==1,"path through open state");
+        check(PathFinder.func_82565_a(player,x+1,y,z,size,false,false,false)==-3,"adjacent path");
+        check(world.getIndirectPowerLevelTo(x,y,z,1)==9,"weak power");
+        check(BlockRedstoneWire.isPowerProviderOrWire(world,x,y,z,1)
+                && !BlockRedstoneWire.isPowerProviderOrWire(world,x,y,z,2),"wire direction");
+        var spawn = EntityPlayer.verifyRespawnCoordinates(world,new ChunkCoordinates(x,y,z),false);
+        check(spawn != null && spawn.posY==y+1,"respawn position");
+        view.setBlock(pos.offset(1,0,0),active,0);
+        check(Block.doesBlockHideAdjacentSide(world,x+1,y,z,marker,5),"neighbor occlusion");
+        world.setBlockToAir(x+1,y,z);
+        view.setBlock(pos.above(),active,0);
+        var menu = new ContainerEnchantment(player,world,x-2,y,z);
+        var count = ContainerEnchantment.class.getDeclaredMethod("getNumAccessibleBookshelves");
+        count.setAccessible(true);
+        check((int)count.invoke(menu)==3,"fractional enchanting power");
+        world.setBlockToAir(x,y+1,z);
+        check(player.theItemInWorldManager.tryHarvestBlock(x,y,z),"harvest probe");
+        int reward=0;
+        for (Object object : world.loadedEntityList) {
+            if (object instanceof EntityXPOrb orb && !orb.isDead && orb.getDistanceSq(x+.5,y+.5,z+.5)<1) {
+                reward += orb.getXpValue();
+                orb.setDead();
+            }
+        }
+        check(reward==5,"replacement harvest XP "+reward);
     }
 }

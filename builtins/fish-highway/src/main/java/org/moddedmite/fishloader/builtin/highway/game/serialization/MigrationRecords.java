@@ -103,7 +103,11 @@ final class MigrationRecords {
 
     private void entity(NBTTagCompound tag, boolean tile) {
         field(tag, "id", tile ? BLOCK_ENTITY_TYPE : ENTITY_TYPE);
-        if (tile) field(tag, "blockId", BLOCK);
+        if (tile) {
+            field(tag, "blockId", BLOCK);
+            if ("minecraft:piston".equals(tag.getString("id")) && tag.getTag("MovedTile") instanceof NBTTagCompound moved)
+                entity(moved, true);
+        }
         else {
             for (String key : List.of("inTile", "carried", "DisplayTile")) field(tag, key, BLOCK);
             if (tag.getTag("BlockState") instanceof NBTTagCompound state) field(state, "Name", BLOCK);

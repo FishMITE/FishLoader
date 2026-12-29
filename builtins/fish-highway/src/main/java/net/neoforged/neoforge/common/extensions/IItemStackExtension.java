@@ -1,6 +1,11 @@
 package net.neoforged.neoforge.common.extensions;
 
-import net.minecraft.ItemStack;
+import net.minecraft.*;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.item.enchantment.EnchantmentDefinition;
+import net.minecraft.world.InteractionHand;
+import net.neoforged.neoforge.common.ToolUseContext;
+import net.neoforged.neoforge.common.ToolUseResult;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
@@ -64,5 +69,82 @@ public interface IItemStackExtension {
         if (action == null || stack.stackSize <= 0 || stack.itemID < 0
                 || stack.itemID >= net.minecraft.Item.itemsList.length) return false;
         return stack.getItem() instanceof IItemExtension item && item.canPerformAction(stack, action);
+    }
+
+    private ItemStack stack() { return (ItemStack)(Object)this; }
+    private IItemExtension owner() { return (IItemExtension)stack().getItem(); }
+
+    default ToolUseResult onItemUseFirst(ToolUseContext context) {
+        return owner().onItemUseFirst(stack(), context);
+    }
+
+    default boolean doesSneakBypassUse(World level, BlockPos pos, EntityPlayer player) {
+        return owner().doesSneakBypassUse(stack(), level, pos, player);
+    }
+
+    default boolean onLeftClickEntity(EntityPlayer player, Entity target) {
+        return owner().onLeftClickEntity(stack(), player, target);
+    }
+
+    default boolean onDroppedByPlayer(EntityPlayer player) {
+        return owner().onDroppedByPlayer(stack(), player);
+    }
+
+    default boolean onEntitySwing(EntityLivingBase entity, InteractionHand hand) {
+        return owner().onEntitySwing(stack(), entity, hand);
+    }
+
+    default void onStopUsing(EntityLivingBase entity, int remaining) {
+        owner().onStopUsing(stack(), entity, remaining);
+    }
+
+    default boolean canContinueUsing(ItemStack next) {
+        return owner().canContinueUsing(stack(), next);
+    }
+
+    default boolean shouldCauseBlockBreakReset(ItemStack next) {
+        return owner().shouldCauseBlockBreakReset(stack(), next);
+    }
+
+    default boolean shouldCauseReequipAnimation(ItemStack next, boolean slotChanged) {
+        return owner().shouldCauseReequipAnimation(stack(), next, slotChanged);
+    }
+
+    default int getEntityLifespan(World level) {
+        return owner().getEntityLifespan(stack(), level);
+    }
+
+    default boolean onEntityItemUpdate(EntityItem entity) {
+        return owner().onEntityItemUpdate(stack(), entity);
+    }
+
+    default boolean canBeHurtBy(DamageSource source) {
+        return owner().canBeHurtBy(stack(), source);
+    }
+
+    default String getCreatorModId() {
+        return owner().getCreatorModId(stack());
+    }
+
+    default ItemStack getCraftingRemainder() {
+        return owner().getCraftingRemainder(stack());
+    }
+
+    default boolean hasCustomEntity() {
+        return owner().hasCustomEntity(stack());
+    }
+
+    default Entity createEntity(World level, Entity original) {
+        return owner().createEntity(level, original, stack());
+    }
+
+    default void onDestroyed(EntityItem entity, DamageSource source) { owner().onDestroyed(entity, source); }
+
+    default boolean supportsEnchantment(EnchantmentDefinition enchantment) {
+        return owner().supportsEnchantment(stack(), enchantment);
+    }
+
+    default boolean isPrimaryItemFor(EnchantmentDefinition enchantment) {
+        return owner().isPrimaryItemFor(stack(), enchantment);
     }
 }

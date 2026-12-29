@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.events;
 
+import org.moddedmite.fishloader.builtin.highway.game.events.Placement;
 import net.minecraft.*;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
@@ -18,6 +19,10 @@ public abstract class FoodEvents {
     private void fish$hunger(float amount, Operation<Void> original) {
         if (player.worldObj.isRemote) {
             original.call(amount);
+            return;
+        }
+        if (Placement.capturing(player.worldObj)) {
+            Placement.afterCommit(player.worldObj, () -> ((FoodStats)(Object)this).addHungerServerSide(amount));
             return;
         }
         var event = EVENT_BUS.post(new MetabolismEvent.Hunger(player, amount));

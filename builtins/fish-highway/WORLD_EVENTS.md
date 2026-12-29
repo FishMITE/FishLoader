@@ -87,7 +87,10 @@ NeoForge.EVENT_BUS.addListener(CommandEvent.class, event -> {
 - 左右键方块事件可分别设置 `setUseBlock` 和 `setUseItem`。`TriState.FALSE` 禁止对应操作，`DEFAULT` 交给原版。右键的 `setUseBlock(TRUE)` 允许潜行持物时激活方块。R196 的物品使用仍须有实际物品，并受网络包允许的动作范围限制。
 - 右键方块和实体交互取消时，默认 `InteractionResult.PASS` 允许继续尝试物品。已自行处理时设置 `SUCCESS`，要阻止后续操作时设置 `FAIL`。R196 用动作位掩码表示结果，物品阶段结束后没有副手回退。
 - `PlayerEvent.BreakSpeed` 修改原版除以 512 前的速度。取消后进度为零。`HarvestCheck` 修改服务端采收资格。`BreakBlockEvent` 同时覆盖客户端预测和服务端破坏。仅在服务端取消且需要修正客户端时，显式调用 `setNotifyClient(true)`。
-- `BlockEvent.EntityPlaceEvent` 在服务端实际放置前发出。`getPlacedBlock()` 是拟放置状态，`getPlacedAgainst()` 是依附面相邻状态，`getBlockSnapshot().getState()` 是被替换位置的原状态。门和床通过一次 `EntityMultiPlaceEvent` 提供两格只读快照，取消时两格都不写入。快照只记录方块状态，不包含方块实体 NBT。
+- 服务端执行物品的方块交互或原版放置时，按首次写入顺序记录每格原状态。只有一格改变时发出 `BlockEvent.EntityPlaceEvent`，多格改变时只发出一次 `EntityMultiPlaceEvent`。通过 `getReplacedBlockSnapshots()` 读取有序快照。门、床和自定义多格物品走同一流程。流体桶沿用流体交互流程。
+- 监听器可从 `getBlockSnapshot().getState()` 读取旧状态，从 `getCurrentState()` 读取世界中的暂存状态，玩家手中显示使用前的物品。事件通过后提交消耗、邻居通知、掉落和放置音效。取消后逆序恢复并同步客户端。事务覆盖同一世界内同步执行的 `World.setBlock`、`setBlockMetadataWithNotify` 和扩展状态写入。直接改区块存储、异步修改和 Mod 自行发送的消息不在回滚范围内。
+- `BlockSnapshot.create(world, pos, flags)` 保存维度、完整方块状态、更新标志和方块实体 NBT。`getTag()` 返回副本。`restore()` 使用原标志，`restore(flags)` 使用指定标志，`restoreToLocation(world, pos, flags)` 允许异地恢复。单独恢复方块实体时目标方块类型须匹配。
+- `ToolUseContext.tryModifyBlock(action, wear)` 支持跨方块类型替换。通过 `BlockToolModificationEvent.setFinalState` 指定结果，取消事件可阻止原版回退。模拟查询通过 `isSimulated()` 区分。打火石和火焰弹使用 `FIRESTARTER_LIGHT`，锄和鹤嘴锄使用 `HOE_DIG`，铲和剪刀分别使用 `SHOVEL_DOUSE` 和 `SHEARS_TRIM`。未提供替换结果时继续原版交互。
 
 ## 物品、经验与生长
 

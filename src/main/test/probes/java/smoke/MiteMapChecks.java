@@ -70,6 +70,8 @@ public final class MiteMapChecks {
         try {
             if (Item.appleRed.getNutrition() != 7 || Item.appleRed.getSatiation(null) != 6
                     || ITEM.wrapAsHolder(Item.appleRed).getData(MiteDataMaps.SHELF_LIFE) != 24000
+                    || ((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)
+                            new ItemStack(Item.appleRed)).getEntityLifespan(null) != 24000
                     || tool.getMaterialHarvestEfficiency() != 12.5F || tool.getMaterialHarvestLevel() != 8)
                 throw new AssertionError("Item stats");
             checkWire(MiteDataMaps.COMPOSTABLE, ITEM.getDataMap(MiteDataMaps.COMPOSTABLE).values());

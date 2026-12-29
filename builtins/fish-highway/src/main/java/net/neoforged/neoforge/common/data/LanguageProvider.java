@@ -3,6 +3,16 @@ package net.neoforged.neoforge.common.data;
 import com.google.gson.JsonObject;
 import java.nio.file.Path;
 import java.util.Locale;
+import java.util.function.Supplier;
+import net.minecraft.Block;
+import net.minecraft.Item;
+import net.minecraft.Potion;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.tags.TagKey;
+import net.neoforged.neoforge.common.ModConfigSpec;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.data.CachedOutput;
@@ -54,5 +64,48 @@ public abstract class LanguageProvider implements DataProvider {
         translations.keySet().clear();
         addTranslations();
         return DataProvider.saveStable(output, translations, path);
+    }
+
+    public void addKey(ResourceKey<?> key, String type, String value) { add(key(type, key.identifier()), value); }
+    public void addDimension(ResourceKey<?> key, String value) { addKey(key, "dimension", value); }
+    public void addBiome(ResourceKey<?> key, String value) { addKey(key, "biome", value); }
+    public void addFluid(Identifier id, String value) { add(key("fluid", id), value); }
+    // Keep R196 classes out of overload resolution for the standalone datagen compiler.
+    public void add(Object entry, String value) {
+        Objects.requireNonNull(entry);
+        add(GameKeys.description(entry), value);
+    }
+    private static final class GameKeys {
+        static String description(Object entry) {
+            return switch (entry) {
+                case Block block -> block.getDescriptionId();
+                case Item item -> item.getDescriptionId();
+                case Potion effect -> effect.getName();
+                case Fluid fluid -> key("fluid", BuiltInRegistries.FLUID.getKey(fluid));
+                case EntityType<?> type -> type.getDescriptionId();
+                default -> throw new IllegalArgumentException("Unsupported language entry " + entry.getClass());
+            };
+        }
+    }
+    public void add(TagKey<?> tag, String value) {
+        add(key("tag." + tag.registry().identifier().toShortLanguageKey().replace('/', '.'), tag.identifier()), value);
+    }
+    public void addBlock(Supplier<? extends Block> block, String value) { add(block.get(), value); }
+    public void addItem(Supplier<? extends Item> item, String value) { add(item.get(), value); }
+    public void addEffect(Supplier<? extends Potion> effect, String value) { add(effect.get(), value); }
+    public void addFluid(Supplier<? extends Fluid> fluid, String value) { add(fluid.get(), value); }
+    public void addEntityType(Supplier<? extends EntityType<?>> type, String value) { add(type.get(), value); }
+    public void addTag(Supplier<? extends TagKey<?>> tag, String value) { add(tag.get(), value); }
+
+    public void addConfigCategory(String key, String name, String button, String tooltip) {
+        add(key, name);
+        add(key + ".button", button);
+        add(key + ".tooltip", tooltip);
+    }
+    public void addConfigValue(ModConfigSpec.ConfigValue<?> config, String value) {
+        String key = config.getTranslationKey();
+        if (key == null) return;
+        add(key, value);
+        if (config.getComment() != null) add(key + ".tooltip", config.getComment());
     }
 }

@@ -39,14 +39,18 @@ final class ModelChecks {
         var placed = BlockItemState.capture(new ItemStack(ore), new BlockState(ore, 1, 1));
         var lit = BlockItemState.restore(ore, placed, 0);
         if (lit.metadata() != state.metadata() || lit.extension() != 1) throw new AssertionError("Placement state");
+        var tile = ((ITileEntityProvider)ore).createNewTileEntity(null);
+        ((net.neoforged.neoforge.common.extensions.IBlockEntityExtension)tile).getPersistentData().setBoolean("active", true);
         var view = (IBlockAccess) java.lang.reflect.Proxy.newProxyInstance(ModelChecks.class.getClassLoader(),
                 new Class<?>[]{IBlockAccess.class, Highway.CachedStates.class}, (proxy, method, args) -> {
-                    if (method.getName().equals("highway$cachedState")) return (int)args[0] == 0 ? state : lit;
+                    if (method.getName().equals("highway$cachedState")) return (int)args[0] == 1 ? lit : state;
+                    if (method.getName().equals("getBlockTileEntity")) return (int)args[0] == 2 ? tile : null;
                     throw new AssertionError(method);
                 });
         for (int face = 0; face < 6; face++) {
             if (!ore.getIcon(face, 0).getIconName().equals("example:copper_ore")
                     || ore.getBlockTexture(view, 0, 0, 0, face) != ore.getIcon(face, 0)
+                    || ore.getBlockTexture(view, 2, 0, 0, face) != ore.getBlockTexture(view, 1, 0, 0, face)
                     || !ore.getBlockTexture(view, 1, 0, 0, face).getIconName().equals("example:copper_ore_active"))
                 throw new AssertionError("World and inventory cube " + face);
         }
@@ -64,7 +68,31 @@ final class ModelChecks {
         if (ore.getBlockTexture(view, 1, 0, 0, 5) != icons.get("example:front")
                 || ore.getBlockTexture(view, 1, 0, 0, 2) != icons.get("example:side")
                 || ore.getIcon(2, 0) != icons.get("example:front")) throw new AssertionError("Rotation or pack priority");
+        manager.reloadResourcePack(new HighwayProbe.TestPack(Map.of(
+                "models/item/copper_ingot.json", """
+                    {"parent":"minecraft:item/generated","textures":{"layer0":"example:item/base",
+                     "layer1":"example:item/middle","layer2":"example:item/top"}}
+                    """,
+                "models/block/copper_ore.json", """
+                    {"loader":"neoforge:composite","children":{
+                      "plate":{"elements":[{"from":[0,0,0],"to":[16,4,16],"faces":{
+                        "north":{"texture":"example:block/plate","cullface":"north","rotation":90}}}]},
+                      "trim":{"elements":[{"from":[4,4,4],"to":[12,6,12],"faces":{
+                        "up":{"texture":"example:block/trim","tintindex":1}}}]}
+                    },"item_render_order":["trim","plate"]}
+                    """)));
+        ClientModels.prepare(manager, false, atlas, icons::get).run();
+        if (ClientModels.layers(ingot).size() != 3 || ingot.getIconFromSubtypeForRenderPass(0, 2) != icons.get("example:top"))
+            throw new AssertionError("Generated layers");
+        ClientModels.prepare(manager, true, atlas, icons::get).run();
+        var empty = net.neoforged.neoforge.model.data.ModelData.EMPTY;
+        var mesh = ClientModels.geometry(state, false).quads(state, empty, false);
+        var inventory = ClientModels.geometry(state, true).quads(state, empty, true);
+        if (mesh.size() != 2 || mesh.getFirst().cullFace() != 5 || mesh.getFirst().vertices().getFirst().x() != 16
+                || inventory.getFirst().texture() != 1 || inventory.getFirst().tint() != 1 || inventory.getLast().cullFace() != 2)
+            throw new AssertionError("Rotated composite and inventory order");
         ClientModels.prepare(manager, true, atlas, name -> null).run();
+        if (ClientModels.geometry(state, false) != null) throw new AssertionError("Stale geometry");
         if (frames.get(0,1) != null) throw new AssertionError("Stale particle frames");
         if (ore.getIcon(2, 0) != original) throw new AssertionError("Missing sprite fallback");
         manager.reloadResourcePack(new HighwayProbe.TestPack(Map.of("blockstates/copper_ore.json",

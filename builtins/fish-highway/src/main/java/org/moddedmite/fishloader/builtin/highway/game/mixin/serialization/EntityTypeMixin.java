@@ -3,7 +3,6 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin.serialization;
 import net.minecraft.Entity;
 import net.minecraft.NBTTagCompound;
 import net.neoforged.neoforge.attachment.AttachmentHolder;
-import org.moddedmite.fishloader.builtin.highway.game.attachment.AttachmentStorage;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.EntityTypeSerialization;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -28,6 +27,6 @@ public abstract class EntityTypeMixin {
     @org.spongepowered.asm.mixin.injection.Inject(method = "copyDataFrom", at = @At("RETURN"))
     private void highway$copyAttachments(Entity from, boolean keep,
             org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
-        AttachmentStorage.copy(from, this, false);
+        ((net.neoforged.neoforge.common.extensions.IEntityExtension)this).copyAttachmentsFrom(from, false);
     }
 }

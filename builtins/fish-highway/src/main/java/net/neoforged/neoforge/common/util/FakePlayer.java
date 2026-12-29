@@ -5,7 +5,7 @@ import net.minecraft.*;
 import net.minecraft.core.BlockPos;
 import net.neoforged.neoforge.common.world.chunk.ForcedChunkManager;
 
-public final class FakePlayer extends ServerPlayer {
+public class FakePlayer extends ServerPlayer {
     private final GameProfile profile;
     private final WorldServer level;
     public FakePlayer(WorldServer level, GameProfile profile) {
@@ -79,6 +79,14 @@ public final class FakePlayer extends ServerPlayer {
     @Override public boolean canAttackPlayer(EntityPlayer player) { return false; }
     @Override public void travelToDimension(int id) {}
     @Override public void mountEntity(Entity entity) {}
+    /** Detached players have no world or network tick. Their owner drives both phases explicitly. */
+    public void tick() {
+        ForcedChunkManager.checkThread(level);
+        if (isDead) return;
+        ticksExisted++;
+        super.onUpdate();
+        super.onUpdateEntity();
+    }
     @Override public void onUpdate() {}
     @Override public void onUpdateEntity() {}
     @Override public void onDeath(DamageSource source) {}
@@ -87,9 +95,9 @@ public final class FakePlayer extends ServerPlayer {
     @Override public void sendChatToPlayer(ChatMessageComponent message) {}
     public java.util.OptionalInt openMenu(net.minecraft.world.MenuProvider provider) { return java.util.OptionalInt.empty(); }
 
-    private static final class LocalNetwork implements INetworkManager {
+    private final class LocalNetwork implements INetworkManager {
         public void setNetHandler(NetHandler handler) {}
-        public void addToSendQueue(Packet packet) {}
+        public void addToSendQueue(Packet packet) { FakePlayer.this.sendPacket(packet); }
         public void wakeThreads() {}
         public void processReadPackets() {}
         public int clearReceivedPackets() { return 0; }

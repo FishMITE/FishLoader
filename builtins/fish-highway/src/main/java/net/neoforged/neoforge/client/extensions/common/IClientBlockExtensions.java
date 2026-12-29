@@ -16,4 +16,13 @@ public interface IClientBlockExtensions {
     default boolean addDestroyEffects(World world, int x, int y, int z, int metadata, EffectRenderer renderer) {
         return false;
     }
+
+    default void collectDynamicTintValues(BlockState state, net.minecraft.IBlockAccess level,
+            net.minecraft.core.BlockPos pos, java.util.List<Integer> colors) {}
+
+    default boolean playHitSound(BlockState state, World world, net.minecraft.core.BlockPos pos, EnumFace face,
+            net.minecraft.SoundManager manager) { return false; }
+    default boolean playBreakSound(BlockState state, World world, net.minecraft.core.BlockPos pos) { return false; }
+    default net.minecraft.Vec3 getFogColor(BlockState state, World world, net.minecraft.core.BlockPos pos,
+            net.minecraft.Entity entity, net.minecraft.Vec3 original, float partialTick) { return original; }
 }

@@ -1,6 +1,8 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
-import net.minecraft.BlockFire;
+import net.minecraft.*;
+import net.minecraft.core.BlockPos;
+import org.moddedmite.fishloader.builtin.highway.game.Highway;
 import net.neoforged.neoforge.registries.datamaps.builtin.Flammable;
 import org.moddedmite.fishloader.builtin.highway.game.registry.datamaps.MiteDataMaps;
 import org.spongepowered.asm.mixin.injection.At;
@@ -34,17 +36,26 @@ public abstract class BlockFireMixin implements FireTables {
         return RuntimeSlots.BLOCK_COUNT;
     }
 
-    @Redirect(method = {"canBlockCatchFire(Lnet/minecraft/IBlockAccess;III)Z", "getChanceToEncourageFire"},
-            at = @At(value = "FIELD", target = "Lnet/minecraft/BlockFire;chanceToEncourageFire:[I", args = {"array=get", "fuzz=12"}), require = 2)
-    private int highway$ignite(int[] table, int slot) {
-        var value = MiteDataMaps.fire(slot);
-        return value == null ? table[slot] : value.igniteOdds();
+    @Redirect(method = "canBlockCatchFire(Lnet/minecraft/IBlockAccess;III)Z",
+            at = @At(value = "FIELD", target = "Lnet/minecraft/BlockFire;chanceToEncourageFire:[I", args = {"array=get", "fuzz=12"}))
+    private int highway$ignite(int[] table, int slot, IBlockAccess level, int x, int y, int z) {
+        if (slot == 0) return 0;
+        return Highway.getBlockState(level, x, y, z).getIgniteOdds(level, new BlockPos(x, y, z), null);
+    }
+
+    @Redirect(method = "getChanceToEncourageFire",
+            at = @At(value = "FIELD", target = "Lnet/minecraft/BlockFire;chanceToEncourageFire:[I", args = {"array=get", "fuzz=12"}))
+    private int highway$encourage(int[] table, int slot, World level, int x, int y, int z, int chance) {
+        return highway$ignite(table, slot, level, x, y, z);
     }
 
     @Redirect(method = "tryToCatchBlockOnFire", at = @At(value = "FIELD",
             target = "Lnet/minecraft/BlockFire;abilityToCatchFire:[I", args = {"array=get", "fuzz=12"}))
-    private int highway$burn(int[] table, int slot) {
-        return highway$staticBurn(table, slot);
+    private int highway$burn(int[] table, int slot, World level, int x, int y, int z, int chance, java.util.Random random, int age) {
+        if (slot == 0) return 0;
+        var state = Highway.getBlockState(level, x, y, z);
+        var pos = new BlockPos(x, y, z);
+        return state.isFlammable(level, pos, null) ? state.getBurnOdds(level, pos, null) : 0;
     }
 
     @Redirect(method = "canBlockCatchFire(Lnet/minecraft/Block;)Z", at = @At(value = "FIELD",

@@ -21,14 +21,22 @@ public final class DropCapture {
 
     public static void death(EntityLivingBase victim, DamageSource source, Runnable action) {
         var capture = new DropCapture(victim.worldObj);
-        ScopedValue.where(ACTIVE, capture).run(action);
+        var extension = (net.neoforged.neoforge.common.extensions.IEntityExtension)victim;
+        var previous = extension.captureDrops(capture.items);
+        try {
+            ScopedValue.where(ACTIVE, capture).run(action);
+        } finally {
+            extension.captureDrops(previous);
+        }
         // Do not let an outer death capture a nested victim's drops.
         ScopedValue.where(ACTIVE, new DropCapture(null)).run(() -> capture.flush(victim, source));
     }
 
     private void flush(EntityLivingBase victim, DamageSource source) {
         if (!EVENT_BUS.post(new LivingDropsEvent(victim, source, items)).isCanceled()) {
-            for (var item : items) world.spawnEntityInWorld(item);
+            var outer = ((net.neoforged.neoforge.common.extensions.IEntityExtension)victim).captureDrops();
+            if (outer != null) outer.addAll(items);
+            else for (var item : items) world.spawnEntityInWorld(item);
         }
     }
 }

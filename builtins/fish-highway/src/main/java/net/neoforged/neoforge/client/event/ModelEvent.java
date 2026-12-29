@@ -20,7 +20,39 @@ public abstract class ModelEvent extends Event implements IModBusEvent {
     private static Map<String,Icon> blocks = Map.of(), items = Map.of();
     private static final Set<Material> materials = new LinkedHashSet<>();
     private static final Map<Identifier,Boolean> standalone = new LinkedHashMap<>();
-    public interface Loader { List<Identifier> textures(com.google.gson.JsonObject model); }
+    /** Positions and UVs are in model units (0..16). Vertices wind counterclockwise from outside. */
+    public record Vertex(float x, float y, float z, float u, float v) {
+        public Vertex {
+            if (!Float.isFinite(x) || !Float.isFinite(y) || !Float.isFinite(z)
+                    || !Float.isFinite(u) || !Float.isFinite(v)) throw new IllegalArgumentException("Non-finite vertex");
+        }
+    }
+
+    /** Texture indexes address this model's stitched sprites. -1 disables culling or tint. */
+    public record Quad(int texture, int cullFace, int tint, boolean shade, List<Vertex> vertices) {
+        public Quad {
+            vertices = List.copyOf(vertices);
+            if (vertices.size() != 4 || texture < 0 || cullFace < -1 || cullFace > 5 || tint < -1)
+                throw new IllegalArgumentException("Invalid quad");
+        }
+    }
+
+    @FunctionalInterface
+    public interface Geometry {
+        List<Quad> quads(net.minecraft.world.level.block.state.BlockState state,
+                net.neoforged.neoforge.model.data.ModelData data, boolean inventory);
+    }
+
+    /** Without geometry, use six native block faces or ordered generated item layers. */
+    public record Model(List<Identifier> textures, Geometry geometry) {
+        public Model {
+            textures = List.copyOf(textures);
+            if (textures.isEmpty()) throw new IllegalArgumentException("Empty model");
+        }
+        public Model(List<Identifier> textures) { this(textures, null); }
+    }
+
+    public interface Loader { Model read(com.google.gson.JsonObject model); }
     public static Loader loader(Identifier id) {
         return net.neoforged.neoforge.client.registries.NeoForgeClientRegistries.UNBAKED_MODEL_LOADER.getValueOrThrow(id);
     }
@@ -46,7 +78,9 @@ public abstract class ModelEvent extends Event implements IModBusEvent {
         private final Identifier key;
         private final List<List<Icon>> faces;
         private final boolean block;
-        public ModifyBakingResult(Identifier key, boolean block, List<List<Icon>> faces) {
+        private final List<Geometry> geometry;
+        public ModifyBakingResult(Identifier key, boolean block, List<List<Icon>> faces, List<Geometry> geometry) {
+            this.geometry = geometry;
             this.key = key;
             this.faces = faces;
             this.block = block;
@@ -54,6 +88,12 @@ public abstract class ModelEvent extends Event implements IModBusEvent {
         public Identifier getKey() { return key; }
         public boolean isBlockAtlas() { return block; }
         public List<List<Icon>> getFaces() { return faces; }
+        /** Row zero is the inventory model, subsequent rows are indexed by block state + 1. */
+        public Geometry getGeometry(int row) { return geometry.get(row); }
+        public void setGeometry(int row, Geometry value) {
+            if (!block || faces.get(row).isEmpty()) throw new IllegalArgumentException("Expected a block model");
+            geometry.set(row, Objects.requireNonNull(value));
+        }
     }
     public static final class BakingCompleted extends ModelEvent {
         private final boolean block;
@@ -62,5 +102,9 @@ public abstract class ModelEvent extends Event implements IModBusEvent {
     }
     public static List<Icon> getStandalone(Identifier id) {
         return org.moddedmite.fishloader.builtin.highway.game.client.model.ClientModels.standalone(id);
+    }
+
+    public static Geometry getStandaloneGeometry(Identifier id) {
+        return org.moddedmite.fishloader.builtin.highway.game.client.model.ClientModels.standaloneGeometry(id);
     }
 }

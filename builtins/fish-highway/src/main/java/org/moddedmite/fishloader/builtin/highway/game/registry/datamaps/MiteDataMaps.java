@@ -154,4 +154,9 @@ public final class MiteDataMaps {
         return value == null || slot == Block.sand.blockID || FurnaceRecipes.smelting().getSmeltingList().containsKey(slot)
                 ? null : value;
     }
+
+    public static int lifetime(ItemStack stack) {
+        Integer life = RegistryBootstrap.frozen() ? lookup(BuiltInRegistries.ITEM, stack.itemID, SHELF_LIFE) : null;
+        return life == null ? 6000 : life;
+    }
 }

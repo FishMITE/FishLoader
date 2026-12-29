@@ -3,6 +3,7 @@ package net.neoforged.neoforge.common.extensions;
 import net.minecraft.*;
 import net.minecraft.core.Holder;
 import net.minecraft.world.entity.*;
+import net.minecraft.world.level.material.*;
 import net.minecraft.world.entity.ai.Brain;
 import java.util.*;
 
@@ -24,4 +25,22 @@ public interface ILivingEntityExtension {
     default double getAttributeValue(Holder<Attribute> key) { return requireAttribute(key).getAttributeValue(); }
     default double getAttributeBaseValue(Holder<Attribute> key) { return requireAttribute(key).getBaseValue(); }
     default ItemStack getItemBySlot(EquipmentSlot slot) { return ((EntityLivingBase)this).getCurrentItemOrArmor(slot.index()); }
+
+    default EntityLivingBase self() { return (EntityLivingBase)this; }
+    default boolean canBreatheUnderFluid(net.minecraft.world.level.material.Fluid fluid) {
+        return fluid == Fluids.WATER ? self().canBreatheUnderwater() : !fluid.settings.drowns();
+    }
+    /** Return true after applying the complete movement for a custom fluid. */
+    default boolean moveInFluid(net.minecraft.world.level.material.Fluid fluid,
+                                net.minecraft.world.level.material.FluidState state, double depth) { return false; }
+    default void onDamageTaken(net.neoforged.neoforge.common.damagesource.DamageContainer damage) {}
+
+    default void goDownInLiquid(Fluid fluid) { self().motionY -= 0.04; }
+
+    default void jumpInLiquid(List<Holder<Fluid>> fluids, double x, double y, double z) {
+        var entity = self();
+        entity.motionX += x;
+        entity.motionY += y;
+        entity.motionZ += z;
+    }
 }

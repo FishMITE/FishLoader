@@ -11,5 +11,5 @@ public final class ItemExpireEvent extends ItemEvent {
     }
     public int getExtraLife() { return extraLife; }
     public void setExtraLife(int value) { extraLife = value; }
-    public void addExtraLife(int ticks) { extraLife = (int)Math.min(32766L, (long)extraLife + Math.max(0,ticks)); }
+    public void addExtraLife(int ticks) { extraLife = (int)Math.min(Integer.MAX_VALUE, (long)extraLife + Math.max(0,ticks)); }
 }

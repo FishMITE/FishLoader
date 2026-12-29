@@ -22,7 +22,7 @@ public abstract class PlayerAdvancementMixin implements AdvancementPacks.Holder 
 
     @Inject(method = "clonePlayer", at = @At("RETURN"))
     private void highway$clone(EntityPlayer old, boolean keep, CallbackInfo ci) {
-        org.moddedmite.fishloader.builtin.highway.game.attachment.AttachmentStorage.copy(old, this, !keep);
+        ((net.neoforged.neoforge.common.extensions.IEntityExtension)this).copyAttachmentsFrom(old, !keep);
         var tag = new NBTTagCompound();
         ((AdvancementPacks.Holder)old).highway$progress().write(tag);
         highway$progress.read(tag);
@@ -30,10 +30,10 @@ public abstract class PlayerAdvancementMixin implements AdvancementPacks.Holder 
 
     @Inject(method = "onUpdate", at = @At("RETURN"))
     private void highway$inventory(CallbackInfo ci) {
-        if ((Object)this instanceof ServerPlayer player && player.playerNetServerHandler != null) {
+        if ((Object)this instanceof ServerPlayer player && player.playerNetServerHandler != null
+                && player.playerNetServerHandler.netManager instanceof org.moddedmite.fishloader.builtin.highway.api.BuiltinPayloadSender sender) {
             if (ReloadSync.tick(player)) return;
             AdvancementPacks.scan(player);
-            var sender = (org.moddedmite.fishloader.builtin.highway.api.BuiltinPayloadSender) player.playerNetServerHandler.netManager;
             highway$progress.flush(packet -> {
                 if (ReloadSync.progress(player.playerNetServerHandler.netManager, packet.data)) return;
                 if (!sender.highway$sendBuiltin(packet.channel, packet.data)) player.sendPacket(packet);

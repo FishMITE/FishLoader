@@ -28,6 +28,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class CreativeEffectsMixin extends GuiContainer {
     protected CreativeEffectsMixin(Container container) { super(container); }
 
+    @Unique private boolean highway$customLabel;
     @Unique private ScreenEvent.RenderInventoryMobEffects highway$layout;
     @Unique private Collection<PotionEffect> highway$effects;
 
@@ -35,6 +36,8 @@ public abstract class CreativeEffectsMixin extends GuiContainer {
     private void highway$frame(int x, int y, float tick, Operation<Void> draw) {
         var layout = highway$layout;
         var effects = highway$effects;
+        boolean label = highway$customLabel;
+        highway$customLabel = false;
         highway$layout = null;
         highway$effects = null;
         try {
@@ -42,6 +45,7 @@ public abstract class CreativeEffectsMixin extends GuiContainer {
         } finally {
             highway$layout = layout;
             highway$effects = effects;
+            highway$customLabel = label;
         }
     }
 
@@ -71,7 +75,7 @@ public abstract class CreativeEffectsMixin extends GuiContainer {
     @WrapOperation(method = "displayDebuffEffects", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/FontRenderer;drawStringWithShadow(Ljava/lang/String;III)I"))
     private int highway$effectLabel(FontRenderer font, String text, int x, int y, int color, Operation<Integer> draw) {
-        return highway$layout.isCompact() ? 0 : draw.call(font, text, x, y, color);
+        return highway$customLabel || highway$layout.isCompact() ? 0 : draw.call(font, text, x, y, color);
     }
 
     @Unique private int highway$effectWidth() {
@@ -122,5 +126,16 @@ public abstract class CreativeEffectsMixin extends GuiContainer {
         } finally {
             GL11.glPopMatrix();
         }
+    }
+
+    @WrapOperation(method = "displayDebuffEffects", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/Potion;hasStatusIcon()Z"))
+    private boolean highway$icon(net.minecraft.Potion potion, Operation<Boolean> original,
+            @com.llamalad7.mixinextras.sugar.Local(index = 8) PotionEffect effect,
+            @com.llamalad7.mixinextras.sugar.Local(index = 1) int x,
+            @com.llamalad7.mixinextras.sugar.Local(index = 2) int y) {
+        var ext = IClientMobEffectExtensions.of(effect);
+        highway$customLabel = !highway$layout.isCompact() && ext.extractInventoryText(effect, this, x + 28, y + 6, 100, -1);
+        return !ext.extractInventoryIcon(effect, this, x + 6, y + 7, 18, 18, -1) && original.call(potion);
     }
 }

@@ -15,8 +15,25 @@ abstract class LiquidOverlay {
             at=@At(value="INVOKE",target="Lnet/minecraft/EntityClientPlayerMP;isInsideOfMaterial(Lnet/minecraft/Material;)Z"))
     private boolean fish$overlay(EntityClientPlayerMP player, Material material,
             com.llamalad7.mixinextras.injector.wrapoperation.Operation<Boolean> original) {
-        return original.call(player,material) || net.neoforged.neoforge.fluids.FluidContact.eye(player)
-                instanceof FlowingFluid fluid && net.neoforged.neoforge.client.extensions.common.IClientFluidExtensions
-                        .of(fluid).renderOverlay();
+        if (net.neoforged.neoforge.fluids.FluidContact.eye(player) instanceof FlowingFluid fluid)
+            return net.neoforged.neoforge.client.extensions.common.IClientFluidExtensions.of(fluid).renderOverlay();
+        return original.call(player,material);
+    }
+
+    @Inject(method = "renderWarpedTextureOverlay", at = @At("HEAD"), cancellable = true)
+    private void highway$overlay(float tick, CallbackInfo ci) {
+        var mc = Minecraft.getMinecraft();
+        if (net.neoforged.neoforge.fluids.FluidContact.eye(mc.thePlayer) instanceof FlowingFluid fluid
+                && net.neoforged.neoforge.client.extensions.common.IClientFluidExtensions.of(fluid)
+                        .extractOverlay(mc, mc.thePlayer, tick)) ci.cancel();
+    }
+
+    @ModifyArg(method = "renderWarpedTextureOverlay", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/TextureManager;bindTexture(Lnet/minecraft/ResourceLocation;)V"))
+    private ResourceLocation highway$texture(ResourceLocation original) {
+        var mc = Minecraft.getMinecraft();
+        return net.neoforged.neoforge.fluids.FluidContact.eye(mc.thePlayer) instanceof FlowingFluid fluid
+                ? net.neoforged.neoforge.client.extensions.common.IClientFluidExtensions.of(fluid)
+                        .getRenderOverlayTexture(mc, original) : original;
     }
 }

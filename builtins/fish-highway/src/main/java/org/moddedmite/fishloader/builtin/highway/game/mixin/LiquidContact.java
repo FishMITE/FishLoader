@@ -15,4 +15,12 @@ abstract class LiquidContact {
     private void fish$contact(CallbackInfo ci) {
         net.neoforged.neoforge.fluids.FluidContact.apply((Entity)(Object)this);
     }
+
+    @Redirect(method="playStepSound", at=@At(value="FIELD", target="Lnet/minecraft/Block;stepSound:Lnet/minecraft/StepSound;"))
+    private StepSound highway$sound(Block block, int x, int y, int z, int id) {
+        var entity = (Entity)(Object)this;
+        if (block == Block.snow && id != block.blockID) y++;
+        var state = org.moddedmite.fishloader.builtin.highway.game.Highway.getBlockState(entity.worldObj, x, y, z);
+        return state.block() == block ? state.getSounds(entity.worldObj, new BlockPos(x,y,z), entity) : block.stepSound;
+    }
 }

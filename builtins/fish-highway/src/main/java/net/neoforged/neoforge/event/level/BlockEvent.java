@@ -37,14 +37,15 @@ public abstract class BlockEvent extends Event {
     public BlockPos getPos() { return pos; }
     public BlockState getState() { return state; }
 
-    /** Before replacement, inventory consumption and placement callbacks. */
+    /** The world contains the provisional state. The hand still shows the original item. */
     public static class EntityPlaceEvent extends BlockEvent implements ICancellableEvent {
         private final Entity entity;
         private final BlockSnapshot snapshot;
         private final BlockState against;
 
-        public EntityPlaceEvent(BlockSnapshot snapshot, BlockState placed, BlockState against, Entity entity) {
-            super(snapshot.getLevel(), snapshot.getPos(), placed);
+        public EntityPlaceEvent(BlockSnapshot snapshot, BlockState against, Entity entity) {
+            super(snapshot.getLevel(), snapshot.getPos(), entity instanceof EntityPlayer
+                    ? snapshot.getCurrentState() : snapshot.getState());
             this.entity = entity;
             this.snapshot = snapshot;
             this.against = against;
@@ -57,8 +58,8 @@ public abstract class BlockEvent extends Event {
 
     public static final class EntityMultiPlaceEvent extends EntityPlaceEvent {
         private final List<BlockSnapshot> snapshots;
-        public EntityMultiPlaceEvent(List<BlockSnapshot> snapshots, BlockState placed, BlockState against, Entity entity) {
-            super(snapshots.getFirst(), placed, against, entity);
+        public EntityMultiPlaceEvent(List<BlockSnapshot> snapshots, BlockState against, Entity entity) {
+            super(snapshots.getFirst(), against, entity);
             this.snapshots = List.copyOf(snapshots);
         }
         public List<BlockSnapshot> getReplacedBlockSnapshots() { return snapshots; }
@@ -68,10 +69,12 @@ public abstract class BlockEvent extends Event {
         private final net.neoforged.neoforge.common.ToolUseContext context;
         private final net.neoforged.neoforge.common.ItemAbility action;
         private BlockState result;
+        private final boolean simulate;
 
-        public BlockToolModificationEvent(net.neoforged.neoforge.common.ToolUseContext context,
-                                          net.neoforged.neoforge.common.ItemAbility action) {
-            super(context.getLevel(), context.getClickedPos(), context.getState());
+        public BlockToolModificationEvent(BlockState original, net.neoforged.neoforge.common.ToolUseContext context,
+                                          net.neoforged.neoforge.common.ItemAbility action, boolean simulate) {
+            super(context.getLevel(), context.getClickedPos(), original);
+            this.simulate = simulate;
             this.context = context;
             this.action = action;
             result = getState();
@@ -81,7 +84,7 @@ public abstract class BlockEvent extends Event {
         public net.neoforged.neoforge.common.ItemAbility getItemAbility() { return action; }
         public EntityPlayer getPlayer() { return context.getPlayer(); }
         public ItemStack getHeldItemStack() { return context.getItemInHand(); }
-        public boolean isSimulated() { return getLevel().isRemote; }
+        public boolean isSimulated() { return simulate; }
         public BlockState getFinalState() { return result; }
         public void setFinalState(BlockState state) { result = state; }
     }

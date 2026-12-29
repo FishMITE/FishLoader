@@ -85,4 +85,14 @@ public abstract class ClientDigMixin {
         ci.cancel();
         PayloadSession.of(netClientHandler.getNetManager()).dig(mc.thePlayer,signal,x,y,z,face);
     }
+
+    @Inject(method="sameToolAndBlock", at=@At(value="INVOKE",
+            target="Lnet/minecraft/ItemStack;areItemStacksEqual(Lnet/minecraft/ItemStack;Lnet/minecraft/ItemStack;ZZZZ)Z"),
+            cancellable=true)
+    private void highway$tool(int x, int y, int z, CallbackInfoReturnable<Boolean> result,
+            @com.llamalad7.mixinextras.sugar.Local(index=4) ItemStack previous,
+            @com.llamalad7.mixinextras.sugar.Local(index=5) ItemStack current) {
+        if (previous != null) result.setReturnValue(!((net.neoforged.neoforge.common.extensions.IItemStackExtension)
+                (Object)previous).shouldCauseBlockBreakReset(current));
+    }
 }

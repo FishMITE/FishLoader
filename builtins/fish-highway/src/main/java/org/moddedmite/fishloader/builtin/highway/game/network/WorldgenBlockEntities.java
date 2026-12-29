@@ -3,6 +3,7 @@ package org.moddedmite.fishloader.builtin.highway.game.network;
 import java.io.*;
 import java.util.*;
 import net.minecraft.*;
+import org.moddedmite.fishloader.builtin.highway.game.block.state.PistonMovement;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
 import org.moddedmite.fishloader.builtin.highway.game.chunk.ExtendedChunk;
@@ -16,13 +17,14 @@ final class WorldgenBlockEntities {
         int min = ExtendedChunk.of(chunk).heights.minY();
         for (Object value : chunk.chunkTileEntityMap.values()) {
             var tile = (TileEntity)value;
-            if (tile.isInvalid() || !(tile instanceof TileEntitySign || tile instanceof TileEntityChest)) continue;
+            if (tile.isInvalid() || !(tile instanceof TileEntitySign || tile instanceof TileEntityChest || tile instanceof TileEntityPiston)) continue;
             int x=tile.xCoord, y=tile.yCoord, z=tile.zCoord;
             if (x>>4!=chunk.xPosition || z>>4!=chunk.zPosition || !ExtendedChunk.of(chunk).heights.contains(y))
                 throw new IOException("Block entity outside column");
             if (changes!=null && !changes.contains(new BlockPos(x,y,z))) continue;
             int id = chunk.getBlockID(x&15,y,z&15);
-            if (tile instanceof TileEntitySign ? !sign(id) : !chest(id)) continue;
+            if (tile instanceof TileEntityPiston ? id != Block.pistonMoving.blockID
+                    : tile instanceof TileEntitySign ? !sign(id) : !chest(id)) continue;
             entries.put((y-min)<<8 | (z&15)<<4 | (x&15),tile);
         }
         out.writeInt(entries.size());
@@ -30,6 +32,13 @@ final class WorldgenBlockEntities {
             out.writeInt(entry.getKey());
             if (entry.getValue() instanceof TileEntitySign sign) {
                 for (int i=0;i<4;i++) out.writeUTF(line(sign.signText[i]));
+            } else if (entry.getValue() instanceof TileEntityPiston piston) {
+                var tag = PistonMovement.display(piston);
+                out.writeInt(tag.getInteger("State"));
+                out.writeByte(tag.getInteger("Facing"));
+                out.writeFloat(tag.getFloat("Progress"));
+                out.writeBoolean(tag.getBoolean("Extending"));
+                out.writeBoolean(tag.getBoolean("Head"));
             }
         }
     }
@@ -61,6 +70,11 @@ final class WorldgenBlockEntities {
                 tile = sign;
             } else if (chest(id)) {
                 tile = ((BlockChest)Block.blocksList[id]).createNewTileEntity(chunk.worldObj);
+            } else if (id == Block.pistonMoving.blockID) {
+                try {
+                    tile = PistonMovement.display(wx, y, wz, in.readInt(), in.readUnsignedByte(),
+                            in.readFloat(), in.readBoolean(), in.readBoolean());
+                } catch (IllegalArgumentException e) { throw new IOException("Invalid piston display", e); }
             } else throw new IOException("Unsupported display block");
             tile.xCoord=wx;
             tile.yCoord=y;

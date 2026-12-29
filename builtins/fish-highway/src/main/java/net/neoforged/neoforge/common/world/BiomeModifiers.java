@@ -67,7 +67,53 @@ public final class BiomeModifiers {
         }
     }
 
+    public record SpawnCost(double charge, double energyBudget) {
+        public SpawnCost {
+            if (!Double.isFinite(charge) || charge < 0 || !Double.isFinite(energyBudget) || energyBudget < 0)
+                throw new IllegalArgumentException("Invalid spawn cost");
+        }
+        public static final Codec<SpawnCost> CODEC = RecordCodecBuilder.create(i -> i.group(
+                Codec.DOUBLE.fieldOf("charge").forGetter(SpawnCost::charge),
+                Codec.DOUBLE.fieldOf("energy_budget").forGetter(SpawnCost::energyBudget)).apply(i, SpawnCost::new));
+    }
+
+    public record SpawnCosts(List<Target> biomes, List<Target> entityTypes, Optional<SpawnCost> cost) implements BiomeModifier {
+        public SpawnCosts {
+            biomes = List.copyOf(biomes);
+            entityTypes = List.copyOf(entityTypes);
+            Objects.requireNonNull(cost);
+        }
+        public void modify(Identifier id, Phase phase, Builder out) {
+            if (phase != (cost.isPresent() ? Phase.ADD : Phase.REMOVE)
+                    || biomes.stream().noneMatch(t -> t.tag ? out.inTag(t.id) : id.equals(t.id))) return;
+            for (var target : entityTypes) {
+                if (!target.tag) apply(out, target.id);
+                else {
+                    var registry = net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE;
+                    var tag = net.minecraft.tags.TagKey.create(registry.key(), target.id);
+                    for (var holder : registry.getTag(tag).orElseThrow(() ->
+                            new IllegalArgumentException("Missing entity type tag " + target.id)))
+                        apply(out, holder.unwrapKey().orElseThrow().identifier());
+                }
+            }
+        }
+        private void apply(Builder out, Identifier id) {
+            cost.ifPresentOrElse(c -> out.addSpawnCost(id, c.charge, c.energyBudget), () -> out.removeSpawnCost(id));
+        }
+    }
+
     public static void register(RegisterModifierTypesEvent event) {
+        var biomes = many(Target.CODEC).fieldOf("biomes").forGetter(SpawnCosts::biomes);
+        var entities = many(Target.CODEC).fieldOf("entity_types").forGetter(SpawnCosts::entityTypes);
+        var addCosts = RecordCodecBuilder.<SpawnCosts>mapCodec(i -> i.group(biomes, entities,
+                SpawnCost.CODEC.fieldOf("spawn_cost").forGetter(r -> r.cost.orElseThrow()))
+                .apply(i, (b, e, c) -> new SpawnCosts(b, e, Optional.of(c))));
+        var removeCosts = RecordCodecBuilder.<SpawnCosts>mapCodec(i -> i.group(biomes, entities)
+                .apply(i, (b, e) -> new SpawnCosts(b, e, Optional.empty())));
+        for (String namespace : List.of("fish", "neoforge")) {
+            event.registerBiome(Identifier.parse(namespace + ":add_spawn_costs"), addCosts);
+            event.registerBiome(Identifier.parse(namespace + ":remove_spawn_costs"), removeCosts);
+        }
         var targets = many(Target.CODEC).fieldOf("biomes").forGetter(Rule::biomes);
         var all = BiomeEdits.STEPS.stream().map(Identifier::parse).toList();
         for (boolean add : List.of(true, false)) {
@@ -88,5 +134,10 @@ public final class BiomeModifiers {
         event.registerBiome(Identifier.parse("fish:remove_spawns"), RecordCodecBuilder.<Rule>mapCodec(i -> i.group(
                 targets, many(Identifier.CODEC).fieldOf("entity_types").forGetter(Rule::values))
                 .apply(i, (b, v) -> new Rule(b, BiomeModifier.Phase.REMOVE, "entity_types", v, List.of(), List.of()))));
+    }
+
+    /** Check the active biome budget without inserting the candidate into its world. */
+    public static boolean checkSpawnCosts(net.minecraft.EntityLiving candidate) {
+        return org.moddedmite.fishloader.builtin.highway.game.worldgen.modifier.BiomeRules.allowsSpawn(candidate);
     }
 }

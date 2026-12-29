@@ -9,6 +9,8 @@ import java.io.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.*;
+import net.neoforged.neoforge.common.world.BiomeModifiers.SpawnCost;
+import org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagFile;
 import net.neoforged.neoforge.common.world.BiomeModifier;
@@ -66,8 +68,12 @@ public final class BiomeRules {
         tags.putAll(WorldgenTags.load(resources, "biome", files));
         // Validate non-native selectors too, before a dimension asks for its first spawn list.
         for (var entry : snapshot.biomes()) {
-            if (!(entry.value() instanceof BiomeModifiers.Rule rule)) continue;
-            for (var target : rule.biomes()) {
+            var selectors = switch (entry.value()) {
+                case BiomeModifiers.Rule rule -> rule.biomes();
+                case BiomeModifiers.SpawnCosts rule -> rule.biomes();
+                default -> List.<BiomeModifiers.Target>of();
+            };
+            for (var target : selectors) {
                 if (!target.tag()) changes(target.id());
                 else if (tags.containsKey(target.id())) tags.get(target.id()).forEach(this::changes);
                 else throw new IllegalArgumentException(entry.origin() + " missing biome tag " + target.id());
@@ -104,7 +110,7 @@ public final class BiomeRules {
         var pending = new ArrayList<Pending>();
         var ids = new TreeSet<>(compiled.keySet());
         ids.addAll(fixed.compiled.keySet());
-        var empty = new Changes(new BiomeEdits.Plan(List.of(), List.of()), List.of());
+        var empty = new Changes(new BiomeEdits.Plan(List.of(), List.of()), List.of(), Map.of());
         for (var id : ids) {
             var before = fixed.compiled.getOrDefault(id, empty).plan;
             var after = changes(id).plan;
@@ -136,11 +142,16 @@ public final class BiomeRules {
     }
 
     private record Spawn(Class<?> type, int weight, int min, int max) {}
-    private record Changes(BiomeEdits.Plan plan, List<Spawn> spawns) {}
+    private record Changes(BiomeEdits.Plan plan, List<Spawn> spawns, Map<Class<?>, SpawnCost> costs) {}
     private final class Builder implements BiomeModifier.Builder {
         final Identifier biome;
         final List<BiomeEdits.Edit> features = new ArrayList<>(), carvers = new ArrayList<>();
         final List<Spawn> spawns = new ArrayList<>();
+        final Map<Class<?>, SpawnCost> costs = new HashMap<>();
+        public void addSpawnCost(Identifier id, double charge, double energyBudget) {
+            costs.put(entity(id), new SpawnCost(charge, energyBudget));
+        }
+        public void removeSpawnCost(Identifier id) { costs.remove(entity(id)); }
         String origin;
         Builder(Identifier biome) { this.biome = biome; }
         public boolean inTag(Identifier tag) {
@@ -180,7 +191,7 @@ public final class BiomeRules {
                 try { entry.value().modify(key, phase, builder); }
                 catch (RuntimeException e) { throw new IllegalArgumentException(entry.origin() + " biome " + key, e); }
             }
-            return new Changes(new BiomeEdits.Plan(builder.features, builder.carvers), List.copyOf(builder.spawns));
+            return new Changes(new BiomeEdits.Plan(builder.features, builder.carvers), List.copyOf(builder.spawns), Map.copyOf(builder.costs));
         });
     }
 
@@ -207,5 +218,34 @@ public final class BiomeRules {
         var rules = game == null ? null : game.generation();
         if (rules == null || rules.ores.isEmpty() || world.isRemote || world.getDimensionId() != 0) return;
         for (var ore : rules.ores.getOrDefault(biome, List.of())) ore.place(world,x,z);
+    }
+
+    private SpawnCost cost(World world, Class<?> type, int x, int y, int z) {
+        var id = Dimensions.getBiome(world, x, y, z).orElseGet(() -> legacy.get(world.getBiomeGenForCoords(x, z)));
+        return id == null ? null : changes(id).costs.get(type);
+    }
+
+    // Evaluate after the native placement checks. Mobs accepted earlier in this pack
+    // are already visible in loadedEntityList, including mobs across biome borders.
+    public static boolean allowsSpawn(EntityLiving candidate) {
+        var rules = active();
+        if (rules == null || rules.snapshot.biomes().isEmpty()) return true;
+        World world = candidate.worldObj;
+        int x = (int)Math.floor(candidate.posX), y = (int)Math.floor(candidate.posY), z = (int)Math.floor(candidate.posZ);
+        var cost = rules.cost(world, candidate.getClass(), x, y, z);
+        if (cost == null || cost.charge() == 0) return true;
+        double potential = 0;
+        for (Object entry : world.loadedEntityList) {
+            if (!(entry instanceof EntityLiving mob) || mob == candidate || mob.isDead || mob.isNoDespawnRequired()) continue;
+            int mx = (int)Math.floor(mob.posX), my = (int)Math.floor(mob.posY), mz = (int)Math.floor(mob.posZ);
+            var source = rules.cost(world, mob.getClass(), mx, my, mz);
+            if (source == null || source.charge() == 0) continue;
+            double dx = (double)mx - x, dy = (double)my - y, dz = (double)mz - z;
+            double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (distance == 0) return false;
+            potential += source.charge() / distance;
+            if (potential * cost.charge() > cost.energyBudget()) return false;
+        }
+        return true;
     }
 }

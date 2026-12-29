@@ -9,7 +9,7 @@ import net.minecraft.world.level.block.state.properties.Property;
 import static net.minecraft.core.registries.BuiltInRegistries.BLOCK;
 
 /** A registered block, legacy metadata and extended properties. Air has no backing Block. */
-public record BlockState(Block block, int metadata, int extension) {
+public record BlockState(Block block, int metadata, int extension) implements net.neoforged.neoforge.common.extensions.IBlockStateExtension {
     public net.minecraft.world.level.material.FluidState getFluidState() {
         return isAir() ? net.minecraft.world.level.material.Fluids.EMPTY.defaultFluidState()
                 : ((net.neoforged.neoforge.common.extensions.IBlockExtension) block).getFluidState(this);
@@ -88,7 +88,6 @@ public record BlockState(Block block, int metadata, int extension) {
 
     public BlockState getToolModifiedState(net.neoforged.neoforge.common.ToolUseContext context,
                                            net.neoforged.neoforge.common.ItemAbility action, boolean simulate) {
-        return isAir() ? null : ((net.neoforged.neoforge.common.extensions.IBlockExtension) block)
-                .getToolModifiedState(this, context, action, simulate);
+        return context.resolveModification(this, action, simulate);
     }
 }

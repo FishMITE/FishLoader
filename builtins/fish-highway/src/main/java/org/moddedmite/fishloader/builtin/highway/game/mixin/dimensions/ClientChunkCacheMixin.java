@@ -25,6 +25,8 @@ public abstract class ClientChunkCacheMixin implements WorldgenChunkData.Cache {
             snapshot.isChunkLoaded = true;
             chunkMapping.add(key,snapshot);
             worldObj.addTileEntity(snapshot.chunkTileEntityMap.values());
+            for (Object tile : snapshot.chunkTileEntityMap.values().toArray())
+                ((net.neoforged.neoforge.common.extensions.IBlockEntityExtension)tile).onLoad();
         } else if (current!=snapshot) {
             // Retain tracked entities and references to this column across FULL refreshes.
             var data = ExtendedChunk.of(current);

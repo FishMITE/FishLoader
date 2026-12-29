@@ -36,7 +36,19 @@ public abstract class UseEvents {
                     return fish$result(filter, event.getCancellationResult(), BLOCK_ACTIVATION);
                 allowed &= ~BLOCK_ACTIVATION;
             } else {
+                var stack = player.getHeldItemStack();
                 force = event.getUseBlock() == TriState.TRUE;
+                if (stack != null && (allowed & ON_ITEM_RIGHT_CLICK) != 0 && event.getUseItem() != TriState.FALSE) {
+                    var result = net.neoforged.neoforge.common.ToolUseContext.dispatch(player, hit, partial, true);
+                    if (result == net.neoforged.neoforge.common.ToolUseResult.SUCCESS) return filter.setExclusive(ON_ITEM_RIGHT_CLICK);
+                    if (result == net.neoforged.neoforge.common.ToolUseResult.DENY) {
+                        fish$correct(player, hit);
+                        return filter.setNoActionAllowed();
+                    }
+                }
+                if (!force && player.isSneaking() && stack != null)
+                    force = ((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)stack).doesSneakBypassUse(
+                            player.worldObj, new net.minecraft.core.BlockPos(hit.block_hit_x, hit.block_hit_y, hit.block_hit_z), player);
                 if (event.getUseBlock() == TriState.FALSE) allowed &= ~BLOCK_ACTIVATION;
                 if (event.getUseItem() == TriState.FALSE) allowed &= ~(INGESTION | ON_ITEM_RIGHT_CLICK);
             }

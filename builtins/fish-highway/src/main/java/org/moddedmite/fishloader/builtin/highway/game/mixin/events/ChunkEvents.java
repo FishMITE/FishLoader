@@ -47,13 +47,26 @@ public abstract class ChunkEvents implements ChunkEntityJoins {
         return batch;
     }
 
+    @Unique private void highway$tiles(boolean load) {
+        var chunk = (Chunk)(Object)this;
+        for (Object entry : chunk.chunkTileEntityMap.values().toArray()) {
+            var tile = (TileEntity)entry;
+            if (tile.isInvalid()) continue;
+            var extension = (net.neoforged.neoforge.common.extensions.IBlockEntityExtension)tile;
+            if (load) extension.onLoad();
+            else extension.onChunkUnloaded();
+        }
+    }
+
     @Inject(method="onChunkLoad", at=@At("RETURN"))
     private void fish$load(CallbackInfo ci) {
+        highway$tiles(true);
         EVENT_BUS.post(new ChunkEvent.Load((Chunk)(Object)this));
     }
 
     @Inject(method="onChunkUnload", at=@At("HEAD"))
     private void fish$unload(CallbackInfo ci) {
+        highway$tiles(false);
         EVENT_BUS.post(new ChunkEvent.Unload((Chunk)(Object)this));
     }
 }

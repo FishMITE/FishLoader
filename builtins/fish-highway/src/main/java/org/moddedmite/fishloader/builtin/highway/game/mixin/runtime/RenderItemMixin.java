@@ -3,6 +3,11 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.Block;
+import net.minecraft.Item;
+import org.moddedmite.fishloader.builtin.highway.game.client.model.ClientModels;
+import org.spongepowered.asm.mixin.injection.Constant;
+import org.spongepowered.asm.mixin.injection.ModifyConstant;
+import org.spongepowered.asm.mixin.injection.Slice;
 import net.minecraft.ItemStack;
 import net.minecraft.RenderItem;
 import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
@@ -33,5 +38,26 @@ public abstract class RenderItemMixin {
     private int highway$blockTextureSlot(int slot) {
         int block = BlockItemSlots.forComparison(slot);
         return block < net.minecraft.Block.blocksList.length ? block : 0;
+    }
+
+    @ModifyExpressionValue(method = {"doRenderItem", "renderDroppedItem"}, require = 6,
+            at = @At(value = "INVOKE", target = "Ljava/util/Random;nextFloat()F"))
+    private float highway$spread(float random, net.minecraft.EntityItem entity) {
+        var stack = entity.getEntityItem();
+        return IClientItemExtensions.of(stack).shouldSpreadAsEntity(stack) ? random : 0.5F;
+    }
+
+    @com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = {"renderItemIntoGUI","doRenderItem"},
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/Item;requiresMultipleRenderPasses()Z"))
+    private boolean highway$layers(Item item, com.llamalad7.mixinextras.injector.wrapoperation.Operation<Boolean> original) {
+        return ClientModels.layers(item).size() > 1 || original.call(item);
+    }
+
+    @ModifyConstant(method = {"renderItemIntoGUI","doRenderItem"}, constant = @Constant(intValue = 1),
+            slice = @Slice(from = @At(value = "INVOKE", target = "Lnet/minecraft/Item;requiresMultipleRenderPasses()Z"),
+                    to = @At(value = "INVOKE", target = "Lnet/minecraft/Item;getIconFromSubtypeForRenderPass(II)Lnet/minecraft/Icon;")),
+            require = 2, allow = 2)
+    private int highway$lastPass(int original, @Local(ordinal = 0) ItemStack stack) {
+        return Math.max(original, ClientModels.layers(stack.getItem()).size() - 1);
     }
 }

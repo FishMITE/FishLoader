@@ -34,6 +34,8 @@ Add these options to your launcher's JVM arguments, for example `-Dfish.renderer
 
 [FishHighway registries (中文)](builtins/fish-highway/REGISTRIES.md) covers registration, synchronization, holder sets and data maps.
 
+[FishHighway game object extensions (中文)](builtins/fish-highway/EXTENSIONS.md) covers block, item, entity and player hooks.
+
 [FishHighway recipes (中文)](builtins/fish-highway/RECIPES.md) covers matching, priorities, slot filters and network codecs.
 
 ## License

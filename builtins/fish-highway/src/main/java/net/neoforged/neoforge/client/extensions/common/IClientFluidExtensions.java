@@ -13,4 +13,14 @@ public interface IClientFluidExtensions {
     default int getTintColor(FlowingFluid f) { return f.block().tint; }
     default int getFogColor(FlowingFluid f) { return getTintColor(f); }
     default boolean renderOverlay() { return true; }
+
+    default net.minecraft.ResourceLocation getRenderOverlayTexture(net.minecraft.Minecraft client,
+            net.minecraft.ResourceLocation original) { return original; }
+    default boolean extractOverlay(net.minecraft.Minecraft client, net.minecraft.EntityPlayer player,
+            float partialTick) { return false; }
+    default int modifyFogColor(FlowingFluid fluid, net.minecraft.Entity camera, float partialTick, int color) {
+        return color;
+    }
+    /** Invoked after the native GL fog parameters have been set. */
+    default void modifyFogRender(FlowingFluid fluid, net.minecraft.Entity camera, int mode, float partialTick) {}
 }

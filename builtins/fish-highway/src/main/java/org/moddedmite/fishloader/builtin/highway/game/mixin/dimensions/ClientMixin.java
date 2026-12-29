@@ -1,6 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.dimensions;
 
 import net.minecraft.*;
+import org.moddedmite.fishloader.builtin.highway.game.block.state.PistonMovement;
 import org.moddedmite.fishloader.builtin.highway.game.network.PayloadSession;
 import org.moddedmite.fishloader.builtin.highway.game.network.WorldgenChunkData.ClientColumns;
 import org.moddedmite.fishloader.builtin.highway.game.network.WorldgenChunkData;
@@ -58,4 +59,26 @@ public abstract class ClientMixin implements DimensionLogin.Access, WorldgenChun
 
     @Inject(method="cleanup",at=@At("HEAD"))
     private void dimensions$clear(CallbackInfo ci) { dimensions$table = null; }
+
+    @Redirect(method="handleTileEntityData", at=@At(value="INVOKE",
+            target="Lnet/minecraft/TileEntity;readFromNBT(Lnet/minecraft/NBTTagCompound;)V"), require=4)
+    private void highway$tilePacket(TileEntity tile, NBTTagCompound data, Packet132TileEntityData packet) {
+        ((net.neoforged.neoforge.common.extensions.IBlockEntityExtension)tile).onDataPacket(packet, data);
+    }
+
+    @Inject(method="handleTileEntityData", at=@At("HEAD"), cancellable=true)
+    private void highway$piston(Packet132TileEntityData packet, CallbackInfo ci) {
+        if (packet.actionType != PistonMovement.DISPLAY) return;
+        ci.cancel();
+        var world = worldClient;
+        int x = packet.xPosition, y = packet.yPosition, z = packet.zPosition;
+        if (world == null || world.provider instanceof org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions.Provider
+                || !world.blockExists(x,y,z) || world.getBlockId(x,y,z) != Block.pistonMoving.blockID) return;
+        var tag = packet.data;
+        var tile = PistonMovement.display(x,y,z,tag.getInteger("State"),tag.getInteger("Facing"),
+                tag.getFloat("Progress"),tag.getBoolean("Extending"),tag.getBoolean("Head"));
+        world.removeBlockTileEntity(x,y,z);
+        world.setBlockTileEntity(x,y,z,tile);
+        world.markBlockForRenderUpdate(x,y,z);
+    }
 }

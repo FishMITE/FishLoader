@@ -17,7 +17,9 @@ public abstract class FarmlandEvents {
     @Inject(method = "onFallenUpon", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/World;getBlock(III)Lnet/minecraft/Block;"), cancellable = true)
     private void highway$trample(World world, int x, int y, int z, Entity entity, float distance, CallbackInfo ci) {
-        if (EVENT_BUS.post(new BlockEvent.FarmlandTrampleEvent(world, new BlockPos(x, y, z),
-                Highway.getBlockState(world, x, y, z), distance, entity)).isCanceled()) ci.cancel();
+        var pos = new BlockPos(x, y, z);
+        var state = Highway.getBlockState(world, x, y, z);
+        if (!((net.neoforged.neoforge.common.extensions.IEntityExtension)entity).canTrample(state, pos, distance, world)
+                || EVENT_BUS.post(new BlockEvent.FarmlandTrampleEvent(world, pos, state, distance, entity)).isCanceled()) ci.cancel();
     }
 }

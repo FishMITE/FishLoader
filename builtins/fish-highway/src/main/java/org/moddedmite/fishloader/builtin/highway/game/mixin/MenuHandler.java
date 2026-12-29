@@ -55,4 +55,9 @@ public abstract class MenuHandler {
     private EntityItem fish$dropCreative(ServerPlayer player, ItemStack stack, Operation<EntityItem> drop) {
         return TossHooks.toss(stack, () -> drop.call(player, stack));
     }
+
+    @Redirect(method="handlePlayerAbilities", at=@At(value="FIELD", target="Lnet/minecraft/PlayerCapabilities;allowFlying:Z"))
+    private boolean highway$flight(PlayerCapabilities abilities) {
+        return ((net.neoforged.neoforge.common.extensions.IPlayerExtension)playerEntity).mayFly();
+    }
 }

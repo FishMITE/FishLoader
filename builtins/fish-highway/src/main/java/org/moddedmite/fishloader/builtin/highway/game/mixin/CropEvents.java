@@ -29,4 +29,19 @@ public abstract class CropEvents {
         if (changed) GrowthHooks.grown(world,x,y,z,old);
         return changed;
     }
+
+    @WrapOperation(method="getGrowthRate", at=@At(value="INVOKE", ordinal=9,
+            target="Lnet/minecraft/World;getBlockId(III)I"))
+    private int highway$neighbor(World world, int x, int y, int z, Operation<Integer> original) {
+        int id = original.call(world, x, y, z);
+        if (id == 0 || id == Block.tilledField.blockID) return id;
+        var state = Highway.getBlockState(world, x, y, z);
+        return state.isFertile(world, new net.minecraft.core.BlockPos(x,y,z)) ? Block.tilledField.blockID : id;
+    }
+
+    @WrapOperation(method="getGrowthRate", at=@At(value="INVOKE", ordinal=1,
+            target="Lnet/minecraft/World;getBlockMetadata(III)I"))
+    private int highway$fertility(World world, int x, int y, int z, Operation<Integer> original) {
+        return Highway.getBlockState(world, x, y, z).isFertile(world, new net.minecraft.core.BlockPos(x,y,z)) ? 1 : 0;
+    }
 }

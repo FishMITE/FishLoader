@@ -190,6 +190,13 @@ fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.BowLaye
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.ModelAtlasMixin	net.minecraft.TextureMap	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.BlockModelMixin	net.minecraft.Block	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.FlatModelMixin	net.minecraft.Item	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.BreakSounds	net.minecraft.RenderGlobal	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.HitSounds	net.minecraft.PlayerControllerMP	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.GeometryRender	net.minecraft.RenderBlocks	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.RenderBipedArmor	net.minecraft.RenderBiped	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.RenderPlayerArmor	net.minecraft.RenderPlayer	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.EquipmentOverlay	net.minecraft.GuiIngame	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.HeldPose	net.minecraft.ModelBiped	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.PlayerAdvancementMixin	net.minecraft.EntityPlayer	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.CraftAdvancementMixin	net.minecraft.SlotCrafting	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.RecipeContainerMixin	net.minecraft.MITEContainerCrafting	applied
@@ -236,6 +243,9 @@ fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.TicketSpawning
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.FakeIdentity	net.minecraft.Entity	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.FakeSpawn	net.minecraft.ServerPlayer	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.HarvestEvents	net.minecraft.ItemInWorldManager	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.PathClearance	net.minecraft.PathFinder	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.RespawnBlocks	net.minecraft.EntityPlayer	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.WireConnections	net.minecraft.BlockRedstoneWire	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.PlaceEvents	net.minecraft.Block	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.CropEvents	net.minecraft.BlockCrops	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.StemEvents	net.minecraft.BlockStem	applied

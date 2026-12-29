@@ -1,10 +1,15 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
+import org.moddedmite.fishloader.builtin.highway.game.events.Placement;
 import com.llamalad7.mixinextras.sugar.Local;
 import org.moddedmite.fishloader.builtin.highway.game.block.state.StateWrite;
 import org.moddedmite.fishloader.builtin.highway.game.chunk.WideSection;
 import net.minecraft.ExtendedBlockStorage;
 import net.minecraft.World;
+import net.minecraft.Chunk;
+import net.minecraft.Block;
+import com.llamalad7.mixinextras.injector.wrapoperation.*;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.moddedmite.fishloader.builtin.highway.game.reload.TimelineReload;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.WorldBlockStateAccess;
@@ -68,5 +73,80 @@ public abstract class WorldMixin implements WorldBlockStateAccess, CapabilityLis
     private void highway$readBlock(int x, int y, int z, CallbackInfoReturnable<Integer> result,
                                    @Local ExtendedBlockStorage section) {
         result.setReturnValue(section.getExtBlockID(x & 15, y & 15, z & 15));
+    }
+
+    @WrapOperation(method="setBlock(IIIIII)Z", at=@At(value="INVOKE",
+            target="Lnet/minecraft/Chunk;setBlockIDWithMetadata(IIIIII)Z"))
+    private boolean highway$replace(Chunk chunk, int x, int y, int z, int id, int meta, int old, Operation<Boolean> write) {
+        var pos = new BlockPos((chunk.xPosition << 4) + x, y, (chunk.zPosition << 4) + z);
+        var before = getBlockState(pos);
+        if (!write.call(chunk, x, y, z, id, meta, old)) return false;
+        highway$changed(chunk, pos, before);
+        return true;
+    }
+
+    @WrapOperation(method="setBlockMetadataWithNotify", at=@At(value="INVOKE",
+            target="Lnet/minecraft/Chunk;setBlockMetadata(IIII)Z"))
+    private boolean highway$meta(Chunk chunk, int x, int y, int z, int meta, Operation<Boolean> write) {
+        var pos = new BlockPos((chunk.xPosition << 4) + x, y, (chunk.zPosition << 4) + z);
+        var before = getBlockState(pos);
+        if (!write.call(chunk, x, y, z, meta)) return false;
+        highway$changed(chunk, pos, before);
+        return true;
+    }
+
+    @org.spongepowered.asm.mixin.Unique
+    private void highway$changed(Chunk chunk, BlockPos pos, BlockState before) {
+        var level = (World)(Object)this;
+        var after = getBlockState(pos);
+        if (before.equals(after)) return;
+        if (before.hasDynamicLightEmission() || after.hasDynamicLightEmission())
+            level.propagateBlocklight(pos.getX(), pos.getY(), pos.getZ(), false, chunk);
+        if (!Placement.capturing(level) && !Placement.restoring(level)) after.onBlockStateChange(level, pos, before);
+    }
+
+    @Redirect(method={"computeLightValue", "computeLightValueMITE", "computeSkylightValueMITE", "computeBlocklightValueMITE"},
+            at=@At(value="FIELD", target="Lnet/minecraft/Block;lightValue:[I", args="array=get"))
+    private int highway$emission(int[] table, int id, @Local(index=1) int x, @Local(index=2) int y, @Local(index=3) int z) {
+        if (id == 0) return 0;
+        var pos = new BlockPos(x,y,z);
+        return Math.clamp(getBlockState(pos).getLightEmission((World)(Object)this, pos), 0, 15);
+    }
+
+    @com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod(method="setBlock(IIIIII)Z")
+    private boolean highway$place(int x, int y, int z, int id, int meta, int flags, Operation<Boolean> original) {
+        var world = (World)(Object)this;
+        if (!Placement.capturing(world) || !world.isWithinBlockBounds(x,y,z))
+            return original.call(x,y,z,id,meta,flags);
+        return Placement.write(world,new BlockPos(x,y,z),flags,() -> original.call(x,y,z,id,meta,0));
+    }
+
+    @com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod(method="setBlockMetadataWithNotify")
+    private boolean highway$metadata(int x, int y, int z, int meta, int flags, Operation<Boolean> original) {
+        var world = (World)(Object)this;
+        if (!Placement.capturing(world) || !world.isWithinBlockBounds(x,y,z))
+            return original.call(x,y,z,meta,flags);
+        return Placement.write(world,new BlockPos(x,y,z),flags,() -> original.call(x,y,z,meta,0));
+    }
+
+    @com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod(method="playSoundAtBlock(IIILjava/lang/String;FF)V")
+    private void highway$blockSound(int x, int y, int z, String sound, float volume, float pitch, Operation<Void> original) {
+        var world = (World)(Object)this;
+        if (Placement.capturing(world)) Placement.afterCommit(world, () -> original.call(x,y,z,sound,volume,pitch));
+        else if (!Placement.restoring(world)) original.call(x,y,z,sound,volume,pitch);
+    }
+
+    @com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod(method="playSoundAtEntity(Lnet/minecraft/Entity;Ljava/lang/String;FF)V")
+    private void highway$entitySound(net.minecraft.Entity entity, String sound, float volume, float pitch, Operation<Void> original) {
+        var world = (World)(Object)this;
+        if (Placement.capturing(world)) Placement.afterCommit(world, () -> original.call(entity,sound,volume,pitch));
+        else if (!Placement.restoring(world)) original.call(entity,sound,volume,pitch);
+    }
+
+    @Redirect(method="getIndirectPowerLevelTo", at=@At(value="INVOKE",
+            target="Lnet/minecraft/World;isBlockNormalCube(III)Z"))
+    private boolean highway$conductor(World level, int x, int y, int z, @Local(index=4) int side) {
+        var pos = new BlockPos(x,y,z);
+        return getBlockState(pos).shouldCheckWeakPower(level,pos,net.minecraft.EnumFace.get(side));
     }
 }

@@ -121,4 +121,21 @@ public abstract class EnchantingTable {
         levels[fish$row] = fish$price;
         return levels;
     }
+
+    // The native visibility mask decides which positions contribute. Round only after summing.
+    @Redirect(method="getNumAccessibleBookshelves", at=@At(value="INVOKE",
+            target="Lnet/minecraft/World;getBlock(III)Lnet/minecraft/Block;"))
+    private Block highway$bonus(World world, int x, int y, int z,
+            @com.llamalad7.mixinextras.sugar.Share("power") com.llamalad7.mixinextras.sugar.ref.LocalDoubleRef power) {
+        var state = org.moddedmite.fishloader.builtin.highway.game.Highway.getBlockState(world,x,y,z);
+        float value = state.getEnchantPowerBonus(world, new net.minecraft.core.BlockPos(x,y,z));
+        if (Float.isFinite(value)) power.set(power.get() + value);
+        return null;
+    }
+
+    @Inject(method="getNumAccessibleBookshelves", at=@At("RETURN"), cancellable=true)
+    private void highway$total(CallbackInfoReturnable<Integer> result,
+            @com.llamalad7.mixinextras.sugar.Share("power") com.llamalad7.mixinextras.sugar.ref.LocalDoubleRef power) {
+        result.setReturnValue(Math.max(0, (int)power.get()));
+    }
 }

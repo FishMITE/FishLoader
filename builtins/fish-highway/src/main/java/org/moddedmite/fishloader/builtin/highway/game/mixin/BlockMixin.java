@@ -1,6 +1,8 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin;
 
+import org.moddedmite.fishloader.builtin.highway.game.block.state.BlockOverrides;
 import net.minecraft.Block;
+import org.moddedmite.fishloader.builtin.highway.game.Highway;
 import net.minecraft.ItemStack;
 import net.minecraft.Entity;
 import net.minecraft.EnumFace;
@@ -194,5 +196,34 @@ public abstract class BlockMixin implements BlockInitialization {
                 if (value) Block.useNeighborBrightness[id] = true;
             }
         }
+    }
+
+    @org.spongepowered.asm.mixin.injection.Redirect(method="isLegalAt", at=@At(value="INVOKE",
+            target="Lnet/minecraft/Block;isLegalOn(ILnet/minecraft/Block;I)Z"))
+    private boolean highway$soil(Block plant, int meta, Block soil, int soilMeta, World level,
+                                 int x, int y, int z, int placedMeta) {
+        if (plant instanceof net.minecraft.BlockPlant && soil != null) {
+            var pos = new BlockPos(x, y - 1, z);
+            var state = ((net.minecraft.world.level.WorldBlockStateAccess)level).getBlockState(pos);
+            var support = state.canSustainPlant(level, pos, EnumFace.TOP, BlockState.of(plant, meta));
+            if (support != net.minecraft.util.TriState.DEFAULT) return support == net.minecraft.util.TriState.TRUE;
+        }
+        return plant.isLegalOn(meta, soil, soilMeta);
+    }
+
+    @Inject(method="dropXpOnBlockBreak", at=@At("HEAD"), cancellable=true)
+    private void highway$reward(World world, int x, int y, int z, int xp, CallbackInfo ci) {
+        if (org.moddedmite.fishloader.builtin.highway.game.block.HarvestExperience.replaces(world,x,y,z)) ci.cancel();
+    }
+
+    @Inject(method="doesBlockHideAdjacentSide", at=@At("HEAD"), cancellable=true)
+    private static void highway$hide(net.minecraft.IBlockAccess view, int x, int y, int z, Block block, int side,
+                                      CallbackInfoReturnable<Boolean> result) {
+        if (block == null || !BlockOverrides.of(block).hiding() || !EnumFace.isValidOrdinal(side)) return;
+        var face = EnumFace.get(side).getOpposite();
+        var self = Highway.getBlockState(view,face.getNeighborX(x),face.getNeighborY(y),face.getNeighborZ(z));
+        if (self.block() != block || !self.supportsExternalFaceHiding()) return;
+        var neighbor = Highway.getBlockState(view,x,y,z);
+        if (neighbor.hidesNeighborFace(view,new BlockPos(x,y,z),self,face)) result.setReturnValue(true);
     }
 }

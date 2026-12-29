@@ -1,6 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.events;
 
 import net.minecraft.*;
+import net.neoforged.neoforge.common.extensions.*;
 import org.moddedmite.fishloader.builtin.highway.game.events.EntityPoses;
 import net.neoforged.neoforge.event.entity.player.*;
 import org.spongepowered.asm.mixin.*;
@@ -18,8 +19,27 @@ import org.moddedmite.fishloader.builtin.highway.game.Highway;
 
 @Mixin(EntityPlayer.class)
 public abstract class PlayerActions {
+    @Shadow protected ItemStack itemInUse;
     @Shadow protected int itemInUseCount;
     @Unique private EntityPlayer fish$self() { return (EntityPlayer)(Object)this; }
+
+    @Inject(method="joinEntityItemWithWorld", at=@At("HEAD"), cancellable=true)
+    private void highway$captureToss(EntityItem item, CallbackInfo ci) {
+        var drops = ((net.neoforged.neoforge.common.extensions.IEntityExtension)fish$self()).captureDrops();
+        if (drops != null) {
+            drops.add(item);
+            ci.cancel();
+        }
+    }
+
+    @Inject(method="dropOneItem", at=@At("HEAD"), cancellable=true)
+    private void highway$canDrop(boolean all, CallbackInfoReturnable<EntityItem> ci) {
+        var held = fish$self().getHeldItemStack();
+        if (held != null && !((IItemStackExtension)(Object)held).onDroppedByPlayer(fish$self())) ci.setReturnValue(null);
+    }
+
+    @Redirect(method="fall", at=@At(value="FIELD", target="Lnet/minecraft/PlayerCapabilities;allowFlying:Z"))
+    private boolean highway$mayFly(PlayerCapabilities abilities) { return ((IPlayerExtension)this).mayFly(); }
 
     @WrapOperation(method="dropOneItem", at=@At(value="INVOKE",
             target="Lnet/minecraft/EntityPlayer;dropPlayerItemWithRandomChoice(Lnet/minecraft/ItemStack;Z)Lnet/minecraft/EntityItem;"))
@@ -86,7 +106,13 @@ public abstract class PlayerActions {
     @Redirect(method="onUpdate",at=@At(value="FIELD",target="Lnet/minecraft/EntityPlayer;itemInUse:Lnet/minecraft/ItemStack;",ordinal=0))
     private ItemStack fish$tick(EntityPlayer p) {
         var stack = p.getItemInUse();
-        if (stack == null || p.worldObj.isRemote || stack != p.getHeldItemStack()) return stack;
+        if (stack == null) return null;
+        var next = p.getHeldItemStack();
+        if (stack != next && next != null && ((IItemStackExtension)(Object)stack).canContinueUsing(next)) {
+            itemInUse = next;
+            stack = next;
+        }
+        if (p.worldObj.isRemote || stack != next) return stack;
         var event = EVENT_BUS.post(new Tick(p,stack,itemInUseCount,null));
         if (event.isCanceled()) { p.clearItemInUse(); return null; }
         itemInUseCount = Math.max(1,event.getDuration());
@@ -100,6 +126,8 @@ public abstract class PlayerActions {
                 EVENT_BUS.post(new Stop(p,p.getItemInUse(),itemInUseCount,null)).isCanceled()) {
             p.clearItemInUse();
             ci.cancel();
+        } else if (p.getItemInUse() != null) {
+            ((IItemStackExtension)(Object)p.getItemInUse()).onStopUsing(p, itemInUseCount);
         }
     }
 

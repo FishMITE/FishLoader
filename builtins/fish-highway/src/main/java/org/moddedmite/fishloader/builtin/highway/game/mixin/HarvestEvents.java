@@ -16,10 +16,45 @@ import static net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
 
 @Mixin(ItemInWorldManager.class)
 public abstract class HarvestEvents {
-    @ModifyVariable(method="tryHarvestBlock", at=@At("STORE"), index=6)
-    private boolean fish$harvest(boolean allowed, int x, int y, int z) {
-        return EVENT_BUS.post(new PlayerEvent.HarvestCheck(thisPlayerMP, Highway.getBlockState(theWorld,x,y,z),
-                theWorld, new BlockPos(x,y,z), allowed)).canHarvest();
+    @Redirect(method="tryHarvestBlock", at=@At(value="INVOKE",
+            target="Lnet/minecraft/ServerPlayer;getCurrentPlayerStrVsBlock(IIIZ)F"))
+    private float fish$harvest(ServerPlayer player, int x, int y, int z, boolean harvest) {
+        var state = Highway.getBlockState(theWorld, x, y, z);
+        var pos = new BlockPos(x, y, z);
+        return EVENT_BUS.post(new PlayerEvent.HarvestCheck(player, state, theWorld, pos,
+                state.canHarvestBlock(theWorld, pos, player))).canHarvest() ? 1 : 0;
+    }
+
+    @Unique private boolean highway$willHarvest;
+
+    @com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method="tryHarvestBlock", at=@At(value="INVOKE",
+            target="Lnet/minecraft/ItemInWorldManager;removeBlock(III)Z"))
+    private boolean highway$remove(ItemInWorldManager manager, int x, int y, int z,
+            com.llamalad7.mixinextras.injector.wrapoperation.Operation<Boolean> original,
+            @com.llamalad7.mixinextras.sugar.Local(index=6) boolean harvest) {
+        boolean previous = highway$willHarvest;
+        highway$willHarvest = harvest && !manager.isCreative();
+        try { return original.call(manager, x, y, z); }
+        finally { highway$willHarvest = previous; }
+    }
+
+    @Redirect(method="removeBlock", at=@At(value="INVOKE", ordinal=0,
+            target="Lnet/minecraft/World;setBlockToAir(III)Z"))
+    private boolean highway$destroy(World level, int x, int y, int z) {
+        var state = Highway.getBlockState(level, x, y, z);
+        return state.onDestroyedByPlayer(level, new BlockPos(x, y, z), thisPlayerMP,
+                thisPlayerMP.getHeldItemStack(), highway$willHarvest, state.getFluidState());
+    }
+
+    // R196 otherwise charges tool wear even when the block refused removal.
+    @Inject(method="tryHarvestBlock", at=@At(value="INVOKE", target="Lnet/minecraft/ItemInWorldManager;isCreative()Z",
+            ordinal=0), slice=@Slice(from=@At(value="INVOKE", target="Lnet/minecraft/ItemInWorldManager;removeBlock(III)Z")),
+            cancellable=true)
+    private void highway$refused(int x, int y, int z, CallbackInfoReturnable<Boolean> result,
+            @com.llamalad7.mixinextras.sugar.Local(index=8) boolean removed) {
+        if (removed) return;
+        if (thisPlayerMP.playerNetServerHandler != null) StateChanges.correct(thisPlayerMP, theWorld, x, y, z);
+        result.setReturnValue(false);
     }
 
     @Inject(method="tryHarvestBlock", at=@At("RETURN"))

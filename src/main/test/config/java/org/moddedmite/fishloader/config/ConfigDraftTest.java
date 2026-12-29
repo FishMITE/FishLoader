@@ -95,4 +95,36 @@ class ConfigDraftTest {
         assertEquals(3, value.savedValue());
         assertTrue(Files.readString(config.path()).contains("extra"));
     }
+
+    @Test void nestedGroupsAndChoices(@TempDir Path dir) throws IOException {
+        var path = List.of("machine", "drive");
+        var builder = new ModConfigSpec.Builder().translation("demo.drive").comment("Motor settings").push(path);
+        var choices = new java.util.ArrayList<>(List.of("low", "high"));
+        var speed = builder.defineInList("speed", () -> "low", choices);
+        choices.clear();
+        builder.defineInRange("rpm", 10, 1, 20);
+        builder.defineList(List.of("sizes"), () -> List.of(1), () -> 1, v -> (int)v > 0, ModConfigSpec.Range.of(1, 2));
+        assertThrows(IllegalArgumentException.class, () -> builder.pop(3));
+        var spec = builder.pop(2).build();
+        assertEquals("demo.drive", spec.getLevelTranslationKey(path));
+        assertEquals("Motor settings", spec.getLevelComment(path));
+        assertNull(speed.getTranslationKey());
+        spec.load(dir.resolve("drive.json"));
+        var json = com.google.gson.JsonParser.parseString(Files.readString(dir.resolve("drive.json"))).getAsJsonObject();
+        assertTrue(spec.isCorrect(json));
+        var drive = json.getAsJsonObject("machine").getAsJsonObject("drive");
+        assertEquals("Motor settings", drive.get("_comment").getAsString());
+        drive.addProperty("rpm", 25);
+        drive.add("sizes", com.google.gson.JsonParser.parseString("[2,-1,3,4]"));
+        assertEquals(2, spec.correct(json));
+        assertEquals("20", drive.get("rpm").toString());
+        assertEquals("[2,3]", drive.get("sizes").toString());
+        assertTrue(spec.isCorrect(json));
+        speed.set("high");
+        speed.save();
+        assertThrows(IllegalArgumentException.class, () -> speed.set("medium"));
+        spec.reload();
+        assertEquals("high", speed.get());
+        spec.unload();
+    }
 }

@@ -229,6 +229,8 @@ class Datagen264Test {
                 addEnchantment(Identifier.parse("demo:sharp"), "Sharp");
                 addEffect(Identifier.parse("demo:haste"), "Haste");
                 addSubtitle(Identifier.parse("demo:chime"), "Chime");
+                addTag(() -> net.minecraft.tags.TagKey.create(Registries.ITEM, Identifier.parse("demo:tools/axes")), "Axes");
+                addConfigCategory("demo.drive", "Motor", "Edit", "Settings");
             }
         });
         gen.addProvider("demo/client", new SoundDefinitionsProvider(out, gen.getExistingFileHelper()) {
@@ -261,6 +263,8 @@ class Datagen264Test {
         assertEquals("Pillar", lang.get("block.demo.pillar").getAsString());
         assertEquals("Sky", lang.get("dimension.demo.sky").getAsString());
         assertEquals("Chime", lang.get("subtitles.demo.chime").getAsString());
+        assertEquals("Axes", lang.get("tag.item.demo.tools.axes").getAsString());
+        assertEquals("Settings", lang.get("demo.drive.tooltip").getAsString());
 
         var sounds = JsonParser.parseString(Files.readString(out.root().resolve("assets/demo/sounds.json"))).getAsJsonObject();
         assertEquals(3, sounds.getAsJsonObject("chime").getAsJsonArray("sounds").get(0).getAsJsonObject().get("weight").getAsInt());

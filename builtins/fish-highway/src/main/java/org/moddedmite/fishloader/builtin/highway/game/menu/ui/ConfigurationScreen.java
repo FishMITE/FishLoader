@@ -24,7 +24,7 @@ final class ConfigurationScreen extends GuiScreen {
     private final ConfigDraft draft;
     private final ModernChrome chrome = new ModernChrome();
     private final List<Row> rows = new ArrayList<>();
-    private record Row(String label, Item item, GuiButton value, GuiButton reset) {}
+    private record Row(String label, Item item, GuiButton value, GuiButton reset, String hint) {}
     private GuiTextField search;
     private RestartType restart;
     private int w;
@@ -84,10 +84,12 @@ final class ConfigurationScreen extends GuiScreen {
         String filter = search.getText().strip().toLowerCase(Locale.ROOT);
         for (Item item : draft.items()) {
             String label = label(item);
-            if (!(label + " " + item.path + " " + comment(item)).toLowerCase(Locale.ROOT).contains(filter)) continue;
+            String title = translated(item.groupTranslation, item.group.isEmpty() ? name : item.group);
+            String hint = translated(item.groupTranslation == null ? null : item.groupTranslation + ".tooltip", item.groupComment);
+            if (!(title + " " + hint + " " + label + " " + item.path + " " + comment(item)).toLowerCase(Locale.ROOT).contains(filter)) continue;
             if (!item.group.equals(group)) {
                 group = item.group;
-                rows.add(new Row(group.isEmpty() ? name : group, null, null, null));
+                rows.add(new Row(title, null, null, null, hint));
             }
             var json = draft.value(item);
             String value = json.isJsonArray() ? tr("list") + " (" + json.getAsJsonArray().size() + ")"
@@ -96,15 +98,23 @@ final class ConfigurationScreen extends GuiScreen {
             var control = new GuiButton(6, chrome.left + w - 148, 0, 98, 20, fit(fontRenderer, value, 90));
             var reset = new GuiButton(7, chrome.left + w - 46, 0, 46, 20, tr("reset"));
             reset.enabled = !json.toString().equals(item.defaults().toString());
-            rows.add(new Row(label, item, control, reset));
+            rows.add(new Row(label, item, control, reset, null));
         }
         chrome.contentHeight = rows.size() * ROW_H + 4;
         chrome.clampScroll();
         restart = draft.restart();
     }
 
+    private static String translated(String key, String fallback) {
+        if (key != null) {
+            var text = I18n.getString(key);
+            if (!key.equals(text)) return text;
+        }
+        return fallback == null ? "" : fallback;
+    }
+
     private static String comment(Item item) {
-        return item.entry.getComment() == null ? "" : item.entry.getComment();
+        return translated(item.translation == null ? null : item.translation + ".tooltip", item.entry.getComment());
     }
 
     private String tooltip(Item item) {
@@ -223,7 +233,11 @@ final class ConfigurationScreen extends GuiScreen {
         for (var row : rows) {
             if (top >= chrome.listBottom) break;
             if (top + 20 > chrome.listTop) {
-                if (row.item == null) chrome.drawSectionHeader(fontRenderer, fit(fontRenderer, row.label, w - 12), top, w);
+                if (row.item == null) {
+                    chrome.drawSectionHeader(fontRenderer, fit(fontRenderer, row.label, w - 12), top, w);
+                    if (!row.hint.isBlank() && chrome.isMouseInList(y) && y >= top && y < top + 20
+                            && x >= chrome.left && x < chrome.left + w) tip = row.hint;
+                }
                 else {
                     boolean dirty = draft.dirty(row.item);
                     drawString(fontRenderer, fit(fontRenderer, (dirty ? "* " : "") + row.label, w - 154),

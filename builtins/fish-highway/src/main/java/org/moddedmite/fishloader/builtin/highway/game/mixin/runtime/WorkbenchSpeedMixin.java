@@ -12,4 +12,9 @@ public abstract class WorkbenchSpeedMixin {
         var block = WorkbenchRules.custom(menu);
         if (block != null) result.setReturnValue(block.tier().speedBonus());
     }
+
+    @Redirect(method="onLivingUpdate", at=@At(value="FIELD", target="Lnet/minecraft/PlayerCapabilities;allowFlying:Z"))
+    private boolean highway$flight(PlayerCapabilities abilities) {
+        return ((net.neoforged.neoforge.common.extensions.IPlayerExtension)this).mayFly();
+    }
 }

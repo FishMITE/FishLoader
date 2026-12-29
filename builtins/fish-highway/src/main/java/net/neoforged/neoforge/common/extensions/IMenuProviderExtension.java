@@ -10,4 +10,7 @@ public interface IMenuProviderExtension {
         writeClientSideData(menu, buf);
     }
     default void writeClientSideData(AbstractContainerMenu menu, RegistryFriendlyByteBuf buf) throws IOException {}
+
+    /** Skip the close packet to switch screens without recentering the cursor. */
+    default boolean shouldTriggerClientSideContainerClosingOnOpen() { return true; }
 }

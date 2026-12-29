@@ -1,6 +1,7 @@
 package net.neoforged.neoforge.fluids;
 
 import java.util.*;
+import net.neoforged.neoforge.common.extensions.*;
 import org.moddedmite.fishloader.builtin.highway.game.chunk.ExtendedChunk;
 import net.minecraft.*;
 import net.minecraft.core.BlockPos;
@@ -48,23 +49,44 @@ public final class FluidContact {
         var fluids=net.minecraft.core.registries.BuiltInRegistries.FLUID;
         return fluids.getKey(a.state.getType()).compareTo(fluids.getKey(b.state.getType()))<0;
     }
+    public static <E extends Entity> Fluid highest(E entity, InFluidPredicate<E> predicate, boolean any) {
+        Contact best = null;
+        for (var hit : contacts(entity, false).values()) {
+            var fluid = hit.state.getType();
+            if (!predicate.test(entity, net.minecraft.core.registries.BuiltInRegistries.FLUID.wrapAsHolder(fluid), hit.depth)) continue;
+            if (any) return fluid;
+            if (best == null || hit.depth > best.depth || hit.depth == best.depth && earlier(hit, best)) best = hit;
+        }
+        return best == null ? Fluids.EMPTY : best.state.getType();
+    }
+
     public static void apply(Entity e) {
         if (!enabled || e.worldObj==null || e.boundingBox==null) return;
+        var extension = (IEntityExtension)e;
         Contact best=null;
         for (var hit:contacts(e,true).values()) {
             if (best==null || hit.depth>best.depth || hit.depth==best.depth && earlier(hit,best)) best=hit;
             var fluid=(FlowingFluid)hit.state.getType();
             if (!e.worldObj.isRemote) {
-                if (fluid.settings.extinguishes()) e.extinguish();
+                if (extension.canFluidExtinguish(fluid)) e.extinguish();
                 fluid.entityInside(e,hit.depth);
             }
         }
         if (best==null) return;
-        var settings=best.state.getType().settings;
+        var fluid = best.state.getType();
+        if (e instanceof EntityLivingBase living && ((ILivingEntityExtension)living).moveInFluid(fluid, best.state, best.depth)) return;
+        var settings=fluid.settings;
+        double push = extension.isPushedByFluid(fluid) ? extension.getFluidMotionScale(fluid) : 0;
         var v=best.state.getFlow(e.worldObj,best.pos);
-        e.motionX=e.motionX*settings.drag()+v.x()*settings.push();
-        e.motionZ=e.motionZ*settings.drag()+v.z()*settings.push();
+        e.motionX=e.motionX*settings.drag()+v.x()*push;
+        e.motionZ=e.motionZ*settings.drag()+v.z()*push;
         e.motionY=e.motionY*settings.drag()+settings.buoyancy()*Math.min(1,best.depth);
         e.fallDistance*=settings.fallMultiplier();
+    }
+
+    public static List<net.minecraft.core.Holder<Fluid>> immersed(Entity entity) {
+        return contacts(entity, false).keySet().stream()
+                .<net.minecraft.core.Holder<Fluid>>map(net.minecraft.core.registries.BuiltInRegistries.FLUID::wrapAsHolder)
+                .toList();
     }
 }

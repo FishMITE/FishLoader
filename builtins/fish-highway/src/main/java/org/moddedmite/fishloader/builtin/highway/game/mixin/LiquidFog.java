@@ -19,9 +19,10 @@ abstract class LiquidFog {
     @com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method="updateFogColor", at=@At(value="INVOKE",
             target="Lorg/lwjgl/opengl/GL11;glClearColor(FFFF)V"))
     private void fish$fog(float red,float green,float blue,float alpha,
-            com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> original) {
+            com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> original, float tick) {
         if (mc.renderViewEntity!=null && net.neoforged.neoforge.fluids.FluidContact.eye(mc.renderViewEntity) instanceof FlowingFluid fluid) {
-            int color=net.neoforged.neoforge.client.extensions.common.IClientFluidExtensions.of(fluid).getFogColor(fluid);
+            var ext = net.neoforged.neoforge.client.extensions.common.IClientFluidExtensions.of(fluid);
+            int color = ext.modifyFogColor(fluid, mc.renderViewEntity, tick, ext.getFogColor(fluid));
             fogColorRed=((color>>16)&255)/255f;
             fogColorGreen=((color>>8)&255)/255f;
             fogColorBlue=(color&255)/255f;
@@ -29,6 +30,28 @@ abstract class LiquidFog {
             green=fogColorGreen;
             blue=fogColorBlue;
         }
+        var camera = mc.renderViewEntity;
+        if (camera != null && camera.worldObj != null) {
+            var pos = new BlockPos((int)Math.floor(camera.posX), (int)Math.floor(camera.posY + camera.getEyeHeight()),
+                    (int)Math.floor(camera.posZ));
+            var state = org.moddedmite.fishloader.builtin.highway.game.Highway.getBlockState(
+                    camera.worldObj,pos.getX(),pos.getY(),pos.getZ());
+            if (!state.isAir()) {
+                var color = net.neoforged.neoforge.client.extensions.common.IClientBlockExtensions.of(state)
+                        .getFogColor(state,camera.worldObj,pos,camera,Vec3.createVectorHelper(red,green,blue),tick);
+                red = fogColorRed = (float)color.xCoord;
+                green = fogColorGreen = (float)color.yCoord;
+                blue = fogColorBlue = (float)color.zCoord;
+            }
+        }
         original.call(red,green,blue,alpha);
+    }
+
+    @Inject(method = "setupFog", at = @At("RETURN"))
+    private void highway$fog(int mode, float tick, CallbackInfo ci) {
+        var camera = mc.renderViewEntity;
+        if (camera != null && net.neoforged.neoforge.fluids.FluidContact.eye(camera) instanceof FlowingFluid fluid)
+            net.neoforged.neoforge.client.extensions.common.IClientFluidExtensions.of(fluid)
+                    .modifyFogRender(fluid, camera, mode, tick);
     }
 }

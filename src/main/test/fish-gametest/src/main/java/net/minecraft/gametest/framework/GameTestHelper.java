@@ -14,6 +14,9 @@ public class GameTestHelper implements AutoCloseable {
     private final TestData data;
     private final TreeMap<Long,List<Runnable>> tasks = new TreeMap<>();
     private final Deque<Runnable> cleanup = new ArrayDeque<>();
+    private final List<Runnable> perTick = new ArrayList<>();
+    public void onEachTick(Runnable action) { perTick.add(Objects.requireNonNull(action)); }
+    public GameTestTemplate template() { return Objects.requireNonNull(data.template(), "No template"); }
     private long tick;
     private boolean done, closed;
     private Throwable failure;
@@ -38,7 +41,9 @@ public class GameTestHelper implements AutoCloseable {
         for(int i=0;i<data.rotationSteps();i++) { int t=x; x=z; z=-t; }
         return new BlockPos(x,p.getY()-origin.getY(),z);
     }
-    private BlockPos checked(int x,int y,int z) {
+    void retry(GameTestAssertException assertion) { last = assertion; }
+
+    public BlockPos checked(int x,int y,int z) {
         var t=data.template();
         if(closed || t==null || x<0 || x>=t.width() || y<0 || y>=t.height() || z<0 || z>=t.depth())
             throw new IllegalArgumentException("Outside active template "+x+","+y+","+z);
@@ -102,6 +107,10 @@ public class GameTestHelper implements AutoCloseable {
     public boolean advance(Consumer<GameTestHelper> body) {
         try {
             if(tick==0) body.accept(this);
+            else for (var task : List.copyOf(perTick)) {
+                if (done) break;
+                task.run();
+            }
             while(!done && !tasks.isEmpty() && tasks.firstKey()<=tick)
                 for(var action:tasks.pollFirstEntry().getValue()) { if(done) break; action.run(); }
             String message=check.get();
@@ -114,6 +123,7 @@ public class GameTestHelper implements AutoCloseable {
     public void close() {
         closed=true;
         tasks.clear();
+        perTick.clear();
         RuntimeException error=null;
         while(!cleanup.isEmpty()) try { cleanup.pop().run(); }
         catch(Throwable t) { if(error==null) error=new IllegalStateException("Cleanup failed"); error.addSuppressed(t); }

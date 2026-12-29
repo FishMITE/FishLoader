@@ -11,8 +11,14 @@ import org.moddedmite.fishloader.config.ConfigRegistries;
 
 /** A frozen schema with a single published view for all running values. */
 public final class ModConfigSpec {
-    public enum RestartType { NONE, WORLD, GAME }
+    public enum RestartType {
+        NONE, WORLD, GAME;
+        public RestartType with(RestartType other) { return compareTo(other) >= 0 ? this : other; }
+    }
     private final List<ConfigValue<?>> keys;
+    private final Map<List<String>, String> comments, translations;
+    public String getLevelComment(List<String> path) { return comments.get(path); }
+    public String getLevelTranslationKey(List<String> path) { return translations.get(path); }
     private final ModConfig storage;
     private final Map<net.xiaoyu233.fml.config.ConfigValue<?>, JsonElement> edits = new HashMap<>();
     private volatile Map<ConfigValue<?>, Object> running;
@@ -31,8 +37,82 @@ public final class ModConfigSpec {
 
     private ModConfigSpec(Builder builder) {
         storage = ModConfig.create("schema.json", builder.version);
+        comments = Map.copyOf(builder.comments);
+        translations = Map.copyOf(builder.translations);
         keys = List.copyOf(builder.keys);
         keys.forEach(k -> k.attach(this));
+        applyComments(storage.editorRoot(), new ArrayList<>());
+    }
+
+    private void applyComments(net.xiaoyu233.fml.config.ConfigCategory group, List<String> path) {
+        for (var entry : group.getChild()) {
+            if (!(entry instanceof net.xiaoyu233.fml.config.ConfigCategory child)) continue;
+            path.add(child.getName());
+            var text = comments.get(path);
+            if (text != null) child.withComment(text);
+            applyComments(child, path);
+            path.removeLast();
+        }
+    }
+
+    public boolean isCorrect(JsonObject document) { return correct(document.deepCopy()) == 0; }
+    public int correct(JsonObject document) { return correct(document, (path, oldValue, newValue) -> {}); }
+
+    @FunctionalInterface
+    public interface CorrectionListener {
+        void onCorrect(List<String> path, JsonElement previous, JsonElement replacement);
+    }
+
+    /** Repair only a caller-supplied document. Preserve unknown settings and never publish partial edits. */
+    public int correct(JsonObject document, CorrectionListener listener) {
+        return correct(document, listener, listener);
+    }
+    public int correct(JsonObject document, CorrectionListener listener, CorrectionListener commentListener) {
+        var defaults = storage.editorRoot().writeDefault();
+        int changes = 0;
+        for (var key : keys) {
+            var path = key.getPath();
+            var group = document;
+            var schema = defaults;
+            for (int i = 0; i < path.size() - 1; i++) {
+                var part = path.get(i);
+                var prefix = path.subList(0, i + 1);
+                schema = schema.getAsJsonObject(part);
+                if (!group.has(part) || !group.get(part).isJsonObject())
+                    changes += replace(group, part, prefix, new JsonObject(), listener);
+                group = group.getAsJsonObject(part);
+                if (schema.has("_comment"))
+                    changes += replace(group, "_comment", prefix, schema.get("_comment"), commentListener);
+            }
+            String name = path.getLast();
+            var current = group.get(name);
+            var wrapper = current != null && current.isJsonObject() ? current.getAsJsonObject() : null;
+            var raw = wrapper == null ? current : wrapper.get("value");
+            var fixed = key.correctJson(raw);
+            if (key.comment != null && wrapper == null) {
+                wrapper = new JsonObject();
+                wrapper.add("value", fixed);
+                changes += replace(group, name, path, wrapper, listener);
+            } else if (wrapper != null) changes += replace(wrapper, "value", path, fixed, listener);
+            else changes += replace(group, name, path, fixed, listener);
+            if (key.comment != null)
+                changes += replace(wrapper, "_comment", path, new JsonPrimitive(key.comment), commentListener);
+        }
+        return changes;
+    }
+    private static int replace(JsonObject group, String key, List<String> path, JsonElement next, CorrectionListener listener) {
+        var old = group.get(key);
+        if (old != null && old.toString().equals(next.toString())) return 0;
+        listener.onCorrect(path, old, next.deepCopy());
+        group.add(key, next);
+        return 1;
+    }
+
+    public boolean isEmpty() { return keys.isEmpty(); }
+    public Map<List<String>, ValueSpec> getSpec() {
+        var result = new LinkedHashMap<List<String>, ValueSpec>();
+        keys.forEach(k -> result.put(k.getPath(), k.getSpec()));
+        return Collections.unmodifiableMap(result);
     }
 
     public synchronized void bind(Path file, boolean synced, Runnable callback) {
@@ -201,12 +281,84 @@ public final class ModConfigSpec {
         return view;
     }
 
+    public record Range<V extends Comparable<? super V>>(Class<V> getClazz, V getMin, V getMax)
+            implements Predicate<Object> {
+        public Range {
+            if (getClazz.cast(getMin).compareTo(getClazz.cast(getMax)) > 0)
+                throw new IllegalArgumentException("Reversed range");
+        }
+        public static Range<Integer> of(int min, int max) { return new Range<>(Integer.class, min, max); }
+        public boolean test(Object value) {
+            return getClazz.isInstance(value) && getMin.compareTo(getClazz.cast(value)) <= 0
+                    && getMax.compareTo(getClazz.cast(value)) >= 0;
+        }
+        public Object correct(Object value, Object fallback) {
+            if (!getClazz.isInstance(value)) return fallback;
+            V candidate = getClazz.cast(value);
+            return getMin.compareTo(candidate) > 0 ? getMin : getMax.compareTo(candidate) < 0 ? getMax : candidate;
+        }
+        @Override public String toString() { return getMin + " .. " + getMax; }
+    }
+
+    public static class ValueSpec implements Predicate<Object> {
+        private final ConfigValue<?> key;
+        private final Range<?> range;
+        ValueSpec(ConfigValue<?> key, Range<?> range) { this.key = key; this.range = range; }
+        public Object getDefault() { return key.initial; }
+        public Class<?> getClazz() { return key.initial instanceof List ? List.class : key.initial.getClass(); }
+        public Range<?> getRange() { return range; }
+        public String getComment() { return key.comment; }
+        public String getTranslationKey() { return key.translation; }
+        public RestartType restartType() { return key.restart; }
+        public boolean test(Object value) {
+            if (!getClazz().isInstance(value)) return false;
+            try { return Objects.equals(value, key.codec.decode(JsonParser.parseString(key.encodeObject(value)))); }
+            catch (RuntimeException invalid) { return false; }
+        }
+        public Object correct(Object value) {
+            if (test(value)) return value;
+            var candidate = range == null ? null : range.correct(value, getDefault());
+            return test(candidate) ? candidate : getDefault();
+        }
+    }
+
+    public static final class ListValueSpec extends ValueSpec {
+        private final Supplier<?> factory;
+        private final Predicate<Object> valid;
+        private final Range<Integer> size;
+        ListValueSpec(ConfigValue<?> key, Supplier<?> factory, Predicate<Object> valid, Range<Integer> size) {
+            super(key, null);
+            this.factory = factory;
+            this.valid = valid;
+            this.size = size;
+        }
+        public Supplier<?> getNewElementSupplier() { return factory; }
+        public boolean testElement(Object value) { return valid.test(value); }
+        public Range<Integer> getSizeRange() { return size; }
+        @Override public Object correct(Object value) {
+            if (!(value instanceof List<?> list)) return getDefault();
+            var filtered = list.stream().filter(this::testElement).limit(size.getMax()).toList();
+            return test(filtered) ? filtered : getDefault();
+        }
+    }
+
     public static class ConfigValue<T> implements Supplier<T> {
         private final String key, comment, translation;
         private final RestartType restart;
         private final ValueCodec<T> codec;
         private final T initial;
         String range;
+        ValueSpec metadata;
+        private Builder builder;
+        public ValueSpec getSpec() { return metadata; }
+        public Builder next() {
+            if (builder == null) throw new IllegalStateException("Builder frozen");
+            return builder;
+        }
+        void range(Range<?> bounds) {
+            range = bounds.toString();
+            metadata = new ValueSpec(this, bounds);
+        }
         private Object elementExample;
         public String getRange() { return range; }
         public Object getElementExample() { return elementExample; }
@@ -221,6 +373,8 @@ public final class ModConfigSpec {
             comment = b.comment;
             translation = b.translation;
             restart = b.restart;
+            metadata = new ValueSpec(this, null);
+            builder = b;
             b.reset();
             b.keys.add(this);
         }
@@ -228,15 +382,41 @@ public final class ModConfigSpec {
         private void attach(ModConfigSpec owner) {
             entry = owner.storage.define(key, initial, codec);
             if (comment != null) entry.comment(comment);
+            builder = null;
             spec = owner;
         }
 
         public List<String> getPath() { return List.of(key.split("\\.")); }
+        public String getComment() { return comment; }
         public String getTranslationKey() { return translation; }
         public RestartType restartType() { return restart; }
         public T getDefault() { return initial; }
         @SuppressWarnings("unchecked")
         public T get() { return (T) spec.requireLoaded().get(this); }
+        private JsonElement correctJson(JsonElement raw) {
+            if (raw != null && !raw.isJsonNull()) {
+                try { return codec.encode(codec.decode(raw)); }
+                catch (RuntimeException invalid) {
+                    if (metadata instanceof ListValueSpec list && raw.isJsonArray()) {
+                        var items = new ArrayList<>();
+                        for (var element : raw.getAsJsonArray()) {
+                            try {
+                                Object item = elementExample == null ? Builder.infer(element) : Builder.scalar(elementExample).decode(element);
+                                if (list.testElement(item)) items.add(item);
+                            } catch (RuntimeException ignored) { /* discard malformed elements */ }
+                        }
+                        return JsonParser.parseString(encodeObject(list.correct(items)));
+                    }
+                    if (metadata.getRange() != null) {
+                        try {
+                            var value = Builder.scalar(initial).decode(raw);
+                            return JsonParser.parseString(encodeObject(metadata.correct(value)));
+                        } catch (RuntimeException ignored) { /* wrong type, use the default */ }
+                    }
+                }
+            }
+            return codec.encode(initial);
+        }
         private String encoded() { return codec.encode(get()).toString(); }
         @SuppressWarnings("unchecked")
         private String encodeObject(Object value) { return codec.encode((T) value).toString(); }
@@ -259,30 +439,34 @@ public final class ModConfigSpec {
     public static final class BooleanValue extends ConfigValue<Boolean> implements BooleanSupplier {
         BooleanValue(Builder b, String name, boolean value) { super(b, name, value, ValueCodec.BOOLEAN); }
         public boolean getAsBoolean() { return get(); }
+        public boolean isTrue() { return get(); }
+        public boolean isFalse() { return !get(); }
     }
     public static final class IntValue extends ConfigValue<Integer> implements IntSupplier {
         IntValue(Builder b, String name, int value, int min, int max) {
             super(b, name, value, checked(ValueCodec.INT, v -> v >= min && v <= max));
-            range = min + " .. " + max;
+            range(new Range<>(Integer.class, min, max));
         }
         public int getAsInt() { return get(); }
     }
     public static final class LongValue extends ConfigValue<Long> implements LongSupplier {
         LongValue(Builder b, String name, long value, long min, long max) {
             super(b, name, value, checked(ValueCodec.LONG, v -> v >= min && v <= max));
-            range = min + " .. " + max;
+            range(new Range<>(Long.class, min, max));
         }
         public long getAsLong() { return get(); }
     }
     public static final class DoubleValue extends ConfigValue<Double> implements DoubleSupplier {
         DoubleValue(Builder b, String name, double value, double min, double max) {
             super(b, name, value, checked(ValueCodec.DOUBLE, v -> v >= min && v <= max));
-            range = min + " .. " + max;
+            range(new Range<>(Double.class, min, max));
         }
         public double getAsDouble() { return get(); }
     }
     public static final class EnumValue<T extends Enum<T>> extends ConfigValue<T> {
-        EnumValue(Builder b, String name, T value) { super(b, name, value, ValueCodec.ofEnum(value.getDeclaringClass())); }
+        EnumValue(Builder b, String name, T value, Predicate<Object> valid) {
+            super(b, name, value, checked(ValueCodec.ofEnum(value.getDeclaringClass()), valid::test));
+        }
     }
 
     private static <T> ValueCodec<T> checked(ValueCodec<T> codec, Predicate<T> valid) {
@@ -296,6 +480,7 @@ public final class ModConfigSpec {
     public static final class Builder {
         private final List<ConfigValue<?>> keys = new ArrayList<>();
         private final Deque<String> groups = new ArrayDeque<>();
+        private final Map<List<String>, String> comments = new HashMap<>(), translations = new HashMap<>();
         private int version = 1;
         private String comment, translation;
         private RestartType restart = RestartType.NONE;
@@ -304,14 +489,35 @@ public final class ModConfigSpec {
         private void reset() { comment = translation = null; restart = RestartType.NONE; }
 
         public Builder schemaVersion(int value) { check(); version = value; return this; }
-        public Builder push(String name) { check(); groups.addLast(name); reset(); return this; }
-        public Builder pop() { check(); groups.removeLast(); return this; }
+        private static String join(List<String> path) {
+            if (path.isEmpty() || path.stream().anyMatch(s -> s.isBlank() || s.contains(".")))
+                throw new IllegalArgumentException("Invalid config path " + path);
+            return String.join(".", path);
+        }
+        public Builder push(String name) { return push(List.of(name.split("\\.", -1))); }
+        public Builder push(List<String> path) {
+            check();
+            join(path);
+            groups.addAll(path);
+            var full = List.copyOf(groups);
+            if (comment != null) comments.put(full, comment);
+            if (translation != null) translations.put(full, translation);
+            reset();
+            return this;
+        }
+        public Builder pop() { return pop(1); }
+        public Builder pop(int count) {
+            check();
+            if (count < 0 || count > groups.size()) throw new IllegalArgumentException("Invalid pop count " + count);
+            while (count-- > 0) groups.removeLast();
+            return this;
+        }
         public Builder comment(String... lines) { check(); comment = String.join("\n", lines); return this; }
         public Builder translation(String key) { check(); translation = key; return this; }
-        public Builder worldRestart() { check(); restart = RestartType.WORLD; return this; }
+        public Builder worldRestart() { check(); restart = restart.with(RestartType.WORLD); return this; }
         public Builder gameRestart() { check(); restart = RestartType.GAME; return this; }
         public BooleanValue define(String name, boolean value) { return new BooleanValue(this, name, value); }
-        public <T extends Enum<T>> EnumValue<T> defineEnum(String name, T value) { return new EnumValue<>(this, name, value); }
+        public <T extends Enum<T>> EnumValue<T> defineEnum(String name, T value) { return new EnumValue<>(this, name, value, ignored -> true); }
         public IntValue defineInRange(String name, int value, int min, int max) {
             return new IntValue(this, name, value, min, max);
         }
@@ -329,6 +535,8 @@ public final class ModConfigSpec {
                 case Integer i -> ValueCodec.INT;
                 case Long l -> ValueCodec.LONG;
                 case Double d -> ValueCodec.DOUBLE;
+                case Float f -> ValueCodec.FLOAT;
+                case Enum<?> e -> ValueCodec.ofEnum(e.getDeclaringClass());
                 default -> throw new IllegalArgumentException("Unsupported scalar");
             };
             return (ValueCodec<T>) codec;
@@ -341,15 +549,17 @@ public final class ModConfigSpec {
         }
         public <T> ConfigValue<List<? extends T>> defineList(String name, List<? extends T> values, Predicate<Object> valid) {
             if (values.isEmpty()) throw new IllegalArgumentException("Empty list");
-            return list(name, values, values.getFirst(), valid, false);
+            return list(name, values, () -> values.getFirst(), valid, Range.of(1, Integer.MAX_VALUE));
         }
         public <T> ConfigValue<List<? extends T>> defineListAllowEmpty(String name, List<? extends T> values, Predicate<Object> valid) {
-            return list(name, values, values.isEmpty() ? null : values.getFirst(), valid, true);
+            return list(name, values, values.isEmpty() ? null : () -> values.getFirst(), valid, Range.of(0, Integer.MAX_VALUE));
         }
         public <T> ConfigValue<List<? extends T>> defineListAllowEmpty(String name, List<? extends T> values, Supplier<T> example, Predicate<Object> valid) {
-            return list(name, values, example.get(), valid, true);
+            return list(name, values, example, valid, Range.of(0, Integer.MAX_VALUE));
         }
-        private <T> ConfigValue<List<? extends T>> list(String name, List<? extends T> values, T example, Predicate<Object> valid, boolean empty) {
+        private <T> ConfigValue<List<? extends T>> list(String name, List<? extends T> values, Supplier<T> factory, Predicate<Object> valid, Range<Integer> size) {
+            if (size.getMin() < 0) throw new IllegalArgumentException("Negative list size");
+            T example = factory == null ? (values.isEmpty() ? null : values.getFirst()) : factory.get();
             ValueCodec<T> element = example == null ? null : scalar(example);
             ValueCodec<List<? extends T>> codec = new ValueCodec<>(json -> {
                 var result = new ArrayList<T>();
@@ -358,7 +568,7 @@ public final class ModConfigSpec {
                     if (!valid.test(value)) throw new IllegalArgumentException("Invalid list element");
                     result.add(value);
                 }
-                if (!empty && result.isEmpty()) throw new IllegalArgumentException("Empty list");
+                if (!size.test(result.size())) throw new IllegalArgumentException("Expected list size " + size);
                 return List.copyOf(result);
             }, items -> {
                 var array = new JsonArray();
@@ -367,6 +577,11 @@ public final class ModConfigSpec {
             });
             var list = new ConfigValue<List<? extends T>>(this, name, values, codec);
             list.elementExample = example;
+            list.metadata = new ListValueSpec(list, factory, item -> {
+                if (item == null || example != null && !example.getClass().isInstance(item)) return false;
+                try { scalar(item); return valid.test(item); }
+                catch (RuntimeException invalid) { return false; }
+            }, size);
             return list;
         }
         @SuppressWarnings("unchecked")
@@ -376,6 +591,163 @@ public final class ModConfigSpec {
             if (p.isString()) return (T) ValueCodec.STRING.decode(p);
             try { return (T) ValueCodec.INT.decode(p); }
             catch (ArithmeticException ex) { return (T) ValueCodec.DOUBLE.decode(p); }
+        }
+        public <T> ConfigValue<T> defineInList(String name, T value, Collection<? extends T> allowed) {
+            var choices = List.copyOf(allowed);
+            var result = define(name, value, choices::contains);
+            result.range = choices.toString();
+            return result;
+        }
+        public <T> ConfigValue<List<? extends T>> defineList(String name, List<? extends T> values, Supplier<T> example, Predicate<Object> valid) {
+            return list(name, values, example, valid, Range.of(1, Integer.MAX_VALUE));
+        }
+        public BooleanValue define(String name, Supplier<Boolean> value) {
+            return define(name, value.get().booleanValue());
+        }
+        public BooleanValue define(List<String> name, boolean value) {
+            return define(join(name), value);
+        }
+        public BooleanValue define(List<String> name, Supplier<Boolean> value) {
+            return define(join(name), value.get().booleanValue());
+        }
+        public <T> ConfigValue<T> define(List<String> name, T value) {
+            return define(join(name), value);
+        }
+        public <T> ConfigValue<T> define(String name, Supplier<T> value, Predicate<Object> valid) {
+            return define(name, value.get(), valid);
+        }
+        public <T> ConfigValue<T> define(List<String> name, T value, Predicate<Object> valid) {
+            return define(join(name), value, valid);
+        }
+        public <T> ConfigValue<T> define(List<String> name, Supplier<T> value, Predicate<Object> valid) {
+            return define(join(name), value.get(), valid);
+        }
+        public <T> ConfigValue<T> defineInList(String name, Supplier<T> value, Collection<? extends T> allowed) {
+            return defineInList(name, value.get(), allowed);
+        }
+        public <T> ConfigValue<T> defineInList(List<String> name, T value, Collection<? extends T> allowed) {
+            return defineInList(join(name), value, allowed);
+        }
+        public <T> ConfigValue<T> defineInList(List<String> name, Supplier<T> value, Collection<? extends T> allowed) {
+            return defineInList(join(name), value.get(), allowed);
+        }
+        public <T extends Enum<T>> EnumValue<T> defineEnum(List<String> name, T value) {
+            return defineEnum(join(name), value);
+        }
+        public IntValue defineInRange(String name, Supplier<Integer> value, int min, int max) {
+            return defineInRange(name, value.get(), min, max);
+        }
+        public IntValue defineInRange(List<String> name, int value, int min, int max) {
+            return defineInRange(join(name), value, min, max);
+        }
+        public IntValue defineInRange(List<String> name, Supplier<Integer> value, int min, int max) {
+            return defineInRange(join(name), value.get(), min, max);
+        }
+        public LongValue defineInRange(String name, Supplier<Long> value, long min, long max) {
+            return defineInRange(name, value.get(), min, max);
+        }
+        public LongValue defineInRange(List<String> name, long value, long min, long max) {
+            return defineInRange(join(name), value, min, max);
+        }
+        public LongValue defineInRange(List<String> name, Supplier<Long> value, long min, long max) {
+            return defineInRange(join(name), value.get(), min, max);
+        }
+        public DoubleValue defineInRange(String name, Supplier<Double> value, double min, double max) {
+            return defineInRange(name, value.get(), min, max);
+        }
+        public DoubleValue defineInRange(List<String> name, double value, double min, double max) {
+            return defineInRange(join(name), value, min, max);
+        }
+        public DoubleValue defineInRange(List<String> name, Supplier<Double> value, double min, double max) {
+            return defineInRange(join(name), value.get(), min, max);
+        }
+        public <T> ConfigValue<List<? extends T>> defineList(String name, Supplier<List<? extends T>> value, Predicate<Object> valid) {
+            return defineList(name, value.get(), valid);
+        }
+        public <T> ConfigValue<List<? extends T>> defineList(List<String> name, List<? extends T> value, Predicate<Object> valid) {
+            return defineList(join(name), value, valid);
+        }
+        public <T> ConfigValue<List<? extends T>> defineList(List<String> name, Supplier<List<? extends T>> value, Predicate<Object> valid) {
+            return defineList(join(name), value.get(), valid);
+        }
+        public <T> ConfigValue<List<? extends T>> defineList(String name, Supplier<List<? extends T>> value, Supplier<T> example, Predicate<Object> valid) {
+            return defineList(name, value.get(), example, valid);
+        }
+        public <T> ConfigValue<List<? extends T>> defineList(List<String> name, List<? extends T> value, Supplier<T> example, Predicate<Object> valid) {
+            return defineList(join(name), value, example, valid);
+        }
+        public <T> ConfigValue<List<? extends T>> defineList(List<String> name, Supplier<List<? extends T>> value, Supplier<T> example, Predicate<Object> valid) {
+            return defineList(join(name), value.get(), example, valid);
+        }
+        public <T> ConfigValue<List<? extends T>> defineListAllowEmpty(String name, Supplier<List<? extends T>> value, Predicate<Object> valid) {
+            return defineListAllowEmpty(name, value.get(), valid);
+        }
+        public <T> ConfigValue<List<? extends T>> defineListAllowEmpty(List<String> name, List<? extends T> value, Predicate<Object> valid) {
+            return defineListAllowEmpty(join(name), value, valid);
+        }
+        public <T> ConfigValue<List<? extends T>> defineListAllowEmpty(List<String> name, Supplier<List<? extends T>> value, Predicate<Object> valid) {
+            return defineListAllowEmpty(join(name), value.get(), valid);
+        }
+        public <T> ConfigValue<List<? extends T>> defineListAllowEmpty(String name, Supplier<List<? extends T>> value, Supplier<T> example, Predicate<Object> valid) {
+            return defineListAllowEmpty(name, value.get(), example, valid);
+        }
+        public <T> ConfigValue<List<? extends T>> defineListAllowEmpty(List<String> name, List<? extends T> value, Supplier<T> example, Predicate<Object> valid) {
+            return defineListAllowEmpty(join(name), value, example, valid);
+        }
+        public <T> ConfigValue<List<? extends T>> defineListAllowEmpty(List<String> name, Supplier<List<? extends T>> value, Supplier<T> example, Predicate<Object> valid) {
+            return defineListAllowEmpty(join(name), value.get(), example, valid);
+        }
+        public <T> ConfigValue<List<? extends T>> defineList(List<String> path, Supplier<List<? extends T>> defaults,
+                Supplier<T> factory, Predicate<Object> valid, Range<Integer> size) {
+            return list(join(path), defaults.get(), factory, valid, size == null ? Range.of(1, Integer.MAX_VALUE) : size);
+        }
+        public <T> ConfigValue<T> define(List<String> path, Supplier<T> defaults, Predicate<Object> valid, Class<?> type) {
+            return define(join(path), defaults.get(), v -> type.isInstance(v) && valid.test(v));
+        }
+        public <T extends Enum<T>> EnumValue<T> defineEnum(String name, T value, Predicate<Object> valid) {
+            return new EnumValue<>(this, name, value, valid);
+        }
+        public <T extends Enum<T>> EnumValue<T> defineEnum(String name, T value, Collection<T> allowed) {
+            var choices = List.copyOf(allowed);
+            var result = defineEnum(name, value, choices::contains);
+            result.range = choices.toString();
+            return result;
+        }
+        @SafeVarargs public final <T extends Enum<T>> EnumValue<T> defineEnum(String name, T value, T... allowed) {
+            return defineEnum(name, value, List.of(allowed));
+        }
+        public <T extends Enum<T>> EnumValue<T> defineEnum(String name, Supplier<T> value, Predicate<Object> valid, Class<T> type) {
+            return defineEnum(name, type.cast(value.get()), valid);
+        }
+        public <T extends Comparable<? super T>> ConfigValue<T> defineInRange(String name, T value, T min, T max, Class<T> type) {
+            var bounds = new Range<>(type, min, max);
+            var result = define(name, value, bounds);
+            result.range(bounds);
+            return result;
+        }
+        public <T extends Comparable<? super T>> ConfigValue<T> defineInRange(String name, Supplier<T> value, T min, T max, Class<T> type) {
+            return defineInRange(name, value.get(), min, max, type);
+        }
+        public <T extends Enum<T>> EnumValue<T> defineEnum(List<String> name, T value, Predicate<Object> valid) {
+            return new EnumValue<>(this, join(name), value, valid);
+        }
+        public <T extends Enum<T>> EnumValue<T> defineEnum(List<String> name, T value, Collection<T> allowed) {
+            var choices = List.copyOf(allowed);
+            var result = defineEnum(join(name), value, choices::contains);
+            result.range = choices.toString();
+            return result;
+        }
+        @SafeVarargs public final <T extends Enum<T>> EnumValue<T> defineEnum(List<String> name, T value, T... allowed) {
+            return defineEnum(join(name), value, List.of(allowed));
+        }
+        public <T extends Enum<T>> EnumValue<T> defineEnum(List<String> name, Supplier<T> value, Predicate<Object> valid, Class<T> type) {
+            return defineEnum(join(name), type.cast(value.get()), valid);
+        }
+        public <T extends Comparable<? super T>> ConfigValue<T> defineInRange(List<String> name, T value, T min, T max, Class<T> type) {
+            return defineInRange(join(name), value, min, max, type);
+        }
+        public <T extends Comparable<? super T>> ConfigValue<T> defineInRange(List<String> name, Supplier<T> value, T min, T max, Class<T> type) {
+            return defineInRange(join(name), value.get(), min, max, type);
         }
         public <T> org.apache.commons.lang3.tuple.Pair<T, ModConfigSpec> configure(Function<Builder,T> factory) {
             return org.apache.commons.lang3.tuple.Pair.of(factory.apply(this), build());

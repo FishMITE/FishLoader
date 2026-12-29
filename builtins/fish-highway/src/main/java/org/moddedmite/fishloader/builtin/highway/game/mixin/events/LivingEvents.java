@@ -188,6 +188,7 @@ public abstract class LivingEvents {
         var self = (EntityLivingBase)(Object)this;
         fish$hit.setNewDamage(result.getAmountOfHealthLost());
         var post = new LivingDamageEvent.Post(self, fish$hit);
+        if (result.entityLostHealth()) ((net.neoforged.neoforge.common.extensions.ILivingEntityExtension)self).onDamageTaken(fish$hit);
         if (!self.worldObj.isRemote && result.entityLostHealth()) EnchantmentHooks.afterHit(self, damage);
         EVENT_BUS.post(post);
     }
@@ -202,5 +203,13 @@ public abstract class LivingEvents {
     @Inject(method = "jump", at = @At("RETURN"))
     private void fish$jump(CallbackInfo ci) {
         EVENT_BUS.post(new LivingEvent.LivingJumpEvent((EntityLivingBase)(Object)this));
+    }
+
+    @Inject(method="swingArm", at=@At("HEAD"), cancellable=true)
+    private void highway$swing(CallbackInfo ci) {
+        var entity = (EntityLivingBase)(Object)this;
+        var held = entity.getHeldItemStack();
+        if (held != null && ((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)held)
+                .onEntitySwing(entity, net.minecraft.world.InteractionHand.MAIN_HAND)) ci.cancel();
     }
 }

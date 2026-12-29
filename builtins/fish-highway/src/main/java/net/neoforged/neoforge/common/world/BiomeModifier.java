@@ -12,6 +12,8 @@ public interface BiomeModifier {
         void removeCarver(Identifier carver);
         void addSpawn(Identifier entity, int weight, int min, int max);
         void removeSpawn(Identifier entity);
+        void addSpawnCost(Identifier entity, double charge, double energyBudget);
+        void removeSpawnCost(Identifier entity);
         void addFeature(Identifier step, Identifier feature);
         void removeFeature(Identifier step, Identifier feature);
     }

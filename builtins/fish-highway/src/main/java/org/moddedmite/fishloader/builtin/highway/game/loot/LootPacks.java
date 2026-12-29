@@ -147,6 +147,11 @@ public final class LootPacks {
     private record Capture(World world, Object owner, List<EntityItem> items) {}
     private static final ScopedValue<Capture> CAPTURE = ScopedValue.newInstance();
 
+    /** Native loot modifiers run before the victim's final drop collection. */
+    public static boolean captureFor(Entity owner, EntityItem item) {
+        return CAPTURE.isBound() && CAPTURE.get().owner == owner && CAPTURE.get().items.add(item);
+    }
+
     public static boolean capture(World world, Entity entity) {
         return CAPTURE.isBound() && CAPTURE.get().world == world && entity instanceof EntityItem item
                 && CAPTURE.get().items.add(item);

@@ -1,6 +1,11 @@
 package net.neoforged.neoforge.common.extensions;
 
-import net.minecraft.Entity;
+import java.util.Collection;
+import net.minecraft.*;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.*;
+import net.neoforged.neoforge.fluids.*;
 import net.neoforged.neoforge.capabilities.EntityCapability;
 
 public interface IEntityExtension {
@@ -26,4 +31,58 @@ public interface IEntityExtension {
 
     default boolean shouldRiderSit() { return true; }
     default boolean canRiderInteract() { return true; }
+
+    default NBTTagCompound getPersistentData() {
+        return ((org.moddedmite.fishloader.builtin.highway.game.attachment.PersistentData)this).highway$persistentData();
+    }
+    private org.moddedmite.fishloader.builtin.highway.game.events.LevelMembership membership() {
+        return (org.moddedmite.fishloader.builtin.highway.game.events.LevelMembership)this;
+    }
+    default Collection<EntityItem> captureDrops() { return membership().highway$drops(); }
+    /** Swap the drop sink. Restore the returned collection in a finally block. */
+    default Collection<EntityItem> captureDrops(Collection<EntityItem> drops) { return membership().highway$drops(drops); }
+    default boolean isAddedToLevel() { return membership().highway$added(); }
+    default void onAddedToLevel() {}
+    default void onRemovedFromLevel() {}
+    default void copyAttachmentsFrom(Entity source, boolean death) {
+        org.moddedmite.fishloader.builtin.highway.game.attachment.AttachmentStorage.copy(source, this, death);
+    }
+    Entity[] getParts();
+    default boolean isMultipartEntity() { return getParts() != null; }
+    default boolean canTrample(BlockState state, BlockPos pos, float distance, World level) { return true; }
+    default boolean isPushedByFluid(Fluid fluid) { return ((Entity)this).isPushedByWater(); }
+    default boolean canFluidExtinguish(Fluid fluid) { return fluid == Fluids.WATER || fluid.settings.extinguishes(); }
+    default double getFluidMotionScale(Fluid fluid) { return fluid.settings.push(); }
+    default Fluid getFirstEyeInFluid() { return getEyeInFluid(); }
+    default boolean isEyeInFluid(Fluid fluid) { return !fluid.isEmpty() && getEyeInFluid() == fluid; }
+    default boolean isInFluidMatching(InFluidPredicate<Entity> predicate) {
+        return isInFluidMatching((Entity)this, predicate);
+    }
+    default <T extends Entity> boolean isInFluidMatching(T entity, InFluidPredicate<T> predicate) {
+        return !FluidContact.highest(entity, predicate, true).isEmpty();
+    }
+    default boolean isEyeInFluidMatching(InFluidPredicate<Entity> predicate) {
+        return isEyeInFluidMatching((Entity)this, predicate);
+    }
+    default <T extends Entity> boolean isEyeInFluidMatching(T entity, InFluidPredicate<T> predicate) {
+        var fluid = FluidContact.eye(entity);
+        return !fluid.isEmpty() && predicate.test(entity,
+                net.minecraft.core.registries.BuiltInRegistries.FLUID.wrapAsHolder(fluid), FluidContact.depth(entity, fluid));
+    }
+    default Fluid getMaxHeightFluid() { return getMaxHeightFluidMatching((e, f, h) -> true); }
+    default Fluid getMaxHeightFluid(net.minecraft.tags.TagKey<Fluid> tag) {
+        return getMaxHeightFluidMatching((e, f, h) -> f.is(tag));
+    }
+    default Fluid getMaxHeightFluidMatching(InFluidPredicate<Entity> predicate) {
+        return FluidContact.highest((Entity)this, predicate, false);
+    }
+    default boolean isInShallowLiquid() {
+        var eye = getEyeInFluid();
+        return isInFluidMatching((e, f, h) -> f.value() != eye);
+    }
+
+    default net.minecraft.world.entity.MobCategory getClassification(boolean forSpawnCount) {
+        return org.moddedmite.fishloader.builtin.highway.game.Highway.getEntityType(((Entity)this).getClass())
+                .map(net.minecraft.world.entity.EntityType::getCategory).orElse(net.minecraft.world.entity.MobCategory.MISC);
+    }
 }

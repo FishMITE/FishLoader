@@ -19,4 +19,10 @@ public abstract class FlatModelMixin {
         var tint = net.neoforged.neoforge.client.event.RegisterColorHandlersEvent.ItemColors.of((Item)(Object)this);
         if (tint != null) ci.setReturnValue(tint.applyAsInt(stack, pass));
     }
+
+    @Inject(method = "getIconFromSubtypeForRenderPass", at = @At("HEAD"), cancellable = true)
+    private void highway$pass(int subtype, int pass, CallbackInfoReturnable<Icon> ci) {
+        var layers = ClientModels.layers((Item)(Object)this);
+        if (pass >= 0 && pass < layers.size()) ci.setReturnValue(layers.get(pass));
+    }
 }

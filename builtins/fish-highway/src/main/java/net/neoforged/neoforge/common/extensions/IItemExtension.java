@@ -1,6 +1,9 @@
 package net.neoforged.neoforge.common.extensions;
 
 import net.minecraft.*;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.item.enchantment.EnchantmentDefinition;
+import net.minecraft.world.InteractionHand;
 import net.neoforged.neoforge.common.*;
 import static net.neoforged.neoforge.common.ItemAbilities.*;
 
@@ -41,16 +44,131 @@ public interface IItemExtension {
     }
 
     default boolean canPerformAction(ItemStack stack, ItemAbility action) {
+        if (this instanceof ItemFlintAndSteel) return DEFAULT_FLINT_ACTIONS.contains(action);
+        if (this instanceof ItemFireball) return DEFAULT_FIRECHARGE_ACTIONS.contains(action);
         if (this instanceof ItemShears) return DEFAULT_SHEARS_ACTIONS.contains(action);
         return action == BOW_SHOOT && this instanceof ItemBow
                 || action == ARROW_AMMO && this instanceof ItemArrow
                 || action == FISHING_ROD_CAST && this instanceof ItemFishingRod
                 || action == AXE_DIG && this instanceof ItemAxe
                 || action == PICKAXE_DIG && this instanceof ItemPickaxe
-                || action == SHOVEL_DIG && this instanceof ItemShovel
-                || action == HOE_DIG && this instanceof ItemHoe
+                || (action == SHOVEL_DIG || action == SHOVEL_DOUSE) && this instanceof ItemShovel
+                || action == HOE_DIG && (this instanceof ItemHoe || this instanceof ItemMattock)
                 || action == SWORD_DIG && this instanceof ItemSword;
     }
 
-    default ToolUseResult useOn(ToolUseContext context) { return ToolUseResult.PASS; }
+    default ToolUseResult useOn(ToolUseContext context) {
+        var stack = context.getItemInHand();
+        if (canPerformAction(stack,FIRESTARTER_LIGHT)) {
+            var result = context.tryModifyBlock(FIRESTARTER_LIGHT, this instanceof ItemFireball ? 0 : 1);
+            if (result == ToolUseResult.SUCCESS) {
+                var player = context.getPlayer();
+                if (context.getLevel().isRemote) player.swingArm();
+                else {
+                    if (this instanceof ItemFireball && !player.inCreativeMode()) player.convertOneOfHeldItem(null);
+                    context.getLevel().playSoundAtEntity(player,"fire.ignite",1F,1F);
+                }
+            }
+            return result;
+        }
+        if (canPerformAction(stack,HOE_DIG)) return context.tryModifyBlock(HOE_DIG,50);
+        if (canPerformAction(stack,SHOVEL_DOUSE)) return context.tryModifyBlock(SHOVEL_DOUSE,1);
+        if (canPerformAction(stack,SHEARS_TRIM)) return context.tryModifyBlock(SHEARS_TRIM,1);
+        return ToolUseResult.PASS;
+    }
+
+    default ToolUseResult onItemUseFirst(ItemStack stack, ToolUseContext context) {
+        return ToolUseResult.PASS;
+    }
+
+    default boolean doesSneakBypassUse(ItemStack stack, World level, BlockPos pos, EntityPlayer player) {
+        return false;
+    }
+
+    default boolean onLeftClickEntity(ItemStack stack, EntityPlayer player, Entity target) {
+        return false;
+    }
+
+    default boolean onDroppedByPlayer(ItemStack stack, EntityPlayer player) {
+        return true;
+    }
+
+    default boolean onEntitySwing(ItemStack stack, EntityLivingBase entity, InteractionHand hand) {
+        return false;
+    }
+
+    default void onStopUsing(ItemStack stack, EntityLivingBase entity, int remaining) {
+    }
+
+    default boolean canContinueUsing(ItemStack stack, ItemStack next) {
+        return next != null && stack.getItem() == next.getItem() && stack.getItemSubtype() == next.getItemSubtype();
+    }
+
+    default boolean shouldCauseBlockBreakReset(ItemStack stack, ItemStack next) {
+        return !canContinueUsing(stack, next) || !ItemStack.areItemStackTagsEqual(stack, next);
+    }
+
+    default boolean shouldCauseReequipAnimation(ItemStack stack, ItemStack next, boolean slotChanged) {
+        return slotChanged || !ItemStack.areItemStacksEqual(stack, next);
+    }
+
+    default int getEntityLifespan(ItemStack stack, World level) {
+        return org.moddedmite.fishloader.builtin.highway.game.registry.datamaps.MiteDataMaps.lifetime(stack);
+    }
+
+    default boolean onEntityItemUpdate(ItemStack stack, EntityItem entity) {
+        return false;
+    }
+
+    default boolean canBeHurtBy(ItemStack stack, DamageSource source) {
+        return ((Item)this).isHarmedBy(source);
+    }
+
+    default String getCreatorModId(ItemStack stack) {
+        var key = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem());
+        return key == null ? null : key.getNamespace();
+    }
+
+    default ItemStack getCraftingRemainder(ItemStack stack) {
+        var item = (Item)this;
+        return item.hasContainerItem() ? new ItemStack(item.getContainerItem()) : null;
+    }
+
+    default boolean hasCustomEntity(ItemStack stack) {
+        return false;
+    }
+
+    default Entity createEntity(World level, Entity original, ItemStack stack) {
+        return null;
+    }
+
+    default void onDestroyed(EntityItem entity, DamageSource source) {}
+
+    default int getMaxStackSize(ItemStack stack) {
+        return ((Item)this).getItemStackLimit(stack.getItemSubtype(), stack.getItemDamage());
+    }
+
+    int getMaxDamage(ItemStack stack);
+    default boolean isDamageable(ItemStack stack) { return ((Item)this).isDamageable(); }
+    default boolean isDamaged(ItemStack stack) { return isDamageable(stack) && getDamage(stack) > 0; }
+    default int getDamage(ItemStack stack) {
+        return ((org.moddedmite.fishloader.builtin.highway.game.item.StackDamage)(Object)stack).highway$damage();
+    }
+    default void setDamage(ItemStack stack, int damage) {
+        ((org.moddedmite.fishloader.builtin.highway.game.item.StackDamage)(Object)stack).highway$damage(damage);
+    }
+    default int damageItem(ItemStack stack, int amount, EntityLivingBase owner, DamageSource source) { return amount; }
+
+    default boolean supportsEnchantment(ItemStack stack, EnchantmentDefinition enchantment) {
+        var registry = net.minecraft.core.registries.BuiltInRegistries.ITEM;
+        var key = registry.getKey(stack.getItem());
+        return key != null && enchantment.supportedItems().contains(registry, key);
+    }
+
+    default boolean isPrimaryItemFor(ItemStack stack, EnchantmentDefinition enchantment) {
+        var registry = net.minecraft.core.registries.BuiltInRegistries.ITEM;
+        var key = registry.getKey(stack.getItem());
+        return key != null && supportsEnchantment(stack, enchantment)
+                && enchantment.primaryItems().map(items -> items.contains(registry, key)).orElse(true);
+    }
 }

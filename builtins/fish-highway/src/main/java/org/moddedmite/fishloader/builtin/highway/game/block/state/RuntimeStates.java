@@ -16,6 +16,8 @@ public final class RuntimeStates {
     private final Block[] blocks;
     private final java.util.IdentityHashMap<Block, Integer> bases = new java.util.IdentityHashMap<>();
     private final long end;
+    private final boolean adjacentPaths;
+    public static boolean hasAdjacentPaths() { return frozen != null && frozen.adjacentPaths; }
 
     public static void initialize() { frozen = new RuntimeStates(); }
 
@@ -38,6 +40,7 @@ public final class RuntimeStates {
             next += count;
         }
         end = next;
+        adjacentPaths = Arrays.stream(blocks).anyMatch(block -> BlockOverrides.of(block).adjacent());
     }
 
     public static boolean extended(Block block) {

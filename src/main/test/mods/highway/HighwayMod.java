@@ -740,6 +740,10 @@ public final class HighwayMod implements ModInitializer {
 
     private static final class Storage extends TileEntity {
         private Storage(int x) { xCoord = x; }
+
+        @Override public net.neoforged.neoforge.model.data.ModelData getModelData() {
+            return net.neoforged.neoforge.model.data.ModelData.of(CopperOre.ACTIVE, getPersistentData().getBoolean("active"));
+        }
     }
 
     static final class ConflictingStorage extends TileEntity {}
@@ -902,6 +906,14 @@ public final class HighwayMod implements ModInitializer {
     }
 
     static final class CopperOre extends Block implements EntityBlock {
+        static final net.neoforged.neoforge.model.data.ModelProperty<Boolean> ACTIVE =
+                new net.neoforged.neoforge.model.data.ModelProperty<>();
+
+        @Override public BlockState getModelState(BlockState state, net.neoforged.neoforge.model.data.ModelData data,
+                                                   net.minecraft.EnumFace face) {
+            return Boolean.TRUE.equals(data.get(ACTIVE)) ? state.setValue(LIT, true) : state;
+        }
+
         @Override public int dropBlockAsEntityItem(net.minecraft.BlockBreakInfo info) {
             if (info.world == null) return 17;
             return super.dropBlockAsEntityItem(info);

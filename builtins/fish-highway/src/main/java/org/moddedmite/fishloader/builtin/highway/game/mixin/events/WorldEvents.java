@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.events;
 
+import org.moddedmite.fishloader.builtin.highway.game.events.Placement;
 import com.llamalad7.mixinextras.injector.wrapoperation.*;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.Share;
@@ -36,12 +37,31 @@ public abstract class WorldEvents implements PoiManager.Access {
     @Inject(method="spawnEntityInWorld", at=@At("HEAD"), cancellable=true)
     private void fish$join(Entity entity, CallbackInfoReturnable<Boolean> ci) {
         World world = (World)(Object)this;
-        if (DropCapture.capture(world, entity)) {
+        if (DropCapture.capture(world, entity) || Placement.captureDrop(world,entity)) {
             ci.setReturnValue(true);
             return;
         }
+        if (!world.isRemote && entity.getClass() == EntityItem.class) {
+            var stack = (net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)((EntityItem)entity).getEntityItem();
+            if (stack != null && stack.hasCustomEntity()) {
+                var replacement = stack.createEntity(world, entity);
+                if (replacement != null && replacement != entity) {
+                    if (replacement.getClass() == EntityItem.class || replacement.worldObj != world)
+                        throw new IllegalArgumentException("Custom dropped entity must be a custom type in the same level");
+                    boolean spawned = world.spawnEntityInWorld(replacement);
+                    if (spawned) entity.setDead();
+                    ci.setReturnValue(spawned);
+                    return;
+                }
+            }
+        }
         if (!JoinAdmission.approved(entity, world) && EVENT_BUS.post(new EntityJoinLevelEvent(entity, world)).isCanceled())
             ci.setReturnValue(false);
+    }
+
+    @Inject(method="onEntityAdded", at=@At("RETURN"))
+    private void highway$added(Entity entity, CallbackInfo ci) {
+        ((org.moddedmite.fishloader.builtin.highway.game.events.LevelMembership)entity).highway$membership(true);
     }
 
     @Inject(method="onEntityRemoved", at=@At("RETURN"))
@@ -53,6 +73,7 @@ public abstract class WorldEvents implements PoiManager.Access {
         }
         if (entity instanceof org.moddedmite.fishloader.builtin.highway.game.item.EnchantmentHooks.Equipped equipped)
             equipped.highway$clearLocationEffects();
+        ((org.moddedmite.fishloader.builtin.highway.game.events.LevelMembership)entity).highway$membership(false);
         EVENT_BUS.post(new EntityLeaveLevelEvent(entity, (World)(Object)this));
     }
 

@@ -3,6 +3,7 @@ package net.neoforged.neoforge.common.data;
 import com.google.gson.*;
 import com.mojang.serialization.*;
 import java.util.*;
+import net.neoforged.neoforge.common.world.BiomeModifiers.SpawnCost;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.*;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.BiomeEdits;
@@ -34,10 +35,14 @@ public final class ModifierData {
     private static JsonObject rule(String type, String field, String target) {
         var json = new JsonObject();
         json.addProperty("type",type);
+        json.addProperty(field, selector(target));
+        return json;
+    }
+
+    private static String selector(String target) {
         boolean tag = target.startsWith("#");
         var id = Identifier.parse(tag ? target.substring(1) : target);
-        json.addProperty(field,(tag ? "#" : "") + id);
-        return json;
+        return (tag ? "#" : "") + id;
     }
 
     public static ModifierData addItem(Identifier item, int count) {
@@ -115,5 +120,23 @@ public final class ModifierData {
         }
         if (!list.isEmpty()) json.add("categories",list);
         return new ModifierData(json);
+    }
+
+    private static JsonObject spawnCosts(String type, String biome, String... entities) {
+        if (entities.length == 0) throw new IllegalArgumentException("No entity types");
+        var json = rule(type, "biomes", biome);
+        var targets = new JsonArray();
+        for (String entity : entities) targets.add(selector(entity));
+        json.add("entity_types", targets);
+        return json;
+    }
+    public static ModifierData addSpawnCosts(String biome, double charge, double energyBudget, String... entities) {
+        var json = spawnCosts("fish:add_spawn_costs", biome, entities);
+        var cost = new SpawnCost(charge, energyBudget);
+        json.add("spawn_cost", SpawnCost.CODEC.encodeStart(JsonOps.INSTANCE, cost).getOrThrow());
+        return new ModifierData(json);
+    }
+    public static ModifierData removeSpawnCosts(String biome, String... entities) {
+        return new ModifierData(spawnCosts("fish:remove_spawn_costs", biome, entities));
     }
 }

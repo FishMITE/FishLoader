@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
+import org.moddedmite.fishloader.builtin.highway.game.block.state.BlockOverrides;
 import net.minecraft.Block;
 import org.moddedmite.fishloader.builtin.highway.game.loot.LootPacks;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -34,7 +35,7 @@ public abstract class BreakStateMixin implements LootPacks.BreakAccess {
 
     @Inject(method = "<init>(Lnet/minecraft/World;III)V", at = @At("RETURN"))
     private void highway$capture(World world, int x, int y, int z, CallbackInfo ci) {
-        if (LootPacks.bound(block) || !BlockItemState.properties(block).isEmpty()) {
+        if (block != null && (LootPacks.bound(block) || !BlockItemState.properties(block).isEmpty() || BlockOverrides.of(block).experience())) {
             var state = ((WorldBlockStateAccess) world).getBlockState(new BlockPos(x, y, z));
             if (state.getBlock() == block) highway$broken = state;
         }

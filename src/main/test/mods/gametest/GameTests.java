@@ -1,6 +1,7 @@
 package example;
 
 import net.minecraft.Block;
+import static net.neoforged.neoforge.common.world.BiomeModifiers.checkSpawnCosts;
 import net.minecraft.Item;
 import net.minecraft.ItemStack;
 import net.minecraft.core.registries.Registries;
@@ -271,5 +272,34 @@ public final class GameTests implements net.fabricmc.api.ModInitializer {
             });
             h.runAfterDelay(4,()->leaked=true);
         } else h.startSequence().thenIdle(1).thenExecute(()->h.assertTrue(!leaked,"Leaked callback")).thenSucceed();
+    }
+
+    @TestHolder("sequence")
+    @GameTest @EmptyTemplate(floor=true)
+    static void sequence(ExtendedGameTestHelper h) {
+        var player = h.makeTickingMockServerPlayerInCorner(net.minecraft.EnumGameType.SURVIVAL);
+        h.pulseRedstone(1, 0, 1, 2);
+        h.startSequence(() -> player)
+                .thenWaitUntil(2, p -> h.assertTrue(p.ticksExisted >= 2, "Player must tick"))
+                .thenExecute(p -> h.assertBlock(new BlockPos(1, 0, 1), b -> b == null, "Pulse still active"))
+                .thenMap(p -> p.ticksExisted)
+                .thenIdle(2)
+                .thenExecute(ticks -> h.assertValueEqual(player.ticksExisted, ticks + 2, "Tick delta"))
+                .thenSucceed();
+    }
+
+    @TestHolder("costs")
+    @GameTest @EmptyTemplate(floor=true)
+    static void costs(GameTestHelper h) {
+        var source = h.spawn(new net.minecraft.EntityCow(h.getLevel()), 0, 0, 0);
+        var cow = new net.minecraft.EntityCow(h.getLevel());
+        cow.setPosition(source.posX + 1, source.posY, source.posZ);
+        h.assertTrue(!checkSpawnCosts(cow), "Near cow exceeds biome budget");
+        cow.setPosition(source.posX + 2, source.posY, source.posZ);
+        h.assertTrue(checkSpawnCosts(cow), "Distant cow fits biome budget");
+        var pig = new net.minecraft.EntityPig(h.getLevel());
+        pig.setPosition(source.posX, source.posY, source.posZ);
+        h.assertTrue(checkSpawnCosts(pig), "Removed pig cost");
+        h.succeed();
     }
 }

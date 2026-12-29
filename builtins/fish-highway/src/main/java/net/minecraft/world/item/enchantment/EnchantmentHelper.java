@@ -69,10 +69,8 @@ public final class EnchantmentHelper {
     }
 
     public static boolean supports(EnchantmentDefinition definition, ItemStack stack, boolean table) {
-        var items = BuiltInRegistries.ITEM;
-        var id = items.getKey(stack.getItem());
-        return id != null && definition.supportedItems().contains(items, id)
-                && (!table || definition.primaryItems().orElse(definition.supportedItems()).contains(items, id));
+        var extension = (IItemStackExtension)(Object)stack;
+        return table ? extension.isPrimaryItemFor(definition) : extension.supportsEnchantment(definition);
     }
 
     /** Validated upgrades preserve unresolved component entries. Raw setters remain available for migration. */

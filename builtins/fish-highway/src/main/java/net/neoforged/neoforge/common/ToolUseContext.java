@@ -1,6 +1,7 @@
 package net.neoforged.neoforge.common;
 
 import net.minecraft.*;
+import org.moddedmite.fishloader.builtin.highway.game.events.Placement;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.WorldBlockStateAccess;
 import net.minecraft.world.level.block.state.BlockState;
@@ -20,6 +21,7 @@ public final class ToolUseContext {
     private final EnumFace face;
     private final float x, y, z, partial;
     private boolean active = true;
+    private boolean veto;
     private ToolUseResult result;
 
     private ToolUseContext(EntityPlayer player, RaycastCollision hit, float partial) {
@@ -47,9 +49,18 @@ public final class ToolUseContext {
     public float getHitZ() { return z; }
 
     public static ToolUseResult dispatch(EntityPlayer player, RaycastCollision hit, float partial) {
+        return dispatch(player, hit, partial, false);
+    }
+
+    public static ToolUseResult dispatch(EntityPlayer player, RaycastCollision hit, float partial, boolean first) {
+        return Placement.use(player.worldObj,player,hit.face_hit,() -> invoke(player,hit,partial,first));
+    }
+
+    private static ToolUseResult invoke(EntityPlayer player, RaycastCollision hit, float partial, boolean first) {
         var context = new ToolUseContext(player, hit, partial);
         try {
-            var response = ((IItemExtension) context.item).useOn(context);
+            var response = first ? ((IItemStackExtension)(Object)context.stack).onItemUseFirst(context)
+                    : ((IItemExtension) context.item).useOn(context);
             return context.result == null ? response : context.result;
         } finally {
             context.active = false;
@@ -76,18 +87,28 @@ public final class ToolUseContext {
         if (!tool.canPerformAction(action)) return result = PASS;
         result = DENY;
         if (!valid()) return DENY;
-        var event = NeoForge.EVENT_BUS.post(new BlockToolModificationEvent(this, action));
-        if (event.isCanceled()) return DENY;
-        var next = event.getFinalState();
-        if (next == state) next = state.getToolModifiedState(this, action, world.isRemote);
+        veto = false;
+        var next = state.getToolModifiedState(this, action, world.isRemote);
+        if (veto) return DENY;
         if (!valid() || !tool.canPerformAction(action)) return DENY;
         if (next == null || state.equals(next)) return result = PASS;
-        if (next.block() != state.block()) return DENY;
         if (!world.isRemote) {
             if (!((WorldBlockStateAccess) world).setBlock(pos, next, 3)) return DENY;
             if (wear > 0 && player.getHeldItemStack() == stack && stack.getItem() == item)
                 player.tryDamageHeldItem(DamageSource.generic, wear);
         }
         return result = SUCCESS;
+    }
+
+    public BlockState resolveModification(BlockState original, ItemAbility action, boolean simulate) {
+        var event = NeoForge.EVENT_BUS.post(new BlockToolModificationEvent(original,this,action,simulate));
+        if (event.isCanceled()) {
+            veto = true;
+            return null;
+        }
+        if (event.getFinalState() != original) return event.getFinalState();
+        if (original.isAir() || !((IItemStackExtension)(Object)stack).canPerformAction(action)) return null;
+        return ((net.neoforged.neoforge.common.extensions.IBlockExtension)original.getBlock())
+                .getToolModifiedState(original,this,action,simulate);
     }
 }

@@ -67,6 +67,7 @@ final class EventHostTest {
         check(level.spawnEntityInWorld(player), "initial entry");
         manager.playerEntityList.add(player);
         try {
+            extensions(level, player);
             var inventory = PlayerInventoryWrapper.of(player);
             var sticks = ItemResource.of(Item.stick);
             try (var tx = Transaction.openRoot()) {
@@ -98,6 +99,7 @@ final class EventHostTest {
             CombatHostTest.verify(level, player);
             experience(player);
             items(player);
+            toolPlacement(level, player);
             placement(level, player);
             growth(level);
             var replacement = manager.respawnPlayer(player, 0, false);
@@ -252,6 +254,94 @@ final class EventHostTest {
             Block.doorWood.is_being_placed = false;
             for (int y = 180; y <= 181; y++) world.setBlock(11,y,10,0,0,0);
             for (int y = 181; y >= 179; y--) world.setBlock(11,y,11,0,0,0);
+        }
+    }
+
+    private static void extensions(WorldServer level, ServerPlayer player) {
+        var entity = (net.neoforged.neoforge.common.extensions.IEntityExtension)player;
+        check(entity.isAddedToLevel(), "player not attached");
+        var drops = new ArrayList<EntityItem>();
+        var old = entity.captureDrops(drops);
+        try {
+            var dropped = player.dropItemStack(new ItemStack(Item.stick));
+            check(drops.size() == 1 && drops.getFirst() == dropped
+                    && !containsInstance(level.loadedEntityList, dropped), "drop escaped capture");
+            var data = (net.neoforged.neoforge.common.extensions.IEntityExtension)dropped;
+            data.getPersistentData().setInteger("test", 19);
+            dropped.age = 47000;
+            var tag = new NBTTagCompound();
+            dropped.writeToNBT(tag);
+            data.getPersistentData().setInteger("test", 20);
+            var restored = new EntityItem(level);
+            restored.readFromNBT(tag);
+            check(restored.age == 47000 && ((net.neoforged.neoforge.common.extensions.IEntityExtension)restored)
+                    .getPersistentData().getInteger("test") == 19, "item age or entity data lost");
+            var tile = new TileEntityChest();
+            var extension = (net.neoforged.neoforge.common.extensions.IBlockEntityExtension)tile;
+            extension.getPersistentData().setInteger("test", 23);
+            var saved = new NBTTagCompound();
+            tile.writeToNBT(saved);
+            extension.getPersistentData().setInteger("test", 24);
+            extension.handleUpdateTag(saved);
+            check(extension.getPersistentData().getInteger("test") == 23, "tile data lost");
+        } finally {
+            check(entity.captureDrops(old) == drops, "nested capture restore");
+        }
+    }
+
+    private static void toolPlacement(WorldServer world, ServerPlayer player) {
+        var pos = new BlockPos(9,180,8);
+        var hit = new RaycastCollision(new Raycast(world),9,180,8,EnumFace.TOP,Vec3.createVectorHelper(9.5,181,8.5));
+        var original = player.getHeldItemStack();
+        var tool = new ItemStack(Item.flintAndSteel);
+        player.setHeldItemStack(tool);
+        world.setBlock(9,180,8,Block.stone.blockID,0,0);
+        world.setBlock(10,180,8,Block.chest.blockID,2,0);
+        var chest = (TileEntityChest)world.getBlockTileEntity(10,180,8);
+        chest.setInventorySlotContents(0,new ItemStack(Item.stick,7,0));
+        ((net.neoforged.neoforge.common.extensions.IBlockEntityExtension)chest).getPersistentData().setInteger("test",42);
+        int[] count = {0};
+        EVENT_BUS.addListener(BlockEvent.BlockToolModificationEvent.class, event -> {
+            if (event.getPlayer() != player || !event.getPos().equals(pos)) return;
+            check(event.getItemAbility() == net.neoforged.neoforge.common.ItemAbilities.FIRESTARTER_LIGHT, "fire action");
+            if (count[0]++ == 0) { event.setCanceled(true); return; }
+            if (count[0] == 2) {
+                world.setBlock(10,180,8,Block.dirt.blockID,0,3);
+                world.setBlock(10,181,8,Block.stone.blockID,0,2);
+                world.setBlockMetadataWithNotify(10,181,8,1,3);
+            }
+            event.setFinalState(net.minecraft.world.level.block.state.BlockState.of(Block.dirt,0));
+        });
+        EVENT_BUS.addListener(BlockEvent.EntityPlaceEvent.class, event -> {
+            if (event.getEntity() != player || !event.getPos().equals(pos.offset(1,0,0))) return;
+            var snapshots = ((BlockEvent.EntityMultiPlaceEvent)event).getReplacedBlockSnapshots();
+            check(snapshots.size() == 3 && snapshots.getFirst().getFlags() == 3
+                    && snapshots.getFirst().getCurrentState().getBlock() == Block.dirt
+                    && snapshots.getFirst().recreateBlockEntity() instanceof TileEntityChest
+                    && tool.getItemDamage() == 0, "multi-place preview");
+            event.setCanceled(true);
+        });
+        try {
+            for (int i = 0; i < 3; i++) {
+                var result = net.neoforged.neoforge.common.ToolUseContext.dispatch(player, hit, 1F);
+                boolean commit = i == 2;
+                check(count[0] == i+1 && result == (commit ? net.neoforged.neoforge.common.ToolUseResult.SUCCESS
+                        : net.neoforged.neoforge.common.ToolUseResult.DENY), "tool result " + result + "/" + count[0]);
+                check(world.getBlock(9,180,8) == (commit ? Block.dirt : Block.stone)
+                        && world.isAirBlock(10,181,8) && player.getHeldItemStack() == tool
+                        && tool.getItemDamage() == (commit ? 1 : 0), "tool state or wear");
+                var restored = (TileEntityChest)world.getBlockTileEntity(10,180,8);
+                check(restored.getStackInSlot(0).stackSize == 7 && world.getBlockMetadata(10,180,8) == 2
+                        && ((net.neoforged.neoforge.common.extensions.IBlockEntityExtension)restored)
+                        .getPersistentData().getInteger("test") == 42, "chest rollback");
+            }
+        } finally {
+            player.setHeldItemStack(original);
+            var tile = world.getBlockTileEntity(10,180,8);
+            if (tile instanceof TileEntityChest c) c.setInventorySlotContents(0,null);
+            world.setBlock(10,180,8,0,0,0);
+            world.setBlock(10,181,8,0,0,0);
+            world.setBlock(9,180,8,0,0,0);
         }
     }
 }
