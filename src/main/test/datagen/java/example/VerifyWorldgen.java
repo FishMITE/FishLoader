@@ -88,7 +88,7 @@ public final class VerifyWorldgen {
         // Emit only stems to verify diagnostics, then satisfy all links from an explicit pack root.
         var output = new net.minecraft.data.PackOutput(root.resolveSibling("dimension-links-test"));
         var stem = org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenRegistries.LEVEL_STEM;
-        var provider = new net.neoforged.neoforge.data.DatapackBuiltinEntriesProvider(output,original.lookup(),Set.of("example"))
+        var provider = new net.neoforged.neoforge.common.data.DatapackBuiltinEntriesProvider(output,original.lookup(),Set.of("example"))
                 .add(stem.key(),stem.codec());
         var incomplete = new net.minecraft.data.DataGenerator(output);
         incomplete.addProvider("example/server",provider);

@@ -209,16 +209,21 @@ public record BuiltinExports(String module, boolean parent) {
                 "net.neoforged.neoforge.common.data.DataMapProvider",
                 "net.neoforged.neoforge.common.data.ModifierData",
                 "net.neoforged.neoforge.common.data.GlobalLootModifierProvider",
+                "net.neoforged.neoforge.common.data.JsonCodecProvider",
                 "net.neoforged.neoforge.common.data.LanguageProvider",
                 "net.neoforged.neoforge.common.data.SoundDefinitionsProvider",
                 "net.minecraft.data.advancements.AdvancementProvider", "net.minecraft.data.advancements.AdvancementSubProvider",
+                "net.minecraft.data.metadata.PackMetadataGenerator",
                 "net.neoforged.neoforge.common.data.BlockTagsProvider",
                 "net.neoforged.neoforge.common.data.ItemTagsProvider",
                 "net.minecraft.data.DataProvider", "net.minecraft.data.DataGenerator",
                 "net.minecraft.data.PackOutput", "net.minecraft.data.CachedOutput", "net.minecraft.data.HashCache",
                 "net.neoforged.neoforge.common.data.ExistingFileHelper",
-                "net.neoforged.neoforge.data.DatapackBuiltinEntriesProvider",
-                "net.neoforged.neoforge.data.event.GatherDataEvent"));
+                "net.neoforged.neoforge.common.data.DatapackBuiltinEntriesProvider",
+                "net.neoforged.neoforge.data.event.GatherDataEvent",
+                "net.neoforged.neoforge.data.event.GatherDataRegistryEntriesEvent",
+                "net.neoforged.neoforge.data.event.PackGatherer",
+                "net.neoforged.neoforge.data.event.DatapackRegistryGatherer"));
         add(owners, "fish-highway", true, Set.of(DF + "DensitySampler", DF + "DensityVolume"));
         add(owners, "fish-highway", false, Set.of(
                 "net.minecraft.util.RandomSource",

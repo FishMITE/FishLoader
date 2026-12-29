@@ -15,6 +15,10 @@ public abstract class SoundDefinitionsProvider implements DataProvider {
     private final ExistingFileHelper files;
     private final Map<Identifier, SoundDefinition> events = new TreeMap<>();
 
+    protected SoundDefinitionsProvider(PackOutput output, ExistingFileHelper files) {
+        this(output, output.getModIdOrThrow(), files);
+    }
+
     protected SoundDefinitionsProvider(PackOutput output, String namespace, ExistingFileHelper files) {
         this.output = output;
         this.namespace = namespace;
@@ -26,6 +30,10 @@ public abstract class SoundDefinitionsProvider implements DataProvider {
     protected final void add(String path, SoundDefinition event) {
         var id = Identifier.fromNamespaceAndPath(namespace, path);
         if (events.putIfAbsent(id, event) != null) throw new IllegalArgumentException("Duplicate sound " + id);
+    }
+
+    protected final void add(String path, SoundDefinition.Builder builder) {
+        add(path, builder.build());
     }
 
     public String getName() { return "Sounds " + namespace; }

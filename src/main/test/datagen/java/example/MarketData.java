@@ -4,12 +4,11 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
-import net.minecraft.core.RegistrySetBuilder;
 import net.minecraft.resources.Identifier;
 import net.minecraft.core.registries.codec.RegistryFixedCodec;
 import net.minecraft.resources.ResourceKey;
 import net.neoforged.neoforge.common.conditions.NeoForgeConditions;
-import net.neoforged.neoforge.data.DatapackBuiltinEntriesProvider;
+import net.neoforged.neoforge.data.event.GatherDataRegistryEntriesEvent;
 
 /** The registry namespace selects the directory. The entry namespace belongs to the content pack. */
 final class MarketData {
@@ -28,13 +27,9 @@ final class MarketData {
             RegistryFixedCodec.create(MATERIAL).fieldOf("material").forGetter(Offer::material),
             Codec.intRange(1, 9999).fieldOf("price").forGetter(Offer::price)).apply(b, Offer::new));
 
-    static void bootstrap(RegistrySetBuilder builder) {
-        builder.add(MATERIAL, ctx -> ctx.register(COPPER, new Material(12088123, 8)));
-        builder.add(OFFER, ctx -> ctx.register(BUY, new Offer(ctx.lookup(MATERIAL).getOrThrow(COPPER), 12)));
-    }
-
-    static void generate(DatapackBuiltinEntriesProvider provider) {
-        provider.add(MATERIAL, MATERIAL_CODEC).add(OFFER, OFFER_CODEC)
-                .withConditions(BUY, NeoForgeConditions.always());
+    static void gatherRegistryEntries(GatherDataRegistryEntriesEvent event) {
+        event.add(MATERIAL, MATERIAL_CODEC, ctx -> ctx.register(COPPER, new Material(12088123, 8)));
+        event.add(OFFER, OFFER_CODEC, ctx -> ctx.register(BUY, new Offer(ctx.lookup(MATERIAL).getOrThrow(COPPER), 12)));
+        event.withConditions(BUY, NeoForgeConditions.always());
     }
 }

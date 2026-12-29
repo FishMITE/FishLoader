@@ -1,9 +1,36 @@
 package net.minecraft.world.entity.schedule;
 
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.DynamicOps;
+import com.mojang.datafixers.util.Pair;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import org.moddedmite.fishloader.builtin.highway.game.registry.RegistryBootstrap;
 
 public class Activity {
+    private static final Map<Identifier, Activity> BUILTINS = new LinkedHashMap<>();
+    private static final Codec<Activity> HEADLESS_CODEC = Identifier.CODEC.comapFlatMap(
+            id -> {
+                var value = BUILTINS.get(id);
+                return value != null ? DataResult.success(value) : DataResult.error(() -> "Unknown activity: " + id);
+            },
+            activity -> Identifier.withDefaultNamespace(activity.name));
+    private static final Codec<Activity> CODEC = new Codec<>() {
+        @Override
+        public <T> DataResult<Pair<Activity, T>> decode(DynamicOps<T> ops, T input) {
+            return (RegistryBootstrap.started() ? BuiltInRegistries.ACTIVITY.byNameCodec() : HEADLESS_CODEC).decode(ops, input);
+        }
+
+        @Override
+        public <T> DataResult<T> encode(Activity input, DynamicOps<T> ops, T prefix) {
+            return (RegistryBootstrap.started() ? BuiltInRegistries.ACTIVITY.byNameCodec() : HEADLESS_CODEC).encode(input, ops, prefix);
+        }
+    };
+
     public static final Activity CORE = register("core");
     public static final Activity IDLE = register("idle");
     public static final Activity WORK = register("work");
@@ -33,7 +60,17 @@ public class Activity {
     private final String name;
     private final int hashCode;
 
-    public static void bootstrap() {}
+    public static Codec<Activity> codec() {
+        return CODEC;
+    }
+
+    public static void bootstrap() {
+        BUILTINS.forEach((id, value) -> {
+            if (!BuiltInRegistries.ACTIVITY.containsKey(id)) {
+                Registry.register(BuiltInRegistries.ACTIVITY, id, value);
+            }
+        });
+    }
 
     public Activity(String name) {
         this.name = name;
@@ -45,7 +82,9 @@ public class Activity {
     }
 
     private static Activity register(String name) {
-        return Registry.register(BuiltInRegistries.ACTIVITY, name, new Activity(name));
+        var activity = new Activity(name);
+        BUILTINS.put(Identifier.withDefaultNamespace(name), activity);
+        return activity;
     }
 
     @Override

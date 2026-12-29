@@ -8,7 +8,7 @@ import net.minecraft.data.recipes.*;
 import net.minecraft.data.tags.BlockItemTagsProvider;
 import net.minecraft.resources.*;
 import net.neoforged.neoforge.common.conditions.ICondition;
-import net.neoforged.neoforge.data.DatapackBuiltinEntriesProvider;
+import net.neoforged.neoforge.common.data.DatapackBuiltinEntriesProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

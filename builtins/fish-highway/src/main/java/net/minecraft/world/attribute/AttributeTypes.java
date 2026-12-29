@@ -3,17 +3,26 @@ package net.minecraft.world.attribute;
 import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.schedule.Activity;
 
 public interface AttributeTypes {
+    final class Builtins {
+        static final Map<Identifier, AttributeType<?>> ALL = new LinkedHashMap<>();
+        private Builtins() {}
+    }
+
     private static <T> AttributeType<T> register(String name, AttributeType<T> type) {
-        return Registry.register(BuiltInRegistries.ATTRIBUTE_TYPE, name, type);
+        Builtins.ALL.put(Identifier.withDefaultNamespace(name), type);
+        return type;
     }
 
     AttributeType<Activity> ACTIVITY = register("activity",
-            AttributeType.ofNotInterpolated(BuiltInRegistries.ACTIVITY.byNameCodec()));
+            AttributeType.ofNotInterpolated(Activity.codec()));
 
     AttributeType<Boolean> BOOLEAN = register("boolean",
             AttributeType.ofNotInterpolated(Codec.BOOL));
@@ -44,5 +53,11 @@ public interface AttributeTypes {
     AttributeType<String> STRING = register("string",
             AttributeType.ofNotInterpolated(Codec.STRING));
 
-    static void bootstrap() {}
+    static void bootstrap() {
+        Builtins.ALL.forEach((id, type) -> {
+            if (!BuiltInRegistries.ATTRIBUTE_TYPE.containsKey(id)) {
+                Registry.register(BuiltInRegistries.ATTRIBUTE_TYPE, id, type);
+            }
+        });
+    }
 }

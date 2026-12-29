@@ -10,7 +10,7 @@ import net.neoforged.neoforge.common.conditions.*;
 
 /** Validate against the pending batch and explicit dependency roots, never stale output. */
 public final class ExistingFileHelper {
-    private record Reference(String source, Path file, String key, boolean optional) {}
+    private record Reference(String source, Path file, String key, boolean optional, Path prefix) {}
     private final List<Path> roots;
     private final Set<Path> required = ConcurrentHashMap.newKeySet();
     private final Set<Reference> references = ConcurrentHashMap.newKeySet();
@@ -55,10 +55,15 @@ public final class ExistingFileHelper {
     }
 
     public void file(String source, Path path, List<ICondition> conditions) {
+        file(source, path, conditions, null);
+    }
+
+    public void file(String source, Path path, List<ICondition> conditions, Path subpackPrefix) {
         if (!client && path.startsWith("assets")) return;
         boolean optional = path.getNameCount() > 2 && conditions.stream().anyMatch(condition ->
                 guards(condition, source, path.getName(1).toString(), null, null, false));
-        references.add(new Reference(source, checked(path), null, optional));
+        Path prefix = subpackPrefix == null ? null : checked(subpackPrefix);
+        references.add(new Reference(source, checked(path), null, optional, prefix));
     }
 
     public void registry(String source, String registry, Identifier id, boolean tag, boolean optional) {
@@ -70,7 +75,7 @@ public final class ExistingFileHelper {
         optional |= conditions.stream().anyMatch(condition ->
                 guards(condition, source, id.getNamespace(), registry, id, tag));
         Path file = tag ? checked(Path.of("data", id.getNamespace(), "tags", registry, id.getPath()+".json")) : null;
-        references.add(new Reference(source, file, (tag ? "#" : "") + registry + " " + id, optional));
+        references.add(new Reference(source, file, (tag ? "#" : "") + registry + " " + id, optional, null));
     }
 
     // An OR only guarantees a dependency if every successful branch requires it.
@@ -104,7 +109,8 @@ public final class ExistingFileHelper {
             if (!exists(path, output, generated)) errors.add("Missing resource " + path);
         }
         for (var ref : references) {
-            if (ref.file != null && exists(ref.file, output, generated)) continue;
+            if (ref.file != null && (exists(ref.file, output, generated)
+                    || ref.prefix != null && exists(ref.prefix.resolve(ref.file), output, generated))) continue;
             if (ref.key != null && dependencies != null && dependencies.contains(ref.key)) continue;
             String detail = ref.source + " -> " + (ref.key == null ? ref.file : ref.key);
             if (ref.key != null && dependencies == null) notes.add("Unverified external " + detail);

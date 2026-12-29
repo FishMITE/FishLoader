@@ -190,7 +190,7 @@ public final class GameTests implements net.fabricmc.api.ModInitializer {
         player.openContainer = player.inventoryContainer;
         var output = new net.minecraft.data.PackOutput(java.nio.file.Path.of("generated"));
         var files = new java.util.HashMap<java.nio.file.Path, byte[]>();
-        new net.neoforged.neoforge.data.DatapackBuiltinEntriesProvider(output, lookup, java.util.Set.of("game_example"))
+        new net.neoforged.neoforge.common.data.DatapackBuiltinEntriesProvider(output, lookup, java.util.Set.of("game_example"))
                 .addEnchantments().run(files::put).join();
         var path = output.root().resolve("data/game_example/fish/enchantment/probe.json");
         h.assertTrue(files.containsKey(path), "Enchantment data generation path");

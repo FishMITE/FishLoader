@@ -67,6 +67,10 @@ public final class RegistryBootstrap {
         return state == State.UNINITIALIZED || state == State.BOOTSTRAPPING || state == State.REGISTERING;
     }
 
+    public static boolean started() {
+        return state != State.UNINITIALIZED;
+    }
+
     public static void track(DeferredRegister<?> plan, IEventBus bus) {
         if (!acceptingDeclarations()) throw new IllegalStateException("Late register during " + state);
         plans.put(plan, ModEvents.owner(bus));

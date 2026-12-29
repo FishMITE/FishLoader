@@ -2,12 +2,13 @@ package example;
 
 import net.minecraft.core.registries.codec.RegistryFixedCodec;
 
-import com.google.gson.JsonObject;
+import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.neoforged.neoforge.common.conditions.ICondition;
 import net.neoforged.neoforge.common.data.ConditionalOutput;
+import net.neoforged.neoforge.common.data.JsonCodecProvider;
 import static net.neoforged.neoforge.common.conditions.NeoForgeConditions.*;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.Map;
@@ -18,13 +19,11 @@ import org.moddedmite.fishloader.builtin.highway.api.AdvancementDefinition.Crite
 import org.moddedmite.fishloader.builtin.highway.api.AdvancementDefinition.Display;
 import org.moddedmite.fishloader.builtin.highway.api.AdvancementDefinition.Frame;
 import org.moddedmite.fishloader.builtin.highway.api.SoundDefinition;
-import org.moddedmite.fishloader.builtin.highway.api.SoundDefinition.Sound;
 import net.minecraft.data.loot.*;
 import net.minecraft.client.data.models.*;
 import net.minecraft.client.data.models.BlockModelGenerators.Variant;
 import org.moddedmite.fishloader.builtin.highway.api.LootDefinition;
 import org.moddedmite.fishloader.builtin.highway.api.LootDefinition.*;
-import java.util.concurrent.CompletableFuture;
 import net.minecraft.core.*;
 import net.minecraft.data.recipes.*;
 import net.minecraft.tags.TagKey;
@@ -33,32 +32,36 @@ import net.neoforged.neoforge.common.data.ItemTagsProvider;
 import net.minecraft.data.*;
 import net.minecraft.resources.*;
 import net.neoforged.neoforge.data.event.GatherDataEvent;
+import net.neoforged.neoforge.data.event.GatherDataRegistryEntriesEvent;
 import org.moddedmite.fishloader.builtin.highway.game.datagen.DataEntrypoint;
 
 public final class ExampleData implements DataEntrypoint {
     private record Alias(Holder<String> target) {}
     private static final ResourceKey<Registry<String>> VALUES = ResourceKey.createRegistryKey(Identifier.parse("example:values"));
     private static final ResourceKey<Registry<Alias>> LINKS = ResourceKey.createRegistryKey(Identifier.parse("example:links"));
-    private static final ResourceKey<String> VALUE = ResourceKey.create(VALUES,Identifier.parse("example:base"));
-    private static final ResourceKey<Alias> LINK = ResourceKey.create(LINKS,Identifier.parse("example:alias"));
+    private static final ResourceKey<String> VALUE = ResourceKey.create(VALUES, Identifier.parse("example:base"));
+    private static final ResourceKey<Alias> LINK = ResourceKey.create(LINKS, Identifier.parse("example:alias"));
+    private static final Codec<Alias> ALIAS_CODEC = RecordCodecBuilder.create(i -> i.group(
+            RegistryFixedCodec.create(VALUES).fieldOf("target").forGetter(Alias::target)).apply(i, Alias::new));
 
     public String modId() { return "example"; }
     @Override public void registerConditions(Registry<MapCodec<? extends ICondition>> registry) {
         Registry.register(registry, SpellRegistered.ID, SpellRegistered.CODEC);
     }
 
-    public void bootstrap(RegistrySetBuilder builder) {
-        WorldgenData.bootstrap(builder);
-        MarketData.bootstrap(builder);
-        builder.add(LINKS,ctx -> ctx.register(LINK,new Alias(ctx.lookup(VALUES).getOrThrow(VALUE))))
-                .add(VALUES,ctx -> ctx.register(VALUE,"base"));
+    @Override public void gatherRegistryEntries(GatherDataRegistryEntriesEvent event) {
+        WorldgenData.gatherRegistryEntries(event);
+        MarketData.gatherRegistryEntries(event);
+        event.add(VALUES, Codec.STRING, ctx -> ctx.register(VALUE, "base"));
+        event.add(LINKS, ALIAS_CODEC, ctx -> ctx.register(LINK, new Alias(ctx.lookup(VALUES).getOrThrow(VALUE))));
     }
+
     public void gatherData(GatherDataEvent.Server event) {
         WorldgenData.gather(event);
-        event.createProvider(output -> new net.neoforged.neoforge.common.data.DataMapProvider(output, event.getLookupProvider()) {
-            protected void gather(HolderLookup.Provider lookup) {
+        event.addProvider((output, lookup) -> new net.neoforged.neoforge.common.data.DataMapProvider(output, lookup) {
+            protected void gather(HolderLookup.Provider provider) {
                 var type = net.neoforged.neoforge.registries.datamaps.DataMapType.builder(
-                        Identifier.parse("example:weight"), VALUES, com.mojang.serialization.Codec.INT).build();
+                        Identifier.parse("example:weight"), VALUES, Codec.INT).build();
                 builder(PackCheck.RAIN).add(Identifier.parse("example:plain"), 8, false);
                 builder(type).conditions(always()).add(VALUE, 7, false).add(Identifier.parse("event_peer:extra"),
                         3, true, modLoaded("event_peer"));
@@ -70,7 +73,7 @@ public final class ExampleData implements DataEntrypoint {
         var spell = new SpellRegistered(Identifier.parse("event_peer:ice"));
         var loot = Identifier.parse("example:copper");
         var copperDrop = Entry.item(Identifier.parse("mite:copper_nugget"), 1, 2);
-        event.createProvider(out -> new LootTableProvider(out,
+        event.addProvider(out -> new LootTableProvider(out,
                 tables -> {
                     tables.accept(loot, new LootDefinition(List.of(new Pool(1, List.of(copperDrop), List.of()))));
                     tables.accept(Identifier.parse("example:chests/sample"),
@@ -91,20 +94,20 @@ public final class ExampleData implements DataEntrypoint {
                                 new Pool(1, List.of(copperDrop, Entry.empty(1)), List.of(Condition.playerKill())))));
                     }
                 }));
-        event.createProvider(out -> new ItemTagsProvider<Object>(out, event.getLookupProvider()) {
-            protected void addTags(HolderLookup.Provider lookup) {
+        event.addProvider((out, lookup) -> new ItemTagsProvider<Object>(out, lookup) {
+            protected void addTags(HolderLookup.Provider provider) {
                 tag(peer).withConditions(installed, spell).add(token);
-                tag(ExampleContent.COPPER).addTag(net.minecraft.tags.TagKey.create(
+                tag(ExampleContent.COPPER).addTag(TagKey.create(
                         ResourceKey.createRegistryKey(Identifier.parse("item")), Identifier.parse("mite:ingots/copper")));
             }
         });
-        event.createProvider(out -> new RecipeProvider(out) {
+        event.addProvider(out -> new RecipeProvider(out) {
             protected void buildRecipes(RecipeOutput recipes) {
                 recipes.accept(Identifier.parse("workshop:cut_copper"), Identifier.parse("workshop:cut"),
-                        com.mojang.serialization.Codec.mapPair(Identifier.CODEC.fieldOf("offer"),
-                                com.mojang.serialization.Codec.mapPair(
+                        Codec.mapPair(Identifier.CODEC.fieldOf("offer"),
+                                Codec.mapPair(
                                         Identifier.CODEC.fieldOf("neoforge:ingredient_type"),
-                                        com.mojang.serialization.Codec.INT.fieldOf("minimum")).codec().fieldOf("ingredient")),
+                                        Codec.INT.fieldOf("minimum")).codec().fieldOf("ingredient")),
                         com.mojang.datafixers.util.Pair.of(Identifier.parse("example:copper"),
                                 com.mojang.datafixers.util.Pair.of(Identifier.parse("workshop:batch"), 2)));
                 var copper = TagKey.create(ResourceKey.createRegistryKey(Identifier.parse("item")), ExampleContent.COPPER);
@@ -122,7 +125,7 @@ public final class ExampleData implements DataEntrypoint {
                         .save(recipes, Identifier.parse("example:shapeless"));
             }
         });
-        event.createProvider(out -> new AdvancementProvider(out, event.getGenerator().getExistingFileHelper(), entries -> {
+        event.addProvider(out -> new AdvancementProvider(out, event.getGenerator().getExistingFileHelper(), entries -> {
             var root = Identifier.parse("example:copper");
             var shaped = Identifier.parse("example:shaped");
             ConditionalOutput.withConditions(entries, installed, spell).accept(peer,
@@ -142,47 +145,49 @@ public final class ExampleData implements DataEntrypoint {
                     Map.of("first", Criterion.crafted(shaped), "second", Criterion.crafted(Identifier.parse("example:shapeless"))),
                     List.of(List.of("first"), List.of("second")), List.of()));
         }));
-        var lookup = event.getLookupProvider().join();
-        var target = lookup.lookupOrThrow(LINKS).getOrThrow(LINK).value().target();
-        var json = new JsonObject();
-        json.add("target",RegistryFixedCodec.create(VALUES).encodeStart(lookup.jsonOps(),target).getOrThrow());
-        event.createProvider(out -> new FileProvider(out.createPathProvider(PackOutput.Target.DATA_PACK,"links")
-                .json(LINK.identifier()),json));
+        event.addProvider((out, lookup) -> new JsonCodecProvider<>(out, PackOutput.Target.DATA_PACK, "links", ALIAS_CODEC, lookup) {
+            @Override
+            protected void gather() {
+                unconditional(LINK.identifier(), registries.lookupOrThrow(LINKS).getOrThrow(LINK).value());
+            }
+            @Override
+            public String getName() { return "example"; }
+        });
     }
+
     public void gatherData(GatherDataEvent.Client event) {
-        event.createProvider(out -> new SoundDefinitionsProvider(out, modId(), event.getGenerator().getExistingFileHelper()) {
+        event.addProvider(out -> new SoundDefinitionsProvider(out, event.getGenerator().getExistingFileHelper()) {
             protected void registerSounds() {
                 var id = Identifier.parse("example:copper");
-                add("copper", new SoundDefinition(Optional.of("subtitles.example.copper"),
-                        List.of(new Sound(id, "file", 2, 0.8f, 1f), new Sound(id, "file", 1, 0.8f, 1.1f))));
-                add("tap", new SoundDefinition(Optional.empty(), List.of(new Sound(id, "event", 1, 0.5f, 1f))));
+                add("copper", SoundDefinition.definition()
+                        .subtitle("subtitles.example.copper")
+                        .with(SoundDefinition.sound(id).weight(2).volume(0.8f).pitch(1f),
+                                SoundDefinition.sound(id).weight(1).volume(0.8f).pitch(1.1f)));
+                add("tap", SoundDefinition.definition()
+                        .with(SoundDefinition.sound(id).event().weight(1).volume(0.5f).pitch(1f)));
             }
         });
-        event.createProvider(out -> new ModelProvider(out, modId()) {
+        event.addProvider(out -> new ModelProvider(out) {
             protected void registerModels(BlockModelGenerators blocks, ItemModelGenerators items) {
                 var ore = ExampleContent.ORE;
                 var model = ore.withPrefix("block/");
                 var active = model.withSuffix("_active");
                 blocks.cube(model, model);
                 blocks.cube(active, active);
-                blocks.variants(ore, java.util.Map.of("lit=false", new Variant(model, 0),
+                blocks.variants(ore, Map.of("lit=false", new Variant(model, 0),
                         "lit=true", new Variant(active, 0)), model);
                 items.generateFlatItem(ExampleContent.INGOT);
             }
         });
         for (String locale : new String[]{"en_us", "zh_cn"}) {
-            event.createProvider(out -> new LanguageProvider(out, modId(), locale) {
+            event.addProvider(out -> new LanguageProvider(out, locale) {
                 protected void addTranslations() {
-                    add("subtitles.example.copper", locale.equals("en_us") ? "Copper clinks" : "铜锭碰撞");
+                    addSubtitle(Identifier.parse("example:copper"), locale.equals("en_us") ? "Copper clinks" : "铜锭碰撞");
                     add("example.base", locale.equals("en_us") ? "Base" : "基础");
                 }
                 // Preserve ownership of the original example output on upgrade.
                 public String getName() { return locale.equals("en_us") ? "example" : super.getName(); }
             });
         }
-    }
-    private record FileProvider(Path path, JsonObject json) implements DataProvider {
-        public String getName() { return "example"; }
-        public CompletableFuture<?> run(CachedOutput output) { return DataProvider.saveStable(output,json,path); }
     }
 }

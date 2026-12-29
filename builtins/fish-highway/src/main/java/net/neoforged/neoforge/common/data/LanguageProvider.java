@@ -15,6 +15,10 @@ public abstract class LanguageProvider implements DataProvider {
     private final Path path;
     private final JsonObject translations = new JsonObject();
 
+    protected LanguageProvider(PackOutput output, String locale) {
+        this(output, output.getModIdOrThrow(), locale);
+    }
+
     protected LanguageProvider(PackOutput output, String modId, String locale) {
         String name = locale.toLowerCase(Locale.ROOT);
         if (!name.matches("[a-z0-9_-]+")) throw new IllegalArgumentException("Invalid locale " + locale);
@@ -23,6 +27,19 @@ public abstract class LanguageProvider implements DataProvider {
     }
 
     protected abstract void addTranslations();
+
+    private static String key(String prefix, Identifier id) {
+        return prefix + "." + id.getNamespace() + "." + id.getPath().replace('/', '.');
+    }
+
+    public void addBlock(Identifier id, String name) { add(key("block", id), name); }
+    public void addItem(Identifier id, String name) { add(key("item", id), name); }
+    public void addEntityType(Identifier id, String name) { add(key("entity", id), name); }
+    public void addBiome(Identifier id, String name) { add(key("biome", id), name); }
+    public void addDimension(Identifier id, String name) { add(key("dimension", id), name); }
+    public void addEnchantment(Identifier id, String name) { add(key("enchantment", id), name); }
+    public void addEffect(Identifier id, String name) { add(key("effect", id), name); }
+    public void addSubtitle(Identifier id, String name) { add(key("subtitles", id), name); }
 
     public void add(String key, String value) {
         if (key.isBlank() || translations.has(key)) {

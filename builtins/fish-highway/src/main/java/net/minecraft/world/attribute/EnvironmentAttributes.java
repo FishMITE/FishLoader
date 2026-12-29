@@ -1,14 +1,40 @@
 package net.minecraft.world.attribute;
 
+import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.DynamicOps;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.schedule.Activity;
+import org.moddedmite.fishloader.builtin.highway.game.registry.RegistryBootstrap;
 
 public interface EnvironmentAttributes {
+    final class Builtins {
+        static final Map<Identifier, EnvironmentAttribute<?>> ALL = new LinkedHashMap<>();
+        static final Map<EnvironmentAttribute<?>, Identifier> IDS = new java.util.IdentityHashMap<>();
+        static final Codec<EnvironmentAttribute<?>> HEADLESS_CODEC = Identifier.CODEC.comapFlatMap(
+                id -> {
+                    var value = ALL.get(id);
+                    return value != null ? DataResult.success(value) : DataResult.error(() -> "Unknown environment attribute: " + id);
+                },
+                attr -> {
+                    var id = IDS.get(attr);
+                    if (id == null) throw new IllegalArgumentException("Unregistered environment attribute: " + attr);
+                    return id;
+                });
+        private Builtins() {}
+    }
+
     private static <Value> EnvironmentAttribute<Value> register(String id, EnvironmentAttribute.Builder<Value> builder) {
-        return Registry.register(BuiltInRegistries.ENVIRONMENT_ATTRIBUTE, Identifier.withDefaultNamespace(id), builder.build());
+        var key = Identifier.withDefaultNamespace(id);
+        var attr = builder.build();
+        Builtins.ALL.put(key, attr);
+        Builtins.IDS.put(attr, key);
+        return attr;
     }
 
     // Visual attributes
@@ -53,7 +79,23 @@ public interface EnvironmentAttributes {
     EnvironmentAttribute<Activity> BABY_VILLAGER_ACTIVITY = register("gameplay/baby_villager_activity",
             EnvironmentAttribute.builder(AttributeTypes.ACTIVITY).defaultValue(Activity.IDLE));
 
-    Codec<EnvironmentAttribute<?>> CODEC = BuiltInRegistries.ENVIRONMENT_ATTRIBUTE.byNameCodec();
+    Codec<EnvironmentAttribute<?>> CODEC = new Codec<>() {
+        @Override
+        public <T> DataResult<Pair<EnvironmentAttribute<?>, T>> decode(DynamicOps<T> ops, T input) {
+            return (RegistryBootstrap.started() ? BuiltInRegistries.ENVIRONMENT_ATTRIBUTE.byNameCodec() : Builtins.HEADLESS_CODEC).decode(ops, input);
+        }
 
-    static void bootstrap() {}
+        @Override
+        public <T> DataResult<T> encode(EnvironmentAttribute<?> input, DynamicOps<T> ops, T prefix) {
+            return (RegistryBootstrap.started() ? BuiltInRegistries.ENVIRONMENT_ATTRIBUTE.byNameCodec() : Builtins.HEADLESS_CODEC).encode(input, ops, prefix);
+        }
+    };
+
+    static void bootstrap() {
+        Builtins.ALL.forEach((id, attr) -> {
+            if (!BuiltInRegistries.ENVIRONMENT_ATTRIBUTE.containsKey(id)) {
+                Registry.register(BuiltInRegistries.ENVIRONMENT_ATTRIBUTE, id, attr);
+            }
+        });
+    }
 }

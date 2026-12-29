@@ -1,7 +1,6 @@
 package example;
 
 import java.util.*;
-import net.minecraft.core.RegistrySetBuilder;
 import net.minecraft.resources.*;
 import net.minecraft.world.level.dimension.*;
 import net.minecraft.world.level.levelgen.NoiseSettings;
@@ -12,26 +11,25 @@ import net.minecraft.world.level.levelgen.synth.NormalNoise;
 import net.neoforged.neoforge.common.conditions.NeoForgeConditions;
 import net.neoforged.neoforge.common.data.GlobalLootModifierProvider;
 import net.neoforged.neoforge.common.data.ModifierData;
-import net.neoforged.neoforge.data.DatapackBuiltinEntriesProvider;
 import net.neoforged.neoforge.data.event.GatherDataEvent;
-import org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenRegistries;
+import net.neoforged.neoforge.data.event.GatherDataRegistryEntriesEvent;
 import static org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenRegistries.*;
 
 final class WorldgenData {
     static Identifier id(String path) { return Identifier.parse("example:" + path); }
     private static BlockStateData block(String path) { return BlockStateData.of(id(path)); }
 
-    private static <T> void add(RegistrySetBuilder builder, Type<T> type, String path, T value) {
-        builder.add(type.key(), ctx -> ctx.register(ResourceKey.create(type.key(), id(path)), value));
+    private static <T> void add(GatherDataRegistryEntriesEvent event, Type<T> type, String path, T value) {
+        event.add(type.key(), ctx -> ctx.register(ResourceKey.create(type.key(), id(path)), value));
     }
 
-    static void bootstrap(RegistrySetBuilder builder) {
-        builder.add(ModifierData.BIOME, ctx -> ctx.register(ResourceKey.create(ModifierData.BIOME, id("plain_ore")),
+    static void gatherRegistryEntries(GatherDataRegistryEntriesEvent event) {
+        event.add(ModifierData.BIOME, ctx -> ctx.register(ResourceKey.create(ModifierData.BIOME, id("plain_ore")),
                 ModifierData.features("example:plain", id("ore"), "raw_generation", true)));
-        builder.add(ModifierData.STRUCTURE, ctx -> ctx.register(ResourceKey.create(ModifierData.STRUCTURE, id("post_pigs")),
+        event.add(ModifierData.STRUCTURE, ctx -> ctx.register(ResourceKey.create(ModifierData.STRUCTURE, id("post_pigs")),
                 ModifierData.addSpawn(ModifierData.STRUCTURE, "example:post", Identifier.parse("pig"), 5, 1, 2)));
 
-        builder.add(TEMPLATE.key(), ctx -> {
+        event.add(TEMPLATE.key(), ctx -> {
             ctx.register(ResourceKey.create(TEMPLATE.key(), id("post")), FishTemplateData.builder()
                     .block(0, 0, 0, block("rock"))
                     .block(0, -1, 0, block("air"))
@@ -43,25 +41,25 @@ final class WorldgenData {
                     .build());
         });
 
-        builder.add(POOL.key(), ctx -> {
+        event.add(POOL.key(), ctx -> {
             ctx.register(ResourceKey.create(POOL.key(), id("start")), new Pool(List.of(id("post")), Optional.empty()));
             ctx.register(ResourceKey.create(POOL.key(), id("caps")), new Pool(List.of(id("cap")), Optional.empty()));
         });
 
-        add(builder, PROCESSORS, "paint", List.of(
+        add(event, PROCESSORS, "paint", List.of(
                 StructureProcessorData.replace(id("rock"), id("log")),
                 StructureProcessorData.custom(id("paint_above"), PaintAbove.types().freeze(),
                         new PaintAbove(id("log"), id("marker"), 4)),
                 StructureProcessorData.blockIgnore(block("air"))));
 
-        add(builder, STRUCTURE, "post", new Structure(id("start"), id("paint"), 1, 0));
-        add(builder, SET, "posts", new SetDefinition(
+        add(event, STRUCTURE, "post", new Structure(id("start"), id("paint"), 1, 0));
+        add(event, SET, "posts", new SetDefinition(
                 List.of(new Weighted(id("post"), 1)),
                 StructurePlacementData.origin()));
 
-        add(builder, NOISE, "climate", NormalNoise.builder().setBaseOctave(-4).setOctaveCount(2).build());
+        add(event, NOISE, "climate", NormalNoise.builder().setBaseOctave(-4).setOctaveCount(2).build());
 
-        add(builder, DENSITY, "terrain/base",
+        add(event, DENSITY, "terrain/base",
                 DensityFunctionData.gradient(DensityFunctions.Axis.Y, 0, 8, 1f, -1f));
 
         var router = NoiseRouterData.builder()
@@ -72,7 +70,7 @@ final class WorldgenData {
 
         var noise = new NoiseSettings(0, 16);
 
-        builder.add(DIMENSION_TYPE.key(), ctx -> {
+        event.add(DIMENSION_TYPE.key(), ctx -> {
             ctx.register(ResourceKey.create(DIMENSION_TYPE.key(), id("sky")),
                     DimensionType.builder(0, 256).build());
             ctx.register(ResourceKey.create(DIMENSION_TYPE.key(), id("midnight")),
@@ -87,14 +85,14 @@ final class WorldgenData {
                             .build());
         });
 
-        builder.add(LEVEL_STEM.key(), ctx -> {
+        event.add(LEVEL_STEM.key(), ctx -> {
             var generator = LevelStem.Generator.noise(id("ridge"), BiomeSourceData.fixed(id("plain")));
             ctx.register(ResourceKey.create(LEVEL_STEM.key(), id("basin")), new LevelStem(id("midnight"), generator));
             ctx.register(ResourceKey.create(LEVEL_STEM.key(), id("ridge")),
                     new LevelStem(id("sky"), generator, List.of(id("posts"))));
         });
 
-        builder.add(SETTINGS.key(), ctx -> {
+        event.add(SETTINGS.key(), ctx -> {
             ctx.register(ResourceKey.create(SETTINGS.key(), id("ridge")),
                     new Settings(new NoiseSettings(0, 256), 0, router));
             ctx.register(ResourceKey.create(SETTINGS.key(), id("test")),
@@ -125,7 +123,7 @@ final class WorldgenData {
                                     DensityFunctionData.constant(0)))));
         });
 
-        builder.add(FEATURE.key(), ctx -> {
+        event.add(FEATURE.key(), ctx -> {
             ctx.register(ResourceKey.create(FEATURE.key(), id("pillar")),
                     FeatureData.custom(id("pillar"), Pillar.types().freeze(), new Pillar(id("log"), 3)));
 
@@ -167,7 +165,7 @@ final class WorldgenData {
                             BlockPredicateData.matchingBlocks(block("air"))));
         });
 
-        builder.add(PLACED.key(), ctx -> {
+        event.add(PLACED.key(), ctx -> {
             ctx.register(ResourceKey.create(PLACED.key(), id("pillar")), new Placement(id("pillar"), List.of(
                     PlacementModifierData.offset(5, 12, 6),
                     PlacementModifierData.custom(id("symmetric_pair"), SymmetricPair.types().freeze(), new SymmetricPair(2)),
@@ -190,42 +188,33 @@ final class WorldgenData {
                             VerticalAnchor.absolute(2), VerticalAnchor.absolute(3))))));
         });
 
-        builder.add(CARVER.key(), ctx -> {
+        event.add(CARVER.key(), ctx -> {
             ctx.register(ResourceKey.create(CARVER.key(), id("cave")),
                     CarverData.cave(1f, HeightProviderData.constant(VerticalAnchor.absolute(2)), 2, 1f, -1f));
             ctx.register(ResourceKey.create(CARVER.key(), id("canyon")),
                     CarverData.canyon(1f, HeightProviderData.constant(VerticalAnchor.absolute(2)), 3f, 2f, 0.6f, 3));
         });
 
-        builder.add(BIOME.key(), ctx -> {
+        event.add(BIOME.key(), ctx -> {
             ctx.register(ResourceKey.create(BIOME.key(), id("plain")),
                     new Biome(List.of(List.of(id("marker"), id("tree"), id("ore")))));
             ctx.register(ResourceKey.create(BIOME.key(), id("karst")),
                     new Biome(List.of(List.of(), List.of(id("pillar"))), List.of(id("cave"), id("canyon"))));
         });
 
-        add(builder, PARAMETERS, "test", ClimateParameterListData.of(
+        add(event, PARAMETERS, "test", ClimateParameterListData.of(
                 new ClimateParameterListData.Entry(id("plain"), ClimateParameterListData.ParameterPointData.zero())));
+        event.withConditions(ResourceKey.create(LEVEL_STEM.key(), id("ridge")),
+                NeoForgeConditions.always());
     }
 
     static void gather(GatherDataEvent.Server event) {
-        var provider = event.createProvider(out -> new DatapackBuiltinEntriesProvider(out,
-                event.getLookupProvider().join(), Set.of("example")));
-        MarketData.generate(provider);
-        provider.add(ModifierData.BIOME, ModifierData.CODEC).add(ModifierData.STRUCTURE, ModifierData.CODEC);
-        event.createProvider(out -> new GlobalLootModifierProvider(out, event.getLookupProvider()) {
+        event.addProvider((out, lookup) -> new GlobalLootModifierProvider(out, lookup) {
             protected void start() {
                 add(id("zombie_bonus"), ModifierData.addItem(Identifier.parse("stick"), 1)
                         .entity(Identifier.parse("zombie")).priority(500),
                         NeoForgeConditions.always());
             }
         });
-        for (var type : WorldgenRegistries.TYPES) register(provider, type);
-        provider.withConditions(ResourceKey.create(LEVEL_STEM.key(), id("ridge")),
-                NeoForgeConditions.always());
-    }
-
-    private static <T> void register(DatapackBuiltinEntriesProvider provider, Type<T> type) {
-        provider.add(type.key(), type.codec());
     }
 }

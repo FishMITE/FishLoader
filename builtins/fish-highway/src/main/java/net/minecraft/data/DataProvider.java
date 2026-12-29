@@ -13,6 +13,11 @@ import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 
 public interface DataProvider {
+    @FunctionalInterface
+    interface Factory<T extends DataProvider> {
+        T create(PackOutput output);
+    }
+
     CompletableFuture<?> run(CachedOutput output);
     String getName();
 

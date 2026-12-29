@@ -2,9 +2,11 @@ package org.moddedmite.fishloader.builtin.highway.game.datagen;
 
 import java.nio.file.Path;
 import java.util.*;
-import net.minecraft.core.RegistrySetBuilder;
+import java.util.concurrent.CompletableFuture;
 import net.minecraft.data.*;
+import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.data.event.GatherDataEvent;
+import net.neoforged.neoforge.data.event.GatherDataRegistryEntriesEvent;
 
 public final class DataMain {
     public static void main(String[] args) throws Exception {
@@ -28,15 +30,16 @@ public final class DataMain {
             }
         }
         if (!server && !client) server = client = true;
-        var generator = new DataGenerator(new PackOutput(Objects.requireNonNull(output,"--output")),
+        var rootOutput = new PackOutput(Objects.requireNonNull(output, "--output"));
+        var generator = new DataGenerator(rootOutput,
                 new net.neoforged.neoforge.common.data.ExistingFileHelper(existing));
         var files = generator.getExistingFileHelper();
         files.includeClient(client);
         if (dependencies != null) files.dependencyList(dependencies);
-        var mods = new TreeMap<String,DataEntrypoint>();
+        var mods = new TreeMap<String, DataEntrypoint>();
         for (var entry : ServiceLoader.load(DataEntrypoint.class)) {
             String id = entry.modId();
-            if (!id.matches("[a-z0-9_-]+") || mods.putIfAbsent(id,entry) != null)
+            if (!id.matches("[a-z0-9_-]+") || mods.putIfAbsent(id, entry) != null)
                 throw new IllegalArgumentException("Invalid or duplicate datagen mod " + id);
         }
         if (mods.isEmpty() || mod != null && !mods.containsKey(mod))
@@ -44,18 +47,35 @@ public final class DataMain {
         var conditions = net.neoforged.neoforge.registries.NeoForgeRegistries.CONDITION_SERIALIZERS;
         for (var entry : mods.values()) entry.registerConditions(conditions);
         conditions.freeze();
-        var builder = new RegistrySetBuilder();
-        for (var entry : mods.values()) entry.bootstrap(builder);
-        var lookup = builder.build();
+
+        var buses = new LinkedHashMap<String, IEventBus>();
+        var registryState = new RegistryGathererState();
+        for (var entry : mods.values()) {
+            String id = entry.modId();
+            var bus = org.moddedmite.fishloader.api.event.ModEvents.createBus();
+            entry.registerDataListeners(bus);
+            buses.put(id, bus);
+            bus.post(new GatherDataRegistryEntriesEvent(id, registryState.view(id)));
+        }
+        var lookup = registryState.build();
+        var lookupFuture = CompletableFuture.completedFuture(lookup);
+
         for (var entry : mods.values()) {
             String id = entry.modId();
             if (mod != null && !mod.equals(id)) continue;
-            var bus = org.moddedmite.fishloader.api.event.ModEvents.createBus();
-            entry.registerDataListeners(bus);
-            if (server) bus.post(new GatherDataEvent.Server(generator,id,lookup));
-            if (client) bus.post(new GatherDataEvent.Client(generator,id,lookup));
-            if (server) generator.completeScope(id + "/server");
-            if (client) generator.completeScope(id + "/client");
+            var bus = buses.get(id);
+            var modOutput = new PackOutput(rootOutput.root(), id);
+            if (server) {
+                if (registryState.hasEntries(id)) {
+                    generator.addProvider(id + "/server", registryState.createProvider(id, modOutput, lookupFuture));
+                }
+                bus.post(new GatherDataEvent.Server(generator, id, modOutput, lookup, check));
+                generator.completeScope(id + "/server");
+            }
+            if (client) {
+                bus.post(new GatherDataEvent.Client(generator, id, modOutput, lookup, check));
+                generator.completeScope(id + "/client");
+            }
         }
         generator.run(check);
         files.diagnostics().forEach(System.out::println);

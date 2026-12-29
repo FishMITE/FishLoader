@@ -61,4 +61,51 @@ public record SoundDefinition(Optional<String> subtitle, List<Sound> sounds) {
         for (var sound : sounds) if ((roll -= sound.weight) < 0) return sound;
         throw new AssertionError();
     }
+
+    public static Builder definition() { return new Builder(); }
+    public static SoundBuilder sound(Identifier name) { return new SoundBuilder(name, "file"); }
+    public static SoundBuilder sound(Identifier name, String type) { return new SoundBuilder(name, type); }
+
+    public static final class Builder {
+        private Optional<String> subtitle = Optional.empty();
+        private final List<Sound> sounds = new ArrayList<>();
+
+        public Builder subtitle(String subtitle) {
+            this.subtitle = Optional.of(subtitle);
+            return this;
+        }
+
+        public Builder with(Sound... values) {
+            sounds.addAll(List.of(values));
+            return this;
+        }
+
+        public Builder with(SoundBuilder... builders) {
+            for (var builder : builders) sounds.add(builder.build());
+            return this;
+        }
+
+        public SoundDefinition build() {
+            return new SoundDefinition(subtitle, sounds);
+        }
+    }
+
+    public static final class SoundBuilder {
+        private final Identifier name;
+        private String type;
+        private int weight = 1;
+        private float volume = 1f;
+        private float pitch = 1f;
+
+        private SoundBuilder(Identifier name, String type) {
+            this.name = Objects.requireNonNull(name, "name");
+            this.type = Objects.requireNonNull(type, "type");
+        }
+
+        public SoundBuilder event() { this.type = "event"; return this; }
+        public SoundBuilder weight(int weight) { this.weight = weight; return this; }
+        public SoundBuilder volume(float volume) { this.volume = volume; return this; }
+        public SoundBuilder pitch(float pitch) { this.pitch = pitch; return this; }
+        public Sound build() { return new Sound(name, type, weight, volume, pitch); }
+    }
 }

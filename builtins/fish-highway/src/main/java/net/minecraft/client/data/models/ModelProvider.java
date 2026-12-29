@@ -13,6 +13,10 @@ public abstract class ModelProvider implements DataProvider {
     private final String namespace;
     private final Map<Path, JsonObject> files = new LinkedHashMap<>();
 
+    protected ModelProvider(PackOutput output) {
+        this(output, output.getModIdOrThrow());
+    }
+
     protected ModelProvider(PackOutput output, String namespace) {
         this.output = output;
         this.namespace = namespace;
