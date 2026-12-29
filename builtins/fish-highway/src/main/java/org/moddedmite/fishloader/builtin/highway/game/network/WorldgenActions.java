@@ -3,6 +3,7 @@ package org.moddedmite.fishloader.builtin.highway.game.network;
 import java.io.*;
 import java.util.function.Consumer;
 import net.minecraft.*;
+import org.moddedmite.fishloader.builtin.highway.game.events.DigEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.codec.*;
 import org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions;
@@ -87,7 +88,11 @@ final class WorldgenActions {
         digging = null;
         // Repair local prediction on success, rejection and event cancellation alike.
         stream.changed(a.dimension,x,y,z);
-        if (a.intent==Intent.CANCEL || !player.isEntityAlive() || player.isSleeping()
+        if (a.intent==Intent.CANCEL) {
+            ((DigEvents)player.theItemInWorldManager).highway$abort(a.pos);
+            return;
+        }
+        if (!player.isEntityAlive() || player.isSleeping()
                 || ReloadSync.waiting(player.playerNetServerHandler.netManager)
                 || a.slot!=player.inventory.currentItem || !a.item.equals(held(player))) return;
         double dx=player.posX-x-.5, dy=player.posY+1.5-y-.5, dz=player.posZ-z-.5;
@@ -117,7 +122,7 @@ final class WorldgenActions {
                 && previous.start.slot==a.slot && previous.start.item.equals(a.item)
                 && previous.id==id && previous.meta==meta && tick>=previous.tick) {
             float speed = Math.min(previous.speed,player.getDamageVsBlock(x,y,z,true));
-            if ((tick-previous.tick+1)*speed>=1) manager.tryHarvestBlock(x,y,z);
+            if ((tick-previous.tick+1)*speed>=1 && ((DigEvents)manager).highway$finish(a.pos)) manager.tryHarvestBlock(x,y,z);
         }
     }
 }

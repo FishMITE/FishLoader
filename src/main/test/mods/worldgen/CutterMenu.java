@@ -43,6 +43,7 @@ final class CutterMenu extends AbstractContainerMenu {
             if (!e.getEntity().isSneaking() || !(e.getLevel().getBlockTileEntity(hit.block_hit_x,
                     hit.block_hit_y, hit.block_hit_z) instanceof TileEntityFurnace tile)) return;
             if (e.getEntity() instanceof ServerPlayer server) server.openMenu(tile.getData(STOCK));
+            e.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
             e.setCanceled(true);
         });
         NeoForge.EVENT_BUS.addListener(LevelTickEvent.Post.class, e -> {

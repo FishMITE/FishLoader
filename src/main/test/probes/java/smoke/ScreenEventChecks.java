@@ -3,6 +3,7 @@ package smoke;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Queue;
+import net.minecraft.client.input.PreeditEvent;
 import net.minecraft.EntityRenderer;
 import net.minecraft.GameSettings;
 import net.minecraft.GuiButton;
@@ -18,7 +19,11 @@ import org.moddedmite.fishloader.builtin.highway.game.menu.ui.OptionsScreen;
 import static net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
 
 /** Drive the transformed screen and the normal input loop without a window, audio device or GL context. */
-final class ScreenEventChecks extends GuiScreen {
+final class ScreenEventChecks extends GuiScreen implements PreeditEvent.Handler {
+    @Override public boolean preeditUpdated(PreeditEvent event) {
+        trace.add(event == null ? "clear" : "compose " + event.text());
+        return event != null && event.text().equals("zhong");
+    }
     private final List<String> trace = new ArrayList<>();
     private boolean cancel;
 
@@ -167,6 +172,51 @@ final class ScreenEventChecks extends GuiScreen {
         enqueue(Keyboard.class, 0, true, '中');
         handleInput();
         expect("down 30", "char a", "typed a", "char post", "key", "up", "char 中", "typed 中", "char post");
+
+        EVENT_BUS.addListener(ScreenEvent.Preedit.Pre.class, e -> {
+            if (e.getPreeditEvent() != null && e.getPreeditEvent().start() == 1) e.setCanceled(true);
+        });
+        EVENT_BUS.addListener(ScreenEvent.Preedit.Post.class, e -> trace.add("composition post"));
+        Keyboard.preedit("z", 1, 0);
+        Keyboard.preedit("zh", 2, 0);
+        Keyboard.preedit("zhong", 5, 0);
+        Keyboard.preedit("", 0, 0);
+        Keyboard.text("中");
+        handleInput();
+        expect("compose zh", "composition post", "compose zhong", "clear", "composition post",
+                "char 中", "typed 中", "char post");
+
+        allowUserInput = true;
+        var mouse = new net.minecraft.KeyBinding("probe mouse", -100);
+        var key = new net.minecraft.KeyBinding("probe keyboard", 30);
+        net.minecraft.KeyBinding.resetKeyBindingArrayAndHash();
+        EVENT_BUS.addListener(ScreenEvent.MouseButtonPressed.Post.class, e -> {
+            if (e.getScreen() != this) return;
+            if (e.wasClickHandled() != (e.getMouseX() == 15)) throw new AssertionError("Click target");
+            e.setResult(e.wasClickHandled() ? ScreenEvent.MouseButtonPressed.Post.Result.FORCE_UNHANDLED
+                    : ScreenEvent.MouseButtonPressed.Post.Result.FORCE_HANDLED);
+        });
+        EVENT_BUS.addListener(ScreenEvent.MouseButtonReleased.Post.class, e -> {
+            if (e.getScreen() != this) return;
+            if (e.wasReleaseHandled() != (e.getMouseX() == 15)) throw new AssertionError("Release target");
+            e.setResult(ScreenEvent.MouseButtonReleased.Post.Result.FORCE_HANDLED);
+            if (!e.getReleaseResult()) throw new AssertionError("Release override");
+        });
+        EVENT_BUS.addListener(ScreenEvent.KeyPressed.Post.class, e -> e.setCanceled(true));
+        EVENT_BUS.addListener(ScreenEvent.KeyReleased.Post.class, e -> e.setCanceled(true));
+        enqueue(Mouse.class, 30, 448, 0, true, 0);
+        enqueue(Mouse.class, 30, 448, 0, false, 0);
+        enqueue(Mouse.class, 200, 448, 0, true, 0);
+        enqueue(Mouse.class, 200, 448, 0, false, 0);
+        enqueue(Keyboard.class, 30, true, 'a');
+        enqueue(Keyboard.class, 30, false, '\0');
+        handleInput();
+        if (mouse.pressTime != 1 || mouse.pressed || key.pressTime != 0 || key.pressed)
+            throw new AssertionError("Post input consumption");
+        expect("press 15 15", "callback", "pressed", "released", "up",
+                "press 100 15", "click", "pressed", "release", "up",
+                "down 30", "char a", "typed a", "char post", "key", "up");
+        allowUserInput = false;
 
         new net.minecraft.LanguageManager(null, "en_US");
         var options = new OptionsScreen(this, client.gameSettings);

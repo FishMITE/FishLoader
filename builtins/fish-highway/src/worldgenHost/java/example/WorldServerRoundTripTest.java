@@ -29,6 +29,9 @@ import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import org.moddedmite.fishloader.builtin.highway.game.Highway;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.LeftClickBlock.Action;
+import net.minecraft.util.TriState;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import org.moddedmite.fishloader.builtin.highway.game.dimensions.*;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.*;
@@ -112,14 +115,15 @@ public final class WorldServerRoundTripTest implements ModInitializer {
                     check(seed==196,"seed "+seed);
                     return new Source();
                 }, Map.of(BIOME,BiomeGenBase.plains), states()),NOISE,noise()));
-        NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.LeftClickBlock.class,event -> {
-            if (event.getX()==-315 && event.getY()==-1 && event.getZ()==661) {
+        NeoForge.EVENT_BUS.addListener(PlayerInteractEvent.LeftClickBlock.class,event -> {
+            if (event.getAction() != Action.START) return;
+            if (event.getPos().getX()==-315 && event.getPos().getY()==-1 && event.getPos().getZ()==661) {
                 digEvents++;
                 event.setCanceled(true);
             }
-            if (event.getX()==-480 && event.getY()==255 && event.getZ()==656) event.setCanceled(true);
+            if (event.getPos().getX()==-480 && event.getPos().getY()==255 && event.getPos().getZ()==656) event.setCanceled(true);
         });
-        NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock.class,event -> {
+        NeoForge.EVENT_BUS.addListener(PlayerInteractEvent.RightClickBlock.class,event -> {
             if (event.getHitVec().block_hit_y==-1) useEvents++;
         });
         if ("live".equals(PASS)) {
@@ -135,6 +139,7 @@ public final class WorldServerRoundTripTest implements ModInitializer {
                     else verifyNoise(world);
                 }
                 verifyOrdinarySites(event.getServer().worldServerForDimension(0));
+                EventHostTest.verify(event.getServer().worldServerForDimension(0));
                 Files.createFile(Path.of(PASS+".passed"));
             } catch (Throwable failure) {
                 failure.printStackTrace();
@@ -375,6 +380,14 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         check(useEvents==uses+1,"use did not reach host");
         player.setPositionAndRotation(x+.5,1.05,z+.5,0,90);
         player.setHeldItemStack(new ItemStack(Block.dirt,2,0));
+        var denyItem = new java.util.concurrent.atomic.AtomicBoolean(true);
+        NeoForge.EVENT_BUS.addListener(PlayerInteractEvent.RightClickBlock.class, event -> {
+            if (event.getEntity() == player && denyItem.getAndSet(false)) event.setUseItem(TriState.FALSE);
+        });
+        a.client.session.useBlock(player,hit,false);
+        a.pump();
+        a.receiveColumn();
+        check(a.world.isAirBlock(x,0,z) && player.getHeldItemStack().stackSize==2, "denied item still placed");
         a.client.session.useBlock(player,hit,false);
         a.pump();
         a.receiveColumn();
@@ -384,6 +397,15 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         player.onGround = true;
         float speed = player.getDamageVsBlock(x,0,z,true);
         check(speed>0 && speed<1,"test dig speed "+speed);
+        var actions = new ArrayList<Action>();
+        NeoForge.EVENT_BUS.addListener(PlayerInteractEvent.LeftClickBlock.class, event -> {
+            if (event.getEntity() == player && event.getPos().equals(new BlockPos(x,0,z))) actions.add(event.getAction());
+        });
+        a.client.session.dig(player,EnumSignal.digging_block_start,x,0,z,EnumFace.TOP);
+        a.client.session.dig(player,EnumSignal.digging_block_cancel,x,0,z,null);
+        a.pump();
+        a.receiveColumn();
+        check(actions.equals(List.of(Action.START, Action.ABORT)), "abort " + actions);
         a.client.session.dig(player,EnumSignal.digging_block_start,x,0,z,EnumFace.TOP);
         a.client.session.dig(player,EnumSignal.digging_block_complete,x,0,z,null);
         a.pump();
@@ -397,6 +419,8 @@ public final class WorldServerRoundTripTest implements ModInitializer {
             a.client.session.dig(player,EnumSignal.digging_block_complete,x,0,z,null);
             a.pump();
             a.receiveColumn();
+            check(actions.equals(List.of(Action.START,Action.ABORT,Action.START,Action.START,Action.STOP)),
+                    "dig sequence " + actions);
             check(a.world.getBlockId(x,0,z)==0 && a.client.published.getBlockID(5,0,5)==0,"harvest across zero");
         } finally {
             a.world.setTotalWorldTime(tick);

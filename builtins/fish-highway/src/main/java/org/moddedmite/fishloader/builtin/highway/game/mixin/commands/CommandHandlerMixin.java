@@ -1,5 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.commands;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import java.util.List;
 import java.util.OptionalInt;
 import net.minecraft.CommandHandler;
@@ -7,8 +9,6 @@ import net.minecraft.ICommandSender;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.server.MinecraftServer;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.CommandEvent;
 import org.moddedmite.fishloader.builtin.highway.game.commands.CommandBridge;
 import org.moddedmite.fishloader.builtin.highway.game.commands.CommandsAccess;
 import org.spongepowered.asm.mixin.Mixin;
@@ -35,25 +35,13 @@ public abstract class CommandHandlerMixin implements CommandsAccess {
         this.fish$commands = CommandBridge.createServerCommands(MinecraftServer.getServer());
     }
 
-    @Inject(method = "executeCommand", at = @At("HEAD"), cancellable = true)
-    private void fish$executeBrigadier(
-            ICommandSender sender,
-            String text,
-            boolean permissionOverride,
-            CallbackInfoReturnable<Integer> cir
-    ) {
-        if (text == null) return;
-        var event = NeoForge.EVENT_BUS.post(new CommandEvent(sender, text));
-        if (event.isCanceled()) {
-            cir.setReturnValue(event.getResult());
-            return;
-        }
-        Commands commands = this.fish$getCommands();
+    @WrapMethod(method = "executeCommand")
+    private int fish$executeBrigadier(ICommandSender sender, String text, boolean permissionOverride,
+                                      Operation<Integer> legacy) {
+        if (text == null) return legacy.call(sender, null, permissionOverride);
         CommandSourceStack source = CommandSourceStack.from(MinecraftServer.getServer(), sender, permissionOverride);
-        OptionalInt result = commands.tryPerformPrefixedCommand(source, text);
-        if (result.isPresent()) {
-            cir.setReturnValue(result.getAsInt());
-        }
+        return fish$getCommands().tryPerformPrefixedCommand(source, text,
+                input -> OptionalInt.of(legacy.call(sender, input, permissionOverride))).orElseThrow();
     }
 
     @Inject(method = "getPossibleCommands(Lnet/minecraft/ICommandSender;Ljava/lang/String;)Ljava/util/List;", at = @At("RETURN"), cancellable = true)

@@ -12,9 +12,7 @@ public abstract class OrbPickup {
     @Inject(method="onCollideWithPlayer",at=@At(value="FIELD",target="Lnet/minecraft/EntityPlayer;xpCooldown:I",ordinal=1),cancellable=true)
     private void fish$pickup(EntityPlayer player, CallbackInfo ci) {
         var orb = (EntityXPOrb)(Object)this;
-        var event = EVENT_BUS.post(new PlayerXpEvent.PickupXp(player,orb,orb.getXpValue()));
+        var event = EVENT_BUS.post(new PlayerXpEvent.PickupXp(player,orb));
         if (event.isCanceled()) ci.cancel();
-        else xpValue = Math.max(0,event.getAmount());
     }
-    @Shadow private int xpValue;
 }

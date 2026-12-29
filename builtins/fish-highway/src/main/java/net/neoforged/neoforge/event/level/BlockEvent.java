@@ -1,6 +1,10 @@
 package net.neoforged.neoforge.event.level;
 
 import net.minecraft.*;
+import java.util.List;
+import java.util.EnumSet;
+import net.minecraft.world.level.portal.PortalShape;
+import net.neoforged.neoforge.common.util.BlockSnapshot;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.bus.api.*;
@@ -34,17 +38,30 @@ public abstract class BlockEvent extends Event {
     public BlockState getState() { return state; }
 
     /** Before replacement, inventory consumption and placement callbacks. */
-    public static final class EntityPlaceEvent extends BlockEvent implements ICancellableEvent {
+    public static class EntityPlaceEvent extends BlockEvent implements ICancellableEvent {
         private final Entity entity;
-        private final BlockState replaced;
-        public EntityPlaceEvent(World level, BlockPos pos, BlockState placed, Entity entity, BlockState replaced) {
-            super(level, pos, placed);
+        private final BlockSnapshot snapshot;
+        private final BlockState against;
+
+        public EntityPlaceEvent(BlockSnapshot snapshot, BlockState placed, BlockState against, Entity entity) {
+            super(snapshot.getLevel(), snapshot.getPos(), placed);
             this.entity = entity;
-            this.replaced = replaced;
+            this.snapshot = snapshot;
+            this.against = against;
         }
         public Entity getEntity() { return entity; }
         public BlockState getPlacedBlock() { return getState(); }
-        public BlockState getReplacedBlock() { return replaced; }
+        public BlockState getPlacedAgainst() { return against; }
+        public BlockSnapshot getBlockSnapshot() { return snapshot; }
+    }
+
+    public static final class EntityMultiPlaceEvent extends EntityPlaceEvent {
+        private final List<BlockSnapshot> snapshots;
+        public EntityMultiPlaceEvent(List<BlockSnapshot> snapshots, BlockState placed, BlockState against, Entity entity) {
+            super(snapshots.getFirst(), placed, against, entity);
+            this.snapshots = List.copyOf(snapshots);
+        }
+        public List<BlockSnapshot> getReplacedBlockSnapshots() { return snapshots; }
     }
 
     public static final class BlockToolModificationEvent extends BlockEvent implements ICancellableEvent {
@@ -67,5 +84,38 @@ public abstract class BlockEvent extends Event {
         public boolean isSimulated() { return getLevel().isRemote; }
         public BlockState getFinalState() { return result; }
         public void setFinalState(BlockState state) { result = state; }
+    }
+
+    public static final class NeighborNotifyEvent extends BlockEvent implements ICancellableEvent {
+        private final EnumSet<EnumFace> sides;
+        private final boolean forceRedstoneUpdate;
+        public NeighborNotifyEvent(World world, BlockPos pos, BlockState state, EnumSet<EnumFace> sides, boolean force) {
+            super(world, pos, state);
+            this.sides = sides.clone();
+            this.forceRedstoneUpdate = force;
+        }
+        public EnumSet<EnumFace> getNotifiedSides() { return sides.clone(); }
+        public boolean getForceRedstoneUpdate() { return forceRedstoneUpdate; }
+    }
+
+    public static final class FarmlandTrampleEvent extends BlockEvent implements ICancellableEvent {
+        private final double distance;
+        private final Entity entity;
+        public FarmlandTrampleEvent(World world, BlockPos pos, BlockState state, double distance, Entity entity) {
+            super(world, pos, state);
+            this.distance = distance;
+            this.entity = entity;
+        }
+        public double getFallDistance() { return distance; }
+        public Entity getEntity() { return entity; }
+    }
+
+    public static final class PortalSpawnEvent extends BlockEvent implements ICancellableEvent {
+        private final PortalShape shape;
+        public PortalSpawnEvent(World world, BlockPos pos, BlockState state, PortalShape shape) {
+            super(world, pos, state);
+            this.shape = shape;
+        }
+        public PortalShape getPortalSize() { return shape; }
     }
 }

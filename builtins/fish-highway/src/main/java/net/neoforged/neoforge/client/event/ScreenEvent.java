@@ -2,8 +2,10 @@ package net.neoforged.neoforge.client.event;
 
 import java.util.List;
 import java.util.Objects;
+import javax.annotation.Nullable;
 import net.minecraft.GuiButton;
 import net.minecraft.GuiScreen;
+import net.minecraft.client.input.PreeditEvent;
 import net.neoforged.bus.api.*;
 
 public abstract class ScreenEvent extends Event {
@@ -82,6 +84,27 @@ public abstract class ScreenEvent extends Event {
         }
     }
 
+    /** R196 places the effect column to the left of the inventory. */
+    public static final class RenderInventoryMobEffects extends ScreenEvent implements ICancellableEvent {
+        private final int availableSpace;
+        private boolean compact;
+        private int horizontalOffset;
+
+        public RenderInventoryMobEffects(GuiScreen screen, int availableSpace, boolean compact, int horizontalOffset) {
+            super(screen);
+            this.availableSpace = availableSpace;
+            this.compact = compact;
+            this.horizontalOffset = horizontalOffset;
+        }
+
+        public int getAvailableSpace() { return availableSpace; }
+        public boolean isCompact() { return compact; }
+        public void setCompact(boolean compact) { this.compact = compact; }
+        public int getHorizontalOffset() { return horizontalOffset; }
+        public void setHorizontalOffset(int offset) { this.horizontalOffset = offset; }
+        public void addHorizontalOffset(int offset) { horizontalOffset += offset; }
+    }
+
     public abstract static class MouseInput extends ScreenEvent {
         private final int mouseX, mouseY;
         private MouseInput(GuiScreen screen, int x, int y) {
@@ -108,7 +131,21 @@ public abstract class ScreenEvent extends Event {
             public Pre(GuiScreen screen, int x, int y, int button) { super(screen, x, y, button); }
         }
         public static final class Post extends MouseButtonPressed {
-            public Post(GuiScreen screen, int x, int y, int button) { super(screen, x, y, button); }
+            public enum Result { FORCE_HANDLED, DEFAULT, FORCE_UNHANDLED }
+            private final boolean handled;
+            private Result result = Result.DEFAULT;
+
+            public Post(GuiScreen screen, int x, int y, int button, boolean handled) {
+                super(screen, x, y, button);
+                this.handled = handled;
+            }
+
+            public boolean wasClickHandled() { return handled; }
+            public void setResult(Result result) { this.result = Objects.requireNonNull(result); }
+            public Result getResult() { return result; }
+            public boolean getClickResult() {
+                return result == Result.FORCE_HANDLED || result == Result.DEFAULT && handled;
+            }
         }
     }
 
@@ -118,7 +155,21 @@ public abstract class ScreenEvent extends Event {
             public Pre(GuiScreen screen, int x, int y, int button) { super(screen, x, y, button); }
         }
         public static final class Post extends MouseButtonReleased {
-            public Post(GuiScreen screen, int x, int y, int button) { super(screen, x, y, button); }
+            public enum Result { FORCE_HANDLED, DEFAULT, FORCE_UNHANDLED }
+            private final boolean handled;
+            private Result result = Result.DEFAULT;
+
+            public Post(GuiScreen screen, int x, int y, int button, boolean handled) {
+                super(screen, x, y, button);
+                this.handled = handled;
+            }
+
+            public boolean wasReleaseHandled() { return handled; }
+            public void setResult(Result result) { this.result = Objects.requireNonNull(result); }
+            public Result getResult() { return result; }
+            public boolean getReleaseResult() {
+                return result == Result.FORCE_HANDLED || result == Result.DEFAULT && handled;
+            }
         }
     }
 
@@ -164,7 +215,7 @@ public abstract class ScreenEvent extends Event {
         public static final class Pre extends KeyPressed implements ICancellableEvent {
             public Pre(GuiScreen screen, int keyCode) { super(screen, keyCode); }
         }
-        public static final class Post extends KeyPressed {
+        public static final class Post extends KeyPressed implements ICancellableEvent {
             public Post(GuiScreen screen, int keyCode) { super(screen, keyCode); }
         }
     }
@@ -179,12 +230,28 @@ public abstract class ScreenEvent extends Event {
         public static final class Pre extends KeyReleased implements ICancellableEvent {
             public Pre(GuiScreen screen, int keyCode) { super(screen, keyCode); }
         }
-        public static final class Post extends KeyReleased {
+        public static final class Post extends KeyReleased implements ICancellableEvent {
             public Post(GuiScreen screen, int keyCode) { super(screen, keyCode); }
         }
     }
 
     /** Printable input, including character-only events. R196 dispatches key and character together. */
+    public abstract static class Preedit extends ScreenEvent {
+        private final PreeditEvent composition;
+        private Preedit(GuiScreen screen, @Nullable PreeditEvent composition) {
+            super(screen);
+            this.composition = composition;
+        }
+        @Nullable public PreeditEvent getPreeditEvent() { return composition; }
+
+        public static final class Pre extends Preedit implements ICancellableEvent {
+            public Pre(GuiScreen screen, @Nullable PreeditEvent composition) { super(screen, composition); }
+        }
+        public static final class Post extends Preedit {
+            public Post(GuiScreen screen, @Nullable PreeditEvent composition) { super(screen, composition); }
+        }
+    }
+
     public abstract static class CharacterTyped extends ScreenEvent {
         private final char character;
         private CharacterTyped(GuiScreen screen, char character) {

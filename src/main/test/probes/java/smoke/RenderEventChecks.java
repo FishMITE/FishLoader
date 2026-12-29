@@ -3,6 +3,10 @@ package smoke;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.*;
+import net.minecraft.core.Holder;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.material.Fluid;
+import net.neoforged.neoforge.client.extensions.common.*;
 import net.neoforged.neoforge.client.event.*;
 import net.neoforged.neoforge.client.extensions.IGuiContainerExtension;
 import net.neoforged.neoforge.client.gui.VanillaHudLayers;
@@ -54,8 +58,34 @@ final class RenderEventChecks extends GuiContainer {
         menu.setWorldAndResolution(mc, 320, 240);
         menu.container(mc);
         menu.tooltip();
+        menu.renderers();
         menu.hud(new GuiIngame(mc));
         System.out.println("Container, tooltip and HUD events verified");
+    }
+
+    private void renderers() throws Exception {
+        Class.forName(TileEntitySkullRenderer.class.getName(), false, getClass().getClassLoader());
+        var heads = new EntityRenderersEvent.CreateSkullModels();
+        var model = shell(ModelSkeletonHead.class);
+        var texture = Identifier.parse("test:textures/head.png");
+        heads.registerSkullModel(5, () -> model, texture);
+        if (EntityRenderersEvent.CreateSkullModels.model(5, null) != model
+                || EntityRenderersEvent.CreateSkullModels.texture(5, null) == null)
+            throw new AssertionError("Custom skull lookup");
+        try {
+            heads.registerSkullModel(3, () -> model, null);
+            throw new AssertionError("Vanilla skull overwritten");
+        } catch (IllegalArgumentException expected) {}
+
+        var view = (IBlockAccess)java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IBlockAccess.class}, (self, method, args) -> {
+                    if (!method.getName().equals("getBiomeGenForCoords")) throw new AssertionError(method);
+                    return BiomeGenBase.plains;
+                });
+        net.minecraft.world.level.ColorResolver resolver = (biome, x, z) ->
+                biome == BiomeGenBase.plains && x == 1 && z == 3 ? 0x123456 : 0;
+        new RegisterColorHandlersEvent.ColorResolvers().register(resolver);
+        if (resolver.color(view, 1, 2, 3) != 0x123456) throw new AssertionError("Biome color");
     }
 
     private void container(Minecraft client) {
@@ -71,7 +101,54 @@ final class RenderEventChecks extends GuiContainer {
     }
 
     private void tooltip() throws Exception {
-        var item = shell(ItemStack.class);
+        var item = new ItemStack(Item.stick);
+        var extensions = new RegisterClientExtensionsEvent();
+        var fluid = new Fluid();
+        var blockExt = new IClientBlockExtensions() {
+            @Override public boolean addDestroyEffects(World world, int x, int y, int z, int metadata, EffectRenderer renderer) {
+                trace.add("destroy " + metadata);
+                return true;
+            }
+        };
+        var effectExt = new IClientMobEffectExtensions() {
+            @Override public boolean isVisibleInInventory(PotionEffect effect) { return false; }
+        };
+        var texture = Identifier.parse("test:textures/gui/border.png");
+        var itemExt = new IClientItemExtensions() {
+            @Override public Identifier getTooltipTexture(ItemStack stack) { return texture; }
+        };
+        var fluidExt = new IClientFluidExtensions() {};
+        if (extensions.isItemRegistered(item.getItem())) throw new AssertionError("Already registered");
+        extensions.registerItem(itemExt, Holder.direct(item.getItem()));
+        extensions.registerBlock(blockExt, Block.stone);
+        extensions.registerMobEffect(effectExt, Potion.moveSpeed);
+        extensions.registerFluid(fluidExt, Holder.direct(fluid));
+        if (!extensions.isFluidRegistered(fluid) || !extensions.isItemRegistered(item.getItem())
+                || !extensions.isBlockRegistered(Block.stone) || !extensions.isMobEffectRegistered(Potion.moveSpeed)
+                || IClientFluidExtensions.of(fluid.defaultFluidState()) != fluidExt || IClientItemExtensions.of(item) != itemExt
+                || IClientBlockExtensions.of(Block.stone) != blockExt || IClientMobEffectExtensions.of(Potion.moveSpeed) != effectExt)
+            throw new AssertionError("Client extension lookup");
+        try {
+            extensions.registerItem(itemExt, item.getItem());
+            throw new AssertionError("Duplicate registration");
+        } catch (IllegalArgumentException expected) {}
+        shell(EffectRenderer.class).addBlockDestroyEffects(1, 2, 3, Block.stone.blockID, 4, 0);
+        expect("destroy 4");
+        var selected = shell(Font.class);
+        EVENT_BUS.addListener(RenderTooltipEvent.GatherComponents.class, e -> {
+            if (e.getScreenWidth() != 320 || e.getScreenHeight() != 240) throw new AssertionError("Tooltip viewport");
+            if (e.getTooltipElements().contains("skip")) e.setCanceled(true);
+            if (e.getItemStack() == item) {
+                e.getTooltipElements().set(1, "line wrap");
+                e.setMaxWidth(24);
+            }
+        });
+        EVENT_BUS.addListener(RenderTooltipEvent.Texture.class, e -> {
+            if (e.getFont() != selected || !texture.equals(e.getOriginalTexture())
+                    || !e.getComponents().equals(List.of("item", "line", "wrap"))) throw new AssertionError("Wrapping or texture");
+            e.setTexture(null);
+            trace.add("texture");
+        });
         var slot = shell(Slot.class);
         EVENT_BUS.addListener(RenderTooltipEvent.Pre.class, e -> {
             trace.add("anchor " + e.getX());
@@ -80,6 +157,7 @@ final class RenderEventChecks extends GuiContainer {
                 return;
             }
             if (e.getItemStack() != item || e.getSlot() != slot || !e.hasTitle()) throw new AssertionError("Item context");
+            e.setFont(selected);
             e.setX(40);
             e.setY(60);
         });
@@ -92,7 +170,9 @@ final class RenderEventChecks extends GuiContainer {
         });
         EVENT_BUS.addListener(RenderTooltipEvent.Post.class, e -> trace.add("post " + e.getWidth() + " " + e.getHeight()));
         ((TooltipContext)(GuiContainer)this).highway$withItem(item, slot, () -> func_102021_a(List.of("item", "line"), 8, 9, true));
-        expect("anchor 8", "color 52 48", "post 24 20");
+        expect("anchor 8", "texture", "color 52 48", "post 24 30");
+        func_102021_a(List.of("skip"), 1, 2, false);
+        expect();
         if (!gradients.equals(List.of("10/10", "10/10", "10/10", "10/10", "10/10",
                 "20/30", "20/30", "20/20", "30/30"))) throw new AssertionError("Tooltip gradients " + gradients);
         func_102021_a(List.of("hint"), 7, 2, false);
@@ -103,15 +183,25 @@ final class RenderEventChecks extends GuiContainer {
     private void hud(GuiIngame gui) {
         String root = RegisterHudLayersEvent.VANILLA;
         ModEvents.get("fishloader_lifecycle_probe").addListener(RegisterHudLayersEvent.class, e -> {
+            e.wrapLayer(VIGNETTE, original -> (g, t) -> {
+                trace.add("before");
+                original.render(g, t);
+                trace.add("after");
+            });
+            e.replaceLayer(AIR_LEVEL, (g, t) -> trace.add("new air"));
             e.registerBelow(PLAYER_HEALTH, "test:below", (g, t) -> trace.add("below"));
             e.registerAbove(PLAYER_HEALTH, "test:above", (g, t) -> trace.add("above " + t));
+            e.wrapLayer("test:above", original -> (g, t) -> {
+                trace.add("wrapped");
+                original.render(g, t);
+            });
             e.registerAbove("test:above", "test:last", (g, t) -> { throw new AssertionError("Canceled layer"); });
             try {
                 e.registerAboveAll(PLAYER_HEALTH, (g, t) -> {});
                 throw new AssertionError("Duplicate accepted");
             } catch (IllegalArgumentException expected) {}
         });
-        var groups = RegisterHudLayersEvent.collectLayers((g, t) -> {});
+        var groups = RegisterHudLayersEvent.collectLayers();
         if (groups.size() != VanillaHudLayers.ALL.size() + 1) throw new AssertionError("Missing anchor");
         EVENT_BUS.addListener(RenderHudLayerEvent.Pre.class, e -> {
             trace.add("+" + e.getName());
@@ -136,6 +226,7 @@ final class RenderEventChecks extends GuiContainer {
         frame.section("food");
         if (!frame.visible()) throw new AssertionError("Food");
         frame.section("air");
+        if (frame.visible()) throw new AssertionError("Replaced inline geometry");
         frame.endSection();
         frame.section("actionBar");
         if (frame.visible()) throw new AssertionError("Hotbar items");
@@ -143,8 +234,8 @@ final class RenderEventChecks extends GuiContainer {
         if (!frame.visible()) throw new AssertionError("Leaked HUD state");
         expect("+" + HOTBAR, "+" + CROSSHAIR, "-" + CROSSHAIR, "+" + BOSS_OVERLAY, "-" + BOSS_OVERLAY,
                 "+" + ARMOR_LEVEL, "-" + ARMOR_LEVEL, "+test:below", "below", "-test:below",
-                "+" + PLAYER_HEALTH, "+test:above", "above 0.5", "-test:above", "+test:last",
-                "+" + FOOD_LEVEL, "-" + FOOD_LEVEL, "+" + AIR_LEVEL, "-" + AIR_LEVEL);
+                "+" + PLAYER_HEALTH, "+test:above", "wrapped", "above 0.5", "-test:above", "+test:last",
+                "+" + FOOD_LEVEL, "-" + FOOD_LEVEL, "+" + AIR_LEVEL, "new air", "-" + AIR_LEVEL);
         for (var name : List.of(EXPERIENCE_BAR, EXPERIENCE_LEVEL, VEHICLE_HEALTH, JUMP_METER, PLAYER_LIST)) {
             frame.section(switch (name) {
                 case EXPERIENCE_BAR -> "expBar";
@@ -164,7 +255,8 @@ final class RenderEventChecks extends GuiContainer {
         expect("-" + CHAT);
         for (var name : List.of(VIGNETTE, PUMPKIN_BLUR, VISION_DIM, RUNEGATE_EFFECT, SCOREBOARD_SIDEBAR)) {
             frame.draw(name, () -> trace.add("draw"));
-            expect("+" + name, "draw", "-" + name);
+            if (name.equals(VIGNETTE)) expect("+" + name, "before", "draw", "after", "-" + name);
+            else expect("+" + name, "draw", "-" + name);
         }
     }
 }

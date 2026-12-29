@@ -8,6 +8,11 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.FontRenderer;
 import net.minecraft.GuiIngame;
+import net.minecraft.Minecraft;
+import net.minecraft.Team;
+import org.moddedmite.fishloader.builtin.highway.game.network.TabNames;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Final;
 import net.minecraft.GuiNewChat;
 import net.minecraft.ScoreObjective;
 import net.neoforged.neoforge.client.event.RegisterHudLayersEvent;
@@ -26,13 +31,23 @@ import static net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
 
 @Mixin(GuiIngame.class)
 public abstract class HudEvents {
+    @Shadow @Final private Minecraft mc;
+
+    @WrapOperation(method = "renderGameOverlay", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/ScorePlayerTeam;formatPlayerName(Lnet/minecraft/Team;Ljava/lang/String;)Ljava/lang/String;"))
+    private String highway$tabName(Team team, String username, Operation<String> format) {
+        String fallback = format.call(team, username);
+        return mc.getNetHandler() instanceof TabNames.Connection connection
+                ? connection.highway$tabNames().format(username, fallback) : fallback;
+    }
+
     @Unique private static Map<String, List<RegisterHudLayersEvent.Entry>> fish$layers;
     @Unique private HudFrame highway$frame;
 
     @WrapMethod(method = "renderGameOverlay")
     private void fish$overlay(float tick, boolean screen, int x, int y, Operation<Void> original) {
         var gui = (GuiIngame)(Object)this;
-        if (fish$layers == null) fish$layers = RegisterHudLayersEvent.collectLayers((g, t) -> {});
+        if (fish$layers == null) fish$layers = RegisterHudLayersEvent.collectLayers();
         if (EVENT_BUS.post(new RenderHudEvent.Pre(gui, tick)).isCanceled()) return;
         var previous = highway$frame;
         highway$frame = new HudFrame(gui, tick, fish$layers, entry -> highway$custom(entry, gui, tick));

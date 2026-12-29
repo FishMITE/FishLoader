@@ -105,14 +105,20 @@ public final class LaunchProbe {
                 }
                 if (!FishLoader.isServer()) {
                     org.moddedmite.fishloader.builtin.highway.game.menu.ui.ModListChecks.verify();
-                    ScreenEventChecks.verify();
                 }
                 SaveBaseline.verify();
                 LegacyApiProbe.verify();
                 HighwayProbe.checkGameSlots();
             }
             net.minecraft.core.registries.BuiltInRegistries.freeze();
-            if (!Boolean.getBoolean("probe.ric")) MultiBlockProbe.verify();
+            if (!Boolean.getBoolean("probe.ric")) {
+                MultiBlockProbe.verify();
+                WorldEventChecks.verify();
+                if (!FishLoader.isServer()) {
+                    ScreenEventChecks.verify();
+                    ClientLevelChecks.verify();
+                }
+            }
             load("net.minecraft.NetLoginHandler");
             LoginProbe.verify();
             System.out.println("Launch probe passed on " + side + " " + FishLoader.getModsJson());

@@ -3,13 +3,12 @@ package net.neoforged.neoforge.event.entity.item;
 import net.minecraft.*;
 import net.neoforged.bus.api.*;
 
-public final class ItemTossEvent extends Event implements ICancellableEvent {
-    private final EntityPlayer entity;
-    private final ItemStack item;
-    public ItemTossEvent(EntityPlayer entity, ItemStack item) {
-        this.entity = entity;
-        this.item = item;
+/** A deliberate toss. Cancellation prevents spawning after removal from the inventory. */
+public final class ItemTossEvent extends ItemEvent implements ICancellableEvent {
+    private final EntityPlayer player;
+    public ItemTossEvent(EntityItem entity, EntityPlayer player) {
+        super(entity);
+        this.player = player;
     }
-    public EntityPlayer getEntity() { return entity; }
-    public ItemStack getItem() { return item; }
+    public EntityPlayer getPlayer() { return player; }
 }

@@ -46,6 +46,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.permissions.PermissionSet;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.CommandEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import org.junit.jupiter.api.Test;
 
@@ -308,6 +309,48 @@ class CommandsTest {
 
         CustomSuggestion wrapped = CustomSuggestion.unwrapOrThrow((ctx, builder) -> Suggestions.empty());
         assertSame(AskServer.INSTANCE, wrapped.serializable());
+    }
+
+    @Test
+    void commandEventSelectsParsedOrLegacyExecutionExactlyOnce() {
+        var registries = testRegistries();
+        var messages = new ArrayList<String>();
+        var source = testSource(2, messages);
+        var commands = new Commands(CommandBuildContext.simple(registries), dispatcher -> {
+            dispatcher.register(Commands.literal("go").executes(ctx -> 42));
+            dispatcher.register(Commands.literal("old").executes(ctx -> fail("Ignored replacement")));
+        });
+        var seen = new ArrayList<String>();
+        Consumer<CommandEvent> listener = event -> {
+            assertSame(source, event.getExecutionContext());
+            String text = event.getParseResults().commandString();
+            seen.add(text);
+            if (text.equals("deny")) {
+                event.setException(new IllegalArgumentException("command denied"));
+                event.setCanceled(true);
+            } else if (!text.equals("pass")) {
+                event.setParseResults(commands.parseBox().parse(text.equals("old") ? "legacy" : "go",
+                        ParseContext.of(source, registries)));
+            }
+        };
+        NeoForge.EVENT_BUS.addListener(listener);
+        try {
+            assertEquals(42, commands.performPrefixedCommand(source, "alias"));
+            assertEquals(OptionalInt.of(42), commands.tryPerformPrefixedCommand(source, "/alias"));
+            assertEquals(OptionalInt.of(0), commands.tryPerformPrefixedCommand(source, "deny"));
+            assertTrue(messages.stream().anyMatch(s -> s.contains("command denied")));
+            var legacy = new ArrayList<String>();
+            for (String input : List.of("old", "/pass")) {
+                assertEquals(OptionalInt.of(7), commands.tryPerformPrefixedCommand(source, input, text -> {
+                    legacy.add(text);
+                    return OptionalInt.of(7);
+                }));
+            }
+            assertEquals(List.of("legacy", "/pass"), legacy);
+            assertEquals(List.of("alias", "alias", "deny", "old", "pass"), seen);
+        } finally {
+            NeoForge.EVENT_BUS.unregister(listener);
+        }
     }
 
     @Test

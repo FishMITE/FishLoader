@@ -77,16 +77,16 @@ public final class EventPeer implements net.fabricmc.api.ModInitializer {
 
     @SubscribeEvent
     static void ordinary(CommandEvent event) {
-        if (event.getResult() != 10 || !event.getCommand().equals("probe pass"))
+        if (!event.getException().getMessage().equals("first") || !event.getParseResults().commandString().equals("probe pass"))
             throw new AssertionError("Unexpected command dispatch");
         ordinary++;
-        event.setResult(11);
+        event.setException(null);
     }
 
     @SubscribeEvent(priority = EventPriority.LOW, receiveCanceled = true)
     static void audit(CommandEvent event) {
-        if (event.getResult() != (event.isCanceled() ? 10 : 11))
-            throw new AssertionError("Shared command result lost");
+        if ((event.getException() != null) != event.isCanceled())
+            throw new AssertionError("Shared command exception lost");
         audited++;
     }
 
@@ -97,8 +97,11 @@ public final class EventPeer implements net.fabricmc.api.ModInitializer {
                 || !registry.getValueOrThrow(Identifier.parse("example:fire")).equals("fire"))
             throw new AssertionError("Custom registry cross-mod lookup");
         if (++completed != 1) throw new AssertionError("Duplicate mod lifecycle");
-        var denied = NeoForge.EVENT_BUS.post(new CommandEvent(null, "probe deny"));
-        var passed = NeoForge.EVENT_BUS.post(new CommandEvent(null, "probe pass"));
+        var source = net.minecraft.commands.CommandSourceStack.from(null, null, true);
+        var context = net.minecraft.commands.ParseContext.of(source);
+        var parser = new net.minecraft.commands.Commands(net.minecraft.commands.CommandBuildContext.builtin(), d -> {}).parseBox();
+        var denied = NeoForge.EVENT_BUS.post(new CommandEvent(source, parser.parse("probe deny", context)));
+        var passed = NeoForge.EVENT_BUS.post(new CommandEvent(source, parser.parse("probe pass", context)));
         if (!denied.isCanceled() || passed.isCanceled() || ordinary != 1 || audited != 2)
             throw new AssertionError("Cross-mod cancellation or listener duplication");
         System.out.println("EVENT_PEER_VERIFIED");

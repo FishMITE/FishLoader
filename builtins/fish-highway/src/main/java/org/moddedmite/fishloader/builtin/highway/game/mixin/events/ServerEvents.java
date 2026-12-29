@@ -1,6 +1,8 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.events;
 
 import net.minecraft.*;
+import java.util.function.BooleanSupplier;
+import org.moddedmite.fishloader.builtin.highway.game.events.TickBudget;
 import net.minecraft.server.MinecraftServer;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.server.*;
@@ -11,7 +13,10 @@ import org.spongepowered.asm.mixin.injection.callback.*;
 import static net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
 
 @Mixin(MinecraftServer.class)
-public abstract class ServerEvents {
+public abstract class ServerEvents implements TickBudget {
+    @Unique private BooleanSupplier fish$budget = () -> false;
+    @Override public BooleanSupplier highway$budget() { return fish$budget; }
+
     @Unique private boolean fish$stopping;
 
     @Inject(method="run", at=@At("HEAD"))
@@ -62,12 +67,14 @@ public abstract class ServerEvents {
 
     @Inject(method="tick", at=@At("HEAD"))
     private void fish$pre(CallbackInfo ci) {
+        long deadline = System.nanoTime() + 50_000_000L;
+        fish$budget = () -> deadline - System.nanoTime() > 0;
         org.moddedmite.fishloader.config.ConfigAccess.tick(true);
-        EVENT_BUS.post(new ServerTickEvent.Pre((MinecraftServer)(Object)this));
+        EVENT_BUS.post(new ServerTickEvent.Pre(fish$budget, (MinecraftServer)(Object)this));
     }
 
     @Inject(method="tick", at=@At("RETURN"))
     private void fish$post(CallbackInfo ci) {
-        EVENT_BUS.post(new ServerTickEvent.Post((MinecraftServer)(Object)this));
+        EVENT_BUS.post(new ServerTickEvent.Post(fish$budget, (MinecraftServer)(Object)this));
     }
 }

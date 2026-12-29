@@ -17,6 +17,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(GuiScreen.class)
 public abstract class ScreenEvents implements ScreenHooks.Access {
     @Shadow protected Minecraft mc;
+    @Shadow private GuiButton selectedButton;
+    @Override public GuiButton highway$selectedButton() { return selectedButton; }
     @Shadow protected List<GuiButton> buttonList;
     @Shadow protected abstract void actionPerformed(GuiButton button);
     @Unique private ScreenHooks highway$hooks;
@@ -53,12 +55,14 @@ public abstract class ScreenEvents implements ScreenHooks.Access {
     // Wrap the virtual calls after vanilla's scaling, Mac control-click and touchscreen handling.
     @WrapOperation(method = "handleMouseInput", at = @At(value = "INVOKE", target = "Lnet/minecraft/GuiScreen;mouseClicked(III)V"))
     private void highway$press(GuiScreen self, int x, int y, int button, Operation<Void> original) {
-        highway$screenHooks().press(mc, x, y, button, this::actionPerformed, () -> original.call(self, x, y, button));
+        boolean handled = highway$screenHooks().press(mc, x, y, button, this::actionPerformed, () -> original.call(self, x, y, button));
+        ScreenHooks.passToBindings(self, button - 100, true, handled);
     }
 
     @WrapOperation(method = "handleMouseInput", at = @At(value = "INVOKE", target = "Lnet/minecraft/GuiScreen;mouseMovedOrUp(III)V"))
     private void highway$release(GuiScreen self, int x, int y, int button, Operation<Void> original) {
-        highway$screenHooks().release(x, y, button, () -> original.call(self, x, y, button));
+        boolean handled = highway$screenHooks().release(x, y, button, () -> original.call(self, x, y, button));
+        ScreenHooks.passToBindings(self, button - 100, false, handled);
     }
 
     @WrapOperation(method = "handleMouseInput", at = @At(value = "INVOKE", target = "Lnet/minecraft/GuiScreen;mouseClickMove(IIIJ)V"))
@@ -71,8 +75,15 @@ public abstract class ScreenEvents implements ScreenHooks.Access {
         ScreenHooks.mouse(self, mc, () -> original.call(self));
     }
 
+    @Inject(method = "handleInput", at = @At(value = "INVOKE", target = "Lorg/lwjgl/input/Keyboard;next()Z"))
+    private void highway$preedit(CallbackInfo ci) {
+        ScreenHooks.preedit((GuiScreen)(Object)this);
+    }
+
     @WrapOperation(method = "handleInput", at = @At(value = "INVOKE", target = "Lnet/minecraft/GuiScreen;handleKeyboardInput()V"))
     private void highway$keyboard(GuiScreen self, Operation<Void> original) {
-        ScreenHooks.keyboard(self, () -> original.call(self));
+        boolean handled = ScreenHooks.keyboard(self, () -> original.call(self));
+        ScreenHooks.passToBindings(self, org.lwjgl.input.Keyboard.getEventKey(),
+                org.lwjgl.input.Keyboard.getEventKeyState(), handled);
     }
 }

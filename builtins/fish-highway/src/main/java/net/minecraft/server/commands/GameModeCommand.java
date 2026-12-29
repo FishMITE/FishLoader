@@ -33,11 +33,23 @@ public final class GameModeCommand {
 
     private static int setMode(CommandSourceStack source, Collection<ServerPlayer> targets, EnumGameType mode) {
         int count = 0;
+        EnumGameType applied = null;
+        boolean mixed = false;
         for (ServerPlayer player : targets) {
+            var previous = player.theItemInWorldManager.getGameType();
             player.setGameType(mode);
+            var current = player.theItemInWorldManager.getGameType();
+            if (current == previous) continue;
+            mixed |= applied != null && applied != current;
+            applied = current;
             count++;
         }
-        String modeName = mode.name().toLowerCase(java.util.Locale.ROOT);
+        if (count == 0) return 0;
+        if (mixed) {
+            source.sendSuccess("Changed game mode for " + count + " players", true);
+            return count;
+        }
+        String modeName = applied.name().toLowerCase(java.util.Locale.ROOT);
         if (targets.size() == 1) {
             ServerPlayer only = targets.iterator().next();
             if (source.getEntity() == only) {

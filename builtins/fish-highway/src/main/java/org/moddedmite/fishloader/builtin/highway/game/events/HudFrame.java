@@ -18,7 +18,8 @@ public final class HudFrame {
     private final Consumer<Entry> renderCustom;
     private String active;
     private boolean visible = true;
-    private boolean hotbarVisible;
+    private boolean accepted;
+    private boolean hotbarVisible, hotbarAccepted;
 
     public HudFrame(GuiIngame gui, float tick, Map<String, List<Entry>> groups, Consumer<Entry> renderCustom) {
         this.gui = gui;
@@ -28,17 +29,18 @@ public final class HudFrame {
     }
 
     public void draw(String id, Runnable original) {
-        boolean draw = begin(id);
-        if (draw) original.run();
-        end(id, draw);
+        Entry entry = begin(id);
+        if (entry != null) entry.renderAnchor(original, renderCustom);
+        end(id, entry != null);
     }
 
-    private boolean begin(String id) {
+    private Entry begin(String id) {
         for (var entry : groups.get(id)) {
-            if (entry.name().equals(id)) break;
+            if (entry.name().equals(id))
+                return EVENT_BUS.post(new RenderHudLayerEvent.Pre(gui, tick, id)).isCanceled() ? null : entry;
             custom(entry);
         }
-        return !EVENT_BUS.post(new RenderHudLayerEvent.Pre(gui, tick, id)).isCanceled();
+        throw new IllegalStateException("Missing HUD anchor " + id);
     }
 
     private void end(String id, boolean drawn) {
@@ -60,12 +62,18 @@ public final class HudFrame {
 
     public void start(String id) {
         active = id;
-        visible = begin(id);
+        Entry entry = begin(id);
+        accepted = entry != null;
+        // Inline sections interleave state, profiler calls and geometry. Invoking
+        // their original enables subsequent native draws, never replays the section.
+        visible = false;
+        if (accepted) entry.renderAnchor(() -> visible = true, renderCustom);
     }
 
     // The two hotbar textures precede the crosshair, but the nine item draws follow the status bars.
     public void crosshair() {
         hotbarVisible = visible;
+        hotbarAccepted = accepted;
         start(CROSSHAIR);
     }
 
@@ -82,6 +90,7 @@ public final class HudFrame {
             case "actionBar" -> {
                 active = HOTBAR;
                 visible = hotbarVisible;
+                accepted = hotbarAccepted;
             }
             case "jumpBar" -> start(JUMP_METER);
             case "expBar" -> start(EXPERIENCE_BAR);
@@ -96,7 +105,7 @@ public final class HudFrame {
 
     public void finish() {
         if (active == null) return;
-        end(active, visible);
+        end(active, accepted);
         active = null;
         visible = true;
     }

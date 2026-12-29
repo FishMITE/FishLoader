@@ -3,27 +3,35 @@ package net.neoforged.neoforge.event.entity.player;
 import net.minecraft.*;
 import net.neoforged.bus.api.*;
 
-public abstract class PlayerXpEvent extends Event {
-    private final EntityPlayer entity;
-    private final EntityXPOrb orb;
-    private int amount;
-    public PlayerXpEvent(EntityPlayer entity, EntityXPOrb orb, int amount) {
-        this.entity = entity;
-        this.orb = orb;
-        this.amount = amount;
-    }
-    public EntityPlayer getEntity() { return entity; }
-    public EntityXPOrb getOrb() { return orb; }
-    public int getAmount() { return amount; }
-    public void setAmount(int value) { amount = value; }
+public abstract class PlayerXpEvent extends PlayerEvent {
+    protected PlayerXpEvent(EntityPlayer player) { super(player); }
+
     public static final class PickupXp extends PlayerXpEvent implements ICancellableEvent {
-        public PickupXp(EntityPlayer entity, EntityXPOrb orb, int amount) {
-            super(entity, orb, amount);
+        private final EntityXPOrb orb;
+        public PickupXp(EntityPlayer player, EntityXPOrb orb) {
+            super(player);
+            this.orb = orb;
         }
+        public EntityXPOrb getOrb() { return orb; }
     }
+
     public static final class XpChange extends PlayerXpEvent implements ICancellableEvent {
-        public XpChange(EntityPlayer entity, EntityXPOrb orb, int amount) {
-            super(entity, orb, amount);
+        private int amount;
+        public XpChange(EntityPlayer player, int amount) {
+            super(player);
+            this.amount = amount;
         }
+        public int getAmount() { return amount; }
+        public void setAmount(int amount) { this.amount = amount; }
+    }
+
+    public static final class LevelChange extends PlayerXpEvent implements ICancellableEvent {
+        private int levels;
+        public LevelChange(EntityPlayer player, int levels) {
+            super(player);
+            this.levels = levels;
+        }
+        public int getLevels() { return levels; }
+        public void setLevels(int levels) { this.levels = levels; }
     }
 }

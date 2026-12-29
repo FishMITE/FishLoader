@@ -1,37 +1,74 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.events;
 
 import net.minecraft.*;
+import org.moddedmite.fishloader.builtin.highway.game.events.EntityPoses;
 import net.neoforged.neoforge.event.entity.player.*;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.*;
 import static net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
 import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent.*;
-import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
+import org.moddedmite.fishloader.builtin.highway.game.events.TossHooks;
+import com.llamalad7.mixinextras.injector.wrapoperation.*;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.sugar.Local;
+import net.minecraft.core.BlockPos;
+import org.moddedmite.fishloader.builtin.highway.game.Highway;
 
 @Mixin(EntityPlayer.class)
 public abstract class PlayerActions {
     @Shadow protected int itemInUseCount;
     @Unique private EntityPlayer fish$self() { return (EntityPlayer)(Object)this; }
 
-    @Inject(method="dropOneItem", at=@At("HEAD"), cancellable=true)
-    private void fish$toss(boolean all, CallbackInfoReturnable<EntityItem> ci) {
-        EntityPlayer p = fish$self();
-        var held = p.getHeldItemStack();
-        if (p.worldObj.isRemote || held == null) return;
-        var copy = held.copy();
-        if (!all) copy.stackSize = 1;
-        if (EVENT_BUS.post(new ItemTossEvent(p,copy)).isCanceled()) {
-            if (p instanceof ServerPlayer s && s.playerNetServerHandler != null) s.sendContainerToPlayer(p.inventoryContainer);
-            ci.setReturnValue(null);
-        }
+    @WrapOperation(method="dropOneItem", at=@At(value="INVOKE",
+            target="Lnet/minecraft/EntityPlayer;dropPlayerItemWithRandomChoice(Lnet/minecraft/ItemStack;Z)Lnet/minecraft/EntityItem;"))
+    private EntityItem fish$dropOne(EntityPlayer player, ItemStack stack, boolean random, Operation<EntityItem> drop) {
+        return TossHooks.toss(stack, () -> drop.call(player, stack, random));
     }
 
-    @ModifyVariable(method="addExperience(IZZ)V",at=@At("HEAD"),argsOnly=true,ordinal=0)
-    private int fish$xp(int amount) {
-        if (fish$self().worldObj.isRemote || amount <= 0) return amount;
-        var event = EVENT_BUS.post(new PlayerXpEvent.XpChange(fish$self(),null,amount));
-        return event.isCanceled() ? 0 : Math.max(0,event.getAmount());
+    @Inject(method="dropPlayerItemWithRandomChoice", at=@At(value="INVOKE",
+            target="Lnet/minecraft/EntityPlayer;joinEntityItemWithWorld(Lnet/minecraft/EntityItem;)V"), cancellable=true)
+    private void fish$toss(ItemStack stack, boolean random, CallbackInfoReturnable<EntityItem> ci, @Local EntityItem item) {
+        if (TossHooks.cancelled(fish$self(), stack, item)) ci.setReturnValue(null);
+    }
+
+    @ModifyExpressionValue(method="getDamageVsBlock", at=@At(value="INVOKE",
+            target="Lnet/minecraft/EntityPlayer;getRelativeStrVsBlock(IIIZ)F"))
+    private float fish$speed(float original, int x, int y, int z, boolean flag) {
+        var player = fish$self();
+        var event = EVENT_BUS.post(new PlayerEvent.BreakSpeed(player,
+                Highway.getBlockState(player.worldObj, x, y, z), original, new BlockPos(x,y,z)));
+        return event.isCanceled() || !Float.isFinite(event.getNewSpeed()) ? 0 : Math.max(0, event.getNewSpeed());
+    }
+
+    @Shadow protected static int getExperienceRequired(int level) { throw new AssertionError(); }
+
+    @WrapMethod(method="addExperience(IZZ)V")
+    private void fish$xp(int amount, boolean heal, boolean quiet, Operation<Void> original) {
+        var player = fish$self();
+        if (player.worldObj.isRemote) {
+            original.call(amount, heal, quiet);
+            return;
+        }
+        var change = EVENT_BUS.post(new PlayerXpEvent.XpChange(player, amount));
+        if (change.isCanceled()) return;
+        int current = player.experience;
+        // R196 uses MAX_VALUE as a sentinel above the last attainable level.
+        int total = Math.clamp((long)current + change.getAmount(), getExperienceRequired(-40), Integer.MAX_VALUE - 1);
+        int before = player.getExperienceLevel(current);
+        int after = player.getExperienceLevel(total);
+        if (before != after) {
+            var levels = EVENT_BUS.post(new PlayerXpEvent.LevelChange(player, after - before));
+            if (levels.isCanceled()) return;
+            int target = Math.clamp((long)before + levels.getLevels(), player.inCreativeMode() ? 0 : -40,
+                    EntityPlayer.getHighestPossibleLevel());
+            if (target != after) {
+                long progress = Math.max(0, total - getExperienceRequired(after));
+                total = (int)Math.min(getExperienceRequired(target) + progress, getExperienceRequired(target + 1) - 1L);
+            }
+        }
+        if (total != current) original.call(Math.clamp((long)total - current, Integer.MIN_VALUE, Integer.MAX_VALUE), heal, quiet);
     }
 
     @Inject(method="setHeldItemInUse",at=@At(value="FIELD",target="Lnet/minecraft/EntityPlayer;itemInUseCount:I",
@@ -74,5 +111,16 @@ public abstract class PlayerActions {
         item.onItemUseFinish(world,p);
         var result = EVENT_BUS.post(new Finish(p,before,0,p.getHeldItemStack())).getResultStack();
         if (result != p.getHeldItemStack()) p.setHeldItemStack(result);
+    }
+
+    @ModifyArg(method = "getTranslatedEntityName", index = 1, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/ScorePlayerTeam;formatPlayerName(Lnet/minecraft/Team;Ljava/lang/String;)Ljava/lang/String;"))
+    private String highway$name(String username) {
+        return EVENT_BUS.post(new PlayerEvent.NameFormat(fish$self(), username)).getDisplayname();
+    }
+
+    @WrapMethod(method = "setSizeProne")
+    private void highway$prone(Operation<Void> original) {
+        ScopedValue.where(EntityPoses.PRONE, fish$self()).run(() -> original.call());
     }
 }

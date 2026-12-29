@@ -1,6 +1,7 @@
 package net.neoforged.neoforge.client.event;
 
 import net.minecraft.*;
+import net.minecraft.world.level.ColorResolver;
 import net.neoforged.bus.api.Event;
 import net.neoforged.fml.event.IModBusEvent;
 import java.util.*;
@@ -9,6 +10,19 @@ import java.util.function.*;
 public abstract class RegisterColorHandlersEvent extends Event implements IModBusEvent {
 
     public interface BlockTint { int color(IBlockAccess world, int x, int y, int z); }
+    public static final class ColorResolvers extends RegisterColorHandlersEvent {
+        private static final Set<ColorResolver> resolvers = Collections.newSetFromMap(new IdentityHashMap<>());
+
+        public void register(ColorResolver resolver) {
+            if (!resolvers.add(Objects.requireNonNull(resolver))) throw new IllegalArgumentException("Duplicate color resolver");
+        }
+
+        public static int getBlockTint(IBlockAccess view, int x, int z, ColorResolver resolver) {
+            if (!resolvers.contains(resolver)) throw new IllegalArgumentException("Unregistered color resolver");
+            return resolver.getColor(view.getBiomeGenForCoords(x, z), x, z);
+        }
+    }
+
     public static final class BlockTintSources extends RegisterColorHandlersEvent {
         private static final Map<Block,BlockTint> colors = new IdentityHashMap<>();
         public void register(BlockTint tint, Block... blocks) {

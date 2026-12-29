@@ -3,6 +3,6 @@
   "minVersion": "0.8",
   "package": "smoke.mixin",
   "mixins": ["PacketFixture", "EmptyChunkFixture"],
-  "client": ["ContainerRenderFixture"],
+  "client": ["ContainerRenderFixture", "ClientLevelFixture"],
   "injectors": { "defaultRequire": 1 }
 }

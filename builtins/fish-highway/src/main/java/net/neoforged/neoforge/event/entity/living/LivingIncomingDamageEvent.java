@@ -3,13 +3,10 @@ package net.neoforged.neoforge.event.entity.living;
 import net.minecraft.*;
 import net.neoforged.neoforge.common.damagesource.DamageContainer;
 import net.neoforged.bus.api.*;
-import net.neoforged.neoforge.event.entity.living.LivingEvent;
+import net.neoforged.neoforge.common.damagesource.IReductionFunction;
 
 public class LivingIncomingDamageEvent extends LivingEvent implements ICancellableEvent {
     private final DamageContainer container;
-    public LivingIncomingDamageEvent(EntityLivingBase entity, DamageSource source, float originalAmount) {
-        this(entity, new DamageContainer(source, originalAmount));
-    }
     public LivingIncomingDamageEvent(EntityLivingBase entity, DamageContainer container) {
         super(entity);
         this.container = container;
@@ -19,4 +16,8 @@ public class LivingIncomingDamageEvent extends LivingEvent implements ICancellab
     public float getOriginalAmount() { return container.getOriginalDamage(); }
     public float getAmount() { return container.getNewDamage(); }
     public void setAmount(float value) { container.setNewDamage(value); }
+    public void addReductionModifier(DamageContainer.Reduction type, IReductionFunction modifier) {
+        container.addModifier(type, modifier);
+    }
+    public void setInvulnerabilityTicks(int ticks) { container.setPostAttackInvulnerabilityTicks(ticks); }
 }

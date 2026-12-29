@@ -19,6 +19,31 @@ public abstract class EntityRenderersEvent extends Event implements IModBusEvent
                 throw new IllegalArgumentException("Duplicate layer " + id);
         }
     }
+    /** Types 0 through 4 have built-in skins. R196 saves the type as a signed byte. */
+    public static final class CreateSkullModels extends EntityRenderersEvent {
+        private static final Map<Integer, ModelSkeletonHead> heads = new HashMap<>();
+        private static final Map<Integer, ResourceLocation> textures = new HashMap<>();
+
+        public void registerSkullModel(int type, Identifier layer, Identifier texture) {
+            registerSkullModel(type, () -> (ModelSkeletonHead)bake(layer), texture);
+        }
+
+        public void registerSkullModel(int type, Supplier<? extends ModelSkeletonHead> factory, Identifier texture) {
+            if (type < 5 || type > Byte.MAX_VALUE || heads.containsKey(type))
+                throw new IllegalArgumentException("Invalid or occupied skull type " + type);
+            var model = Objects.requireNonNull(factory.get());
+            if (texture != null) textures.put(type, new ResourceLocation(texture.getNamespace(), texture.getPath(), false));
+            heads.put(type, model);
+        }
+
+        public static ModelSkeletonHead model(int type, ModelSkeletonHead fallback) {
+            return heads.getOrDefault(type, fallback);
+        }
+        public static ResourceLocation texture(int type, ResourceLocation fallback) {
+            return textures.getOrDefault(type, fallback);
+        }
+    }
+
     public interface Layer {
         void render(RendererLivingEntity renderer, EntityLivingBase entity, float partial);
     }

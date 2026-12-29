@@ -7,6 +7,14 @@ public record SectionPos(int x,int y,int z) {
     public static final int SECTION_MASK = 15;
     public static final int SECTION_BLOCK_COUNT = 4096;
 
+    public static long asLong(int x, int y, int z) {
+        return ((long)x & 0x3fffff) << 42 | ((long)z & 0x3fffff) << 20 | (y & 0xfffff);
+    }
+    public long asLong() { return asLong(x, y, z); }
+    public static SectionPos of(long packed) {
+        return of((int)(packed >> 42), (int)(packed << 44 >> 44), (int)(packed << 22 >> 42));
+    }
+
     public static SectionPos of(int x,int y,int z) { return new SectionPos(x,y,z); }
     public static SectionPos of(BlockPos pos) {
         return of(blockToSectionCoord(pos.getX()),blockToSectionCoord(pos.getY()),blockToSectionCoord(pos.getZ()));

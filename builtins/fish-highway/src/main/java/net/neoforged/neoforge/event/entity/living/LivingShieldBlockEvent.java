@@ -1,33 +1,40 @@
 package net.neoforged.neoforge.event.entity.living;
 
-import net.minecraft.*;
+import java.util.Optional;
+import net.minecraft.DamageSource;
+import net.minecraft.EntityLivingBase;
+import net.neoforged.neoforge.common.damagesource.DamageContainer;
 
 public final class LivingShieldBlockEvent extends LivingEvent {
-    private final DamageSource source;
-    private final float incoming, original;
+    private final DamageContainer container;
+    private final float original;
+    private final boolean originalBlock;
     private float blocked;
-    private boolean enabled = true;
+    private boolean enabled;
     private int wear = -1;
 
-    public LivingShieldBlockEvent(EntityPlayer player, DamageSource source, float amount) {
-        super(player);
-        this.source = source;
-        incoming = amount;
-        original = blocked = amount - Math.max(1, amount / 2);
+    public LivingShieldBlockEvent(EntityLivingBase blocker, DamageContainer container,
+                                  Optional<Float> blockedDamage, boolean originalBlockedState) {
+        super(blocker);
+        this.container = container;
+        original = blocked = blockedDamage.orElse(0F);
+        originalBlock = enabled = originalBlockedState;
     }
-    public DamageSource getDamageSource() { return source; }
+    public DamageContainer getDamageContainer() { return container; }
+    public DamageSource getDamageSource() { return container.getSource(); }
+    public boolean getOriginalBlock() { return originalBlock; }
     public boolean getBlocked() { return enabled; }
     public void setBlocked(boolean value) { enabled = value; }
     public float getOriginalBlockedDamage() { return original; }
-    public float getBlockedDamage() { return enabled ? blocked : 0; }
+    public float getBlockedDamage() { return Math.min(container.getNewDamage(), blocked); }
+    public Optional<Float> getOptionalBlockedDamage() {
+        float value = getBlockedDamage();
+        return value > 0 ? Optional.of(value) : Optional.empty();
+    }
     public void setBlockedDamage(float value) {
-        if (!Float.isFinite(value) || value < 0 || value > incoming) throw new IllegalArgumentException("Invalid block");
-        blocked = value;
+        if (!Float.isFinite(value)) throw new IllegalArgumentException("Invalid blocked amount");
+        blocked = Math.clamp(value, 0F, container.getNewDamage());
     }
-    public float remaining() { return incoming - getBlockedDamage(); }
-    public void setShieldDamage(int value) {
-        if (value < 0) throw new IllegalArgumentException("Negative wear");
-        wear = value;
-    }
-    public int shieldDamage(int vanilla) { return wear < 0 ? vanilla : wear; }
+    public void setShieldDamage(int value) { wear = value; }
+    public int shieldDamage() { return enabled ? wear : 0; }
 }

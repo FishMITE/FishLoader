@@ -1,6 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.events;
 
 import net.minecraft.*;
+import org.moddedmite.fishloader.builtin.highway.game.events.KnockbackHooks;
 import net.neoforged.neoforge.event.entity.player.CriticalHitEvent;
 import com.llamalad7.mixinextras.injector.wrapoperation.*;
 import com.llamalad7.mixinextras.sugar.Share;
@@ -14,6 +15,12 @@ import static net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
 @Mixin(EntityPlayer.class)
 public abstract class AttackEvents {
     @Unique private Float fish$multiplier;
+
+    @WrapOperation(method="attackTargetEntityWithCurrentItem", at=@At(value="INVOKE", target="Lnet/minecraft/Entity;addVelocity(DDD)V"))
+    private void fish$bonus(Entity target, double x, double y, double z, Operation<Void> original) {
+        KnockbackHooks.bonus(target, x, y, z, original);
+    }
+
 
     @WrapOperation(method="attackTargetEntityWithCurrentItem", at=@At(value="INVOKE",
             target="Lnet/minecraft/EntityPlayer;willDeliverCriticalStrike()Z"))

@@ -11,13 +11,6 @@ import org.spongepowered.asm.mixin.injection.callback.*;
 
 @Mixin(ServerConfigurationManager.class)
 public abstract class TravelMixin {
-    // Only a negotiated move prepared by PlayerTravel may enter an extended world.
-    @Inject(method="transferPlayerToDimension",at=@At("HEAD"),cancellable=true)
-    private void dimensions$guard(ServerPlayer player, int id, CallbackInfo ci) {
-        var layout = Dimensions.layout();
-        if (layout != null && (layout.offline(id).isPresent() || layout.keys().containsKey(id) && !PlayerTravel.transferring(player,id))) ci.cancel();
-    }
-
     @Inject(method="transferEntityToWorld",at=@At("HEAD"),cancellable=true)
     private void dimensions$place(Entity entity, int id, WorldServer from, WorldServer to, CallbackInfo ci) {
         if (PlayerTravel.place(entity,from,to)) ci.cancel();

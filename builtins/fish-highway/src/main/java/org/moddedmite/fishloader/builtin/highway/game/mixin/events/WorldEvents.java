@@ -1,7 +1,19 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.events;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.*;
+import com.llamalad7.mixinextras.sugar.Local;
+import com.llamalad7.mixinextras.sugar.Share;
+import com.llamalad7.mixinextras.sugar.ref.LocalDoubleRef;
+import com.llamalad7.mixinextras.sugar.ref.LocalRef;
+import net.minecraft.core.SectionPos;
+import java.util.EnumSet;
+import net.minecraft.core.BlockPos;
+import net.neoforged.neoforge.event.level.BlockEvent;
+import org.moddedmite.fishloader.builtin.highway.game.Highway;
+import net.neoforged.neoforge.event.entity.living.LivingEvent;
+import org.moddedmite.fishloader.builtin.highway.game.events.SectionMoves;
 import net.minecraft.*;
+import org.moddedmite.fishloader.builtin.highway.game.events.JoinAdmission;
 import net.minecraft.world.entity.ai.village.poi.PoiManager;
 import org.moddedmite.fishloader.builtin.highway.game.entity.ai.BrainAccess;
 import net.neoforged.neoforge.event.entity.*;
@@ -28,8 +40,7 @@ public abstract class WorldEvents implements PoiManager.Access {
             ci.setReturnValue(true);
             return;
         }
-        // A player is already attached to a connection. Reject travel at the transfer boundary.
-        if (EVENT_BUS.post(new EntityJoinLevelEvent(entity, world)).isCanceled() && !(entity instanceof EntityPlayer))
+        if (!JoinAdmission.approved(entity, world) && EVENT_BUS.post(new EntityJoinLevelEvent(entity, world)).isCanceled())
             ci.setReturnValue(false);
     }
 
@@ -54,5 +65,49 @@ public abstract class WorldEvents implements PoiManager.Access {
         update.call(entity);
         if (entity instanceof EntityPlayer player) EVENT_BUS.post(new PlayerTickEvent.Post(player));
         EVENT_BUS.post(new EntityTickEvent.Post(entity));
+    }
+
+    // Tick relocation uses removeFromChunk + addEntity instead of transferToChunk(target).
+    @Inject(method = "updateEntityWithOptionalForce", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/Entity;removeFromChunk()V"))
+    private void highway$depart(Entity entity, boolean force, CallbackInfo ci,
+                                @Share("from") LocalRef<SectionPos> from) {
+        from.set(SectionMoves.current(entity));
+    }
+
+    @Inject(method = "updateEntityWithOptionalForce", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/Chunk;addEntity(Lnet/minecraft/Entity;)V", shift = At.Shift.AFTER))
+    private void highway$arrive(Entity entity, boolean force, CallbackInfo ci,
+                                @Share("from") LocalRef<SectionPos> from) {
+        SectionMoves.moved(entity, from.get());
+    }
+
+    // Apply the multiplier after both sneaking and armor have affected range, before squaring it.
+    @Inject(method = "getClosestVulnerablePlayer", at = @At(value = "CONSTANT", args = "doubleValue=0.0"))
+    private void highway$visibility(EntityLiving observer, double radius, boolean sight,
+            CallbackInfoReturnable<EntityPlayer> ci, @Local(index = 15) EntityPlayer target,
+            @Local(index = 18) LocalDoubleRef range) {
+        if (radius <= 0) return;
+        var event = EVENT_BUS.post(new LivingEvent.LivingVisibilityEvent(target, observer, range.get() / radius));
+        range.set(radius * Math.max(0, event.getVisibilityModifier()));
+    }
+
+    @Inject(method = "notifyBlocksOfNeighborChange(IIII)V", at = @At("HEAD"), cancellable = true)
+    private void highway$neighbors(int x, int y, int z, int id, CallbackInfo ci) {
+        highway$notify(x, y, z, -1, ci);
+    }
+
+    @Inject(method = "notifyBlocksOfNeighborChange(IIIII)V", at = @At("HEAD"), cancellable = true)
+    private void highway$except(int x, int y, int z, int id, int except, CallbackInfo ci) {
+        highway$notify(x, y, z, except, ci);
+    }
+
+    @Unique private void highway$notify(int x, int y, int z, int except, CallbackInfo ci) {
+        var world = (World)(Object)this;
+        if (world.isRemote) return;
+        var sides = EnumSet.allOf(EnumFace.class);
+        if (EnumFace.isValidOrdinal(except)) sides.remove(EnumFace.get(except));
+        if (EVENT_BUS.post(new BlockEvent.NeighborNotifyEvent(world, new BlockPos(x, y, z),
+                Highway.getBlockState(world, x, y, z), sides, false)).isCanceled()) ci.cancel();
     }
 }

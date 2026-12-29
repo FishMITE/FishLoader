@@ -13,11 +13,13 @@ public final class Keyboard {
     // SDL scancodes follow USB HID order. MITE 196 saves LWJGL 2 key numbers in options.txt.
     private static final int[] codes = new int[SDL_SCANCODE_COUNT];
     private static final boolean[] pressed = new boolean[256];
-    private static final ArrayDeque<Event> events = new ArrayDeque<>();
+    private static final ArrayDeque<Input> events = new ArrayDeque<>();
     private static Event current = new Event(0, false, '\0');
     private static boolean repeat, skipText;
 
-    private record Event(int key, boolean down, char character) {}
+    private sealed interface Input permits Event, Composition {}
+    private record Event(int key, boolean down, char character) implements Input {}
+    public record Composition(String text, int start, int length) implements Input {}
 
     static {
         map(SDL_SCANCODE_A, 30,48,46,32,18,33,34,35,23,36,37,38,50,49,24,25,16,19,31,20,22,47,17,45,21,44);
@@ -208,9 +210,23 @@ public final class Keyboard {
     public static char getEventCharacter() { return current.character; }
 
     public static boolean next() {
-        if (events.isEmpty()) return false;
-        current = events.removeFirst();
-        return true;
+        // Callers outside a screen only understand physical keys and committed text.
+        while (!events.isEmpty()) {
+            if (events.removeFirst() instanceof Event key) {
+                current = key;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static void preedit(String text, int start, int length) {
+        skipText = false;
+        add(new Composition(text, start, length));
+    }
+
+    public static Composition pollPreedit() {
+        return events.peekFirst() instanceof Composition ? (Composition)events.removeFirst() : null;
     }
 
     public static void key(SDL_KeyboardEvent event) {
@@ -235,16 +251,15 @@ public final class Keyboard {
         }
         if (text.isEmpty()) return;
         // Attach typed text to its key press. IME commits may have no corresponding physical key.
-        Event last = events.peekLast();
         int index = 0;
-        if (last != null && last.down && last.character == 0 && text.length() == 1) {
+        if (events.peekLast() instanceof Event last && last.down && last.character == 0 && text.length() == 1) {
             events.removeLast();
             add(new Event(last.key, true, text.charAt(index++)));
         }
         while (index < text.length()) add(new Event(0, true, text.charAt(index++)));
     }
 
-    private static void add(Event event) {
+    private static void add(Input event) {
         if (events.size() == 256) events.removeFirst();
         events.add(event);
     }

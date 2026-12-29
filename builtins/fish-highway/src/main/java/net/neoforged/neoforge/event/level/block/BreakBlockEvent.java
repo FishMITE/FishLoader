@@ -8,7 +8,7 @@ import net.neoforged.neoforge.event.level.BlockEvent;
 
 public final class BreakBlockEvent extends BlockEvent implements ICancellableEvent {
     private final EntityPlayer player;
-    private boolean notify = true;
+    private boolean notify;
     public BreakBlockEvent(World level, BlockPos pos, BlockState state, EntityPlayer player) {
         super(level, pos, state);
         this.player = player;

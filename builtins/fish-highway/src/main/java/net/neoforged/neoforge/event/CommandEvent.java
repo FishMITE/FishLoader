@@ -1,19 +1,26 @@
 package net.neoforged.neoforge.event;
 
-import net.minecraft.ICommandSender;
-import net.neoforged.bus.api.*;
+import java.util.Objects;
+import javax.annotation.Nullable;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.ParseBox;
+import net.neoforged.bus.api.Event;
+import net.neoforged.bus.api.ICancellableEvent;
 
-/** Runs before R196 parsing and legacy HandleChatCommandEvent. Cancel to consume the command. */
+/** Server command after parsing. An empty parse can still be handled by the R196 command handler. */
 public final class CommandEvent extends Event implements ICancellableEvent {
-    private final ICommandSender sender;
-    private final String command;
-    private int result;
-    public CommandEvent(ICommandSender sender, String command) {
-        this.sender = sender;
-        this.command = command;
+    private final CommandSourceStack executionContext;
+    private ParseBox.Result parse;
+    @Nullable private Throwable exception;
+
+    public CommandEvent(CommandSourceStack executionContext, ParseBox.Result parse) {
+        this.executionContext = Objects.requireNonNull(executionContext);
+        this.parse = Objects.requireNonNull(parse);
     }
-    public ICommandSender getSender() { return sender; }
-    public String getCommand() { return command; }
-    public int getResult() { return result; }
-    public void setResult(int result) { this.result = result; }
+
+    public CommandSourceStack getExecutionContext() { return executionContext; }
+    public ParseBox.Result getParseResults() { return parse; }
+    public void setParseResults(ParseBox.Result parse) { this.parse = Objects.requireNonNull(parse); }
+    @Nullable public Throwable getException() { return exception; }
+    public void setException(@Nullable Throwable exception) { this.exception = exception; }
 }

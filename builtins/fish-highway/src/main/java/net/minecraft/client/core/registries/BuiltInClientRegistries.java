@@ -39,10 +39,12 @@ public final class BuiltInClientRegistries {
     public static void declarations() {
         ModEvents.broadcast(RegisterBlockModelsEvent::new);
         ModEvents.broadcast(ModelEvent.RegisterStandalone::new);
+        ModEvents.broadcast(RegisterColorHandlersEvent.ColorResolvers::new);
         ModEvents.broadcast(RegisterColorHandlersEvent.BlockTintSources::new);
         ModEvents.broadcast(RegisterColorHandlersEvent.ItemColors::new);
         ModEvents.broadcast(net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent::new);
         ModEvents.broadcast(EntityRenderersEvent.RegisterLayerDefinitions::new);
+        ModEvents.broadcast(EntityRenderersEvent.CreateSkullModels::new);
         ModEvents.broadcast(EntityRenderersEvent.AddLayers::new);
         ModEvents.broadcast(RegisterKeyMappingsEvent::new);
     }

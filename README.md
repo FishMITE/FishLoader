@@ -26,7 +26,9 @@ Add these options to your launcher's JVM arguments, for example `-Dfish.renderer
 
 ## Mod development
 
-[FishHighway screen events (中文)](builtins/fish-highway/SCREEN_EVENTS.md) covers adding buttons, drawing overlays and handling client input.
+[FishHighway screen events (中文)](builtins/fish-highway/SCREEN_EVENTS.md) covers client extensions, screen input, tooltips and HUD layers.
+
+[FishHighway world events (中文)](builtins/fish-highway/WORLD_EVENTS.md) covers server commands, world and entity lifecycles, player files and display names, containers, interactions, spawning, combat and tracking.
 
 ## License
 

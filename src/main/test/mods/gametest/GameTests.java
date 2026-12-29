@@ -13,6 +13,7 @@ import net.neoforged.testframework.*;
 import net.neoforged.testframework.gametest.*;
 import net.neoforged.testframework.annotation.*;
 import net.neoforged.neoforge.event.level.block.BreakBlockEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.*;
 import net.minecraft.resources.Identifier;
@@ -204,11 +205,25 @@ public final class GameTests implements net.fabricmc.api.ModInitializer {
     static void harvest(DynamicTest test) {
         test.onGameTest(h->{
             var player=h.makeMockPlayer();
-            int[] breaks={0};
-            h.addTemporaryListener(BreakBlockEvent.class,e->{ if(e.getPlayer()==player) breaks[0]++; });
+            int[] breaks={0}, checks={0};
+            h.addTemporaryListener(BreakBlockEvent.class,e->{
+                if (e.getPlayer() != player) return;
+                h.assertTrue(!e.shouldNotifyClient(),"Break notification must be opt-in");
+                breaks[0]++;
+            });
+            h.addTemporaryListener(PlayerEvent.HarvestCheck.class,e->{
+                if (e.getEntity() == player) {
+                    checks[0]++;
+                    e.setCanHarvest(false);
+                }
+            });
+            h.addTemporaryListener(PlayerEvent.BreakSpeed.class,e->{
+                if (e.getEntity() == player) e.setNewSpeed(256);
+            });
             h.setBlock(0,0,0,Block.dirt);
             var pos=h.absolutePos(new BlockPos(0,0,0));
-            h.assertTrue(player.harvest(pos) && breaks[0]==1,"Expected one harvest event");
+            h.assertTrue(player.getDamageVsBlock(pos.getX(),pos.getY(),pos.getZ(),true)==0.5f,"Break speed");
+            h.assertTrue(player.harvest(pos) && breaks[0]==1 && checks[0]==1,"Expected one harvest event and check");
             h.succeed();
         });
     }
@@ -220,11 +235,14 @@ public final class GameTests implements net.fabricmc.api.ModInitializer {
         var commands = h.getLevel().getMinecraftServer().getCommandManager();
         double x = player.posX, y = player.posY, z = player.posZ;
         int[] calls = {0, 0};
+        String input = "teleport 42 75 84 in minecraft:the_nether";
         h.addTemporaryListener(CommandEvent.class, e -> {
-            if (e.getSender() != player) return;
+            if (e.getExecutionContext().getSender() != player) return;
             if (++calls[0] == 1) {
-                e.setResult(196);
                 e.setCanceled(true);
+            } else if (e.getParseResults().commandString().equals("test_alias")) {
+                h.assertTrue(e.getParseResults().isEmpty(), "Legacy root should be unresolved");
+                e.setParseResults(e.getParseResults().reparse(input));
             }
         });
         h.addTemporaryListener(EntityTravelToDimensionEvent.class, e -> {
@@ -233,9 +251,10 @@ public final class GameTests implements net.fabricmc.api.ModInitializer {
                 e.setCanceled(true);
             }
         });
-        String input = "teleport 42 75 84 in minecraft:the_nether";
-        h.assertTrue(commands.executeCommand(player, input, true) == 196 && calls[1] == 0, "Command veto");
+        h.assertTrue(commands.executeCommand(player, input, true) == 0 && calls[1] == 0, "Command veto");
         h.assertTrue(commands.executeCommand(player, input, true) == 0 && calls[0] == 2 && calls[1] == 1, "Travel veto");
+        h.assertTrue(commands.executeCommand(player, "/test_alias", true) == 0 && calls[0] == 3 && calls[1] == 2,
+                "Legacy root did not switch to the selected Brigadier parse exactly once");
         h.assertTrue(player.worldObj == h.getLevel() && player.posX == x && player.posY == y && player.posZ == z,
                 "Canceled teleport moved the player");
         h.succeed();

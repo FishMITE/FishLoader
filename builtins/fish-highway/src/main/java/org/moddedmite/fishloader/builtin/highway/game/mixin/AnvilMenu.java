@@ -153,6 +153,9 @@ public abstract class AnvilMenu implements AnvilWork {
     }
 
     public boolean fish$finish(EntityPlayer p) {
+        // This is the take callback, after approval and before either input is decremented.
+        if (fish$pending != null && fish$count > 0)
+            EVENT_BUS.post(new PlayerEvent.ItemSmithedEvent(p, inputSlots, fish$pending.getOutput().copy()));
         var offer = fish$offer;
         if (offer == null) return false;
         fish$offer = null;

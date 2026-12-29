@@ -10,6 +10,7 @@ import com.mojang.brigadier.context.ContextChain;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.util.OptionalInt;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import javax.annotation.Nullable;
 import net.minecraft.ChatMessageComponent;
@@ -29,6 +30,7 @@ import net.minecraft.server.permissions.PermissionCheck;
 import net.minecraft.server.permissions.PermissionProviderCheck;
 import net.minecraft.server.permissions.PermissionSetSupplier;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.CommandEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import org.moddedmite.fishloader.builtin.highway.game.commands.network.ServerCommandNetwork;
 
@@ -275,18 +277,41 @@ public class Commands {
      * command is unknown so the caller can fall back to legacy MITE command handling.
      */
     public OptionalInt tryPerformPrefixedCommand(CommandSourceStack sender, String command) {
+        return tryPerformPrefixedCommand(sender, command, ignored -> OptionalInt.empty());
+    }
+
+    public OptionalInt tryPerformPrefixedCommand(CommandSourceStack sender, String command,
+                                                 Function<String, OptionalInt> legacy) {
         String clean = trimOptionalPrefix(command);
-        if (clean.isEmpty()) {
-            return OptionalInt.empty();
+        if (clean.isEmpty()) return legacy.apply(command);
+        var parsed = parseBox.parse(clean, ParseContext.of(sender, buildContext.registries()));
+        var selected = selectCommand(sender, parsed, clean);
+        if (selected == null) return OptionalInt.of(0);
+        if (selected.isEmpty()) {
+            // Preserve the original slash and spacing unless a listener replaced the parse.
+            return legacy.apply(selected == parsed ? command : selected.commandString());
         }
-        ParseBox.Result parsed = this.parseBox.parse(clean, ParseContext.of(sender, this.buildContext.registries()));
-        if (parsed.isEmpty()) {
-            return OptionalInt.empty();
-        }
-        return OptionalInt.of(performCommand(sender, parsed, clean));
+        return OptionalInt.of(execute(sender, selected));
     }
 
     public static int performCommand(CommandSourceStack sender, ParseBox.Result parsed, String commandString) {
+        var selected = selectCommand(sender, parsed, commandString);
+        return selected == null ? 0 : execute(sender, selected);
+    }
+
+    @Nullable
+    private static ParseBox.Result selectCommand(CommandSourceStack sender, ParseBox.Result parsed, String command) {
+        var event = NeoForge.EVENT_BUS.post(new CommandEvent(sender, parsed));
+        if (!event.isCanceled()) return event.getParseResults();
+        Throwable error = event.getException();
+        if (error != null) {
+            sender.sendFailure(error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage());
+            System.getLogger(Commands.class.getName()).log(System.Logger.Level.ERROR, "/" + command, error);
+        }
+        return null;
+    }
+
+    private static int execute(CommandSourceStack sender, ParseBox.Result parsed) {
         ContextChain<CommandSourceStack> chain = finishParsing(parsed, sender);
         if (chain == null) {
             return 0;

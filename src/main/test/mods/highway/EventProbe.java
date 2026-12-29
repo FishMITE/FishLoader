@@ -243,10 +243,10 @@ public final class EventProbe {
 
     @SubscribeEvent(priority = EventPriority.HIGH)
     static void command(CommandEvent event) {
-        if (!event.getCommand().startsWith("probe ")) return;
-        if (event.getResult() != 0) throw new AssertionError("Repeated command handler");
-        event.setResult(10);
-        if (event.getCommand().equals("probe deny")) event.setCanceled(true);
+        if (!event.getParseResults().commandString().startsWith("probe ")) return;
+        if (event.getException() != null) throw new AssertionError("Repeated command handler");
+        event.setException(new IllegalStateException("first"));
+        if (event.getParseResults().commandString().equals("probe deny")) event.setCanceled(true);
     }
 
     private static final Fluid OIL = new Fluid();

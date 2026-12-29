@@ -399,6 +399,10 @@ public final class Display {
                         Mouse.reset();
                     }
                     case SDL_EVENT_KEY_DOWN, SDL_EVENT_KEY_UP -> Keyboard.key(event.key());
+                    case SDL_EVENT_TEXT_EDITING -> {
+                        var edit = event.edit();
+                        Keyboard.preedit(edit.textString(), edit.start(), edit.length());
+                    }
                     case SDL_EVENT_TEXT_INPUT -> Keyboard.text(event.text().textString());
                     case SDL_EVENT_MOUSE_MOTION, SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP,
                          SDL_EVENT_MOUSE_WHEEL -> Mouse.accept(event);

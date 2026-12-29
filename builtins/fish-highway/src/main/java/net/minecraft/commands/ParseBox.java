@@ -70,6 +70,12 @@ public class ParseBox extends CommandBox<ParseContext> {
             this.parseResults = parseResults;
         }
 
+        /** Resolve a replacement with the same tree, registry view and sender permissions. */
+        public Result reparse(String input) {
+            var context = parseResults.getContext();
+            return new ParseBox(context.getDispatcher()).parse(Commands.trimOptionalPrefix(input), context.getSource());
+        }
+
         public String commandString() {
             return this.commandString;
         }

@@ -22,6 +22,7 @@ public record BuiltinPayload(Type<BuiltinPayload> type, byte[] bytes) implements
         ConfigSync.register(registrar);
         WorldgenSync.register(registrar.versioned("2").optional());
         MenuSync.register(registrar);
+        TabNames.register(registrar);
         net.minecraft.core.particles.Particles.register(registrar);
         LIMITS.forEach((channel, limit) -> {
             var type = new Type<BuiltinPayload>(Identifier.parse(channel));

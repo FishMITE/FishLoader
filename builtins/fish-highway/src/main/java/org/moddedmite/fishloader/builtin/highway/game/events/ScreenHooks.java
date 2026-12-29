@@ -6,8 +6,11 @@ import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.GuiButton;
 import net.minecraft.GuiScreen;
+import net.minecraft.KeyBinding;
 import net.minecraft.Minecraft;
+import net.minecraft.client.input.PreeditEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
+import net.neoforged.neoforge.client.extensions.IGuiContainerExtension;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
@@ -17,6 +20,7 @@ import static net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
 public final class ScreenHooks implements ScreenEvent.Init.Buttons {
     public interface Access {
         ScreenHooks highway$screenHooks();
+        GuiButton highway$selectedButton();
     }
 
     /** Menus that cache controls outside buttonList must drop those references as well. */
@@ -99,15 +103,22 @@ public final class ScreenHooks implements ScreenEvent.Init.Buttons {
         EVENT_BUS.post(new ScreenEvent.Render.Foreground(screen, frame.getMouseX(), frame.getMouseY(), frame.getPartialTick()));
     }
 
-    public void press(Minecraft mc, int x, int y, int button, Consumer<GuiButton> action, Runnable original) {
+    private boolean nativeTarget(int button) {
+        return button == 0 && ((Access)screen).highway$selectedButton() != null
+                || screen instanceof IGuiContainerExtension inventory && inventory.getHoveredSlot() != null;
+    }
+
+    public boolean press(Minecraft mc, int x, int y, int button, Consumer<GuiButton> action, Runnable original) {
         // GuiScreen has already set eventButton. Don't let a canceled gesture reach a slot or slider later.
         if (EVENT_BUS.post(new ScreenEvent.MouseButtonPressed.Pre(screen, x, y, button)).isCanceled()) {
             canceledPresses.set(button);
-            return;
+            return true;
         }
         canceledPresses.clear(button);
-        if (button != 0 || !pressAdded(mc, x, y, action)) original.run();
-        EVENT_BUS.post(new ScreenEvent.MouseButtonPressed.Post(screen, x, y, button));
+        boolean addedHit = button == 0 && pressAdded(mc, x, y, action);
+        if (!addedHit) original.run();
+        boolean handled = addedHit || nativeTarget(button) || mc.currentScreen != screen;
+        return EVENT_BUS.post(new ScreenEvent.MouseButtonPressed.Post(screen, x, y, button, handled)).getClickResult();
     }
 
     private boolean pressAdded(Minecraft mc, int x, int y, Consumer<GuiButton> action) {
@@ -123,15 +134,16 @@ public final class ScreenHooks implements ScreenEvent.Init.Buttons {
         return false;
     }
 
-    public void release(int x, int y, int button, Runnable original) {
+    public boolean release(int x, int y, int button, Runnable original) {
         boolean consumed = canceledPresses.get(button);
         canceledPresses.clear(button);
         var selected = button == 0 ? captured : null;
         if (selected != null) captured = null;
-        if (EVENT_BUS.post(new ScreenEvent.MouseButtonReleased.Pre(screen, x, y, button)).isCanceled()) return;
+        if (EVENT_BUS.post(new ScreenEvent.MouseButtonReleased.Pre(screen, x, y, button)).isCanceled()) return true;
+        boolean handled = consumed || selected != null || nativeTarget(button);
         if (selected != null) selected.mouseReleased(x, y);
         else if (!consumed) original.run();
-        EVENT_BUS.post(new ScreenEvent.MouseButtonReleased.Post(screen, x, y, button));
+        return EVENT_BUS.post(new ScreenEvent.MouseButtonReleased.Post(screen, x, y, button, handled)).getReleaseResult();
     }
 
     public void drag(int x, int y, int button, long time, Runnable original) {
@@ -158,22 +170,42 @@ public final class ScreenHooks implements ScreenEvent.Init.Buttons {
         EVENT_BUS.post(new ScreenEvent.MouseScrolled.Post(screen, x, y, delta));
     }
 
-    public static void keyboard(GuiScreen screen, Runnable original) {
-        key(screen, Keyboard.getEventKey(), Keyboard.getEventCharacter(), Keyboard.getEventKeyState(), original);
+    // GuiScreen.handleInput drains LWJGL before runTick sees these events. Only pass
+    // unconsumed input to gameplay on screens explicitly allowing it.
+    public static void passToBindings(GuiScreen screen, int code, boolean down, boolean handled) {
+        if (!screen.allowUserInput || code == 0) return;
+        if (!down) KeyBinding.setKeyBindState(code, false); // Never leave a held binding stuck.
+        else if (!handled) {
+            KeyBinding.setKeyBindState(code, true);
+            KeyBinding.onTick(code);
+        }
     }
 
-    private static void key(GuiScreen screen, int code, char character, boolean down, Runnable original) {
+    public static void preedit(GuiScreen screen) {
+        org.lwjglx.input.Keyboard.Composition update;
+        while ((update = org.lwjglx.input.Keyboard.pollPreedit()) != null) {
+            var composition = update.text().isEmpty() ? null : new PreeditEvent(update.text(), update.start(), update.length());
+            if (EVENT_BUS.post(new ScreenEvent.Preedit.Pre(screen, composition)).isCanceled()) continue;
+            if (screen instanceof PreeditEvent.Handler handler && handler.preeditUpdated(composition)) continue;
+            EVENT_BUS.post(new ScreenEvent.Preedit.Post(screen, composition));
+        }
+    }
+
+    public static boolean keyboard(GuiScreen screen, Runnable original) {
+        return key(screen, Keyboard.getEventKey(), Keyboard.getEventCharacter(), Keyboard.getEventKeyState(), original);
+    }
+
+    private static boolean key(GuiScreen screen, int code, char character, boolean down, Runnable original) {
         if (code != 0 && !down) {
-            if (EVENT_BUS.post(new ScreenEvent.KeyReleased.Pre(screen, code)).isCanceled()) return;
+            if (EVENT_BUS.post(new ScreenEvent.KeyReleased.Pre(screen, code)).isCanceled()) return true;
             original.run();
-            EVENT_BUS.post(new ScreenEvent.KeyReleased.Post(screen, code));
-            return;
+            return EVENT_BUS.post(new ScreenEvent.KeyReleased.Post(screen, code)).isCanceled();
         }
         boolean typed = Character.isDefined(character) && !Character.isISOControl(character);
-        if (code != 0 && EVENT_BUS.post(new ScreenEvent.KeyPressed.Pre(screen, code)).isCanceled()) return;
-        if (typed && EVENT_BUS.post(new ScreenEvent.CharacterTyped.Pre(screen, character)).isCanceled()) return;
+        if (code != 0 && EVENT_BUS.post(new ScreenEvent.KeyPressed.Pre(screen, code)).isCanceled()) return true;
+        if (typed && EVENT_BUS.post(new ScreenEvent.CharacterTyped.Pre(screen, character)).isCanceled()) return true;
         original.run();
         if (typed) EVENT_BUS.post(new ScreenEvent.CharacterTyped.Post(screen, character));
-        if (code != 0) EVENT_BUS.post(new ScreenEvent.KeyPressed.Post(screen, code));
+        return code != 0 && EVENT_BUS.post(new ScreenEvent.KeyPressed.Post(screen, code)).isCanceled();
     }
 }

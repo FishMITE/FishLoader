@@ -4,8 +4,6 @@ import net.minecraft.*;
 import net.minecraft.world.inventory.*;
 import java.util.ArrayList;
 import org.moddedmite.fishloader.builtin.highway.game.network.MenuSync;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
 
 public abstract class AbstractContainerMenu extends Container {
     public final int containerId;
@@ -102,6 +100,5 @@ public abstract class AbstractContainerMenu extends Container {
         if (viewer instanceof ServerPlayer server) removeCraftingFromCrafters(server);
         super.onContainerClosed(viewer);
         removed(viewer);
-        if (viewer instanceof ServerPlayer) NeoForge.EVENT_BUS.post(new PlayerContainerEvent.Close(viewer, this));
     }
 }

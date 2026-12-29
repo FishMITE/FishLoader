@@ -14,8 +14,6 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.world.MenuProvider;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 import net.neoforged.neoforge.network.PacketDistributor;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
 import org.moddedmite.fishloader.builtin.highway.game.mixin.MenuPlayer;
 import static net.minecraft.core.registries.BuiltInRegistries.MENU;
 
@@ -141,7 +139,6 @@ public final class MenuSync {
                 menu.inventorySlots.size(), menu.dataCount(), bytes.toByteArray()));
         viewer.openContainer = menu;
         menu.addCraftingToCrafters(viewer);
-        NeoForge.EVENT_BUS.post(new PlayerContainerEvent.Open(viewer, menu));
         return OptionalInt.of(id);
     }
 

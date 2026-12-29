@@ -33,15 +33,20 @@ public final class ClientMenus {
 
 ## 输入
 
-以下事件都提供可取消的 `Pre` 和只读的 `Post`。取消当前 Pre 会跳过对应处理和 Post。
+以下输入都提供可取消的 `Pre`。取消当前 Pre 会跳过对应处理和 Post。Post 在界面处理之后触发，无法撤销已经发生的点击或文本修改。
 
 | 事件 | 数据与行为 |
 | --- | --- |
 | `MouseButtonPressed`、`MouseButtonReleased` | `getMouseX()`、`getMouseY()`、`getButton()`。左键优先命中最晚添加的按钮。取消按下后，后续拖动和释放仍会发事件，但不会传给下层控件。 |
 | `MouseDragged` | 额外提供 `getDragTime()`，单位为毫秒。 |
 | `MouseScrolled` | `getScrollDelta()` 为当前滚轮事件的原始增量，通常每格为 ±120。 |
-| `KeyPressed`、`KeyReleased` | `getKeyCode()` 使用游戏的 LWJGL 键码。 |
+| `KeyPressed`、`KeyReleased` | `getKeyCode()` 使用游戏的 LWJGL 键码。取消 Post 可将按键标记为已处理。 |
+| `Preedit` | 输入法组合期间，`getPreeditEvent()` 返回文本、选择起点和长度，清空时返回 null。实现 `PreeditEvent.Handler` 的界面可在 `preeditUpdated` 中返回 true 消费更新，此时跳过 Post。 |
 | `CharacterTyped` | `getCharacter()` 为可打印字符。只有字符的输入不会额外发出键码 0 的按键事件。 |
+
+R196 的鼠标回调没有返回值。`wasClickHandled()` 依据新增按钮、原生选中按钮、悬停槽位和界面切换判断，`wasReleaseHandled()` 依据捕获的按钮、槽位或已拦截的手势判断。自绘控件可在对应的 Post 调用 `setResult`，取值为该 Post 的 `Result.DEFAULT`、`FORCE_HANDLED` 或 `FORCE_UNHANDLED`。用 `getClickResult()` 和 `getReleaseResult()` 读取最终值。
+
+在 `allowUserInput` 开启的界面，输入循环将未消费的按下事件转给游戏按键绑定。释放仍会清除按住状态，避免按键卡住。输入法组合文本只经过 Preedit，提交后才进入字符输入。
 
 R196 在同一次调用里处理按键和字符。两者同时存在时，先触发 KeyPressed.Pre，再触发 CharacterTyped.Pre，处理后按相反顺序触发 Post。任一 Pre 取消都会阻止这次联合输入。
 
@@ -69,17 +74,34 @@ NeoForge.EVENT_BUS.addListener(ScreenEvent.Render.Foreground.class, event -> {
 
 普通界面通过通用背景方法或内置菜单背景触发 Background，每帧最多一次。直接进入原版按钮绘制时也会补发。完全自绘且绕过这些路径的界面没有通用背景时机。普通界面的 Foreground 在界面绘制完成、事件按钮绘制之前触发。
 
+## 客户端扩展
+
+在客户端模组总线上监听 `RegisterClientExtensionsEvent`。同一对象只能注册一次。四种方法都接受对象或对应的 `Holder`，可以一次传入多个。通过扩展接口的 `of(...)` 查询，未注册时获得默认实现。
+
+| 注册方法 | 查询方法 | R196 调用点 |
+| --- | --- | --- |
+| `registerItem` | `isItemRegistered` | `IClientItemExtensions` 控制掉落物上下浮动、提示字体和背景纹理 |
+| `registerBlock` | `isBlockRegistered` | `IClientBlockExtensions` 接管方块击打、破坏粒子，返回 true 跳过原版粒子 |
+| `registerMobEffect` | `isMobEffectRegistered` | `IClientMobEffectExtensions.isVisibleInInventory` 决定背包内效果的可见性和间距计算 |
+| `registerFluid` | `isFluidRegistered` | `IClientFluidExtensions` 提供流体纹理、颜色、雾色和覆盖层控制 |
+
+`ScreenEvent.RenderInventoryMobEffects` 在游戏总线上分发。R196 把状态栏放在背包左侧。`getAvailableSpace()` 给出可用宽度，`setCompact(true)` 隐藏文字并缩窄背景，`setHorizontalOffset(x)` 修改左边缘坐标。提示框命中区域随之移动，取消事件同时隐藏状态栏和对应提示。
+
+模组总线的 `RegisterColorHandlersEvent.ColorResolvers` 用于注册群系颜色计算器。将同一 `ColorResolver` 传给 `BlockTintSources.register` 就能根据当前坐标的群系着色。`EntityRenderersEvent.CreateSkullModels` 在图层定义注册后触发，可为 R196 的 5 至 127 号头颅注册 `ModelSkeletonHead` 工厂或图层 ID，并指定可选的纹理路径。0 至 4 由游戏保留。
+
 ## 提示框
 
 继续使用 `ItemTooltipEvent` 改物品说明文本。以下 `RenderTooltipEvent` 子事件通过 `NeoForge.EVENT_BUS` 处理 `GuiContainer` 绘制的非空提示框，包含物品和纯文字提示。自绘菜单的独立提示框不经过此方法。
 
 | 事件 | 使用方式 |
 | --- | --- |
-| `Pre` | 用 `setX`、`setY` 移动定位点，游戏随后计算偏移和边缘避让。取消后跳过渲染、Color 和 Post。 |
+| `GatherComponents` | 修改 `getTooltipElements()` 中的带格式字符串。`setMaxWidth` 指定换行宽度，非正数不限宽。取消或清空列表会跳过整个提示框。 |
+| `Pre` | 用 `setX`、`setY` 移动定位点，`setFont` 同时改变测量、换行和绘制字体。可取消。 |
+| `Texture` | `getOriginalTexture()` 读取物品扩展指定的纹理。`setTexture(Identifier.parse("example:textures/gui/tooltip.png"))` 让整张图片覆盖背景和边框，传 null 使用原生渐变。 |
 | `Color` | 用 `setBackground`、`setBorderStart`、`setBorderEnd` 修改 ARGB 颜色。 |
 | `Post` | 绘制完成后可追加图标。与 Color 一样，`getX/Y` 表示最终文字起点，`getWidth/Height` 不含边框和内边距。 |
 
-`getLines()` 提供只读文本快照。纯文字提示的 `getItemStack()` 返回 null，非槽位提示的 `getSlot()` 也可能为空。
+`getComponents()` 在 Pre 提供只读文本快照，Texture、Color 和 Post 提供换行后的文本。`getFont()` 返回当前字体。纯文字提示的 `getItemStack()` 返回 null，非槽位提示的 `getSlot()` 也可能为空。
 
 ```java
 NeoForge.EVENT_BUS.addListener(RenderTooltipEvent.Color.class, event -> {
@@ -106,15 +128,14 @@ NeoForge.EVENT_BUS.addListener(RenderTooltipEvent.Color.class, event -> {
 
 ```java
 modBus.addListener(RegisterHudLayersEvent.class, event ->
-    event.registerAbove(VanillaHudLayers.PLAYER_HEALTH, "example:health", (gui, tick) -> {
+    event.replaceLayer(VanillaHudLayers.PLAYER_HEALTH, (gui, tick) -> {
         Minecraft mc = Minecraft.getMinecraft();
         mc.fontRenderer.drawStringWithShadow("HP " + mc.thePlayer.getHealth(), 8, 8, 0xFF6666);
     }));
-NeoForge.EVENT_BUS.addListener(RenderHudLayerEvent.Pre.class, event -> {
-    if (VanillaHudLayers.PLAYER_HEALTH.equals(event.getName())) event.setCanceled(true);
-});
 ```
 
+- `replaceLayer` 保留图层 ID 和相邻图层。`wrapLayer(id, original -> (gui, tick) -> { ... })` 按注册顺序嵌套包装，同一 ID 后注册的包装器在外层。
+- 整体 HUD、独立方法绘制的图层和模组图层可以直接调用 `original.render(gui, tick)`。血条、快捷栏等内联图层会在进入绘制分支时执行包装器，调用 original 表示放行随后发生的原版绘制，多次调用也只画一次。需要在原版像素之后绘制时用 `registerAbove` 或该层的 Post。
 - 取消单层 Pre 会跳过该层绘制和 Post，仍会执行它上下的自定义图层。取消不会自动移动其他栏位。
 - `HOTBAR` 的 Pre 在快捷栏背景前触发，Post 在物品绘制后触发。期间准星、Boss 栏和状态栏各自独立，取消快捷栏不会隐藏它们。
 - 保留 `RegisterHudLayersEvent.VANILLA`（`minecraft:hud`）作为原版整体入口。取消该层会同时跳过内部图层及其附加内容，`registerAboveAll` 和 `registerBelowAll` 注册的外部图层仍然执行。

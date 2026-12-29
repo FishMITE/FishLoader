@@ -1,5 +1,15 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.serialization;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Share;
+import com.llamalad7.mixinextras.sugar.ref.LocalBooleanRef;
+import net.minecraft.EntityPlayer;
+import net.minecraft.ServerPlayer;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import org.moddedmite.fishloader.builtin.highway.game.events.PlayerFiles;
+import org.spongepowered.asm.mixin.Final;
 import net.minecraft.AnvilSaveHandler;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.RegistryPreservation;
 import net.minecraft.NBTBase;
@@ -22,7 +32,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.io.File;
 
 @Mixin(SaveHandler.class)
-public abstract class SaveHandlerMixin implements HighwayResourceReload.SaveDirectory, RegistryPreservation.Access {
+public abstract class SaveHandlerMixin implements HighwayResourceReload.SaveDirectory, RegistryPreservation.Access, PlayerFiles {
+    @Shadow @Final private File playersDirectory;
+    @Override public File highway$playersDirectory() { return playersDirectory; }
     @Unique private final RegistryPreservation highway$preserved = new RegistryPreservation();
 
     @Override public RegistryPreservation highway$preservation() { return highway$preserved; }
@@ -86,5 +98,24 @@ public abstract class SaveHandlerMixin implements HighwayResourceReload.SaveDire
         if ((Object) this instanceof AnvilSaveHandler) data.setInteger("version", HIGHWAY_ANVIL_VERSION);
         highway$preserved.write(data);
         root.setCompoundTag(key, data);
+    }
+
+    @Inject(method = "readPlayerData", at = @At("RETURN"))
+    private void highway$loadPlayer(EntityPlayer player, CallbackInfoReturnable<NBTTagCompound> ci) {
+        if (player instanceof ServerPlayer serverPlayer) highway$loaded(serverPlayer);
+    }
+
+    // The native method swallows I/O failures. A normal return alone does not imply success.
+    @WrapOperation(method = "writePlayerData", at = @At(value = "INVOKE", target = "Ljava/io/File;renameTo(Ljava/io/File;)Z"))
+    private boolean highway$commit(File temporary, File target, Operation<Boolean> rename,
+                                   @Share("saved") LocalBooleanRef saved) {
+        boolean success = rename.call(temporary, target);
+        saved.set(success);
+        return success;
+    }
+
+    @Inject(method = "writePlayerData", at = @At("RETURN"))
+    private void highway$savePlayer(EntityPlayer player, CallbackInfo ci, @Share("saved") LocalBooleanRef saved) {
+        if (saved.get()) NeoForge.EVENT_BUS.post(new PlayerEvent.SaveToFile(player, playersDirectory, player.getUniqueID().toString()));
     }
 }
