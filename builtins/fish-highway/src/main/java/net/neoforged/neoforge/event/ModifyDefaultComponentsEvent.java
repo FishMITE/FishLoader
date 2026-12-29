@@ -2,6 +2,7 @@ package net.neoforged.neoforge.event;
 
 import java.util.*;
 import net.minecraft.Item;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponentMap;
 import net.neoforged.bus.api.Event;
@@ -51,8 +52,17 @@ public final class ModifyDefaultComponentsEvent extends Event implements IModBus
         var map = bound;
         return map == null ? original : map.getOrDefault(item, original);
     }
+    public static DataComponentMap defaultsFor(Item item) {
+        var map = bound;
+        if (map != null && map.containsKey(item)) return map.get(item);
+        return Objects.requireNonNullElse(item.getComponents(), DataComponentMap.EMPTY);
+    }
+
     public static void bind(HolderLookup.Provider lookup) {
         if (bound != null) throw new IllegalStateException("Defaults already bound");
+        var defaults = new IdentityHashMap<Item, DataComponentMap>();
+        for (Item item : ITEM) defaults.put(item, DataComponents.defaults(item, item.getComponents()));
+        bound = defaults;
         var rules = new Rules();
         try {
             ModEvents.broadcastWithOwner(id -> new ModifyDefaultComponentsEvent(rules, id));
@@ -61,8 +71,7 @@ public final class ModifyDefaultComponentsEvent extends Event implements IModBus
         }
         var result = new IdentityHashMap<Item, DataComponentMap>();
         for (Item item : ITEM) {
-            var original = item.getComponents();
-            var current = original;
+            var current = defaults.get(item);
             for (var group : List.of(rules.direct.getOrDefault(item, List.of()), rules.matching)) {
                 for (Rule rule : group) {
                     try {
@@ -79,7 +88,12 @@ public final class ModifyDefaultComponentsEvent extends Event implements IModBus
                     }
                 }
             }
-            if (!original.equals(current)) result.put(item, current);
+            try {
+                DataComponents.validate(item, current);
+            } catch (RuntimeException ex) {
+                throw new IllegalStateException("Invalid defaults for " + ITEM.getKey(item), ex);
+            }
+            result.put(item, current);
         }
         bound = result;
     }

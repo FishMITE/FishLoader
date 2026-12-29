@@ -90,7 +90,7 @@ public final class RegistryLayout {
         }
         items = table(hash, itemIds);
         for (int slot : items) {
-            byte[] defaults = ComponentNetwork.defaults(ITEM.byId(slot).getComponents());
+            byte[] defaults = ComponentNetwork.defaults(net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.defaultsFor(ITEM.byId(slot)));
             number(hash, defaults.length);
             hash.update(defaults);
         }

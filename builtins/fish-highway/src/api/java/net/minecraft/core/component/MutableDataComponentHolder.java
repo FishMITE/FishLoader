@@ -18,6 +18,21 @@ public interface MutableDataComponentHolder extends DataComponentHolder {
         return highway$mutable().remove(type);
     }
 
+    default <T> T update(DataComponentType<T> type, T fallback, java.util.function.UnaryOperator<T> operation) {
+        return set(type, operation.apply(getOrDefault(type, fallback)));
+    }
+
+    default <T, U> T update(DataComponentType<T> type, T fallback, U arg,
+                            java.util.function.BiFunction<T, U, T> operation) {
+        return set(type, operation.apply(getOrDefault(type, fallback), arg));
+    }
+
+    default void applyComponents(DataComponentMap values) {
+        var patch = DataComponentPatch.builder();
+        for (var entry : values) patch.set(entry);
+        applyComponents(patch.build());
+    }
+
     default DataComponentPatch getComponentsPatch() {
         return getComponents() instanceof PatchedDataComponentMap map ? map.asPatch() : DataComponentPatch.EMPTY;
     }

@@ -2,9 +2,6 @@ package net.minecraft.world.item.enchantment;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
-import net.minecraft.core.Registry;
-import net.minecraft.core.component.DataComponentType;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.Identifier;
@@ -36,18 +33,6 @@ public record ItemEnchantments(Map<Identifier, Integer> levels) {
         }
         return new ItemEnchantments(levels);
     });
-
-    public static final DataComponentType<ItemEnchantments> ENCHANTMENTS = component();
-    public static final DataComponentType<ItemEnchantments> STORED_ENCHANTMENTS = component();
-
-    private static DataComponentType<ItemEnchantments> component() {
-        return DataComponentType.<ItemEnchantments>builder().persistent(CODEC).networkSynchronized(STREAM_CODEC).build();
-    }
-
-    public static void bootstrap() {
-        Registry.register(BuiltInRegistries.DATA_COMPONENT_TYPE, "fish:enchantments", ENCHANTMENTS);
-        Registry.register(BuiltInRegistries.DATA_COMPONENT_TYPE, "fish:stored_enchantments", STORED_ENCHANTMENTS);
-    }
 
     public ItemEnchantments {
         if (levels.size() > LIMIT || levels.values().stream().anyMatch(v -> v < 1 || v > Short.MAX_VALUE))

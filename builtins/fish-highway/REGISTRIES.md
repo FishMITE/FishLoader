@@ -45,3 +45,27 @@ modBus.addListener(NewRegistryEvent.class, event -> event.create(
 | `entity_type/monster_room_mobs.json` | `{"values":{"minecraft:zombie":2,"minecraft:skeleton":1}}` | 配置后所有地牢按权重选择。空映射使用原生维度和高度规则 |
 
 地牢权重须为非负整数，非空表至少有一项为正。参与选择的实体必须是带有 R196 刷怪笼绑定的生物。数据包可以通过 `replace` 重建整张映射，也可以通过 `remove` 移除指定目标。
+
+## 物品默认组件
+
+注册表冻结后，Highway 从 R196 物品提取基础堆叠上限、基础耐久、默认品质和子类型，再叠加物品声明的组件。此时触发 `ModifyDefaultComponentsEvent`。直接规则先执行，匹配规则依次看到之前的修改。最终结果通过校验后作为物品栈共享的不可变默认值。
+
+```java
+bus.addListener(ModifyDefaultComponentsEvent.class, event ->
+    event.modifyMatching((item, map) -> map.has(DataComponents.MAX_DAMAGE),
+        (builder, lookup, item) -> builder.set(DataComponents.REPAIR_COST, 1)));
+```
+
+同时修改相互约束的属性时，使用一次补丁。校验失败会抛出 `IllegalArgumentException`，物品栈保留原值。
+
+```java
+stack.applyComponents(DataComponentPatch.builder()
+    .set(DataComponents.MAX_STACK_SIZE, 1)
+    .set(DataComponents.MAX_DAMAGE, 500)
+    .set(DataComponents.DAMAGE, 20)
+    .build());
+```
+
+`minecraft:max_damage` 是品质修正前的基础值。`mite:quality` 使用 R196 枚举名。`mite:artifact` 和 `minecraft:unbreakable` 以 `Unit.INSTANCE` 表示存在，移除标记用 `remove`。附魔组件使用 `minecraft:enchantments` 和 `minecraft:stored_enchantments`，旧 fish 注册名已删除。
+
+当前阶段提供组件读写、默认值、校验和序列化。原版损耗、堆叠和品质字段仍由 R196 管理，组件修改尚未接管这些游戏行为。

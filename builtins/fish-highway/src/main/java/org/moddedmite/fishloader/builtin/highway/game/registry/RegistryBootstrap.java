@@ -251,7 +251,7 @@ public final class RegistryBootstrap {
             addRegistry(BuiltInRegistries.ENCHANTMENT_CONDITION_TYPE);
             addRegistry(BuiltInRegistries.ENCHANTMENT_PROVIDER_TYPE);
             net.minecraft.world.item.enchantment.EnchantmentEffectComponents.bootstrap();
-            net.minecraft.world.item.enchantment.ItemEnchantments.bootstrap();
+            net.minecraft.core.component.DataComponents.bootstrap();
             addRegistry(BuiltInRegistries.CREATIVE_MODE_TAB);
             addRegistry(BuiltInRegistries.MENU);
             addRegistry(BuiltInRegistries.PARTICLE_TYPE);

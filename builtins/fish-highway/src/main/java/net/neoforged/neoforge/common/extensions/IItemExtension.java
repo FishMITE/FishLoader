@@ -1,5 +1,7 @@
 package net.neoforged.neoforge.common.extensions;
 
+import static net.minecraft.core.component.DataComponents.*;
+
 import net.minecraft.*;
 import net.minecraft.world.item.crafting.MiteRules;
 import net.minecraft.core.BlockPos;
@@ -146,11 +148,18 @@ public interface IItemExtension {
     default void onDestroyed(EntityItem entity, DamageSource source) {}
 
     default int getMaxStackSize(ItemStack stack) {
-        return ((Item)this).getItemStackLimit(stack.getItemSubtype(), stack.getItemDamage());
+        Item item = (Item)this;
+        Integer limit = stack.get(MAX_STACK_SIZE);
+        if (limit != null && (limit != item.getItemStackLimit(0, 0) || stack.getComponentsPatch().get(MAX_STACK_SIZE) != null))
+            return limit;
+        return item.getItemStackLimit(stack.getItemSubtype(), stack.getItemDamage());
     }
 
     int getMaxDamage(ItemStack stack);
-    default boolean isDamageable(ItemStack stack) { return ((Item)this).isDamageable(); }
+    default boolean isDamageable(ItemStack stack) {
+        if (!net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.defaultsFor((Item)this).has(MAX_STACK_SIZE)) return ((Item)this).isDamageable();
+        return stack.has(MAX_DAMAGE) && stack.has(DAMAGE);
+    }
     default boolean isDamaged(ItemStack stack) { return isDamageable(stack) && getDamage(stack) > 0; }
     default int getDamage(ItemStack stack) {
         return ((org.moddedmite.fishloader.builtin.highway.game.item.StackDamage)(Object)stack).highway$damage();
@@ -189,7 +198,10 @@ public interface IItemExtension {
     default int applyEnchantments(ItemStack stack, Enchantment enchantment, int level) { return level; }
 
     default boolean isCombineRepairable(ItemStack stack) { return ((Item)this).isRepairable(); }
-    default int getRepairCost(ItemStack stack) { return ((Item)this).getRepairCost(); }
+    default int getRepairCost(ItemStack stack) {
+        Integer cost = stack.get(REPAIR_COST);
+        return cost != null ? cost : ((Item)this).getRepairCost();
+    }
     default Item getRepairItem(ItemStack stack) { return ((Item)this).getRepairItem(); }
     default Material getMaterialForRepairs(ItemStack stack) { return ((Item)this).getMaterialForRepairs(); }
 

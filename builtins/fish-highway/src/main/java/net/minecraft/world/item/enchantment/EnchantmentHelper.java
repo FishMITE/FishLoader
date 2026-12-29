@@ -1,5 +1,6 @@
 package net.minecraft.world.item.enchantment;
 
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.Item;
 import net.neoforged.neoforge.common.extensions.IItemExtension;
 import net.minecraft.ItemStack;
@@ -18,13 +19,13 @@ public final class EnchantmentHelper {
 
     public static ItemEnchantments getDataEnchantments(ItemStack stack, boolean stored) {
         return ((MutableDataComponentHolder) stack).getOrDefault(
-                stored ? ItemEnchantments.STORED_ENCHANTMENTS : ItemEnchantments.ENCHANTMENTS, ItemEnchantments.EMPTY);
+                stored ? DataComponents.STORED_ENCHANTMENTS : DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
     }
 
     public static void setDataEnchantments(ItemStack stack, boolean stored, ItemEnchantments levels) {
         var holder = (MutableDataComponentHolder) stack;
-        var type = stored ? ItemEnchantments.STORED_ENCHANTMENTS : ItemEnchantments.ENCHANTMENTS;
-        if (levels.levels().isEmpty()) holder.remove(type);
+        var type = stored ? DataComponents.STORED_ENCHANTMENTS : DataComponents.ENCHANTMENTS;
+        if (stored && levels.levels().isEmpty()) holder.remove(type);
         else holder.set(type, levels);
     }
 

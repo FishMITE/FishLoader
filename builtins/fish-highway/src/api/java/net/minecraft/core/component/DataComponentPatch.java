@@ -37,6 +37,13 @@ public final class DataComponentPatch {
     @Override
     public int hashCode() { return changes.hashCode(); }
 
+    public DataComponentPatch without(DataComponentType<?> type) {
+        if (!changes.containsKey(type)) return this;
+        var copy = new HashMap<>(changes);
+        copy.remove(type);
+        return snapshot(copy);
+    }
+
     public static Builder builder() { return new Builder(); }
 
     public static final class Builder {
@@ -45,6 +52,10 @@ public final class DataComponentPatch {
         public <T> Builder set(DataComponentType<T> type, T value) {
             changes.put(Objects.requireNonNull(type), Optional.of(value));
             return this;
+        }
+
+        public <T> Builder set(TypedDataComponent<T> entry) {
+            return set(entry.type(), entry.value());
         }
 
         public Builder remove(DataComponentType<?> type) {

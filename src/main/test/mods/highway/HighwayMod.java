@@ -30,6 +30,8 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.PatchedDataComponentMap;
 import static net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE;
@@ -175,6 +177,19 @@ public final class HighwayMod implements ModInitializer {
     }
 
     private static void verifyStackComponents(Item chip) {
+        var probe = new ItemStack(chip);
+        if (probe.get(DataComponents.MAX_STACK_SIZE) != chip.getItemStackLimit(0, 0))
+            throw new AssertionError("Missing generated stack limit");
+        probe.applyComponents(DataComponentPatch.builder().set(DataComponents.MAX_STACK_SIZE, 1)
+                .set(DataComponents.MAX_DAMAGE, 100).set(DataComponents.DAMAGE, 20).build());
+        var before = probe.getComponentsPatch();
+        try {
+            probe.applyComponents(DataComponentPatch.builder().set(DataComponents.REPAIR_COST, 3)
+                    .set(DataComponents.DAMAGE, 101).build());
+            throw new AssertionError("Accepted excessive damage");
+        } catch (IllegalArgumentException expected) {
+            if (!before.equals(probe.getComponentsPatch())) throw new AssertionError("Partial component update");
+        }
         var stack = new ItemStack(chip, 4);
         if (chip.get(LEVEL) != 1 || stack.get(LEVEL) != 1 || stack.set(LEVEL, 3) != 1) {
             throw new AssertionError("Missing component defaults");
