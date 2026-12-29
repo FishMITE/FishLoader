@@ -10,6 +10,16 @@ import org.spongepowered.asm.mixin.injection.callback.*;
 
 @Mixin(EntityLivingBase.class)
 abstract class FluidBreathing {
+    @Shadow protected abstract boolean isAIEnabled();
+
+    @Inject(method="moveEntityWithHeading", cancellable=true, at=@At(value="INVOKE",
+            target="Lnet/minecraft/EntityLivingBase;isInWater()Z"))
+    private void highway$travel(float strafe, float forward, CallbackInfo ci) {
+        var entity = (EntityLivingBase)(Object)this;
+        float acceleration = entity instanceof EntityEarthElemental ? .055f : isAIEnabled() ? .04f : .02f;
+        if (net.neoforged.neoforge.fluids.FluidContact.travel(entity,strafe,forward,acceleration)) ci.cancel();
+    }
+
 
     @com.llamalad7.mixinextras.injector.ModifyExpressionValue(method="onEntityUpdate",at=@At(value="INVOKE",
             target="Lnet/minecraft/EntityLivingBase;isInsideOfMaterial(Lnet/minecraft/Material;)Z"))
@@ -53,7 +63,7 @@ abstract class FluidBreathing {
     private boolean highway$swim(boolean lava) {
         return lava || net.neoforged.neoforge.fluids.FluidContact.enabled()
                 && ((net.neoforged.neoforge.common.extensions.IEntityExtension)this)
-                .isInFluidMatching((entity, holder, depth) -> holder.value() instanceof FlowingFluid);
+                .isInFluidMatching((entity, holder, depth) -> holder.value() instanceof FlowingFluid && holder.is(net.minecraft.tags.FluidTags.SWIMMABLE));
     }
 
     // R196 has already applied bow use, current, and collision modifiers to this acceleration.

@@ -16,6 +16,7 @@ import org.moddedmite.fishloader.builtin.highway.game.network.WorldgenChunkData;
 
 /** Local test barriers only. All level and block data must pass over the game connections. */
 final class LiveServer {
+    private final List<PlayerTravel.TravelTask> transfers = new ArrayList<>();
     private LiveStage stage = JOIN;
     private final Map<String,PlayerTravel.Position> home = new HashMap<>();
 
@@ -55,6 +56,11 @@ final class LiveServer {
     }
 
     private void tick(ServerTickEvent.Post event,Identifier markers,Identifier noise) throws IOException {
+        for (var task : transfers) {
+            if (task.result().isEmpty()) return;
+            if (task.result().get()!=PlayerTravel.Result.MOVED) throw new AssertionError("Move "+task.result());
+        }
+        transfers.clear();
         var server = event.getServer();
         var players = server.getConfigurationManager().playerEntityList;
         if (stage==DONE && players.isEmpty()) {
@@ -154,9 +160,9 @@ final class LiveServer {
             var target = stage==JOIN ? markers : stage==TOP ? noise : PlayerTravel.OVERWORLD;
             var position = stage==NO_SKY ? home.get(name) : new PlayerTravel.Position(x,stage==JOIN ? 0 : 128,8.5);
             var result = stage==NO_SKY
-                    ? PlayerTravel.teleportCommand(player,server.worldServerForDimension(0),position)
+                    ? PlayerTravel.teleportCommand(player,server.worldServerForDimension(0),position,()->true)
                     : PlayerTravel.teleport(player,target,position,(p,key)->true);
-            if (result!=PlayerTravel.Result.MOVED) throw new AssertionError("Move "+target+" "+result);
+            transfers.add(result);
         }
         stage = stage.next();
     }

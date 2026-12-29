@@ -272,7 +272,8 @@ h.startSequence(() -> player)
 - `render_type` 支持 `default`、`solid`、`cutout`、`cutout_mipped`、`translucent`。默认沿用方块的原版通道。镂空层的透明度阈值为 0.5，普通镂空层在世界绘制时使用最近邻缩小过滤，带 mipmap 的镂空层沿用图集过滤设置。
 - `alpha` 范围为 0 到 1，小于 1 自动进入透明通道。`light_emission` 范围为 0 到 15，仅影响绘制，不改变世界光源。平滑光照开启时，`ambientocclusion` 控制顶点遮蔽与插值，`shade` 控制方向明暗。`tintindex` 从 0 开始，-1 关闭染色。
 - Java 模型用 `ModelEvent.Quad` 的最后一个参数传入 `ModelEvent.RenderMaterial`。数据生成可用 `ModelTemplate.material(layer, ao, emission, alpha, doubleSided)`。OBJ 的 `materials` 对象按 `usemtl` 名指定覆盖属性，优先级高于模型默认值和 MTL 的 `d`、`Tr`、`Ke`。
-- 区块编译时保存自定义材质面。可见区块的 Highway 透明面按相机到面中心的距离从远到近绘制，原版水等仍在独立的显示列表中。两套几何没有跨列表逐面交错排序，相交面也不会自动切分。物品按每个模型部件的观察空间深度排序。
+- 区块编译时捕获原版和 MITE Tessellator 透明遍次提交的方块图集四边形。原版水面与 Highway 透明面跨可见区块按观察空间面中心深度从远到近绘制，深度相同时按区块和面序号排序。快速与精细模式共用此路径，保留不透明深度测试，混合期间关闭深度写入。相交面不会自动切分。直接提交 OpenGL 指令、非四边形和无贴图批次仍走原显示列表，无法与捕获面逐面排序。物品按每个模型部件的观察空间深度排序。
+- 图集重载以单张图集为发布单位，重载失败时恢复该图集的纹理、动画帧、材质和模型引用。独立 Mod 回调自行管理其外部副作用。模型刷新队列按世界隔离，客户端卸载世界时释放对应请求。
 
 ### 动态几何和逐帧绘制
 
@@ -285,3 +286,31 @@ h.startSequence(() -> player)
 在游戏事件总线上订阅 `RenderEvent.Pre` 与 `RenderEvent.Post`，按 `context.stage()` 筛选。取消 Pre 将跳过本次绘制及其 Post。玩家的 PLAYER 阶段嵌套在 ENTITY 中。实体和方块实体的坐标相对渲染原点，`context` 还提供观察者、纹理、光照和方块实体模型数据。
 
 阶段包括 WORLD、SKY、CLOUDS、OPAQUE、ENTITIES、ENTITY、PLAYER、BLOCK_ENTITY、TRANSLUCENT、HIGHLIGHT、WEATHER、HAND 和 FOG。普通绘制回调保护模型视图矩阵和 GL 属性，回调应自行配平纹理与投影矩阵栈。FOG 允许直接保留雾参数修改。`RenderEvent.Camera` 提供角度偏移，`Fov` 提供视野角，`FogColor` 接收流体与方块扩展计算后的 RGB。
+
+### 多部件实体与刷怪分类
+
+Highway 握手协议 11 改变了自定义非生物实体的 Packet23 生成数据，客户端和服务端须一起升级。原版生成包继续使用 R196 自己的 ID 分配规则。
+
+- 主实体通过 `getParts()` 返回稳定顺序的部件数组，最多 255 个。主实体与各部件的 ID 必须互异。服务端开始追踪时保存 ID 快照。客户端在 `SpawnData.readSpawnData` 返回后按顺序绑定 ID，随后才将实体加入世界。两端部件数量和顺序必须一致，不能依赖客户端本地分配顺序。追踪期间保持部件对象和顺序稳定，改变结构需重新追踪。
+- 客户端 `WorldClient.getEntityByID` 优先查询普通实体，再查部件。部件索引跟随父实体加入和移除。不要将部件单独加入世界的实体更新列表。
+- 自然生成计算上限时每轮读取 `IEntityExtension.getClassification(true)`。注册的自定义实体默认使用注册类别，原版实体和未绑定子类按 R196 类型判断。可重写该方法按实例状态返回分类，查询时避免修改世界。传入 false 时默认返回注册类别或 MISC。
+- MONSTER 按 Y < 60 和 Y ≥ 60 分组。CREATURE、AMBIENT 分别使用动物和环境生物额度。WATER_CREATURE、WATER_AMBIENT、UNDERGROUND_WATER_CREATURE 和 AXOLOTLS 共享原版水生额度。和平计数排除无需自然消失的生物。MISC 不占用额度。分类不会改变候选生成列表或 World 的通用类型查询。
+
+### 流体移动与下潜
+
+在生物上覆写 `ILivingEntityExtension.moveInFluid(FluidMovement input)`。输入包含主流体、状态、采样位置、浸入深度、水平流向、横向与前进输入、基础重力。多种流体重叠时选最深处，等深时按注册名排序。接触、灭火和呼吸仍各自处理。
+
+- 返回 true 表示已完成本次移动，框架只补充原版步态更新。自行调用 moveEntity 处理碰撞，不要递归调用 moveEntityWithHeading。
+- 返回 false 时不要提前移动。水和熔岩沿用 R196 运动，自定义流体执行输入加速、流向推力、碰撞位移、阻力、浮力、重力和岸边抬升。玩家飞行和乘客不走这条接管路径。自行完全覆盖移动且未调用原版方法的 Mod 生物需要主动接入。
+- `minecraft:swimmable` 默认包含水。通过 `data/minecraft/tags/fluid/swimmable.json` 添加自定义流体，例如 `{"values":["example:brine"]}`。该标签控制浅液体查询、自定义流体上浮和本地玩家下潜，不改变灭火、伤害或溺水属性。
+- 本地玩家在可游泳流体中按潜行调用 goDownInLiquid，同时按跳跃和潜行时不追加垂直输入。飞行、骑乘和睡眠时保持原操作。
+
+## R196 物品、方块与玩家规则
+
+`net.minecraft.world.item.crafting.MiteRules` 的上下文由游戏在实际计算时提供。覆盖 `IItemExtension`、`IBlockExtension` 或 `IPlayerExtension` 的默认方法即可。查询可能在提示、预览和服务端结算时重复执行，应只读取输入并返回修正值。没有玩家、世界、位置或炉体时，相应字段可以为空。不要从覆盖方法重新调用同一项栈查询。
+
+- `Harvest` 携带工具栈和目标状态。方块通过 `getRequiredHarvestLevel` 调整需求，工具通过 `getToolHarvestLevel`、`isToolEffective` 和 `getToolEfficiency` 调整采掘判断和速度。消耗耐久时 `getHarvestWear` 还可读取 `BlockBreakInfo`。方块物品提示没有手持工具。
+- `Food` 分别记录营养、饱食、蛋白质、必需脂肪、植物营养素、糖和胰岛素响应。`getFoodValues` 先询问物品，再询问实际食用者。`canConsume` 调整可食用条件。`onFoodConsumed` 在服务端食用时接收消耗前的栈快照。玩家最终增加量仍受上限及变化事件影响。
+- 制作、维修和熔炉的调用顺序见 [RECIPES.md](RECIPES.md)。Highway 协议 12 增加了熔炉热量同步，客户端与服务端需要一起更新。
+
+[示例源码](src/worldgenHost/java/example/MiteRuleExamples.java) 随 worldgenHost 编译。将示例放入 Mod 并在双方注册阶段调用 `MiteRuleExamples.register()`。高于普通品质的铁镐增加一级采掘等级、20% 效率和四分之一维修恢复量。铁工作台给具有锻造技能的玩家增加 0.2 速度加成。示例未自动注册，贴图和获取配方由使用者提供。

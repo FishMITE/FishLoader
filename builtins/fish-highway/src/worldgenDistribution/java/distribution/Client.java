@@ -15,14 +15,23 @@ final class Client {
     private static final boolean TRAVEL = Observer.PASS.equals("reopen");
     private static volatile int seen;
     private static int moved;
+    private static PlayerTravel.TravelTask task;
 
     private static void travel(ServerTickEvent.Post event) {
         var players = event.getServer().getConfigurationManager().playerEntityList;
         if (!Observer.verified || players.size()!=1 || moved>=2 || moved!=seen) return;
         var player = (ServerPlayer)players.getFirst();
+        // The fixture spawns under water. A queued transfer leaves the player there while loading.
+        if (moved==0) player.setAir(300);
         var key = Identifier.parse(moved==0 ? "test:markers" : "test:noise");
-        var result = PlayerTravel.teleport(player,key,new PlayerTravel.Position(6.5,moved==0 ? 0 : 128,8.5),
-                (p,id) -> true);
+        if (task==null) {
+            task = PlayerTravel.teleport(player,key,new PlayerTravel.Position(6.5,moved==0 ? 0 : 128,8.5),
+                    (p,id) -> true);
+            if (task.result().isEmpty()) System.out.println("Preparing "+key);
+        }
+        if (task.result().isEmpty()) return;
+        var result=task.result().get();
+        task=null;
         if (result==PlayerTravel.Result.MOVED) moved++;
         else if (result!=PlayerTravel.Result.DENIED) throw new AssertionError(key+" "+result);
     }

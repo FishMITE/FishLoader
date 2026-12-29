@@ -20,6 +20,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
+import org.moddedmite.fishloader.builtin.highway.game.entity.EntityBindings;
 import net.minecraft.world.level.block.state.BlockState;
 import net.xiaoyu233.fml.relaunch.Bootstrap;
 import net.xiaoyu233.fml.relaunch.ModEntrypoints;
@@ -102,6 +103,10 @@ public final class HighwayNetworkProbe {
             builder.define(STATE, BlockState.AIR).define(SKIN, Identifier.parse("probe:default")).define(RAW, (short) 0);
             if (EXTRA != null) builder.define(EXTRA, 0);
         }
+        private final Entity[] parts = {new EntitySnowball(null),new EntitySnowball(null)};
+        @Override public Entity[] getParts() { return parts; }
+        MobCategory category = MobCategory.MISC;
+        public MobCategory getClassification(boolean spawning) { return spawning ? category : MobCategory.MISC; }
         int charge;
         @Override public void writeSpawnData(ByteBuffer buffer) { buffer.putInt(charge); }
         @Override public void readSpawnData(ByteBuffer buffer) {
@@ -222,18 +227,30 @@ public final class HighwayNetworkProbe {
                     var shot = bolt.create(null);
                     shot.entityId = 78902;
                     shot.charge = 123456;
+                    shot.parts[0].entityId = 90210;
+                    shot.parts[1].entityId = 81230;
                     var owner = scout.create(null);
                     owner.entityId = 78901;
                     var field = EntityThrowable.class.getDeclaredField("thrower");
                     field.setAccessible(true);
                     field.set(shot, owner);
                     shot.setPositionAndRotation(-3.25, 65, 4.5, 45, -45);
+                    var entities = java.util.List.of(shot);
+                    shot.category = MobCategory.MONSTER;
+                    check(EntityBindings.countHostiles(entities,false,true)==1
+                            && EntityBindings.countHostiles(entities,true,false)==0, "Dynamic hostile classification");
+                    shot.category = MobCategory.WATER_AMBIENT;
+                    check(EntityBindings.countHostiles(entities,true,true)==0
+                            && EntityBindings.countPeaceful(entities,EnumCreatureType.aquatic.getCreatureClass())==1,
+                            "Dynamic aquatic classification");
+                    shot.category = MobCategory.MISC;
                     shot.setVelocity(0.5, -0.25, 1);
                     var entry = new EntityTrackerEntry(shot, 80, 3, true);
                     var spawn = EntityTrackerEntry.class.getDeclaredMethod("getPacketForThisEntity");
                     spawn.setAccessible(true);
                     var packet = (Packet) spawn.invoke(entry);
                     shot.charge = 0;
+                    shot.parts[0].entityId = 777;
                     int start = out.size();
                     Packet.writePacket(packet, out);
             System.out.println("Highway " + packet.getClass().getSimpleName() + " bytes=" + (out.size() - start));
@@ -346,8 +363,8 @@ public final class HighwayNetworkProbe {
                 var peer = new ArrayList<>(signatures);
                 peer.removeAll(optional);
                 check(hello.accepts(peer), "Optional MITE maps required");
-                peer.set(1, sig.replace("/10/", "/9/"));
-                check(sig.startsWith("fish-highway/10/") && !hello.accepts(peer), "Protocol version");
+                peer.set(1, sig.replace("/12/", "/11/"));
+                check(sig.startsWith("fish-highway/12/") && !hello.accepts(peer), "Protocol version");
                 peer.set(1, sig + "0");
                 check(!hello.accepts(peer), "Malformed handshake");
                 peer.remove(1);
@@ -378,6 +395,7 @@ public final class HighwayNetworkProbe {
                     var owner = scout.create(null);
                     owner.entityId = mob.entity_id;
                     var shot = (Bolt) EntitySpawn.create(custom, null, id -> id == owner.entityId ? owner : null);
+                    check(shot.parts[0].entityId == 90210 && shot.parts[1].entityId == 81230, "Multipart spawn snapshot");
                     check(shot.getThrower() == owner && shot.charge == 123456, "Spawn data snapshot");
                     check(shot.getType() == bolt && shot.entityId == 78902 && Math.abs(shot.posX + 3.25) <= 1.0 / 4095
                             && shot.posY == SpatialScaler.getPosY(SpatialScaler.getScaledPosY(65.0))
@@ -497,13 +515,13 @@ public final class HighwayNetworkProbe {
                 RegistryLayout.local().write(new DataOutputStream(layout));
                 byte[] bad = layout.toByteArray();
                 check(bad.length == RegistryLayout.local().size(), "Layout size");
-                // Protocol 10 used a big-endian magic followed by the raw 32-byte handshake digest.
+                // Protocol 12 used a big-endian magic followed by the raw 32-byte handshake digest.
                 var oldHeader = new ByteArrayOutputStream();
                 var legacy = new DataOutputStream(oldHeader);
-                legacy.writeInt(0x4648570a);
+                legacy.writeInt(0x4648570c);
                 String signature = RegistryHandshake.of(Packet.class).signature();
                 legacy.write(java.util.HexFormat.of().parseHex(signature.substring(signature.lastIndexOf('/') + 1)));
-                check(java.util.Arrays.equals(oldHeader.toByteArray(), java.util.Arrays.copyOf(bad, 36)), "Protocol 10 header");
+                check(java.util.Arrays.equals(oldHeader.toByteArray(), java.util.Arrays.copyOf(bad, 36)), "Protocol 12 header");
                 for (int length : new int[]{0, 3, 4, 35, bad.length - 1}) {
                     reject(java.util.Arrays.copyOf(bad, length));
                 }

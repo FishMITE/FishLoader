@@ -14,6 +14,11 @@ public final class SmeltingRecipe implements Recipe<SingleRecipeInput> {
     public boolean isNative() { return nativeOutput != null; }
     public ItemStack remainingItem(SingleRecipeInput input, int slot) { return null; }
     public boolean uses(ItemStack stack) { return input.test(stack); }
+    public java.util.List<ItemStack> displayResults() {
+        if (isNative() && uses(new ItemStack(net.minecraft.Block.sand)))
+            return java.util.List.of(result(), new ItemStack(net.minecraft.Block.sandStone));
+        return java.util.List.of(result());
+    }
     public ItemStack displayResult() { return result(); }
     public SmeltingRecipe(ItemStack source, ItemStack output) {
         this(new SmeltingDefinition(org.moddedmite.fishloader.builtin.highway.api.CraftingDefinition.Ingredient.of(
@@ -41,7 +46,7 @@ public final class SmeltingRecipe implements Recipe<SingleRecipeInput> {
     public boolean matches(SingleRecipeInput stack, World world) {
         if (!input.test(stack.item())) return false;
         if (stack.heat() < 0) return true;
-        return stack.heat() >= Math.max(definition.heatLevel(), net.minecraft.TileEntityFurnace.getHeatLevelRequired(stack.item().itemID))
+        return stack.heat() >= MiteRules.minimumHeat(stack.item(),definition.heatLevel())
                 && stack.item().stackSize >= consumption(stack, 0);
     }
     public ItemStack result() { return isNative() ? nativeOutput.copy() : new ItemStack(ITEM.getValueOrThrow(definition.result()), definition.count()); }

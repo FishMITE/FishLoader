@@ -20,7 +20,10 @@ public final class SpawnPayload {
     private final int ownerId;
     private final byte[] bytes;
 
-    private SpawnPayload(int ownerId, byte[] bytes) {
+    private final int[] partIds;
+
+    private SpawnPayload(int ownerId, int[] partIds, byte[] bytes) {
+        this.partIds = partIds;
         this.ownerId = ownerId;
         this.bytes = bytes;
     }
@@ -30,17 +33,28 @@ public final class SpawnPayload {
         void highway$payload(SpawnPayload payload);
     }
 
-    public static final SpawnPayload EMPTY = new SpawnPayload(-1, new byte[0]);
+    public static final SpawnPayload EMPTY = new SpawnPayload(-1, new int[0], new byte[0]);
 
     static SpawnPayload capture(Entity entity) {
         Entity owner = entity instanceof EntityThrowable projectile ? projectile.getThrower()
                 : entity instanceof EntityArrow arrow ? arrow.shootingEntity
                 : entity instanceof EntityFireball fireball ? fireball.shootingEntity : null;
         int id = owner == null ? -1 : owner.entityId;
-        if (!(entity instanceof SpawnData data)) return owner == null ? EMPTY : new SpawnPayload(id, EMPTY.bytes);
+        var parts = entity.getParts();
+        int count = parts == null ? 0 : parts.length;
+        if (count > 255) throw new IllegalArgumentException("Too many entity parts");
+        int[] ids = new int[count];
+        var seen = new java.util.HashSet<Integer>();
+        seen.add(entity.entityId);
+        for (int i=0;i<count;i++) {
+            if (parts[i] == null || !seen.add(parts[i].entityId))
+                throw new IllegalArgumentException("Invalid entity part " + i);
+            ids[i] = parts[i].entityId;
+        }
+        if (!(entity instanceof SpawnData data)) return owner == null && count == 0 ? EMPTY : new SpawnPayload(id, ids, EMPTY.bytes);
         var buffer = ByteBuffer.allocate(SpawnData.MAX_BYTES);
         data.writeSpawnData(buffer);
-        return new SpawnPayload(id, Arrays.copyOf(buffer.array(), buffer.position()));
+        return new SpawnPayload(id, ids, Arrays.copyOf(buffer.array(), buffer.position()));
     }
 
     void apply(Entity entity, IntFunction<Entity> lookup) {
@@ -57,20 +71,40 @@ public final class SpawnPayload {
         if (buffer.hasRemaining()) throw new IllegalArgumentException("Unread spawn data for " + entity.getClass().getName());
     }
 
+    void bindParts(Entity entity) {
+        var parts = entity.getParts();
+        if ((parts == null ? 0 : parts.length) != partIds.length)
+            throw new IllegalArgumentException("Entity part count mismatch");
+        if (partIds.length == 0) return;
+        var objects = new java.util.IdentityHashMap<Entity,Boolean>();
+        objects.put(entity,true);
+        var ids = new java.util.HashSet<Integer>();
+        ids.add(entity.entityId);
+        for (int i=0;i<partIds.length;i++) {
+            if (parts[i] == null || objects.put(parts[i],true) != null || !ids.add(partIds[i]))
+                throw new IllegalArgumentException("Invalid entity part " + i);
+        }
+        for (int i=0;i<partIds.length;i++) parts[i].entityId = partIds[i];
+    }
+
     public static SpawnPayload read(DataInput input) throws IOException {
         int owner = input.readInt();
+        int[] ids = new int[input.readUnsignedByte()];
+        for (int i=0;i<ids.length;i++) ids[i] = input.readInt();
         int length = input.readUnsignedShort();
         if (length > SpawnData.MAX_BYTES) throw new IOException("Oversized spawn data: " + length);
         byte[] bytes = new byte[length];
         input.readFully(bytes);
-        return new SpawnPayload(owner, bytes);
+        return new SpawnPayload(owner, ids, bytes);
     }
 
     public void write(DataOutput output) throws IOException {
         output.writeInt(ownerId);
+        output.writeByte(partIds.length);
+        for (int id : partIds) output.writeInt(id);
         output.writeShort(bytes.length);
         output.write(bytes);
     }
 
-    public int size() { return 6 + bytes.length; }
+    public int size() { return 7 + 4 * partIds.length + bytes.length; }
 }

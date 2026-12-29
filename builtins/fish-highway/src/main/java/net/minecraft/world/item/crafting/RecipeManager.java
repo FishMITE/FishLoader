@@ -53,8 +53,7 @@ public final class RecipeManager {
     }
     public List<RecipeHolder<?>> byOutput(net.minecraft.Item item) {
         return getRecipes().stream().filter(h -> {
-            var output = h.value().displayResult();
-            return output != null && output.getItem() == item;
+            return h.value().displayResults().stream().anyMatch(output -> output.getItem() == item);
         }).toList();
     }
     public Optional<RecipeHolder<?>> byKey(ResourceKey<Recipe<?>> key) { return byKey(key.identifier()); }

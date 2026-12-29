@@ -17,6 +17,27 @@ import net.neoforged.neoforge.transfer.transaction.TransactionContext;
  * Utility methods for dealing with {@link ResourceHandler}.
  */
 public final class ResourceHandlerUtil {
+    private static Object[] slots(ResourceHandler<?> handler) {
+        var keys = new Object[handler.size()];
+        for (int i=0;i<keys.length;i++) keys[i]=handler.slotIdentity(i);
+        return keys;
+    }
+
+    private static boolean independent(ResourceHandler<?> from, ResourceHandler<?> to, Transaction tx) {
+        if (from==to) return false;
+        if ((from.requiresWorldTransaction() || to.requiresWorldTransaction())
+                && (!from.supportsWorldTransaction() || !to.supportsWorldTransaction())) return false;
+        var source = slots(from);
+        var target = slots(to);
+        var seen = new java.util.HashSet<>(java.util.Arrays.asList(source));
+        for (var key : target) if (seen.contains(key)) return false;
+        tx.beforeCommit(() -> {
+            if (!java.util.Arrays.equals(source,slots(from)) || !java.util.Arrays.equals(target,slots(to)))
+                throw new IllegalStateException("Transfer endpoints changed before commit");
+        });
+        return true;
+    }
+
     private ResourceHandlerUtil() {}
 
     /**
@@ -275,6 +296,7 @@ public final class ResourceHandlerUtil {
         if (from == null || to == null || amount == 0) return 0;
 
         try (Transaction subTransaction = Transaction.open(transaction)) {
+            if (!independent(from,to,subTransaction)) return 0;
             int totalMoved = 0;
             int size = from.size();
 
@@ -371,6 +393,7 @@ public final class ResourceHandlerUtil {
             return null;
 
         try (Transaction batch = Transaction.open(transaction)) {
+            if (!independent(from,to,batch)) return null;
             int totalMoved = 0;
             T selectedResource = null;
 

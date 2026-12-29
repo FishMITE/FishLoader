@@ -96,6 +96,10 @@ public abstract class SnapshotJournal<T extends Object> {
      *                      This corresponds to the first {@link #createSnapshot() snapshot} that was created in the transactional operations.
      */
     protected void onRootCommit(T originalState) {}
+    protected void validateRootCommit(T originalState) {}
+    final void validateRoot() { validateRootCommit(snapshots.getFirst()); }
+    /** Only silent, prevalidated native slot writes belong in this phase. */
+    protected boolean applyBeforeNotifications() { return false; }
 
     /// {@return whenever this journal is part of any ongoing transaction}
     ///
@@ -152,7 +156,7 @@ public abstract class SnapshotJournal<T extends Object> {
             if (!queued) {
                 queued = true;
                 originalState = snapshot;
-                transaction.manager.rootCommitQueue.add(this);
+                (applyBeforeNotifications() ? transaction.manager.writes : transaction.manager.rootCommitQueue).add(this);
             } else {
                 // This means that this journal got modified in a transaction opened from some onRootCommit callback.
                 // In this case we just wait for the already-registered callback to run.

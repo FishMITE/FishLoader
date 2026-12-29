@@ -18,12 +18,18 @@ public final class WorkbenchRules {
     }
 
     public static boolean allows(Container menu, IRecipe recipe) {
-        if (recipe == null) return true;
-        Material required = recipe.getMaterialToCheckToolBenchHardnessAgainst();
-        if (required == null) return true;
-        if (!(menu instanceof ContainerWorkbench bench)) return !(menu instanceof ContainerPlayer);
-        var custom = custom(menu);
-        return meets(custom == null ? BlockWorkbench.getToolMaterial(bench.getBlockMetadata())
-                : custom.tier().material(), required);
+        Material required = recipe==null ? null : recipe.getMaterialToCheckToolBenchHardnessAgainst();
+        boolean allowed=required==null || !(menu instanceof ContainerPlayer);
+        if (menu instanceof ContainerWorkbench bench) {
+            var custom=custom(menu);
+            allowed=meets(custom==null ? BlockWorkbench.getToolMaterial(bench.getBlockMetadata())
+                    : custom.tier().material(),required);
+        }
+        if (!(menu instanceof MITEContainerCrafting crafting) || menu.getSlot(0).getStack()==null) return allowed;
+        var output=menu.getSlot(0).getStack();
+        var context=new net.minecraft.world.item.crafting.MiteRules.Craft(crafting.player,menu,crafting.current_crafting_result,output);
+        if (context.bench() instanceof net.neoforged.neoforge.common.extensions.IBlockExtension bench)
+            allowed=bench.acceptsCraft(context,required,allowed);
+        return net.minecraft.world.item.crafting.MiteRules.item(output).meetsWorkbenchRequirement(context,required,allowed);
     }
 }

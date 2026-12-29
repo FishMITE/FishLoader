@@ -66,6 +66,17 @@ public final class Ingredient {
         return new Ingredient(raw.tag() ? Either.left("#" + raw.choices().getFirst()) : Either.right(raw.choices()));
     }
 
+    public record Subtype(Identifier id, int subtype) implements ICustomIngredient {
+        public static final IngredientType<Subtype> TYPE = new IngredientType<>(com.mojang.serialization.codecs.RecordCodecBuilder.mapCodec(b ->
+                b.group(Identifier.CODEC.fieldOf("item").forGetter(Subtype::id),
+                    Codec.intRange(0,32766).fieldOf("subtype").forGetter(Subtype::subtype)).apply(b,Subtype::new)));
+        public boolean test(ItemStack stack) { return stack.getItem() == ITEM.getValueOrThrow(id) && stack.getItemSubtype()==subtype; }
+        public Stream<Holder<Item>> items() { return Stream.of(ITEM.wrapAsHolder(ITEM.getValueOrThrow(id))); }
+        public boolean isSimple() { return false; }
+        public IngredientType<Subtype> getType() { return TYPE; }
+        public SlotDisplay display() { return new SlotDisplay(List.of(new SlotDisplay.Entry(false,id,DataComponentPatch.EMPTY,1,subtype))); }
+    }
+
     public static Ingredient of(Item... items) {
         return new Ingredient(Either.right(Arrays.stream(items).map(i -> ITEM.getResourceKeyOrThrow(i).identifier()).toList()));
     }

@@ -78,12 +78,11 @@ public interface IEntityExtension {
     }
     default boolean isInShallowLiquid() {
         var eye = getEyeInFluid();
-        return isInFluidMatching((e, f, h) -> f.value() != eye);
+        return isInFluidMatching((e, f, h) -> f.is(net.minecraft.tags.FluidTags.SWIMMABLE) && f.value() != eye);
     }
 
     default net.minecraft.world.entity.MobCategory getClassification(boolean forSpawnCount) {
-        return org.moddedmite.fishloader.builtin.highway.game.Highway.getEntityType(((Entity)this).getClass())
-                .map(net.minecraft.world.entity.EntityType::getCategory).orElse(net.minecraft.world.entity.MobCategory.MISC);
+        return org.moddedmite.fishloader.builtin.highway.game.entity.EntityBindings.classification((Entity)this,forSpawnCount);
     }
 
     default boolean dismountsUnderFluid(Fluid fluid, Entity rider) {

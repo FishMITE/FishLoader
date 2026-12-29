@@ -20,14 +20,26 @@ public final class WorldChanges implements WorldTransaction {
     private final List<Runnable> undo = new ArrayList<>();
     private final Map<BlockPos, TileEntity> loads = new LinkedHashMap<>();
     private final Set<TileEntity> removed = Collections.newSetFromMap(new IdentityHashMap<>());
-    private boolean closed;
+    private State state = State.OPEN;
+    @Override public State state() { return state; }
     private boolean reading;
 
     public WorldChanges(World world) {
-        if (world.isRemote || Placement.restoring(world) || (parent != null && parent.world != world))
+        if (world.isRemote || Placement.restoring(world) || (parent != null && (parent.world != world || parent.state != State.OPEN)))
             throw new IllegalStateException("Expected one server world per transaction");
         this.world = world;
         CURRENT.set(this);
+    }
+
+    public static WorldTransaction active() { return CURRENT.get(); }
+
+    public static boolean enlist(TileEntity tile) {
+        var tx = CURRENT.get();
+        if (tx==null) return true;
+        if (tile.getWorldObj()!=tx.world || tile.isInvalid() ||
+                tile.getWorldObj().getBlockTileEntity(tile.xCoord,tile.yCoord,tile.zCoord)!=tile) return false;
+        tx.watch(new BlockPos(tile.xCoord,tile.yCoord,tile.zCoord),2);
+        return true;
     }
 
     static WorldChanges current(World world) {
@@ -36,17 +48,16 @@ public final class WorldChanges implements WorldTransaction {
     }
 
     private void check() {
-        if (closed || CURRENT.get() != this) throw new IllegalStateException("Inactive world transaction");
+        if (state != State.OPEN || CURRENT.get() != this) throw new IllegalStateException("Inactive world transaction");
     }
 
-    private void detach() {
-        check();
-        closed = true;
+    private void detach(State next) {
+        state = next;
         if (parent == null) CURRENT.remove();
         else CURRENT.set(parent);
     }
 
-    @Override public void close() { if (!closed) rollback(); }
+    @Override public void close() { if (state == State.OPEN) rollback(); }
     @Override public void afterCommit(Runnable effect) { check(); effects.add(Objects.requireNonNull(effect)); }
     @Override public void afterRollback(Runnable action) { check(); undo.add(Objects.requireNonNull(action)); }
 
@@ -91,15 +102,26 @@ public final class WorldChanges implements WorldTransaction {
         tx.removed.add(tile);
     }
 
-    private void finishTiles() {
+    private static void attempt(RuntimeException failures, String phase, BlockPos pos, Runnable action) {
+        try { action.run(); }
+        catch (RuntimeException cause) {
+            failures.addSuppressed(new IllegalStateException(phase + (pos == null ? "" : " at " + pos),cause));
+        }
+    }
+
+    private void finishTiles(RuntimeException failures) {
         for (var tile : removed)
-            if (tile.isInvalid()) ((IBlockEntityExtension)tile).onRemoved();
-        for (var tile : loads.values())
-            if (!tile.isInvalid() && world.getBlockTileEntity(tile.xCoord,tile.yCoord,tile.zCoord) == tile)
+            attempt(failures,"remove",new BlockPos(tile.xCoord,tile.yCoord,tile.zCoord),() -> {
+                if (tile.isInvalid()) ((IBlockEntityExtension)tile).onRemoved();
+            });
+        loads.forEach((pos,tile) -> attempt(failures,"load",pos,() -> {
+            if (!tile.isInvalid() && world.getBlockTileEntity(pos.getX(),pos.getY(),pos.getZ()) == tile)
                 ((IBlockEntityExtension)tile).onLoad();
+        }));
     }
 
     boolean write(BlockPos pos, int flags, BooleanSupplier change) {
+        check();
         var original = originals.computeIfAbsent(pos, p -> snapshot(p,flags));
         boolean changed = change.getAsBoolean();
         if (changed && flags == 0 && original.getFlags() == 0 && updates.getOrDefault(pos,0) == 0
@@ -127,26 +149,62 @@ public final class WorldChanges implements WorldTransaction {
             parent.removed.addAll(removed);
             parent.effects.addAll(effects);
             parent.undo.addAll(undo);
-            detach();
+            detach(State.COMMITTED);
             return;
         }
-        var changed = changes();
-        detach();
-        finishTiles();
-        for (var s : changed) {
-            var pos = s.getPos();
-            var state = s.getCurrentState();
-            if (state.equals(s.getState())) {
-                // In-place inventory and attachment edits need not call markDirty themselves.
-                world.getChunkFromChunkCoords(pos.getX() >> 4,pos.getZ() >> 4).setChunkModified();
-                ((net.neoforged.neoforge.common.extensions.ILevelExtension)world).invalidateCapabilities(pos);
-            }
-            if (!state.isAir() && state.getBlock() != s.getState().getBlock())
-                state.getBlock().onBlockAdded(world,pos.getX(),pos.getY(),pos.getZ());
-            if (state.equals(s.getCurrentState()))
-                Placement.publish(world,pos,s.getState(),updates.getOrDefault(pos,s.getFlags()));
+        state = State.PREPARING;
+        List<Runnable> notifications;
+        List<Runnable> deferred;
+        try {
+            notifications = originals.values().stream()
+                    .filter(s -> !s.equals(snapshot(s.getPos(),s.getFlags())))
+                    .map(this::prepare).toList();
+            deferred = List.copyOf(effects);
+        } catch (RuntimeException ex) {
+            state = State.OPEN;
+            try { rollback(); } catch (RuntimeException failure) { ex.addSuppressed(failure); }
+            throw ex;
         }
-        effects.forEach(Runnable::run);
+        detach(State.PUBLISHING);
+        try {
+            finishTiles(publication);
+            notifications.forEach(Runnable::run);
+            for (int i=0;i<deferred.size();i++) attempt(publication,"effect "+i,null,deferred.get(i));
+        } finally { state = State.COMMITTED; }
+        if (publication.getSuppressed().length != 0) throw publication;
+    }
+
+    private final PublicationException publication = new PublicationException();
+
+    private Runnable prepare(BlockSnapshot s) {
+        var pos = s.getPos();
+        var state = s.getCurrentState();
+        var old = s.getState();
+        int flags = updates.getOrDefault(pos,s.getFlags());
+        int x = pos.getX(), y = pos.getY(), z = pos.getZ();
+        return () -> {
+            attempt(publication,"dirty",pos,() -> world.getChunkFromChunkCoords(x>>4,z>>4).setChunkModified());
+            if (state.equals(old))
+                attempt(publication,"invalidate",pos,() ->
+                        ((net.neoforged.neoforge.common.extensions.ILevelExtension)world).invalidateCapabilities(pos));
+            attempt(publication,"added",pos,() -> {
+                if (!state.isAir() && state.getBlock()!=old.getBlock() && state.equals(s.getCurrentState()))
+                    state.getBlock().onBlockAdded(world,x,y,z);
+            });
+            attempt(publication,"state",pos,() -> {
+                if (!state.equals(old) && state.equals(s.getCurrentState())) state.onBlockStateChange(world,pos,old);
+            });
+            if ((flags & 2)!=0) attempt(publication,"sync",pos,() -> world.markBlockForUpdate(x,y,z));
+            if ((flags & 1)!=0) {
+                attempt(publication,"neighbors",pos,() -> {
+                    if (state.equals(s.getCurrentState())) world.notifyBlockChange(x,y,z,old.isAir()?0:old.getBlock().blockID);
+                });
+                attempt(publication,"comparator",pos,() -> {
+                    if (!state.isAir() && state.equals(s.getCurrentState()) && state.getBlock().hasComparatorInputOverride())
+                        world.func_96440_m(x,y,z,state.getBlock().blockID);
+                });
+            }
+        };
     }
 
     @Override public void rollback() {
@@ -159,12 +217,12 @@ public final class WorldChanges implements WorldTransaction {
                         throw new IllegalStateException("Cannot restore " + s);
                 } catch (RuntimeException ex) { failure.addSuppressed(ex); }
             }
-        } finally { detach(); }
+        } finally { detach(State.ROLLED_BACK); }
         if (parent != null) {
             parent.loads.putAll(loads);
             parent.removed.addAll(removed);
         } else {
-            try { finishTiles(); } catch (RuntimeException ex) { failure.addSuppressed(ex); }
+            finishTiles(failure);
         }
         for (var pos : originals.keySet()) {
             try { world.markBlockForUpdate(pos.getX(),pos.getY(),pos.getZ()); }

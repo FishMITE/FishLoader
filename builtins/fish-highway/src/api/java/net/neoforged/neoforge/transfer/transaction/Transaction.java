@@ -142,6 +142,13 @@ public final class Transaction implements AutoCloseable, TransactionContext {
      * @throws IllegalStateException If this function is not called on the thread this transaction was opened in,
      *                               this transaction is not the current transaction, or this transaction was closed.
      */
+    private final List<Runnable> validators = new ArrayList<>();
+    public void beforeCommit(Runnable validator) {
+        manager.validateCurrentTransaction(this);
+        validateOpen();
+        validators.add(java.util.Objects.requireNonNull(validator));
+    }
+
     public void commit() {
         close(false);
     }
@@ -210,6 +217,17 @@ public final class Transaction implements AutoCloseable, TransactionContext {
         // Note: it is important that we don't let exceptions corrupt the global state of the transaction manager.
         // That is why every callback has to run inside its own try-with-resources block.
         RuntimeException closeException = null;
+        if (!wasAborted) {
+            if (depth>0) manager.stack.get(depth-1).validators.addAll(validators);
+            else try {
+                validators.forEach(Runnable::run);
+                for (var journal : journalsToClose) journal.validateRoot();
+            } catch (RuntimeException failure) {
+                wasAborted = true;
+                closeException = failure;
+            }
+        }
+        validators.clear();
 
         // Invoke callbacks
         for (SnapshotJournal<?> journal : journalsToClose) {

@@ -1,5 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.events;
 
+import net.minecraft.world.item.crafting.MiteRules;
+import org.moddedmite.fishloader.builtin.highway.game.crafting.RuleScopes;
 import org.moddedmite.fishloader.builtin.highway.game.events.Placement;
 import net.minecraft.*;
 import org.spongepowered.asm.mixin.*;
@@ -47,5 +49,30 @@ public abstract class FoodEvents {
             value = event.getValue();
         }
         original.call(value, limit);
+    }
+
+    @Redirect(method="addFoodValue",at=@At(value="INVOKE",target="Lnet/minecraft/Item;getSatiation(Lnet/minecraft/EntityPlayer;)I"))
+    private int highway$foodSatiation(Item item,EntityPlayer consumer) {
+        var food=RuleScopes.meal(item,player);
+        return food==null ? item.getSatiation(consumer) : food.satiation();
+    }
+
+    @Redirect(method="addFoodValue",at=@At(value="INVOKE",target="Lnet/minecraft/Item;getNutrition()I"))
+    private int highway$foodNutrition(Item item) {
+        var food=RuleScopes.meal(item,player);
+        return food==null ? item.getNutrition() : food.nutrition();
+    }
+
+    @Redirect(method="addFoodValue",at=@At(value="INVOKE",target="Lnet/minecraft/Item;getInsulinResponse()I"))
+    private int highway$foodInsulinResponse(Item item) {
+        var food=RuleScopes.meal(item,player);
+        return food==null ? item.getInsulinResponse() : food.insulin();
+    }
+
+    @Inject(method="addFoodValue",at=@At("RETURN"))
+    private void highway$consumed(Item item,CallbackInfo ci) {
+        if (player instanceof ServerPlayer && RuleScopes.meal(item,player)!=null)
+            ((net.neoforged.neoforge.common.extensions.IItemExtension)item)
+                    .onFoodConsumed(RuleScopes.MEAL.get().stack().copy(),player);
     }
 }

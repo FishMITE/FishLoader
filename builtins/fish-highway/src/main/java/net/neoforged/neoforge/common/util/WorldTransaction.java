@@ -15,6 +15,13 @@ public interface WorldTransaction extends AutoCloseable {
     List<BlockSnapshot> changes();
     void afterCommit(Runnable action);
     void afterRollback(Runnable action);
+    enum State { OPEN, PREPARING, PUBLISHING, COMMITTED, ROLLED_BACK }
+    State state();
+
+    /** Changes are durable in memory. Never retry the action or refund its inputs. */
+    final class PublicationException extends IllegalStateException {
+        public PublicationException() { super("World committed with notification failures"); }
+    }
     void commit();
     void rollback();
     @Override void close();

@@ -79,10 +79,10 @@ public final class HighwayResourceManager implements ResourceManager {
     public List<Root> selection() { return List.copyOf(selection); }
 
     private void damageDefaults() throws IOException {
-        for (var name : List.of("water","lava")) {
+        for (var name : List.of("water","lava","swimmable")) {
             var json = new JsonObject();
             var values = new com.google.gson.JsonArray();
-            values.add("minecraft:" + name);
+            values.add(name.equals("swimmable") ? "minecraft:water" : "minecraft:" + name);
             json.add("values",values);
             add("fish-highway","minecraft/tags/fluid/" + name + ".json",json.toString().getBytes(StandardCharsets.UTF_8));
         }

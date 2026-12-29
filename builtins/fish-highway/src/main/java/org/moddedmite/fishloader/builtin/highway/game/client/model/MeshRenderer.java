@@ -66,6 +66,7 @@ public final class MeshRenderer {
                 var mat=override==null?quad.material():ModelEvent.RenderMaterial.DEFAULT;
                 boolean transparent=mat.translucent(block.getRenderBlockPass());
                 var face=new TerrainFaces.Face(color,mat,transparent);
+                face.points=new TerrainFaces.Point[4];
                 boolean smooth=!item && mat.ambientOcclusion() && Minecraft.isAmbientOcclusionEnabled();
                 int base=item?0:block.getMixedBrightnessForBlock(view,bx,by,bz);
                 for (int i=0;i<4;i++) {

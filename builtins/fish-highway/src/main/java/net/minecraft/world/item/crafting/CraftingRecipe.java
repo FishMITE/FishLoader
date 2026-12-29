@@ -36,12 +36,23 @@ public final class CraftingRecipe implements Recipe<CraftingInput> {
         this.original = Objects.requireNonNull(original);
         this.definition = null;
         this.width = width;
-        slots = Arrays.stream(components).map(s -> s == null ? null : Ingredient.of(s.getItem())).toArray(Ingredient[]::new);
+        slots = Arrays.stream(components).map(s -> s == null ? null :
+                s.getItemSubtype() == 32767 || s.getItemSubtype() < 0 ? Ingredient.of(s.getItem())
+                : new Ingredient.Subtype(ITEM.getKey(s.getItem()),s.getItemSubtype()).toVanilla()).toArray(Ingredient[]::new);
     }
     public boolean uses(ItemStack stack) {
         return Arrays.stream(slots).anyMatch(i -> i != null && i.test(stack));
     }
     public ItemStack displayResult() { return result(); }
+    @Override public ItemStack remainingItem(CraftingInput input, int slot) {
+        return CraftingPlan.remainder(input.getItem(slot),assemble(input));
+    }
+    @Override public List<ItemStack> getRemainingItems(CraftingInput input) {
+        var output = assemble(input);
+        var values = new ArrayList<ItemStack>(input.size());
+        for (int i=0;i<input.size();i++) values.add(CraftingPlan.remainder(input.getItem(i),output));
+        return Collections.unmodifiableList(values);
+    }
     public int consumption(CraftingInput input, int slot) {
         if (input.getItem(slot) == null) return 0;
         if (this == REPAIR) {
@@ -50,7 +61,7 @@ public final class CraftingRecipe implements Recipe<CraftingInput> {
         }
         if (original == null) return 1;
         var result = original.getCraftingResult(input.grid());
-        return result == null ? 0 : Math.max(1, result.consumption);
+        return result == null ? 0 : Math.min(input.getItem(slot).stackSize,Math.max(1,result.consumption));
     }
     private final int width;
     private final Ingredient[] slots;

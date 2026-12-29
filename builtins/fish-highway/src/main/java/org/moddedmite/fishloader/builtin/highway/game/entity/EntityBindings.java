@@ -5,6 +5,10 @@ import org.moddedmite.fishloader.builtin.highway.game.registry.RegistryBootstrap
 
 import net.minecraft.Block;
 import net.minecraft.Entity;
+import net.minecraft.EntityLiving;
+import net.minecraft.EnumCreatureType;
+import net.minecraft.world.entity.MobCategory;
+import net.neoforged.neoforge.common.extensions.IEntityExtension;
 import net.minecraft.EntityList;
 import net.minecraft.TileEntity;
 import net.minecraft.world.entity.EntityType;
@@ -58,6 +62,44 @@ public final class EntityBindings {
             if (!EntitySlots.reserved(id) && ENTITY_TYPE.byId(id) == null && EntityList.getClassFromID(id) == null) return id;
         }
         throw new IllegalStateException("No free MITE entity type ID");
+    }
+
+    public static MobCategory classification(Entity entity, boolean spawning) {
+        var type = entity(entity.getClass());
+        if (type != null && (!spawning || type != VanillaEntityBindings.entity(entity.getClass())))
+            return type.getCategory();
+        if (spawning) {
+            if (entity instanceof net.minecraft.IMob) return MobCategory.MONSTER;
+            if (EnumCreatureType.animal.getCreatureClass().isInstance(entity)) return MobCategory.CREATURE;
+            if (EnumCreatureType.ambient.getCreatureClass().isInstance(entity)) return MobCategory.AMBIENT;
+            if (EnumCreatureType.aquatic.getCreatureClass().isInstance(entity)) return MobCategory.WATER_CREATURE;
+        }
+        return MobCategory.MISC;
+    }
+
+    public static int countHostiles(Iterable<?> entities, boolean underground, boolean surface) {
+        int count = 0;
+        for (Object value : entities) {
+            var entity = (Entity)value;
+            if ((entity.getBlockPosY() < 60 ? underground : surface)
+                    && ((IEntityExtension)entity).getClassification(true) == MobCategory.MONSTER) count++;
+        }
+        return count;
+    }
+
+    public static int countPeaceful(Iterable<?> entities, Class<?> group) {
+        int count = 0;
+        for (Object value : entities) {
+            if (value instanceof EntityLiving living && living.isNoDespawnRequired()) continue;
+            var category = ((IEntityExtension)value).getClassification(true);
+            var type = category == MobCategory.CREATURE ? EnumCreatureType.animal
+                    : category == MobCategory.AMBIENT ? EnumCreatureType.ambient
+                    : category == MobCategory.WATER_CREATURE || category == MobCategory.WATER_AMBIENT
+                    || category == MobCategory.UNDERGROUND_WATER_CREATURE || category == MobCategory.AXOLOTLS
+                    ? EnumCreatureType.aquatic : null;
+            if (type != null && type.getCreatureClass() == group) count++;
+        }
+        return count;
     }
 
     public static EntityType<?> entity(Class<? extends Entity> clazz) {

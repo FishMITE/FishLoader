@@ -1,6 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin;
 
-import net.minecraft.CraftingManager;
+import net.minecraft.*;
+import net.minecraft.world.item.crafting.MiteRules;
 import net.minecraft.CraftingResult;
 import net.minecraft.Item;
 import org.moddedmite.fishloader.builtin.highway.game.crafting.CraftingPacks;
@@ -70,5 +71,19 @@ abstract class CraftingRepair {
         int capacity = right.getMaxDamage();
         if (capacity != left.getMaxDamage())
             ci.setReturnValue(Math.max(0, left.getItemDamage() - Math.max(0, capacity - right.getItemDamage())));
+    }
+
+    @com.llamalad7.mixinextras.injector.ModifyExpressionValue(method="findMatchingRecipe",
+            at=@At(value="INVOKE", ordinal=0, target="Lnet/minecraft/EntityPlayer;getMaxCraftingQuality(FLnet/minecraft/Item;[I)Lnet/minecraft/EnumQuality;"))
+    private EnumQuality highway$qualityLimit0(EnumQuality limit, InventoryCrafting grid, World world,
+            EntityPlayer player, @Local(index=5) ItemStack base, @Local(index=6) ItemStack ingredient) {
+        return new MiteRules.Repair(base,ingredient,player,null).qualityLimit(limit);
+    }
+
+    @com.llamalad7.mixinextras.injector.ModifyExpressionValue(method="findMatchingRecipe",
+            at=@At(value="INVOKE", ordinal=1, target="Lnet/minecraft/EntityPlayer;getMaxCraftingQuality(FLnet/minecraft/Item;[I)Lnet/minecraft/EnumQuality;"))
+    private EnumQuality highway$qualityLimit1(EnumQuality limit, InventoryCrafting grid, World world,
+            EntityPlayer player, @Local(index=9) ItemStack base, @Local(index=8) ItemStack ingredient) {
+        return new MiteRules.Repair(base,ingredient,player,null).qualityLimit(limit);
     }
 }

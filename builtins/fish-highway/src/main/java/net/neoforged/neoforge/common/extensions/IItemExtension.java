@@ -1,6 +1,7 @@
 package net.neoforged.neoforge.common.extensions;
 
 import net.minecraft.*;
+import net.minecraft.world.item.crafting.MiteRules;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.enchantment.EnchantmentDefinition;
 import net.minecraft.world.InteractionHand;
@@ -203,4 +204,36 @@ public interface IItemExtension {
         return ToolUseResult.PASS;
     }
     default boolean canMergeEntities(ItemStack stack, EntityItem self, EntityItem other) { return true; }
+
+    // Pure queries. A missing player, level or furnace denotes a context-free preview.
+    default int getToolHarvestLevel(MiteRules.Harvest context, int level) { return level; }
+    default boolean isToolEffective(MiteRules.Harvest context, boolean effective) { return effective; }
+    default float getToolEfficiency(MiteRules.Harvest context, float speed) { return speed; }
+    default int getHarvestWear(ItemStack tool, BlockBreakInfo info, int wear) { return wear; }
+
+    default float getComponentDifficulty(ItemStack stack, float difficulty) { return difficulty; }
+    default boolean meetsWorkbenchRequirement(MiteRules.Craft context, Material required, boolean meets) { return meets; }
+    default boolean meetsCraftingSkills(MiteRules.Craft context, boolean meets) { return meets; }
+    default float getCraftingDifficulty(MiteRules.Craft context, float adjusted) { return adjusted; }
+    default int getCraftingTicks(MiteRules.Craft context, int ticks) { return ticks; }
+    default int getCraftingExperience(MiteRules.Craft context, int cost) { return cost; }
+
+    default boolean isRepairMaterial(MiteRules.Repair context, boolean allowed) { return allowed; }
+    default boolean canCombineForRepair(MiteRules.Repair context, boolean allowed) { return allowed; }
+    default boolean meetsRepairSkills(MiteRules.Repair context, boolean allowed) { return allowed; }
+    default net.minecraft.EnumQuality getRepairQualityLimit(MiteRules.Repair context, net.minecraft.EnumQuality limit) { return limit; }
+    default int getRepairAmount(MiteRules.Repair context, int durability) { return durability; }
+    default int getChainRepairCost(ItemStack stack, int cost) { return cost; }
+    default ItemStack getRepairResult(MiteRules.Repair context, ItemStack result) { return result; }
+
+    default MiteRules.Food getFoodValues(ItemStack stack, EntityPlayer consumer, MiteRules.Food values) { return values; }
+    default boolean canConsume(ItemStack stack, EntityPlayer consumer, boolean allowed) { return allowed; }
+    default void onFoodConsumed(ItemStack consumed, EntityPlayer consumer) {}
+
+    default int getFuelDuration(ItemStack stack, BlockFurnace furnace, int ticks) { return ticks; }
+    default int getFuelHeat(ItemStack stack, BlockFurnace furnace, int heat) { return heat; }
+    default ItemStack getFuelRemainder(ItemStack stack, BlockFurnace furnace, ItemStack remainder) { return remainder; }
+    default int getMinimumSmeltingHeat(ItemStack input, int heat) { return heat; }
+    default boolean canSmeltIn(ItemStack input, BlockFurnace furnace) { return true; }
+    default int getSmeltingTicks(net.minecraft.world.item.crafting.SmeltingContext context, int ticks) { return ticks; }
 }

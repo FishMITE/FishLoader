@@ -34,7 +34,12 @@ abstract class SceneCamera {
 
     @Unique private void highway$world(float tick,long deadline,Operation<Void> original) {
         ModelRefresh.flush(Minecraft.getMinecraft().theWorld);
-        ScopedValue.where(ItemMeshes.TICK,tick).run(()->original.call(tick,deadline));
+        try { ScopedValue.where(ItemMeshes.TICK,tick).run(()->original.call(tick,deadline)); }
+        finally {
+            var pending=highway$translucent;
+            highway$translucent=null;
+            if (pending!=null) RenderEvent.end(pending);
+        }
     }
 
     @Unique private RenderEvent.Context highway$translucent;
@@ -47,21 +52,25 @@ abstract class SceneCamera {
         var context=new RenderEvent.Context(stage,renderer,0,0,0,0,tick);
         if (pass==1) highway$translucent=null;
         if (!RenderEvent.begin(context)) return 0;
-        int count=original.call(renderer,eye,pass,partial);
-        if (pass==0) {
+        if (pass==1) {
+            highway$translucent=context;
+            return original.call(renderer,eye,pass,partial);
+        }
+        try {
+            int count=original.call(renderer,eye,pass,partial);
             TerrainFaces.draw(tick,false);
-            RenderEvent.end(context);
-        } else highway$translucent=context;
-        return count;
+            return count;
+        } finally { RenderEvent.end(context); }
     }
 
     // Fancy water does a depth prepass with color writes masked, then replays the lists.
     @Inject(method="renderWorld",at=@At(value="INVOKE",target="Lorg/lwjgl/opengl/GL11;glDepthMask(Z)V",ordinal=1))
     private void highway$transparent(float tick,long deadline,CallbackInfo ci) {
         if (highway$translucent==null) return;
-        TerrainFaces.draw(tick,true);
-        RenderEvent.end(highway$translucent);
+        var context=highway$translucent;
         highway$translucent=null;
+        try { TerrainFaces.draw(tick,true); }
+        finally { RenderEvent.end(context); }
     }
 
     @Inject(method="orientCamera",at=@At("HEAD"))

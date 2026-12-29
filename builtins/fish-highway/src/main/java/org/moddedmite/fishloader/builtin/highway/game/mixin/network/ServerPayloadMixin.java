@@ -10,6 +10,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(NetServerHandler.class)
 public abstract class ServerPayloadMixin {
+    @Inject(method="handleSimpleSignal",at=@At("HEAD"),cancellable=true)
+    private void highway$crafting(Packet85SimpleSignal packet, CallbackInfo ci) {
+        if (packet.signal_type == EnumSignal.crafting_completed) ci.cancel();
+    }
+
     @Inject(method = "<init>", at = @At("RETURN"))
     private void highway$local(CallbackInfo ci) {
         var network = ((NetServerHandler)(Object)this).netManager;

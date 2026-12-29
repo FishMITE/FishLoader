@@ -4,7 +4,9 @@ import java.lang.ref.WeakReference;
 import java.util.WeakHashMap;
 import net.minecraft.*;
 import net.neoforged.neoforge.transfer.*;
-import net.neoforged.neoforge.transfer.transaction.TransactionContext;
+import net.neoforged.neoforge.transfer.transaction.*;
+import org.moddedmite.fishloader.builtin.highway.game.events.WorldChanges;
+import org.moddedmite.fishloader.builtin.highway.game.events.Placement;
 import org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.LargeChestAccessor;
 import org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.HorseInventoryAccessor;
 
@@ -20,6 +22,18 @@ public class VanillaContainerWrapper extends CombinedResourceHandler<ItemResourc
     }
 
     private EntityHorse horse;
+    private final RootCommitJournal changed;
+    private static final ScopedValue<IInventory> WRITING = ScopedValue.newInstance();
+    public static boolean writing(Object inventory) { return WRITING.isBound() && WRITING.get()==inventory; }
+
+    private static void publish(IInventory inventory,Runnable effect) {
+        if (inventory instanceof TileEntity tile && tile.getWorldObj()!=null)
+            Placement.afterCommit(tile.getWorldObj(),() -> {
+                if (!tile.isInvalid() && tile.getWorldObj().getBlockTileEntity(tile.xCoord,tile.yCoord,tile.zCoord)==tile)
+                    effect.run();
+            });
+        else effect.run();
+    }
 
     /** R196 replaces the entire chest when a horse gains or loses storage. */
     public static ResourceHandler<ItemResource> of(EntityHorse horse) {
@@ -49,6 +63,7 @@ public class VanillaContainerWrapper extends CombinedResourceHandler<ItemResourc
     private VanillaContainerWrapper(IInventory inventory, Slot[] slots) {
         super(createSlots(inventory, slots));
         for (Slot slot : slots) slot.owner = this;
+        changed = new RootCommitJournal(() -> publish(inventory,inventory::onInventoryChanged));
     }
 
     private static Slot[] createSlots(IInventory inventory, Slot[] slots) {
@@ -95,15 +110,43 @@ public class VanillaContainerWrapper extends CombinedResourceHandler<ItemResourc
             return super.extract(slot, resource, amount, tx);
         }
 
+        public boolean requiresWorldTransaction() { return WorldChanges.active()!=null; }
+        public boolean supportsWorldTransaction() { return inventory instanceof TileEntity; }
+
+        public void updateSnapshots(TransactionContext tx) {
+            var world = WorldChanges.active();
+            tx.beforeCommit(() -> {
+                if (WorldChanges.active()!=world) throw new IllegalStateException("Transfer crossed world transaction");
+            });
+            super.updateSnapshots(tx);
+            owner.changed.updateSnapshots(tx);
+        }
+
+        protected void validateRootCommit(ItemStack before) {
+            if (inventory.getSizeInventory()!=owner.size() ||
+                    !ItemStack.areItemStacksEqual(before,inventory.getStackInSlot(index)) ||
+                    owner.horse!=null && ((HorseInventoryAccessor)owner.horse).highway$inventory()!=inventory)
+                throw new IllegalStateException("Inventory changed during transfer");
+            if (inventory instanceof TileEntity tile && tile.getWorldObj()!=null &&
+                    (tile.isInvalid() || tile.getWorldObj().getBlockTileEntity(tile.xCoord,tile.yCoord,tile.zCoord)!=tile))
+                throw new IllegalStateException("Inventory detached during transfer");
+            if (next!=null && (before==null || !ItemResource.of(before).matches(next) || next.stackSize>before.stackSize)
+                    && (!isValid(ItemResource.of(next)) || next.stackSize>getCapacity(ItemResource.of(next))))
+                throw new IllegalStateException("Slot no longer accepts insertion");
+            if (WorldChanges.active()!=null && (!(inventory instanceof TileEntity tile) || !WorldChanges.enlist(tile)))
+                throw new IllegalStateException("Inventory cannot join world transaction");
+        }
+
+        protected boolean applyBeforeNotifications() { return true; }
         protected void onRootCommit(ItemStack before) {
             var result = next;
             pending = false;
             next = null;
-            inventory.setInventorySlotContents(index, result);
+            if (ItemStack.areItemStacksEqual(before,result)) return;
+            ScopedValue.where(WRITING,inventory).run(() -> inventory.setInventorySlotContents(index,result));
             if (inventory instanceof TileEntityHopper hopper && result != null
                     && (before == null || result.stackSize > before.stackSize))
-                hopper.setTransferCooldown(8);
-            if (!(inventory instanceof TileEntityChest || inventory instanceof TileEntityDispenser)) inventory.onInventoryChanged();
+                publish(inventory,() -> hopper.setTransferCooldown(8));
         }
     }
 }

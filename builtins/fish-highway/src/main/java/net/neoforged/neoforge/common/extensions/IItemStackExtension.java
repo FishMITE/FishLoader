@@ -1,6 +1,7 @@
 package net.neoforged.neoforge.common.extensions;
 
 import net.minecraft.*;
+import net.minecraft.world.item.crafting.MiteRules;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.enchantment.EnchantmentDefinition;
 import net.minecraft.world.InteractionHand;
@@ -165,4 +166,7 @@ public interface IItemStackExtension {
     default boolean canMergeEntities(EntityItem self, EntityItem other) {
         return owner().canMergeEntities(stack(), self, other);
     }
+
+    default MiteRules.Food getFoodValues(EntityPlayer consumer) { return MiteRules.food(stack(),consumer); }
+    default int getMinimumSmeltingHeat() { return MiteRules.minimumHeat(stack()); }
 }

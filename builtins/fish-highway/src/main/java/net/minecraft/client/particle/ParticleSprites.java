@@ -19,6 +19,12 @@ public final class ParticleSprites implements SpriteSet {
     }
     public Icon get(Random random) { return frames.isEmpty() ? null : frames.get(random.nextInt(frames.size())); }
 
+    public static Runnable checkpoint() {
+        var previous=new IdentityHashMap<ParticleSprites,List<Icon>>();
+        sets.values().forEach(set -> previous.put(set,set.frames));
+        return () -> previous.forEach((set,list) -> set.frames=list);
+    }
+
     public static Runnable prepare(ResourceManager manager, IconRegister atlas, Function<String,Icon> lookup) {
         Map<ParticleSprites,List<String>> pending = new HashMap<>();
         sets.forEach((id, set) -> {

@@ -96,6 +96,11 @@ public abstract class ModelEvent extends Event implements IModBusEvent {
     public static void prepare(boolean block, IconRegister atlas) {
         for (var m : materials) if (m.block == block) atlas.registerIcon(m.name());
     }
+    public static Runnable checkpoint() {
+        var oldBlocks=blocks;
+        var oldItems=items;
+        return () -> { blocks=oldBlocks; items=oldItems; };
+    }
     public static void publish(boolean block, Function<String,Icon> lookup) {
         var next = new HashMap<String,Icon>();
         for (var m : materials) if (m.block == block) {

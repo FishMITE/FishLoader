@@ -147,6 +147,8 @@ public final class PlayerInventoryWrapper extends CombinedResourceHandler<ItemRe
         }
 
         public void updateSnapshots(TransactionContext tx) {
+            if (org.moddedmite.fishloader.builtin.highway.game.events.WorldChanges.active()!=null)
+                throw new IllegalStateException("Player inventory cannot join world transaction");
             super.updateSnapshots(tx);
             owner.changed.updateSnapshots(tx);
         }

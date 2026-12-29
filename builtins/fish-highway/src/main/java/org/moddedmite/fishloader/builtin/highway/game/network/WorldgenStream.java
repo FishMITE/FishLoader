@@ -115,6 +115,7 @@ final class WorldgenStream {
     private boolean preferRefresh;
 
     void reset(Ready next,WorldgenLayout layout) {
+        deferred.clear();
         actions.reset();
         scope = next;
         entry = next==null ? null : layout.dimensions().get(next.dimension());
@@ -126,7 +127,27 @@ final class WorldgenStream {
         preferRefresh = false;
     }
 
+    // Publishing a chunk can pump more packets. Keep column publication and ACKs in wire order.
+    private final java.util.ArrayDeque<Runnable> deferred = new java.util.ArrayDeque<>();
+    private boolean receiving;
+
     void receive(Column column,World world,WorldgenChunkData.Listener listener,Consumer<Serverbound> reply) {
+        if (receiving) {
+            if (deferred.size()>=64) throw new IllegalStateException("Too many nested column updates");
+            deferred.add(() -> applyColumn(column,world,listener,reply));
+            return;
+        }
+        receiving = true;
+        try {
+            applyColumn(column,world,listener,reply);
+            while (!deferred.isEmpty()) deferred.remove().run();
+        } finally {
+            deferred.clear();
+            receiving = false;
+        }
+    }
+
+    private void applyColumn(Column column,World world,WorldgenChunkData.Listener listener,Consumer<Serverbound> reply) {
         var h = column.header;
         var result = subscriptions.apply(h,() -> {
             if (entry==null || world.getDimensionId()!=h.dimension() || !world.isChunkWithinBlockDomain(h.x(),h.z()))

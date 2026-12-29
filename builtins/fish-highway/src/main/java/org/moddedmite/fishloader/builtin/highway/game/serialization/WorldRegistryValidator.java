@@ -57,8 +57,12 @@ public final class WorldRegistryValidator {
     }
 
     /** SaveHandler creates session.lock and empty data/players directories even for a fresh world. */
+    public static final String MIGRATING = ".fish-migration-incomplete";
+
     public static void checkDirectory(File directory) {
         Path dir = directory.toPath();
+        if (!Files.notExists(dir.resolve(MIGRATING),java.nio.file.LinkOption.NOFOLLOW_LINKS))
+            throw new RegistrySerializationException("Incomplete dimension migration in "+dir);
         if (present(dir.resolve("level.dat"))) return;
         if (present(dir.resolve("level.dat_new"))) {
             throw new RegistrySerializationException("Interrupted world save in " + dir + ": level.dat_new without level.dat");

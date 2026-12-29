@@ -21,6 +21,7 @@ public record BuiltinPayload(Type<BuiltinPayload> type, byte[] bytes) implements
     public static void register(PayloadRegistrar registrar) {
         ConfigSync.register(registrar);
         WorldgenSync.register(registrar.versioned("2").optional());
+        CraftingSession.register(registrar);
         MenuSync.register(registrar);
         TabNames.register(registrar);
         net.minecraft.core.particles.Particles.register(registrar);

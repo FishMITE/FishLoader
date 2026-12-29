@@ -71,9 +71,11 @@ public record DimensionDefinition(Identifier key, Settings settings, WorldgenPac
             return BlockState.AIR;
         }
         Block block = Block.blocksList[slot];
-        BlockState state = ((net.minecraft.world.level.block.state.BlockStateAccess) block).defaultBlockState();
-        if (properties.isEmpty()) return state;
         var definition = net.minecraft.world.level.block.state.StateDefinition.forBlock(block);
+        // R196 native blocks without a state definition use metadata zero.
+        BlockState state = definition == null ? BlockState.of(block,0)
+                : ((net.minecraft.world.level.block.state.BlockStateAccess) block).defaultBlockState();
+        if (properties.isEmpty()) return state;
         if (definition == null || definition.getProperties().isEmpty()) {
             throw new IllegalArgumentException("Block " + id + " has no properties");
         }

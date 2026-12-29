@@ -48,7 +48,9 @@ public final class EntitySpawn {
                 SpatialScaler.getPosY(packet.scaled_pos_y), SpatialScaler.getPosZ(packet.scaled_pos_z),
                 SpatialScaler.getRotation(packet.scaled_yaw), SpatialScaler.getRotation(packet.scaled_pitch));
         entity.setVelocity(packet.approx_motion_x, packet.approx_motion_y, packet.approx_motion_z);
-        ((SpawnPayload.Carrier) packet).highway$payload().apply(entity, lookup);
+        var payload = ((SpawnPayload.Carrier) packet).highway$payload();
+        payload.apply(entity, lookup);
+        payload.bindParts(entity);
         return entity;
     }
 }

@@ -44,7 +44,7 @@ public final class CraftingPacks {
     private static final Set<String> enabled = new TreeSet<>();
     public record State(List<String> manifest, RecipeManager manager,
                  Map<Identifier,Item> results, Set<Identifier> craftingIds,
-                 List<Variant> variants, Map<Integer,List<SmeltingRecipe>> furnaceInputs, NativeRecipes nativeRecipes) {
+                 List<Variant> variants, Map<Integer,List<RecipeHolder<SmeltingRecipe>>> furnaceInputs, NativeRecipes nativeRecipes) {
         public RecipePriorityManager priorities() { return manager.getRecipePriorityManager(); }
         public Map<ResourceKey<RecipePropertySet>, RecipePropertySet> properties() { return manager.propertySets(); }
     }
@@ -87,6 +87,11 @@ public final class CraftingPacks {
         return null;
     }
 
+    public static Identifier recipeId(net.minecraft.CraftingResult result) {
+        if (result.recipe == null) return result.isRepair() ? Identifier.parse("minecraft:native/repair") : null;
+        return recipeId(result.recipe);
+    }
+
     public static Object version() { return state().nativeRecipes; }
 
     public static void refresh(Object owner) {
@@ -126,12 +131,17 @@ public final class CraftingPacks {
 
     private record Source(String origin, RecipeDefinition definition) {}
 
+    public static RecipeHolder<SmeltingRecipe> smeltingHolder(ItemStack stack) {
+        var current = state();
+        for (var holder : current.furnaceInputs.getOrDefault(stack.itemID,List.of()))
+            if (holder.value().uses(stack)) return holder;
+        return null;
+    }
+
     public static SmeltingRecipe smelt(ItemStack stack) {
         if (stack == null) return null;
-        var candidates = state().furnaceInputs.get(stack.itemID);
-        if (candidates != null) for (var candidate : candidates)
-            if (candidate.input().test(stack)) return candidate.isNative() ? null : candidate;
-        return null;
+        var holder = smeltingHolder(stack);
+        return holder == null || holder.value().isNative() ? null : holder.value();
     }
 
     public static boolean suppressed(int slot) {
@@ -140,8 +150,8 @@ public final class CraftingPacks {
 
     public static int requiredHeat(int slot, int original) {
         var candidates = state().furnaceInputs.get(slot);
-        if (candidates != null && candidates.getFirst().input().isSimple())
-            return Math.max(original, candidates.getFirst().definition().heatLevel());
+        if (candidates != null && candidates.getFirst().value().input().isSimple())
+            return Math.max(original, candidates.getFirst().value().definition().heatLevel());
         var rule = MiteDataMaps.recycling(slot);
         return rule == null || candidates != null ? original : Math.max(original, rule.heatLevel());
     }
@@ -172,6 +182,7 @@ public final class CraftingPacks {
         Registry.register(INGREDIENT_TYPES, "neoforge:compound", CompoundIngredient.TYPE);
         Registry.register(INGREDIENT_TYPES, "neoforge:custom_display", CustomDisplayIngredient.TYPE);
         Registry.register(FLUID_INGREDIENT_TYPES, "neoforge:custom_display", CustomDisplayFluidIngredient.TYPE);
+        Registry.register(INGREDIENT_TYPES, "fish:subtype", net.minecraft.world.item.crafting.Ingredient.Subtype.TYPE);
         Registry.register(INGREDIENT_TYPES, "neoforge:components", DataComponentIngredient.TYPE);
         Registry.register(INGREDIENT_TYPES, "neoforge:block_tag", BlockTagIngredient.TYPE);
         Registry.register(FLUID_INGREDIENT_TYPES, "neoforge:simple", SimpleFluidIngredient.TYPE);
@@ -272,7 +283,7 @@ public final class CraftingPacks {
             entries.put(id, recipe);
             details.put(id.toString(), "code " + RECIPE_TYPE.getKey(recipe.getType()));
         });
-        var smelting = new LinkedHashMap<Integer, List<SmeltingRecipe>>();
+        var smelting = new LinkedHashMap<Integer, List<RecipeHolder<SmeltingRecipe>>>();
         var pending = new ArrayList<Variant>();
         var names = new ArrayList<String>();
         recipes.forEach((id, source) -> {
@@ -315,7 +326,7 @@ public final class CraftingPacks {
         all.putAll(entries);
         all.keySet().stream().sorted(Comparator.comparingInt(priorities::priority).reversed()).forEach(id -> {
             if (all.get(id) instanceof SmeltingRecipe recipe)
-                recipe.input().items().forEach(h -> smelting.computeIfAbsent(h.value().itemID, k -> new ArrayList<>()).add(recipe));
+                recipe.input().items().forEach(h -> smelting.computeIfAbsent(h.value().itemID, k -> new ArrayList<>()).add(new RecipeHolder<>(id,recipe)));
         });
         var properties = remote ? synced : RecipePropertySetManager.collect(all.values(), smelting.keySet());
         var manager = new RecipeManager(all, priorities, properties);
@@ -343,7 +354,7 @@ public final class CraftingPacks {
                 if (stack == null) continue;
                 float cost = stack.getCraftingDifficultyAsComponent();
                 if (cost < 0) cost = stack.getItem().getLowestCraftingDifficultyToProduce();
-                if (cost >= 0 && cost != Float.MAX_VALUE) difficulty += cost;
+                if (cost >= 0 && cost < Float.MAX_VALUE) difficulty += cost;
             }
             return new net.minecraft.CraftingResult(output.copy(), difficulty, recipe.getSkillsets(), recipe);
         }

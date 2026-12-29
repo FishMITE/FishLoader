@@ -16,6 +16,27 @@ import static net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
 
 @Mixin(WorldClient.class)
 public abstract class ClientLevelEvents {
+    @org.spongepowered.asm.mixin.Unique
+    private final java.util.Map<Integer,Entity> highway$parts = new java.util.HashMap<>();
+
+    @Inject(method="onEntityAdded", at=@At("HEAD"))
+    private void highway$addParts(Entity parent, CallbackInfo ci) {
+        var parts = parent.getParts();
+        if (parts != null) for (var part : parts) highway$parts.put(part.entityId,part);
+    }
+
+    @Inject(method="onEntityRemoved", at=@At("HEAD"))
+    private void highway$removeParts(Entity parent, CallbackInfo ci) {
+        var parts = parent.getParts();
+        if (parts != null) for (var part : parts)
+            if (highway$parts.get(part.entityId) == part) highway$parts.remove(part.entityId);
+    }
+
+    @com.llamalad7.mixinextras.injector.ModifyReturnValue(method="getEntityByID", at=@At("RETURN"))
+    private Entity highway$findPart(Entity found, int id) {
+        return found == null ? highway$parts.get(id) : found;
+    }
+
     @WrapMethod(method="addEntityToWorld")
     private void fish$track(int id, Entity entity, Operation<Void> original) {
         var admission = new JoinAdmission();

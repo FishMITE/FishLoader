@@ -67,8 +67,26 @@ public final class NativeRecipes {
     public static final ScopedValue<Boolean> REPAIR_ONLY = ScopedValue.newInstance();
 
     public static net.minecraft.CraftingResult repair(CraftingInput input, net.minecraft.World world) {
-        return ScopedValue.where(REPAIR_ONLY, true).call(() -> CraftingManager.getInstance()
-                .findMatchingRecipe(input.grid(), world, input.player()));
+        var raw=ScopedValue.where(REPAIR_ONLY,true).call(() -> CraftingManager.getInstance()
+                .findMatchingRecipe(input.grid(),world,input.player()));
+        if (raw==null || !raw.isRepair() || raw.item_stack==null) return raw;
+        ItemStack base=null, material=null;
+        for (int i=0;i<input.size();i++) {
+            var stack=input.getItem(i);
+            if (stack==null) continue;
+            if (base==null && stack.itemID==raw.item_stack.itemID) base=stack;
+            else material=stack;
+        }
+        if (base==null || material==null) return raw;
+        var context=new MiteRules.Repair(base,material,input.player(),null);
+        var item=MiteRules.item(base);
+        if (base.itemID==material.itemID ? !item.canCombineForRepair(context,true)
+                : !item.isRepairMaterial(context,true)) return null;
+        if (!context.skills(true)) return null;
+        var output=context.finish(raw.item_stack);
+        if (output==null || output.stackSize!=1) return null;
+        raw.item_stack=output;
+        return raw;
     }
 
     public static Map<Identifier,Recipe<?>> catalog() { return Collections.unmodifiableMap(Catalog.entries); }
@@ -286,7 +304,7 @@ public final class NativeRecipes {
         before.forEach((item, snapshot) -> changes.put(item, Delta.capture(item, snapshot)));
         // Only project unconditional winners into the legacy ID-only index.
         state.furnaceInputs().forEach((slot, candidates) -> {
-            var first = candidates.getFirst();
+            var first = candidates.getFirst().value();
             if (first.input().isSimple() && !first.isNative() && (!Catalog.furnace.containsKey(slot) || suppressed(slot, state.manager())) && slot != net.minecraft.Block.sand.blockID)
                 furnace.put(slot, first.result());
         });

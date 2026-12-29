@@ -141,12 +141,17 @@ public final class TeleportCommand {
             int targetDim = targetLevel.provider.dimensionId;
             if (entity instanceof ServerPlayer player) {
                 if (targetLevel.provider instanceof Dimensions.Provider || player.worldObj.provider instanceof Dimensions.Provider) {
-                    var result = PlayerTravel.teleportCommand(player, targetLevel, new PlayerTravel.Position(x, y, z));
-                    if (result != PlayerTravel.Result.MOVED) {
-                        source.sendFailure("Could not transfer " + player.getEntityName() + " to "
-                                + DimensionArgument.fromNumericDimensionId(targetDim) + " (" + result + ")");
-                        return false;
-                    }
+                    var task = PlayerTravel.teleportCommand(player,targetLevel,new PlayerTravel.Position(x,y,z),
+                            () -> Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS).test(source));
+                    if (task.result().isEmpty()) source.sendSuccess("Preparing transfer for "+player.getEntityName(),false);
+                    task.completion().thenAccept(result -> {
+                        if (result==PlayerTravel.Result.MOVED) {
+                            player.playerNetServerHandler.setPlayerLocation(x,y,z,yaw,pitch);
+                            source.sendSuccess("Teleported "+player.getEntityName()+" to "
+                                    +DimensionArgument.fromNumericDimensionId(targetDim),true);
+                        } else source.sendFailure("Could not transfer "+player.getEntityName()+" ("+result+")");
+                    });
+                    return false; // No completed move in this command tick.
                 } else if (source.getServer() != null && source.getServer().getConfigurationManager() != null) {
                     source.getServer().getConfigurationManager().transferPlayerToDimension(player, targetDim);
                 }

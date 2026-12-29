@@ -1,6 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin;
 
 import net.minecraft.*;
+import net.minecraft.world.item.crafting.MiteRules;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.neoforged.neoforge.event.entity.player.*;
@@ -45,6 +46,13 @@ public abstract class AnvilMenu implements AnvilWork {
         var original = outputSlot.getStackInSlot(0);
         int count = right == null ? 0 : stackSizeToBeUsedInRepair > 0 ? stackSizeToBeUsedInRepair : right.stackSize;
         var proposed = original;
+        fish$repairBase=null;
+        if (original!=null && right!=null && menu.isRepairing(false)) {
+            var repair=new MiteRules.Repair(left,right,menu.player,menu.getBlockAnvil());
+            fish$repairBase=original.copy();
+            proposed=repair.finish(original.copy());
+            fish$repairPreview=copyItemStack(proposed);
+        }
         if (right != null && right.getItem() == Item.enchantedBook
                 && (!EnchantmentHelper.getDataEnchantments(right, true).levels().isEmpty()
                 || !EnchantmentHelper.getDataEnchantments(left, false).levels().isEmpty())) {
@@ -124,6 +132,14 @@ public abstract class AnvilMenu implements AnvilWork {
         var right = copyItemStack(inputSlots.getStackInSlot(1));
         var output = copyItemStack(outputSlot.getStackInSlot(0));
         if (left == null || output == null || !fish$space(p,quick)) return false;
+        if (fish$repairBase!=null) {
+            var repair=new MiteRules.Repair(left,right,p,menu.getBlockAnvil());
+            if (right==null || !menu.isRepairing(false) || menu.repair_fail_condition!=0
+                    || !areItemStacksEqual(fish$repairPreview,repair.finish(fish$repairBase.copy()))) {
+                menu.updateRepairOutput();
+                return false;
+            }
+        }
         var offer = fish$offer;
         if (offer != null && (!areItemStacksEqual(left,offer.left()) || !areItemStacksEqual(right,offer.right())
                 || !areItemStacksEqual(output,offer.output()) || !java.util.Objects.equals(repairedItemName,offer.name()))) return false;
@@ -186,9 +202,11 @@ public abstract class AnvilMenu implements AnvilWork {
     @Redirect(method="isRepairing", at=@At(value="INVOKE",
             target="Lnet/minecraft/ItemStack;areItemStacksEqual(Lnet/minecraft/ItemStack;Lnet/minecraft/ItemStack;ZZZZ)Z"))
     private boolean highway$combine(ItemStack left, ItemStack right, boolean a, boolean b, boolean c, boolean d) {
-        return right != null && ItemStack.areItemStacksEqual(left, right, a, b, c, d)
-                && ((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)left).isCombineRepairable()
+        if (right==null || !ItemStack.areItemStacksEqual(left,right,a,b,c,d)) return false;
+        var context=highway$repair();
+        boolean allowed=((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)left).isCombineRepairable()
                 && ((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)right).isCombineRepairable();
+        return MiteRules.item(left).canCombineForRepair(context,allowed);
     }
 
     @Redirect(method="isRepairing", at=@At(value="INVOKE", ordinal=0,
@@ -223,5 +241,41 @@ public abstract class AnvilMenu implements AnvilWork {
             }
             entry.setValue(level);
         }
+    }
+
+    @Unique private ItemStack fish$repairBase,fish$repairPreview;
+    @Unique private MiteRules.Repair highway$repair() {
+        var menu=(ContainerRepair)(Object)this;
+        return new MiteRules.Repair(inputSlots.getStackInSlot(0),inputSlots.getStackInSlot(1),
+                menu.player,menu.getBlockAnvil());
+    }
+
+    @ModifyVariable(method="isRepairing",at=@At(value="STORE",ordinal=0),index=7)
+    private boolean highway$repairMaterial(boolean allowed) {
+        var context=highway$repair();
+        var base=context.base();
+        return context.ingredient()!=null && base.isItemDamaged() && base.hasRepairCost()
+                && MiteRules.item(base).isRepairMaterial(context,allowed);
+    }
+
+    @com.llamalad7.mixinextras.injector.ModifyExpressionValue(method="isRepairing",
+            at=@At(value="INVOKE",target="Lnet/minecraft/EntityPlayer;hasAnyOfTheseSkillsets([I)Z"))
+    private boolean highway$repairSkill(boolean allowed) { return highway$repair().skills(allowed); }
+
+    @com.llamalad7.mixinextras.injector.ModifyReturnValue(method="isRepairing",at=@At("RETURN"))
+    private boolean highway$withoutSkills(boolean allowed) {
+        return allowed && (((ContainerRepair)(Object)this).world.areSkillsEnabled() || highway$repair().skills(true));
+    }
+
+    @Redirect(method="updateRepairOutput",at=@At(value="INVOKE",target="Lnet/minecraft/ItemArmor;getRepairCost(Z)I"))
+    private int highway$chain(ItemArmor armor,boolean flag) {
+        var stack=inputSlots.getStackInSlot(0);
+        return Math.max(1,MiteRules.item(stack).getChainRepairCost(stack,armor.getRepairCost(flag)));
+    }
+
+    @com.llamalad7.mixinextras.injector.ModifyExpressionValue(method="isRepairing",
+            at=@At(value="INVOKE", ordinal=0, target="Lnet/minecraft/EntityPlayer;getMaxCraftingQuality(FLnet/minecraft/Item;[I)Lnet/minecraft/EnumQuality;"))
+    private EnumQuality highway$qualityLimit2(EnumQuality limit) {
+        return highway$repair().qualityLimit(limit);
     }
 }

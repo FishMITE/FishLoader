@@ -45,15 +45,22 @@ public final class DimensionMigration {
         var parent = to.getParent().toRealPath();
         if (parent.startsWith(from) || !Files.notExists(to,LinkOption.NOFOLLOW_LINKS))
             throw new IOException("Expected a new directory outside the source world");
+        var baseline = inventory(from);
         var expected = inspect(from);
         var stage = Files.createTempDirectory(parent,".dimension-migration-");
         try {
+            var marker = stage.resolve(WorldRegistryValidator.MIGRATING);
+            Files.writeString(marker,key+"\n"+from+"\n"+to+"\n",StandardOpenOption.CREATE_NEW);
             var report = run(from,stage);
             if (!expected.equals(report)) throw new IOException("Source changed after inspection");
+            WorldRegistryValidator.validate(read(stage.resolve("level.dat")));
+            if (!baseline.equals(inventory(from))) throw new IOException("Source changed since inspection");
+            // Only a verified, closed copy can survive interruption without the guard.
+            Files.delete(marker);
             Files.move(stage,to);
             return report;
         } catch (IOException | RuntimeException failure) {
-            throw new IOException("Incomplete migration in "+stage,failure);
+            throw new IOException("Migration of "+key+" failed in "+stage+": "+failure.getMessage(),failure);
         }
     }
 
@@ -62,7 +69,7 @@ public final class DimensionMigration {
         try (var paths = Files.walk(source)) {
             for (var file : (Iterable<Path>)paths::iterator) {
                 var stat = Files.readAttributes(file,BasicFileAttributes.class,LinkOption.NOFOLLOW_LINKS);
-                if ((!stat.isDirectory() && !stat.isRegularFile()) || file.toString().endsWith(".wal")
+                if (file.equals(source.resolve(WorldRegistryValidator.MIGRATING)) || (!stat.isDirectory() && !stat.isRegularFile()) || file.toString().endsWith(".wal")
                         || file.getFileName().toString().equals("level.dat_new"))
                     throw new IOException("Unsafe or interrupted save "+file);
                 result.put(file,new Stamp(stat.fileKey(),stat.size(),stat.lastModifiedTime()));
@@ -80,8 +87,8 @@ public final class DimensionMigration {
     }
 
     private Report run(Path source,Path stage) throws IOException {
-        var catalog = Dimensions.offlineCatalog(source);
         var files = inventory(source);
+        var catalog = Dimensions.offlineCatalog(source);
         var data = WorldRegistryValidator.validate(read(source.resolve("level.dat")));
         if (data.getInteger("version")!=19133 || !(data.getTag("RandomSeed") instanceof NBTTagLong seed))
             throw new IOException("Unsupported world metadata");
@@ -105,8 +112,13 @@ public final class DimensionMigration {
             if (file.equals(source) || file.equals(source.resolve("session.lock")) || file.startsWith(region)) continue;
             var relative = source.relativize(file);
             if (relative.toString().replace(File.separatorChar,'/').matches("(players|playerdata)/[^/]+[.]dat"))
-                player(read(file),old.id(),range);
-            if (stage!=null) Files.copy(file,stage.resolve(relative));
+                try { player(read(file),old.id(),range); }
+                catch (IOException | RuntimeException ex) { throw new IOException(key+" player "+relative,ex); }
+            if (stage!=null) {
+                var copy = Files.copy(file,stage.resolve(relative));
+                if (Files.isRegularFile(file) && Files.mismatch(file,copy)!=-1)
+                    throw new IOException("Copy mismatch for "+relative);
+            }
         }
         var bound = factory;
         int chunks;
@@ -114,6 +126,8 @@ public final class DimensionMigration {
             bound.bind(seed.data,!next.history().isEmpty());
             chunks = OfflineRegions.convert(region,stage==null ? null : stage.resolve(source.relativize(region)),
                     (bytes,x,z) -> ChunkHeightMigration.convert(bytes,key,old,next,x,z,bound::acceptsBiome));
+        } catch (IOException | RuntimeException ex) {
+            throw new IOException(key+" region conversion failed: "+ex.getMessage(),ex);
         } finally {
             bound.close();
         }

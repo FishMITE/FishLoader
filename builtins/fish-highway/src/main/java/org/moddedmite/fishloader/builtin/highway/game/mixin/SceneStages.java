@@ -10,7 +10,9 @@ import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 
 @Mixin(RenderGlobal.class)
-abstract class SceneStages {
+abstract class SceneStages implements TerrainFaces.Visibility {
+    @Shadow private boolean occlusionEnabled;
+    public boolean highway$occlusion() { return occlusionEnabled; }
     @Inject(method={"loadRenderers","setWorldAndLoadRenderers"},at=@At("HEAD"))
     private void highway$clear(CallbackInfo ci) {
         TerrainFaces.clear();

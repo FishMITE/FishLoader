@@ -72,9 +72,8 @@ public final class FluidContact {
                 fluid.entityInside(e,hit.depth);
             }
         }
-        if (best==null) return;
+        if (best==null || e instanceof EntityLivingBase) return;
         var fluid = best.state.getType();
-        if (e instanceof EntityLivingBase living && ((ILivingEntityExtension)living).moveInFluid(fluid, best.state, best.depth)) return;
         var settings=fluid.settings;
         double push = extension.isPushedByFluid(fluid) ? extension.getFluidMotionScale(fluid) : 0;
         var v=best.state.getFlow(e.worldObj,best.pos);
@@ -82,6 +81,48 @@ public final class FluidContact {
         e.motionZ=e.motionZ*settings.drag()+v.z()*push;
         e.motionY=e.motionY*settings.drag()+settings.buoyancy()*Math.min(1,best.depth);
         e.fallDistance*=settings.fallMultiplier();
+    }
+
+    /** Called at the physical movement branch, after R196 has adjusted movement input. */
+    public static boolean travel(EntityLivingBase e, float strafe, float forward, float acceleration) {
+        if (e.worldObj == null || e.boundingBox == null || e.ridingEntity != null
+                || e instanceof EntityPlayer player && player.capabilities.isFlying) return false;
+        if (!enabled && !e.isInWater() && !e.handleLavaMovement()) return false;
+        Contact best = null;
+        for (var hit : contacts(e,false).values()) {
+            if (best == null || hit.depth > best.depth || hit.depth == best.depth && earlier(hit,best)) best = hit;
+        }
+        if (best == null) return false;
+        var fluid = best.state.getType();
+        var flow = best.state.getFlow(e.worldObj,best.pos);
+        var input = new ILivingEntityExtension.FluidMovement(fluid,best.state,best.pos,best.depth,
+                flow,strafe,forward,.08);
+        if (!((ILivingEntityExtension)e).moveInFluid(input)) {
+            if (!(fluid instanceof FlowingFluid)) return false;
+            var ext = (IEntityExtension)e;
+            var settings = fluid.settings;
+            double push = ext.isPushedByFluid(fluid) ? ext.getFluidMotionScale(fluid) : 0;
+            double y = e.posY;
+            e.motionX += flow.x()*push;
+            e.motionZ += flow.z()*push;
+            e.fallDistance *= settings.fallMultiplier();
+            e.moveFlying(strafe,forward,acceleration);
+            e.moveEntity(e.motionX,e.motionY,e.motionZ);
+            e.motionX *= settings.drag();
+            e.motionZ *= settings.drag();
+            e.motionY = e.motionY*settings.drag() + settings.buoyancy()*Math.min(1,best.depth) - input.gravity()*.25;
+            if (e.isCollidedHorizontally && e.isOffsetPositionInLiquid(e.motionX,e.motionY+.6-e.posY+y,e.motionZ))
+                e.motionY = .3;
+        }
+        // Match the common R196 tail skipped by cancelling the native physical branch.
+        if (!(e instanceof EntitySquid)) {
+            e.prevLimbSwingAmount = e.limbSwingAmount;
+            double dx = e.posX-e.prevPosX, dz = e.posZ-e.prevPosZ;
+            float amount = Math.min(1,MathHelper.sqrt_double(dx*dx+dz*dz)*4);
+            e.limbSwingAmount += (amount-e.limbSwingAmount)*.4f;
+            e.limbSwing += e.limbSwingAmount;
+        }
+        return true;
     }
 
     public static List<net.minecraft.core.Holder<Fluid>> immersed(Entity entity) {

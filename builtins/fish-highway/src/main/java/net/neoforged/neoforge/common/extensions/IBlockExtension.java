@@ -1,6 +1,7 @@
 package net.neoforged.neoforge.common.extensions;
 
 import net.minecraft.*;
+import net.minecraft.world.item.crafting.MiteRules;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.pathfinder.PathType;
 import net.neoforged.neoforge.model.data.ModelData;
@@ -164,4 +165,10 @@ public interface IBlockExtension {
     default BlockState getAppearance(BlockState state, IBlockAccess level, BlockPos pos, EnumFace side, BlockState query, BlockPos queryPos) {
         return state;
     }
+
+    default int getRequiredHarvestLevel(MiteRules.Harvest context, int level) { return level; }
+    default boolean acceptsCraft(MiteRules.Craft context, Material required, boolean allowed) { return allowed; }
+    default float getWorkbenchSpeedBonus(MiteRules.Craft context, float bonus) { return bonus; }
+    default boolean acceptsSmeltingInput(ItemStack input) { return true; }
+    default int getSmeltingTicks(net.minecraft.world.item.crafting.SmeltingContext context, int ticks) { return ticks; }
 }

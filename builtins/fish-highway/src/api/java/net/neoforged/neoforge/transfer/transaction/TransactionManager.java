@@ -24,6 +24,7 @@ final class TransactionManager {
     int currentDepth = -1;
 
     final Queue<SnapshotJournal<?>> rootCommitQueue = new ArrayDeque<>();
+    final Queue<SnapshotJournal<?>> writes = new ArrayDeque<>();
     boolean processingRootCommitQueue = false;
 
     /**
@@ -111,8 +112,8 @@ final class TransactionManager {
         processingRootCommitQueue = true;
 
         // Invoke root close callbacks
-        while (!rootCommitQueue.isEmpty()) {
-            SnapshotJournal<?> journal = rootCommitQueue.remove();
+        while (!writes.isEmpty() || !rootCommitQueue.isEmpty()) {
+            SnapshotJournal<?> journal = (writes.isEmpty() ? rootCommitQueue : writes).remove();
             try {
                 journal.callOnRootCommit();
             } catch (Exception exception) {

@@ -3,6 +3,7 @@ package org.moddedmite.fishloader.builtin.highway.game.transfer;
 import org.moddedmite.fishloader.builtin.highway.game.Highway;
 
 import net.minecraft.*;
+import org.moddedmite.fishloader.builtin.highway.game.events.Placement;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.EntityTypes;
@@ -78,7 +79,23 @@ public final class InventoryTransfers {
         var block = hopper instanceof CachedHopper cached && world instanceof WorldServer server
                 ? cached.highway$endpoints().resolve(server, pos, side, pulling)
                 : Capabilities.Item.BLOCK.getCapability(world, pos, null, null, side);
-        if (block != null) return block;
+        if (block != null) {
+            if (hopper instanceof CachedHopper cached && world instanceof WorldServer server) {
+                var endpoint=cached.highway$endpoints();
+                return new DelegatingResourceHandler<>(() -> {
+                    var current=endpoint.resolve(server,pos,side,pulling);
+                    return current==null ? EmptyResourceHandler.instance() : supported(world,hopper,current);
+                });
+            }
+            return supported(world,hopper,block);
+        }
+        if (Placement.capturing(world)) {
+            var tile = world.getBlockTileEntity(pos.getX(),pos.getY(),pos.getZ());
+            if (tile instanceof IInventory inventory) return supported(world,hopper,
+                    inventory instanceof ISidedInventory sided ? new WorldlyContainerWrapper(sided,side)
+                            : VanillaContainerWrapper.of(inventory));
+            return EmptyResourceHandler.instance();
+        }
         // Preserve legacy inventory priority over entities in the same cell.
         if (world.getBlockTileEntity(pos.getX(), pos.getY(), pos.getZ()) instanceof IInventory) return null;
         var bounds = AxisAlignedBB.getAABBPool().getAABB(x, y, z, x + 1, y + 1, z + 1);
@@ -90,6 +107,12 @@ public final class InventoryTransfers {
             if (view != null) return view;
         }
         return null;
+    }
+
+    private static ResourceHandler<ItemResource> supported(World world,Hopper hopper,ResourceHandler<ItemResource> view) {
+        if (Placement.capturing(world) && (hopper instanceof Entity || !view.supportsWorldTransaction()))
+            return EmptyResourceHandler.instance();
+        return view;
     }
 
     public static ResourceHandler<ItemResource> output(World world, BlockPos origin, int facing, Hopper hopper) {
@@ -109,7 +132,7 @@ public final class InventoryTransfers {
         orb.motionX *= .2F;
         orb.motionY *= .2F;
         orb.motionZ *= .2F;
-        world.spawnEntityInWorld(orb);
+        Placement.afterCommit(world,() -> world.spawnEntityInWorld(orb));
     }
 
     private static final Block[] BLOCKS = {

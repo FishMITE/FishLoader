@@ -20,6 +20,20 @@ public final class WorldlyContainerWrapper implements ResourceHandler<ItemResour
         slots = direction == null ? null : inventory.getAccessibleSlotsFromSide(side).clone();
     }
 
+    public Object slotIdentity(int index) { return base.slotIdentity(slot(index)); }
+    public boolean requiresWorldTransaction() { return base.requiresWorldTransaction(); }
+    public boolean supportsWorldTransaction() { return base.supportsWorldTransaction(); }
+    private void validate(TransactionContext tx,int index,int real,ItemResource resource,boolean inserting) {
+        if (side<0) return;
+        tx.beforeCommit(() -> {
+            int[] current = inventory.getAccessibleSlotsFromSide(side);
+            if (index>=current.length || current[index]!=real || !(inserting
+                    ? inventory.canInsertItem(real,resource.toStack(),side)
+                    : inventory.canExtractItem(real,resource.toStack(),side)))
+                throw new IllegalStateException("Sided inventory access changed");
+        });
+    }
+
     public int size() { return slots == null ? base.size() : slots.length; }
     private int slot(int index) {
         Objects.checkIndex(index, size());
@@ -36,12 +50,18 @@ public final class WorldlyContainerWrapper implements ResourceHandler<ItemResour
     }
     public int insert(int index, ItemResource resource, int amount, TransactionContext tx) {
         TransferPreconditions.checkNonEmptyNonNegative(resource, amount);
-        return isValid(index, resource) ? base.insert(slot(index), resource, amount, tx) : 0;
+        if (!isValid(index,resource)) return 0;
+        int real = slot(index);
+        int moved = base.insert(real,resource,amount,tx);
+        if (moved>0) validate(tx,index,real,resource,true);
+        return moved;
     }
     public int extract(int index, ItemResource resource, int amount, TransactionContext tx) {
         TransferPreconditions.checkNonEmptyNonNegative(resource, amount);
         int real = slot(index);
         if (side >= 0 && !inventory.canExtractItem(real, resource.toStack(), side)) return 0;
-        return base.extract(real, resource, amount, tx);
+        int moved = base.extract(real,resource,amount,tx);
+        if (moved>0) validate(tx,index,real,resource,false);
+        return moved;
     }
 }

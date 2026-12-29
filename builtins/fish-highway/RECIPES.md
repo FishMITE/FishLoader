@@ -67,3 +67,44 @@ check.getRecipeFor(input, world).ifPresent(holder -> {
 远程客户端收到合成与熔炼定义、优先级和槽位过滤集合。机器完整配方留在服务端。Mod 可通过 `RegisterRecipePropertiesEvent` 注册提取器，使用 `RecipePropertySet.current(key).test(stack)` 预筛选物品类型。执行操作前仍须用完整栈匹配。工作台容器通过 `IRecipeContainer` 提供矩阵和结果栏。
 
 自定义载荷可通过 `RegistryFriendlyByteBuf` 使用物品与流体原料、定量原料、`ItemResource`、`FluidResource`、`FluidStack` 的 `STREAM_CODEC`。空资源使用 `OPTIONAL_STREAM_CODEC`。自定义原料类型可提供独立的流编解码器，默认使用带注册表上下文的有界 JSON。物品栈走 R196 网络包的 ID 映射、共享 NBT 和组件同步规则。
+
+### 精确预览与制作结算
+
+原生组件按物品和子类型建立候选，32767 保留通配语义。槽位展示可通过 `SlotDisplay.Entry.subtype()` 读取子类型。调用 `Recipe.displayResults()` 获取已知候选产物。砂岩和玻璃都能通过 `byOutput` 找到同一个原生沙子熔炼 ID。具体结果仍取决于输入和热量。
+
+```java
+var context = new SmeltingContext(input, heat, furnaceBlock, existingOutput, slotLimit);
+var plan = context.plan(RecipeManager.current());
+if (plan.ready()) {
+    ItemStack added = plan.result();
+    int consumed = plan.consumption();
+}
+```
+
+传入真实炉型和槽位限制才能检查最高温度和大件限制。空输出用 null 表示。结果栈只包含本次增加的数量。阻塞时通过 status() 区分无配方、温度、大件、原料数量、产物不匹配和空间不足。选中首条输入匹配的配方后不再按温度降级。实际熔炼时重新求值。黏土按剩余空间缩小批次，普通数据配方整批放不下时不扣料。
+
+```java
+CraftingPlan.evaluate(new CraftingInput(grid, player), world).ifPresent(plan -> {
+    ItemStack output = plan.result();
+    int ticks = plan.period();
+    int xp = plan.experience();
+    for (int i = 0; i < plan.size(); i++) {
+        int cost = plan.consumption(i);
+        ItemStack leftover = plan.remainingItem(i);
+    }
+});
+```
+
+evaluate 返回一次配方计算的快照。未提供玩家时仅计算基础时间，经验为零。读取已经选择品质的真实菜单时使用 CraftingPlan.menu(menu)，不可制作时返回 null。不要持有计划跨重载写入物品。原版槽位按扣料前的输入计算余物，每个非空槽一次，保留原版同类产物排除、工作台拆件和硬币结算。
+
+客户端通过 fish:crafting 发出开始、取消和完成意图。服务端给当前菜单分配操作编号并确认时长与经验。仅在有食物能量时计时，完成请求不能提前结算。完成前复核矩阵、配方版本、输出、工作台、技能和经验，再由原版结果槽发放产物并扣料。关闭菜单、切换世界或计划失效时不得继续旧操作。旧 crafting_completed 信号不再结算。
+
+## R196 动态规则
+
+`MiteRules.Craft` 提供玩家、菜单、原始结果、当前产物和制作网格。工作台资格从材料硬度比较开始，依次应用物品的 `meetsWorkbenchRequirement` 和工作台的 `acceptsCraft`。`meetsCraftingSkills` 接收原版技能判断。无工作台时 `bench()` 返回空。
+
+普通制作先按每个占用格计算 `getComponentDifficulty` 相对原始组件难度的差值，再应用品质和 `getCraftingDifficulty`。维修有独立成本，不叠加组件差值。`getCraftingExperience` 保留免经验标志，普通及以下品质不扣品质经验。基础耗时经过笨拙诅咒、等级和工作台速度修正，再交给物品和玩家的 `getCraftingTicks`，最终至少 25 tick。
+
+`MiteRules.Repair` 区分待修栈、材料栈、玩家与可选铁砧。`canCombineForRepair` 控制同物品合并，`isRepairMaterial` 控制材料，`getChainRepairCost` 单独处理锁链装备。`meetsRepairSkills` 和 `getRepairQualityLimit` 控制技能与可维修品质。`getRepairAmount` 的单位是恢复的耐久点数。`getRepairResult` 可以修改传入的结果副本，返回空表示拒绝。
+
+燃料通过 `getFuelDuration`、`getFuelHeat` 和 `getFuelRemainder` 调整燃烧时间、热量和容器返还。输入物品的 `canSmeltIn` 与炉体的 `acceptsSmeltingInput` 共同限制炉型。`getMinimumSmeltingHeat` 接收配方和原版要求中的较高值。物品和炉体可按 `SmeltingContext` 调整 `getSmeltingTicks`，范围为 1 至 32767 tick。槽位筛选不要求已经点火。

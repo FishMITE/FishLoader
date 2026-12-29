@@ -21,7 +21,10 @@ public abstract class ClientEvents {
                     opcode=Opcodes.PUTFIELD))
     private void fish$world(Minecraft client, WorldClient next, Operation<Void> assign) {
         WorldClient previous = client.theWorld;
-        if (previous != next && previous != null) EVENT_BUS.post(new LevelEvent.Unload(previous));
+        if (previous != next && previous != null) {
+            try { EVENT_BUS.post(new LevelEvent.Unload(previous)); }
+            finally { org.moddedmite.fishloader.builtin.highway.game.client.model.ModelRefresh.discard(previous); }
+        }
         assign.call(client, next);
     }
 

@@ -100,6 +100,23 @@ final class SmeltingChecks {
                     RecipeManager.current().getAllRecipesFor(RecipeType.CRAFTING).stream()
                             .noneMatch(h -> h.value().nativeRecipe() != null && h.value().width() > 0))
                 throw new AssertionError("Native index missing");
+            var manager = RecipeManager.current();
+            if (!manager.byOutput(new ItemStack(Block.sandStone).getItem()).contains(nativeSand))
+                throw new AssertionError("Missing low-heat output");
+            var bricks = new ItemStack(Item.brick);
+            int limit = Math.min(bricks.getMaxStackSize(),furnace.getInventoryStackLimit());
+            bricks.stackSize = limit-1;
+            var clay = new ItemStack(Item.clay,4);
+            var batch = new SmeltingContext(clay,2,kiln,bricks,limit).plan(manager);
+            if (!batch.ready() || batch.consumption()!=1 || batch.result().stackSize!=1)
+                throw new AssertionError("Clay preview " + batch);
+            furnace.setInventorySlotContents(0,clay);
+            furnace.setInventorySlotContents(2,bricks);
+            furnace.smeltItem(2);
+            if (clay.stackSize!=3 || bricks.stackSize!=limit) throw new AssertionError("Clay execution");
+            var plan = CraftingPlan.evaluate(new CraftingInput(grid),null).orElseThrow();
+            if (!plan.matches(grid) || plan.consumption(0)!=1 || plan.recipeId().isEmpty())
+                throw new AssertionError("Crafting plan");
             var file = data.resolve(nativeSand.id().getNamespace() + "/recipe/" + nativeSand.id().getPath() + ".json");
             Files.createDirectories(file.getParent());
             Files.writeString(file, "{\"type\":\"fish:remove\"}");

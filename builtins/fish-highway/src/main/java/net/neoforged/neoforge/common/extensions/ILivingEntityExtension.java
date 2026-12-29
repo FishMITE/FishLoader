@@ -30,9 +30,11 @@ public interface ILivingEntityExtension {
     default boolean canBreatheUnderFluid(net.minecraft.world.level.material.Fluid fluid) {
         return fluid == Fluids.WATER ? self().canBreatheUnderwater() : !fluid.settings.drowns();
     }
-    /** Return true after applying the complete movement for a custom fluid. */
-    default boolean moveInFluid(net.minecraft.world.level.material.Fluid fluid,
-                                net.minecraft.world.level.material.FluidState state, double depth) { return false; }
+    record FluidMovement(Fluid fluid, FluidState state, net.minecraft.core.BlockPos position,
+                         double depth, FluidState.Flow flow, float strafe, float forward, double gravity) {}
+
+    /** Return true after handling displacement. Return false without moving to use default physics. */
+    default boolean moveInFluid(FluidMovement movement) { return false; }
     default void onDamageTaken(net.neoforged.neoforge.common.damagesource.DamageContainer damage) {}
 
     default void goDownInLiquid(Fluid fluid) { self().motionY -= 0.04; }

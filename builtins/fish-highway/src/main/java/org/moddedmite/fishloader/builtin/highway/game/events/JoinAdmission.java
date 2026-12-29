@@ -26,6 +26,15 @@ public final class JoinAdmission {
 
     public ServerPlayer replacement() { return (ServerPlayer)entity; }
 
+    /** Reattach the original member after an interrupted native switch. */
+    public static void restore(ServerPlayer player, WorldServer source) {
+        var admission = new JoinAdmission();
+        admission.entity = player;
+        admission.level = source;
+        if (!ScopedValue.where(CURRENT,admission).call(() -> source.spawnEntityInWorld(player)))
+            throw new IllegalStateException("Cannot restore player to source world");
+    }
+
     public static void travel(ServerPlayer player, int id, Runnable move) {
         var layout = Dimensions.layout();
         if (layout != null && (layout.offline(id).isPresent()

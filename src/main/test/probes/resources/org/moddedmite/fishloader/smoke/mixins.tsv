@@ -45,6 +45,7 @@ fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.WorkbenchTitleMixin	net.minecraft.GuiCrafting	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.WorkbenchTooltipMixin	net.minecraft.GuiContainer	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.WorkbenchSpeedMixin	net.minecraft.ClientPlayer	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.FluidDescent	net.minecraft.ClientPlayer	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.BlockMixin	net.minecraft.Block	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.serialization.ItemStackMixin	net.minecraft.ItemStack	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.serialization.AnvilItemChecksumMixin	net.minecraft.AnvilChunkLoader	applied
@@ -198,6 +199,9 @@ fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.SceneTi
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.SceneEntity	net.minecraft.RenderManager	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.SceneStages	net.minecraft.RenderGlobal	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.TerrainBuild	net.minecraft.WorldRenderer	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.TerrainSubmission	net.minecraft.Tessellator	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.TerrainSubmission	net.minecraft.TessellatorMITE	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.SpriteCheckpoint	net.minecraft.TextureAtlasSprite	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.RenderBipedArmor	net.minecraft.RenderBiped	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.RenderPlayerArmor	net.minecraft.RenderPlayer	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.EquipmentOverlay	net.minecraft.GuiIngame	applied
@@ -241,6 +245,8 @@ fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.dimensions.Tra
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.dimensions.WorldMixin	net.minecraft.World	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.TicketLifecycle	net.minecraft.server.MinecraftServer	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.TicketProvider	net.minecraft.ChunkProviderServer	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.InventoryNotifications	net.minecraft.TileEntity	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.InventoryNotifications	net.minecraft.InventoryBasic	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.TicketWatchers	net.minecraft.PlayerManager	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.TicketUpdates	net.minecraft.WorldServer	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.TicketActivity	net.minecraft.World	applied
@@ -248,6 +254,9 @@ fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.TicketSpawning
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.FakeIdentity	net.minecraft.Entity	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.FakeSpawn	net.minecraft.ServerPlayer	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.HarvestEvents	net.minecraft.ItemInWorldManager	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.FurnaceInput	net.minecraft.Slot	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.NutrientRules	net.minecraft.ServerPlayer	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.HarvestTooltip	net.minecraft.ItemBlock	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.DeferredWorldServerUpdates	net.minecraft.WorldServer	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.DeferredWorldUpdates	net.minecraft.World	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.GazeDisguise	net.minecraft.EntityEnderman	applied
@@ -331,6 +340,8 @@ fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.LiquidR
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.LiquidBarrier	net.minecraft.BlockFlowing	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.LiquidContact	net.minecraft.Entity	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.FluidBreathing	net.minecraft.EntityLivingBase	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.FluidTravel	net.minecraft.EntityFlying	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.FluidTravel	net.minecraft.EntitySquid	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.LiquidConversion	net.minecraft.World	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.LiquidDispense	net.minecraft.DispenserBehaviorEmptyBucket	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.LiquidFog	net.minecraft.EntityRenderer	applied

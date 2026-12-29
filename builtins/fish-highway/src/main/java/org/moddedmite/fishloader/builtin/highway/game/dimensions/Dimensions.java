@@ -60,6 +60,7 @@ public final class Dimensions {
         if (active==null || active.server()!=server) return;
         active.io.tick();
         if (prefetch!=null) prefetch.tick();
+        PlayerTravel.tick();
     }
 
     public static Optional<PreparedTerrain> claimTerrain(World world,int x,int z) {
@@ -400,6 +401,7 @@ public final class Dimensions {
         if (layout == null || layout.server != server) return;
         pending = null;
         active = null;
+        PlayerTravel.stop();
         var previous = prefetch;
         prefetch = null;
         try (var io = layout.io) {

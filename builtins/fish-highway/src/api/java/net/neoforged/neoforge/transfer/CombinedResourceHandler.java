@@ -141,4 +141,16 @@ public class CombinedResourceHandler<T extends Resource> implements ResourceHand
         }
         return extracted;
     }
+    public Object slotIdentity(int index) {
+        int handler = getHandlerIndex(index);
+        return getHandlerFromIndex(handler).slotIdentity(getSlotFromIndex(index,handler));
+    }
+    public boolean requiresWorldTransaction() {
+        for (var handler : handlers) if (handler.requiresWorldTransaction()) return true;
+        return false;
+    }
+    public boolean supportsWorldTransaction() {
+        for (var handler : handlers) if (!handler.supportsWorldTransaction()) return false;
+        return true;
+    }
 }

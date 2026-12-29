@@ -23,4 +23,7 @@ public sealed interface TransactionContext permits Transaction {
      * @throws IllegalStateException If this function is not called on the thread this transaction was opened in.
      */
     int depth();
+
+    /** Merge with the parent on success and discard on abort. Validators must not mutate resources. */
+    void beforeCommit(Runnable validator);
 }

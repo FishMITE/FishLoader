@@ -82,7 +82,10 @@ public final class Placement {
             tx.afterRollback(() -> placement.correct(snapshots));
             if (result == DENY || (!snapshots.isEmpty() && (result != SUCCESS || placement.vetoed(snapshots))))
                 return DENY;
-            tx.commit();
+            try { tx.commit(); }
+            catch (net.neoforged.neoforge.common.util.WorldTransaction.PublicationException ex) {
+                System.getLogger(Placement.class.getName()).log(System.Logger.Level.ERROR,ex.getMessage(),ex);
+            }
             return result;
         }
     }

@@ -15,6 +15,11 @@ abstract class TerrainBuild {
         TerrainFaces.compile((WorldRenderer)(Object)this,()->original.call());
     }
 
+    @Inject(method="updateRenderer",at=@At(value="INVOKE",target="Lnet/minecraft/Tessellator;startDrawingQuads()V"))
+    private void highway$pass(CallbackInfo ci,@com.llamalad7.mixinextras.sugar.Local(index=13) int pass) {
+        TerrainFaces.pass(pass);
+    }
+
     @Inject(method={"setDontDraw","stopRendering"},at=@At("HEAD"))
     private void highway$discard(CallbackInfo ci) {
         TerrainFaces.discard((WorldRenderer)(Object)this);

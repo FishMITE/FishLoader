@@ -7,10 +7,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(ClientPlayer.class)
 public abstract class WorkbenchSpeedMixin {
-    @Inject(method = "getBenchAndToolsModifier", at = @At("HEAD"), cancellable = true)
-    private void highway$speed(Container menu, CallbackInfoReturnable<Float> result) {
-        var block = WorkbenchRules.custom(menu);
-        if (block != null) result.setReturnValue(block.tier().speedBonus());
+    @Inject(method="getCraftingPeriod",at=@At("HEAD"),cancellable=true)
+    private void highway$period(float difficulty, CallbackInfoReturnable<Integer> ci) {
+        ci.setReturnValue(net.minecraft.world.item.crafting.CraftingPlan.period((ClientPlayer)(Object)this,difficulty));
     }
 
     @Redirect(method="onLivingUpdate", at=@At(value="FIELD", target="Lnet/minecraft/PlayerCapabilities;allowFlying:Z"))

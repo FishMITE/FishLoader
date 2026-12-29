@@ -85,4 +85,11 @@ public class DelegatingResourceHandler<T extends Resource> implements ResourceHa
     public ResourceHandler<T> getDelegate() {
         return delegate.get();
     }
+    public Object slotIdentity(int index) {
+        return getDelegate().slotIdentity(convertIndex(index));
+    }
+    public boolean requiresWorldTransaction() { return getDelegate().requiresWorldTransaction(); }
+    public boolean supportsWorldTransaction() {
+        return getDelegate().supportsWorldTransaction();
+    }
 }

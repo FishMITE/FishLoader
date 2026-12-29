@@ -25,6 +25,12 @@ import net.neoforged.neoforge.transfer.transaction.TransactionContext;
  * @param <T> The type of resource this handler manages.
  */
 public interface ResourceHandler<T extends Resource> {
+    /** Stable physical slot key shared by all views of this handler. */
+    default Object slotIdentity(int index) { return java.util.List.of(this,index); }
+    /** True only for handlers that enlist their writes in the active world transaction. */
+    default boolean requiresWorldTransaction() { return false; }
+    default boolean supportsWorldTransaction() { return false; }
+
     /**
      * {@return the <i>current</i> number of indices in this resource handler}
      *

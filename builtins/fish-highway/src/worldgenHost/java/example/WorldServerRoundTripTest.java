@@ -10,6 +10,8 @@ import net.minecraft.world.level.chunk.*;
 import org.moddedmite.fishloader.builtin.highway.game.network.WorldgenChunkData;
 import org.moddedmite.fishloader.builtin.highway.game.network.PayloadSession;
 import net.minecraft.network.protocol.PacketFlow;
+import org.moddedmite.fishloader.builtin.highway.game.network.CraftingSession;
+import net.minecraft.world.item.crafting.CraftingPlan;
 import java.util.*;
 import net.minecraft.world.level.levelgen.*;
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.*;
@@ -351,7 +353,79 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         }
     }
 
+    private static void verifyCrafting(WorldServer world) throws Exception {
+        var server = new Endpoint();
+        var client = new Endpoint();
+        long time = world.getTotalWorldTime();
+        try {
+            negotiate(server,client);
+            var player = new ServerPlayer(world.getMinecraftServer(),world,"CraftHost",new ItemInWorldManager(world));
+            new NetServerHandler(world.getMinecraftServer(),server.network,player);
+            var menu = (MITEContainerCrafting)player.openContainer;
+            var grid = menu.craft_matrix;
+            grid.setInventorySlotContents(0,new ItemStack(Item.reed));
+            menu.onUpdate();
+            var plan = CraftingPlan.menu(menu);
+            check(plan!=null && player.hasFoodEnergy(),"craft host recipe result="+menu.current_crafting_result
+                    +" slot="+menu.getSlot(0).getStack()+" allowed="+((SlotCrafting)menu.getSlot(0)).canPlayerCraftItem(player)
+                    +" energy="+player.hasFoodEnergy());
+            var job = ((CraftingSession.Access)menu).highway$crafting();
+            java.util.function.IntConsumer send = action -> {
+                client.session.send(PacketFlow.SERVERBOUND,new CraftingSession.Message(menu.windowId,1,job.operation(),action,0,0));
+                while (!client.frames.isEmpty()) server.session.receive(client.frames.remove(),PacketFlow.SERVERBOUND,player,
+                        reason -> { throw new AssertionError(reason); },player.playerNetServerHandler);
+            };
+            send.accept(CraftingSession.START);
+            check(job.operation()!=0,"craft operation start");
+            send.accept(CraftingSession.FINISH);
+            send.accept(CraftingSession.FINISH);
+            for (int i=1;i<plan.period();i++) {
+                world.setTotalWorldTime(time+i);
+                menu.onUpdate();
+            }
+            check(plan.matches(grid),"early crafting completion");
+            world.setTotalWorldTime(time+plan.period());
+            menu.onUpdate();
+            check(job.operation()==0 && !plan.matches(grid),"crafting completion");
+        } finally {
+            world.setTotalWorldTime(time);
+            client.session.close();
+            server.session.close();
+        }
+    }
+
     private static void verifyObservers(WorldServer world) throws Exception {
+        verifyCrafting(world);
+        try (var traveler = new Observer(world,"Traveler")) {
+            var server = world.getMinecraftServer();
+            var home = server.worldServerForDimension(0);
+            var player = traveler.player;
+            var online = server.getConfigurationManager().playerEntityList;
+            var target = new PlayerTravel.Position(-.5,80,-.5);
+            online.add(player);
+            world.playerEntities.add(player);
+            try {
+                var task = PlayerTravel.teleportCommand(player,home,target,()->true);
+                check(task.result().isEmpty(),"queue travel "+task.result());
+                Dimensions.tick(server);
+                check(PlayerTravel.held(home,ChunkCoordIntPair.chunkXZ2Int(0,0)),"missing travel lease");
+                check(PlayerTravel.teleportCommand(player,home,target,()->true).result().orElseThrow()
+                        == PlayerTravel.Result.BUSY,"duplicate travel");
+                check(task.cancel(),"cancel travel");
+                Dimensions.tick(server);
+                check(task.result().orElseThrow()==PlayerTravel.Result.CANCELLED &&
+                        !PlayerTravel.held(home,ChunkCoordIntPair.chunkXZ2Int(0,0)),"travel cleanup");
+                boolean[] allowed = {true};
+                var revoked = PlayerTravel.teleportCommand(player,home,target,()->allowed[0]);
+                allowed[0]=false;
+                for (int i=0;i<2400 && revoked.result().isEmpty();i++) Dimensions.tick(server);
+                check(revoked.result().orElseThrow()==PlayerTravel.Result.DENIED &&
+                        player.worldObj==world && world.playerEntities.contains(player),"travel permission recheck");
+            } finally {
+                online.remove(player);
+                world.playerEntities.remove(player);
+            }
+        }
         try (var a = new Observer(world,"ObserverA"); var b = new Observer(world,"ObserverB")) {
             a.receiveColumn();
             b.receiveColumn();
@@ -790,6 +864,29 @@ public final class WorldServerRoundTripTest implements ModInitializer {
             check(world.blockExists(x+1,y,z) && world.checkChunksExist(x+1,y,z,x+1,y,z), "loaded height "+y);
             check(world.setBlock(x+1,y,z,Block.waterStill.blockID,0,0), "water "+y);
             check(FluidState.read(world,pos).is(Fluids.WATER) && FluidState.read(edge,pos).is(Fluids.WATER), "fluid "+y);
+            if (y == 256) {
+                var probe = new EntityZombie(world) {
+                    int moves, calls;
+                    boolean takeOver = true;
+                    @Override public boolean isInWater() { return true; }
+                    @Override public void moveEntity(double dx,double dy,double dz) { moves++; }
+                    public boolean moveInFluid(net.neoforged.neoforge.common.extensions.ILivingEntityExtension.FluidMovement input) {
+                        calls++;
+                        check(input.fluid()==Fluids.WATER && input.position().equals(pos) && input.depth()>0
+                                && input.strafe()==.25f && input.forward()==.5f, "fluid movement context");
+                        if (takeOver) moveEntity(.1,0,0);
+                        return takeOver;
+                    }
+                };
+                probe.setPosition(x+1.5,y,z+.5);
+                check(Fluids.WATER.is(net.minecraft.tags.FluidTags.SWIMMABLE)
+                        && !Fluids.LAVA.is(net.minecraft.tags.FluidTags.SWIMMABLE), "swimmable defaults");
+                probe.moveEntityWithHeading(.25f,.5f);
+                check(probe.calls==1 && probe.moves==1,"fluid movement takeover");
+                probe.takeOver=false;
+                probe.moveEntityWithHeading(.25f,.5f);
+                check(probe.calls==2 && probe.moves==2,"fluid movement fallback");
+            }
             check(world.setBlock(x+1,y,z,0,0,0), "remove water "+y);
         }
         for (int y : new int[]{-65,320}) check(!world.blockExists(x,y,z),"outside height "+y);
@@ -1122,6 +1219,17 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         chest = (TileEntityChest)world.getBlockTileEntity(x,y,z);
         check(chest.getStackInSlot(0).stackSize==3 && !chest.isInvalid(),"rollback inventory");
         check(events.equals(List.of("inner","outer")) && !pending.getAsBoolean(),"rollback effects");
+        try (var edit = level.beginTransaction()) {
+            var inventory = net.neoforged.neoforge.transfer.item.VanillaContainerWrapper.of(chest);
+            var first = net.neoforged.neoforge.transfer.RangedResourceHandler.ofSingleIndex(inventory,0);
+            var second = net.neoforged.neoforge.transfer.RangedResourceHandler.ofSingleIndex(inventory,1);
+            check(net.neoforged.neoforge.transfer.ResourceHandlerUtil.move(first,inventory,r->true,1,null)==0,
+                    "transfer through alias");
+            check(net.neoforged.neoforge.transfer.ResourceHandlerUtil.move(first,second,r->true,1,null)==1 &&
+                    chest.getStackInSlot(0).stackSize==2 && chest.getStackInSlot(1).stackSize==1,"native batch");
+        }
+        chest = (TileEntityChest)world.getBlockTileEntity(x,y,z);
+        check(chest.getStackInSlot(0).stackSize==3 && chest.getStackInSlot(1)==null,"rollback native transfer");
         var saved = net.neoforged.neoforge.common.util.BlockSnapshot.create(world,pos);
         chest.setInventorySlotContents(0,null);
         try (var outer = level.beginTransaction()) {
@@ -1135,6 +1243,17 @@ public final class WorldServerRoundTripTest implements ModInitializer {
             outer.commit();
         }
         check(pending.getAsBoolean() && events.getLast().equals("done"),"committed tick");
+        try (var tx = level.beginTransaction()) {
+            tx.afterCommit(() -> { throw new IllegalArgumentException("first"); });
+            tx.afterCommit(() -> events.add("published"));
+            tx.afterCommit(() -> { throw new IllegalStateException("last"); });
+            tx.afterRollback(() -> events.add("refunded"));
+            try { tx.commit(); throw new AssertionError("missing publication error"); }
+            catch (net.neoforged.neoforge.common.util.WorldTransaction.PublicationException expected) {
+                check(expected.getSuppressed().length==2 && tx.state().name().equals("COMMITTED"),"publication");
+            }
+        }
+        check(events.getLast().equals("published"),"publication continued without refund");
         CargoTile tile;
         try (var tx = level.beginTransaction()) {
             world.setBlock(x,y,z,cargo.blockID,0,2);

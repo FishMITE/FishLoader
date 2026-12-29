@@ -1,6 +1,8 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.events;
 
 import net.minecraft.*;
+import net.minecraft.world.item.crafting.CraftingPlan;
+import org.moddedmite.fishloader.builtin.highway.game.network.CraftingSession;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
@@ -20,15 +22,27 @@ public abstract class CraftEvents {
         if (!player.worldObj.isRemote) EVENT_BUS.post(new PlayerEvent.ItemCraftedEvent(player,stack.copy(),craftMatrix));
     }
 
+    @Inject(method="onPickupFromSlot",at=@At("HEAD"))
+    private void highway$snapshot(EntityPlayer player, ItemStack output, CallbackInfo ci,
+            @Share("leftovers") LocalRef<ItemStack[]> leftovers) {
+        var values = new ItemStack[craftMatrix.getSizeInventory()];
+        var plan = CraftingSession.pickup((SlotCrafting)(Object)this);
+        for (int i=0;i<values.length;i++)
+            values[i] = plan != null ? plan.remainingItem(i)
+                    : CraftingPlan.remainder(craftMatrix.getStackInSlot(i),output);
+        leftovers.set(values);
+    }
+
     @Redirect(method="onPickupFromSlot", at=@At(value="INVOKE", target="Lnet/minecraft/Item;hasContainerItem()Z"))
-    private boolean highway$remainder(Item item, @Local(index=6) ItemStack input, @Share("remainder") LocalRef<ItemStack> result) {
-        var stack = ((net.neoforged.neoforge.common.extensions.IItemExtension)item).getCraftingRemainder(input);
-        result.set(stack);
-        return stack != null && stack.stackSize > 0;
+    private boolean highway$remainder(Item item, @Local(index=5) int index,
+            @Share("leftovers") LocalRef<ItemStack[]> leftovers) {
+        // Workbench dismantling uses R196's dedicated inventory-or-drop path.
+        return item.itemID != Block.workbench.blockID && leftovers.get()[index] != null;
     }
 
     @Redirect(method="onPickupFromSlot", at=@At(value="NEW", target="(Lnet/minecraft/Item;)Lnet/minecraft/ItemStack;"))
-    private ItemStack highway$container(Item item, @Share("remainder") LocalRef<ItemStack> result) {
-        return result.get();
+    private ItemStack highway$container(Item item, @Local(index=5) int index,
+            @Share("leftovers") LocalRef<ItemStack[]> leftovers) {
+        return leftovers.get()[index];
     }
 }

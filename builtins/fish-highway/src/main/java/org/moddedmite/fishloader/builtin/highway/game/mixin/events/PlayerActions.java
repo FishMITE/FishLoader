@@ -1,5 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.events;
 
+import net.minecraft.world.item.crafting.MiteRules;
+import org.moddedmite.fishloader.builtin.highway.game.crafting.RuleScopes;
 import net.minecraft.*;
 import net.neoforged.neoforge.common.extensions.*;
 import org.moddedmite.fishloader.builtin.highway.game.events.EntityPoses;
@@ -150,5 +152,66 @@ public abstract class PlayerActions {
     @WrapMethod(method = "setSizeProne")
     private void highway$prone(Operation<Void> original) {
         ScopedValue.where(EntityPoses.PRONE, fish$self()).run(() -> original.call());
+    }
+
+    @WrapMethod(method="getCurrentPlayerStrVsBlock")
+    private float highway$tool(int x,int y,int z,boolean use,Operation<Float> original) {
+        var player=fish$self();
+        var stack=player.getHeldItemStack();
+        if (stack==null || !use) return original.call(x,y,z,use);
+        var state=org.moddedmite.fishloader.builtin.highway.game.Highway.getBlockState(player.worldObj,x,y,z);
+        if (state.isAir()) return original.call(x,y,z,use);
+        var context=new MiteRules.Harvest(stack,state,player.worldObj,new net.minecraft.core.BlockPos(x,y,z),player);
+        return ScopedValue.where(RuleScopes.TOOL,context).call(() -> original.call(x,y,z,use));
+    }
+
+    @WrapMethod(method="canIngest(Lnet/minecraft/ItemStack;)Z")
+    private boolean highway$edible(ItemStack stack,Operation<Boolean> original) {
+        if (stack==null) return false;
+        var player=fish$self();
+        boolean allowed=ScopedValue.where(RuleScopes.MEAL,new RuleScopes.Meal(stack,player)).call(() -> original.call(stack));
+        return MiteRules.item(stack).canConsume(stack,player,allowed);
+    }
+
+
+    @Redirect(method="canIngest(Lnet/minecraft/Item;I)Z",at=@At(value="INVOKE",target="Lnet/minecraft/Item;getSatiation(Lnet/minecraft/EntityPlayer;)I"))
+    private int highway$foodSatiation(Item item,EntityPlayer consumer) {
+        var food=RuleScopes.meal(item,fish$self());
+        return food==null ? item.getSatiation(consumer) : food.satiation();
+    }
+
+    @Redirect(method="canIngest(Lnet/minecraft/Item;I)Z",at=@At(value="INVOKE",target="Lnet/minecraft/Item;getNutrition()I"))
+    private int highway$foodNutrition(Item item) {
+        var food=RuleScopes.meal(item,fish$self());
+        return food==null ? item.getNutrition() : food.nutrition();
+    }
+
+    @Redirect(method="canIngest(Lnet/minecraft/Item;I)Z",at=@At(value="INVOKE",target="Lnet/minecraft/Item;getSugarContent()I"))
+    private int highway$foodSugarContent(Item item) {
+        var food=RuleScopes.meal(item,fish$self());
+        return food==null ? item.getSugarContent() : food.sugar();
+    }
+
+    @Redirect(method="canIngest(Lnet/minecraft/Item;I)Z",at=@At(value="INVOKE",target="Lnet/minecraft/Item;getProtein()I"))
+    private int highway$foodProtein(Item item) {
+        var food=RuleScopes.meal(item,fish$self());
+        return food==null ? item.getProtein() : food.protein();
+    }
+
+    @Redirect(method="canIngest(Lnet/minecraft/Item;I)Z",at=@At(value="INVOKE",target="Lnet/minecraft/Item;getPhytonutrients()I"))
+    private int highway$foodPhytonutrients(Item item) {
+        var food=RuleScopes.meal(item,fish$self());
+        return food==null ? item.getPhytonutrients() : food.phytonutrients();
+    }
+
+    @Redirect(method="getMaxCraftingQuality",at=@At(value="INVOKE",
+            target="Lnet/minecraft/EntityPlayer;getCraftingExperienceCost(F)I"))
+    private int highway$qualityCost(EntityPlayer player,float difficulty,@Local(index=4) int ordinal) {
+        if (!RuleScopes.QUALITY.isBound()) return player.getCraftingExperienceCost(difficulty);
+        var query=RuleScopes.QUALITY.get();
+        var selected=query.output().copy();
+        selected.setQuality(EnumQuality.values()[ordinal]);
+        var candidate=new MiteRules.Craft(player,query.menu(),query.recipe(),selected);
+        return candidate.experience(candidate.difficulty(selected.getQuality()));
     }
 }

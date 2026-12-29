@@ -1,5 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
+import net.minecraft.world.item.crafting.MiteRules;
+import org.moddedmite.fishloader.builtin.highway.game.crafting.RuleScopes;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import net.minecraft.Item;
@@ -53,5 +55,18 @@ public abstract class ItemMixin implements NativeRecipes.Access {
             at = @At("HEAD"), argsOnly = true, ordinal = 0)
     private static int highway$allocateLegacyItemSlot(int requested) {
         return LegacyObjectSlots.item(requested);
+    }
+
+    @org.spongepowered.asm.mixin.injection.Redirect(method="addInformation",at=@At(value="INVOKE",
+            target="Lnet/minecraft/Item;getNutrition()I"))
+    private int highway$foodInfo(Item item,net.minecraft.ItemStack stack,net.minecraft.EntityPlayer player,
+            java.util.List lines,boolean advanced,net.minecraft.Slot slot) {
+        return MiteRules.food(stack,player).nutrition();
+    }
+    @org.spongepowered.asm.mixin.injection.Redirect(method="addInformation",at=@At(value="INVOKE",
+            target="Lnet/minecraft/Item;getSatiation(Lnet/minecraft/EntityPlayer;)I"))
+    private int highway$fullnessInfo(Item item,net.minecraft.EntityPlayer consumer,net.minecraft.ItemStack stack,
+            net.minecraft.EntityPlayer player,java.util.List lines,boolean advanced,net.minecraft.Slot slot) {
+        return MiteRules.food(stack,consumer).satiation();
     }
 }

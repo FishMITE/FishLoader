@@ -6,6 +6,10 @@ import net.minecraft.World;
 public interface Recipe<I extends RecipeInput> {
     default boolean uses(ItemStack stack) { return false; }
     default ItemStack displayResult() { return null; }
+    default java.util.List<ItemStack> displayResults() {
+        var result = displayResult();
+        return result == null ? java.util.List.of() : java.util.List.of(result);
+    }
     default int consumption(I input, int slot) { return input.getItem(slot) == null ? 0 : 1; }
     default ItemStack remainingItem(I input, int slot) {
         var stack = input.getItem(slot);

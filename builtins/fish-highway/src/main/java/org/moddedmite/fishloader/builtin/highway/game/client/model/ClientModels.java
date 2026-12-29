@@ -204,6 +204,28 @@ public final class ClientModels {
     }
 
     /** Register before stitching, then publish only sprites present in the finished atlas. */
+    public interface SpriteState { Runnable highway$checkpoint(); }
+    public static final class SpriteCopy extends TextureAtlasSprite {
+        public SpriteCopy(TextureAtlasSprite sprite) { super(sprite.getIconName()); copyFrom(sprite); }
+    }
+
+    public static Runnable checkpoint() {
+        var previousTerrain=terrain;
+        var previousObjects=objects;
+        var previousExtra=extra;
+        var previousPulls=pulls;
+        var icons=ModelEvent.checkpoint();
+        var particles=ParticleSprites.checkpoint();
+        return () -> {
+            terrain=previousTerrain;
+            objects=previousObjects;
+            extra=previousExtra;
+            pulls=previousPulls;
+            icons.run();
+            particles.run();
+        };
+    }
+
     public static Runnable prepare(ResourceManager manager, boolean block, IconRegister atlas, Function<String, Icon> lookup) {
         ModelEvent.prepare(block, atlas);
         var bows = new IdentityHashMap<Item, List<String>>();
@@ -295,7 +317,7 @@ public final class ClientModels {
             });
             if (block) {
                 terrain = new Models(cubes,Map.of(),plans);
-                TerrainFaces.reload();
+
             }
             else {
                 var frames = new IdentityHashMap<Item, List<Icon>>();
@@ -309,6 +331,7 @@ public final class ClientModels {
                 objects = new Models(Map.of(),flat,plans);
             }
             ModEvents.broadcast(() -> new ModelEvent.BakingCompleted(block));
+            if (block) TerrainFaces.reload();
         };
     }
 

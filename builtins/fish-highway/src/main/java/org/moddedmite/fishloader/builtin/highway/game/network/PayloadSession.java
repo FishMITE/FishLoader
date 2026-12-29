@@ -23,7 +23,7 @@ public final class PayloadSession {
     public interface Access { PayloadSession highway$payloads(); }
     public static PayloadSession of(INetworkManager network) { return ((Access) network).highway$payloads(); }
 
-    private enum Phase { NEW, WAITING, AGREED, PLAY, CLOSED }
+    private enum Phase { NEW, WAITING, AGREED, PLAY, CLOSING, CLOSED }
     private volatile Phase phase = Phase.NEW;
     private Set<Identifier> enabled = Set.of();
     private final INetworkManager network;
@@ -48,7 +48,9 @@ public final class PayloadSession {
     }
 
     public synchronized boolean canSwitchDimension(int source,int destination) {
-        return canRestoreDimension(destination) && worldgen.stream.ready(source);
+        // Vanilla dimensions have no extension table entry, but still need a fresh stream epoch.
+        return phase==Phase.PLAY && worldgen.layout()!=null && worldgen.stream.ready(source)
+                && (destination>=-2 && destination<=1 || canRestoreDimension(destination));
     }
 
     public synchronized void retireColumns() {
@@ -138,7 +140,7 @@ public final class PayloadSession {
     public PayloadSession(INetworkManager network) { this.network = network; }
 
     public synchronized boolean begin(boolean supported) throws IOException {
-        if (phase == Phase.WAITING || phase == Phase.CLOSED) return false;
+        if (phase == Phase.WAITING || phase == Phase.CLOSING || phase == Phase.CLOSED) return false;
         if (phase == Phase.NEW && supported) {
             byte[] offer = hello(OFFER, channels());
             phase = Phase.WAITING;
@@ -211,20 +213,47 @@ public final class PayloadSession {
         return phase == Phase.PLAY ? enabled.contains(id) : phase == Phase.AGREED && configuration.contains(id);
     }
 
-    public synchronized void close() {
-        org.moddedmite.fishloader.builtin.highway.game.reload.ReloadSync.disconnect(network);
-        phase = Phase.CLOSED;
-        net.neoforged.fml.config.ModConfig.disconnect(settings);
-        tasks.clear();
-        worldgen.clear();
-        parts.clear();
-        outbound.clear();
+    // A terminal request must never compete for a slot in the bounded work queue.
+    private Runnable termination;
+
+    private boolean terminateIfRequested() {
+        if (phase != Phase.CLOSING) return phase == Phase.CLOSED;
+        Runnable action;
+        synchronized (this) {
+            action = termination;
+            termination = null;
+        }
+        if (action != null) {
+            try { close(); }
+            finally { action.run(); }
+        }
+        return true;
+    }
+
+    public void close() {
+        List<Work<?>> cancelled;
+        synchronized (this) {
+            if (phase == Phase.CLOSED) return;
+            phase = Phase.CLOSED;
+            termination = null;
+            cancelled = List.copyOf(main);
+            main.clear();
+            tasks.clear();
+            worldgen.clear();
+            parts.clear();
+            outbound.clear();
+            queued = offset = sequence = 0;
+            enabled = configuration = Set.of();
+        }
         worker.shutdownNow();
-        while (!main.isEmpty()) main.remove().result.cancel(false);
+        for (var work : cancelled) work.result.cancel(false);
+        org.moddedmite.fishloader.builtin.highway.game.reload.ReloadSync.disconnect(network);
+        net.neoforged.fml.config.ModConfig.disconnect(settings);
     }
 
     // Called from processReadPackets on the receiving game thread, including integrated play.
     public void tick() {
+        if (terminateIfRequested()) return;
         if (phase != Phase.PLAY && phase != Phase.AGREED) return;
         long now = System.nanoTime();
         if (worldgen.stream.timedOut(now)) {
@@ -237,13 +266,14 @@ public final class PayloadSession {
         }
         if (phase == Phase.PLAY) settings.tick(this);
         for (int i = 0; i < 64; i++) {
+            if (terminateIfRequested()) return;
             Work<?> work;
             synchronized (this) { work = main.poll(); }
             if (work == null) break;
             if (phase == Phase.PLAY || phase == Phase.AGREED) work.run();
             else work.result.cancel(false);
         }
-        flush();
+        if (!terminateIfRequested()) flush();
     }
 
     private synchronized void flush() {
@@ -316,6 +346,7 @@ public final class PayloadSession {
     }
 
     public void receive(byte[] bytes, PacketFlow flow, EntityPlayer player, Consumer<String> disconnect, NetHandler listener) {
+        if (terminateIfRequested()) return;
         try {
             if (bytes != null) traffic.count("receivedFrameBytes", bytes.length);
             if (phase == Phase.NEW && flow.isClientbound()) {
@@ -397,10 +428,12 @@ public final class PayloadSession {
             else send(reverse, payload);
         }
         public void disconnect(String reason) {
-            enqueueWork(() -> {
-                close();
-                disconnect.accept(reason);
-            });
+            synchronized (PayloadSession.this) {
+                if (phase != stage || phase == Phase.CLOSING || phase == Phase.CLOSED) return;
+                termination = () -> disconnect.accept(reason);
+                phase = Phase.CLOSING;
+            }
+            if (Thread.currentThread() == owner) terminateIfRequested();
         }
         public CompletableFuture<Void> enqueueWork(Runnable task) {
             return enqueueWork(() -> { task.run(); return null; });

@@ -16,7 +16,10 @@ import static net.minecraft.core.registries.BuiltInRegistries.*;
 
 /** Immutable recipe alternatives. Each resolution returns fresh stacks for the viewer. */
 public record SlotDisplay(List<Entry> entries) {
-    public record Entry(boolean fluid, Identifier id, DataComponentPatch components, int amount) {
+    public record Entry(boolean fluid, Identifier id, DataComponentPatch components, int amount, int subtype) {
+        public Entry(boolean fluid, Identifier id, DataComponentPatch components, int amount) {
+            this(fluid,id,components,amount,0);
+        }
         public Entry {
             if (amount <= 0) throw new IllegalArgumentException("Invalid display amount");
             if (fluid) FLUID.getValueOrThrow(id);
@@ -26,7 +29,8 @@ public record SlotDisplay(List<Entry> entries) {
                 Codec.BOOL.optionalFieldOf("fluid", false).forGetter(Entry::fluid),
                 Identifier.CODEC.fieldOf("id").forGetter(Entry::id),
                 IngredientComponents.CODEC.optionalFieldOf("components", DataComponentPatch.EMPTY).forGetter(Entry::components),
-                Codec.intRange(1, Integer.MAX_VALUE).optionalFieldOf("amount", 1).forGetter(Entry::amount)
+                Codec.intRange(1, Integer.MAX_VALUE).optionalFieldOf("amount", 1).forGetter(Entry::amount),
+                Codec.intRange(0,32767).optionalFieldOf("subtype",0).forGetter(Entry::subtype)
         ).apply(b, Entry::new));
     }
     public SlotDisplay { entries = List.copyOf(entries); }
@@ -40,7 +44,7 @@ public record SlotDisplay(List<Entry> entries) {
     }
     public List<ItemStack> items() {
         return entries.stream().filter(e -> !e.fluid).map(e -> {
-            var stack = new ItemStack(ITEM.getValueOrThrow(e.id), e.amount);
+            var stack = new ItemStack(ITEM.getValueOrThrow(e.id), e.amount,e.subtype);
             stack.applyComponents(e.components);
             return stack;
         }).toList();

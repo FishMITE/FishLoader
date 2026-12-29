@@ -12,7 +12,8 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ContainerFurnace.class)
-public abstract class FurnaceProgressMixin {
+public abstract class FurnaceProgressMixin extends Container {
+    protected FurnaceProgressMixin(net.minecraft.EntityPlayer player) { super(player); }
     @Shadow private TileEntityFurnace furnace;
 
     // Packet105 carries signed shorts. The low word replaces the previous value,
@@ -30,7 +31,28 @@ public abstract class FurnaceProgressMixin {
     private void highway$receive(int field, int high, CallbackInfo ci) {
         if (field == 16001) furnace.furnaceBurnTime = (high << 16) | (furnace.furnaceBurnTime & 65535);
         else if (field == 16002) furnace.currentItemBurnTime = (high << 16) | (furnace.currentItemBurnTime & 65535);
+        else if (field == 16003) furnace.heat_level=high;
         else return;
         ci.cancel();
+    }
+
+    @org.spongepowered.asm.mixin.Unique private int highway$lastHeat=-1;
+    @Inject(method="addCraftingToCrafters",at=@At("RETURN"))
+    private void highway$initialHeat(ICrafting listener,CallbackInfo ci) {
+        listener.sendProgressBarUpdate((Container)(Object)this,16003,furnace.heat_level);
+    }
+    @Inject(method="detectAndSendChanges",at=@At("RETURN"))
+    private void highway$heat(CallbackInfo ci) {
+        if (highway$lastHeat==furnace.heat_level) return;
+        highway$lastHeat=furnace.heat_level;
+        var menu=(Container)(Object)this;
+        for (Object listener:crafters)
+            ((ICrafting)listener).sendProgressBarUpdate(menu,16003,highway$lastHeat);
+    }
+    @Redirect(method="transferStackInSlot",at=@At(value="INVOKE",
+            target="Lnet/minecraft/FurnaceRecipes;getSmeltingResult(Lnet/minecraft/ItemStack;I)Lnet/minecraft/ItemStack;"))
+    private net.minecraft.ItemStack highway$shift(net.minecraft.FurnaceRecipes recipes,net.minecraft.ItemStack input,int heat) {
+        return net.minecraft.world.item.crafting.MiteRules.accepts(input,furnace.hasWorldObj()?furnace.getFurnaceBlock():null)
+                ? recipes.getSmeltingResult(input,heat) : null;
     }
 }

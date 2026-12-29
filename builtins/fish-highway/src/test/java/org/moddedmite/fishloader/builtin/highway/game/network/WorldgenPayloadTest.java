@@ -81,6 +81,29 @@ class WorldgenPayloadTest {
         return new ChunkSubscriptions.Header(kind,1,1,2,-1,-1,watch,seq,kind==FULL || kind==DROP ? 0 : seq-1);
     }
 
+    @Test void longJourneyRetiresCoordinatesWithoutLosingOldActiveWatches() {
+        var chunks = new ChunkSubscriptions();
+        chunks.reset(new WorldgenSync.Ready(1,1,2));
+        java.util.function.Supplier<Runnable> publish = () -> () -> {};
+        assertEquals(APPLIED,chunks.apply(header(FULL,1,1),publish));
+        for (int x=0;x<100000;x++) {
+            var full = new ChunkSubscriptions.Header(FULL,1,1,2,x,0,x+2,1,0);
+            var drop = new ChunkSubscriptions.Header(DROP,1,1,2,x,0,x+2,2,0);
+            assertEquals(APPLIED,chunks.apply(full,publish));
+            assertEquals(APPLIED,chunks.apply(drop,publish));
+            assertEquals(IGNORED,chunks.apply(full,publish));
+        }
+        assertEquals(1,chunks.size());
+        assertEquals(APPLIED,chunks.apply(header(DELTA,1,2),publish));
+        assertEquals(APPLIED,chunks.apply(header(DROP,1,3),publish));
+        assertEquals(IGNORED,chunks.apply(header(FULL,100002,1),() -> {
+            assertEquals(APPLIED,chunks.apply(header(DROP,100002,2),publish));
+            return () -> fail("Retired chunk was published");
+        }));
+        assertEquals(0,chunks.size());
+        assertEquals(APPLIED,chunks.apply(header(FULL,100003,1),publish));
+    }
+
     @Test void gapsDropsAndReentrantValidation() {
         var chunks = new ChunkSubscriptions();
         chunks.reset(new WorldgenSync.Ready(1,1,2));

@@ -11,11 +11,13 @@ public final class ModelRefresh {
         pending.computeIfAbsent(world,k->new HashSet<>()).add(new BlockPos(x,y,z));
     }
 
+    public static synchronized void discard(World world) { pending.remove(world); }
+
     public static void flush(World world) {
         Set<BlockPos> updates;
         synchronized (ModelRefresh.class) {
             updates=pending.remove(world);
-            pending.clear();
+
         }
         if (updates==null) return;
         for (var pos:updates) {
