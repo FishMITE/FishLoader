@@ -16,6 +16,7 @@ public record BuiltinExports(String module, boolean parent) {
         var owners = new HashMap<String, BuiltinExports>();
         add(owners, "fish-highway", false, Set.of(
                 "net.neoforged.neoforge.common.util.BlockSnapshot",
+                "net.neoforged.neoforge.common.util.WorldTransaction",
                 "net.minecraft.util.TriState",
                 "net.minecraft.world.InteractionResult",
                 "net.minecraft.world.InteractionHand",

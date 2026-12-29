@@ -3,6 +3,7 @@ package smoke;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import net.minecraft.WorkbenchRules;
+import net.minecraft.world.item.crafting.*;
 import net.minecraft.world.level.block.WorkbenchBlock;
 import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
 import net.minecraft.Block;
@@ -86,6 +87,29 @@ final class SmeltingChecks {
                 if (match("hammer", metal, metal.copy(), null, null, stick) != recipe)
                     throw new AssertionError("Lost recipe after failed reload");
             }
+            Files.writeString(hammer, tool);
+            var grid = new net.minecraft.InventoryCrafting(null, 3, 3);
+            grid.setInventory(new ItemStack[]{metal, metal.copy(), null, null, stick, null, null, null, null});
+            var crafted = net.minecraft.CraftingManager.getInstance().findMatchingRecipe(grid, null, null);
+            if (crafted == null || crafted.recipe != recipe) throw new AssertionError("Workbench dispatch");
+            var check = RecipeManager.createCheck(RecipeType.SMELTING);
+            var sand = new SingleRecipeInput(new ItemStack(Block.sand, 4), 1);
+            var nativeSand = check.getRecipeFor(sand, null).orElseThrow();
+            if (nativeSand.value().assemble(sand).itemID != Block.sandStone.blockID ||
+                    nativeSand.value().consumption(sand, 0) != 4 ||
+                    RecipeManager.current().getAllRecipesFor(RecipeType.CRAFTING).stream()
+                            .noneMatch(h -> h.value().nativeRecipe() != null && h.value().width() > 0))
+                throw new AssertionError("Native index missing");
+            var file = data.resolve(nativeSand.id().getNamespace() + "/recipe/" + nativeSand.id().getPath() + ".json");
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, "{\"type\":\"fish:remove\"}");
+            ReloadChecks.reload(owner);
+            if (check.getRecipeFor(sand, null).isPresent() || FurnaceRecipes.smelting().getSmeltingResult(sand.item(), 1) != null)
+                throw new AssertionError("Disabled sand still available");
+            Files.delete(file);
+            ReloadChecks.reload(owner);
+            if (!check.getRecipeFor(sand, null).orElseThrow().id().equals(nativeSand.id()))
+                throw new AssertionError("Recipe not restored");
             System.out.println("Technology chain verified");
         } finally {
             HighwayResourceReload.close(owner);

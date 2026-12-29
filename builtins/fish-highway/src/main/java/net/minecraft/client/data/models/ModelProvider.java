@@ -69,4 +69,69 @@ public abstract class ModelProvider implements DataProvider {
         json.add("model", reference);
         write("items", id, json);
     }
+
+    protected final void model(Identifier id,ModelTemplate template) {
+        var json=template.build();
+        if (json.has("textures")) json.getAsJsonObject("textures").entrySet().forEach(entry->{
+            String value=entry.getValue().getAsString();
+            if (!value.startsWith("#")) reference(id,"textures."+entry.getKey(),Identifier.parse(value),true);
+        });
+        write("models",id,json);
+    }
+
+    public static final class ModelTemplate {
+        private final JsonObject json=new JsonObject();
+
+        private JsonObject section(String key) {
+            if (!json.has(key)) json.add(key,new JsonObject());
+            return json.getAsJsonObject(key);
+        }
+
+        public ModelTemplate material(String layer,boolean ao,int emission,float alpha,boolean doubleSided) {
+            if (emission<0 || emission>15 || !(alpha>=0 && alpha<=1)) throw new IllegalArgumentException();
+            json.addProperty("render_type",layer);
+            json.addProperty("ambientocclusion",ao);
+            json.addProperty("light_emission",emission);
+            json.addProperty("alpha",alpha);
+            json.addProperty("double_sided",doubleSided);
+            return this;
+        }
+        public ModelTemplate parent(Identifier id) { json.addProperty("parent",id.toString()); return this; }
+        public ModelTemplate texture(String key,Identifier id) {
+            section("textures").addProperty(key,id.toString());
+            return this;
+        }
+        public ModelTemplate elements(com.google.gson.JsonArray elements) {
+            json.add("elements",elements.deepCopy());
+            return this;
+        }
+        public ModelTemplate display(String context,JsonObject pose) {
+            section("display").add(context,pose.deepCopy());
+            return this;
+        }
+        public ModelTemplate transform(JsonObject pose) { json.add("transform",pose.deepCopy()); return this; }
+        public ModelTemplate loader(Identifier id) { json.addProperty("loader",id.toString()); return this; }
+        public ModelTemplate obj(Identifier file,boolean flipV) {
+            loader(Identifier.parse("neoforge:obj"));
+            json.addProperty("model",file.toString());
+            json.addProperty("flip_v",flipV);
+            return this;
+        }
+        public ModelTemplate child(String key,Identifier id) {
+            loader(Identifier.parse("neoforge:composite"));
+            section("children").addProperty(key,id.toString());
+            return this;
+        }
+        public ModelTemplate conditional(Identifier yes,Identifier fallback,
+                net.neoforged.neoforge.common.conditions.ICondition... conditions) {
+            if (conditions.length==0) throw new IllegalArgumentException("Expected conditions");
+            loader(Identifier.parse("neoforge:conditional"));
+            net.neoforged.neoforge.common.conditions.ICondition.writeConditions(
+                    net.minecraft.core.HolderLookup.Provider.builtins(),json,conditions);
+            json.addProperty("model",yes.toString());
+            json.addProperty("fallback",fallback.toString());
+            return this;
+        }
+        public JsonObject build() { return json.deepCopy(); }
+    }
 }

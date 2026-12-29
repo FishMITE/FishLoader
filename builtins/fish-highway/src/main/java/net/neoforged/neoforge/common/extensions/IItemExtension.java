@@ -171,4 +171,36 @@ public interface IItemExtension {
         return key != null && supportsEnchantment(stack, enchantment)
                 && enchantment.primaryItems().map(items -> items.contains(registry, key)).orElse(true);
     }
+
+    /** Effective values are queried without changing the serialized enchantments. */
+    default int getEnchantmentLevel(ItemStack stack, Enchantment enchantment, int stored) { return stored; }
+
+    default int getEnchantmentLevel(ItemStack stack, net.minecraft.resources.Identifier id,
+                                    EnchantmentDefinition definition, int stored) { return stored; }
+
+    default java.util.Map<net.minecraft.resources.Identifier, Integer> getAllEnchantments(
+            ItemStack stack, net.minecraft.core.HolderLookup.Provider lookup) {
+        return net.minecraft.world.item.enchantment.EnchantmentHelper.collectLevels(lookup, stack);
+    }
+
+    /** Return zero to reject an upgrade. */
+    default int applyEnchantments(ItemStack stack, net.minecraft.resources.Identifier id, int level) { return level; }
+    default int applyEnchantments(ItemStack stack, Enchantment enchantment, int level) { return level; }
+
+    default boolean isCombineRepairable(ItemStack stack) { return ((Item)this).isRepairable(); }
+    default int getRepairCost(ItemStack stack) { return ((Item)this).getRepairCost(); }
+    default Item getRepairItem(ItemStack stack) { return ((Item)this).getRepairItem(); }
+    default Material getMaterialForRepairs(ItemStack stack) { return ((Item)this).getMaterialForRepairs(); }
+
+    /** Armor slots follow the main inventory in R196 inventory order. */
+    default void clientInventoryTick(ItemStack stack, EntityPlayer player, int slot, boolean selected) {}
+    default boolean canFitInsideContainerItems(ItemStack stack) { return true; }
+    default boolean isNotReplaceableByPickAction(ItemStack stack, EntityPlayer player) { return stack.isEnchantable(); }
+    default boolean isGazeDisguise(ItemStack stack, EntityPlayer player, EntityLivingBase observer) {
+        return stack.itemID == Block.pumpkin.blockID;
+    }
+    default ToolUseResult onEntityInteract(ItemStack stack, EntityPlayer player, Entity target) {
+        return ToolUseResult.PASS;
+    }
+    default boolean canMergeEntities(ItemStack stack, EntityItem self, EntityItem other) { return true; }
 }

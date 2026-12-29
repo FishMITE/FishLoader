@@ -37,7 +37,7 @@ final class CutterMenu extends AbstractContainerMenu {
         var owner = ModEvents.container("worldgen_example");
         MENUS.register(owner.getEventBus());
         TYPES.register(owner.getEventBus());
-        owner.registerConfig(net.neoforged.fml.config.ModConfig.Type.SYNCED, CONFIG.build());
+        owner.registerConfig(net.neoforged.fml.config.ModConfig.Type.SERVER, CONFIG.build());
         NeoForge.EVENT_BUS.addListener(PlayerInteractEvent.RightClickBlock.class, e -> {
             var hit = e.getHitVec();
             if (!e.getEntity().isSneaking() || !(e.getLevel().getBlockTileEntity(hit.block_hit_x,

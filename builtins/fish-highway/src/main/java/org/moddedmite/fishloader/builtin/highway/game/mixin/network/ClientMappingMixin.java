@@ -89,6 +89,7 @@ public abstract class ClientMappingMixin implements AdvancementSync.Connection, 
         var network = ((NetClientHandler)(Object)this).getNetManager();
         try {
             PayloadSession.of(network).activate();
+            net.neoforged.fml.config.ModConfig.joinedRemoteWorld();
         } catch (IllegalStateException | IllegalArgumentException ex) {
             network.networkShutdown("disconnect.genericReason", ex.getMessage());
             ci.cancel();

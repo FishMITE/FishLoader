@@ -75,11 +75,17 @@ public class ConfigRoot extends ConfigCategory{
 
     // Build a complete candidate first. No standard setting changes until the disk write succeeds.
     public synchronized ConfigLoadResult apply(Path path, Map<? extends Config, JsonElement> edits, boolean saving) throws IOException {
+        return apply(path, edits, saving, ignored -> {});
+    }
+
+    public synchronized ConfigLoadResult apply(Path path, Map<? extends Config, JsonElement> edits,
+                                               boolean saving, java.util.function.Consumer<JsonObject> correct) throws IOException {
         JsonObject previous = ConfigFile.read(path);
         int version = version(previous);
         boolean newer = version > configVersion;
         if (newer && saving) throw new IOException("Cannot overwrite a newer configuration in " + path);
         JsonObject data = previous.deepCopy();
+        if (!newer && !saving) correct.accept(data);
         List<Runnable> changes = new ArrayList<>();
         prepare(this, data, "", edits, changes, !attempted);
         data.addProperty(CONFIG_VERSION_NAME, configVersion);

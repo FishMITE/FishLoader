@@ -20,9 +20,6 @@ public final class Placement {
     private final World world;
     private final Entity actor;
     private final EnumFace face;
-    private final Map<BlockPos, BlockSnapshot> originals = new LinkedHashMap<>();
-    private final Map<BlockPos, Integer> updates = new HashMap<>();
-    private final List<Runnable> effects = new ArrayList<>();
     private final EntityPlayer player;
     private final int slot;
     private final ItemStack held, before;
@@ -56,10 +53,10 @@ public final class Placement {
     }
 
     public static boolean restoring(World world) { return RESTORE.isBound() && RESTORE.get() == world; }
-    public static boolean capturing(World world) { return ACTIVE.isBound() && ACTIVE.get().world == world && !restoring(world); }
+    public static boolean capturing(World world) { return WorldChanges.current(world) != null; }
 
     public static void afterCommit(World world, Runnable effect) {
-        if (capturing(world)) ACTIVE.get().effects.add(effect);
+        if (capturing(world)) WorldChanges.current(world).afterCommit(effect);
         else if (!restoring(world)) effect.run();
     }
 
@@ -71,36 +68,23 @@ public final class Placement {
     }
 
     public static boolean write(World world, BlockPos pos, int flags, BooleanSupplier change) {
-        var tx = ACTIVE.get();
-        var snapshot = tx.originals.computeIfAbsent(pos, p -> BlockSnapshot.create(world,p,flags));
-        boolean changed = change.getAsBoolean();
-        if (changed && flags == 0 && snapshot.getFlags() == 0 && snapshot.getState().equals(snapshot.getCurrentState())
-                && snapshot.getTag() == null) {
-            // Drop the paired metadata probes before the real placement records its flags.
-            tx.originals.remove(pos);
-            tx.updates.remove(pos);
-        } else if (changed) tx.updates.merge(pos,flags,(a,b) -> a | b);
-        else if (!tx.updates.containsKey(pos)) tx.originals.remove(pos);
-        return changed;
+        return WorldChanges.current(world).write(pos,flags,change);
     }
 
     public static ToolUseResult use(World world, Entity actor, EnumFace face, Supplier<ToolUseResult> action) {
-        if (world.isRemote || capturing(world) || restoring(world)) return action.get();
-        var tx = new Placement(world,actor,face);
-        ToolUseResult result;
-        try {
-            result = ScopedValue.where(ACTIVE, tx).call(action::get);
-            // Native collision tests temporarily swap metadata and then restore it.
-            tx.originals.values().removeIf(s -> s.getState().equals(s.getCurrentState())
-                    && (s.getTag() == null || s.equals(BlockSnapshot.create(world,s.getPos(),s.getFlags()))));
-            if (!tx.originals.isEmpty() && (result != SUCCESS || tx.vetoed())) result = DENY;
-        } catch (RuntimeException | Error failure) {
-            try { tx.rollback(); } catch (Throwable restore) { failure.addSuppressed(restore); }
-            throw failure;
+        if (world.isRemote || restoring(world) || (ACTIVE.isBound() && ACTIVE.get().world == world))
+            return action.get();
+        var placement = new Placement(world,actor,face);
+        try (var tx = new WorldChanges(world)) {
+            tx.afterRollback(placement::resetPlayer);
+            var result = ScopedValue.where(ACTIVE, placement).call(action::get);
+            var snapshots = tx.changes();
+            tx.afterRollback(() -> placement.correct(snapshots));
+            if (result == DENY || (!snapshots.isEmpty() && (result != SUCCESS || placement.vetoed(snapshots))))
+                return DENY;
+            tx.commit();
+            return result;
         }
-        if (result == DENY) tx.rollback();
-        else tx.commit();
-        return result;
     }
 
     private void resetHand() {
@@ -109,8 +93,7 @@ public final class Placement {
         player.inventory.mainInventory[slot] = held;
     }
 
-    private boolean vetoed() {
-        var snapshots = List.copyOf(originals.values());
+    private boolean vetoed(List<BlockSnapshot> snapshots) {
         var first = snapshots.getFirst();
         var pos = first.getPos();
         var opposite = face == null ? null : face.getOpposite();
@@ -127,38 +110,18 @@ public final class Placement {
         return false;
     }
 
-    private void rollback() {
+    private void resetPlayer() {
         resetHand();
         resetPlacement.run();
-        var snapshots = List.copyOf(originals.values()).reversed();
-        IllegalStateException failure = null;
-        for (var s : snapshots) {
-            try {
-                if (!restoring(world, () -> s.restore(0))) throw new IllegalStateException("Cannot restore " + s);
-            } catch (RuntimeException ex) {
-                if (failure == null) failure = new IllegalStateException("Placement rollback failed");
-                failure.addSuppressed(ex);
-            }
-        }
-        for (var pos : originals.keySet()) {
-            int x = pos.getX(), y = pos.getY(), z = pos.getZ();
-            world.markBlockForUpdate(x,y,z);
-            if (player instanceof ServerPlayer server) StateChanges.correct(server,world,x,y,z);
-        }
         if (player instanceof ServerPlayer server && server.playerNetServerHandler != null)
             server.sendContainerToPlayer(server.inventoryContainer);
-        if (failure != null) throw failure;
     }
 
-    private void commit() {
-        for (var s : originals.values()) {
-            var pos = s.getPos();
-            var state = s.getCurrentState();
-            if (!state.isAir() && state.getBlock() != s.getState().getBlock())
-                state.getBlock().onBlockAdded(world,pos.getX(),pos.getY(),pos.getZ());
-            if (state.equals(s.getCurrentState())) publish(world,pos,s.getState(),updates.getOrDefault(pos,s.getFlags()));
+    private void correct(List<BlockSnapshot> snapshots) {
+        if (player instanceof ServerPlayer server) for (var snapshot : snapshots) {
+            var pos = snapshot.getPos();
+            StateChanges.correct(server,world,pos.getX(),pos.getY(),pos.getZ());
         }
-        effects.forEach(Runnable::run);
     }
 
     public static void publish(World world, BlockPos pos, BlockState old, int flags) {

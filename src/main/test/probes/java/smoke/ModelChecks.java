@@ -3,6 +3,7 @@ package smoke;
 import java.util.*;
 import net.minecraft.*;
 import net.minecraft.resources.Identifier;
+import net.neoforged.neoforge.client.event.ModelEvent;
 import net.minecraft.world.level.block.state.BlockState;
 import org.moddedmite.fishloader.builtin.highway.game.client.model.ClientModels;
 import org.moddedmite.fishloader.builtin.highway.game.item.BlockItemState;
@@ -75,8 +76,8 @@ final class ModelChecks {
                     """,
                 "models/block/copper_ore.json", """
                     {"loader":"neoforge:composite","children":{
-                      "plate":{"elements":[{"from":[0,0,0],"to":[16,4,16],"faces":{
-                        "north":{"texture":"example:block/plate","cullface":"north","rotation":90}}}]},
+                      "plate":{"ambientocclusion":false,"light_emission":3,"elements":[{"from":[0,0,0],"to":[16,4,16],"faces":{
+                        "north":{"texture":"example:block/plate","render_type":"translucent","alpha":0.45,"light_emission":12,"double_sided":true,"cullface":"north","rotation":90}}}]},
                       "trim":{"elements":[{"from":[4,4,4],"to":[12,6,12],"faces":{
                         "up":{"texture":"example:block/trim","tintindex":1}}}]}
                     },"item_render_order":["trim","plate"]}
@@ -88,9 +89,75 @@ final class ModelChecks {
         var empty = net.neoforged.neoforge.model.data.ModelData.EMPTY;
         var mesh = ClientModels.geometry(state, false).quads(state, empty, false);
         var inventory = ClientModels.geometry(state, true).quads(state, empty, true);
+        var glass=mesh.getFirst().material();
+        if (!glass.equals(inventory.getLast().material()) || glass.ambientOcclusion() || glass.alpha()!=.45f
+                || !glass.doubleSided() || glass.emission()!=12 || !glass.translucent(0)
+                || mesh.getLast().material().translucent(0)) throw new AssertionError("Per-face render material");
         if (mesh.size() != 2 || mesh.getFirst().cullFace() != 5 || mesh.getFirst().vertices().getFirst().x() != 16
                 || inventory.getFirst().texture() != 1 || inventory.getFirst().tint() != 1 || inventory.getLast().cullFace() != 2)
             throw new AssertionError("Rotated composite and inventory order");
+        manager.reloadResourcePack(new HighwayProbe.TestPack(Map.of(
+                "blockstates/copper_ore.json", """
+                  {"multipart":[{"apply":[{"model":"example:block/alt","weight":2},
+                    {"model":"example:block/random","weight":1,"y":90,"uvlock":true}]}]}
+                  """,
+                "models/block/alt.json", """
+                  {"parent":"minecraft:block/cube_all","textures":{"all":"example:block/a"}}
+                  """,
+                "models/block/random.json", """
+                  {"parent":"minecraft:block/cube_all","textures":{"all":"example:block/b"}}
+                  """,
+                "items/copper_ingot.json", """
+                  {"model":{"type":"minecraft:select","property":"minecraft:display_context","cases":[
+                    {"when":"gui","model":{"type":"minecraft:range_dispatch","property":"minecraft:count",
+                     "normalize":false,"entries":[{"threshold":2,"model":{"type":"minecraft:model","model":"example:item/test"}}],
+                     "fallback":{"type":"minecraft:empty"}}}],
+                    "fallback":{"type":"minecraft:model","model":"example:item/copper_ingot"}}}
+                  """,
+                "models/item/test.json", """
+                  {"loader":"neoforge:conditional","fish:conditions":[{"type":"fish:never"}],
+                   "model":"example:item/no_such_file","fallback":"example:item/mesh"}
+                  """,
+                "models/item/mesh.json", """
+                  {"loader":"neoforge:obj","model":"example:models/probe.obj","display":{"gui":{"scale":[1,1,1]}}}
+                  """,
+                "models/probe.obj", """
+                  mtllib test.mtl
+                  usemtl copper
+                  v 0 0 0
+                  v 0 1 0
+                  v 1 0 0
+                  vt 0 0
+                  vt 0 1
+                  vt 1 0
+                  vn 0 0 -1
+                  f -3/1/1 -2/2/1 -1/3/1
+                  """,
+                "models/test.mtl", """
+                  newmtl copper
+                  map_Kd example:item/wave
+                  """)));
+        ClientModels.prepare(manager,true,atlas,icons::get).run();
+        ClientModels.prepare(manager,false,atlas,icons::get).run();
+        var seen=new HashSet<Icon>();
+        for (int x=3;x<80;x++) {
+            var icon=ore.getBlockTexture(view,x,0,0,0);
+            seen.add(icon);
+            for (int side=1;side<6;side++)
+                if (ore.getBlockTexture(view,x,0,0,side)!=icon) throw new AssertionError("Unstable weighted variant");
+        }
+        if (seen.size()!=2 || !seen.contains(icons.get("example:a")) || !seen.contains(icons.get("example:b")))
+            throw new AssertionError("Weighted multipart "+seen);
+        stack.stackSize=1;
+        if (!ClientModels.selected(stack,null,"gui").isEmpty()) throw new AssertionError("Empty item branch");
+        stack.stackSize=2;
+        if (!ClientModels.selected(stack,null,"gui").equals(List.of(icons.get("example:wave")))
+                || ClientModels.selected(stack,null,"ground").size()!=3)
+            throw new AssertionError("Conditional OBJ or item selection");
+        var obj=ModelEvent.getItemParts(new ModelEvent.ItemContext(stack,null,"gui")).getFirst();
+        var face=obj.geometry().quads(BlockState.AIR,empty,true).getFirst();
+        if (face.cullFace()!=2 || face.vertices().get(2).x()!=16 || face.vertices().get(2).u()!=16)
+            throw new AssertionError("OBJ positions, normal or texture coordinates");
         ClientModels.prepare(manager, true, atlas, name -> null).run();
         if (ClientModels.geometry(state, false) != null) throw new AssertionError("Stale geometry");
         if (frames.get(0,1) != null) throw new AssertionError("Stale particle frames");

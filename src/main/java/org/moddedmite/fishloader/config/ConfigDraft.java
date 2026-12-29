@@ -21,6 +21,10 @@ public final class ConfigDraft {
         private final JsonElement defaults;
         private JsonElement initial;
         private final ModConfigSpec.ConfigValue<?> definition;
+        public ModConfigSpec.ConfigValue<?> definition() { return definition; }
+        public ModConfigSpec.Range<?> bounds() {
+            return definition == null ? null : definition.getSpec().getRange();
+        }
 
         private Item(ModConfigSpec schema, String group, ConfigEntry<?> entry, ModConfigSpec.ConfigValue<?> spec) {
             this.entry = entry;
@@ -133,8 +137,13 @@ public final class ConfigDraft {
     }
 
     public void resetAll() {
-        var next = new LinkedHashMap<Item, JsonElement>();
-        for (var item : items) put(next, item, item.defaults);
+        resetGroup("");
+    }
+
+    public void resetGroup(String group) {
+        var next = new LinkedHashMap<>(changes);
+        for (var item : items) if (group.isEmpty() || item.group.equals(group) || item.group.startsWith(group + "."))
+            put(next, item, item.defaults);
         replace(next);
     }
 
@@ -143,20 +152,31 @@ public final class ConfigDraft {
                 .map(i -> i.restart).max(Comparator.naturalOrder()).orElse(RestartType.NONE);
     }
 
-    /** Called on the client thread. Never enqueue a save on that thread and block waiting for it. */
+    public java.util.concurrent.CompletableFuture<RestartType> savePrivateWorld() {
+        var copy = changes;
+        return ConfigAccess.submitLocalWorld(() -> commit(copy));
+    }
+
+    /** Local files save synchronously. A private world commits on its server thread. */
     public RestartType save() throws IOException {
-        if (!dirty()) return RestartType.NONE;
-        var batch = new LinkedHashMap<ConfigEntry<?>, JsonElement>();
-        for (var item : changes.keySet()) {
-            if (!Item.unwrap(item.entry.write()).toString().equals(item.initial.toString()))
-                throw new IllegalStateException("Setting changed since opening " + item.path);
-            batch.put(item.entry, changes.get(item));
-        }
-        var result = file.saveEdits(batch);
-        if (!result.successful()) throw new IOException(result.error());
+        var pending = commit(changes);
         for (var item : items) item.initial = Item.unwrap(item.entry.write());
         changes = Map.of();
         undo.clear();
-        return result.restartRequired() ? restart() : RestartType.NONE;
+        return pending;
+    }
+
+    private RestartType commit(Map<Item,JsonElement> values) throws IOException {
+        if (values.isEmpty()) return RestartType.NONE;
+        var batch = new LinkedHashMap<ConfigEntry<?>, JsonElement>();
+        for (var item : values.keySet()) {
+            if (!Item.unwrap(item.entry.write()).toString().equals(item.initial.toString()))
+                throw new IllegalStateException("Setting changed since opening " + item.path);
+            batch.put(item.entry, values.get(item));
+        }
+        var result = file.saveEdits(batch);
+        if (!result.successful()) throw new IOException(result.error());
+        return items.stream().filter(i -> i.pending(values.getOrDefault(i, i.initial)))
+                .map(i -> i.restart).max(Comparator.naturalOrder()).orElse(RestartType.NONE);
     }
 }

@@ -7,6 +7,19 @@ public interface IClientItemExtensions {
     static IClientItemExtensions of(ItemStack stack) { return of(stack.getItem()); }
     static IClientItemExtensions of(Item value) { return RegisterClientExtensionsEvent.ITEMS.get(value); }
 
+    record RenderContext(ItemStack stack,EntityLivingBase holder,String display,float partialTick) {
+        public World world() { return holder==null ? Minecraft.getMinecraft().theWorld : holder.worldObj; }
+        public TextureManager textures() { return Minecraft.getMinecraft().getTextureManager(); }
+    }
+
+    @FunctionalInterface
+    interface ItemRenderer {
+        void render(RenderContext context);
+    }
+
+    /** Return null to draw the baked model or vanilla item for this display context. */
+    default ItemRenderer getCustomRenderer(ItemStack stack,String display) { return null; }
+
     default boolean shouldBobAsEntity(ItemStack stack) { return true; }
     default Identifier getTooltipTexture(ItemStack stack) { return null; }
     default FontRenderer getTooltipFont(ItemStack stack, FontRenderer fallback) { return fallback; }

@@ -70,6 +70,7 @@ public abstract class ServerEvents implements TickBudget {
         long deadline = System.nanoTime() + 50_000_000L;
         fish$budget = () -> deadline - System.nanoTime() > 0;
         org.moddedmite.fishloader.config.ConfigAccess.tick(true);
+        net.neoforged.fml.config.ModConfig.tick(true);
         EVENT_BUS.post(new ServerTickEvent.Pre(fish$budget, (MinecraftServer)(Object)this));
     }
 

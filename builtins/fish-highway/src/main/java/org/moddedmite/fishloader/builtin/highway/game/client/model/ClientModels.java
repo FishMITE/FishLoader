@@ -23,19 +23,19 @@ import static net.minecraft.core.registries.BuiltInRegistries.*;
 
 public final class ClientModels {
     record Baked(List<Icon> sprites, Geometry geometry) {
-        Icon face(int side) { return geometry == null ? sprites.get(side) : sprites.getFirst(); }
+        Icon face(int side) { return geometry == null && sprites.size()==6 ? sprites.get(side) : sprites.getFirst(); }
     }
     private record Cube(List<Baked> states, Baked inventory, boolean geometry) {}
     static boolean hasGeometry(Block block) {
-        var cube = blocks.get(block);
+        var cube = terrain.cubes.get(block);
         return cube != null && cube.geometry;
     }
     static Baked baked(Block block, int index, boolean inventory) {
-        var cube = blocks.get(block);
+        var cube = terrain.cubes.get(block);
         if (cube == null) return null;
         return inventory ? cube.inventory : cube.states.get(cube.states.size() == 1 ? 0 : index);
     }
-    private static volatile Map<Block, Cube> blocks = Map.of();
+
     private static volatile Map<Item, List<Icon>> pulls = Map.of();
 
     public static Icon bowFrame(Item bow, int stage) {
@@ -47,7 +47,41 @@ public final class ClientModels {
         return pull >= 0.9F ? 2 : pull >= 0.65F ? 1 : pull > 0 ? 0 : -1;
     }
 
-    private static volatile Map<Item, List<Icon>> items = Map.of();
+    private record Models(Map<Block,Cube> cubes, Map<Item,List<Icon>> layers, Map<Item,ItemPlan.Baked> plans) {}
+    private static volatile Models terrain = new Models(Map.of(),Map.of(),Map.of());
+    private static volatile Models objects = terrain;
+
+    static ItemPlan.Baked plan(ItemStack stack) {
+        return (stack.getItem() instanceof ItemBlock ? terrain : objects).plans.get(stack.getItem());
+    }
+
+    public static List<ModelEvent.ItemPart> parts(ModelEvent.ItemContext context) {
+        var plan = plan(context.stack());
+        if (plan == null) {
+            var icons = selected(context.stack(),context.holder(),context.display());
+            if (icons.isEmpty()) return List.of();
+            Geometry geometry = null;
+            if (context.stack().getItem() instanceof ItemBlock form) {
+                var cube = terrain.cubes.get(Block.blocksList[form.getBlockID()]);
+                if (cube != null) geometry = cube.inventory.geometry;
+            }
+            return List.of(new ModelEvent.ItemPart(icons,geometry));
+        }
+        return plan.select(context).stream().map(d -> new ModelEvent.ItemPart(d.icons(),d.geometry())).toList();
+    }
+
+    public static List<Icon> selected(ItemStack stack, EntityLivingBase holder, String display) {
+        var plan = plan(stack);
+        if (plan == null) {
+            if (stack.getItem() instanceof ItemBlock form) {
+                var cube = terrain.cubes.get(Block.blocksList[form.getBlockID()]);
+                if (cube != null) return cube.inventory.sprites;
+            }
+            return layers(stack.getItem());
+        }
+        return plan.select(new ModelEvent.ItemContext(stack,holder,display)).stream()
+                .flatMap(draw -> draw.icons().stream()).toList();
+    }
 
     private static volatile Map<Identifier, Baked> extra = Map.of();
     public static List<Icon> standalone(Identifier id) {
@@ -65,8 +99,14 @@ public final class ClientModels {
     }
     private ClientModels() {}
 
+    static List<ModelEvent.Quad> quads(Geometry geometry, net.minecraft.world.level.block.state.BlockState state,
+            net.neoforged.neoforge.model.data.ModelData data, boolean item,int x,int y,int z) {
+        long seed = x*3129871L ^ z*116129781L ^ y;
+        return ScopedValue.where(Meshes.SEED,seed).call(() -> geometry.quads(state,data,item));
+    }
+
     public static Icon world(Block block, IBlockAccess view, int x, int y, int z, int side) {
-        var cube = blocks.get(block);
+        var cube = terrain.cubes.get(block);
         if (side < 0 || side >= 6 || cube == null && !BlockOverrides.of(block).appearance()) return null;
         var state = org.moddedmite.fishloader.builtin.highway.game.block.state.PistonMovement.renderState(block, view, x, y, z);
         if (state.getBlock() != block) return null;
@@ -81,18 +121,22 @@ public final class ClientModels {
         var data = state.getModelData(view, pos);
         state = ((net.neoforged.neoforge.common.extensions.IBlockExtension)state.block()).getModelState(state, data, face);
         if (state.isAir()) return null;
-        cube = blocks.get(state.block());
+        cube = terrain.cubes.get(state.block());
         if (cube == null) return state.block() == block ? null : state.block().getIcon(side,state.metadata());
         int index = cube.states.size() == 1 ? 0 : state.getStateIndex();
-        return cube.states.get(index).face(side);
+        var baked = cube.states.get(index);
+        if (baked.sprites.isEmpty()) return null;
+        if (baked.geometry != null) for (var quad : quads(baked.geometry,state,data,false,x,y,z))
+            if (quad.cullFace() == side || Meshes.normal(quad.vertices()) == side) return baked.sprites.get(quad.texture());
+        return baked.face(side);
     }
 
     public static Icon inventory(Block block, int side) {
-        var cube = blocks.get(block);
+        var cube = terrain.cubes.get(block);
         return cube == null || cube.inventory.sprites.isEmpty() || side < 0 || side >= 6 ? null : cube.inventory.face(side);
     }
 
-    public static List<Icon> layers(Item item) { return items.getOrDefault(item, List.of()); }
+    public static List<Icon> layers(Item item) { return objects.layers.getOrDefault(item, List.of()); }
     public static Icon item(Item item) { return layers(item).isEmpty() ? null : layers(item).getFirst(); }
 
     private static JsonObject read(ResourceManager manager, String folder, Identifier id) {
@@ -170,7 +214,12 @@ public final class ClientModels {
             bows.put(bow, names);
         });
         Runnable particles = block ? ParticleSprites.prepare(manager, atlas, lookup) : () -> {};
-        var resolver = new ModelResolver(id -> read(manager, "models", id));
+        var resolver = new ModelResolver(id -> read(manager, "models", id), id -> {
+            var path = new ResourceLocation(id.getNamespace(),id.getPath(),false);
+            try (var stream = manager.getResource(path).getInputStream()) {
+                return new String(stream.readAllBytes(),StandardCharsets.UTF_8);
+            } catch (IOException e) { throw new IllegalArgumentException("Cannot read " + id,e); }
+        });
         var independent = new HashMap<Identifier,List<String>>();
         ModelEvent.standalone().forEach((id, kind) -> {
             if (kind != block) return;
@@ -180,18 +229,18 @@ public final class ClientModels {
                 independent.put(id, names);
             } catch (RuntimeException e) { warn(id, e); }
         });
-        record Pending(List<Model> models, List<List<String>> names) {}
+        record Pending(List<Model> models, List<List<String>> names, ItemPlan plan) {}
         var pending = new LinkedHashMap<Identifier, Pending>();
         for (var id : ModelBindings.models(block)) {
             try {
                 var rows = new ArrayList<Model>();
-                if (block && !ITEM.containsKey(id)) rows.add(null);
-                else rows.add(resolver.item(read(manager, "items", id), block));
+                var plan = block && !ITEM.containsKey(id) ? null : new ItemPlan(resolver,read(manager,"items",id),block);
+                rows.add(plan == null ? null : plan.inventory());
                 if (block) rows.addAll(resolver.variants(read(manager, "blockstates", id), states(BLOCK.getValueOrThrow(id))));
                 else ITEM.getValueOrThrow(id);
                 var names = rows.stream().map(row -> row == null ? List.<String>of() : row.textures().stream().map(t -> sprite(t, block)).toList()).toList();
                 names.stream().flatMap(List::stream).distinct().forEach(atlas::registerIcon);
-                pending.put(id, new Pending(rows, names));
+                pending.put(id, new Pending(rows,names,plan));
             } catch (RuntimeException e) { warn(id, e); }
         }
         return () -> {
@@ -209,6 +258,7 @@ public final class ClientModels {
             extra = Map.copyOf(next);
             var cubes = new IdentityHashMap<Block, Cube>();
             var flat = new IdentityHashMap<Item, List<Icon>>();
+            var plans = new IdentityHashMap<Item,ItemPlan.Baked>();
             pending.forEach((id, rows) -> {
                 try {
                     var icons = rows.names.stream().map(row -> row.stream().map(name -> {
@@ -228,6 +278,11 @@ public final class ClientModels {
                             throw new IllegalArgumentException("Invalid model replacement");
                         edited.set(i, row);
                     }
+                    if (rows.plan != null) {
+                        var original = rows.models.getFirst().geometry();
+                        var plan = rows.plan.bake(edited.getFirst(),original==geometry.getFirst()?null:geometry.getFirst());
+                        if (plan != null) plans.put(ITEM.getValueOrThrow(id),plan);
+                    }
                     if (block) {
                         var baked = new ArrayList<Baked>();
                         for (int i = 0; i < edited.size(); i++) {
@@ -238,7 +293,10 @@ public final class ClientModels {
                     } else flat.put(ITEM.getValueOrThrow(id), edited.getFirst());
                 } catch (RuntimeException e) { warn(id, e); }
             });
-            if (block) blocks = cubes;
+            if (block) {
+                terrain = new Models(cubes,Map.of(),plans);
+                TerrainFaces.reload();
+            }
             else {
                 var frames = new IdentityHashMap<Item, List<Icon>>();
                 bows.forEach((bow, names) -> {
@@ -248,7 +306,7 @@ public final class ClientModels {
                     frames.put(bow, icons);
                 });
                 pulls = frames;
-                items = flat;
+                objects = new Models(Map.of(),flat,plans);
             }
             ModEvents.broadcast(() -> new ModelEvent.BakingCompleted(block));
         };

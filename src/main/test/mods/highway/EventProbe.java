@@ -197,7 +197,7 @@ public final class EventProbe {
         container.getEventBus().addListener(net.neoforged.fml.event.config.ModConfigEvent.Loading.class, e -> {
             if (e.getConfig().getSpec() == spec) configLoaded = cost.get() == 2;
         });
-        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.LOCAL, spec);
+        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.COMMON, spec);
         var local = org.moddedmite.fishloader.api.event.ModEvents.get("highway_example");
         if (CHIP.isBound() || CHIP.asOptional().isPresent() || !CHIP.getId().equals(chipId()))
             throw new AssertionError("Eager registration");
@@ -575,6 +575,9 @@ public final class EventProbe {
         if (access.getAmount() != 2 || !inv.getResource(1).isEmpty()) throw new AssertionError("Exchange rollback");
         var bag = access.getCapability(Capabilities.Item.ITEM);
         try (var tx = Transaction.openRoot()) {
+            var tool = BuiltInRegistries.ITEM.getValueOrThrow(Identifier.parse("example:tool"));
+            if (bag.insert(ItemResource.of(new net.minecraft.ItemStack(tool)), 1, tx) != 0
+                    || !access.getResource().equals(tagged)) throw new AssertionError("Forbidden nesting");
             if (bag.insert(sword, 2, tx) != 2 || bag.getAmountAsInt(0) != 2)
                 throw new AssertionError("Bag insert");
         }

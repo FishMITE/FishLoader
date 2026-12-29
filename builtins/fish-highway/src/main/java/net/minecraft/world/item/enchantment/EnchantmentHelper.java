@@ -1,6 +1,7 @@
 package net.minecraft.world.item.enchantment;
 
 import net.minecraft.Item;
+import net.neoforged.neoforge.common.extensions.IItemExtension;
 import net.minecraft.ItemStack;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.MutableDataComponentHolder;
@@ -32,19 +33,26 @@ public final class EnchantmentHelper {
         var legacy = BuiltInRegistries.ENCHANTMENT.getValue(id);
         if (legacy != null) return ((IItemStackExtension) (Object) stack).getEnchantmentLevel(legacy);
         var def = lookup.lookupRegistry(Registries.ENCHANTMENT_DEFINITION).map(r -> r.getValue(id)).orElse(null);
-        return def == null || !supports(def, stack, false) ? 0 : Math.min(def.maxLevel(), getDataEnchantments(stack, false).level(id));
+        if (def == null || !supports(def, stack, false)) return 0;
+        int level = ((IItemExtension)stack.getItem()).getEnchantmentLevel(stack, id, def,
+                getDataEnchantments(stack, false).level(id));
+        return Math.clamp(level, 0, def.maxLevel());
     }
 
     public static Map<Identifier, Integer> getAllLevels(HolderLookup.Provider lookup, ItemStack stack) {
+        return Map.copyOf(((IItemExtension)stack.getItem()).getAllEnchantments(stack, lookup));
+    }
+
+    public static Map<Identifier, Integer> collectLevels(HolderLookup.Provider lookup, ItemStack stack) {
         var levels = new TreeMap<Identifier, Integer>();
         ((IItemStackExtension) (Object) stack).getAllEnchantments().forEach((legacy, level) -> {
             var key = BuiltInRegistries.ENCHANTMENT.getKey(legacy);
             if (key != null) levels.put(key, level);
         });
         lookup.lookupRegistry(Registries.ENCHANTMENT_DEFINITION).ifPresent(registry ->
-                getDataEnchantments(stack, false).levels().forEach((id, level) -> {
-                    var def = registry.getValue(id);
-                    if (def != null && supports(def, stack, false)) levels.put(id, Math.min(level, def.maxLevel()));
+                registry.keySet().forEach(id -> {
+                    int level = getLevel(lookup, stack, id);
+                    if (level > 0) levels.put(id, level);
                 }));
         return Collections.unmodifiableMap(levels);
     }
@@ -79,7 +87,9 @@ public final class EnchantmentHelper {
         if (registry == null || stack.stackSize < 1) return false;
         var def = registry.getValue(id);
         boolean book = stack.getItem() == Item.enchantedBook;
-        if (def == null || level < 1 || level > def.maxLevel() || !book && !supports(def, stack, false)) return false;
+        if (def == null || !book && !supports(def, stack, false)) return false;
+        level = ((IItemExtension)stack.getItem()).applyEnchantments(stack, id, level);
+        if (level < 1 || level > def.maxLevel()) return false;
         var existing = getDataEnchantments(stack, book);
         if (existing.level(id) >= level || existing.level(id) == 0 && existing.levels().size() >= ItemEnchantments.LIMIT)
             return false;
@@ -191,9 +201,18 @@ public final class EnchantmentHelper {
             if (pick.legacy == null) {
                 if (!apply(lookup, result, pick.id, pick.level)) return null;
             } else if (book) Item.enchantedBook.addEnchantment(result, new net.minecraft.EnchantmentData(pick.legacy, pick.level));
-            else result.addEnchantment(pick.legacy, pick.level);
+            else if (!addNative(result, pick.legacy, pick.level)) return null;
             if (book) break;
         }
         return result;
+    }
+
+    /** A refused native write leaves the tag list unchanged. Only used on preview copies. */
+    public static boolean addNative(ItemStack result, net.minecraft.Enchantment enchantment, int level) {
+        var tags = result.getEnchantmentTagList();
+        int before = tags == null ? 0 : tags.tagCount();
+        result.addEnchantment(enchantment, level);
+        tags = result.getEnchantmentTagList();
+        return tags != null && tags.tagCount() > before;
     }
 }

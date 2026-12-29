@@ -182,4 +182,46 @@ public abstract class AnvilMenu implements AnvilWork {
         fish$pending = null;
         if (pending != null) EVENT_BUS.post(new AnvilCraftEvent.Post(pending,fish$count,Math.max(0,fish$wear),fish$return));
     }
+
+    @Redirect(method="isRepairing", at=@At(value="INVOKE",
+            target="Lnet/minecraft/ItemStack;areItemStacksEqual(Lnet/minecraft/ItemStack;Lnet/minecraft/ItemStack;ZZZZ)Z"))
+    private boolean highway$combine(ItemStack left, ItemStack right, boolean a, boolean b, boolean c, boolean d) {
+        return right != null && ItemStack.areItemStacksEqual(left, right, a, b, c, d)
+                && ((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)left).isCombineRepairable()
+                && ((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)right).isCombineRepairable();
+    }
+
+    @Redirect(method="isRepairing", at=@At(value="INVOKE", ordinal=0,
+            target="Lnet/minecraft/Item;getMaterialForRepairs()Lnet/minecraft/Material;"))
+    private Material highway$baseMaterial(Item item) { return inputSlots.getStackInSlot(0).getMaterialForRepairs(); }
+
+    @Redirect(method="isRepairing", at=@At(value="INVOKE", ordinal=1,
+            target="Lnet/minecraft/Item;getMaterialForRepairs()Lnet/minecraft/Material;"))
+    private Material highway$ingredientMaterial(Item item) { return inputSlots.getStackInSlot(1).getMaterialForRepairs(); }
+
+    // R196 bulk-writes the merged map, bypassing ItemStack.addEnchantment.
+    @Inject(method="updateRepairOutput", cancellable=true, at=@At(value="INVOKE",
+            target="Lnet/minecraft/EnchantmentHelper;setEnchantments(Ljava/util/Map;Lnet/minecraft/ItemStack;)V"))
+    private void highway$upgrades(CallbackInfo ci,
+            @com.llamalad7.mixinextras.sugar.Local(index=12) ItemStack output,
+            @com.llamalad7.mixinextras.sugar.Local(index=13) java.util.Map<Integer,Integer> merged) {
+        var original = net.minecraft.EnchantmentHelper.getEnchantmentsMap(output);
+        var item = (net.neoforged.neoforge.common.extensions.IItemExtension)output.getItem();
+        for (var entry : merged.entrySet()) {
+            int previous = original.get(entry.getKey()) instanceof Integer value ? value : 0;
+            if (entry.getValue() <= previous) continue;
+            var enchantment = Enchantment.get(entry.getKey());
+            if (enchantment == null) continue;
+            int level = item.applyEnchantments(output, enchantment, entry.getValue());
+            if (level <= previous || level > enchantment.getNumLevels()) {
+                outputSlot.setInventorySlotContents(0, null);
+                fish$offer = null;
+                fish$definitions = null;
+                ((ContainerRepair)(Object)this).detectAndSendChanges();
+                ci.cancel();
+                return;
+            }
+            entry.setValue(level);
+        }
+    }
 }

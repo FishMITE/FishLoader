@@ -4,6 +4,18 @@ import net.minecraft.ItemStack;
 import net.minecraft.World;
 
 public interface Recipe<I extends RecipeInput> {
+    default boolean uses(ItemStack stack) { return false; }
+    default ItemStack displayResult() { return null; }
+    default int consumption(I input, int slot) { return input.getItem(slot) == null ? 0 : 1; }
+    default ItemStack remainingItem(I input, int slot) {
+        var stack = input.getItem(slot);
+        return stack == null ? null : ((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)stack).getCraftingRemainder();
+    }
+    default java.util.List<ItemStack> getRemainingItems(I input) {
+        var items = new java.util.ArrayList<ItemStack>(input.size());
+        for (int slot = 0; slot < input.size(); slot++) items.add(remainingItem(input, slot));
+        return java.util.Collections.unmodifiableList(items);
+    }
     boolean matches(I input, World world);
     ItemStack assemble(I input);
     RecipeType<? extends Recipe<I>> getType();

@@ -63,4 +63,23 @@ abstract class FluidBreathing {
         ((net.neoforged.neoforge.common.extensions.ILivingEntityExtension)entity).jumpInLiquid(
                 net.neoforged.neoforge.fluids.FluidContact.immersed(entity), 0, next - entity.motionY, 0);
     }
+
+    @Unique private Fluid highway$submerged() {
+        var fluid = net.neoforged.neoforge.fluids.FluidContact.eye((Entity)(Object)this);
+        return fluid.isEmpty() ? Fluids.WATER : fluid;
+    }
+
+    @Redirect(method="onEntityUpdate", at=@At(value="INVOKE", ordinal=1,
+            target="Lnet/minecraft/EntityLivingBase;extinguish()V"))
+    private void highway$extinguish(EntityLivingBase rider) {
+        if (((net.neoforged.neoforge.common.extensions.IEntityExtension)rider).canFluidExtinguish(highway$submerged()))
+            rider.extinguish();
+    }
+
+    @Redirect(method="onEntityUpdate", at=@At(value="CONSTANT", ordinal=0, args="classValue=net.minecraft.EntityLivingBase"))
+    private boolean highway$dismount(Object vehicle, Class<?> type) {
+        var rider = (EntityLivingBase)(Object)this;
+        return vehicle instanceof net.neoforged.neoforge.common.extensions.IEntityExtension mount
+                && mount.dismountsUnderFluid(highway$submerged(), rider);
+    }
 }

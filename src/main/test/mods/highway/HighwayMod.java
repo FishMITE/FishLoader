@@ -659,6 +659,11 @@ public final class HighwayMod implements ModInitializer {
             var stack = new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.getValueOrThrow(Identifier.parse("example:tool")));
             var copy = stack.copy();
             stack.set(MAINTENANCE, true);
+            stack.addEnchantment(enchant.get(), 2);
+            if (stack.getEnchantmentTagList() != null || stack.getEnchantmentLevel(enchant.get()) != 1
+                    || stack.getAllEnchantments().get(enchant.get()) != 1 || copy.getEnchantmentLevel(enchant.get()) != 0
+                    || stack.isCombineRepairable() || !copy.isCombineRepairable() || stack.getRepairCost() != 3)
+                throw new AssertionError("Dynamic enchantments or repair rules");
             if (stack.getEquipmentModifiers().modifiers().getFirst().create().isSaved()
                     || !copy.getEquipmentModifiers().modifiers().isEmpty()
                     || !net.minecraft.DamageSource.water.is(DamageTypes.WATER)
@@ -962,7 +967,16 @@ public final class HighwayMod implements ModInitializer {
 
     private static final class Tool extends Item implements net.minecraft.IDamageableItem {
 
-        // HighwayMod.Tool
+        @Override public int getEnchantmentLevel(ItemStack stack, Enchantment enchantment, int stored) {
+            return enchantment instanceof SampleEnchantment && stack.getOrDefault(MAINTENANCE, false) ? stored + 1 : stored;
+        }
+        @Override public int applyEnchantments(ItemStack stack, Enchantment enchantment, int level) {
+            return stack.getOrDefault(MAINTENANCE, false) ? 0 : level;
+        }
+        @Override public boolean canFitInsideContainerItems(ItemStack stack) { return false; }
+        @Override public boolean isCombineRepairable(ItemStack stack) { return !stack.getOrDefault(MAINTENANCE, false); }
+        @Override public int getRepairCost(ItemStack stack) { return stack.getOrDefault(MAINTENANCE, false) ? 3 : 1; }
+
         @Override
         public ItemAttributeModifiers getDefaultAttributeModifiers(ItemStack stack) {
             if (!stack.getOrDefault(MAINTENANCE, false)) return ItemAttributeModifiers.EMPTY;

@@ -26,15 +26,31 @@ final class ConfigurationScreen extends GuiScreen {
     private final List<Row> rows = new ArrayList<>();
     private record Row(String label, Item item, GuiButton value, GuiButton reset, String hint) {}
     private GuiTextField search;
+    private String category = "";
+    private final java.util.Map<Row,String> folders = new java.util.IdentityHashMap<>();
+
+    private void navigate(String path) {
+        category = path;
+        search.setText("");
+        chrome.scrollY = 0;
+        rebuild();
+    }
+
+    private String up() {
+        return category.substring(0, Math.max(0, category.lastIndexOf('.')));
+    }
     private RestartType restart;
     private int w;
     private String error;
     private boolean discard;
     private RestartType saved;
+    private final boolean serverFile;
+    private java.util.concurrent.CompletableFuture<RestartType> saving;
 
     ConfigurationScreen(GuiScreen parent, ModListModel.FileInfo file) {
         this.parent = parent;
         name = file.name();
+        serverFile = file.scope().equals("SERVER");
         draft = new ConfigDraft(file.registry(), file.spec());
     }
 
@@ -56,7 +72,7 @@ final class ConfigurationScreen extends GuiScreen {
         w = Math.min(400, width - 32);
         chrome.layoutPane(width, height, (width - w) / 2, 52, height - 46);
         String query = search == null ? "" : search.getText();
-        search = new GuiTextField(fontRenderer, chrome.left + 1, 24, w - 2, 18);
+        search = new GuiTextField(fontRenderer, chrome.left + 53, 24, w - 54, 18);
         search.setMaxStringLength(96);
         search.setText(query);
         rebuild();
@@ -76,10 +92,15 @@ final class ConfigurationScreen extends GuiScreen {
         var undo = new GuiButton(0, mid - 154, y, 54, 20, tr("undo"));
         undo.enabled = draft.canUndo();
         buttonList.add(undo);
-        buttonList.add(new GuiButton(1, mid - 96, y, 76, 20, tr("resetAll")));
+        buttonList.add(new GuiButton(1, mid - 96, y, 76, 20, tr(category.isEmpty() ? "resetAll" : "resetGroup")));
         buttonList.add(new GuiButton(2, mid - 16, y, 68, 20, I18n.getString("gui.cancel")));
         buttonList.add(new GuiButton(3, mid + 56, y, 98, 20, tr("save")));
+        var back = new GuiButton(8, chrome.left, 23, 48, 20, tr("back"));
+        back.enabled = !category.isEmpty() || !search.getText().isEmpty();
+        buttonList.add(back);
         rows.clear();
+        folders.clear();
+        var seen = new java.util.LinkedHashSet<String>();
         String group = "";
         String filter = search.getText().strip().toLowerCase(Locale.ROOT);
         for (Item item : draft.items()) {
@@ -87,7 +108,22 @@ final class ConfigurationScreen extends GuiScreen {
             String title = translated(item.groupTranslation, item.group.isEmpty() ? name : item.group);
             String hint = translated(item.groupTranslation == null ? null : item.groupTranslation + ".tooltip", item.groupComment);
             if (!(title + " " + hint + " " + label + " " + item.path + " " + comment(item)).toLowerCase(Locale.ROOT).contains(filter)) continue;
-            if (!item.group.equals(group)) {
+            if (!filter.isEmpty() && !category.isEmpty() && !item.group.equals(category)
+                    && !item.group.startsWith(category + ".")) continue;
+            if (filter.isEmpty() && !item.group.equals(category)) {
+                String prefix = category.isEmpty() ? "" : category + ".";
+                if (!item.group.startsWith(prefix)) continue;
+                int end = item.group.indexOf('.', prefix.length());
+                var child = end < 0 ? item.group : item.group.substring(0, end);
+                if (seen.add(child)) {
+                    var folder = new Row(">  " + (child.equals(item.group) ? title : child.substring(prefix.length())),
+                            null, null, null, child.equals(item.group) ? hint : child);
+                    folders.put(folder, child);
+                    rows.add(folder);
+                }
+                continue;
+            }
+            if (!filter.isEmpty() && !item.group.equals(group)) {
                 group = item.group;
                 rows.add(new Row(title, null, null, null, hint));
             }
@@ -131,12 +167,23 @@ final class ConfigurationScreen extends GuiScreen {
         var item = row.item;
         var current = draft.value(item);
         try {
+            var editor = net.neoforged.neoforge.client.gui.IConfigScreenFactory.editor(item.definition());
+            if (!reset && editor != null) {
+                mc.displayGuiScreen(editor.create(this, current, value -> draft.set(item, value)));
+                return;
+            }
             if (reset) draft.set(item, item.defaults());
             else if (item.entry.getDefaultValue() instanceof Boolean) draft.set(item, new JsonPrimitive(!current.getAsBoolean()));
             else if (item.entry.getDefaultValue() instanceof Enum<?> choice) {
                 var constants = choice.getDeclaringClass().getEnumConstants();
                 int index = ((Enum<?>) item.entry.getCodec().read(current)).ordinal();
-                draft.set(item, new JsonPrimitive(constants[(index + 1) % constants.length].name()));
+                for (int offset = 1; offset <= constants.length; offset++) {
+                    var candidate = constants[(index + offset) % constants.length];
+                    if (item.definition() == null || item.definition().getSpec().test(candidate)) {
+                        draft.set(item, new JsonPrimitive(candidate.name()));
+                        break;
+                    }
+                }
             } else {
                 mc.displayGuiScreen(new ConfigValueScreen(this, draft, item, row.label));
                 return;
@@ -151,13 +198,19 @@ final class ConfigurationScreen extends GuiScreen {
         error = null;
         switch (button.id) {
             case 0 -> draft.undo();
-            case 1 -> draft.resetAll();
+            case 1 -> draft.resetGroup(category);
+            case 8 -> { navigate(search.getText().isEmpty() ? up() : category); return; }
             case 2 -> {
                 if (!draft.dirty()) { mc.displayGuiScreen(parent); return; }
                 discard = true;
             }
             case 3 -> {
                 try {
+                    if (serverFile) {
+                        saving = draft.savePrivateWorld();
+                        buttonList.clear();
+                        return;
+                    }
                     var result = draft.save();
                     if (result == RestartType.NONE) { mc.displayGuiScreen(parent); return; }
                     saved = result;
@@ -173,8 +226,11 @@ final class ConfigurationScreen extends GuiScreen {
     }
 
     @Override protected void keyTyped(char c, int code) {
+        if (saving != null) return;
         if (code == Keyboard.KEY_ESCAPE) {
             if (discard) { discard = false; rebuild(); }
+            else if (saved == null && !search.getText().isEmpty()) navigate(category);
+            else if (saved == null && !category.isEmpty()) navigate(up());
             else if (saved != null || !draft.dirty()) mc.displayGuiScreen(parent);
             else { discard = true; rebuild(); }
         } else if (!discard && saved == null) {
@@ -186,6 +242,7 @@ final class ConfigurationScreen extends GuiScreen {
     }
 
     @Override protected void mouseClicked(int x, int y, int button) {
+        if (saving != null) return;
         if (!discard && saved == null) {
             search.mouseClicked(x, y, button);
             if (chrome.startScrollbarDrag(x, y, button, w)) return;
@@ -193,7 +250,8 @@ final class ConfigurationScreen extends GuiScreen {
                 int offset = y - chrome.listTop - 2 + (int) chrome.scrollY;
                 if (offset >= 0 && offset / ROW_H < rows.size() && offset % ROW_H < 20) {
                     var row = rows.get(offset / ROW_H);
-                    if (row.item != null) {
+                    if (folders.containsKey(row) && x >= chrome.left && x < chrome.left + w) navigate(folders.get(row));
+                    else if (row.item != null) {
                         if (x >= row.value.xPosition && x < row.value.xPosition + 98) change(row, false);
                         else if (x >= row.reset.xPosition && x < row.reset.xPosition + 46 && row.reset.enabled) change(row, true);
                     }
@@ -204,7 +262,20 @@ final class ConfigurationScreen extends GuiScreen {
         super.mouseClicked(x, y, button);
     }
 
-    @Override public void updateScreen() { PanoramaBridge.Holder.tick(mc); search.updateCursorCounter(); }
+    @Override public void updateScreen() {
+        PanoramaBridge.Holder.tick(mc);
+        search.updateCursorCounter();
+        if (saving == null || !saving.isDone()) return;
+        var complete = saving;
+        saving = null;
+        try {
+            saved = complete.join();
+            if (saved == RestartType.NONE) { mc.displayGuiScreen(parent); return; }
+        } catch (java.util.concurrent.CompletionException failure) {
+            error = tr("failed") + "  " + failure.getCause().getMessage();
+        }
+        rebuild();
+    }
     @Override public void onGuiClosed() { Keyboard.enableRepeatEvents(false); chrome.releaseScrollbar(); }
     @Override public void handleMouseInput() { super.handleMouseInput(); if (!discard && saved == null) chrome.handleMouseWheel(); }
     @Override protected void mouseClickMove(int x, int y, int button, long time) { chrome.dragScrollbar(y); }
@@ -216,16 +287,20 @@ final class ConfigurationScreen extends GuiScreen {
     @Override public void drawScreen(int x, int y, float tick) {
         chrome.drawBackdrop(this, mc, x, y, tick);
         chrome.drawHeaderAndFooterChrome();
-        drawCenteredString(fontRenderer, fit(fontRenderer, name, w), width / 2, 8, TEXT_WHITE);
+        drawCenteredString(fontRenderer, fit(fontRenderer, category.isEmpty() ? name : name + " > " + category.replace(".", " > "), w), width / 2, 8, TEXT_WHITE);
         if (discard || saved != null) {
             drawCenteredString(fontRenderer, discard ? tr("unsaved") : tr("saved"), width / 2, height / 2 - 22, TEXT_WHITE);
             if (saved != null) drawCenteredString(fontRenderer, tr(saved.name()), width / 2, height / 2 - 6, TEXT_WARN);
             super.drawScreen(x, y, tick);
             return;
         }
+        if (saving != null) {
+            drawCenteredString(fontRenderer, tr("save") + "...", width / 2, height / 2, TEXT_WHITE);
+            return;
+        }
         search.drawTextBox();
         if (search.getText().isEmpty() && !search.isFocused())
-            drawString(fontRenderer, tr("search"), chrome.left + 5, 29, TEXT_MUTED);
+            drawString(fontRenderer, tr("search"), chrome.left + 57, 29, TEXT_MUTED);
         String tip = null;
         chrome.beginScissor(chrome.left, chrome.listTop, w, chrome.listBottom - chrome.listTop);
         if (rows.isEmpty()) drawCenteredString(fontRenderer, tr("empty"), width / 2, height / 2, TEXT_MUTED);

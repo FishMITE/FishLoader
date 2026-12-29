@@ -39,7 +39,7 @@ Mod 在注册阶段调用 `CraftingPacks.enable(modId)` 加载自带配方。世
 }
 ```
 
-数值较大者先匹配。未声明时为 0，数据配方同分按 Identifier 的自然顺序排列，先比较路径，再比较命名空间。R196 的无 ID 原生配方按优先级 0 处理，同分时保留原生顺序。正优先级可以覆盖原生列表中的配方，原生独立修理逻辑仍先执行。熔炼先按输入选出配方，再检查原生热量下限、`fish:heat_level` 和产物空间。数据配方每次消耗一件，原生沙子和黏土的批量消耗仅在原生配方生效时使用。
+数值较大者先匹配。未声明时为 0，数据配方同分按 Identifier 的自然顺序排列，先比较路径，再比较命名空间。R196 原版配方默认优先级为 0，同分时先按原生顺序匹配，再匹配数据配方。特殊修理使用 `minecraft:native/repair`，默认排在同分的普通原版合成之前，也可以单独调整优先级。熔炼先按输入选出配方，再检查原生热量下限、`fish:heat_level` 和产物空间。数据配方每次消耗一件，原生沙子和黏土的批量消耗仅在原生配方生效时使用。
 
 ## 注册、查询与同步
 
@@ -47,7 +47,22 @@ Mod 在注册阶段调用 `CraftingPacks.enable(modId)` 加载自带配方。世
 
 流体可以直接写 `"minecraft:water"`、`"#example:etchants"` 或 ID 数组。组合原料与物品共用类型名称。组件过滤的字段用 `fluids`。例如 `{"ingredient":"#example:etchants","amount":250}` 表示 250 mB，`SizedFluidIngredient.extract` 按事务提取。
 
-`RecipeManager.current()` 返回已发布的配方。重载监听器用待发布资源的 `getRecipeManager()`。可按 `byKey` 查询，或用 `getRecipeFor` 搭配 `RecipeType.CRAFTING` 和 `CraftingInput`、`RecipeType.SMELTING` 和 `SingleRecipeInput`。该索引只包含有 ID 的数据配方。
+`RecipeManager.current()` 返回已发布的配方。重载监听器用待发布资源的 `getRecipeManager()`。可按 `byKey` 查询，或用 `getRecipeFor` 搭配 `RecipeType.CRAFTING` 和 `CraftingInput`、`RecipeType.SMELTING` 和 `SingleRecipeInput`。索引包括原生、代码和数据配方。注册期可调用 `RecipeManager.register(id, factory)`，每次重载由工厂构建新配方，数据包中的同名定义优先。自定义机器需先向 `RECIPE_TYPE` 和 `RECIPE_SERIALIZER` 注册，完整定义只在服务端使用。
+
+### 原版覆盖与查询
+
+用 `getRecipes()`、`recipeMap().byType(type)` 或 `byOutput(item)` 查找 ID。原生合成 ID 使用产物、形状、原料和实现类生成，重复签名按注册顺序加后缀。原生熔炼 ID 使用输入的命名空间与路径。同名 JSON 可替换配方。要禁用沙子熔炼，在 `data/minecraft/recipe/native/smelting/minecraft/sand.json` 写入 `{"type":"fish:remove"}`。移除文件并重载即可恢复。
+
+```java
+var check = RecipeManager.createCheck(RecipeType.SMELTING);
+var input = new SingleRecipeInput(new ItemStack(Block.sand, 4), 1);
+check.getRecipeFor(input, world).ifPresent(holder -> {
+    var output = holder.value().assemble(input);
+    int cost = holder.value().consumption(input, 0);
+});
+```
+
+`createCheck` 缓存当前代候选列表，每次重验完整输入，重载后自动切换。省略热量表示只查询配方。黏土批量按空输出槽估算，实际熔炼还会限制在输出槽剩余空间内。`byInput`、`byOutput` 用于查找候选，动态配方可能没有固定产物。用 `getRecipesFor` 查询所有匹配项，传入 `CraftingInput(grid, player)` 可保留修理上下文。调用 `assemble` 获取实际产物，`getRemainingItems` 返回按槽排列的剩余物，空槽为 null。
 
 远程客户端收到合成与熔炼定义、优先级和槽位过滤集合。机器完整配方留在服务端。Mod 可通过 `RegisterRecipePropertiesEvent` 注册提取器，使用 `RecipePropertySet.current(key).test(stack)` 预筛选物品类型。执行操作前仍须用完整栈匹配。工作台容器通过 `IRecipeContainer` 提供矩阵和结果栏。
 

@@ -147,4 +147,22 @@ public interface IItemStackExtension {
     default boolean isPrimaryItemFor(EnchantmentDefinition enchantment) {
         return owner().isPrimaryItemFor(stack(), enchantment);
     }
+
+    default boolean isCombineRepairable() { return owner().isCombineRepairable(stack()); }
+    default boolean canFitInsideContainerItems() { return owner().canFitInsideContainerItems(stack()); }
+    default void clientInventoryTick(EntityPlayer player, int slot, boolean selected) {
+        owner().clientInventoryTick(stack(), player, slot, selected);
+    }
+    default boolean isNotReplaceableByPickAction(EntityPlayer player) {
+        return owner().isNotReplaceableByPickAction(stack(), player);
+    }
+    default boolean isGazeDisguise(EntityPlayer player, EntityLivingBase observer) {
+        return owner().isGazeDisguise(stack(), player, observer);
+    }
+    default ToolUseResult onEntityInteract(EntityPlayer player, Entity target) {
+        return owner().onEntityInteract(stack(), player, target);
+    }
+    default boolean canMergeEntities(EntityItem self, EntityItem other) {
+        return owner().canMergeEntities(stack(), self, other);
+    }
 }

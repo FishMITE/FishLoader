@@ -49,6 +49,9 @@ public abstract class PickStateMixin {
                 }
                 if (creative) {
                     if (empty >= 0) inventory.currentItem = empty;
+                    var current = inventory.getCurrentItemStack();
+                    if (current != null && ((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)current)
+                            .isNotReplaceableByPickAction(thePlayer)) return;
                     inventory.setInventorySlotContents(inventory.currentItem, picked);
                 }
                 return;

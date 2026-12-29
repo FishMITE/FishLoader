@@ -116,11 +116,16 @@ public final class ModConfigSpec {
     }
 
     public synchronized void bind(Path file, boolean synced, Runnable callback) {
+        bind(file, synced, false, callback);
+    }
+
+    public synchronized void bind(Path file, boolean synced, boolean startup, Runnable callback) {
         if (changed != null) throw new IllegalStateException("Spec already registered");
         if (synced && keys.stream().anyMatch(k -> k.restart == RestartType.GAME))
-            throw new IllegalArgumentException("SYNCED cannot require game restart");
+            throw new IllegalArgumentException("SERVER cannot require game restart");
         Objects.requireNonNull(callback);
         ConfigRegistries.reserve(file);
+        if (startup) for (var key : keys) key.restart = RestartType.GAME;
         this.synced = synced;
         changed = callback;
     }
@@ -243,7 +248,8 @@ public final class ModConfigSpec {
 
     private void apply(boolean saving) {
         try {
-            storage.applyAt(path, saving ? edits : Map.of(), saving);
+            if (!saving && changed != null) storage.editorRoot().apply(path, Map.of(), false, this::correct);
+            else storage.applyAt(path, saving ? edits : Map.of(), saving);
             lastErrorKey = "";
         } catch (IOException e) {
             recordFailure(e);
@@ -344,7 +350,7 @@ public final class ModConfigSpec {
 
     public static class ConfigValue<T> implements Supplier<T> {
         private final String key, comment, translation;
-        private final RestartType restart;
+        private RestartType restart;
         private final ValueCodec<T> codec;
         private final T initial;
         String range;

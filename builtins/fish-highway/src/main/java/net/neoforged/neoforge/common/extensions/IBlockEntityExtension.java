@@ -11,13 +11,16 @@ public interface IBlockEntityExtension {
     }
 
     default void onLoad() { requestModelDataUpdate(); }
+    /** Called when a loaded instance is discarded, including replacement by a restored copy. */
+    default void onRemoved() {}
     default void onChunkUnloaded() {}
 
     default void requestModelDataUpdate() {
         var tile = (TileEntity)this;
         var world = tile.getWorldObj();
         if (world != null && world.isRemote && !tile.isInvalid())
-            world.markBlockForRenderUpdate(tile.xCoord, tile.yCoord, tile.zCoord);
+            org.moddedmite.fishloader.builtin.highway.game.client.model.ModelRefresh.request(
+                    world,tile.xCoord,tile.yCoord,tile.zCoord);
     }
 
     default void invalidateCapabilities() {

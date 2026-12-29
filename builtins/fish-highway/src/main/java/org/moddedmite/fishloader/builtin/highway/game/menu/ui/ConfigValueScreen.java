@@ -27,6 +27,19 @@ final class ConfigValueScreen extends GuiScreen {
     private GuiButton apply, remove, up, down, undo;
     private int selected = -1, w;
     private String error;
+    private boolean dragging;
+
+    private void slide(int x) {
+        var range = item.bounds();
+        var min = new java.math.BigDecimal(range.getMin().toString());
+        var max = new java.math.BigDecimal(range.getMax().toString());
+        var offset = java.math.BigDecimal.valueOf(Math.clamp(x - chrome.left, 0, w));
+        var value = min.add(max.subtract(min).multiply(offset).divide(java.math.BigDecimal.valueOf(w),
+                java.math.MathContext.DECIMAL128));
+        input.setText(range.getClazz() == Double.class ? Double.toString(value.doubleValue())
+                : value.setScale(0, java.math.RoundingMode.HALF_UP).toPlainString());
+        error = null;
+    }
 
     ConfigValueScreen(GuiScreen parent, ConfigDraft draft, ConfigDraft.Item item, String title) {
         this.parent = parent;
@@ -146,6 +159,12 @@ final class ConfigValueScreen extends GuiScreen {
     }
 
     @Override protected void mouseClicked(int x, int y, int button) {
+        if (list == null && item.bounds() != null && button == 0 && x >= chrome.left && x <= chrome.left + w
+                && y >= height / 2 + 23 && y <= height / 2 + 35) {
+            dragging = true;
+            slide(x);
+            return;
+        }
         if (list != null && chrome.startScrollbarDrag(x, y, button, w)) return;
         if (list != null && button == 0 && chrome.isMouseInList(y) && x >= chrome.left && x < chrome.left + w) {
             int index = (y - chrome.listTop + (int) chrome.scrollY) / 20;
@@ -159,8 +178,9 @@ final class ConfigValueScreen extends GuiScreen {
     @Override public void updateScreen() { PanoramaBridge.Holder.tick(mc); input.updateCursorCounter(); }
     @Override public void onGuiClosed() { Keyboard.enableRepeatEvents(false); chrome.releaseScrollbar(); }
     @Override public void handleMouseInput() { super.handleMouseInput(); if (list != null) chrome.handleMouseWheel(); }
-    @Override protected void mouseClickMove(int x, int y, int button, long time) { chrome.dragScrollbar(y); }
+    @Override protected void mouseClickMove(int x, int y, int button, long time) { if (dragging) slide(x); else chrome.dragScrollbar(y); }
     @Override protected void mouseMovedOrUp(int x, int y, int button) {
+        dragging = false;
         chrome.releaseScrollbar();
         super.mouseMovedOrUp(x, y, button);
     }
@@ -186,6 +206,21 @@ final class ConfigValueScreen extends GuiScreen {
             drawCenteredString(fontRenderer, fit(fontRenderer, item.path, w), width / 2, height / 2 - 32, TEXT_HEADER);
             if (item.range != null) drawCenteredString(fontRenderer, tr("range") + "  " + item.range,
                     width / 2, height / 2 - 17, TEXT_MUTED);
+        }
+        if (list == null && item.bounds() != null) {
+            var bounds = item.bounds();
+            int top = height / 2 + 28;
+            drawRect(chrome.left, top, chrome.left + w, top + 2, TEXT_MUTED);
+            try {
+                var min = new java.math.BigDecimal(bounds.getMin().toString());
+                var span = new java.math.BigDecimal(bounds.getMax().toString()).subtract(min);
+                double number = Double.parseDouble(input.getText());
+                if (!Double.isFinite(number)) throw new NumberFormatException();
+                var offset = java.math.BigDecimal.valueOf(number).subtract(min).max(java.math.BigDecimal.ZERO).min(span);
+                int dx = span.signum() == 0 ? 0 : offset.multiply(java.math.BigDecimal.valueOf(w - 6))
+                        .divide(span, 0, java.math.RoundingMode.HALF_UP).intValue();
+                drawRect(chrome.left + dx, top - 4, chrome.left + dx + 6, top + 6, TEXT_WHITE);
+            } catch (NumberFormatException ignored) { /* incomplete text input */ }
         }
         input.drawTextBox();
         if (error != null) drawCenteredString(fontRenderer, fit(fontRenderer, error, w), width / 2, height - 40, TEXT_ERROR);

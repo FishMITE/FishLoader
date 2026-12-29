@@ -1,6 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
 import org.moddedmite.fishloader.builtin.highway.game.events.Placement;
+import org.moddedmite.fishloader.builtin.highway.game.events.WorldChanges;
 import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.Chunk;
 import net.minecraft.TileEntity;
@@ -70,7 +71,7 @@ public abstract class ChunkMixin implements StructureIndex.Holder, PoiSectionSto
         var chunk = (Chunk)(Object)this;
         highway$invalidate(x, y, z);
         if (chunk.isChunkLoaded && !tile.isInvalid() && chunk.chunkTileEntityMap.containsValue(tile))
-            ((net.neoforged.neoforge.common.extensions.IBlockEntityExtension)tile).onLoad();
+            WorldChanges.load(chunk.worldObj,tile);
     }
 
     @Inject(method = "removeChunkBlockTileEntity", at = @At("RETURN"))
@@ -169,5 +170,14 @@ public abstract class ChunkMixin implements StructureIndex.Holder, PoiSectionSto
     private TileEntity highway$landing(Chunk chunk, int x, int y, int z, Operation<TileEntity> original) {
         var tile = PistonMovement.landing(chunk.worldObj, chunk.xPosition * 16 + x, y, chunk.zPosition * 16 + z);
         return tile != null ? tile : original.call(chunk, x, y, z);
+    }
+
+    @WrapOperation(method={"setChunkBlockTileEntity","removeChunkBlockTileEntity"},
+            at=@At(value="INVOKE", target="Lnet/minecraft/TileEntity;invalidate()V"))
+    private void highway$discard(TileEntity tile, Operation<Void> original) {
+        var chunk = (Chunk)(Object)this;
+        boolean loaded = chunk.isChunkLoaded && !tile.isInvalid();
+        original.call(tile);
+        if (loaded && tile.isInvalid()) WorldChanges.removed(chunk.worldObj,tile);
     }
 }

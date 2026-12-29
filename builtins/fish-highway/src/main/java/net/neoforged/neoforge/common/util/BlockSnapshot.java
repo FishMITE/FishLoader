@@ -66,14 +66,21 @@ public final class BlockSnapshot {
 
     public boolean restoreToLocation(World world, BlockPos target, int flags) {
         if (!world.isWithinBlockBounds(target.getX(), target.getY(), target.getZ())) return false;
+        if (Placement.capturing(world))
+            return Placement.write(world,target,flags,() -> restoreContents(world,target));
+        var old = ((WorldBlockStateAccess)world).getBlockState(target);
+        boolean restored = restoreContents(world,target);
+        if (restored) Placement.publish(world,target,old,flags);
+        return restored;
+    }
+
+    private boolean restoreContents(World world, BlockPos target) {
         var access = (WorldBlockStateAccess)world;
         var old = access.getBlockState(target);
-        boolean restored = Placement.restoring(world, () -> {
+        return Placement.restoring(world, () -> {
             if (!state.equals(old) && !access.setBlock(target, state, 0)) return false;
             return state.equals(access.getBlockState(target)) && (tag == null || restoreBlockEntity(world,target));
         });
-        if (restored) Placement.publish(world, target, old, flags);
-        return restored;
     }
 
     public boolean restore(int flags) { return restoreToLocation(level, pos, flags); }

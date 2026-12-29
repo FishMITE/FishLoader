@@ -10,29 +10,48 @@ public final class SmeltingRecipe implements Recipe<SingleRecipeInput> {
             SmeltingDefinition.MAP_CODEC.xmap(SmeltingRecipe::new, SmeltingRecipe::definition));
     private final SmeltingDefinition definition;
     private final Ingredient input;
-    private final java.util.Set<Integer> reserved;
-
-    public SmeltingRecipe excluding(java.util.Set<Integer> slots) {
-        return slots.isEmpty() ? this : new SmeltingRecipe(definition, input, java.util.Set.copyOf(slots));
+    private final ItemStack nativeOutput;
+    public boolean isNative() { return nativeOutput != null; }
+    public ItemStack remainingItem(SingleRecipeInput input, int slot) { return null; }
+    public boolean uses(ItemStack stack) { return input.test(stack); }
+    public ItemStack displayResult() { return result(); }
+    public SmeltingRecipe(ItemStack source, ItemStack output) {
+        this(new SmeltingDefinition(org.moddedmite.fishloader.builtin.highway.api.CraftingDefinition.Ingredient.of(
+                ITEM.getKey(source.getItem())), ITEM.getKey(output.getItem()), output.stackSize, 1),
+                Ingredient.of(source.getItem()), output.copy());
+    }
+    public int consumption(SingleRecipeInput stack, int slot) {
+        if (!isNative()) return 1;
+        if (stack.item().itemID == net.minecraft.Block.sand.blockID) return 4;
+        return stack.item().getItem() == net.minecraft.Item.clay && nativeOutput.getItem() == net.minecraft.Item.brick ? Math.min(4, stack.item().stackSize) : 1;
     }
 
-    private SmeltingRecipe(SmeltingDefinition definition, Ingredient input, java.util.Set<Integer> reserved) {
+    private SmeltingRecipe(SmeltingDefinition definition, Ingredient input, ItemStack nativeOutput) {
         this.definition = definition;
         this.input = input;
-        this.reserved = reserved;
+        this.nativeOutput = nativeOutput;
     }
 
     public SmeltingRecipe(SmeltingDefinition definition) {
-        this(definition, Ingredient.bind(definition.ingredient()), java.util.Set.of());
+        this(definition, Ingredient.bind(definition.ingredient()), null);
     }
 
     public SmeltingDefinition definition() { return definition; }
     public Ingredient input() { return input; }
     public boolean matches(SingleRecipeInput stack, World world) {
-        return input.test(stack.item()) && !reserved.contains(stack.item().itemID);
+        if (!input.test(stack.item())) return false;
+        if (stack.heat() < 0) return true;
+        return stack.heat() >= Math.max(definition.heatLevel(), net.minecraft.TileEntityFurnace.getHeatLevelRequired(stack.item().itemID))
+                && stack.item().stackSize >= consumption(stack, 0);
     }
-    public ItemStack result() { return new ItemStack(ITEM.getValueOrThrow(definition.result()), definition.count()); }
-    public ItemStack assemble(SingleRecipeInput stack) { return result(); }
+    public ItemStack result() { return isNative() ? nativeOutput.copy() : new ItemStack(ITEM.getValueOrThrow(definition.result()), definition.count()); }
+    public ItemStack assemble(SingleRecipeInput stack) {
+        if (isNative() && stack.item().itemID == net.minecraft.Block.sand.blockID && stack.heat() == 1)
+            return new ItemStack(net.minecraft.Block.sandStone);
+        var result = result();
+        if (isNative() && stack.item().getItem() == net.minecraft.Item.clay && result.getItem() == net.minecraft.Item.brick) result.stackSize = consumption(stack, 0);
+        return result;
+    }
     public RecipeType<SmeltingRecipe> getType() { return RecipeType.SMELTING; }
     public RecipeSerializer<SmeltingRecipe> getSerializer() { return SERIALIZER; }
 }

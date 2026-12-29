@@ -1,6 +1,7 @@
 package net.minecraft.client.data.models;
 
-import com.google.gson.JsonObject;
+import com.google.gson.*;
+import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.resources.Identifier;
@@ -118,22 +119,61 @@ public final class BlockModelGenerators {
         }
     }
 
+    public record Weighted(Variant variant,int weight) {
+        public Weighted {
+            if (weight<=0) throw new IllegalArgumentException("Non-positive model weight");
+        }
+    }
+
+    public record Part(JsonObject when,List<Weighted> apply) {
+        public Part { apply=List.copyOf(apply); }
+    }
+
+    private JsonElement choices(Identifier block,List<Weighted> entries) {
+        if (entries.isEmpty()) throw new IllegalArgumentException("No variants for "+block);
+        var array=new JsonArray();
+        for (var entry:entries) {
+            var v=entry.variant();
+            output.reference(block,"variant.model",v.model(),false);
+            var json=new JsonObject();
+            json.addProperty("model",v.model().toString());
+            if (v.x()!=0) json.addProperty("x",v.x());
+            if (v.y()!=0) json.addProperty("y",v.y());
+            if (v.uvLock()) json.addProperty("uvlock",true);
+            if (entry.weight()!=1) json.addProperty("weight",entry.weight());
+            array.add(json);
+        }
+        return array.size()==1 ? array.get(0) : array;
+    }
+
     public void variants(Identifier block, Map<String, Variant> choices, Identifier inventory) {
-        if (choices.isEmpty()) throw new IllegalArgumentException("No variants for " + block);
-        var variants = new JsonObject();
-        choices.forEach((selector, variant) -> {
-            output.reference(block, "variants[" + selector + "].model", variant.model(), false);
-            var json = new JsonObject();
-            json.addProperty("model", variant.model().toString());
-            if (variant.x() != 0) json.addProperty("x", variant.x());
-            if (variant.y() != 0) json.addProperty("y", variant.y());
-            if (variant.uvLock()) json.addProperty("uvlock", true);
-            variants.add(selector, json);
-        });
-        var state = new JsonObject();
-        state.add("variants", variants);
-        output.write("blockstates", block, state);
-        if (inventory != null) output.item(block, inventory);
+        var rows=new LinkedHashMap<String,List<Weighted>>();
+        choices.forEach((key,value)->rows.put(key,List.of(new Weighted(value,1))));
+        weightedVariants(block,rows,inventory);
+    }
+
+    public void weightedVariants(Identifier block,Map<String,List<Weighted>> rows,Identifier inventory) {
+        if (rows.isEmpty()) throw new IllegalArgumentException("No variants for "+block);
+        var variants=new JsonObject();
+        rows.forEach((key,row)->variants.add(key,choices(block,row)));
+        var json=new JsonObject();
+        json.add("variants",variants);
+        output.write("blockstates",block,json);
+        if (inventory!=null) output.item(block,inventory);
+    }
+
+    public void multipart(Identifier block,List<Part> parts,Identifier inventory) {
+        var rows=new JsonArray();
+        for (var part:parts) {
+            var row=new JsonObject();
+            if (part.when()!=null) row.add("when",part.when().deepCopy());
+            row.add("apply",choices(block,part.apply()));
+            rows.add(row);
+        }
+        var json=new JsonObject();
+        json.add("multipart",rows);
+        output.write("blockstates",block,json);
+        if (inventory!=null) output.item(block,inventory);
     }
 
     public void cubeBottomTop(Identifier model, Identifier bottom, Identifier top, Identifier side) {

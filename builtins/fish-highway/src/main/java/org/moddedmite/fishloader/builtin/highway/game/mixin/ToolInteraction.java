@@ -48,6 +48,10 @@ abstract class ToolInteraction {
     @WrapOperation(method = "checkForEntityInteraction", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/ItemStack;tryEntityInteraction(Lnet/minecraft/Entity;Lnet/minecraft/EntityPlayer;)Z"))
     private boolean highway$interact(ItemStack stack, Entity target, EntityPlayer player, Operation<Boolean> original) {
+        var result = ((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)stack)
+                .onEntityInteract(player, target);
+        if (result == ToolUseResult.DENY) player.cancelRightClick();
+        if (result != ToolUseResult.PASS) return true;
         Item item = stack.getItem();
         return original.call(stack, target, player) || (!(item instanceof ItemShears)
                 && stack.getItem() == item && Shearing.attempt(target, player, stack));

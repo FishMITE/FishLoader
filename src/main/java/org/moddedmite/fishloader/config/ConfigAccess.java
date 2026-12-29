@@ -59,9 +59,27 @@ public final class ConfigAccess {
         return ConfigRegistries.legacyFiles(modId);
     }
 
-    /** The client editor must never write a remote copy or a server-owned file. */
+    private static volatile java.util.function.BooleanSupplier privateWorld = () -> false;
+
+    public static void localWorld(java.util.function.BooleanSupplier editable) {
+        privateWorld = editable;
+    }
+
+    static <T> CompletableFuture<T> submitLocalWorld(Callable<T> action) {
+        var future = new CompletableFuture<T>();
+        server.add(() -> {
+            if (future.isDone()) return;
+            try {
+                if (!privateWorld.getAsBoolean()) throw new IllegalStateException("World is no longer private");
+                future.complete(action.call());
+            } catch (Exception failure) { future.completeExceptionally(failure); }
+        });
+        return future.orTimeout(15, TimeUnit.SECONDS);
+    }
+
+    /** Remote and LAN server files remain unavailable in the client editor. */
     public static Optional<ConfigRegistry> clientFile(ModConfigSpec spec) {
-        return views.stream().filter(v -> v.spec == spec && !v.synced)
+        return views.stream().filter(v -> v.spec == spec && (!v.synced || privateWorld.getAsBoolean()))
                 .map(ConfigRegistry.class::cast).findFirst();
     }
 

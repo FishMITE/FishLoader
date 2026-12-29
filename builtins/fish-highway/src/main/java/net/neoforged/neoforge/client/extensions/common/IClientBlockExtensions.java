@@ -1,6 +1,8 @@
 package net.neoforged.neoforge.client.extensions.common;
 
 import net.minecraft.Block;
+import net.neoforged.neoforge.client.event.ModelEvent.Geometry;
+import net.neoforged.neoforge.model.data.ModelData;
 import net.minecraft.EffectRenderer;
 import net.minecraft.EnumFace;
 import net.minecraft.World;
@@ -9,6 +11,12 @@ import net.minecraft.world.level.block.state.BlockState;
 public interface IClientBlockExtensions {
     static IClientBlockExtensions of(BlockState state) { return of(state.getBlock()); }
     static IClientBlockExtensions of(Block value) { return RegisterClientExtensionsEvent.BLOCKS.get(value); }
+
+    static boolean registered(Block block) { return RegisterClientExtensionsEvent.BLOCKS.contains(block); }
+
+    /** Quads index the current baked model's sprites. The view is null for inventory rendering. */
+    default Geometry getGeometry(BlockState state, net.minecraft.IBlockAccess view, net.minecraft.core.BlockPos pos,
+            ModelData data, boolean inventory, Geometry original) { return original; }
 
     default boolean addHitEffects(World world, int x, int y, int z, EnumFace face, EffectRenderer renderer) {
         return false;

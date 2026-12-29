@@ -1,6 +1,7 @@
 package net.neoforged.neoforge.common.extensions;
 
 import net.minecraft.World;
+import net.neoforged.neoforge.common.util.WorldTransaction;
 import org.moddedmite.fishloader.builtin.highway.game.reload.TimelineReload;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.attribute.EnvironmentAttributeSystem;
@@ -13,6 +14,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.capabilities.BlockCapability;
 
 public interface ILevelExtension {
+    default WorldTransaction beginTransaction() { return WorldTransaction.begin((World)this); }
+
     default EnvironmentAttributeSystem environmentAttributes() {
         return ((TimelineReload.Access)this).highway$timelines().get();
     }

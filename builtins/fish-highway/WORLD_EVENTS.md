@@ -80,6 +80,25 @@ NeoForge.EVENT_BUS.addListener(CommandEvent.class, event -> {
 - `BlockEvent.FarmlandTrampleEvent` 在通过跌落概率检查后、作物和耕地变化前触发。取消会同时保护作物和土壤。
 - `BlockEvent.PortalSpawnEvent` 在黑曜石门框验证完成、写入第一个传送门方块之前触发一次。通过 `getPortalSize()` 读取左下角、延伸方向和内部尺寸，取消可保留整个原始门框及其内部方块。
 
+## 世界事务
+
+服务端在同一线程、同一世界、一次同步操作内使用 `net.neoforged.neoforge.common.util.WorldTransaction`。也可以通过 `ILevelExtension.beginTransaction()` 开启。事务期间读取世界能看到暂存结果，作用域必须从内到外关闭。
+
+```java
+var blocks = (WorldBlockStateAccess) world;
+try (var tx = WorldTransaction.begin(world)) {
+    if (!blocks.setBlock(base, lower, 3)) return;
+    if (!blocks.setBlock(top, upper, 3)) return;
+    if (tx.changes().size() == 2) tx.commit();
+}
+```
+
+- 未提交即关闭时自动回滚，包括异常离开作用域。内层提交合并到父事务，内层回滚只恢复该层入口状态。`changes()` 按首次写入顺序返回有净变化的位置的原始快照。多次写入合并更新标记。
+- 原地修改库存、持久数据或可序列化附件前先调用 `tx.watch(pos, 2)`。回滚可能重新创建方块实体，之后应按位置重新查询。常规方块、元数据、扩展状态、世界级方块实体替换和快照恢复自动记录。
+- 最外层提交时先处理方块实体生命周期，再按位置发布方块更新，最后依登记顺序执行显式通知、计划刻、延迟方块变化、方块事件、音效、掉落、经验球、点燃的 TNT 和 `afterCommit` 回调。显式邻居通知保留重复调用和排除方向。存档读入已有计划刻沿用原版路径。
+- `afterRollback` 按登记逆序执行。事务内原版物品放置保留放置事件与手持物恢复。直接写方块不会合成玩家放置事件。
+- 事务不跨 tick，不隔离读取。原版移除逻辑、光照和能力缓存失效可能即时执行。直接写区块、其他实体、异步操作、自发网络包和文件写入需由 Mod 管理。最外层提交开始发布后，回调抛错无法撤回已经发布的效果。
+
 ## 交互、挖掘与放置
 
 - `PlayerInteractEvent` 提供 `getPos()`、`getFace()`、`getSide()`、`getItemStack()` 和 `getHand()`。R196 只有主手，空手时物品可为 `null`。没有命中面时 `getFace()` 可为 `null`。空击事件只在客户端发出。

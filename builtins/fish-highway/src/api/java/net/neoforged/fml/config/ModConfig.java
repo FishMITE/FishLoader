@@ -8,9 +8,44 @@ import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 public final class ModConfig {
-    public enum Type { CLIENT, LOCAL, SYNCED }
+    public enum Type { STARTUP, CLIENT, COMMON, SERVER }
     private static final List<ModConfig> configs = new ArrayList<>();
     private static boolean frozen;
+    private static boolean clientProcess;
+    private static int serverTicks, clientTicks;
+    private volatile Stamp observed;
+    private Stamp pending;
+    private record Stamp(java.nio.file.attribute.FileTime modified, long size, Object key) {}
+    private Stamp stamp() {
+        if (path == null) return null;
+        try {
+            var info = Files.readAttributes(path, java.nio.file.attribute.BasicFileAttributes.class);
+            return new Stamp(info.lastModifiedTime(), info.size(), info.fileKey());
+        } catch (NoSuchFileException ignored) {
+            return new Stamp(null, 0, null);
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
+    }
+    // Poll only on the owning logical thread. Wait for two stable observations
+    // so editors that truncate and rewrite a file do not publish partial data.
+    public static void tick(boolean serverThread) {
+        if ((serverThread ? ++serverTicks : ++clientTicks) % 10 != 0) return;
+        for (var file : configs) {
+            if (file.type == Type.STARTUP || file.path == null ||
+                    serverThread != (file.type == Type.SERVER || !clientProcess)) continue;
+            try {
+                var state = file.stamp();
+                if (Objects.equals(state, file.observed)) { file.pending = null; continue; }
+                if (!Objects.equals(state, file.pending)) { file.pending = state; continue; }
+                file.pending = null;
+                file.observed = state;
+                file.spec.reload();
+            } catch (RuntimeException error) {
+                System.getLogger("fish-config").log(System.Logger.Level.WARNING, "Cannot reload " + file.path, error);
+            }
+        }
+    }
     private static Object server;
     private static List<ModConfig> synced = List.of();
     private static volatile boolean dirty;
@@ -97,7 +132,7 @@ public final class ModConfig {
         }
     }
 
-    /** Includes declared but inactive SYNCED files. Listing never loads or creates files. */
+    /** Includes declared but inactive SERVER files. Listing never loads or creates files. */
     public static synchronized List<ModConfig> forMod(String id) {
         return configs.stream().filter(file -> file.getModId().equals(id)).toList();
     }
@@ -107,11 +142,11 @@ public final class ModConfig {
         for (var c : configs) {
             if (!target.isEmpty() && !target.equals(c.getModId()) && !target.equals(c.getFileName())) continue;
             String source = c.path == null ? (c.spec.isLoaded() ? "remote" : "inactive")
-                    : c.path.equals(c.base()) ? "config" : "syncedconfig";
+                    : c.path.equals(c.base()) ? "config" : "serverconfig";
             lines.add(c.getModId() + " " + c.type + " " + c.name + " " + source
                     + (c.spec.lastErrorKey().isEmpty() ? "" : " failedKey=" + c.spec.lastErrorKey())
                     + " pending=" + (c.path == null ? 0 : c.spec.pendingRestarts())
-                    + (c.type == Type.SYNCED ? " version=" + (snapshot == null ? remoteVersion : snapshot.version) : ""));
+                    + (c.type == Type.SERVER ? " version=" + (snapshot == null ? remoteVersion : snapshot.version) : ""));
         }
         return lines;
     }
@@ -141,11 +176,13 @@ public final class ModConfig {
         if (name.isAbsolute() || name.startsWith("..") || name.toString().isBlank())
             throw new IllegalArgumentException("Invalid config file " + file);
         var config = new ModConfig(owner, type, spec, name);
-        spec.bind(config.base(), type == Type.SYNCED, () -> {
-            if (type == Type.SYNCED) dirty = true;
+        spec.bind(config.base(), type == Type.SERVER, type == Type.STARTUP, () -> {
+            if (type == Type.SERVER) dirty = true;
+            config.observed = config.stamp();
             config.post(new ModConfigEvent.Reloading(config));
         });
         configs.add(config);
+        if (type == Type.STARTUP) config.load(config.base());
     }
 
     private void post(ModConfigEvent event) {
@@ -158,20 +195,28 @@ public final class ModConfig {
     private void load(Path file) {
         spec.load(file);
         path = file;
+        observed = stamp();
+        pending = null;
         post(new ModConfigEvent.Loading(this));
     }
 
     public static synchronized void freeze() {
         frozen = true;
-        synced = configs.stream().filter(c -> c.type == Type.SYNCED)
+        synced = configs.stream().filter(c -> c.type == Type.SERVER)
                 .sorted(Comparator.comparing(ModConfig::getModId).thenComparing(ModConfig::getFileName)).toList();
         for (var file : synced) file.spec.limitSync(() -> available(file));
         if (synced.size() > 128) throw new IllegalStateException("Too many synced configs");
     }
 
     public static void loadLocal(boolean client) {
+        clientProcess = client;
         for (var c : configs)
-            if (c.type == Type.LOCAL || client && c.type == Type.CLIENT) c.load(c.base());
+            if (c.type == Type.COMMON || client && c.type == Type.CLIENT) c.load(c.base());
+    }
+
+    public static void joinedRemoteWorld() {
+        if (server == null) for (var c : configs)
+            if (c.type == Type.COMMON || c.type == Type.CLIENT) c.spec.worldStarted();
     }
 
     public static void open(Object instance, Path save) {
@@ -181,12 +226,22 @@ public final class ModConfig {
         epoch = java.util.concurrent.ThreadLocalRandom.current().nextLong();
         try {
             for (var c : configs) {
-                if (c.type == Type.SYNCED) {
-                    var override = save.resolve("syncedconfig").resolve(c.name);
-                    c.load(Files.notExists(override) ? c.base() : override);
+                if (c.type == Type.SERVER) {
+                    var override = save.resolve("serverconfig").resolve(c.name);
+                    if (Files.notExists(override)) {
+                        var template = Path.of("defaultconfigs").resolve(c.name);
+                        if (Files.isRegularFile(template)) {
+                            Files.createDirectories(override.getParent());
+                            Files.copy(template, override);
+                        }
+                    }
+                    c.load(override);
                 } else c.spec.worldStarted();
             }
             if (needsSync()) current();
+        } catch (IOException ex) {
+            close(instance);
+            throw new UncheckedIOException(ex);
         } catch (RuntimeException | Error ex) {
             close(instance);
             throw ex;
@@ -195,10 +250,11 @@ public final class ModConfig {
 
     public static void close(Object instance) {
         if (server != instance) return;
+        org.moddedmite.fishloader.config.ConfigAccess.localWorld(() -> false);
         server = null;
         snapshot = null;
         for (var c : configs.reversed()) {
-            if (c.type != Type.SYNCED || !c.spec.isLoaded()) continue;
+            if (c.type != Type.SERVER || !c.spec.isLoaded()) continue;
             try { c.post(new ModConfigEvent.Unloading(c)); }
             finally { c.spec.unload(); c.path = null; }
         }

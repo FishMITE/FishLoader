@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.At;
 abstract class RecyclingMixin {
     @ModifyReturnValue(method = "doesSmeltingRecipeExistFor", at = @At("RETURN"))
     private boolean highway$acceptScrap(boolean original, ItemStack input) {
-        return original || CraftingPacks.smelt(input) != null || MiteDataMaps.recycling(input.itemID) != null;
+        return input != null && ((original && !CraftingPacks.suppressed(input.itemID)) || CraftingPacks.smelt(input) != null || MiteDataMaps.recycling(input.itemID) != null);
     }
 
     @ModifyReturnValue(method = "getSmeltingResult", at = @At("RETURN"))
@@ -21,6 +21,7 @@ abstract class RecyclingMixin {
         var match = CraftingPacks.smelt(input);
         if (match != null) return heat == -1 || heat >= Math.max(match.definition().heatLevel(),
                 TileEntityFurnace.getHeatLevelRequired(input.itemID)) ? match.result() : null;
+        if (input != null && CraftingPacks.suppressed(input.itemID)) original = null;
         if (original != null || input == null) return original;
         var rule = MiteDataMaps.recycling(input.itemID);
         if (rule == null || heat != -1 && heat < Math.max(rule.heatLevel(), TileEntityFurnace.getHeatLevelRequired(input.itemID))) return null;

@@ -33,6 +33,14 @@ import net.minecraft.server.ReloadableServerResources;
 
 /** Opt-in per mod. Bind predicates against the staged registries before publishing native recipes. */
 public final class CraftingPacks {
+    private static final Map<Identifier,java.util.function.Supplier<? extends Recipe<?>>> registered = new TreeMap<>();
+
+    public static void register(Identifier id, java.util.function.Supplier<? extends Recipe<?>> factory) {
+        RegistryBootstrap.checkWritable();
+        if (registered.putIfAbsent(id, Objects.requireNonNull(factory)) != null)
+            throw new IllegalArgumentException("Duplicate recipe " + id);
+    }
+
     private static final Set<String> enabled = new TreeSet<>();
     public record State(List<String> manifest, RecipeManager manager,
                  Map<Identifier,Item> results, Set<Identifier> craftingIds,
@@ -53,6 +61,30 @@ public final class CraftingPacks {
 
     public interface ResultSlot {
         void highway$refresh(net.minecraft.MITEContainerCrafting menu);
+    }
+
+    public static IRecipe projection(CraftingRecipe recipe) {
+        return state().nativeRecipes.projection(recipe);
+    }
+
+    public static net.minecraft.CraftingResult craft(CraftingInput input, net.minecraft.World world) {
+        var current = state();
+        if (input.player() != null && input.player().openContainer != null)
+            input.player().openContainer.repair_fail_condition = 0;
+        var menu = input.grid().getEventHandler() instanceof net.minecraft.MITEContainerCrafting m ? m : null;
+        var ordered = net.minecraft.CraftingManager.getInstance().getRecipeList();
+        for (int index = 0; index <= ordered.size(); index++) {
+            if (index == current.nativeRecipes.repairPosition) {
+                var repair = NativeRecipes.repair(input, world);
+                if (repair != null) return repair;
+            }
+            if (index == ordered.size()) break;
+            var recipe = (IRecipe)ordered.get(index);
+            if (!recipe.matches(input.grid(), world) || menu != null && menu.isRecipeForbidden(recipe)) continue;
+            var result = recipe.getCraftingResult(input.grid());
+            return result != null && menu != null && menu.isCraftingResultForbidden(result) ? null : result;
+        }
+        return null;
     }
 
     public static Object version() { return state().nativeRecipes; }
@@ -98,8 +130,12 @@ public final class CraftingPacks {
         if (stack == null) return null;
         var candidates = state().furnaceInputs.get(stack.itemID);
         if (candidates != null) for (var candidate : candidates)
-            if (candidate.input().test(stack)) return candidate;
+            if (candidate.input().test(stack)) return candidate.isNative() ? null : candidate;
         return null;
+    }
+
+    public static boolean suppressed(int slot) {
+        return state() != EMPTY && NativeRecipes.suppressed(slot, manager());
     }
 
     public static int requiredHeat(int slot, int original) {
@@ -129,6 +165,7 @@ public final class CraftingPacks {
         Registry.register(RECIPE_SERIALIZER, "fish:brewing", net.minecraft.world.item.crafting.BrewingRecipe.SERIALIZER);
         Registry.register(RECIPE_TYPE, "minecraft:crafting", RecipeType.CRAFTING);
         Registry.register(RECIPE_TYPE, "minecraft:smelting", RecipeType.SMELTING);
+        Registry.register(RECIPE_SERIALIZER, "fish:native_crafting", CraftingRecipe.NATIVE);
         Registry.register(RECIPE_SERIALIZER, "minecraft:crafting_shaped", CraftingRecipe.SHAPED);
         Registry.register(RECIPE_SERIALIZER, "minecraft:crafting_shapeless", CraftingRecipe.SHAPELESS);
         Registry.register(RECIPE_SERIALIZER, "minecraft:smelting", SmeltingRecipe.SERIALIZER);
@@ -147,7 +184,7 @@ public final class CraftingPacks {
     }
 
     public static boolean deferred(JsonObject json) {
-        return json.has("type") && json.get("type").isJsonPrimitive()
+        return json.has("type") && !"fish:remove".equals(json.get("type").getAsString()) && json.get("type").isJsonPrimitive()
                 && !NATIVE.contains(json.get("type").getAsString());
     }
 
@@ -183,13 +220,17 @@ public final class CraftingPacks {
         var entries = new TreeMap<Identifier,Recipe<?>>();
         var details = new TreeMap<String,String>();
         var ops = DataFiles.conditions(lookup, true);
-        var previous = state();
+        var disabled = new TreeSet<Identifier>();
         var priorities = RecipePriorityManager.load(resources);
         var recipes = new TreeMap<Identifier, Source>(priorities.order());
         resources.definitions("recipe", enabled, report, ops, session == null && !remote, (id, origin, json) -> {
             limit(json, 0, new int[1]);
             if (!json.has("type")) throw new IllegalArgumentException("Missing recipe type for " + id);
             String type = json.get("type").getAsString();
+            if (type.equals("fish:remove")) {
+                disabled.add(id);
+                return;
+            }
             var serializer = RECIPE_SERIALIZER.getValueOrThrow(Identifier.parse(type));
             if (details.containsKey(id.toString())) throw new IllegalArgumentException("Duplicate " + id + " also in " + details.get(id.toString()));
             if (!NATIVE.contains(type)) {
@@ -215,6 +256,22 @@ public final class CraftingPacks {
             if (!canonical.equals(json)) throw new IllegalArgumentException("Unsupported fields or noncanonical recipe");
             recipes.put(id, new Source(origin, definition));
         });
+        // Factories resolve tags against this generation. Explicit pack entries take precedence.
+        if (!remote) registered.forEach((id, factory) -> {
+            if (entries.containsKey(id) || disabled.contains(id)) return;
+            var recipe = Objects.requireNonNull(factory.get());
+            if (RECIPE_TYPE.getKey(recipe.getType()) == null || RECIPE_SERIALIZER.getKey(recipe.getSerializer()) == null)
+                throw new IllegalArgumentException("Unregistered recipe type or serializer for " + id);
+            if (recipe instanceof CraftingRecipe crafting && crafting.definition() != null)
+                recipes.put(id, new Source("code", crafting.definition()));
+            else if (recipe instanceof SmeltingRecipe furnace && !furnace.isNative())
+                recipes.put(id, new Source("code", furnace.definition()));
+            else if (recipe.getType() == RecipeType.CRAFTING || recipe.getType() == RecipeType.SMELTING)
+                throw new IllegalArgumentException("Expected a portable crafting or smelting recipe for " + id);
+            else if (session == null) return;
+            entries.put(id, recipe);
+            details.put(id.toString(), "code " + RECIPE_TYPE.getKey(recipe.getType()));
+        });
         var smelting = new LinkedHashMap<Integer, List<SmeltingRecipe>>();
         var pending = new ArrayList<Variant>();
         var names = new ArrayList<String>();
@@ -230,19 +287,9 @@ public final class CraftingPacks {
                         var value = (CraftingRecipe)entries.get(id);
                         var choices = Arrays.stream(value.slots()).map(i -> i == null ? List.<Item>of()
                                 : i.items().map(h -> h.value()).toList()).toList();
-                        pending.add(new Variant(id, value, choices, value.result(), tier, priorities.priority(id)));
+                        pending.add(new Variant(id, value, choices, value.result(), tier));
                     }
-                    case SmeltingDefinition smelt -> {
-                        var entry = (SmeltingRecipe)entries.get(id);
-                        var slots = entry.input().items().map(h -> h.value().itemID).toList();
-                        var reserved = new HashSet<Integer>();
-                        if (priorities.priority(id) <= 0) for (int slot : slots)
-                            if (slot == Block.sand.blockID || previous.nativeRecipes.occupied(slot)) reserved.add(slot);
-                        var active = entry.excluding(reserved);
-                        entries.put(id, active);
-                        for (int slot : slots) if (!reserved.contains(slot))
-                            smelting.computeIfAbsent(slot, ignored -> new ArrayList<>()).add(active);
-                    }
+                    case SmeltingDefinition smelt -> { /* indexed with native inputs below */ }
                 }
                 details.merge(id.toString(), " priority=" + priorities.priority(id), String::concat);
                 names.add(id.toString());
@@ -251,23 +298,43 @@ public final class CraftingPacks {
                 throw new IllegalArgumentException("Invalid recipe " + id + " in " + source.origin(), error);
             }
         });
-        var properties = remote ? synced : RecipePropertySetManager.collect(entries.values(), smelting.keySet());
-        var manager = new RecipeManager(entries, priorities, properties);
+        for (var id : disabled) {
+            names.add(id.toString());
+            names.add("{\"type\":\"fish:remove\"}");
+        }
+        var all = new LinkedHashMap<Identifier,Recipe<?>>();
+        var nativeRecipes = new NativeRecipes();
+        state().nativeRecipes.inputs().forEach((id, recipe) -> {
+            if (!entries.containsKey(id) && !disabled.contains(id)) {
+                all.put(id, recipe);
+                details.put(id.toString(), "R196 priority=" + priorities.priority(id));
+            } else if (recipe instanceof CraftingRecipe c && c.nativeRecipe() != null) {
+                nativeRecipes.exclude(c.nativeRecipe());
+            }
+        });
+        all.putAll(entries);
+        all.keySet().stream().sorted(Comparator.comparingInt(priorities::priority).reversed()).forEach(id -> {
+            if (all.get(id) instanceof SmeltingRecipe recipe)
+                recipe.input().items().forEach(h -> smelting.computeIfAbsent(h.value().itemID, k -> new ArrayList<>()).add(recipe));
+        });
+        var properties = remote ? synced : RecipePropertySetManager.collect(all.values(), smelting.keySet());
+        var manager = new RecipeManager(all, priorities, properties);
         if (session != null) session.installRecipes(manager, details);
-        // Custom predicates can capture the staged registry even when the source JSON hasn't changed.
-        if (previous.manifest.isEmpty() && names.isEmpty())
-            return new State(List.of(), manager, Map.of(), Set.of(), List.of(), Map.of(), previous.nativeRecipes);
         smelting.replaceAll((key, list) -> List.copyOf(list));
         var results = new HashMap<Identifier,Item>();
         recipes.forEach((id, source) -> results.put(id, ITEM.getValueOrThrow(source.definition().result())));
         var craftingIds = new HashSet<Identifier>();
-        for (var variant : pending) craftingIds.add(variant.id);
+        for (var holder : manager.getAllRecipesFor(RecipeType.CRAFTING)) {
+            craftingIds.add(holder.id());
+            var result = holder.value().result();
+            if (result != null) results.put(holder.id(), result.getItem());
+        }
         return new State(List.copyOf(names), manager, Map.copyOf(results),
-                Set.copyOf(craftingIds), List.copyOf(pending), Map.copyOf(smelting), new NativeRecipes());
+                Set.copyOf(craftingIds), List.copyOf(pending), Map.copyOf(smelting), nativeRecipes);
     }
 
     record Variant(Identifier id, CraftingRecipe value, List<List<Item>> choices, ItemStack output,
-                   net.minecraft.world.level.block.WorkbenchTier tier, int priority) {
+                   net.minecraft.world.level.block.WorkbenchTier tier) {
         // RecipeHelper sees one representative per slot. Compute the result cost from the actual grid.
         private net.minecraft.CraftingResult result(net.minecraft.InventoryCrafting grid, IRecipe recipe) {
             float difficulty = 0;
@@ -290,14 +357,14 @@ public final class CraftingPacks {
                     return result(grid, this);
                 }
                 @Override public boolean matches(net.minecraft.InventoryCrafting grid, net.minecraft.World world) {
-                    return value.matches(new CraftingInput(grid), world);
+                    return value.matchesGrid(new CraftingInput(grid), world);
                 }
             } : new ShapedRecipes(width, samples.length / width, samples, output, false) {
                 @Override public net.minecraft.CraftingResult getCraftingResult(net.minecraft.InventoryCrafting grid) {
                     return result(grid, this);
                 }
                 @Override public boolean matches(net.minecraft.InventoryCrafting grid, net.minecraft.World world) {
-                    return value.matches(new CraftingInput(grid), world);
+                    return value.matchesGrid(new CraftingInput(grid), world);
                 }
             };
             for (var items : choices) items.stream().skip(1).forEach(item -> item.setAsComponentOfCraftingProduct(output));

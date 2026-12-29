@@ -85,4 +85,8 @@ public interface IEntityExtension {
         return org.moddedmite.fishloader.builtin.highway.game.Highway.getEntityType(((Entity)this).getClass())
                 .map(net.minecraft.world.entity.EntityType::getCategory).orElse(net.minecraft.world.entity.MobCategory.MISC);
     }
+
+    default boolean dismountsUnderFluid(Fluid fluid, Entity rider) {
+        return this instanceof EntityLivingBase && (fluid == Fluids.WATER || fluid.settings.drowns());
+    }
 }

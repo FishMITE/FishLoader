@@ -40,7 +40,9 @@ public class ItemAccessItemHandler extends ItemAccessResourceHandler<ItemResourc
 
     public boolean isValid(int index, ItemResource resource) {
         Objects.checkIndex(index, size);
-        return itemAccess.getResource().is(validItem);
+        return itemAccess.getResource().is(validItem) && (resource.isEmpty()
+                || ((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)resource.toStack())
+                        .canFitInsideContainerItems());
     }
 
     protected int getCapacity(int index, ItemResource resource) {

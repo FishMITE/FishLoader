@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin;
 
+import org.moddedmite.fishloader.builtin.highway.game.client.model.ItemMeshes;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.*;
@@ -108,5 +109,15 @@ abstract class BowLayers {
             target = "Lnet/minecraft/Item;requiresMultipleRenderPasses()Z"))
     private void highway$restore(float tick, CallbackInfo ci, @Share("custom") LocalBooleanRef custom) {
         if (custom.get()) GL11.glPopMatrix();
+    }
+
+    @com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod(method="renderItemInFirstPerson")
+    private void highway$firstPerson(float tick, Operation<Void> original) {
+        ScopedValue.where(ItemMeshes.FIRST_PERSON,true).run(() -> original.call(tick));
+    }
+
+    @Inject(method="renderItem",at=@At("HEAD"),cancellable=true)
+    private void highway$mesh(EntityLivingBase holder,ItemStack stack,int pass,CallbackInfo ci) {
+        if (ItemMeshes.held(holder,stack,pass)) ci.cancel();
     }
 }

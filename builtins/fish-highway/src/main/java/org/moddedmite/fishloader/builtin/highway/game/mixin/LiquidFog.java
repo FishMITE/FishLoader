@@ -44,7 +44,9 @@ abstract class LiquidFog {
                 blue = fogColorBlue = (float)color.zCoord;
             }
         }
-        original.call(red,green,blue,alpha);
+        var event=net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(
+                new net.neoforged.neoforge.client.event.RenderEvent.FogColor(tick,red,green,blue));
+        original.call(fogColorRed=event.red,fogColorGreen=event.green,fogColorBlue=event.blue,alpha);
     }
 
     @Inject(method = "setupFog", at = @At("RETURN"))

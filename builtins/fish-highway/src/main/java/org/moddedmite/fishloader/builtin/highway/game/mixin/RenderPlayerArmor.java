@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin;
 
+import org.moddedmite.fishloader.builtin.highway.game.client.model.ItemMeshes;
 import net.minecraft.*;
 import net.neoforged.neoforge.client.extensions.common.*;
 import org.spongepowered.asm.mixin.*;
@@ -38,5 +39,12 @@ abstract class RenderPlayerArmor {
     @Redirect(method = "func_130220_b", at = @At(value = "INVOKE", target = "Lorg/lwjgl/opengl/GL11;glColor3f(FFF)V"))
     private void highway$tint1(float r, float g, float b, @Local(index = 4) ItemStack stack, @Local(index = 2) int pass) {
         ArmorRendering.tint(stack, 3 - pass, 1, r, g, b);
+    }
+
+    @Shadow private ModelBiped modelBipedMain;
+
+    @ModifyVariable(method="renderSpecials", at=@At(value="STORE",ordinal=0),index=4)
+    private ItemStack highway$headMesh(ItemStack stack,@Local(index=1) AbstractClientPlayer wearer) {
+        return ItemMeshes.head(modelBipedMain,wearer,stack) ? null : stack;
     }
 }

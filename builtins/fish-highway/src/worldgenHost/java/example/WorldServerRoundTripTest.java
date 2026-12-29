@@ -119,7 +119,11 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         }
         @Override public boolean canMoveBlockEntity(BlockState state, World world, BlockPos pos) { return true; }
     }
-    public static final class CargoTile extends TileEntity implements net.neoforged.neoforge.common.extensions.IBlockEntityExtension {}
+    public static final class CargoTile extends TileEntity implements net.neoforged.neoforge.common.extensions.IBlockEntityExtension {
+        int loads, removals;
+        @Override public void onLoad() { loads++; }
+        @Override public void onRemoved() { removals++; }
+    }
     private Cargo cargo;
     private Marker marker;
     private int terrainCalls;
@@ -182,6 +186,7 @@ public final class WorldServerRoundTripTest implements ModInitializer {
                     if (Dimensions.layout().keys().get(id).equals(KEY)) verify(world);
                     else verifyNoise(world);
                 }
+                verifyTransactions(event.getServer().worldServerForDimension(0));
                 verifyBlockHooks(event.getServer().worldServerForDimension(0));
                 verifyOrdinarySites(event.getServer().worldServerForDimension(0));
                 EventHostTest.verify(event.getServer().worldServerForDimension(0));
@@ -1082,5 +1087,68 @@ public final class WorldServerRoundTripTest implements ModInitializer {
             }
         }
         check(reward==5,"replacement harvest XP "+reward);
+    }
+
+    private void verifyTransactions(WorldServer world) {
+        var level = (net.neoforged.neoforge.common.extensions.ILevelExtension)(Object)world;
+        var view = (WorldBlockStateAccess)(Object)world;
+        int x = 40, y = PASS.equals("create") ? 203 : 204, z = 40;
+        var pos = new BlockPos(x,y,z);
+        var state = ((BlockStateAccess)(Object)marker).defaultBlockState().setValue(Marker.ACTIVE,true);
+        var chunk = world.getChunkFromChunkCoords(x >> 4,z >> 4);
+        java.util.function.BooleanSupplier pending = () -> {
+            var entries = (List<?>)world.getPendingBlockUpdates(chunk,false);
+            return entries != null && entries.stream().map(NextTickListEntry.class::cast)
+                    .anyMatch(e -> e.xCoord==x && e.yCoord==y && e.zCoord==z);
+        };
+        world.setBlock(x,y,z,Block.chest.blockID,2,0);
+        var chest = (TileEntityChest)world.getBlockTileEntity(x,y,z);
+        chest.setInventorySlotContents(0,new ItemStack(Block.stone,3,0));
+        var events = new java.util.ArrayList<String>();
+        try (var outer = level.beginTransaction()) {
+            outer.watch(pos,2);
+            chest.setInventorySlotContents(0,null);
+            outer.afterRollback(() -> events.add("outer"));
+            try (var inner = level.beginTransaction()) {
+                view.setBlock(pos,state,3);
+                world.scheduleBlockUpdateWithPriority(x,y,z,marker.blockID,100,1);
+                inner.afterCommit(() -> events.add("commit"));
+                inner.afterRollback(() -> events.add("inner"));
+                inner.commit();
+            }
+            check(view.getBlockState(pos).equals(state) && outer.changes().size()==1,"merged write");
+            check(!pending.getAsBoolean() && events.isEmpty(),"early transaction effect");
+        }
+        chest = (TileEntityChest)world.getBlockTileEntity(x,y,z);
+        check(chest.getStackInSlot(0).stackSize==3 && !chest.isInvalid(),"rollback inventory");
+        check(events.equals(List.of("inner","outer")) && !pending.getAsBoolean(),"rollback effects");
+        var saved = net.neoforged.neoforge.common.util.BlockSnapshot.create(world,pos);
+        chest.setInventorySlotContents(0,null);
+        try (var outer = level.beginTransaction()) {
+            view.setBlock(pos,state,2);
+            try (var inner = level.beginTransaction()) {
+                check(saved.restore() && inner.changes().size()==1,"transactional snapshot restore");
+            }
+            check(view.getBlockState(pos).equals(state),"savepoint state");
+            world.scheduleBlockUpdate(x,y,z,marker.blockID,100);
+            outer.afterCommit(() -> events.add("done"));
+            outer.commit();
+        }
+        check(pending.getAsBoolean() && events.getLast().equals("done"),"committed tick");
+        CargoTile tile;
+        try (var tx = level.beginTransaction()) {
+            world.setBlock(x,y,z,cargo.blockID,0,2);
+            tile = (CargoTile)world.getBlockTileEntity(x,y,z);
+            check(tile != null && tile.loads == 0,"early tile load");
+            tx.commit();
+        }
+        check(tile.loads == 1,"committed tile load");
+        try (var tx = level.beginTransaction()) {
+            world.setBlock(x,y,z,0,0,2);
+            check(tile.removals == 0,"early tile removal");
+        }
+        var restored = (CargoTile)world.getBlockTileEntity(x,y,z);
+        check(tile.removals == 1 && restored.loads == 1 && restored != tile,"restored tile lifecycle");
+        world.setBlock(x,y,z,0,0,0);
     }
 }

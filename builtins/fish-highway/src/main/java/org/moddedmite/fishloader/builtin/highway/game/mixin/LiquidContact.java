@@ -23,4 +23,10 @@ abstract class LiquidContact {
         var state = org.moddedmite.fishloader.builtin.highway.game.Highway.getBlockState(entity.worldObj, x, y, z);
         return state.block() == block ? state.getSounds(entity.worldObj, new BlockPos(x,y,z), entity) : block.stepSound;
     }
+
+    @Redirect(method="handleWaterMovement", at=@At(value="INVOKE", target="Lnet/minecraft/Entity;extinguish()V"))
+    private void highway$quench(Entity entity) {
+        if (((net.neoforged.neoforge.common.extensions.IEntityExtension)entity).canFluidExtinguish(Fluids.WATER))
+            entity.extinguish();
+    }
 }

@@ -15,7 +15,7 @@ public final class ModListChecks {
         var owner = ModEvents.container(id);
         var schema = new ModConfigSpec.Builder();
         schema.define("enabled", true);
-        owner.registerConfig(ModConfig.Type.SYNCED, schema.build(), "nested/server.json");
+        owner.registerConfig(ModConfig.Type.SERVER, schema.build(), "nested/server.json");
 
         var model = new ModListModel();
         var initial = model.filter("");

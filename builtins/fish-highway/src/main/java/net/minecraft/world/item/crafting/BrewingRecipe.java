@@ -41,6 +41,11 @@ public record BrewingRecipe(Ingredient bottle, Ingredient ingredient, int subtyp
             };
         }
     }
+    public boolean uses(ItemStack stack) { return accepts(stack) || ingredient.test(stack); }
+    public ItemStack displayResult() { return assemble(null); }
+    public ItemStack remainingItem(Input input, int slot) {
+        return slot == 1 && remainder.isPresent() ? new ItemStack(ITEM.getValueOrThrow(remainder.get())) : null;
+    }
     public boolean accepts(ItemStack stack) {
         return bottle.test(stack) && (subtype == -1 || stack.getItemSubtype() == subtype);
     }

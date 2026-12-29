@@ -1,9 +1,15 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
+import org.moddedmite.fishloader.builtin.highway.game.client.model.ItemMeshes;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.Block;
 import net.minecraft.Item;
+import net.minecraft.FontRenderer;
+import net.minecraft.TextureManager;
+import net.minecraft.EntityItem;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.moddedmite.fishloader.builtin.highway.game.client.model.ClientModels;
 import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
@@ -59,5 +65,15 @@ public abstract class RenderItemMixin {
             require = 2, allow = 2)
     private int highway$lastPass(int original, @Local(ordinal = 0) ItemStack stack) {
         return Math.max(original, ClientModels.layers(stack.getItem()).size() - 1);
+    }
+
+    @Inject(method="renderItemIntoGUI",at=@At("HEAD"),cancellable=true)
+    private void highway$gui(FontRenderer font,TextureManager textures,ItemStack stack,int x,int y,CallbackInfo ci) {
+        if (ItemMeshes.gui(stack,x,y,((RenderItem)(Object)this).zLevel)) ci.cancel();
+    }
+
+    @Inject(method="doRenderItem",at=@At("HEAD"),cancellable=true)
+    private void highway$ground(EntityItem item,double x,double y,double z,float yaw,float partial,CallbackInfo ci) {
+        if (ItemMeshes.ground(item,x,y,z,partial)) ci.cancel();
     }
 }

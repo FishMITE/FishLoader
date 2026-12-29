@@ -115,12 +115,22 @@ public abstract class WorldEvents implements PoiManager.Access {
 
     @Inject(method = "notifyBlocksOfNeighborChange(IIII)V", at = @At("HEAD"), cancellable = true)
     private void highway$neighbors(int x, int y, int z, int id, CallbackInfo ci) {
-        highway$notify(x, y, z, -1, ci);
+        var world = (World)(Object)this;
+        if (Placement.restoring(world)) ci.cancel();
+        else if (Placement.capturing(world)) {
+            Placement.afterCommit(world, () -> world.notifyBlocksOfNeighborChange(x,y,z,id));
+            ci.cancel();
+        } else highway$notify(x, y, z, -1, ci);
     }
 
     @Inject(method = "notifyBlocksOfNeighborChange(IIIII)V", at = @At("HEAD"), cancellable = true)
     private void highway$except(int x, int y, int z, int id, int except, CallbackInfo ci) {
-        highway$notify(x, y, z, except, ci);
+        var world = (World)(Object)this;
+        if (Placement.restoring(world)) ci.cancel();
+        else if (Placement.capturing(world)) {
+            Placement.afterCommit(world, () -> world.notifyBlocksOfNeighborChange(x,y,z,id,except));
+            ci.cancel();
+        } else highway$notify(x, y, z, except, ci);
     }
 
     @Unique private void highway$notify(int x, int y, int z, int except, CallbackInfo ci) {

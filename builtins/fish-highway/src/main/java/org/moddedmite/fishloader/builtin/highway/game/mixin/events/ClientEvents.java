@@ -36,6 +36,7 @@ public abstract class ClientEvents {
     @Inject(method="runTick", at=@At("HEAD"))
     private void fish$pre(CallbackInfo ci) {
         org.moddedmite.fishloader.config.ConfigAccess.tick(false);
+        net.neoforged.fml.config.ModConfig.tick(false);
         EVENT_BUS.post(new ClientTickEvent.Pre());
     }
 

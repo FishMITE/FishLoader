@@ -6,6 +6,11 @@ import org.moddedmite.fishloader.builtin.highway.game.block.state.StateWrite;
 import org.moddedmite.fishloader.builtin.highway.game.chunk.WideSection;
 import net.minecraft.ExtendedBlockStorage;
 import net.minecraft.World;
+import net.minecraft.Entity;
+import net.minecraft.Material;
+import net.minecraft.AxisAlignedBB;
+import net.minecraft.world.level.material.Fluids;
+import net.neoforged.neoforge.common.extensions.IEntityExtension;
 import net.minecraft.Chunk;
 import net.minecraft.Block;
 import com.llamalad7.mixinextras.injector.wrapoperation.*;
@@ -148,5 +153,19 @@ public abstract class WorldMixin implements WorldBlockStateAccess, CapabilityLis
     private boolean highway$conductor(World level, int x, int y, int z, @Local(index=4) int side) {
         var pos = new BlockPos(x,y,z);
         return getBlockState(pos).shouldCheckWeakPower(level,pos,net.minecraft.EnumFace.get(side));
+    }
+
+    @Redirect(method="handleMaterialAcceleration", at=@At(value="INVOKE",
+            target="Lnet/minecraft/Entity;isPushedByWater()Z"))
+    private boolean highway$current(Entity entity, AxisAlignedBB bounds, Material material, Entity target) {
+        if (material != Material.water && material != Material.lava) return entity.isPushedByWater();
+        return ((IEntityExtension)entity).isPushedByFluid(material == Material.water ? Fluids.WATER : Fluids.LAVA);
+    }
+
+    @org.spongepowered.asm.mixin.injection.ModifyConstant(method="handleMaterialAcceleration",
+            constant=@org.spongepowered.asm.mixin.injection.Constant(doubleValue=0.014D))
+    private double highway$scale(double original, AxisAlignedBB bounds, Material material, Entity entity) {
+        if (material != Material.water && material != Material.lava) return original;
+        return ((IEntityExtension)entity).getFluidMotionScale(material == Material.water ? Fluids.WATER : Fluids.LAVA);
     }
 }

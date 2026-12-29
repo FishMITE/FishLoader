@@ -43,7 +43,11 @@ public abstract class EntityItemMixin implements IItemEntityExtension {
         }
         var left = (MutableDataComponentHolder) (Object) ((EntityItem) (Object) this).getEntityItem();
         var right = (MutableDataComponentHolder) (Object) other.getEntityItem();
-        if (!left.getComponentsPatch().equals(right.getComponentsPatch())) result.setReturnValue(false);
+        var self = (EntityItem)(Object)this;
+        if (!left.getComponentsPatch().equals(right.getComponentsPatch())
+                || !((net.neoforged.neoforge.common.extensions.IItemStackExtension)left).canMergeEntities(self, other)
+                || !((net.neoforged.neoforge.common.extensions.IItemStackExtension)right).canMergeEntities(other, self))
+            result.setReturnValue(false);
     }
 
     @ModifyConstant(method = {"isImmuneToExplosion", "handleExplosion"},

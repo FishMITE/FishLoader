@@ -12,7 +12,12 @@ final class ModelResolver {
     private int expanded;
     private final Map<Identifier, Model> cache = new HashMap<>();
 
-    ModelResolver(Function<Identifier, JsonObject> models) { this.models = models; }
+    final Map<Model,Map<String,Pose>> displays = new IdentityHashMap<>();
+    private final Function<Identifier,String> files;
+    ModelResolver(Function<Identifier, JsonObject> models, Function<Identifier,String> files) {
+        this.models = models;
+        this.files = files;
+    }
 
     private static void fields(JsonObject json, String... names) {
         if (!Set.of(names).containsAll(json.keySet())) throw new IllegalArgumentException("Unsupported fields " + json.keySet());
@@ -24,34 +29,17 @@ final class ModelResolver {
         return json.get(name).getAsString();
     }
 
-    private static Identifier id(String value) {
+    static Identifier id(String value) {
         var id = Identifier.parse(value);
         for (var part : (id.getNamespace() + "/" + id.getPath()).split("/", -1))
             if (part.isEmpty() || part.equals(".") || part.equals("..")) throw new IllegalArgumentException("Unsafe path " + value);
         return id;
     }
 
-    Model item(JsonObject definition, boolean block) {
-        fields(definition, "model");
-        return itemNode(definition.getAsJsonObject("model"), block);
-    }
-
-    private Model itemNode(JsonObject ref, boolean block) {
-        if (id(string(ref, "type")).equals(Identifier.parse("composite"))) {
-            fields(ref, "type", "models");
-            var parts = new ArrayList<Model>();
-            for (var node : ref.getAsJsonArray("models")) parts.add(itemNode(node.getAsJsonObject(), block));
-            return block ? Meshes.combine(parts) : new Model(parts.stream().flatMap(m -> m.textures().stream()).toList());
-        }
-        fields(ref, "model", "type");
-        if (!id(string(ref, "type")).equals(Identifier.parse("model"))) throw new IllegalArgumentException("Unsupported item type");
-        return faces(ref, block);
-    }
-
-    private Model faces(JsonObject reference, boolean block) {
+    private Model faces(JsonObject reference) {
         var model = id(string(reference, "model"));
         var result = resolve(model);
-        if (block ? result.geometry() == null && result.textures().size() != 6 : result.geometry() != null)
+        if (result.geometry() == null && result.textures().size() != 6)
             throw new IllegalArgumentException("Wrong model type " + model);
         return result;
     }
@@ -63,12 +51,38 @@ final class ModelResolver {
 
     private Model load(Identifier model, JsonObject inline, Map<String,String> inherited, Set<Identifier> path) {
         if (++expanded > 4096) throw new IllegalArgumentException("Too many composite parts");
+        var display = new HashMap<String,Pose>();
+        var roots = new ArrayList<Pose>();
+        var attrs = new JsonObject();
+        var result = read(model,inline,inherited,path,display,roots,attrs);
+        displays.getOrDefault(result,Map.of()).forEach(display::putIfAbsent);
+        if (!attrs.entrySet().isEmpty()) {
+            var mesh = result.geometry()==null && result.textures().getFirst().getPath().startsWith("item/")
+                    ? Meshes.flat(result.textures().size()) : Meshes.geometry(result);
+            result = new Model(result.textures(),Meshes.map(mesh,q -> Meshes.material(q,attrs)));
+        }
+        for (var root : roots.reversed()) result = root.apply(result);
+        if (!display.isEmpty()) {
+            result = new Model(result.textures(),result.geometry());
+            displays.put(result,Map.copyOf(display));
+        }
+        return result;
+    }
+
+    private Model read(Identifier model, JsonObject inline, Map<String,String> inherited, Set<Identifier> path,
+                       Map<String,Pose> display, List<Pose> roots,JsonObject attrs) {
         var slots = new HashMap<>(inherited);
         var seen = new HashSet<>(path);
         JsonObject geometry = null;
         while (true) {
             if (model != null && (!seen.add(model) || seen.size() > 64)) throw new IllegalArgumentException("Invalid model chain " + seen);
+            if (model != null && model.getNamespace().equals("minecraft") && geometry == null) {
+                var generated = Templates.build(model.getPath(),slots);
+                if (generated != null) return generated;
+            }
             var layout = switch (model == null ? "" : model.toString()) {
+                case "minecraft:block/cube_column", "minecraft:block/cube_column_horizontal" -> List.of("end","end","side","side","side","side");
+                case "minecraft:block/orientable_with_bottom" -> List.of("bottom","top","front","side","side","side");
                 case "minecraft:block/cube" -> List.of("down","up","north","south","west","east");
                 case "minecraft:block/cube_bottom_top" -> List.of("bottom","top","side","side","side","side");
                 case "minecraft:block/cube_all" -> Collections.nCopies(6, "all");
@@ -77,7 +91,7 @@ final class ModelResolver {
                 default -> null;
             };
             if (layout != null) {
-                if (geometry != null) return elements(geometry, slots);
+                if (geometry != null) return elements(geometry, slots,attrs);
                 if (layout.size() == 1) {
                     var layers = new ArrayList<Identifier>();
                     long count = slots.keySet().stream().filter(k -> k.matches("layer[0-9]+")).count();
@@ -88,12 +102,36 @@ final class ModelResolver {
             }
             var json = inline != null ? inline : Objects.requireNonNull(models.apply(model), "Missing model " + model);
             inline = null;
+            Meshes.inherit(attrs,json);
+            if (json.has("display")) json.getAsJsonObject("display").entrySet().forEach(e ->
+                    display.computeIfAbsent(e.getKey(), k -> Pose.parse(e.getValue().getAsJsonObject(),false)));
+            if (json.has("transform") && roots.isEmpty()) roots.add(Pose.parse(json.getAsJsonObject("transform"),true));
             if (json.has("textures")) {
                 var textures = json.getAsJsonObject("textures");
                 for (var key : textures.keySet()) slots.putIfAbsent(key, string(textures, key));
             }
             if (json.has("loader")) {
                 var loader = id(string(json, "loader"));
+                if (loader.toString().equals("neoforge:obj")) {
+                    var obj=ObjMesh.parse(json,slots,files,attrs);
+                    for (var key:Meshes.ATTRIBUTES) attrs.remove(key);
+                    return obj;
+                }
+                if (loader.toString().equals("neoforge:conditional")) {
+                    var ops = org.moddedmite.fishloader.builtin.highway.game.resources.DataFiles.conditions(true);
+                    var tests = new JsonObject();
+                    var conditions = json.has("neoforge:conditions") ? json.get("neoforge:conditions") : json.get("fish:conditions");
+                    if (conditions == null || !conditions.isJsonArray()) throw new IllegalArgumentException("Missing conditions");
+                    tests.add("fish:conditions",conditions);
+                    boolean matched = net.neoforged.neoforge.common.conditions.ICondition.conditionsMatched(ops,tests);
+                    var choice = json.get(matched ? "model" : "fallback");
+                    if (choice != null) return choice.isJsonObject() ? load(null,choice.getAsJsonObject(),slots,seen)
+                            : load(id(choice.getAsString()),null,slots,seen);
+                    if (!matched) return Meshes.empty();
+                    var base = json.deepCopy();
+                    for (var field : List.of("loader","fallback","neoforge:conditions","fish:conditions","display","transform")) base.remove(field);
+                    return load(null,base,slots,seen);
+                }
                 if (loader.toString().equals("neoforge:composite")) {
                     var parts = new ArrayList<Model>();
                     for (var entry : json.getAsJsonObject("children").entrySet()) {
@@ -117,18 +155,23 @@ final class ModelResolver {
                 input.add("textures", bindings);
                 return ModelEvent.loader(loader).read(input);
             }
-            fields(json, "parent", "textures", "elements", "ambientocclusion");
+            var standard=json.deepCopy();
+            Meshes.ATTRIBUTES.forEach(standard::remove);
+            fields(standard, "parent", "textures", "elements", "ambientocclusion", "display", "transform", "gui_light");
             if (geometry == null && json.has("elements")) geometry = json;
-            if (!json.has("parent") && geometry != null) return elements(geometry, slots);
+            if (!json.has("parent") && geometry != null) return elements(geometry, slots,attrs);
             model = id(string(json, "parent"));
         }
     }
 
-    private Model elements(JsonObject json, Map<String,String> slots) {
-        return Meshes.parse(json.getAsJsonArray("elements"), key -> key.startsWith("#") ? texture(slots, key.substring(1)) : id(key));
+    private Model elements(JsonObject json, Map<String,String> slots,JsonObject attrs) {
+        var boxes=json.getAsJsonArray("elements").deepCopy();
+        for (var box:boxes) Meshes.inherit(box.getAsJsonObject(),attrs);
+        for (var key:Meshes.ATTRIBUTES) attrs.remove(key);
+        return Meshes.parse(boxes, key -> key.startsWith("#") ? texture(slots, key.substring(1)) : id(key));
     }
 
-    private static Identifier texture(Map<String,String> slots, String key) {
+    static Identifier texture(Map<String,String> slots, String key) {
         var seen = new HashSet<String>();
         while (seen.add(key)) {
             var value = slots.get(key);
@@ -151,9 +194,7 @@ final class ModelResolver {
                 if (pair.length != 2 || selector.put(pair[0], pair[1]) != null)
                     throw new IllegalArgumentException("Invalid selector " + key);
             }
-            var variant = variants.getAsJsonObject(key);
-            fields(variant, "model", "x", "y");
-            var rotated = Meshes.rotate(faces(variant, true), Meshes.turns(variant, "x"), Meshes.turns(variant, "y"));
+            var rotated = choice(variants.get(key),0);
             boolean matched = false;
             for (int i = 0; i < states.size(); i++) {
                 if (!states.get(i).entrySet().containsAll(selector.entrySet())) continue;
@@ -171,18 +212,37 @@ final class ModelResolver {
         fields(json, "multipart");
         var parts = new ArrayList<List<Model>>();
         for (int i = 0; i < states.size(); i++) parts.add(new ArrayList<>());
+        int salt = 0;
         for (var element : json.getAsJsonArray("multipart")) {
             var part = element.getAsJsonObject();
             fields(part, "when", "apply");
-            var apply = part.getAsJsonObject("apply");
-            fields(apply, "model", "x", "y");
-            var model = Meshes.rotate(faces(apply, true), Meshes.turns(apply, "x"), Meshes.turns(apply, "y"));
+            var model = choice(part.get("apply"),salt++);
             for (int i = 0; i < states.size(); i++) {
                 if (!part.has("when") || matches(part.getAsJsonObject("when"), states.get(i))) parts.get(i).add(model);
             }
         }
         var combinations = new HashMap<List<Model>, Model>();
         return parts.stream().map(row -> combinations.computeIfAbsent(row, Meshes::combine)).toList();
+    }
+
+    private Model choice(JsonElement value, int salt) {
+        if (!value.isJsonArray()) return variant(value.getAsJsonObject());
+        var parts = new ArrayList<Model>();
+        var weights = new ArrayList<Integer>();
+        for (var entry : value.getAsJsonArray()) {
+            var obj = entry.getAsJsonObject();
+            parts.add(variant(obj));
+            weights.add(obj.has("weight") ? obj.get("weight").getAsBigDecimal().intValueExact() : 1);
+        }
+        return Meshes.weighted(parts,weights,salt);
+    }
+
+    private Model variant(JsonObject obj) {
+        fields(obj,"model","x","y","weight","uvlock");
+        if (obj.has("weight") && obj.get("weight").getAsBigDecimal().intValueExact() <= 0)
+            throw new IllegalArgumentException("Non-positive weight");
+        return Meshes.rotate(faces(obj),Meshes.turns(obj,"x"),Meshes.turns(obj,"y"),
+                obj.has("uvlock") && obj.get("uvlock").getAsBoolean());
     }
 
     private static boolean matches(JsonObject condition, Map<String,String> state) {

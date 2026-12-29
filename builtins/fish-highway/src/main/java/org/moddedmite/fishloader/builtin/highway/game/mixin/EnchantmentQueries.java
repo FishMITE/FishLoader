@@ -25,7 +25,9 @@ public abstract class EnchantmentQueries {
         ids.set(id);
         try {
             int stored = ci.getReturnValueI();
-            var event = EVENT_BUS.post(new GetEnchantmentLevelEvent(stack,enchantment,stored,stored));
+            int effective = ((net.neoforged.neoforge.common.extensions.IItemExtension)stack.getItem())
+                    .getEnchantmentLevel(stack, enchantment, stored);
+            var event = EVENT_BUS.post(new GetEnchantmentLevelEvent(stack,enchantment,stored,effective));
             ci.setReturnValue(Math.max(0,Math.min(32767,event.getLevel())));
         } finally {
             ids.clear(id);

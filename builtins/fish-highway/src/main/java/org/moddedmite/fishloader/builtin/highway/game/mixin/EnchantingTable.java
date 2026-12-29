@@ -15,11 +15,20 @@ public abstract class EnchantingTable {
     @Redirect(method="enchantItem",at=@At(value="INVOKE",
             target="Lnet/minecraft/EnchantmentHelper;buildEnchantmentList(Ljava/util/Random;Lnet/minecraft/ItemStack;I)Ljava/util/List;"))
     private java.util.List<?> fish$roll(java.util.Random random, ItemStack item, int level) {
-        if (fish$selection != null) return fish$selection;
         var menu = (ContainerEnchantment)(Object)this;
-        var result = net.minecraft.world.item.enchantment.EnchantmentHelper.rollTable(
+        var result = fish$selection != null ? null : net.minecraft.world.item.enchantment.EnchantmentHelper.rollTable(
                 net.minecraft.world.item.enchantment.EnchantmentHelper.registries(), item, level, random);
-        if (result == null) return EnchantmentHelper.buildEnchantmentList(random,item,level);
+        if (result == null) {
+            var choices = fish$selection != null ? fish$selection : EnchantmentHelper.buildEnchantmentList(random,item,level);
+            if (choices == null || choices.isEmpty()) return null;
+            if (item.getItem() == Item.book) return choices;
+            result = item.copy();
+            for (Object choice : choices) {
+                var entry = (EnchantmentData)choice;
+                if (!net.minecraft.world.item.enchantment.EnchantmentHelper.addNative(
+                        result, entry.enchantmentobj, entry.enchantmentLevel)) return null;
+            }
+        }
         // The native affordability and special-item checks precede this call. Null skips native payment and writes.
         int cost = Enchantment.getExperienceCost(level);
         if (menu.player.experience < cost && !menu.player.capabilities.isCreativeMode) return null;
