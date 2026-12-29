@@ -7,6 +7,7 @@ import net.minecraft.GuiScreen;
 import net.minecraft.I18n;
 import net.minecraft.Language;
 import net.minecraft.LanguageManager;
+import org.moddedmite.fishloader.builtin.highway.game.events.ScreenHooks;
 import org.lwjgl.input.Keyboard;
 
 import java.util.ArrayList;
@@ -16,7 +17,7 @@ import java.util.List;
  * Minecraft 26.1-style Language selection screen replacing GuiLanguage.
  */
 @SuppressWarnings("unchecked")
-public final class LanguageScreen extends GuiLanguage {
+public final class LanguageScreen extends GuiLanguage implements ScreenHooks.CachedButtons {
     private static final int ID_DONE = 6;
     private static final int ITEM_H = 20;
     private static final int EXTRA_FOOTER_H = 48;
@@ -35,6 +36,11 @@ public final class LanguageScreen extends GuiLanguage {
         this.parent = parent;
         this.settings = settings;
         this.languageManager = languageManager;
+    }
+
+    @Override
+    public void removeCachedButton(GuiButton button) {
+        if (doneButton == button) doneButton = null;
     }
 
     @Override

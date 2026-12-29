@@ -240,6 +240,10 @@ fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.events.Explosi
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.events.ChunkDataEvents	net.minecraft.AnvilChunkLoader	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.events.HudEvents	net.minecraft.GuiIngame	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.events.ClientEvents	net.minecraft.Minecraft	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.events.ScreenEvents	net.minecraft.GuiScreen	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.events.ScreenRenderEvents	net.minecraft.EntityRenderer	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.events.ContainerScreenEvents	net.minecraft.GuiContainer	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.events.TooltipRenderEvents	net.minecraft.GuiContainer	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.events.TooltipEvents	net.minecraft.ItemStack	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.events.FoodEvents	net.minecraft.FoodStats	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.events.InsulinEvents	net.minecraft.EntityPlayer	applied
@@ -309,6 +313,7 @@ fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.BrewProgress	n
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.AnvilIngredient	net.minecraft.SlotRepairOrEnchantConsumable	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.AnvilMenu	net.minecraft.ContainerRepair	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.AnvilTake	net.minecraft.ContainerRepairINNER2	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.CraftingRepair	net.minecraft.CraftingManager	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.ArrowInventory	net.minecraft.InventoryPlayer	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.BowUse	net.minecraft.Item	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.FishingCast	net.minecraft.ItemFishingRod	applied

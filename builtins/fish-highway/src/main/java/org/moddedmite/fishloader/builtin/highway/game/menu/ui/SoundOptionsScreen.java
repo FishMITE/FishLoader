@@ -5,6 +5,7 @@ import net.minecraft.GuiButton;
 import net.minecraft.GuiScreen;
 import net.minecraft.I18n;
 import net.minecraft.Minecraft;
+import org.moddedmite.fishloader.builtin.highway.game.events.ScreenHooks;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
 import org.lwjglx.openal.AL;
@@ -18,7 +19,7 @@ import java.util.List;
  * 2-column category volume sliders, and live OpenAL output device selector.
  */
 @SuppressWarnings("unchecked")
-public final class SoundOptionsScreen extends GuiScreen {
+public final class SoundOptionsScreen extends GuiScreen implements ScreenHooks.CachedButtons {
     private static final int ID_SLIDER_BASE = 100;
     private static final int ID_DEVICE = 150;
     private static final int ID_DONE = 200;
@@ -122,6 +123,12 @@ public final class SoundOptionsScreen extends GuiScreen {
     public SoundOptionsScreen(GuiScreen parent, GameSettings settings) {
         this.parent = parent;
         this.settings = settings;
+    }
+
+    @Override
+    public void removeCachedButton(GuiButton button) {
+        entries.removeIf(entry -> entry.button == button);
+        if (doneButton == button) doneButton = null;
     }
 
     @Override

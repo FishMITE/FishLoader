@@ -1,7 +1,10 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.minecraft.*;
+import org.moddedmite.fishloader.builtin.highway.game.events.TooltipContext;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
@@ -67,6 +70,11 @@ public abstract class CreativeInventoryMixin extends InventoryEffectRenderer {
     @ModifyExpressionValue(method = "updateCreativeSearch", at = @At(value = "FIELD",
             target = "Lnet/minecraft/Enchantment;enchantmentsList:[Lnet/minecraft/Enchantment;"))
     private Enchantment[] highway$skipBooks(Enchantment[] original) { return new Enchantment[0]; }
+
+    @WrapMethod(method = "drawItemStackTooltip(Lnet/minecraft/ItemStack;II)V")
+    private void highway$creativeTooltip(ItemStack stack, int x, int y, Operation<Void> original) {
+        ((TooltipContext)this).highway$withItem(stack, null, () -> original.call(stack, x, y));
+    }
 
     @ModifyExpressionValue(method = "drawItemStackTooltip", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/Item;getCreativeTab()Lnet/minecraft/CreativeTabs;"))

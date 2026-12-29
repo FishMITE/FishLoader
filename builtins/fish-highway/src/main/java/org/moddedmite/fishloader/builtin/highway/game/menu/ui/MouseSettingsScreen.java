@@ -5,6 +5,7 @@ import net.minecraft.GameSettings;
 import net.minecraft.GuiButton;
 import net.minecraft.GuiScreen;
 import net.minecraft.I18n;
+import org.moddedmite.fishloader.builtin.highway.game.events.ScreenHooks;
 import org.lwjgl.input.Keyboard;
 
 import java.util.ArrayList;
@@ -14,7 +15,7 @@ import java.util.List;
  * Minecraft 26.1-style Mouse Settings sub-screen (Sensitivity, Invert Mouse, Touchscreen Mode).
  */
 @SuppressWarnings("unchecked")
-public final class MouseSettingsScreen extends GuiScreen {
+public final class MouseSettingsScreen extends GuiScreen implements ScreenHooks.CachedButtons {
     private static final int ID_SENSITIVITY = 10;
     private static final int ID_INVERT = 11;
     private static final int ID_TOUCHSCREEN = 12;
@@ -35,6 +36,12 @@ public final class MouseSettingsScreen extends GuiScreen {
     public MouseSettingsScreen(GuiScreen parent, GameSettings settings) {
         this.parent = parent;
         this.settings = settings;
+    }
+
+    @Override
+    public void removeCachedButton(GuiButton button) {
+        entries.removeIf(entry -> entry.button == button);
+        if (doneButton == button) doneButton = null;
     }
 
     @Override

@@ -15,6 +15,7 @@ import net.minecraft.ResourcePackRepository;
 import net.minecraft.ResourcePackRepositoryEntry;
 import net.minecraft.TextureManager;
 import net.minecraft.Util;
+import org.moddedmite.fishloader.builtin.highway.game.events.ScreenHooks;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
@@ -35,7 +36,7 @@ import java.util.Map;
  * auto-refreshing pack folder watching, and config/fish-resourcepacks.json persistence.
  */
 @SuppressWarnings("unchecked")
-public final class ResourcePackScreen extends GuiScreenTemporaryResourcePackSelect {
+public final class ResourcePackScreen extends GuiScreenTemporaryResourcePackSelect implements ScreenHooks.CachedButtons {
     private static final int ID_OPEN_FOLDER = 5;
     private static final int ID_DONE = 6;
     private static final int HEADER_H = 56;
@@ -85,6 +86,12 @@ public final class ResourcePackScreen extends GuiScreenTemporaryResourcePackSele
         super(parent, settings);
         this.parent = parent;
         this.settings = settings;
+    }
+
+    @Override
+    public void removeCachedButton(GuiButton button) {
+        if (openFolderButton == button) openFolderButton = null;
+        if (doneButton == button) doneButton = null;
     }
 
     @Override

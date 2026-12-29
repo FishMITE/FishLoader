@@ -103,7 +103,10 @@ public final class LaunchProbe {
                         || !org.moddedmite.fishloader.config.ConfigAccess.legacyFiles("fishloader").contains(FishLoader.CONFIG_REGISTRY)) {
                     throw new AssertionError("Wrong legacy config owner " + owned);
                 }
-                if (!FishLoader.isServer()) org.moddedmite.fishloader.builtin.highway.game.menu.ui.ModListChecks.verify();
+                if (!FishLoader.isServer()) {
+                    org.moddedmite.fishloader.builtin.highway.game.menu.ui.ModListChecks.verify();
+                    ScreenEventChecks.verify();
+                }
                 SaveBaseline.verify();
                 LegacyApiProbe.verify();
                 HighwayProbe.checkGameSlots();

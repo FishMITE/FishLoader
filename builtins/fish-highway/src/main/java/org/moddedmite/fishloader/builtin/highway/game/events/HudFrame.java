@@ -1,0 +1,103 @@
+package org.moddedmite.fishloader.builtin.highway.game.events;
+
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+import net.minecraft.GuiIngame;
+import net.neoforged.neoforge.client.event.RegisterHudLayersEvent.Entry;
+import net.neoforged.neoforge.client.event.RenderHudLayerEvent;
+
+import static net.neoforged.neoforge.client.gui.VanillaHudLayers.*;
+import static net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
+
+/** The game controls visibility and layout. Skip only the draw calls of canceled inline sections. */
+public final class HudFrame {
+    private final GuiIngame gui;
+    private final float tick;
+    private final Map<String, List<Entry>> groups;
+    private final Consumer<Entry> renderCustom;
+    private String active;
+    private boolean visible = true;
+    private boolean hotbarVisible;
+
+    public HudFrame(GuiIngame gui, float tick, Map<String, List<Entry>> groups, Consumer<Entry> renderCustom) {
+        this.gui = gui;
+        this.tick = tick;
+        this.groups = groups;
+        this.renderCustom = renderCustom;
+    }
+
+    public void draw(String id, Runnable original) {
+        boolean draw = begin(id);
+        if (draw) original.run();
+        end(id, draw);
+    }
+
+    private boolean begin(String id) {
+        for (var entry : groups.get(id)) {
+            if (entry.name().equals(id)) break;
+            custom(entry);
+        }
+        return !EVENT_BUS.post(new RenderHudLayerEvent.Pre(gui, tick, id)).isCanceled();
+    }
+
+    private void end(String id, boolean drawn) {
+        if (drawn) EVENT_BUS.post(new RenderHudLayerEvent.Post(gui, tick, id));
+        boolean above = false;
+        for (var entry : groups.get(id)) {
+            if (above) custom(entry);
+            if (entry.name().equals(id)) above = true;
+        }
+    }
+
+    private void custom(Entry entry) {
+        if (EVENT_BUS.post(new RenderHudLayerEvent.Pre(gui, tick, entry.name())).isCanceled()) return;
+        renderCustom.accept(entry);
+        EVENT_BUS.post(new RenderHudLayerEvent.Post(gui, tick, entry.name()));
+    }
+
+    public boolean visible() { return visible; }
+
+    public void start(String id) {
+        active = id;
+        visible = begin(id);
+    }
+
+    // The two hotbar textures precede the crosshair, but the nine item draws follow the status bars.
+    public void crosshair() {
+        hotbarVisible = visible;
+        start(CROSSHAIR);
+    }
+
+    public void section(String name) {
+        if (name.equals("chat")) return; // wrapped outside the translated chat matrix
+        finish();
+        switch (name) {
+            case "bossHealth" -> start(BOSS_OVERLAY);
+            case "armor" -> start(ARMOR_LEVEL);
+            case "health" -> start(PLAYER_HEALTH);
+            case "food" -> start(FOOD_LEVEL);
+            case "mountHealth" -> start(VEHICLE_HEALTH);
+            case "air" -> start(AIR_LEVEL);
+            case "actionBar" -> {
+                active = HOTBAR;
+                visible = hotbarVisible;
+            }
+            case "jumpBar" -> start(JUMP_METER);
+            case "expBar" -> start(EXPERIENCE_BAR);
+            case "expLevel" -> start(EXPERIENCE_LEVEL);
+            case "playerList" -> start(PLAYER_LIST);
+        }
+    }
+
+    public void endSection() {
+        if (!CHAT.equals(active)) finish();
+    }
+
+    public void finish() {
+        if (active == null) return;
+        end(active, visible);
+        active = null;
+        visible = true;
+    }
+}

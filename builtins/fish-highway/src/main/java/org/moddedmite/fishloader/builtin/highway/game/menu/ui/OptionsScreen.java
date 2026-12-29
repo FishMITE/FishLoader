@@ -7,6 +7,7 @@ import net.minecraft.GuiOptions;
 import net.minecraft.GuiScreen;
 import net.minecraft.I18n;
 import net.xiaoyu233.fml.video.VideoScreen;
+import org.moddedmite.fishloader.builtin.highway.game.events.ScreenHooks;
 import org.lwjgl.input.Keyboard;
 
 import java.util.ArrayList;
@@ -18,7 +19,7 @@ import java.util.List;
  * and categorized sub-screen grid.
  */
 @SuppressWarnings("unchecked")
-public final class OptionsScreen extends GuiOptions {
+public final class OptionsScreen extends GuiOptions implements ScreenHooks.CachedButtons {
     private static final int ID_FOV = 10;
     private static final int ID_DIFFICULTY = 11;
     private static final int ID_SOUNDS = 100;
@@ -43,6 +44,13 @@ public final class OptionsScreen extends GuiOptions {
         super(parent, settings);
         this.parent = parent;
         this.settings = settings;
+    }
+
+    @Override
+    public void removeCachedButton(GuiButton button) {
+        entries.removeIf(entry -> entry.button == button);
+        footerButtons.removeIf(footer -> footer == button);
+        if (doneButton == button) doneButton = null;
     }
 
     @Override
@@ -224,6 +232,7 @@ public final class OptionsScreen extends GuiOptions {
             drawDefaultBackground();
         }
 
+        ScreenHooks.background(this);
         String hoveredTooltip = null;
         boolean inList = chrome.isMouseInList(mouseY);
 

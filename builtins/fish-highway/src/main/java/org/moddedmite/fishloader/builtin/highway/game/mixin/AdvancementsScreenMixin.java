@@ -66,7 +66,7 @@ public abstract class AdvancementsScreenMixin extends GuiScreen {
 
     @Override public void handleMouseInput() {
         super.handleMouseInput();
-        int wheel = Mouse.getDWheel();
+        int wheel = Mouse.getEventDWheel();
         if (wheel != 0) highway$screen.scroll(Integer.signum(wheel), isShiftKeyDown());
     }
 

@@ -15,8 +15,31 @@ net.neoforged.neoforge.client.event.RenderHudEvent$Post	game	client	false	-	getG
 net.neoforged.neoforge.client.event.RenderHudEvent$Pre	game	client	true	-	getGui()Lnet/minecraft/GuiIngame; getPartialTick()F
 net.neoforged.neoforge.client.event.RenderHudLayerEvent$Post	game	client	false	-	getGui()Lnet/minecraft/GuiIngame; getName()Ljava/lang/String; getPartialTick()F
 net.neoforged.neoforge.client.event.RenderHudLayerEvent$Pre	game	client	true	-	getGui()Lnet/minecraft/GuiIngame; getName()Ljava/lang/String; getPartialTick()F
+net.neoforged.neoforge.client.event.RenderTooltipEvent$Color	game	client	false	-	getBackground()I getBorderEnd()I getBorderStart()I getHeight()I getItemStack()Lnet/minecraft/ItemStack; getLines()Ljava/util/List; getScreen()Lnet/minecraft/GuiContainer; getSlot()Lnet/minecraft/Slot; getWidth()I getX()I getY()I hasTitle()Z setBackground(I)V setBorderEnd(I)V setBorderStart(I)V
+net.neoforged.neoforge.client.event.RenderTooltipEvent$Post	game	client	false	-	getHeight()I getItemStack()Lnet/minecraft/ItemStack; getLines()Ljava/util/List; getScreen()Lnet/minecraft/GuiContainer; getSlot()Lnet/minecraft/Slot; getWidth()I getX()I getY()I hasTitle()Z
+net.neoforged.neoforge.client.event.RenderTooltipEvent$Pre	game	client	true	-	getItemStack()Lnet/minecraft/ItemStack; getLines()Ljava/util/List; getScreen()Lnet/minecraft/GuiContainer; getSlot()Lnet/minecraft/Slot; getX()I getY()I hasTitle()Z setX(I)V setY(I)V
+net.neoforged.neoforge.client.event.ScreenEvent$CharacterTyped$Post	game	client	false	-	getCharacter()C getScreen()Lnet/minecraft/GuiScreen;
+net.neoforged.neoforge.client.event.ScreenEvent$CharacterTyped$Pre	game	client	true	-	getCharacter()C getScreen()Lnet/minecraft/GuiScreen;
 net.neoforged.neoforge.client.event.ScreenEvent$Closing	game	client	false	-	getScreen()Lnet/minecraft/GuiScreen;
+net.neoforged.neoforge.client.event.ScreenEvent$Init$Post	game	client	false	-	addButton(Lnet/minecraft/GuiButton;)V addButton(Lnet/minecraft/GuiButton;Ljava/lang/Runnable;)V getButtons()Ljava/util/List; getScreen()Lnet/minecraft/GuiScreen; removeButton(Lnet/minecraft/GuiButton;)V
+net.neoforged.neoforge.client.event.ScreenEvent$Init$Pre	game	client	true	-	addButton(Lnet/minecraft/GuiButton;)V addButton(Lnet/minecraft/GuiButton;Ljava/lang/Runnable;)V getButtons()Ljava/util/List; getScreen()Lnet/minecraft/GuiScreen; removeButton(Lnet/minecraft/GuiButton;)V
+net.neoforged.neoforge.client.event.ScreenEvent$KeyPressed$Post	game	client	false	-	getKeyCode()I getScreen()Lnet/minecraft/GuiScreen;
+net.neoforged.neoforge.client.event.ScreenEvent$KeyPressed$Pre	game	client	true	-	getKeyCode()I getScreen()Lnet/minecraft/GuiScreen;
+net.neoforged.neoforge.client.event.ScreenEvent$KeyReleased$Post	game	client	false	-	getKeyCode()I getScreen()Lnet/minecraft/GuiScreen;
+net.neoforged.neoforge.client.event.ScreenEvent$KeyReleased$Pre	game	client	true	-	getKeyCode()I getScreen()Lnet/minecraft/GuiScreen;
+net.neoforged.neoforge.client.event.ScreenEvent$MouseButtonPressed$Post	game	client	false	-	getButton()I getMouseX()I getMouseY()I getScreen()Lnet/minecraft/GuiScreen;
+net.neoforged.neoforge.client.event.ScreenEvent$MouseButtonPressed$Pre	game	client	true	-	getButton()I getMouseX()I getMouseY()I getScreen()Lnet/minecraft/GuiScreen;
+net.neoforged.neoforge.client.event.ScreenEvent$MouseButtonReleased$Post	game	client	false	-	getButton()I getMouseX()I getMouseY()I getScreen()Lnet/minecraft/GuiScreen;
+net.neoforged.neoforge.client.event.ScreenEvent$MouseButtonReleased$Pre	game	client	true	-	getButton()I getMouseX()I getMouseY()I getScreen()Lnet/minecraft/GuiScreen;
+net.neoforged.neoforge.client.event.ScreenEvent$MouseDragged$Post	game	client	false	-	getButton()I getDragTime()J getMouseX()I getMouseY()I getScreen()Lnet/minecraft/GuiScreen;
+net.neoforged.neoforge.client.event.ScreenEvent$MouseDragged$Pre	game	client	true	-	getButton()I getDragTime()J getMouseX()I getMouseY()I getScreen()Lnet/minecraft/GuiScreen;
+net.neoforged.neoforge.client.event.ScreenEvent$MouseScrolled$Post	game	client	false	-	getMouseX()I getMouseY()I getScreen()Lnet/minecraft/GuiScreen; getScrollDelta()I
+net.neoforged.neoforge.client.event.ScreenEvent$MouseScrolled$Pre	game	client	true	-	getMouseX()I getMouseY()I getScreen()Lnet/minecraft/GuiScreen; getScrollDelta()I
 net.neoforged.neoforge.client.event.ScreenEvent$Opening	game	client	true	-	getNewScreen()Lnet/minecraft/GuiScreen; getScreen()Lnet/minecraft/GuiScreen; setNewScreen(Lnet/minecraft/GuiScreen;)V
+net.neoforged.neoforge.client.event.ScreenEvent$Render$Background	game	client	false	-	getMouseX()I getMouseY()I getPartialTick()F getScreen()Lnet/minecraft/GuiScreen;
+net.neoforged.neoforge.client.event.ScreenEvent$Render$Foreground	game	client	false	-	getMouseX()I getMouseY()I getPartialTick()F getScreen()Lnet/minecraft/GuiScreen;
+net.neoforged.neoforge.client.event.ScreenEvent$Render$Post	game	client	false	-	getMouseX()I getMouseY()I getPartialTick()F getScreen()Lnet/minecraft/GuiScreen;
+net.neoforged.neoforge.client.event.ScreenEvent$Render$Pre	game	client	true	-	getMouseX()I getMouseY()I getPartialTick()F getScreen()Lnet/minecraft/GuiScreen;
 net.neoforged.neoforge.data.event.GatherDataEvent$Client	mod	common	false	-	createProvider(Ljava/util/function/Function;)Lnet/minecraft/data/DataProvider; getGenerator()Lnet/minecraft/data/DataGenerator; getLookupProvider()Ljava/util/concurrent/CompletableFuture;
 net.neoforged.neoforge.data.event.GatherDataEvent$Server	mod	common	false	-	createProvider(Ljava/util/function/Function;)Lnet/minecraft/data/DataProvider; getGenerator()Lnet/minecraft/data/DataGenerator; getLookupProvider()Ljava/util/concurrent/CompletableFuture;
 net.neoforged.neoforge.event.AddPackFindersEvent	mod	common	false	-	addRepositorySource(Lnet/minecraft/resources/Identifier;Ljava/nio/file/Path;Lnet/neoforged/neoforge/event/AddPackFindersEvent$Position;)V

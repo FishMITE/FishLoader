@@ -6,6 +6,7 @@ import net.minecraft.GuiButton;
 import net.minecraft.GuiScreen;
 import net.minecraft.Minecraft;
 import net.minecraft.Tessellator;
+import org.moddedmite.fishloader.builtin.highway.game.events.ScreenHooks;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
@@ -156,6 +157,7 @@ public final class ModernChrome extends Gui {
             screen.drawDefaultBackground();
             drawRect(0, listTop, width, listBottom, 0x66000000);
         }
+        ScreenHooks.background(screen);
     }
 
     public void drawHeaderAndFooterChrome() {

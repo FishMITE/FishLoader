@@ -8,6 +8,7 @@ import net.minecraft.GuiControls;
 import net.minecraft.GuiScreen;
 import net.minecraft.I18n;
 import net.minecraft.KeyBinding;
+import org.moddedmite.fishloader.builtin.highway.game.events.ScreenHooks;
 import org.lwjgl.input.Keyboard;
 
 import java.util.ArrayList;
@@ -18,7 +19,7 @@ import java.util.List;
  * and a scrollable Key Binds list with conflict highlighting.
  */
 @SuppressWarnings("unchecked")
-public final class ControlsScreen extends GuiControls {
+public final class ControlsScreen extends GuiControls implements ScreenHooks.CachedButtons {
     private static final int ID_MOUSE_SETTINGS = 1000;
     private static final int ID_TOUCHSCREEN = 1001;
     private static final int ID_DONE = 2000;
@@ -41,6 +42,14 @@ public final class ControlsScreen extends GuiControls {
         super(parent, settings);
         this.parent = parent;
         this.settings = settings;
+    }
+
+    @Override
+    public void removeCachedButton(GuiButton button) {
+        keyRows.removeIf(row -> row.button == button);
+        if (mouseButton == button) mouseButton = null;
+        if (touchscreenButton == button) touchscreenButton = null;
+        if (doneButton == button) doneButton = null;
     }
 
     @Override

@@ -203,6 +203,10 @@
   "client": [
     "events.HudEvents",
     "events.ClientEvents",
+    "events.ScreenEvents",
+    "events.ScreenRenderEvents",
+    "events.ContainerScreenEvents",
+    "events.TooltipRenderEvents",
     "events.TooltipEvents",
     "commands.NetClientHandlerMixin",
     "commands.GuiTextFieldMixin",

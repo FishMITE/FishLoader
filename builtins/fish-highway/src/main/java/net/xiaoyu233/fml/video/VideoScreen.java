@@ -12,6 +12,7 @@ import net.xiaoyu233.fml.config.VideoOption;
 import net.xiaoyu233.fml.config.VideoSettingsRegistry;
 import net.xiaoyu233.fml.config.VideoSettingsRegistry.*;
 import java.util.function.*;
+import org.moddedmite.fishloader.builtin.highway.game.events.ScreenHooks;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
@@ -36,7 +37,7 @@ import static net.xiaoyu233.fml.config.VideoOption.*;
  * interactive FPS slider, preset selector, and hover tooltips.
  */
 @SuppressWarnings("unchecked")
-public final class VideoScreen extends GuiVideoSettings {
+public final class VideoScreen extends GuiVideoSettings implements ScreenHooks.CachedButtons {
     private static final int DONE = 200, RESET = 201, APPLY = 202, CLASSIC = 203, PRESET = 205;
     private static final int EXTENSION = 300;
     private static final boolean MAC = System.getProperty("os.name", "").startsWith("Mac");
@@ -144,6 +145,12 @@ public final class VideoScreen extends GuiVideoSettings {
                 button.enabled = false;
             }
         }
+    }
+
+    @Override
+    public void removeCachedButton(GuiButton button) {
+        listEntries.removeIf(entry -> entry.button == button);
+        footerEntries.removeIf(entry -> entry.button == button);
     }
 
     @Override
@@ -461,7 +468,7 @@ public final class VideoScreen extends GuiVideoSettings {
     @Override
     public void handleMouseInput() {
         super.handleMouseInput();
-        int wheel = Mouse.getDWheel();
+        int wheel = Mouse.getEventDWheel();
         if (wheel != 0 && maxScroll() > 0) {
             scrollY -= Math.signum(wheel) * 24.0;
             clampScroll();
@@ -642,6 +649,7 @@ public final class VideoScreen extends GuiVideoSettings {
     public void drawScreen(int mouseX, int mouseY, float partialTick) {
         syncPositions();
         drawBackdrop(mouseX, mouseY, partialTick);
+        ScreenHooks.background(this);
 
         // Scrollable list area with scissor clipping
         String hoveredTooltip = null;

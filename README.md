@@ -24,6 +24,10 @@ Add these options to your launcher's JVM arguments, for example `-Dfish.renderer
 | `-Dfish.gametest.id=<id>` | Run a specific test by ID. |
 | `-Dfish.gametest.list=true` | List matching tests without running them. |
 
+## Mod development
+
+[FishHighway screen events (中文)](builtins/fish-highway/SCREEN_EVENTS.md) covers adding buttons, drawing overlays and handling client input.
+
 ## License
 
 FishLoader is licensed under the [GNU General Public License v3.0](LICENSE) (GPL-3.0-only). Third-party components retain their respective licenses.

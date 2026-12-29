@@ -6,6 +6,7 @@ import net.minecraft.GuiButton;
 import net.minecraft.GuiScreen;
 import net.minecraft.I18n;
 import net.minecraft.ScreenChatOptions;
+import org.moddedmite.fishloader.builtin.highway.game.events.ScreenHooks;
 import org.lwjgl.input.Keyboard;
 
 import java.util.ArrayList;
@@ -15,7 +16,7 @@ import java.util.List;
  * Minecraft 26.1-style Chat & Multiplayer Settings screen replacing ScreenChatOptions.
  */
 @SuppressWarnings("unchecked")
-public final class ChatOptionsScreen extends ScreenChatOptions {
+public final class ChatOptionsScreen extends ScreenChatOptions implements ScreenHooks.CachedButtons {
     private static final EnumOptions[] CHAT_OPTIONS = {
             EnumOptions.CHAT_VISIBILITY,
             EnumOptions.CHAT_COLOR,
@@ -48,6 +49,12 @@ public final class ChatOptionsScreen extends ScreenChatOptions {
         super(parent, settings);
         this.parent = parent;
         this.settings = settings;
+    }
+
+    @Override
+    public void removeCachedButton(GuiButton button) {
+        entries.removeIf(entry -> entry.button == button);
+        if (doneButton == button) doneButton = null;
     }
 
     @Override
