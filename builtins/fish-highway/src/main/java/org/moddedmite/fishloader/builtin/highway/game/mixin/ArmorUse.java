@@ -9,10 +9,11 @@ import net.minecraft.world.entity.EquipmentSlot;
 
 @Mixin(ItemArmor.class)
 abstract class ArmorUse {
-    @Inject(method="onItemRightClick", at=@At(value="INVOKE", target="Lnet/minecraft/EntityLiving;getEquipmentPosition(Lnet/minecraft/ItemStack;)I"), cancellable=true)
+    @Inject(method="onItemRightClick", at=@At("HEAD"), cancellable=true)
     private void fish$equip(EntityPlayer player, float partial, boolean ctrl, CallbackInfoReturnable<Boolean> ci) {
         var stack = player.getHeldItemStack();
-        if (stack == null || !((IItemStackExtension)(Object)stack).canEquip(
-                EquipmentSlot.fromArmorType(((ItemArmor)(Object)this).armorType), player)) ci.setReturnValue(false);
+        if (stack != null && stack.has(net.minecraft.core.component.DataComponents.EQUIPPABLE))
+            ci.setReturnValue(org.moddedmite.fishloader.builtin.highway.game.item.EquipmentRules.equip(player,player,stack));
+        else if (stack != null && stack.has(net.minecraft.core.component.DataComponents.MAX_STACK_SIZE)) ci.setReturnValue(false);
     }
 }

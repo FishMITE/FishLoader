@@ -43,7 +43,8 @@ public abstract class BreakStateMixin implements LootPacks.BreakAccess {
 
     @ModifyVariable(method = "createEntityItem", at = @At("HEAD"), argsOnly = true, ordinal = 0)
     private ItemStack highway$drop(ItemStack stack) {
-        return BlockItemState.capture(stack, highway$broken);
+        return org.moddedmite.fishloader.builtin.highway.game.item.WorldComponents.drop(
+                (BlockBreakInfo)(Object)this, BlockItemState.capture(stack, highway$broken));
     }
 
     @WrapOperation(method = {"dropBlockAsItself", "dropBlockAsEntityItem"}, at = {

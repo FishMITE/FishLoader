@@ -28,6 +28,74 @@ Mod 在注册阶段调用 `CraftingPacks.enable(modId)` 加载自带配方。世
 - 工作台保留偏移、水平镜像和 `fish:workbench_tier`。无序配方按格分配，重叠的候选会重新匹配。每个配方仅占一个原生索引位置。R196 的 `IRecipe.getComponents()` 每格只能返回一个示例，实际匹配与合成难度使用当前输入。
 - 普通合成每格消耗一件。堆叠数量谓词只控制是否匹配。机器需要按量消耗时，使用 `SizedIngredient` 或 `SizedFluidIngredient` 检查数量并在机器操作中扣料。
 
+## 产物组件与部分匹配
+
+有序合成、无序合成和熔炼都接受 `result.components`。下面的配方只接受模型数值中至少有一项达到 2 的铜锭，产物带有说明并移除默认自定义名称。
+
+```json
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [{
+    "neoforge:ingredient_type": "neoforge:components",
+    "items": "mite:copper_ingot",
+    "predicates": {
+      "minecraft:custom_model_data": { "floats": { "contains": [{ "min": 2 }] } }
+    }
+  }],
+  "result": {
+    "id": "minecraft:stick",
+    "components": {
+      "minecraft:lore": ["精制"],
+      "!minecraft:custom_name": {}
+    }
+  }
+}
+```
+
+- 原料的 `components` 精确比较所列值，`predicates` 额外检查部分字段，两者必须同时满足。`strict` 只针对精确组件列表。物品谓词和配方原料共用部分匹配规则。
+- `minecraft:container` 的 `items` 以及 `minecraft:custom_model_data` 的 `floats`、`flags`、`strings`、`colors` 可使用 `size`、`contains` 和 `count`。例如 `{"items":{"count":[{"test":{"count":{"min":3}},"count":1}]}}` 要求恰好一格至少有三件物品。空格不计入数量。
+- `predicates` 按谓词注册名解码。范围字段支持数值或含 min、max 的对象。书页、烟花爆炸、药水自定义效果、装备属性、地图标记、消耗效果及格挡减免使用集合条件。要比较完整列表，请在 `components` 里写完整组件值。
+- 仅检查组件存在时可以写 `"minecraft:custom_name": {}`。有同名专用谓词时用 `"?minecraft:enchantments": {}` 明确要求组件存在。生成器的 `any(type)` 会处理这个区别。实体、方块和物品条件的 `components` 与 `predicates` 位于同一层。
+- 产物从物品默认组件开始，一次应用全部改动。删除键的值须为 `{}`。同一组件不能同时设置与删除。配方数量一般为 1 至 64，显式指定 `minecraft:max_stack_size` 时可提高到 127。加载时还会检查成品实际堆叠上限。
+- 数据生成器的三种配方构建器都支持 `.component(Identifier.parse("minecraft:lore"), Codec.STRING.listOf(), List.of("精制"))` 和 `.removeComponent(Identifier.parse("minecraft:custom_name"))`。生成时无需启动游戏注册表。
+
+### 类型化条件与数据生成
+
+下面的原料要求至少一个带拖尾的星形爆炸，且飞行时长至少为两刻。
+
+```json
+{
+  "neoforge:ingredient_type": "neoforge:components",
+  "items": "minecraft:firework_rocket",
+  "predicates": {
+    "minecraft:fireworks": {
+      "flight_duration": { "min": 2 },
+      "explosions": { "contains": [{ "shape": "star", "has_trail": true }] }
+    }
+  }
+}
+```
+
+下例在无游戏注册表时使用注册名和 Codec 生成配方。输入需要至少 10 刻的指定组冷却，产物设置为同组 25 刻。生成后的原料也能传给有序合成的 define 和熔炼的 smelting。
+
+```java
+var group = Identifier.parse("example:drink");
+var key = new ComponentData.Key<>(Identifier.parse("minecraft:use_cooldown"), UseCooldown.CODEC);
+var rules = DataComponentMatchers.builder()
+        .partial(DataComponentPredicates.USE_COOLDOWN,
+                new UseCooldownPredicate(MinMaxBounds.Ints.atLeast(10), Optional.of(group)))
+        .build();
+var input = new ComponentData().ingredient(Identifier.parse("example:small_drink"), rules);
+ShapelessRecipeBuilder.shapeless(Identifier.parse("example:large_drink"))
+        .requires(input)
+        .component(key, new UseCooldown(25, Optional.of(group)))
+        .save(output);
+```
+
+`ComponentData` 在 net.minecraft.data.recipes 下。运行期可直接使用 `DataComponentType<T>`、`DataComponentPatch` 和 `DataComponentExactPredicate`。精确条件与原料补丁不能重复指定同一个组件。生成物品与标签引用时沿用当前配方的加载条件。战利品的 `SetComponentsFunction.setComponents` 接受同样的 ComponentData 或补丁。
+
+`DataComponentIngredient.of(rules, items)` 和 `DataComponentFluidIngredient.of(rules, fluids)` 从匹配器构造运行期原料。部分条件不会自动合成符合要求的示例栈，需要精确控制显示时使用自定义展示。
+
 ## 配方优先级
 
 在 `data/neoforge/recipe_priorities.json` 中声明覆盖。各数据包从低到高依次合并，`replace` 为 true 时清空低层条目。移除覆盖并重载即可恢复。

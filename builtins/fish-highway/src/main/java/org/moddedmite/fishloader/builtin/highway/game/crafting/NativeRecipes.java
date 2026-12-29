@@ -21,6 +21,8 @@ public final class NativeRecipes {
         static final Map<Integer,Identifier> slots = new HashMap<>();
         static {
             entries.put(Identifier.parse("minecraft:native/repair"), CraftingRecipe.REPAIR);
+            var books = new BookCopyRecipe();
+            entries.put(Identifier.parse("minecraft:native/book_cloning"), new CraftingRecipe(books, 0, books.getComponents()));
             for (Object obj : CraftingManager.getInstance().getRecipeList()) {
                 var recipe = (IRecipe)obj;
                 add(entries, recipe);

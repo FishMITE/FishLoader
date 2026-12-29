@@ -29,8 +29,11 @@ public abstract class ExplosionLootMixin {
     @WrapOperation(method = "doExplosionB", at = {
             @At(value = "INVOKE", target = "Lnet/minecraft/Block;dropBlockAsEntityItem(Lnet/minecraft/BlockBreakInfo;)I")})
     private int highway$dispatchLoot(Block block, BlockBreakInfo info, Operation<Integer> original) {
-        Integer count = LootPacks.dropBlock(block,info);
-        return count == null ? LootPacks.nativeBlock(block, info, () -> original.call(block,info)) : count;
+        return org.moddedmite.fishloader.builtin.highway.game.item.WorldComponents.harvest(info.tile_entity,
+                net.neoforged.neoforge.common.extensions.IBlockEntityExtension.DropCause.EXPLOSION, () -> {
+                    Integer count = LootPacks.dropBlock(block,info);
+                    return count == null ? LootPacks.nativeBlock(block, info, () -> original.call(block,info)) : count;
+                });
     }
 
     @Shadow private World worldObj;

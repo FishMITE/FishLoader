@@ -1,6 +1,9 @@
 package net.minecraft.world.item.crafting;
 
+import static net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.nativeValues;
 import net.minecraft.*;
+import static net.minecraft.core.component.MiteDataComponents.*;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.common.extensions.*;
@@ -9,7 +12,41 @@ import net.neoforged.neoforge.common.extensions.*;
 public final class MiteRules {
     private MiteRules() {}
     public static IItemExtension item(ItemStack stack) { return (IItemExtension)stack.getItem(); }
+    public static boolean skillsAllowed(EntityPlayer player, int mask) {
+        return mask == 0 || player == null || !player.worldObj.areSkillsEnabled()
+                || player.hasAllOfTheseSkills(mask);
+    }
+
     public record Harvest(ItemStack tool, BlockState state, World world, BlockPos pos, EntityPlayer player) {
+        public int level(int original) {
+            var material = tool.get(MATERIAL);
+            if (material != null) original = ((IMaterialExtension)material).getToolHarvestLevel();
+            return item(tool).getToolHarvestLevel(this, tool.getOrDefault(HARVEST_LEVEL, original));
+        }
+
+        public boolean skilled() {
+            return skillsAllowed(player, tool.getOrDefault(HARVEST_REQUIREMENTS, 0));
+        }
+
+        public boolean effective(boolean original) {
+            var profile = tool.get(DataComponents.TOOL);
+            if (profile == null && nativeValues(tool.getItem()).has(DataComponents.TOOL)) return false;
+            if (profile != null && !profile.blocks().isEmpty()) {
+                var block = state.getBlock();
+                int base = tool.getItem() instanceof ItemTool t ? t.getMaterialHarvestLevel() : 0;
+                original = profile.matches(block) && level(base) >= requiredLevel(block.getMinHarvestLevel(state.getMetadata()));
+            }
+            return skilled() && item(tool).isToolEffective(this, original);
+        }
+
+        public float speed(float original, boolean effective) {
+            var profile = tool.get(DataComponents.TOOL);
+            if (profile != null && effective && !profile.equals(nativeValues(tool.getItem()).get(DataComponents.TOOL)))
+                original = profile.speed();
+            float adjusted = item(tool).getToolEfficiency(this, original);
+            return Float.isFinite(adjusted) ? Math.max(0, adjusted) : original;
+        }
+
         public int requiredLevel(int nativeLevel) {
             return ((IBlockExtension)state.getBlock()).getRequiredHarvestLevel(this,nativeLevel);
         }
@@ -28,7 +65,7 @@ public final class MiteRules {
                 if (stack == null) continue;
                 float cost = stack.getCraftingDifficultyAsComponent();
                 if (cost < 0) cost = stack.getItem().getLowestCraftingDifficultyToProduce();
-                float adjusted = item(stack).getComponentDifficulty(stack, cost);
+                float adjusted = item(stack).getComponentDifficulty(stack, stack.getOrDefault(COMPONENT_DIFFICULTY, cost));
                 if (adjusted == cost) continue;
                 if (adjusted >= 0 && adjusted < Float.MAX_VALUE) delta += adjusted;
                 if (cost >= 0 && cost < Float.MAX_VALUE) delta -= cost;
@@ -41,13 +78,15 @@ public final class MiteRules {
             return custom==null ? Block.workbench : custom;
         }
         public boolean skills(boolean allowed) {
-            boolean result=item(output).meetsCraftingSkills(this,allowed);
+            boolean result=item(output).meetsCraftingSkills(this,allowed
+                    && skillsAllowed(player, output.getOrDefault(CRAFTING_SKILL, 0)));
             return player==null ? result : ((IPlayerExtension)player).meetsCraftingSkills(this,result);
         }
         public float difficulty(EnumQuality quality) {
+            Float base = output.get(CRAFTING_DIFFICULTY);
             float delta = componentDelta();
-            float adjusted = delta == 0 ? recipe.getQualityAdjustedDifficulty(quality)
-                    : CraftingResult.getQualityAdjustedDifficulty(Math.max(0, recipe.getUnmodifiedDifficulty() + delta),
+            float adjusted = base == null && delta == 0 ? recipe.getQualityAdjustedDifficulty(quality)
+                    : CraftingResult.getQualityAdjustedDifficulty(Math.max(0, (base == null ? recipe.getUnmodifiedDifficulty() : base) + delta),
                             recipe.quality_override == null ? quality : recipe.quality_override);
             float value = item(output).getCraftingDifficulty(this, adjusted);
             if (!Float.isFinite(value)) throw new IllegalArgumentException("Non-finite crafting difficulty");
@@ -62,14 +101,14 @@ public final class MiteRules {
     }
     public record Repair(ItemStack base, ItemStack ingredient, EntityPlayer player, BlockAnvil anvil) {
         public boolean skills(boolean allowed) {
-            boolean result=item(base).meetsRepairSkills(this,allowed);
+            boolean result=item(base).meetsRepairSkills(this,allowed && skillsAllowed(player, base.getOrDefault(REPAIR_SKILL, 0)));
             return player==null ? result : ((IPlayerExtension)player).meetsRepairSkills(this,result);
         }
         public EnumQuality qualityLimit(EnumQuality limit) { return item(base).getRepairQualityLimit(this,limit); }
         public ItemStack finish(ItemStack result) {
             if (result==null) return null;
             int damage=base.getItemDamage();
-            int restored=item(base).getRepairAmount(this,damage-result.getItemDamage());
+            int restored=item(base).getRepairAmount(this,base.getOrDefault(REPAIR_AMOUNT,damage-result.getItemDamage()));
             if (restored != damage-result.getItemDamage()) result.setItemDamage((int)Math.clamp((long)damage-restored,0,result.getMaxDamage()));
             return item(base).getRepairResult(this,result);
         }
@@ -79,19 +118,56 @@ public final class MiteRules {
         Item source=stack.getItem();
         var base=new Food(source.getNutrition(),source.getSatiation(player),source.getProtein(),
                 source.getEssentialFats(),source.getPhytonutrients(),source.getSugarContent(),source.getInsulinResponse());
+        var food = stack.get(DataComponents.FOOD);
+        var nutrients = stack.get(NUTRITION);
+        var defaults = nativeValues(stack);
+        if (food == null && defaults.has(DataComponents.FOOD)) return new Food(0,0,0,0,0,0,0);
+        if (java.util.Objects.equals(food, defaults.get(DataComponents.FOOD))) food = null; // retain player-dependent sugar metabolism
+        if (nutrients != null && nutrients.equals(defaults.get(NUTRITION))) nutrients = null;
+        else if (nutrients == null && defaults.has(NUTRITION)) nutrients = new DataComponents.Nutrients(0,0,0,0,0);
+        if (food != null || nutrients != null) base = new Food(
+                food == null ? base.nutrition() : food.nutrition(), food == null ? base.satiation() : food.satiation(),
+                nutrients == null ? base.protein() : nutrients.protein(), nutrients == null ? base.fats() : nutrients.fats(),
+                nutrients == null ? base.phytonutrients() : nutrients.phytonutrients(),
+                nutrients == null ? base.sugar() : nutrients.sugar(), nutrients == null ? base.insulin() : nutrients.insulin());
         var value=item(stack).getFoodValues(stack,player,base);
         return player==null ? value : ((IPlayerExtension)player).getFoodValues(stack,value);
     }
+    public record Fuel(int burnTime, int heatLevel) {}
+
+    public static Fuel fuel(ItemStack stack) {
+        if (stack == null) return null;
+        var inherited = org.moddedmite.fishloader.builtin.highway.game.registry.datamaps.MiteDataMaps.fuel(stack);
+        var ticks = stack.get(DataComponents.COOKING_FUEL);
+        var heat = stack.get(FURNACE_FUEL);
+        var nativeTicks = nativeValues(stack).get(DataComponents.COOKING_FUEL);
+        if (nativeTicks != null && ticks == null) return new Fuel(0, 0);
+        if (nativeTicks != null && nativeTicks.equals(ticks)) ticks = null;
+        if (ticks == null && heat == null) return inherited == null ? null : new Fuel(inherited.burnTime(), inherited.heatLevel());
+        int duration = ticks != null ? ticks : inherited != null ? inherited.burnTime() : stack.getItem().getBurnTime(stack);
+        int temperature = heat != null ? heat : inherited != null ? inherited.heatLevel() : stack.getItem().getHeatLevel(stack);
+        if (heat == null && temperature <= 0 && duration > 0) temperature = 1;
+        return duration <= 0 || temperature <= 0 ? new Fuel(0, 0) : new Fuel(duration, temperature);
+    }
+
     public static int minimumHeat(ItemStack stack) {
         var recipe=org.moddedmite.fishloader.builtin.highway.game.crafting.CraftingPacks.smeltingHolder(stack);
         return minimumHeat(stack,recipe==null ? 1 : recipe.value().definition().heatLevel());
     }
     public static int minimumHeat(ItemStack stack,int recipeHeat) {
         int heat=Math.max(recipeHeat,TileEntityFurnace.getHeatLevelRequired(stack.itemID));
-        return Math.max(1,item(stack).getMinimumSmeltingHeat(stack,heat));
+        return Math.max(1,item(stack).getMinimumSmeltingHeat(stack,Math.max(heat, stack.getOrDefault(MINIMUM_HEAT, 1))));
     }
     public static boolean accepts(ItemStack stack,BlockFurnace furnace) {
         return stack!=null && (furnace==null || item(stack).canSmeltIn(stack,furnace)
                 && ((IBlockExtension)furnace).acceptsSmeltingInput(stack));
+    }
+
+    public static int harvestWear(ItemStack stack, BlockBreakInfo info) {
+        var profile = stack.get(DataComponents.TOOL);
+        if (profile == null) return 0;
+        int wear = profile.damagePerBlock();
+        if (wear < 0) wear = stack.getItem() instanceof ItemTool tool ? tool.getToolDecayFromBreakingBlock(info) : 0;
+        return Math.max(0, item(stack).getHarvestWear(stack, info, wear));
     }
 }

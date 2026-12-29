@@ -127,14 +127,13 @@ public final class BucketResourceHandler extends ItemAccessResourceHandler<Fluid
         var family = FAMILIES.get(owner.getItem());
         if (family == null || (amount != 0 && amount != FluidInstance.BUCKET_VOLUME)) return ItemResource.EMPTY;
         var replacement = new ItemStack(amount == 0 ? family.empty : family.filled(resource.value()));
-        var original = owner.toStack();
-        replacement.stackTagCompound = original.stackTagCompound;
+        // Apply the source patch first so it cannot restore a drained bucket's fluid tag.
+        replacement.applyComponents(owner.getComponentsPatch());
         if (replacement.getItem() instanceof SharedBucketItem shared)
             shared.setFluid(replacement, (FlowingFluid) resource.value());
         else if (owner.getItem() instanceof SharedBucketItem shared)
             shared.clearFluid(replacement);
-        if (original.isArtifact()) replacement.setAsArtifact();
-        return ItemResource.of(replacement).withMergedPatch(owner.getComponentsPatch());
+        return ItemResource.of(replacement);
     }
 
     protected int getCapacity(int index, FluidResource resource) { return FluidInstance.BUCKET_VOLUME; }

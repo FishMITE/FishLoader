@@ -28,9 +28,11 @@ public abstract class AnvilMenu implements AnvilWork {
     // Allow native book processing while retaining all native eligibility checks.
     @Redirect(method="updateRepairOutput", at=@At(value="INVOKE", target="Lnet/minecraft/ItemStack;isEnchantable()Z"))
     private boolean fish$bookTarget(ItemStack stack) {
-        if (EnchantmentHelper.getDataEnchantments(stack, false).levels().isEmpty()) return stack.isEnchantable();
+        if (EnchantmentHelper.definitionEntries(stack, false).levels().isEmpty()) return stack.isEnchantable();
         var copy = stack.copy();
-        EnchantmentHelper.setDataEnchantments(copy, false, ItemEnchantments.EMPTY);
+        var levels = EnchantmentHelper.getDataEnchantments(copy, false);
+        for (var id : EnchantmentHelper.definitionEntries(copy, false).levels().keySet()) levels = levels.with(id, 0);
+        EnchantmentHelper.setDataEnchantments(copy, false, levels);
         return copy.isEnchantable();
     }
 
@@ -54,13 +56,13 @@ public abstract class AnvilMenu implements AnvilWork {
             fish$repairPreview=copyItemStack(proposed);
         }
         if (right != null && right.getItem() == Item.enchantedBook
-                && (!EnchantmentHelper.getDataEnchantments(right, true).levels().isEmpty()
-                || !EnchantmentHelper.getDataEnchantments(left, false).levels().isEmpty())) {
+                && (!EnchantmentHelper.definitionEntries(right, true).levels().isEmpty()
+                || !EnchantmentHelper.definitionEntries(left, false).levels().isEmpty())) {
             fish$definitions = EnchantmentHelper.registries();
             proposed = EnchantmentHelper.mergeBook(fish$definitions, left, right, original);
             count = 1;
         } else if (right != null && right.getItem() == Item.bottleOfDisenchanting
-                && !EnchantmentHelper.getDataEnchantments(left, false).levels().isEmpty()) {
+                && !EnchantmentHelper.definitionEntries(left, false).levels().isEmpty()) {
             proposed = original == null ? left.copy() : original.copy();
             EnchantmentHelper.setDataEnchantments(proposed, false, ItemEnchantments.EMPTY);
             count = 1;

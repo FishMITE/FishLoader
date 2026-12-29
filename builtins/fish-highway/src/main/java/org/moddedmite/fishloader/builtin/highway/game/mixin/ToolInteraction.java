@@ -18,7 +18,19 @@ abstract class ToolInteraction {
             target = "Lnet/minecraft/Item;onItemRightClick(Lnet/minecraft/EntityPlayer;FZ)Z"))
     private boolean highway$use(Item item, EntityPlayer player, float partial, boolean ctrl,
                                Operation<Boolean> original, @Local(argsOnly = true) RaycastCollision hit) {
+        return org.moddedmite.fishloader.builtin.highway.game.item.ItemUse.run(player, player.getHeldItemStack(), false,
+                () -> highway$perform(item, player, partial, ctrl, original, hit));
+    }
+
+    @org.spongepowered.asm.mixin.Unique
+    private boolean highway$perform(Item item, EntityPlayer player, float partial, boolean ctrl,
+                                    Operation<Boolean> original, RaycastCollision hit) {
         if (player.getHeldItemStack() != null) {
+            var held = player.getHeldItemStack();
+            if ((hit == null || !hit.isBlock()) && !(item instanceof ItemArmor)
+                    && org.moddedmite.fishloader.builtin.highway.game.item.EquipmentRules.equip(player, player, held)) return true;
+            if (held.has(net.minecraft.core.component.DataComponents.BLOCKS_ATTACKS)
+                    && !held.has(net.minecraft.core.component.DataComponents.CONSUMABLE)) return player.setHeldItemInUse();
             Boolean bucket = net.neoforged.neoforge.transfer.fluid.FluidUtil.useBucket(player,partial,ctrl);
             if (bucket != null) return bucket;
             if (hit == null || !hit.isBlock()) return original.call(item,player,partial,ctrl);
@@ -48,10 +60,19 @@ abstract class ToolInteraction {
     @WrapOperation(method = "checkForEntityInteraction", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/ItemStack;tryEntityInteraction(Lnet/minecraft/Entity;Lnet/minecraft/EntityPlayer;)Z"))
     private boolean highway$interact(ItemStack stack, Entity target, EntityPlayer player, Operation<Boolean> original) {
+        if (net.minecraft.world.item.ItemCooldowns.of(player).isOnCooldown(stack)) return false;
+        return org.moddedmite.fishloader.builtin.highway.game.item.ItemUse.run(player, stack, false,
+                () -> highway$performInteraction(stack, target, player, original));
+    }
+
+    @org.spongepowered.asm.mixin.Unique
+    private boolean highway$performInteraction(ItemStack stack, Entity target, EntityPlayer player, Operation<Boolean> original) {
         var result = ((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)stack)
                 .onEntityInteract(player, target);
         if (result == ToolUseResult.DENY) player.cancelRightClick();
         if (result != ToolUseResult.PASS) return true;
+        if (target instanceof EntityLivingBase living
+                && org.moddedmite.fishloader.builtin.highway.game.item.EquipmentRules.equip(player, living, stack)) return true;
         Item item = stack.getItem();
         return original.call(stack, target, player) || (!(item instanceof ItemShears)
                 && stack.getItem() == item && Shearing.attempt(target, player, stack));

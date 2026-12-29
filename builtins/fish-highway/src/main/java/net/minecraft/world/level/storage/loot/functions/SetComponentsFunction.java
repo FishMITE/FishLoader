@@ -1,5 +1,7 @@
 package net.minecraft.world.level.storage.loot.functions;
 
+import net.minecraft.data.recipes.ComponentData;
+
 import com.google.gson.JsonElement;
 import com.mojang.serialization.*;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -41,7 +43,23 @@ public final class SetComponentsFunction extends LootItemConditionalFunction {
     }
 
     public static <T> LootItemConditionalFunction.Builder<?> setComponent(DataComponentType<T> type, T value) {
-        return Runtime.of(type, value);
+        return setComponents(new ComponentData().set(type, value));
+    }
+
+    public static <T> LootItemConditionalFunction.Builder<?> setComponent(ComponentData.Key<T> key, T value) {
+        return setComponents(new ComponentData().set(key, value));
+    }
+
+    public static LootItemConditionalFunction.Builder<?> removeComponent(DataComponentType<?> type) {
+        return setComponents(new ComponentData().remove(type));
+    }
+
+    public static LootItemConditionalFunction.Builder<?> setComponents(DataComponentPatch patch) {
+        return setComponents(new ComponentData().apply(patch));
+    }
+
+    public static LootItemConditionalFunction.Builder<?> setComponents(ComponentData values) {
+        return setComponents(values.entries());
     }
 
     public static LootItemConditionalFunction.Builder<?> setComponents(Map<String, JsonElement> entries) {
@@ -57,30 +75,12 @@ public final class SetComponentsFunction extends LootItemConditionalFunction {
     @Override public LootItemFunctionType<SetComponentsFunction> getType() { return LootRegistries.SET_COMPONENTS; }
 
     private static final class Runtime {
-        static <T> LootItemConditionalFunction.Builder<?> of(DataComponentType<T> type, T value) {
-            var id = net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE.getKey(type);
-            if (id == null) throw new IllegalArgumentException("Unregistered data component type: " + type);
-            var json = type.codec().encodeStart(JsonOps.INSTANCE, value).getOrThrow();
-            return setComponent(id, json);
-        }
-
         static ItemStack apply(ItemStack stack, Map<String, JsonElement> entries) {
-            var patch = DataComponentPatch.builder();
-            for (var e : entries.entrySet()) {
-                String key = e.getKey();
-                boolean remove = key.startsWith("!");
-                var id = Identifier.parse(remove ? key.substring(1) : key);
-                var type = net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE.getValue(id);
-                if (type == null) throw new IllegalArgumentException("Unknown data component type: " + id);
-                if (remove) patch.remove(type);
-                else decode(patch, type, e.getValue());
-            }
-            ((MutableDataComponentHolder) stack).applyComponents(patch.build());
+            var values = new LinkedHashMap<String, Dynamic<?>>();
+            entries.forEach((key, value) -> values.put(key, new Dynamic<>(JsonOps.INSTANCE, value)));
+            var patch = net.neoforged.neoforge.common.crafting.IngredientComponents.decode(values);
+            ((MutableDataComponentHolder) stack).applyComponents(patch);
             return stack;
-        }
-
-        private static <T> void decode(DataComponentPatch.Builder patch, DataComponentType<T> type, JsonElement json) {
-            patch.set(type, type.codec().parse(JsonOps.INSTANCE, json).getOrThrow());
         }
     }
 }

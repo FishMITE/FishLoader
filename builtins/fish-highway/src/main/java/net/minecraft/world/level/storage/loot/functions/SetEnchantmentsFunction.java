@@ -58,19 +58,18 @@ public final class SetEnchantmentsFunction extends LootItemConditionalFunction {
             for (var entry : enchantments.entrySet()) {
                 var id = entry.getKey();
                 int level = entry.getValue().getInt(context);
-                var legacy = BuiltInRegistries.ENCHANTMENT.getValue(id);
-                if (legacy != null) {
-                    int current = stored ? 0 : ((IItemStackExtension) (Object) stack).getEnchantmentLevel(legacy);
-                    int next = Math.max(0, add ? current + level : level);
-                    if (next > 0) {
-                        if (stored) Item.enchantedBook.addEnchantment(stack, new net.minecraft.EnchantmentData(legacy, next));
-                        else stack.addEnchantment(legacy, next);
-                    }
-                } else {
-                    var current = EnchantmentHelper.getDataEnchantments(stack, stored).level(id);
-                    int next = Math.max(0, add ? current + level : level);
-                    if (next > 0) EnchantmentHelper.apply(context.getResolver(), stack, id, next);
+                var current = EnchantmentHelper.getDataEnchantments(stack, stored);
+                int next = (int) Math.clamp((add ? (long) current.level(id) : 0L) + level, 0, Short.MAX_VALUE);
+                if (next == current.level(id)) continue;
+                if (next > 0 && BuiltInRegistries.ENCHANTMENT.getValue(id) != null) {
+                    next = ((net.neoforged.neoforge.common.extensions.IItemExtension) stack.getItem())
+                            .applyEnchantments(stack, BuiltInRegistries.ENCHANTMENT.getValue(id), next);
+                    if (next <= 0) continue;
+                } else if (next > current.level(id)) {
+                    EnchantmentHelper.apply(context.getResolver(), stack, id, next);
+                    continue;
                 }
+                EnchantmentHelper.setDataEnchantments(stack, stored, current.with(id, next));
             }
             return stack;
         }

@@ -1,5 +1,9 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.events;
 
+import com.llamalad7.mixinextras.sugar.Share;
+import com.llamalad7.mixinextras.sugar.ref.LocalRef;
+import net.minecraft.world.item.component.DeathProtection;
+
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
@@ -172,20 +176,26 @@ public abstract class LivingEvents {
 
     @ModifyVariable(method="attackEntityFromHelper", index=5, at=@At(value="INVOKE",
             target="Lnet/minecraft/EntityDamageResult;startTrackingHealth(F)V"))
-    private float fish$finalDamage(float vanilla) {
+    private float fish$finalDamage(float vanilla, @Share("highwayProtection") LocalRef<DeathProtection> protection) {
         var self = (EntityLivingBase)(Object)this;
         // A fully absorbed hit and fractional Pre overrides must survive R196's one-point floor.
         float loss = fish$hit.getNewDamage();
-        if (self.getHealth() > 0 && loss >= self.getHealth()
-                && EVENT_BUS.post(new LivingDeathEvent(self, fish$hit.getSource())).isCanceled())
-            return Math.max(0, self.getHealth() - 1);
+        if (self.getHealth() > 0 && loss >= self.getHealth()) {
+            protection.set(DeathProtection.consume(self, fish$hit.getSource()));
+            if (protection.get() != null || EVENT_BUS.post(new LivingDeathEvent(self, fish$hit.getSource())).isCanceled())
+                return Math.max(0, self.getHealth() - 1);
+        }
         return loss;
     }
 
     @Inject(method="attackEntityFromHelper", at=@At(value="INVOKE", shift=At.Shift.AFTER,
             target="Lnet/minecraft/EntityDamageResult;finishTrackingHealth(F)Lnet/minecraft/EntityDamageResult;"))
-    private void fish$postDamage(Damage damage, EntityDamageResult result, CallbackInfoReturnable<EntityDamageResult> ci) {
+    private void fish$postDamage(Damage damage, EntityDamageResult result, CallbackInfoReturnable<EntityDamageResult> ci, @Share("highwayProtection") LocalRef<DeathProtection> protection) {
         var self = (EntityLivingBase)(Object)this;
+        if (protection.get() != null) {
+            self.setHealth(1);
+            for (var effect : protection.get().deathEffects()) effect.apply(self);
+        }
         fish$hit.setNewDamage(result.getAmountOfHealthLost());
         var post = new LivingDamageEvent.Post(self, fish$hit);
         if (result.entityLostHealth()) ((net.neoforged.neoforge.common.extensions.ILivingEntityExtension)self).onDamageTaken(fish$hit);

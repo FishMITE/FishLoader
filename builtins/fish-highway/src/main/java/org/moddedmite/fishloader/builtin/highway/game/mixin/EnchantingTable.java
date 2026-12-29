@@ -147,4 +147,14 @@ public abstract class EnchantingTable {
             @com.llamalad7.mixinextras.sugar.Share("power") com.llamalad7.mixinextras.sugar.ref.LocalDoubleRef power) {
         result.setReturnValue(Math.max(0, (int)power.get()));
     }
+
+    @Redirect(method="calcEnchantmentLevelsForSlot", at=@At(value="INVOKE", target="Lnet/minecraft/Item;getItemEnchantability()I"))
+    private int highway$value(Item item, java.util.Random random, int slot, int shelves, ItemStack stack) {
+        return net.minecraft.world.item.enchantment.EnchantmentHelper.enchantability(stack);
+    }
+
+    @Redirect(method="calcEnchantmentLevelsForSlot", at=@At(value="INVOKE", target="Lnet/minecraft/EnchantmentHelper;getEnchantmentLevelsAlteredByItemEnchantability(ILnet/minecraft/Item;)I"))
+    private int highway$power(int power, Item item, java.util.Random random, int slot, int shelves, ItemStack stack) {
+        return net.minecraft.world.item.enchantment.EnchantmentHelper.adjustedPower(power, stack);
+    }
 }

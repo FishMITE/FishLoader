@@ -6,6 +6,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
 
 public interface IPlayerExtension {
+    default net.minecraft.world.item.ItemCooldowns getCooldowns() {
+        return net.minecraft.world.item.ItemCooldowns.of((EntityPlayer)this);
+    }
     default boolean isFakePlayer() { return false; }
 
     default boolean hasCorrectToolForDrops(BlockState state, World level, BlockPos pos) {

@@ -7,7 +7,7 @@ public final class RegistryHandshake {
     public static final String PAYLOAD = "fish-payload/1";
     public interface PayloadPeer { List<String> getSignatures(); }
 
-    public static final int PROTOCOL = 13;
+    public static final int PROTOCOL = 14;
     private static final String PREFIX = "fish-highway/";
     private static final ClassValue<RegistryHandshake> GAMES = new ClassValue<>() {
         @Override protected RegistryHandshake computeValue(Class<?> type) { return new RegistryHandshake(); }

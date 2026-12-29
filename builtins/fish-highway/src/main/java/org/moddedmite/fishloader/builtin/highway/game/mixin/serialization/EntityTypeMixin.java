@@ -21,12 +21,15 @@ public abstract class EntityTypeMixin {
             target = "Lnet/minecraft/Entity;readFromNBT(Lnet/minecraft/NBTTagCompound;)V"))
     private NBTTagCompound highway$omitAttachments(NBTTagCompound tag) {
         tag.removeTag(AttachmentHolder.ATTACHMENTS_NBT_KEY);
+        tag.removeTag("HighwayComponents");
         return tag;
     }
 
     @org.spongepowered.asm.mixin.injection.Inject(method = "copyDataFrom", at = @At("RETURN"))
     private void highway$copyAttachments(Entity from, boolean keep,
             org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        ((org.moddedmite.fishloader.builtin.highway.game.item.WorldComponents.Carrier)this)
+                .highway$worldComponents().copyFrom(from, false);
         ((net.neoforged.neoforge.common.extensions.IEntityExtension)this).copyAttachmentsFrom(from, false);
     }
 }

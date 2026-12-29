@@ -217,7 +217,11 @@ public final class ItemMeshes {
     }
 
     private static int rgb(ItemStack stack,int tint,boolean glint) {
-        return glint?0x613099:tint<0?-1:stack.getItem().getColorFromItemStack(stack,tint);
+        if (glint) return 0x613099;
+        if (tint < 0) return -1;
+        var data = stack.get(net.minecraft.core.component.DataComponents.CUSTOM_MODEL_DATA);
+        return data != null && tint < data.colors().size() ? data.colors().get(tint)
+                : stack.getItem().getColorFromItemStack(stack, tint);
     }
 
     private static void color(ItemStack stack,int tint,boolean glint) {

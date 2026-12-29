@@ -16,6 +16,17 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 
 public interface IItemStackExtension {
+    default boolean matchesComponents(net.minecraft.advancements.criterion.DataComponentMatchers matchers,
+                                      HolderLookup.Provider lookup) {
+        return matchers.test(stack(), lookup);
+    }
+
+    default ItemStack copyWithComponents(net.minecraft.core.component.DataComponentPatch patch) {
+        var result = stack().copy();
+        result.applyComponents(patch);
+        return result;
+    }
+
     /** Keep explicit overrides and removals while switching to the new item's defaults. */
     default void changeItemPreservingComponents(net.minecraft.Item item) {
         var holder = (net.minecraft.core.component.MutableDataComponentHolder) this;
@@ -47,14 +58,18 @@ public interface IItemStackExtension {
 
     default boolean canEquip(EquipmentSlot slot, net.minecraft.EntityLivingBase entity) {
         var stack = (ItemStack)(Object)this;
+        var equipment = stack.get(net.minecraft.core.component.DataComponents.EQUIPPABLE);
+        if (slot != EquipmentSlot.MAINHAND && equipment != null && (!equipment.allows(entity) || equipment.slot() != slot)) return false;
         return stack.stackSize > 0 && slot != null && stack.getItem() instanceof IItemExtension item
                 && item.canEquip(stack, slot, entity);
     }
     default ItemAttributeModifiers getEquipmentModifiers() {
         var stack = (ItemStack)(Object)this;
         if (stack.stackSize <= 0 || !(stack.getItem() instanceof IItemExtension item)) return ItemAttributeModifiers.EMPTY;
+        var modifiers = stack.get(net.minecraft.core.component.DataComponents.ATTRIBUTE_MODIFIERS);
+        if (modifiers == null) modifiers = item.getDefaultAttributeModifiers(stack);
         return net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(
-                new net.neoforged.neoforge.event.ItemAttributeModifierEvent(stack, item.getDefaultAttributeModifiers(stack))).build();
+                new net.neoforged.neoforge.event.ItemAttributeModifierEvent(stack, modifiers)).build();
     }
 
     default <T, C> T getCapability(ItemCapability<T, C> capability, C context) {
@@ -120,7 +135,8 @@ public interface IItemStackExtension {
     }
 
     default boolean canBeHurtBy(DamageSource source) {
-        return owner().canBeHurtBy(stack(), source);
+        var resistance = stack().get(net.minecraft.core.component.DataComponents.DAMAGE_RESISTANT);
+        return (resistance == null || !resistance.isResistantTo(source)) && owner().canBeHurtBy(stack(), source);
     }
 
     default String getCreatorModId() {
@@ -169,4 +185,15 @@ public interface IItemStackExtension {
 
     default MiteRules.Food getFoodValues(EntityPlayer consumer) { return MiteRules.food(stack(),consumer); }
     default int getMinimumSmeltingHeat() { return MiteRules.minimumHeat(stack()); }
+
+    default int getHarvestWear(net.minecraft.BlockBreakInfo info) {
+        return MiteRules.harvestWear(stack(), info);
+    }
+
+    default int getAttackWear(net.minecraft.EntityLivingBase target) {
+        var stack = stack();
+        if (stack.getItem() instanceof net.minecraft.ItemTool tool) return tool.getToolDecayFromAttackingEntity(stack, target);
+        var weapon = stack.get(net.minecraft.core.component.DataComponents.WEAPON);
+        return weapon == null ? 0 : weapon.itemDamagePerAttack();
+    }
 }

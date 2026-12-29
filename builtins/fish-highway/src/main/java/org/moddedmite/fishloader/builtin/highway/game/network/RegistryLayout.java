@@ -147,6 +147,8 @@ public final class RegistryLayout {
         tags(hash, ITEM);
         tags(hash, net.minecraft.core.registries.BuiltInRegistries.MATERIAL);
         tags(hash, net.minecraft.core.registries.BuiltInRegistries.POTION);
+        names(hash, net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_PREDICATE_TYPE.keySet().stream()
+                .map(Object::toString).sorted().toList());
         var components = net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE;
         var synchronizedNames = new TreeSet<String>();
         for (var type : components) {

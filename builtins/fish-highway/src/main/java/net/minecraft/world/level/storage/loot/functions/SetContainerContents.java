@@ -68,7 +68,8 @@ public final class SetContainerContents extends LootItemConditionalFunction {
             for (var entry : entries) {
                 entry.expand(context, e -> e.createItemStack(LootTable.createStackSplitter(items::add), context));
             }
-            ((MutableDataComponentHolder) stack).set(DataComponents.CONTAINER, ItemContainerContents.fromItems(items));
+            ((MutableDataComponentHolder) stack).applyComponents(net.minecraft.core.component.DataComponentPatch.builder()
+                    .remove(DataComponents.CONTAINER_LOOT).set(DataComponents.CONTAINER, ItemContainerContents.fromItems(items)).build());
             return stack;
         }
     }

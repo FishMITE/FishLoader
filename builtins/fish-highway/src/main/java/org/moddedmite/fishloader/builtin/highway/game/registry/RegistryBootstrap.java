@@ -252,6 +252,7 @@ public final class RegistryBootstrap {
             addRegistry(BuiltInRegistries.ENCHANTMENT_PROVIDER_TYPE);
             net.minecraft.world.item.enchantment.EnchantmentEffectComponents.bootstrap();
             net.minecraft.core.component.DataComponents.bootstrap();
+            net.minecraft.core.component.predicates.DataComponentPredicates.bootstrap();
             addRegistry(BuiltInRegistries.CREATIVE_MODE_TAB);
             addRegistry(BuiltInRegistries.MENU);
             addRegistry(BuiltInRegistries.PARTICLE_TYPE);
@@ -299,6 +300,7 @@ public final class RegistryBootstrap {
             RegistryManager.finishRegistration(custom.values());
             state = State.DISPATCHING;
             var registries = new ArrayList<>(List.<Registry<?>>of(BuiltInRegistries.MATERIAL, BuiltInRegistries.DATA_COMPONENT_TYPE,
+            BuiltInRegistries.DATA_COMPONENT_PREDICATE_TYPE,
                     BuiltInRegistries.FLUID, BuiltInRegistries.BLOCK, BuiltInRegistries.ITEM, BuiltInRegistries.ENTITY_TYPE,
                     BuiltInRegistries.BLOCK_ENTITY_TYPE, BuiltInRegistries.POTION, BuiltInRegistries.ENCHANTMENT,
                     BuiltInRegistries.CURSE, NeoForgeRegistries.CONDITION_SERIALIZERS));
@@ -347,6 +349,7 @@ public final class RegistryBootstrap {
             BuiltInRegistries.BLOCK.freeze();
             BuiltInRegistries.ITEM.freeze();
             BuiltInRegistries.DATA_COMPONENT_TYPE.freeze();
+            BuiltInRegistries.DATA_COMPONENT_PREDICATE_TYPE.freeze();
             BuiltInRegistries.ENTITY_TYPE.freeze();
             BuiltInRegistries.BLOCK_ENTITY_TYPE.freeze();
             BuiltInRegistries.FLUID.freeze();

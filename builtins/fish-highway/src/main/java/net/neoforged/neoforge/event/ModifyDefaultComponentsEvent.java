@@ -48,6 +48,19 @@ public final class ModifyDefaultComponentsEvent extends Event implements IModBus
     }
 
     private static volatile Map<Item, DataComponentMap> bound;
+    private static volatile Map<Item, DataComponentMap> nativeValues = Map.of();
+
+    public interface Variant {
+        DataComponentMap highway$nativeDefaults();
+    }
+
+    public static DataComponentMap nativeValues(net.minecraft.ItemStack stack) {
+        return ((Variant)(Object)stack).highway$nativeDefaults();
+    }
+
+    public static DataComponentMap nativeValues(Item item) {
+        return nativeValues.getOrDefault(item, DataComponentMap.EMPTY);
+    }
     public static DataComponentMap resolve(Item item, DataComponentMap original) {
         var map = bound;
         return map == null ? original : map.getOrDefault(item, original);
@@ -61,7 +74,13 @@ public final class ModifyDefaultComponentsEvent extends Event implements IModBus
     public static void bind(HolderLookup.Provider lookup) {
         if (bound != null) throw new IllegalStateException("Defaults already bound");
         var defaults = new IdentityHashMap<Item, DataComponentMap>();
-        for (Item item : ITEM) defaults.put(item, DataComponents.defaults(item, item.getComponents()));
+        var nativeMap = new IdentityHashMap<Item, DataComponentMap>();
+        for (Item item : ITEM) {
+            var base = DataComponents.defaults(item, DataComponentMap.EMPTY);
+            nativeMap.put(item, base);
+            defaults.put(item, DataComponentMap.builder().addAll(base).addAll(item.getComponents()).build());
+        }
+        nativeValues = nativeMap;
         bound = defaults;
         var rules = new Rules();
         try {

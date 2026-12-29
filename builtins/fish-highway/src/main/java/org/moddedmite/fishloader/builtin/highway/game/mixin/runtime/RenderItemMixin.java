@@ -76,4 +76,20 @@ public abstract class RenderItemMixin {
     private void highway$ground(EntityItem item,double x,double y,double z,float yaw,float partial,CallbackInfo ci) {
         if (ItemMeshes.ground(item,x,y,z,partial)) ci.cancel();
     }
+
+    @Inject(method="renderItemOverlayIntoGUI(Lnet/minecraft/FontRenderer;Lnet/minecraft/TextureManager;Lnet/minecraft/ItemStack;IILjava/lang/String;)V",
+            at=@At("RETURN"))
+    private void highway$cooldown(FontRenderer renderer, TextureManager textures, ItemStack stack, int x, int y, String label, CallbackInfo ci) {
+        var player = net.minecraft.Minecraft.getMinecraft().thePlayer;
+        if (player == null || stack == null) return;
+        float left = net.minecraft.world.item.ItemCooldowns.of(player).getCooldownPercent(stack, 0);
+        if (left <= 0) return;
+        org.lwjgl.opengl.GL11.glPushAttrib(org.lwjgl.opengl.GL11.GL_ENABLE_BIT | org.lwjgl.opengl.GL11.GL_CURRENT_BIT
+                | org.lwjgl.opengl.GL11.GL_COLOR_BUFFER_BIT);
+        try {
+            org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_LIGHTING);
+            org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_DEPTH_TEST);
+            net.minecraft.Gui.drawRect(x, y + 16 - (int)Math.ceil(16 * left), x + 16, y + 16, 0x78ffffff);
+        } finally { org.lwjgl.opengl.GL11.glPopAttrib(); }
+    }
 }

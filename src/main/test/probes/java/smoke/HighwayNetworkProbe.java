@@ -363,8 +363,8 @@ public final class HighwayNetworkProbe {
                 var peer = new ArrayList<>(signatures);
                 peer.removeAll(optional);
                 check(hello.accepts(peer), "Optional MITE maps required");
-                peer.set(1, sig.replace("/13/", "/12/"));
-                check(sig.startsWith("fish-highway/13/") && !hello.accepts(peer), "Protocol version");
+                peer.set(1, sig.replace("/14/", "/13/"));
+                check(sig.startsWith("fish-highway/14/") && !hello.accepts(peer), "Protocol version");
                 peer.set(1, sig + "0");
                 check(!hello.accepts(peer), "Malformed handshake");
                 peer.remove(1);
@@ -515,13 +515,13 @@ public final class HighwayNetworkProbe {
                 RegistryLayout.local().write(new DataOutputStream(layout));
                 byte[] bad = layout.toByteArray();
                 check(bad.length == RegistryLayout.local().size(), "Layout size");
-                // Protocol 13 used a big-endian magic followed by the raw 32-byte handshake digest.
+                // Protocol 14 used a big-endian magic followed by the raw 32-byte handshake digest.
                 var oldHeader = new ByteArrayOutputStream();
                 var legacy = new DataOutputStream(oldHeader);
-                legacy.writeInt(0x4648570d);
+                legacy.writeInt(0x4648570e);
                 String signature = RegistryHandshake.of(Packet.class).signature();
                 legacy.write(java.util.HexFormat.of().parseHex(signature.substring(signature.lastIndexOf('/') + 1)));
-                check(java.util.Arrays.equals(oldHeader.toByteArray(), java.util.Arrays.copyOf(bad, 36)), "Protocol 13 header");
+                check(java.util.Arrays.equals(oldHeader.toByteArray(), java.util.Arrays.copyOf(bad, 36)), "Protocol 14 header");
                 for (int length : new int[]{0, 3, 4, 35, bad.length - 1}) {
                     reject(java.util.Arrays.copyOf(bad, length));
                 }

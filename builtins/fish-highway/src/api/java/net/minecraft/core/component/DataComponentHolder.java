@@ -1,6 +1,6 @@
 package net.minecraft.core.component;
 
-public interface DataComponentHolder {
+public interface DataComponentHolder extends DataComponentGetter {
     DataComponentMap getComponents();
 
     default <T> T get(DataComponentType<T> type) {

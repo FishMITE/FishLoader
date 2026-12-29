@@ -45,7 +45,9 @@ public record EntityPredicate(
                 self.optionalFieldOf("passenger").forGetter(Extra::passenger),
                 self.optionalFieldOf("targeted_entity").forGetter(Extra::targetedEntity),
                 Codec.unboundedMap(Codec.STRING, ItemPredicate.CODEC).optionalFieldOf("slots").forGetter(Extra::slots),
-                DataComponentMatchers.CODEC.codec().optionalFieldOf("components").forGetter(Extra::components),
+                DataComponentMatchers.CODEC.xmap(
+                        (DataComponentMatchers value) -> value.isEmpty() ? Optional.<DataComponentMatchers>empty() : Optional.of(value),
+                        value -> value.orElse(DataComponentMatchers.ANY)).forGetter(Extra::components),
                 Codec.INT.optionalFieldOf("periodic_tick").forGetter(Extra::periodicTick)
         ).apply(e, Extra::new));
         return RecordCodecBuilder.create(i -> i.group(
@@ -110,8 +112,7 @@ public record EntityPredicate(
                 }
             }
             if (p.components.isPresent() && !p.components.get().isEmpty()) {
-                if (!(entity instanceof net.minecraft.core.component.DataComponentHolder holder)
-                        || !p.components.get().test(holder.getComponents(), registries)) return false;
+                if (!p.components.get().test((net.minecraft.core.component.DataComponentHolder)entity, registries)) return false;
             }
             if (p.periodicTick.isPresent()) {
                 int period = p.periodicTick.get();

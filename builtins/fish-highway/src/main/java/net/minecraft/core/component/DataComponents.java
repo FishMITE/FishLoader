@@ -1,8 +1,22 @@
 package net.minecraft.core.component;
 
+import net.minecraft.world.level.saveddata.maps.MapId;
+
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.resources.Identifier;
 import net.minecraft.EnumQuality;
+import net.minecraft.EnumRarity;
+import java.util.List;
 import net.minecraft.Item;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.equipment.Equippable;
+import net.minecraft.world.item.AdventureModePredicate;
+import net.minecraft.world.item.component.ItemAttributeModifiers;
+import net.minecraft.world.item.component.Weapon;
+import net.minecraft.world.item.component.Tool;
+import net.minecraft.world.item.component.*;
+import net.minecraft.world.item.component.Repairable;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.core.Registry;
@@ -14,6 +28,173 @@ import net.minecraft.world.item.enchantment.ItemEnchantments;
 
 public final class DataComponents {
     private DataComponents() {}
+
+    public record ItemLore(List<String> lines) {
+        public ItemLore {
+            lines = List.copyOf(lines);
+            if (lines.size() > 256) throw new IllegalArgumentException("Too many lines");
+        }
+    }
+
+    public static final DataComponentType<ItemLore> LORE = DataComponentType.<ItemLore>builder()
+            .persistent(Codec.STRING.listOf(0, 256).xmap(ItemLore::new, ItemLore::lines))
+            .networkSynchronized(StreamCodec.composite(
+                    ByteBufCodecs.list(ByteBufCodecs.STRING_UTF8, 256), ItemLore::lines,
+                    ItemLore::new)).build();
+
+    public record TooltipDisplay(boolean hideTooltip, List<Identifier> hiddenComponents) {
+        public TooltipDisplay {
+            hiddenComponents = List.copyOf(hiddenComponents);
+            if (hiddenComponents.size() > 256) throw new IllegalArgumentException("Too many hiddenComponents");
+        }
+        public boolean shows(DataComponentType<?> type) {
+            return !hideTooltip && (hiddenComponents.isEmpty()
+                    || !hiddenComponents.contains(BuiltInRegistries.DATA_COMPONENT_TYPE.getKey(type)));
+        }
+    }
+
+    public static final DataComponentType<TooltipDisplay> TOOLTIP_DISPLAY = DataComponentType.<TooltipDisplay>builder()
+            .persistent(RecordCodecBuilder.create(i -> i.group(
+                    Codec.BOOL.optionalFieldOf("hide_tooltip", false).forGetter(TooltipDisplay::hideTooltip),
+                    Identifier.CODEC.listOf(0, 256).optionalFieldOf("hidden_components", List.of()).forGetter(TooltipDisplay::hiddenComponents)).apply(i, TooltipDisplay::new)))
+            .networkSynchronized(StreamCodec.composite(
+                    ByteBufCodecs.BOOL, TooltipDisplay::hideTooltip,
+                    ByteBufCodecs.list(Identifier.STREAM_CODEC, 256), TooltipDisplay::hiddenComponents,
+                    TooltipDisplay::new)).build();
+
+    public record CustomModelData(List<Float> floats, List<Boolean> flags, List<String> strings, List<Integer> colors) {
+        public CustomModelData {
+            floats = List.copyOf(floats);
+            if (floats.size() > 256) throw new IllegalArgumentException("Too many floats");
+            flags = List.copyOf(flags);
+            if (flags.size() > 256) throw new IllegalArgumentException("Too many flags");
+            strings = List.copyOf(strings);
+            if (strings.size() > 256) throw new IllegalArgumentException("Too many strings");
+            colors = List.copyOf(colors);
+            if (colors.size() > 256) throw new IllegalArgumentException("Too many colors");
+            for (float value : floats) if (!Float.isFinite(value)) throw new IllegalArgumentException("Non-finite model value");
+        }
+    }
+
+    public static final DataComponentType<CustomModelData> CUSTOM_MODEL_DATA = DataComponentType.<CustomModelData>builder()
+            .persistent(RecordCodecBuilder.create(i -> i.group(
+                    Codec.FLOAT.listOf(0, 256).optionalFieldOf("floats", List.of()).forGetter(CustomModelData::floats),
+                    Codec.BOOL.listOf(0, 256).optionalFieldOf("flags", List.of()).forGetter(CustomModelData::flags),
+                    Codec.STRING.listOf(0, 256).optionalFieldOf("strings", List.of()).forGetter(CustomModelData::strings),
+                    Codec.INT.listOf(0, 256).optionalFieldOf("colors", List.of()).forGetter(CustomModelData::colors)).apply(i, CustomModelData::new)))
+            .networkSynchronized(StreamCodec.composite(
+                    ByteBufCodecs.list(StreamCodec.<Float>ofIO(java.io.DataOutput::writeFloat, java.io.DataInput::readFloat), 256), CustomModelData::floats,
+                    ByteBufCodecs.list(ByteBufCodecs.BOOL, 256), CustomModelData::flags,
+                    ByteBufCodecs.list(ByteBufCodecs.STRING_UTF8, 256), CustomModelData::strings,
+                    ByteBufCodecs.list(ByteBufCodecs.INT, 256), CustomModelData::colors,
+                    CustomModelData::new)).build();
+
+    public static final DataComponentType<EnumRarity> RARITY = DataComponentType.<EnumRarity>builder()
+            .persistent(Codec.STRING.comapFlatMap(name -> {
+                try { return com.mojang.serialization.DataResult.success(EnumRarity.valueOf(name)); }
+                catch (IllegalArgumentException ex) { return com.mojang.serialization.DataResult.error(() -> "Unknown rarity " + name); }
+            }, EnumRarity::name))
+            .networkSynchronized(ByteBufCodecs.stringUtf8(32).map(EnumRarity::valueOf, EnumRarity::name)).build();
+    public static final DataComponentType<Identifier> TOOLTIP_STYLE = identifier();
+    public static final DataComponentType<Identifier> ITEM_MODEL = identifier();
+
+    private static DataComponentType<Identifier> identifier() {
+        return DataComponentType.<Identifier>builder().persistent(Identifier.CODEC)
+                .networkSynchronized(Identifier.STREAM_CODEC).build();
+    }
+
+    public record Food(int nutrition, int satiation, boolean alwaysEat) {
+        public Food {
+            if (nutrition < 0 || nutrition > 32767 || satiation < 0 || satiation > 32767)
+                throw new IllegalArgumentException("Invalid Food");
+        }
+        public static final Codec<Food> CODEC = RecordCodecBuilder.create(i -> i.group(
+                Codec.intRange(0, 32767).fieldOf("nutrition").forGetter(Food::nutrition),
+                Codec.intRange(0, 32767).fieldOf("satiation").forGetter(Food::satiation),
+                Codec.BOOL.fieldOf("always_eat").forGetter(Food::alwaysEat)
+        ).apply(i, Food::new));
+        public static final StreamCodec<StreamCodec.IO, Food> STREAM_CODEC = StreamCodec.of((io, v) -> {
+            io.output().writeShort(v.nutrition);
+            io.output().writeShort(v.satiation);
+            io.output().writeBoolean(v.alwaysEat);
+        }, io -> new Food(io.input().readUnsignedShort(), io.input().readUnsignedShort(), io.input().readBoolean()));
+    }
+
+    // The same schema drives data packs, saves and bounded network frames.
+    private static <T> DataComponentType<T> synced(Codec<T> codec) {
+        var text = ByteBufCodecs.stringUtf8(65535);
+        StreamCodec<StreamCodec.IO,T> stream = StreamCodec.of((buf, value) -> {
+            var json = codec.encodeStart(com.mojang.serialization.JsonOps.INSTANCE, value).getOrThrow(java.io.IOException::new);
+            text.encode(buf, json.toString());
+        }, buf -> codec.parse(com.mojang.serialization.JsonOps.INSTANCE,
+                com.google.gson.JsonParser.parseString(text.decode(buf))).getOrThrow(java.io.IOException::new));
+        return DataComponentType.<T>builder().persistent(codec).networkSynchronized(stream).build();
+    }
+
+    public record Nutrients(int protein, int fats, int phytonutrients, int sugar, int insulin) {
+        public Nutrients {
+            if (protein < 0 || fats < 0 || phytonutrients < 0 || sugar < 0 || insulin < 0)
+                throw new IllegalArgumentException("Invalid Nutrients");
+        }
+        public static final Codec<Nutrients> CODEC = RecordCodecBuilder.create(i -> i.group(
+                Codec.intRange(0, Integer.MAX_VALUE).fieldOf("protein").forGetter(Nutrients::protein),
+                Codec.intRange(0, Integer.MAX_VALUE).fieldOf("fats").forGetter(Nutrients::fats),
+                Codec.intRange(0, Integer.MAX_VALUE).fieldOf("phytonutrients").forGetter(Nutrients::phytonutrients),
+                Codec.intRange(0, Integer.MAX_VALUE).fieldOf("sugar").forGetter(Nutrients::sugar),
+                Codec.intRange(0, Integer.MAX_VALUE).fieldOf("insulin").forGetter(Nutrients::insulin)
+        ).apply(i, Nutrients::new));
+        public static final StreamCodec<StreamCodec.IO, Nutrients> STREAM_CODEC = StreamCodec.of((io, v) -> {
+            io.output().writeInt(v.protein);
+            io.output().writeInt(v.fats);
+            io.output().writeInt(v.phytonutrients);
+            io.output().writeInt(v.sugar);
+            io.output().writeInt(v.insulin);
+        }, io -> new Nutrients(io.input().readInt(), io.input().readInt(), io.input().readInt(), io.input().readInt(), io.input().readInt()));
+    }
+
+    public static final DataComponentType<Food> FOOD = DataComponentType.<Food>builder()
+            .persistent(Food.CODEC).networkSynchronized(Food.STREAM_CODEC).build();
+    public static final DataComponentType<Consumable> CONSUMABLE = synced(Consumable.CODEC);
+    public static final DataComponentType<UseRemainder> USE_REMAINDER = DataComponentType.<UseRemainder>builder()
+            .persistent(UseRemainder.CODEC).networkSynchronized(UseRemainder.STREAM_CODEC).build();
+    public static final DataComponentType<UseCooldown> USE_COOLDOWN = synced(UseCooldown.CODEC);
+    public static final DataComponentType<MapId> MAP_ID = synced(MapId.CODEC);
+    public static final DataComponentType<Integer> DYED_COLOR = integer(0, 0xffffff);
+    public static final DataComponentType<String> PROFILE = name();
+
+    private static DataComponentType<CustomData> compound() {
+        return DataComponentType.<CustomData>builder().persistent(CustomData.CODEC)
+                .networkSynchronized(CustomData.STREAM_CODEC).build();
+    }
+    public static final DataComponentType<PotionContents> POTION_CONTENTS = synced(PotionContents.CODEC);
+    public static final DataComponentType<WritableBookContent> WRITABLE_BOOK_CONTENT = synced(WritableBookContent.CODEC);
+    public static final DataComponentType<WrittenBookContent> WRITTEN_BOOK_CONTENT = synced(WrittenBookContent.CODEC);
+    public static final DataComponentType<Fireworks> FIREWORKS = synced(Fireworks.CODEC);
+    public static final DataComponentType<FireworkExplosion> FIREWORK_EXPLOSION = synced(FireworkExplosion.CODEC);
+    public static final DataComponentType<MapDecorations> MAP_DECORATIONS = synced(MapDecorations.CODEC);
+    public static final DataComponentType<CustomData> ENTITY_DATA = compound();
+    public static final DataComponentType<CustomData> BLOCK_ENTITY_DATA = compound();
+    public static final DataComponentType<CustomData> BLOCK_STATE = compound();
+
+
+    public static final DataComponentType<Tool> TOOL = DataComponentType.<Tool>builder()
+            .persistent(Tool.CODEC).networkSynchronized(Tool.STREAM_CODEC).build();
+    public static final DataComponentType<Integer> COOKING_FUEL = integer(0, Integer.MAX_VALUE);
+
+    public static final DataComponentType<Integer> ENCHANTABLE = integer(0, Integer.MAX_VALUE);
+    public static final DataComponentType<Equippable> EQUIPPABLE = synced(Equippable.CODEC);
+    public static final DataComponentType<DamageResistant> DAMAGE_RESISTANT = synced(DamageResistant.CODEC);
+    public static final DataComponentType<BlocksAttacks> BLOCKS_ATTACKS = synced(BlocksAttacks.CODEC);
+    public static final DataComponentType<DeathProtection> DEATH_PROTECTION = synced(DeathProtection.CODEC);
+    public static final DataComponentType<AdventureModePredicate> CAN_BREAK = synced(AdventureModePredicate.CODEC);
+    public static final DataComponentType<AdventureModePredicate> CAN_PLACE_ON = synced(AdventureModePredicate.CODEC);
+    public static final DataComponentType<ItemAttributeModifiers> ATTRIBUTE_MODIFIERS =
+            DataComponentType.<ItemAttributeModifiers>builder().persistent(ItemAttributeModifiers.CODEC)
+                    .networkSynchronized(ItemAttributeModifiers.STREAM_CODEC).build();
+    public static final DataComponentType<Weapon> WEAPON = DataComponentType.<Weapon>builder()
+            .persistent(Weapon.CODEC).networkSynchronized(Weapon.STREAM_CODEC).build();
+    public static final DataComponentType<Repairable> REPAIRABLE = DataComponentType.<Repairable>builder()
+            .persistent(Repairable.CODEC).networkSynchronized(Repairable.STREAM_CODEC).build();
 
     public static final DataComponentType<CustomData> CUSTOM_DATA = DataComponentType.<CustomData>builder()
             .persistent(CustomData.CODEC).networkSynchronized(CustomData.STREAM_CODEC).build();
@@ -34,8 +215,20 @@ public final class DataComponents {
             .persistent(Codec.BOOL).networkSynchronized(ByteBufCodecs.BOOL).build();
     public static final DataComponentType<ItemEnchantments> ENCHANTMENTS = enchantments();
     public static final DataComponentType<ItemEnchantments> STORED_ENCHANTMENTS = enchantments();
+    public record ContainerLoot(Identifier lootTable, long seed) {
+        public ContainerLoot { java.util.Objects.requireNonNull(lootTable); }
+    }
+
+    public static final DataComponentType<ContainerLoot> CONTAINER_LOOT = DataComponentType.<ContainerLoot>builder()
+            .persistent(RecordCodecBuilder.create(i -> i.group(
+                    Identifier.CODEC.fieldOf("loot_table").forGetter(ContainerLoot::lootTable),
+                    Codec.LONG.optionalFieldOf("seed", 0L).forGetter(ContainerLoot::seed)
+            ).apply(i, ContainerLoot::new)))
+            .networkSynchronized(StreamCodec.composite(Identifier.STREAM_CODEC, ContainerLoot::lootTable,
+                    ByteBufCodecs.LONG, ContainerLoot::seed, ContainerLoot::new)).build();
+
     public static final DataComponentType<ItemContainerContents> CONTAINER = DataComponentType.<ItemContainerContents>builder()
-            .persistent(ItemContainerContents.CODEC).build();
+            .persistent(ItemContainerContents.CODEC).networkSynchronized(ItemContainerContents.STREAM_CODEC).build();
 
     static DataComponentType<Integer> integer(int min, int max) {
         return DataComponentType.<Integer>builder().persistent(Codec.intRange(min, max))
@@ -43,7 +236,10 @@ public final class DataComponents {
     }
 
     static DataComponentType<Unit> flag() {
-        return DataComponentType.<Unit>builder().persistent(com.mojang.serialization.MapCodec.unit(Unit.INSTANCE).codec())
+        return DataComponentType.<Unit>builder().persistent(Codec.BOOL
+                .validate(value -> value ? com.mojang.serialization.DataResult.success(true)
+                        : com.mojang.serialization.DataResult.error(() -> "Remove a flag instead of setting false"))
+                .xmap(value -> Unit.INSTANCE, unit -> true))
                 .networkSynchronized(StreamCodec.of((io, value) -> {}, io -> Unit.INSTANCE)).build();
     }
 
@@ -54,6 +250,40 @@ public final class DataComponents {
 
     public static void bootstrap() {
         var registry = BuiltInRegistries.DATA_COMPONENT_TYPE;
+        Registry.register(registry, "minecraft:attribute_modifiers", ATTRIBUTE_MODIFIERS);
+        Registry.register(registry, "minecraft:enchantable", ENCHANTABLE);
+        Registry.register(registry, "minecraft:equippable", EQUIPPABLE);
+        Registry.register(registry, "minecraft:damage_resistant", DAMAGE_RESISTANT);
+        Registry.register(registry, "minecraft:blocks_attacks", BLOCKS_ATTACKS);
+        Registry.register(registry, "minecraft:death_protection", DEATH_PROTECTION);
+        Registry.register(registry, "minecraft:can_break", CAN_BREAK);
+        Registry.register(registry, "minecraft:can_place_on", CAN_PLACE_ON);
+        Registry.register(registry, "minecraft:weapon", WEAPON);
+        Registry.register(registry, "minecraft:potion_contents", POTION_CONTENTS);
+        Registry.register(registry, "minecraft:writable_book_content", WRITABLE_BOOK_CONTENT);
+        Registry.register(registry, "minecraft:written_book_content", WRITTEN_BOOK_CONTENT);
+        Registry.register(registry, "minecraft:fireworks", FIREWORKS);
+        Registry.register(registry, "minecraft:firework_explosion", FIREWORK_EXPLOSION);
+        Registry.register(registry, "minecraft:map_decorations", MAP_DECORATIONS);
+        Registry.register(registry, "minecraft:entity_data", ENTITY_DATA);
+        Registry.register(registry, "minecraft:block_entity_data", BLOCK_ENTITY_DATA);
+        Registry.register(registry, "minecraft:block_state", BLOCK_STATE);
+        Registry.register(registry, "minecraft:food", FOOD);
+        Registry.register(registry, "minecraft:consumable", CONSUMABLE);
+        Registry.register(registry, "minecraft:use_remainder", USE_REMAINDER);
+        Registry.register(registry, "minecraft:use_cooldown", USE_COOLDOWN);
+        Registry.register(registry, "minecraft:map_id", MAP_ID);
+        Registry.register(registry, "minecraft:dyed_color", DYED_COLOR);
+        Registry.register(registry, "minecraft:profile", PROFILE);
+        Registry.register(registry, "minecraft:lore", LORE);
+        Registry.register(registry, "minecraft:rarity", RARITY);
+        Registry.register(registry, "minecraft:tooltip_display", TOOLTIP_DISPLAY);
+        Registry.register(registry, "minecraft:tooltip_style", TOOLTIP_STYLE);
+        Registry.register(registry, "minecraft:item_model", ITEM_MODEL);
+        Registry.register(registry, "minecraft:custom_model_data", CUSTOM_MODEL_DATA);
+        Registry.register(registry, "minecraft:tool", TOOL);
+        Registry.register(registry, "minecraft:cooking_fuel", COOKING_FUEL);
+        Registry.register(registry, "minecraft:repairable", REPAIRABLE);
         Registry.register(registry, "minecraft:custom_data", CUSTOM_DATA);
         Registry.register(registry, "minecraft:custom_name", CUSTOM_NAME);
         Registry.register(registry, "minecraft:item_name", ITEM_NAME);
@@ -65,21 +295,73 @@ public final class DataComponents {
         Registry.register(registry, "minecraft:enchantment_glint_override", ENCHANTMENT_GLINT_OVERRIDE);
         Registry.register(registry, "minecraft:enchantments", ENCHANTMENTS);
         Registry.register(registry, "minecraft:stored_enchantments", STORED_ENCHANTMENTS);
+        Registry.register(registry, "minecraft:container_loot", CONTAINER_LOOT);
         Registry.register(registry, "minecraft:container", CONTAINER);
         MiteDataComponents.bootstrap();
     }
 
     public static DataComponentMap defaults(Item item, DataComponentMap declared) {
-        var builder = DataComponentMap.builder().set(MAX_STACK_SIZE, item.getItemStackLimit(0, 0))
-                .set(REPAIR_COST, item.hasRepairCost() ? item.getRepairCost() : 0).set(ENCHANTMENTS, ItemEnchantments.EMPTY);
+        var builder = DataComponentMap.builder()
+                .set(REPAIR_COST, !item.isChainMail() && item.hasRepairCost() ? item.getRepairCost() : 0).set(ENCHANTMENTS, ItemEnchantments.EMPTY);
+        if (item instanceof net.minecraft.ItemArmor armor)
+            builder.set(EQUIPPABLE, new Equippable(EquipmentSlot.fromArmorType(armor.armorType)));
+        if (item.getItemEnchantability() > 0) builder.set(ENCHANTABLE, item.getItemEnchantability());
         if (item.isDamageable())
             builder.set(MAX_DAMAGE, item.getMaxDamage(EnumQuality.average)).set(DAMAGE, 0);
         if (item.hasQuality()) builder.set(MiteDataComponents.QUALITY, item.getDefaultQuality());
-        if (item.getHasSubtypes()) builder.set(MiteDataComponents.SUBTYPE, 0);
+        if (item instanceof net.minecraft.ItemMap) builder.set(MAP_ID, new MapId(0));
+        else if (item.getHasSubtypes()) builder.set(MiteDataComponents.SUBTYPE, 0);
+        var sample = new net.minecraft.ItemStack(item);
+        addVariantDefaults(builder, item, sample, 0);
+        if (item instanceof net.minecraft.ItemTool tool) {
+            builder.set(TOOL, new Tool(List.of(), Math.max(1, tool.getMaterialHarvestEfficiency()), -1));
+            builder.set(WEAPON, new Weapon(Math.max(0, Math.round(tool.getBaseDecayRateForAttackingEntity(sample))),
+                    tool.getMeleeDamageBonus()));
+        }
+        else if (item.getMeleeDamageBonus() != 0)
+            builder.set(WEAPON, new Weapon(0, item.getMeleeDamageBonus()));
         return builder.addAll(declared).build();
     }
 
+    public static void addVariantDefaults(DataComponentMap.Builder builder, Item item, net.minecraft.ItemStack sample, int subtype) {
+        if (item instanceof net.minecraft.ItemPotion) builder.set(POTION_CONTENTS, PotionContents.base(subtype));
+        builder.set(MAX_STACK_SIZE, item.getItemStackLimit(subtype, 0));
+        if (item.isIngestable(subtype)) {
+            int duration = item.getMaxItemUseDuration(sample);
+            builder.set(CONSUMABLE, new Consumable(duration > 0 ? duration : 32, item.isDrinkable(subtype)));
+            if (item instanceof net.minecraft.ItemFood || item.getNutrition() > 0 || item.getSatiation(null) > 0) {
+                builder.set(FOOD, new Food(Math.max(0, item.getNutrition()), Math.max(0, item.getSatiation(null)), item.isAlwaysEdible()));
+                builder.set(MiteDataComponents.NUTRITION, new Nutrients(Math.max(0, item.getProtein()),
+                        Math.max(0, item.getEssentialFats()), Math.max(0, item.getPhytonutrients()),
+                        Math.max(0, item.getSugarContent()), Math.max(0, item.getInsulinResponse())));
+            }
+            var remainder = item.getItemProducedOnItemUseFinish();
+            if (remainder != null && BuiltInRegistries.ITEM.getKey(remainder) != null)
+                builder.set(USE_REMAINDER, new UseRemainder(BuiltInRegistries.ITEM.getKey(remainder)));
+        }
+        int burn = item.getBurnTime(sample);
+        if (burn > 0) builder.set(COOKING_FUEL, burn);
+    }
+
+    public static int capacity(int base, EnumQuality quality) {
+        return base == 0 || quality == null || quality.isAverage() ? base
+                : Math.max(1, Math.round(base * quality.getDurabilityModifier()));
+    }
+
     public static void validate(Item item, DataComponentMap map) {
+        if (map.getOrDefault(ENCHANTABLE, 0) < 0) throw new IllegalArgumentException("Negative enchantability");
+        MiteDataComponents.validate(map);
+        if (map.has(CONTAINER) && map.has(CONTAINER_LOOT))
+            throw new IllegalArgumentException("Cannot combine inventory and pending loot");
+        int color = map.getOrDefault(DYED_COLOR, 0);
+        if (color < 0 || color > 0xffffff) throw new IllegalArgumentException("Invalid color");
+        if (map.has(USE_REMAINDER) && BuiltInRegistries.ITEM.getValue(map.get(USE_REMAINDER).id()) == null)
+            throw new IllegalArgumentException("Unknown use remainder " + map.get(USE_REMAINDER));
+        if (map.has(MAP_ID) && !(item instanceof net.minecraft.ItemMap))
+            throw new IllegalArgumentException("Map id on non-map");
+        if (map.has(WRITTEN_BOOK_CONTENT) && map.has(WRITABLE_BOOK_CONTENT))
+            throw new IllegalArgumentException("A book cannot be both signed and editable");
+        org.moddedmite.fishloader.builtin.highway.game.item.StackPayloads.validate(map);
         int limit = map.getOrDefault(MAX_STACK_SIZE, 1);
         if (limit < 1 || limit > 127) throw new IllegalArgumentException("Invalid stack size " + limit);
         if (map.getOrDefault(REPAIR_COST, 0) < 0) throw new IllegalArgumentException("Negative repair cost");
@@ -96,7 +378,7 @@ public final class DataComponents {
         if (max <= 0 || (limit > 1 && (!item.isDamageable() || limit > item.getItemStackLimit(subtype, 0))))
             throw new IllegalArgumentException("Invalid max_damage or stack limit for damageable item");
         int damage = map.getOrDefault(DAMAGE, 0);
-        if (damage < 0 || damage > (quality == null || quality.isAverage() ? max : Math.max(1, Math.round(max * quality.getDurabilityModifier()))))
+        if (damage < 0 || damage > capacity(max, quality))
             throw new IllegalArgumentException("Invalid damage " + damage);
     }
 }

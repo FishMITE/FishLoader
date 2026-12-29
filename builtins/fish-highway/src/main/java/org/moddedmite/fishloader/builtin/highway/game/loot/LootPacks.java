@@ -357,6 +357,16 @@ public final class LootPacks {
         return CAPTURE.isBound() && CAPTURE.get().owner == owner && CAPTURE.get().items.add(item);
     }
 
+    public static boolean capturing(World world) {
+        return CAPTURE.isBound() && CAPTURE.get().world == world;
+    }
+
+    private static void emitCaptured(World world, Object owner, EntityItem item) {
+        if (owner instanceof BlockBreakInfo info)
+            org.moddedmite.fishloader.builtin.highway.game.item.WorldComponents.emit(world, item, info);
+        else world.spawnEntityInWorld(item);
+    }
+
     public static boolean capture(World world, Entity entity) {
         return CAPTURE.isBound() && CAPTURE.get().world == world && entity instanceof EntityItem item
                 && CAPTURE.get().items.add(item);
@@ -374,7 +384,7 @@ public final class LootPacks {
             for (var entity : capture.items) {
                 var stack = entity.getEntityItem();
                 if (stack == null || ITEM.getKey(stack.getItem()) == null) {
-                    capture.items.forEach(world::spawnEntityInWorld);
+                    capture.items.forEach(item -> emitCaptured(world, owner, item));
                     return result;
                 }
                 raw.add(stack);
@@ -389,7 +399,7 @@ public final class LootPacks {
                 var kept = stackToEntity.remove(stack);
                 if (kept != null) {
                     kept.setEntityItemStack(stack);
-                    world.spawnEntityInWorld(kept);
+                    emitCaptured(world, owner, kept);
                 } else {
                     additions.add(stack);
                 }

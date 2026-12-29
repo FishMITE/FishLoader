@@ -1,7 +1,8 @@
 package net.neoforged.neoforge.common.crafting;
 
 import net.minecraft.world.item.crafting.display.SlotDisplay;
-import net.minecraft.core.component.DataComponentPatch;
+import net.minecraft.advancements.criterion.DataComponentMatchers;
+import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
 import net.minecraft.Item;
 import net.minecraft.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
@@ -14,11 +15,21 @@ import net.minecraft.core.registries.codec.RegistryCodecs;
 import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
 
 public record DataComponentIngredient(HolderSet<Item> itemSet, DataComponentPatch components,
-                                      boolean componentsExhaustive) implements ICustomIngredient {
+                                      boolean componentsExhaustive, DataComponentMatchers predicates) implements ICustomIngredient {
+    public DataComponentIngredient(HolderSet<Item> items, DataComponentPatch components, boolean strict) {
+        this(items, components, strict, DataComponentMatchers.ANY);
+    }
+
+    public DataComponentIngredient {
+        if (!predicates.exact().isEmpty()) throw new IllegalArgumentException("Use the component patch for exact matches");
+    }
+
     public static final MapCodec<DataComponentIngredient> CODEC = RecordCodecBuilder.mapCodec(b -> b.group(
             RegistryCodecs.homogeneousList(ITEM.key()).fieldOf("items").forGetter(DataComponentIngredient::itemSet),
-            IngredientComponents.CODEC.fieldOf("components").forGetter(DataComponentIngredient::components),
-            Codec.BOOL.optionalFieldOf("strict", false).forGetter(DataComponentIngredient::componentsExhaustive)
+            IngredientComponents.CODEC.optionalFieldOf("components", DataComponentPatch.EMPTY).forGetter(DataComponentIngredient::components),
+            Codec.BOOL.optionalFieldOf("strict", false).forGetter(DataComponentIngredient::componentsExhaustive),
+            DataComponentMatchers.PREDICATES.optionalFieldOf("predicates", DataComponentMatchers.ANY)
+                    .forGetter(DataComponentIngredient::predicates)
     ).apply(b, DataComponentIngredient::new));
     public static final IngredientType<DataComponentIngredient> TYPE = new IngredientType<>(CODEC);
     public IngredientType<DataComponentIngredient> getType() { return TYPE; }
@@ -26,8 +37,14 @@ public record DataComponentIngredient(HolderSet<Item> itemSet, DataComponentPatc
     public Stream<Holder<Item>> items() { return itemSet.stream(); }
     public boolean test(ItemStack stack) {
         return stack != null && stack.stackSize > 0 && itemSet.contains(ITEM.wrapAsHolder(stack.getItem()))
-                && IngredientComponents.matches(components, stack.getComponents(), componentsExhaustive);
+                && IngredientComponents.matches(components, stack.getComponents(), componentsExhaustive)
+                && (predicates.isEmpty() || predicates.test(stack, HighwayResourceReload.currentRegistries()));
     }
+    public static Ingredient of(DataComponentMatchers matchers, Item... items) {
+        return new DataComponentIngredient(HolderSet.direct(Stream.of(items).map(ITEM::wrapAsHolder).toList()),
+                matchers.exact().asPatch(), false, new DataComponentMatchers(DataComponentExactPredicate.EMPTY, matchers.partial())).toVanilla();
+    }
+
     public static Ingredient of(boolean strict, ItemStack stack) {
         return of(strict, stack.getComponents(), stack.getItem());
     }

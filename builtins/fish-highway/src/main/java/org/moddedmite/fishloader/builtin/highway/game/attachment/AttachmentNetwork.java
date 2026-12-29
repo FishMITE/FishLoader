@@ -18,6 +18,9 @@ public final class AttachmentNetwork {
     }
 
     public static void snapshot(ServerPlayer player, Object holder) {
+        if (holder instanceof org.moddedmite.fishloader.builtin.highway.game.item.WorldComponents.Carrier carrier
+                && carrier.highway$existingComponents() != null)
+            carrier.highway$existingComponents().snapshot(player);
         var storage = ((AttachmentStorage.Access) holder).highway$attachments(false);
         if (storage != null) storage.initial(player);
     }
@@ -26,6 +29,7 @@ public final class AttachmentNetwork {
         if (login) snapshot(player, player.worldObj.getSessionData());
         snapshot(player, player.worldObj);
         snapshot(player, player);
+        net.minecraft.world.item.ItemCooldowns.of(player).sync();
     }
 
     static void initial(ServerPlayer player, IAttachmentHolder owner, AttachmentType<?> type) {
@@ -107,7 +111,7 @@ public final class AttachmentNetwork {
             out.writeInt(tile.yCoord);
             out.writeInt(tile.zCoord);
         } else return;
-        out.writeUTF(ATTACHMENT_TYPES.getKey(type).toString());
+        out.writeUTF(type == null ? "" : ATTACHMENT_TYPES.getKey(type).toString());
         out.write(payload);
         if (bytes.size() > 30000) throw new IOException("Attachment exceeds 30000 bytes");
         var data = bytes.toByteArray();
@@ -139,7 +143,16 @@ public final class AttachmentNetwork {
                 default -> throw new IOException("Unknown attachment target");
             };
             if (target == null) return;
-            var type = ATTACHMENT_TYPES.getValue(Identifier.parse(in.readUTF()));
+            var key = in.readUTF();
+            if (key.isEmpty() && target instanceof org.moddedmite.fishloader.builtin.highway.game.item.WorldComponents.Carrier carrier) {
+                if (!world.isRemote) throw new IOException("Server-only component update");
+                boolean initial = in.readBoolean();
+                var patch = org.moddedmite.fishloader.builtin.highway.game.network.ComponentNetwork.read(in);
+                if (in.available() != 0) throw new IOException("Trailing world components");
+                carrier.highway$worldComponents().receive(patch, initial);
+                return;
+            }
+            var type = ATTACHMENT_TYPES.getValue(Identifier.parse(key));
             if (type == null || type.syncHandler() == null) throw new IOException("Unknown synced attachment");
             apply(target, type, in);
         } catch (IOException ex) {
@@ -153,5 +166,25 @@ public final class AttachmentNetwork {
         if (in.available() != 0) throw new IOException("Trailing attachment bytes");
         if (value == null) target.removeData(type);
         else target.setData(type, value);
+    }
+
+    public static void components(Object target, ServerPlayer recipient, net.minecraft.core.component.DataComponentPatch patch) {
+        World level = target instanceof Entity e ? e.worldObj : ((TileEntity)target).getWorldObj();
+        if (!(level instanceof WorldServer world)) return;
+        try {
+            var bytes = new ByteArrayOutputStream();
+            var out = new DataOutputStream(bytes);
+            out.writeBoolean(recipient != null);
+            org.moddedmite.fishloader.builtin.highway.game.network.ComponentNetwork.write(out, patch);
+            var payload = bytes.toByteArray();
+            for (Object candidate : recipient == null ? world.playerEntities : java.util.List.of(recipient)) {
+                if (!(candidate instanceof ServerPlayer player) || player.playerNetServerHandler == null) continue;
+                if (recipient == null && target instanceof Entity e && player != e &&
+                        !((Tracking)world.getEntityTracker()).highway$tracks(e, player)) continue;
+                if (recipient == null && target instanceof TileEntity t &&
+                        !world.getPlayerManager().isPlayerWatchingChunk(player, t.xCoord >> 4, t.zCoord >> 4)) continue;
+                transmit(player, (IAttachmentHolder)target, null, payload);
+            }
+        } catch (IOException ex) { throw new UncheckedIOException(ex); }
     }
 }

@@ -29,7 +29,9 @@ public abstract class CraftEvents {
         var plan = CraftingSession.pickup((SlotCrafting)(Object)this);
         for (int i=0;i<values.length;i++)
             values[i] = plan != null ? plan.remainingItem(i)
-                    : CraftingPlan.remainder(craftMatrix.getStackInSlot(i),output);
+                    : CraftingPlan.remainder(craftMatrix.getStackInSlot(i),output,
+                            craftMatrix instanceof InventoryCrafting grid && grid.getEventHandler() instanceof MITEContainerCrafting menu && menu.current_crafting_result != null
+                                    ? menu.current_crafting_result.recipe : null);
         leftovers.set(values);
     }
 

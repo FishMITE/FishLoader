@@ -1,5 +1,7 @@
 package net.minecraft.core.registries;
 
+import net.minecraft.core.component.predicates.DataComponentPredicate;
+
 import com.mojang.serialization.MapCodec;
 import net.minecraft.world.item.enchantment.*;
 import net.minecraft.world.level.block.WorkbenchTier;
@@ -105,6 +107,14 @@ public final class BuiltInRegistries {
         }
     }
 
+    public static final Registry<DataComponentPredicate.Type<?>> DATA_COMPONENT_PREDICATE_TYPE =
+            new GameRegistry<>(Registries.DATA_COMPONENT_PREDICATE_TYPE) {
+                @Override public void register(ResourceKey<DataComponentPredicate.Type<?>> key, DataComponentPredicate.Type<?> value) {
+                    if (value instanceof DataComponentPredicate.NamedType<?> named && !named.id().equals(key.identifier()))
+                        throw new IllegalArgumentException("Predicate name differs from registration: " + named.id());
+                    super.register(key, value);
+                }
+            };
     public static final Registry<DataComponentType<?>> DATA_COMPONENT_TYPE =
             new GameRegistry<>(Registries.DATA_COMPONENT_TYPE) {};
 
@@ -219,7 +229,7 @@ public final class BuiltInRegistries {
     static {
         RegistryBootstrap.initialize(BLOCK, ITEM);
         net.minecraft.core.HolderLookup.Provider.bindBuiltins(() -> net.minecraft.core.HolderLookup.Provider.create(
-                MATERIAL, BLOCK, ITEM, ENTITY_TYPE, BLOCK_ENTITY_TYPE, POTION, ENCHANTMENT, CURSE, DATA_COMPONENT_TYPE, FLUID
+                MATERIAL, BLOCK, ITEM, ENTITY_TYPE, BLOCK_ENTITY_TYPE, POTION, ENCHANTMENT, CURSE, DATA_COMPONENT_TYPE, DATA_COMPONENT_PREDICATE_TYPE, FLUID
         ));
     }
 
@@ -228,7 +238,7 @@ public final class BuiltInRegistries {
 
     public static void bindStartupTags(HighwayTags.Startup startup) {
         if (!RegistryBootstrap.freezing()) throw new IllegalStateException("Not freezing registries");
-        var bindings = java.util.List.<Registry<?>>of(MATERIAL, BLOCK, BLOCK_ENTITY_TYPE, CURSE, DATA_COMPONENT_TYPE, ENCHANTMENT, ENTITY_TYPE, ITEM, POTION, FLUID)
+        var bindings = java.util.List.<Registry<?>>of(MATERIAL, BLOCK, BLOCK_ENTITY_TYPE, CURSE, DATA_COMPONENT_TYPE, DATA_COMPONENT_PREDICATE_TYPE, ENCHANTMENT, ENTITY_TYPE, ITEM, POTION, FLUID)
                 .stream().map(table -> ((GameRegistry<?>) table).prepareTags(startup)).toList();
         bindings.forEach(Runnable::run);
     }

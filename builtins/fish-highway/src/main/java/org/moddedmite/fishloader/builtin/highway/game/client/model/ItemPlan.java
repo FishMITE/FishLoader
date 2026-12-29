@@ -122,6 +122,21 @@ final class ItemPlan {
         var id=ModelResolver.id(json.get("property").getAsString());
         boolean normalize=!json.has("normalize") || json.get("normalize").getAsBoolean();
         return switch(id.toString()) {
+            case "minecraft:custom_model_data" -> {
+                int index = json.has("index") ? json.get("index").getAsInt() : 0;
+                if (index < 0 || index >= 256) throw new IllegalArgumentException("Invalid custom model index");
+                String node = ModelResolver.id(json.get("type").getAsString()).getPath();
+                yield context -> {
+                    var data = context.stack().get(net.minecraft.core.component.DataComponents.CUSTOM_MODEL_DATA);
+                    if (data == null) return null;
+                    List<?> values = switch (node) {
+                        case "condition" -> data.flags();
+                        case "select" -> data.strings();
+                        default -> data.floats();
+                    };
+                    return index < values.size() ? values.get(index) : null;
+                };
+            }
             case "minecraft:display_context" -> ItemContext::display;
             case "minecraft:damaged" -> c->c.stack().isItemDamaged();
             case "minecraft:enchanted" -> c->c.stack().isItemEnchanted();

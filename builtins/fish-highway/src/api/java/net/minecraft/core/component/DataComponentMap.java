@@ -6,25 +6,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-public interface DataComponentMap extends Iterable<TypedDataComponent<?>> {
+public interface DataComponentMap extends DataComponentGetter, Iterable<TypedDataComponent<?>> {
     DataComponentMap EMPTY = new Snapshot(Map.of());
 
-    <T> T get(DataComponentType<T> type);
     Set<DataComponentType<?>> keySet();
 
-    default boolean has(DataComponentType<?> type) { return get(type) != null; }
     default int size() { return keySet().size(); }
     default boolean isEmpty() { return keySet().isEmpty(); }
-
-    default <T> T getOrDefault(DataComponentType<T> type, T fallback) {
-        T value = get(type);
-        return value == null ? fallback : value;
-    }
-
-    default <T> TypedDataComponent<T> getTyped(DataComponentType<T> type) {
-        T value = get(type);
-        return value == null ? null : new TypedDataComponent<>(type, value);
-    }
 
     @Override
     default Iterator<TypedDataComponent<?>> iterator() {
@@ -46,6 +34,10 @@ public interface DataComponentMap extends Iterable<TypedDataComponent<?>> {
         public Builder remove(DataComponentType<?> type) {
             values.remove(type);
             return this;
+        }
+
+        public <T> Builder set(TypedDataComponent<T> value) {
+            return set(value.type(), value.value());
         }
 
         public Builder addAll(DataComponentMap source) {

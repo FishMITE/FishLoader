@@ -11,6 +11,8 @@ import net.minecraft.BlockFurnace;
 import net.minecraft.FurnaceRecipes;
 import net.minecraft.Item;
 import net.minecraft.ItemStack;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.component.MutableDataComponentHolder;
 import net.minecraft.TileEntityFurnace;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -27,17 +29,21 @@ final class SmeltingChecks {
                 """);
         Files.writeString(recipes.resolve("titanium.json"), """
                 {"type":"minecraft:smelting","ingredient":"example:tin","fish:heat_level":5,
-                 "result":{"id":"example:titanium"}}
+                 "result":{"id":"example:titanium","components":{"minecraft:custom_name":"Refined",
+                 "minecraft:custom_model_data":{"floats":[2.5],"strings":["metal"]}}}}
                 """);
         Files.writeString(recipes.resolve("bench.json"), """
-                {"type":"minecraft:crafting_shapeless","ingredients":["example:titanium","minecraft:stick"],
+                {"type":"minecraft:crafting_shapeless","ingredients":[
+                 {"neoforge:ingredient_type":"neoforge:components","items":"example:titanium",
+                  "predicates":{"minecraft:custom_model_data":{"floats":{"contains":[{"min":2}]},"strings":{"contains":["metal"]}}}},
+                 "minecraft:stick"],
                  "result":{"id":"example:bench"}}
                 """);
         var hammer = recipes.resolve("hammer.json");
         String tool = """
                 {"type":"minecraft:crafting_shaped","pattern":["TT"," S"],
                  "key":{"T":"example:titanium","S":"minecraft:stick"},
-                 "fish:workbench_tier":"example:titanium","result":{"id":"example:hammer"}}
+                 "fish:workbench_tier":"example:titanium","result":{"id":"example:hammer","components":{"minecraft:lore":["Forged"],"!minecraft:custom_name":{}}}}
                 """;
         Files.writeString(hammer, tool);
         HighwayResourceReload.open(owner, root);
@@ -61,9 +67,14 @@ final class SmeltingChecks {
             var metal = furnace.getOutputItemStack();
             if (metal == null || metal.getItem() != BuiltInRegistries.ITEM.getValueOrThrow(Identifier.parse("example:titanium")))
                 throw new AssertionError("Hot smelt");
+            if (!"Refined".equals(((MutableDataComponentHolder)metal).get(DataComponents.CUSTOM_NAME)))
+                throw new AssertionError("Smelting stripped result components");
             var bench = (WorkbenchBlock)BuiltInRegistries.BLOCK.getValueOrThrow(Identifier.parse("example:bench"));
             var stick = new ItemStack(Item.stick);
-            match("bench", metal, stick);
+            var benchRecipe = match("bench", metal, stick);
+            var unmarked = new net.minecraft.InventoryCrafting(null, 3, 3);
+            unmarked.setInventory(new ItemStack[]{new ItemStack(metal.getItem()), stick, null, null, null, null, null, null, null});
+            if (benchRecipe.matches(unmarked, null)) throw new AssertionError("Ignored component predicate");
             var recipe = match("hammer", metal, metal.copy(), null, null, stick);
             var required = recipe.getMaterialToCheckToolBenchHardnessAgainst();
             if (required != bench.tier().material() || !WorkbenchRules.meets(bench.tier().material(), required)
@@ -92,6 +103,13 @@ final class SmeltingChecks {
             grid.setInventory(new ItemStack[]{metal, metal.copy(), null, null, stick, null, null, null, null});
             var crafted = net.minecraft.CraftingManager.getInstance().findMatchingRecipe(grid, null, null);
             if (crafted == null || crafted.recipe != recipe) throw new AssertionError("Workbench dispatch");
+            var expectedLore = new DataComponents.ItemLore(java.util.List.of("Forged"));
+            var output = (MutableDataComponentHolder) crafted.item_stack;
+            if (!expectedLore.equals(output.get(DataComponents.LORE)) || output.has(DataComponents.CUSTOM_NAME))
+                throw new AssertionError("Crafting stripped result components");
+            output.remove(DataComponents.LORE);
+            if (!expectedLore.equals(((MutableDataComponentHolder) recipe.getCraftingResult(grid).item_stack).get(DataComponents.LORE)))
+                throw new AssertionError("Shared crafting result");
             var check = RecipeManager.createCheck(RecipeType.SMELTING);
             var sand = new SingleRecipeInput(new ItemStack(Block.sand, 4), 1);
             var nativeSand = check.getRecipeFor(sand, null).orElseThrow();

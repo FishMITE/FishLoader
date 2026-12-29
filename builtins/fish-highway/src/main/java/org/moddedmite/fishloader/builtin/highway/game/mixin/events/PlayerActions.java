@@ -20,7 +20,31 @@ import net.minecraft.core.BlockPos;
 import org.moddedmite.fishloader.builtin.highway.game.Highway;
 
 @Mixin(EntityPlayer.class)
-public abstract class PlayerActions {
+public abstract class PlayerActions implements net.minecraft.world.item.ItemCooldowns.Owner {
+    @Shadow protected abstract void onItemUseFinish();
+    @Unique private final net.minecraft.world.item.ItemCooldowns highway$tracker =
+            new net.minecraft.world.item.ItemCooldowns((EntityPlayer)(Object)this);
+    @Override public net.minecraft.world.item.ItemCooldowns highway$cooldowns() { return highway$tracker; }
+
+    @Inject(method="onUpdate", at=@At("HEAD"))
+    private void highway$expire(CallbackInfo ci) { highway$tracker.tick(); }
+
+    @Inject(method="updateItemUse", at=@At("HEAD"), cancellable=true)
+    private void highway$useSound(ItemStack stack, int count, CallbackInfo ci) {
+        var use = stack.get(net.minecraft.core.component.DataComponents.CONSUMABLE);
+        if (use != null && !use.hasConsumeParticles()) {
+            String sound = !use.sound().isEmpty() ? use.sound() : use.drink() ? "random.drink" : "random.eat";
+            fish$self().playSound(sound, 1, 1);
+            ci.cancel();
+        }
+    }
+    @ModifyArg(method="updateItemUse", at=@At(value="INVOKE",
+            target="Lnet/minecraft/EntityPlayer;playSound(Ljava/lang/String;FF)V"), index=0)
+    private String highway$sound(String original) {
+        var use = itemInUse == null ? null : itemInUse.get(net.minecraft.core.component.DataComponents.CONSUMABLE);
+        return use == null || use.sound().isEmpty() ? original : use.sound();
+    }
+
     @Shadow protected ItemStack itemInUse;
     @Shadow protected int itemInUseCount;
     @Unique private EntityPlayer fish$self() { return (EntityPlayer)(Object)this; }
@@ -138,7 +162,10 @@ public abstract class PlayerActions {
     private void fish$finish(ItemStack item, World world, EntityPlayer p) {
         if (world.isRemote) { item.onItemUseFinish(world,p); return; }
         var before = item.copy();
-        item.onItemUseFinish(world,p);
+        org.moddedmite.fishloader.builtin.highway.game.item.ItemUse.run(p, item, true, () -> {
+            item.onItemUseFinish(world,p);
+            return true;
+        });
         var result = EVENT_BUS.post(new Finish(p,before,0,p.getHeldItemStack())).getResultStack();
         if (result != p.getHeldItemStack()) p.setHeldItemStack(result);
     }
@@ -167,7 +194,7 @@ public abstract class PlayerActions {
 
     @WrapMethod(method="canIngest(Lnet/minecraft/ItemStack;)Z")
     private boolean highway$edible(ItemStack stack,Operation<Boolean> original) {
-        if (stack==null) return false;
+        if (stack==null || highway$tracker.isOnCooldown(stack)) return false;
         var player=fish$self();
         boolean allowed=ScopedValue.where(RuleScopes.MEAL,new RuleScopes.Meal(stack,player)).call(() -> original.call(stack));
         return MiteRules.item(stack).canConsume(stack,player,allowed);
@@ -213,5 +240,60 @@ public abstract class PlayerActions {
         selected.setQuality(EnumQuality.values()[ordinal]);
         var candidate=new MiteRules.Craft(player,query.menu(),query.recipe(),selected);
         return candidate.experience(candidate.difficulty(selected.getQuality()));
+    }
+
+    @Inject(method="setHeldItemInUse", at=@At("HEAD"), cancellable=true)
+    private void highway$checkCooldown(CallbackInfoReturnable<Boolean> ci) {
+        var player = fish$self();
+        var stack = player.getHeldItemStack();
+        if (highway$tracker.isOnCooldown(stack)) { ci.setReturnValue(false); return; }
+        var use = stack == null ? null : stack.get(net.minecraft.core.component.DataComponents.CONSUMABLE);
+        if (use == null || use.ticks() != 0 || player.isUsingItem()) return;
+        if (player.worldObj.isRemote) { ci.setReturnValue(true); return; }
+        var event = EVENT_BUS.post(new Start(player, stack, 0, null));
+        if (event.isCanceled() || player.getHeldItemStack() != stack) { ci.setReturnValue(false); return; }
+        itemInUse = stack;
+        itemInUseCount = event.getDuration();
+        if (itemInUseCount <= 0) onItemUseFinish();
+        ci.setReturnValue(true);
+    }
+
+    @Redirect(method="canIngest(Lnet/minecraft/Item;I)Z", at=@At(value="INVOKE", target="Lnet/minecraft/Item;isIngestable(I)Z"))
+    private boolean highway$ingestible(Item item, int subtype) {
+        return RuleScopes.meal(item,fish$self()) == null ? item.isIngestable(subtype) : RuleScopes.MEAL.get().stack().isIngestable();
+    }
+
+    @Redirect(method="canIngest(Lnet/minecraft/Item;I)Z", at=@At(value="INVOKE", target="Lnet/minecraft/Item;isAlwaysEdible()Z"))
+    private boolean highway$alwaysEdible(Item item) {
+        return RuleScopes.meal(item,fish$self()) == null ? item.isAlwaysEdible() : RuleScopes.MEAL.get().stack().isAlwaysEdible();
+    }
+
+    @ModifyVariable(method="convertOneOfHeldItem", at=@At("HEAD"), argsOnly=true)
+    private ItemStack highway$remainder(ItemStack original) {
+        return org.moddedmite.fishloader.builtin.highway.game.item.ItemUse.convert(fish$self(), original);
+    }
+
+    @Inject(method="isBlocking", at=@At("HEAD"), cancellable=true)
+    private void highway$blocking(CallbackInfoReturnable<Boolean> ci) {
+        if (itemInUse != null && itemInUse.has(net.minecraft.core.component.DataComponents.BLOCKS_ATTACKS))
+            ci.setReturnValue(itemInUse == fish$self().getHeldItemStack()
+                    && itemInUse.getItemInUseAction(fish$self()) == EnumItemInUseAction.BLOCK);
+    }
+
+    @Inject(method="isCurrentToolAdventureModeExempt", at=@At("HEAD"), cancellable=true)
+    private void highway$canBreak(int x, int y, int z, CallbackInfoReturnable<Boolean> ci) {
+        var p = fish$self();
+        var held = p.getHeldItemStack();
+        if (p.capabilities.allowEdit || held == null) return;
+        var rule = held.get(net.minecraft.core.component.DataComponents.CAN_BREAK);
+        if (rule != null) ci.setReturnValue(rule.test(p.worldObj,x,y,z));
+    }
+
+    @Inject(method="canPlayerEdit", at=@At("HEAD"), cancellable=true)
+    private void highway$canPlace(int x, int y, int z, ItemStack held, CallbackInfoReturnable<Boolean> ci) {
+        var p = fish$self();
+        if (p.capabilities.allowEdit || held == null) return;
+        var rule = held.get(net.minecraft.core.component.DataComponents.CAN_PLACE_ON);
+        if (rule != null) ci.setReturnValue(org.moddedmite.fishloader.builtin.highway.game.item.EquipmentRules.mayPlace(p, held, rule, x,y,z));
     }
 }

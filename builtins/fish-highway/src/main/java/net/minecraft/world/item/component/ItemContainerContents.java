@@ -5,6 +5,9 @@ import com.mojang.serialization.DataResult;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
 import net.minecraft.ItemStack;
+import net.minecraft.Packet;
+import net.minecraft.network.codec.StreamCodec;
+import java.io.IOException;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.resource.ResourceStack;
 
@@ -21,6 +24,37 @@ public final class ItemContainerContents {
                     ? DataResult.success(slot) : DataResult.error(() -> "Inconsistent slot count"));
     public static final Codec<ItemContainerContents> CODEC = SLOT_CODEC.listOf(0, MAX_SIZE)
             .xmap(ItemContainerContents::new, contents -> contents.slots);
+
+    private static final ScopedValue<Integer> DEPTH = ScopedValue.newInstance();
+    private static int nextDepth() throws IOException {
+        int next = DEPTH.orElse(0) + 1;
+        if (next > 16) throw new IOException("Container nesting exceeds 16");
+        return next;
+    }
+    public static final StreamCodec<StreamCodec.IO, ItemContainerContents> STREAM_CODEC = StreamCodec.of((io, contents) ->
+            ScopedValue.where(DEPTH, nextDepth()).call(() -> {
+                io.output().writeShort(contents.getSlots());
+                for (var slot : contents.slots) {
+                    io.output().writeInt(slot.amount());
+                    if (slot.amount() > 0) Packet.writeItemStack(slot.resource().toStack(), io.output());
+                }
+                return null;
+            }), io -> ScopedValue.where(DEPTH, nextDepth()).call(() -> {
+                int count = io.input().readUnsignedShort();
+                if (count > MAX_SIZE) throw new IOException("Too many slots");
+                var slots = new ArrayList<ResourceStack<ItemResource>>(count);
+                for (int i = 0; i < count; i++) {
+                    int amount = io.input().readInt();
+                    if (amount < 0) throw new IOException("Negative slot count");
+                    if (amount == 0) slots.add(EMPTY_SLOT);
+                    else {
+                        var item = ItemResource.of(Packet.readItemStack(io.input()));
+                        if (item.isEmpty()) throw new IOException("Missing slot item");
+                        slots.add(new ResourceStack<>(item, amount));
+                    }
+                }
+                return new ItemContainerContents(slots);
+            }));
 
     private final List<ResourceStack<ItemResource>> slots;
 

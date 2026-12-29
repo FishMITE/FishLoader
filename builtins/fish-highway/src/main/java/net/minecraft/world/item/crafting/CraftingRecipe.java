@@ -24,6 +24,7 @@ public final class CraftingRecipe implements Recipe<CraftingInput> {
     public static final CraftingRecipe REPAIR = new CraftingRecipe();
     private CraftingRecipe() {
         definition = null;
+        output = null;
         original = null;
         width = 0;
         slots = new Ingredient[0];
@@ -35,6 +36,7 @@ public final class CraftingRecipe implements Recipe<CraftingInput> {
     public CraftingRecipe(net.minecraft.IRecipe original, int width, ItemStack[] components) {
         this.original = Objects.requireNonNull(original);
         this.definition = null;
+        output = null;
         this.width = width;
         slots = Arrays.stream(components).map(s -> s == null ? null :
                 s.getItemSubtype() == 32767 || s.getItemSubtype() < 0 ? Ingredient.of(s.getItem())
@@ -45,12 +47,12 @@ public final class CraftingRecipe implements Recipe<CraftingInput> {
     }
     public ItemStack displayResult() { return result(); }
     @Override public ItemStack remainingItem(CraftingInput input, int slot) {
-        return CraftingPlan.remainder(input.getItem(slot),assemble(input));
+        return CraftingPlan.remainder(input.getItem(slot),assemble(input),original);
     }
     @Override public List<ItemStack> getRemainingItems(CraftingInput input) {
         var output = assemble(input);
         var values = new ArrayList<ItemStack>(input.size());
-        for (int i=0;i<input.size();i++) values.add(CraftingPlan.remainder(input.getItem(i),output));
+        for (int i=0;i<input.size();i++) values.add(CraftingPlan.remainder(input.getItem(i),output,original));
         return Collections.unmodifiableList(values);
     }
     public int consumption(CraftingInput input, int slot) {
@@ -63,11 +65,13 @@ public final class CraftingRecipe implements Recipe<CraftingInput> {
         var result = original.getCraftingResult(input.grid());
         return result == null ? 0 : Math.min(input.getItem(slot).stackSize,Math.max(1,result.consumption));
     }
+    private final ItemStack output;
     private final int width;
     private final Ingredient[] slots;
 
     public CraftingRecipe(CraftingDefinition definition) {
         this.definition = definition;
+        output = Recipe.createResult(definition.output());
         this.original = null;
         var pattern = definition.pattern();
         width = pattern.isEmpty() ? 0 : pattern.getFirst().length();
@@ -105,7 +109,8 @@ public final class CraftingRecipe implements Recipe<CraftingInput> {
             var result = original.getRecipeOutput();
             return result == null ? null : result.copy();
         }
-        return new ItemStack(ITEM.getValueOrThrow(definition.result()), definition.count()); }
+        return output.copy();
+    }
     public ItemStack assemble(CraftingInput input) {
         if (this == REPAIR) {
             var repair = NativeRecipes.repair(input, null);

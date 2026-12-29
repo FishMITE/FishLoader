@@ -48,7 +48,7 @@ public record SmeltingContext(ItemStack input, int heat, BlockFurnace furnace, I
     /** R196 stores cook progress in a signed short. */
     public int cookingTicks() {
         if (input==null) return 200;
-        int ticks=MiteRules.item(input).getSmeltingTicks(this,200);
+        int ticks=MiteRules.item(input).getSmeltingTicks(this,input.getOrDefault(net.minecraft.core.component.MiteDataComponents.SMELTING_TICKS,200));
         if (furnace!=null) ticks=((IBlockExtension)furnace).getSmeltingTicks(this,ticks);
         return Math.clamp(ticks,1,Short.MAX_VALUE);
     }

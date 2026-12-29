@@ -10,9 +10,10 @@ public abstract class TilePacketAttachmentMixin {
     @ModifyVariable(method = "<init>(IIIILnet/minecraft/NBTTagCompound;)V", at = @At("HEAD"), argsOnly = true)
     private static NBTTagCompound highway$stripAttachments(NBTTagCompound tag) {
         String key = net.neoforged.neoforge.attachment.AttachmentHolder.ATTACHMENTS_NBT_KEY;
-        if (tag == null || tag.getTag(key) == null && tag.getTag("NeoForgeData") == null) return tag;
+        if (tag == null || tag.getTag(key) == null && tag.getTag("NeoForgeData") == null && !tag.hasKey("HighwayComponents")) return tag;
         var copy = (NBTTagCompound) tag.copy();
         copy.removeTag(key);
+        copy.removeTag("HighwayComponents");
         copy.removeTag("NeoForgeData");
         return copy;
     }

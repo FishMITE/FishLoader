@@ -75,6 +75,10 @@ public final class CopyComponentsFunction extends LootItemConditionalFunction {
             var map = holder.getComponents();
             var patch = DataComponentPatch.builder();
             for (var entry : map) {
+                if (!entry.type().transfersToBlock()) continue;
+                // A native inventory is moved only at the final delivery boundary.
+                if (raw instanceof net.minecraft.TileEntity && entry.type() == DataComponents.CONTAINER
+                        && context.getOptionalParameter(LootContextParams.BLOCK_BREAK_INFO) != null) continue;
                 var id = BuiltInRegistries.DATA_COMPONENT_TYPE.getKey(entry.type());
                 if (id == null) continue;
                 if (include.isPresent() && !include.get().contains(id)) continue;

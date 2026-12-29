@@ -31,6 +31,8 @@ import net.minecraft.core.HolderSet;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.component.MiteDataComponents;
+import net.minecraft.world.item.crafting.MiteRules;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.PatchedDataComponentMap;
@@ -106,7 +108,7 @@ public final class HighwayMod implements ModInitializer {
     private static final ItemAbility ADJUST = ItemAbility.get("example:adjust");
     private static final DataComponentType<Boolean> MAINTENANCE = Registry.register(DATA_COMPONENT_TYPE,
             "example:maintenance", DataComponentType.<Boolean>builder().persistent(Codec.BOOL)
-                    .networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.BOOL).build());
+                    .networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.BOOL).syncToTracking().copyOnDeath().build());
 
     private static final DataComponentType<Integer> LEVEL = Registry.register(DATA_COMPONENT_TYPE,
             "example:level", DataComponentType.<Integer>builder().persistent(Codec.intRange(1, 10)).build());
@@ -176,12 +178,117 @@ public final class HighwayMod implements ModInitializer {
         if (!numbers.equals(list.parse(NbtOps.INSTANCE, nbt).getOrThrow())) throw new AssertionError("NBT longs");
     }
 
+    private static void verifyEquipmentComponents(Item chip) {
+        var stack = new ItemStack(chip);
+        var key = net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT.getKey(net.minecraft.Enchantment.sharpness);
+        var extra = Identifier.parse("example:unloaded");
+        var mixed = ItemEnchantments.EMPTY.with(key, 2).with(extra, 4);
+        var slot = net.minecraft.world.entity.EquipmentSlot.HEAD;
+        var modifiers = net.minecraft.world.item.component.ItemAttributeModifiers.builder()
+                .add(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH, Identifier.parse("example:life"),
+                        3.0, net.minecraft.world.item.component.ItemAttributeModifiers.Operation.ADD_VALUE, slot).build();
+        stack.set(DataComponents.ATTRIBUTE_MODIFIERS, modifiers);
+        stack.set(DataComponents.EQUIPPABLE, new net.minecraft.world.item.equipment.Equippable(slot));
+        stack.set(DataComponents.ENCHANTABLE, 10);
+        stack.set(DataComponents.WEAPON, new net.minecraft.world.item.component.Weapon(2, 6));
+        stack.set(DataComponents.REPAIRABLE, new net.minecraft.world.item.component.Repairable(
+                java.util.List.of(ITEM.getKey(chip))));
+        stack.set(DataComponents.ENCHANTMENTS, mixed);
+        var saved = stack.writeToNBT(new NBTTagCompound());
+        if (saved.getCompoundTag("tag").hasKey("ench")) throw new AssertionError("Duplicated native enchantments");
+        var copy = ItemStack.loadItemStackFromNBT(saved);
+        if (copy.getEnchantmentLevel(net.minecraft.Enchantment.sharpness) != 2
+                || !mixed.equals(copy.get(DataComponents.ENCHANTMENTS))
+                || net.minecraft.EntityLiving.getEquipmentPosition(copy) != slot.index()
+                || copy.getMeleeDamageBonus() != 6 || copy.getAttributeModifiers().isEmpty()
+                || !copy.get(DataComponents.REPAIRABLE).matches(stack)
+                || !copy.getEquipmentModifiers().equals(modifiers)
+                || EnchantmentHelper.adjustedPower(30, copy) != 18)
+            throw new AssertionError("Equipment component behavior");
+        copy.clearEnchantTagList();
+        if (!copy.get(DataComponents.ENCHANTMENTS).equals(mixed.with(key, 0)))
+            throw new AssertionError("Native clear lost unresolved component entries");
+        var book = new ItemStack(Item.enchantedBook);
+        book.set(DataComponents.STORED_ENCHANTMENTS, mixed);
+        if (book.getStoredEnchantmentTagList().tagCount() != 1 || !book.copy().get(DataComponents.STORED_ENCHANTMENTS).equals(mixed))
+            throw new AssertionError("Mixed book projection");
+        try {
+            var bytes = new java.io.ByteArrayOutputStream();
+            net.minecraft.Packet.writeItemStack(stack, new java.io.DataOutputStream(bytes));
+            var received = net.minecraft.Packet.readItemStack(new java.io.DataInputStream(
+                    new java.io.ByteArrayInputStream(bytes.toByteArray())));
+            if (!received.getComponentsPatch().equals(stack.getComponentsPatch()))
+                throw new AssertionError("Equipment sync");
+        } catch (java.io.IOException failure) { throw new AssertionError(failure); }
+    }
+
+    private static void verifyMiteComponents(Item chip) {
+        var tool = new ItemStack(chip);
+        var stone = net.minecraft.Block.stone;
+        var key = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(stone);
+        var profile = new net.minecraft.world.item.component.Tool(java.util.List.of(key), 7.5F, 2);
+        tool.applyComponents(DataComponentPatch.builder().set(DataComponents.TOOL, profile)
+                .set(MiteDataComponents.MATERIAL, Material.iron)
+                .set(MiteDataComponents.HARVEST_LEVEL, 25)
+                .set(MiteDataComponents.CRAFTING_DIFFICULTY, 123F)
+                .set(DataComponents.COOKING_FUEL, 43000)
+                .set(MiteDataComponents.FURNACE_FUEL, 3)
+                .set(MiteDataComponents.SMELTING_TICKS, 42)
+                .set(MiteDataComponents.MINIMUM_HEAT, 3).build());
+        var copy = ItemStack.loadItemStackFromNBT(tool.writeToNBT(new NBTTagCompound()));
+        if (!copy.hasMaterial(Material.iron) || copy.getMaterialForRepairs() != Material.iron
+                || copy.getStrVsBlock(stone, 0) != 7.5F) throw new AssertionError("Stack tool properties");
+        var pick = new ItemStack(Item.pickaxeIron);
+        pick.set(DataComponents.TOOL, profile);
+        pick.set(MiteDataComponents.HARVEST_LEVEL, 25);
+        if (pick.getStrVsBlock(stone, 0) != 7.5F) throw new AssertionError("Native tool component");
+        var raw = new net.minecraft.CraftingResult(copy, 30, null, null);
+        if (new MiteRules.Craft(null, null, raw, copy).difficulty(null) != 123F)
+            throw new AssertionError("Crafting difficulty");
+        var furnace = new net.minecraft.TileEntityFurnace();
+        if (furnace.getItemBurnTime(copy) != 43000 || furnace.getItemHeatLevel(copy) != 3
+                || MiteRules.minimumHeat(copy, 1) != 3
+                || new net.minecraft.world.item.crafting.SmeltingContext(copy, 3, null, null, 64).cookingTicks() != 42)
+            throw new AssertionError("Stack furnace properties");
+        copy.set(DataComponents.COOKING_FUEL, 0);
+        if (furnace.getItemHeatLevel(copy) != 0 || furnace.getItemBurnTime(copy) != 0)
+            throw new AssertionError("Disabled component fuel");
+    }
+
     private static void verifyStackComponents(Item chip) {
+        verifyMiteComponents(chip);
+        verifyEquipmentComponents(chip);
+        verifyConsumables(chip);
+        verifyPresentation(chip);
+        var bread = new ItemStack(Item.bread);
+        if (!bread.has(DataComponents.FOOD) || !bread.has(DataComponents.CONSUMABLE)
+                || !bread.has(MiteDataComponents.NUTRITION)) throw new AssertionError("Missing native meal");
+        bread.remove(DataComponents.FOOD);
+        bread.remove(DataComponents.CONSUMABLE);
+        var savedBread = ItemStack.loadItemStackFromNBT(bread.writeToNBT(new NBTTagCompound()));
+        if (savedBread.isIngestable() || savedBread.getNutrition() != 0 || savedBread.getMaxItemUseDuration() != 0)
+            throw new AssertionError("Native meal returned after component removal");
+        var pick = new ItemStack(Item.pickaxeIron);
+        if (!pick.has(DataComponents.TOOL) || !pick.has(DataComponents.WEAPON)) throw new AssertionError("Missing native tool");
+        pick.remove(DataComponents.WEAPON);
+        if (pick.getMeleeDamageBonus() != 0) throw new AssertionError("Native attack returned");
         var probe = new ItemStack(chip);
         if (probe.get(DataComponents.MAX_STACK_SIZE) != chip.getItemStackLimit(0, 0))
             throw new AssertionError("Missing generated stack limit");
         probe.applyComponents(DataComponentPatch.builder().set(DataComponents.MAX_STACK_SIZE, 1)
                 .set(DataComponents.MAX_DAMAGE, 100).set(DataComponents.DAMAGE, 20).build());
+        if (probe.getMaxStackSize() != 1 || probe.getMaxDamage() != 100 || probe.getItemDamage() != 20)
+            throw new AssertionError("Component values not visible to R196");
+        probe.setItemDamage(25);
+        probe.set(DataComponents.CUSTOM_NAME, "组件测试");
+        probe.set(DataComponents.UNBREAKABLE, net.minecraft.util.Unit.INSTANCE);
+        probe.stackTagCompound.setInteger("nestedEdit", 42);
+        var restored = ItemStack.loadItemStackFromNBT(probe.writeToNBT(new NBTTagCompound()));
+        if (!restored.has(DataComponents.UNBREAKABLE) || restored.getItemDamage() != 25
+                || restored.getMaxDamage() != 100 || !restored.getDisplayName().equals("组件测试")
+                || restored.get(DataComponents.CUSTOM_DATA).copyTag().getInteger("nestedEdit") != 42
+                || restored.copy().get(DataComponents.DAMAGE) != 25)
+            throw new AssertionError("Component stack round trip");
         var before = probe.getComponentsPatch();
         try {
             probe.applyComponents(DataComponentPatch.builder().set(DataComponents.REPAIR_COST, 3)
@@ -1078,5 +1185,111 @@ public final class HighwayMod implements ModInitializer {
         public com.mojang.serialization.MapCodec<? extends net.neoforged.neoforge.common.loot.IGlobalLootModifier> codec() {
             return CODEC;
         }
+    }
+
+    private static void verifyConsumables(Item chip) {
+        var potionStack = new ItemStack(Item.potion);
+        var effect = new net.minecraft.world.item.component.StatusEffect(
+                net.minecraft.core.registries.BuiltInRegistries.POTION.getKey(Potion.potionTypes[1]), 100, 1, false);
+        potionStack.set(DataComponents.POTION_CONTENTS, new net.minecraft.world.item.component.PotionContents(
+                java.util.Optional.empty(), java.util.Optional.of(0x456789), java.util.List.of(effect)));
+        if (Item.potion.getEffects(potionStack).size() != 1 || Item.potion.getColorFromItemStack(potionStack, 0) != 0x456789)
+            throw new AssertionError("Native potion access");
+        var written = new ItemStack(Item.writtenBook);
+        written.set(DataComponents.WRITTEN_BOOK_CONTENT, new net.minecraft.world.item.component.WrittenBookContent(
+                "Title", "Author", 1, java.util.List.of("Page"), false));
+        if (!net.minecraft.ItemEditableBook.validBookTagContents(written.stackTagCompound))
+            throw new AssertionError("Invalid native book");
+        var map = new ItemStack(Item.map, 1, 42);
+        if (map.get(DataComponents.MAP_ID).id() != 42) throw new AssertionError("Native map id");
+        var brewed = new ItemStack(Item.potion, 1, 8194);
+        if (!brewed.get(DataComponents.POTION_CONTENTS).isBase(8194)) throw new AssertionError("Native formula");
+        brewed.setItemSubtype(8195);
+        if (!brewed.get(DataComponents.POTION_CONTENTS).isBase(8195)) throw new AssertionError("Brewing change");
+        map.set(DataComponents.MAP_DECORATIONS, new net.minecraft.world.item.component.MapDecorations(
+                java.util.Map.of("home", new net.minecraft.world.item.component.MapDecorations.Entry(1, -3.5, 12, 45))));
+        for (var special : java.util.List.of(potionStack, written, map, brewed)) {
+            var loaded = ItemStack.loadItemStackFromNBT(special.writeToNBT(new NBTTagCompound()));
+            if (!loaded.getComponentsPatch().equals(special.getComponentsPatch()))
+                throw new AssertionError("Special item roundtrip " + special.getItem());
+        }
+
+        var stack = new ItemStack(chip);
+        var star = new net.minecraft.world.item.component.FireworkExplosion(
+                net.minecraft.world.item.component.FireworkExplosion.Shape.STAR, java.util.List.of(0x334455), java.util.List.of(0x556677), true, true);
+        stack.set(DataComponents.FIREWORKS, new net.minecraft.world.item.component.Fireworks(1, java.util.List.of(star)));
+        stack.set(DataComponents.DAMAGE_RESISTANT, new net.minecraft.world.item.component.DamageResistant(java.util.List.of("#fire")));
+        if (stack.isHarmedBy(net.minecraft.DamageSource.inFire)) throw new AssertionError("Stack resistance ignored");
+        stack.set(DataComponents.FOOD, new DataComponents.Food(3, 4, true));
+        stack.set(DataComponents.CONSUMABLE, new net.minecraft.world.item.component.Consumable(17, true));
+        var remaining = new ItemStack(Item.stick, 2);
+        remaining.set(DataComponents.CUSTOM_NAME, "Returned");
+        stack.set(DataComponents.USE_REMAINDER, new net.minecraft.world.item.component.UseRemainder(remaining));
+        stack.set(DataComponents.USE_COOLDOWN, new net.minecraft.world.item.component.UseCooldown(40));
+        stack.set(MiteDataComponents.NUTRITION, new DataComponents.Nutrients(1,2,3,4,5));
+        stack.set(DataComponents.CONTAINER, net.minecraft.world.item.component.ItemContainerContents.fromItems(
+                java.util.List.of(new ItemStack(Item.stick, 3))));
+        stack.stackTagCompound.getCompoundTag("Fireworks").setByte("Flight", (byte)2);
+        var copy = ItemStack.loadItemStackFromNBT(stack.writeToNBT(new NBTTagCompound()));
+        if (!copy.isIngestable() || !copy.isAlwaysEdible() || copy.getMaxItemUseDuration() != 17
+                || copy.get(DataComponents.FIREWORKS).flightDuration() != 2
+                || !copy.get(DataComponents.FIREWORKS).explosions().equals(java.util.List.of(star))
+                || !ItemStack.areItemStacksEqual(remaining, copy.get(DataComponents.USE_REMAINDER).create())
+                || copy.get(DataComponents.CONTAINER).copyStackInSlot(0).stackSize != 3
+                || !copy.getComponentsPatch().equals(stack.getComponentsPatch()))
+            throw new AssertionError("Consumable persistence");
+        var predicateCodec = net.minecraft.advancements.criterion.DataComponentMatchers.CODEC.codec();
+        var rules = predicateCodec.parse(com.mojang.serialization.JsonOps.INSTANCE, com.google.gson.JsonParser.parseString("""
+            {"components":{"minecraft:use_cooldown":{"ticks":40}},
+             "predicates":{"minecraft:fireworks":{"flight_duration":2,"explosions":{"contains":[{"shape":"star","has_trail":true}]}},
+                           "minecraft:use_remainder":{"count":2,"components":{"minecraft:custom_name":"Returned"}},
+                           "minecraft:consumable":{"drink":true,"ticks":{"max":17}}}}
+            """)).getOrThrow();
+        if (!rules.test(copy) || !net.neoforged.neoforge.common.crafting.DataComponentIngredient.of(rules, chip).test(copy))
+            throw new AssertionError("Typed component ingredient");
+        var altered = copy.copy();
+        altered.remove(DataComponents.USE_REMAINDER);
+        if (rules.test(altered) || !rules.test(copy)) throw new AssertionError("Missing remainder matched");
+
+        try {
+            var bytes = new java.io.ByteArrayOutputStream();
+            net.minecraft.Packet.writeItemStack(stack, new java.io.DataOutputStream(bytes));
+            var received = net.minecraft.Packet.readItemStack(new java.io.DataInputStream(
+                    new java.io.ByteArrayInputStream(bytes.toByteArray())));
+            if (!received.getComponentsPatch().equals(stack.getComponentsPatch()))
+                throw new AssertionError("Consumable sync");
+        } catch (java.io.IOException failure) { throw new AssertionError(failure); }
+    }
+
+    private static void verifyPresentation(Item chip) {
+        var stack = new ItemStack(chip);
+        var hidden = new DataComponents.TooltipDisplay(false, java.util.List.of(Identifier.parse("minecraft:lore")));
+        stack.applyComponents(DataComponentPatch.builder()
+                .set(DataComponents.LORE, new DataComponents.ItemLore(java.util.List.of("first")))
+                .set(DataComponents.RARITY, net.minecraft.EnumRarity.epic)
+                .set(DataComponents.TOOLTIP_DISPLAY, hidden)
+                .set(DataComponents.TOOLTIP_STYLE, Identifier.parse("example:textures/gui/card.png"))
+                .set(DataComponents.ITEM_MODEL, ITEM.getKey(chip))
+                .set(DataComponents.CUSTOM_MODEL_DATA, new DataComponents.CustomModelData(
+                        java.util.List.of(2.5f), java.util.List.of(true), java.util.List.of("gold"), java.util.List.of(0xabcdef)))
+                .build());
+        stack.stackTagCompound.getCompoundTag("display").getTagList("Lore")
+                .appendTag(new net.minecraft.NBTTagString("", "second"));
+        var saved = stack.writeToNBT(new NBTTagCompound());
+        var copy = ItemStack.loadItemStackFromNBT(saved);
+        if (copy.getRarity() != net.minecraft.EnumRarity.epic || hidden.shows(DataComponents.LORE)
+                || !hidden.shows(DataComponents.DAMAGE) || !copy.getComponentsPatch().equals(stack.getComponentsPatch())
+                || !copy.get(DataComponents.LORE).lines().equals(java.util.List.of("first", "second")))
+            throw new AssertionError("Presentation persistence");
+        try {
+            var bytes = new java.io.ByteArrayOutputStream();
+            net.minecraft.Packet.writeItemStack(copy, new java.io.DataOutputStream(bytes));
+            var received = net.minecraft.Packet.readItemStack(new java.io.DataInputStream(
+                    new java.io.ByteArrayInputStream(bytes.toByteArray())));
+            if (!received.getComponentsPatch().equals(stack.getComponentsPatch()))
+                throw new AssertionError("Presentation sync");
+            received.set(DataComponents.TOOLTIP_DISPLAY, new DataComponents.TooltipDisplay(true, java.util.List.of()));
+            if (!received.getTooltip(null, false, null).isEmpty()) throw new AssertionError("Hidden tooltip");
+        } catch (java.io.IOException failure) { throw new AssertionError(failure); }
     }
 }

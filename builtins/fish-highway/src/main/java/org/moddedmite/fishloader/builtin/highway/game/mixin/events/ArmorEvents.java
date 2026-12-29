@@ -16,6 +16,8 @@ abstract class ArmorEvents {
             target="Lnet/minecraft/ItemStack;tryDamageItem(Lnet/minecraft/DamageSource;ILnet/minecraft/EntityLivingBase;)Lnet/minecraft/ItemDamageResult;"))
     private ItemDamageResult fish$wear(ItemStack stack, DamageSource source, int wear, EntityLivingBase entity,
                                       Operation<ItemDamageResult> original, @Local(index=5) int index) {
+        var equipment = stack.get(net.minecraft.core.component.DataComponents.EQUIPPABLE);
+        if (equipment != null && !equipment.damageOnHurt()) return null;
         var event = EVENT_BUS.post(new ArmorHurtEvent((EntityPlayer)entity, source, stack, index, wear));
         if (event.isCanceled() || event.getNewDamage() == 0 || armorInventory[index] != stack) return null;
         return original.call(stack, source, event.getNewDamage(), entity);

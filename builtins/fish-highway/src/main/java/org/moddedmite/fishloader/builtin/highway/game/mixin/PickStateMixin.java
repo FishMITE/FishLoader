@@ -59,4 +59,14 @@ public abstract class PickStateMixin {
         }
         inventory.setCurrentItem(id, subtype, variants, creative);
     }
+
+    @org.spongepowered.asm.mixin.injection.Inject(method = "clickMiddleMouseButton", at = @At("HEAD"), cancellable = true)
+    private void highway$pickData(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        var hit = objectMouseOver;
+        if (hit == null || !hit.isBlock() || !thePlayer.inCreativeMode() || !net.minecraft.GuiScreen.isCtrlKeyDown()) return;
+        net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(
+                new org.moddedmite.fishloader.builtin.highway.game.network.ComponentPick(
+                        hit.block_hit_x, hit.block_hit_y, hit.block_hit_z));
+        ci.cancel();
+    }
 }

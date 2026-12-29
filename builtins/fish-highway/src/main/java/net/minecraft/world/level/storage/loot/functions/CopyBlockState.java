@@ -62,13 +62,10 @@ public final class CopyBlockState extends LootItemConditionalFunction {
             }
             if (!any) return stack;
             var holder = (MutableDataComponentHolder) stack;
-            var existing = holder.get(DataComponents.CUSTOM_DATA);
-            var root = existing != null ? existing.copyTag() : new net.minecraft.NBTTagCompound();
             var tag = new net.minecraft.NBTTagCompound();
             tag.setString("Name", state.identifier().toString());
             tag.setCompoundTag("Properties", props);
-            root.setCompoundTag(BlockItemState.TAG, tag);
-            holder.set(DataComponents.CUSTOM_DATA, CustomData.of(root));
+            holder.set(DataComponents.BLOCK_STATE, CustomData.of(tag));
             return stack;
         }
 

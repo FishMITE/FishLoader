@@ -47,7 +47,7 @@ public abstract class DestroyItem implements org.moddedmite.fishloader.builtin.h
 
     @Redirect(method="isHarmedBy", at=@At(value="INVOKE", target="Lnet/minecraft/Item;isHarmedBy(Lnet/minecraft/DamageSource;)Z"))
     private boolean highway$hurt(Item item, DamageSource source) {
-        return ((IItemExtension)item).canBeHurtBy((ItemStack)(Object)this, source);
+        return ((net.neoforged.neoforge.common.extensions.IItemStackExtension)this).canBeHurtBy(source);
     }
 
     @WrapMethod(method="tryDamageItem(Lnet/minecraft/DamageSource;ILnet/minecraft/EntityLivingBase;)Lnet/minecraft/ItemDamageResult;")
@@ -63,5 +63,27 @@ public abstract class DestroyItem implements org.moddedmite.fishloader.builtin.h
         if (result != null && result.itemWasDestroyed())
             Placement.afterCommit(player.worldObj, () -> EVENT_BUS.post(new PlayerDestroyItemEvent(player,before)));
         return result;
+    }
+
+    @Unique private boolean highway$resists(DamageSource source) {
+        var resistance = ((ItemStack)(Object)this).get(net.minecraft.core.component.DataComponents.DAMAGE_RESISTANT);
+        return resistance != null && resistance.isResistantTo(source);
+    }
+
+    @Inject(method={"isHarmedByFire","canCatchFire"}, at=@At("HEAD"), cancellable=true)
+    private void highway$resistinFire(org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> ci) {
+        if (highway$resists(DamageSource.inFire)) ci.setReturnValue(false);
+    }
+    @Inject(method="isHarmedByLava", at=@At("HEAD"), cancellable=true)
+    private void highway$resistlava(org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> ci) {
+        if (highway$resists(DamageSource.lava)) ci.setReturnValue(false);
+    }
+    @Inject(method="isHarmedByAcid", at=@At("HEAD"), cancellable=true)
+    private void highway$resistacid(org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> ci) {
+        if (highway$resists(DamageSource.acid)) ci.setReturnValue(false);
+    }
+    @Inject(method="isHarmedByPepsin", at=@At("HEAD"), cancellable=true)
+    private void highway$resistpepsin(org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> ci) {
+        if (highway$resists(DamageSource.pepsin)) ci.setReturnValue(false);
     }
 }

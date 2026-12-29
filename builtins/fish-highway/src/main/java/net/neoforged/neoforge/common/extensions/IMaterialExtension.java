@@ -23,6 +23,8 @@ public interface IMaterialExtension {
         throw new AssertionError();
     }
 
+    default int getToolHarvestLevel() { throw new AssertionError(); }
+
     default float getCustomHarvestEfficiency() {
         return Float.NaN;
     }

@@ -1,5 +1,7 @@
 package net.minecraft.core.registries;
 
+import net.minecraft.core.component.predicates.DataComponentPredicate;
+
 import com.mojang.serialization.MapCodec;
 import net.minecraft.world.item.enchantment.*;
 import net.minecraft.world.level.block.WorkbenchTier;
@@ -77,6 +79,9 @@ public final class Registries {
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("enchantment"));
     public static final ResourceKey<Registry<Curse>> CURSE =
             ResourceKey.createRegistryKey(Identifier.parse("mite:curse"));
+
+    public static final ResourceKey<Registry<DataComponentPredicate.Type<?>>> DATA_COMPONENT_PREDICATE_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("data_component_predicate_type"));
 
     public static final ResourceKey<Registry<DataComponentType<?>>> DATA_COMPONENT_TYPE =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("data_component_type"));

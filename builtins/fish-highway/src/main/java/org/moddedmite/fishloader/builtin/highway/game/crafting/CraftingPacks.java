@@ -289,9 +289,6 @@ public final class CraftingPacks {
         recipes.forEach((id, source) -> {
             try {
                 var definition = source.definition();
-                var output = ITEM.getValueOrThrow(definition.result());
-                if (definition.count() > new ItemStack(output).getMaxStackSize())
-                    throw new IllegalArgumentException("Result exceeds stack limit");
                 switch (definition) {
                     case CraftingDefinition craft -> {
                         var tier = craft.workbenchTier().map(WORKBENCH_TIER::getValueOrThrow).orElse(null);

@@ -1,6 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin;
 
 import net.minecraft.*;
+import org.moddedmite.fishloader.builtin.highway.game.item.WorldComponents;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import org.moddedmite.fishloader.builtin.highway.game.network.StateChanges;
 import net.minecraft.core.BlockPos;
@@ -34,7 +35,10 @@ public abstract class HarvestEvents {
             @com.llamalad7.mixinextras.sugar.Local(index=6) boolean harvest) {
         boolean previous = highway$willHarvest;
         highway$willHarvest = harvest && !manager.isCreative();
-        try { return original.call(manager, x, y, z); }
+        try {
+            if (highway$willHarvest) WorldComponents.HARVEST.get().reserve(theWorld.getBlockTileEntity(x,y,z));
+            return original.call(manager, x, y, z);
+        }
         finally { highway$willHarvest = previous; }
     }
 
@@ -69,6 +73,13 @@ public abstract class HarvestEvents {
     @Inject(method="tryHarvestBlock", at=@At(value="NEW", target="net/minecraft/BlockBreakInfo", ordinal=0),
             cancellable=true)
     private void fish$break(int x, int y, int z, CallbackInfoReturnable<Boolean> ci, @Share("fishOriginal") LocalRef<BlockState> state) {
+        var held = thisPlayerMP.getHeldItemStack();
+        if (!thisPlayerMP.capabilities.allowEdit && held != null && held.has(net.minecraft.core.component.DataComponents.CAN_BREAK)
+                && !thisPlayerMP.isCurrentToolAdventureModeExempt(x,y,z)) {
+            StateChanges.correct(thisPlayerMP, theWorld, x,y,z);
+            ci.setReturnValue(false);
+            return;
+        }
         state.set(Highway.getBlockState(theWorld,x,y,z));
         var event = EVENT_BUS.post(new BreakBlockEvent(theWorld, new BlockPos(x,y,z),
                 state.get(), thisPlayerMP));
@@ -76,5 +87,16 @@ public abstract class HarvestEvents {
         if (event.shouldNotifyClient() && thisPlayerMP.playerNetServerHandler != null)
             StateChanges.correct(thisPlayerMP,theWorld,x,y,z);
         ci.setReturnValue(false);
+    }
+
+    @com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod(method = "tryHarvestBlock")
+    private boolean highway$portable(int x, int y, int z,
+            com.llamalad7.mixinextras.injector.wrapoperation.Operation<Boolean> original) {
+        var harvest = new WorldComponents.Harvest();
+        try {
+            return ScopedValue.where(WorldComponents.HARVEST, harvest).call(() -> original.call(x,y,z));
+        } finally {
+            harvest.finish(theWorld, x,y,z);
+        }
     }
 }

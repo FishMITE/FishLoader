@@ -11,7 +11,6 @@ import net.minecraft.world.item.crafting.*;
 import net.minecraft.NBTTagCompound;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.moddedmite.fishloader.builtin.highway.game.registry.datamaps.MiteDataMaps;
 import net.minecraft.TileEntityFurnace;
 import org.moddedmite.fishloader.builtin.highway.game.crafting.CraftingPacks;
 import org.spongepowered.asm.mixin.Mixin;
@@ -22,14 +21,14 @@ import org.spongepowered.asm.mixin.injection.At;
 public abstract class FurnaceRecipeMixin {
     @ModifyReturnValue(method = "getItemBurnTime", at = @At("RETURN"))
     private int highway$burnTime(int original, ItemStack stack) {
-        var fuel = MiteDataMaps.fuel(stack);
+        var fuel = MiteRules.fuel(stack);
         if (stack==null) return original;
         return Math.max(0,MiteRules.item(stack).getFuelDuration(stack,highway$block(),fuel==null?original:fuel.burnTime()));
     }
 
     @ModifyReturnValue(method = "getItemHeatLevel", at = @At("RETURN"))
     private int highway$heat(int original, ItemStack stack) {
-        var fuel = MiteDataMaps.fuel(stack);
+        var fuel = MiteRules.fuel(stack);
         if (stack==null) return original;
         int value=MiteRules.item(stack).getFuelHeat(stack,highway$block(),fuel==null?original:fuel.heatLevel());
         if (value <= 0 || ((TileEntityFurnace)(Object)this).getItemBurnTime(stack) <= 0) return 0;

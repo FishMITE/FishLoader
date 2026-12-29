@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
+import static net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.nativeValues;
 import net.minecraft.world.item.crafting.MiteRules;
 import org.moddedmite.fishloader.builtin.highway.game.crafting.RuleScopes;
 import net.minecraft.*;
@@ -29,7 +30,7 @@ abstract class ToolStatsMixin {
     private int highway$toolLevel(ItemTool tool,Block block,int meta) {
         var c=RuleScopes.tool(tool,block);
         int level=tool.getMaterialHarvestLevel();
-        return c==null ? level : MiteRules.item(c.tool()).getToolHarvestLevel(c,level);
+        return c==null ? level : c.level(level);
     }
 
     @Redirect(method="isEffectiveAgainstBlock",at=@At(value="INVOKE",target="Lnet/minecraft/Block;getMinHarvestLevel(I)I"))
@@ -42,15 +43,17 @@ abstract class ToolStatsMixin {
     @ModifyReturnValue(method="isEffectiveAgainstBlock",at=@At("RETURN"))
     private boolean highway$effective(boolean value,Block block,int meta) {
         var c=RuleScopes.tool(this,block);
-        return c==null ? value : MiteRules.item(c.tool()).isToolEffective(c,value);
+        return c==null ? value : c.effective(value);
     }
 
     @ModifyReturnValue(method="getStrVsBlock",at=@At("RETURN"))
     private float highway$speed(float speed,Block block,int meta) {
         var c=RuleScopes.tool(this,block);
-        if (c==null || speed<=0) return speed;
-        float adjusted=MiteRules.item(c.tool()).getToolEfficiency(c,speed);
-        return Float.isFinite(adjusted) ? Math.max(0,adjusted) : speed;
+        if (c == null) return speed;
+        if (!c.skilled()) return 0;
+        if (!c.tool().has(net.minecraft.core.component.DataComponents.TOOL))
+            return nativeValues(c.tool().getItem()).has(net.minecraft.core.component.DataComponents.TOOL) ? 1 : speed;
+        return c.speed(speed, ((ItemTool)(Object)this).isEffectiveAgainstBlock(block,meta));
     }
 
     @com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod(method="onBlockDestroyed")
@@ -64,7 +67,14 @@ abstract class ToolStatsMixin {
     @Redirect(method="onBlockDestroyed",at=@At(value="INVOKE",target="Lnet/minecraft/ItemTool;getToolDecayFromBreakingBlock(Lnet/minecraft/BlockBreakInfo;)I"))
     private int highway$wear(ItemTool tool,BlockBreakInfo info) {
         var stack=info.getHarvesterItemStack();
-        return Math.max(0,MiteRules.item(stack).getHarvestWear(stack,info,tool.getToolDecayFromBreakingBlock(info)));
+        return MiteRules.harvestWear(stack, info);
     }
 
+
+    @Inject(method="getToolDecayFromAttackingEntity", at=@At("HEAD"), cancellable=true)
+    private void highway$weapon(ItemStack stack, EntityLivingBase target, CallbackInfoReturnable<Integer> ci) {
+        var weapon = stack.get(net.minecraft.core.component.DataComponents.WEAPON);
+        var base = nativeValues(stack.getItem()).get(net.minecraft.core.component.DataComponents.WEAPON);
+        if (!java.util.Objects.equals(weapon, base)) ci.setReturnValue(weapon == null ? 0 : weapon.itemDamagePerAttack());
+    }
 }

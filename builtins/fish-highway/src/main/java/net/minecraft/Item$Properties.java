@@ -1,5 +1,10 @@
 package net.minecraft;
 
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.component.*;
+import net.minecraft.world.item.equipment.Equippable;
+import net.minecraft.world.entity.EquipmentSlot;
+
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
@@ -29,6 +34,34 @@ public final class Item$Properties {
     public <T> Item$Properties component(DataComponentType<T> type, T value) {
         components.set(type, value);
         return this;
+    }
+
+    public Item$Properties food(DataComponents.Food food, Consumable behavior) {
+        return component(DataComponents.FOOD, food).component(DataComponents.CONSUMABLE, behavior);
+    }
+
+    public Item$Properties food(DataComponents.Food food) { return food(food, new Consumable(32, false)); }
+
+    public Item$Properties usingConvertsTo(ItemStack result) {
+        return component(DataComponents.USE_REMAINDER, new UseRemainder(result));
+    }
+
+    public Item$Properties useCooldown(int ticks) { return component(DataComponents.USE_COOLDOWN, new UseCooldown(ticks)); }
+
+    public Item$Properties useCooldown(int ticks, Identifier group) {
+        return component(DataComponents.USE_COOLDOWN, new UseCooldown(ticks, java.util.Optional.of(group)));
+    }
+
+    public Item$Properties equippable(EquipmentSlot slot) {
+        return component(DataComponents.EQUIPPABLE, new Equippable(slot));
+    }
+
+    public Item$Properties equippableUnswappable(EquipmentSlot slot) {
+        return component(DataComponents.EQUIPPABLE, new Equippable(slot, "", java.util.Optional.empty(), true, false, true, false));
+    }
+
+    public Item$Properties fireResistant() {
+        return component(DataComponents.DAMAGE_RESISTANT, new DamageResistant(java.util.List.of("#fire")));
     }
 
     DataComponentMap buildComponents() {

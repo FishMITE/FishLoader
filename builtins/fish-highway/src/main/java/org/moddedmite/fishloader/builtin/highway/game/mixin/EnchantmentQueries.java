@@ -40,4 +40,14 @@ public abstract class EnchantmentQueries {
     private static boolean fish$apply(Enchantment enchantment, Item item, int level, ItemStack stack) {
         return ((IEnchantmentExtension)enchantment).canApplyAtEnchantingTable(stack);
     }
+
+    @Redirect(method="buildEnchantmentList", at=@At(value="INVOKE", target="Lnet/minecraft/Item;getItemEnchantability()I"))
+    private static int highway$value(Item item, java.util.Random random, ItemStack stack, int level) {
+        return net.minecraft.world.item.enchantment.EnchantmentHelper.enchantability(stack);
+    }
+
+    @Redirect(method="addRandomEnchantment", at=@At(value="INVOKE", target="Lnet/minecraft/EnchantmentHelper;getEnchantmentLevelsAlteredByItemEnchantability(ILnet/minecraft/Item;)I"))
+    private static int highway$power(int power, Item item, java.util.Random random, ItemStack stack, int level) {
+        return net.minecraft.world.item.enchantment.EnchantmentHelper.adjustedPower(power, stack);
+    }
 }

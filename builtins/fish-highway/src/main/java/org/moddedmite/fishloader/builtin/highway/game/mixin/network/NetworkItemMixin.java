@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Packet.class)
 public abstract class NetworkItemMixin {
-    // Protocol 13. Never infer the width of damage from a prototype on the receiving end.
+    // Protocol 14. Never infer the width of damage from a prototype on the receiving end.
     @Inject(method = "getPacketSizeOfItemStack", at = @At("HEAD"), cancellable = true, require = 1)
     private static void highway$size(ItemStack stack, CallbackInfoReturnable<Integer> result) {
         result.setReturnValue(stack == null ? 4 : 9 + ComponentNetwork.size(

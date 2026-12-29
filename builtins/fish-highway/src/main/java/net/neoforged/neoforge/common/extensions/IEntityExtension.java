@@ -8,7 +8,25 @@ import net.minecraft.world.level.material.*;
 import net.neoforged.neoforge.fluids.*;
 import net.neoforged.neoforge.capabilities.EntityCapability;
 
-public interface IEntityExtension {
+import net.minecraft.core.component.*;
+import org.moddedmite.fishloader.builtin.highway.game.item.WorldComponents;
+
+public interface IEntityExtension extends MutableDataComponentHolder {
+    default void collectImplicitComponents(DataComponentMap.Builder output) {}
+    default void applyImplicitComponents(DataComponentMap input) {}
+    /** Call after directly changing a field exposed by collectImplicitComponents. */
+    default void syncImplicitComponents() {
+        ((WorldComponents.Carrier)this).highway$worldComponents().syncImplicitComponents();
+    }
+    default boolean canApplyComponent(DataComponentType<?> type) { return type.worldWritable(); }
+
+    @Override default DataComponentMap highway$view() {
+        return ((WorldComponents.Carrier)this).highway$worldComponents().view();
+    }
+    @Override default PatchedDataComponentMap highway$mutable() {
+        return ((WorldComponents.Carrier)this).highway$worldComponents().mutable();
+    }
+
     default boolean isInFluid(net.minecraft.world.level.material.Fluid fluid) {
         return getFluidHeight(fluid)>0;
     }

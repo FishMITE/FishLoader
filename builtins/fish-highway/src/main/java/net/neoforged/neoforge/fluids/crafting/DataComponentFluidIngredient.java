@@ -1,5 +1,8 @@
 package net.neoforged.neoforge.fluids.crafting;
 
+import net.minecraft.advancements.criterion.DataComponentMatchers;
+import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
+
 import net.minecraft.world.item.crafting.display.SlotDisplay;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.world.level.material.Fluid;
@@ -17,7 +20,15 @@ public final class DataComponentFluidIngredient extends FluidIngredient {
     private final HolderSet<Fluid> fluidSet;
     private final DataComponentPatch components;
     private final boolean isStrict;
+    private final DataComponentMatchers predicates;
+    public DataComponentMatchers predicates() { return predicates; }
     public DataComponentFluidIngredient(HolderSet<Fluid> fluids, DataComponentPatch components, boolean strict) {
+        this(fluids, components, strict, DataComponentMatchers.ANY);
+    }
+    public DataComponentFluidIngredient(HolderSet<Fluid> fluids, DataComponentPatch components, boolean strict,
+                                        DataComponentMatchers predicates) {
+        if (!predicates.exact().isEmpty()) throw new IllegalArgumentException("Use the component patch for exact matches");
+        this.predicates = predicates;
         this.fluidSet = fluids;
         this.components = components;
         this.isStrict = strict;
@@ -26,13 +37,16 @@ public final class DataComponentFluidIngredient extends FluidIngredient {
     public DataComponentPatch components() { return components; }
     public boolean isStrict() { return isStrict; }
     public boolean equals(Object other) {
-        return other instanceof DataComponentFluidIngredient i && fluidSet.equals(i.fluidSet) && components.equals(i.components) && isStrict == i.isStrict;
+        return other instanceof DataComponentFluidIngredient i && fluidSet.equals(i.fluidSet) && components.equals(i.components) && isStrict == i.isStrict
+                && predicates.equals(i.predicates);
     }
-    public int hashCode() { return java.util.Objects.hash(fluidSet, components, isStrict); }
+    public int hashCode() { return java.util.Objects.hash(fluidSet, components, isStrict, predicates); }
     public static final MapCodec<DataComponentFluidIngredient> CODEC = RecordCodecBuilder.mapCodec(b -> b.group(
             RegistryCodecs.homogeneousList(FLUID.key()).fieldOf("fluids").forGetter(DataComponentFluidIngredient::fluidSet),
-            IngredientComponents.CODEC.fieldOf("components").forGetter(DataComponentFluidIngredient::components),
-            Codec.BOOL.optionalFieldOf("strict", false).forGetter(DataComponentFluidIngredient::isStrict)
+            IngredientComponents.CODEC.optionalFieldOf("components", DataComponentPatch.EMPTY).forGetter(DataComponentFluidIngredient::components),
+            Codec.BOOL.optionalFieldOf("strict", false).forGetter(DataComponentFluidIngredient::isStrict),
+            DataComponentMatchers.PREDICATES.optionalFieldOf("predicates", DataComponentMatchers.ANY)
+                    .forGetter(DataComponentFluidIngredient::predicates)
     ).apply(b, DataComponentFluidIngredient::new));
     public static final FluidIngredientType<DataComponentFluidIngredient> TYPE = new FluidIngredientType<>(CODEC);
     public FluidIngredientType<DataComponentFluidIngredient> getType() { return TYPE; }
@@ -40,7 +54,12 @@ public final class DataComponentFluidIngredient extends FluidIngredient {
     public Stream<Holder<Fluid>> generateFluids() { return fluidSet.stream(); }
     public boolean test(FluidStack stack) {
         return stack != null && !stack.isEmpty() && fluidSet.contains(FLUID.wrapAsHolder(stack.getFluid()))
-                && IngredientComponents.matches(components, stack.getComponents(), isStrict);
+                && IngredientComponents.matches(components, stack.getComponents(), isStrict)
+                && (predicates.isEmpty() || predicates.test(stack, HighwayResourceReload.currentRegistries()));
+    }
+    public static FluidIngredient of(DataComponentMatchers matchers, Fluid... fluids) {
+        return new DataComponentFluidIngredient(HolderSet.direct(Stream.of(fluids).map(FLUID::wrapAsHolder).toList()),
+                matchers.exact().asPatch(), false, new DataComponentMatchers(DataComponentExactPredicate.EMPTY, matchers.partial()));
     }
     public static FluidIngredient of(boolean strict, FluidStack stack) {
         return of(strict, stack.getComponents(), stack.getFluid());

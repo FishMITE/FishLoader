@@ -1,5 +1,8 @@
 package net.minecraft.data.recipes;
 
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.component.DataComponentPatch;
+
 import java.util.*;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
@@ -8,6 +11,38 @@ import org.moddedmite.fishloader.builtin.highway.api.CraftingDefinition.Ingredie
 
 public final class ShapedRecipeBuilder implements RecipeBuilder {
     private final Identifier result;
+    private final ComponentData components = new ComponentData();
+
+    public <T> ShapedRecipeBuilder component(ComponentData.Key<T> key, T value) {
+        components.set(key, value);
+        return this;
+    }
+
+    public <T> ShapedRecipeBuilder component(DataComponentType<T> type, T value) {
+        components.set(type, value);
+        return this;
+    }
+
+    public ShapedRecipeBuilder components(DataComponentPatch patch) {
+        components.apply(patch);
+        return this;
+    }
+
+    public ShapedRecipeBuilder removeComponent(DataComponentType<?> type) {
+        components.remove(type);
+        return this;
+    }
+
+    public <T> ShapedRecipeBuilder component(Identifier id, com.mojang.serialization.Codec<T> codec, T value) {
+        components.set(id, codec, value);
+        return this;
+    }
+
+    public ShapedRecipeBuilder removeComponent(Identifier id) {
+        components.remove(id);
+        return this;
+    }
+
     private final int count;
     private final List<String> rows = new ArrayList<>();
     private final Map<String, Ingredient> keys = new LinkedHashMap<>();
@@ -28,5 +63,5 @@ public final class ShapedRecipeBuilder implements RecipeBuilder {
         tier = Optional.of(id);
         return this;
     }
-    public CraftingDefinition build() { return new CraftingDefinition(rows, keys, List.of(), result, count, tier); }
+    public CraftingDefinition build() { return new CraftingDefinition(rows, keys, List.of(), components.result(result, count), tier); }
 }

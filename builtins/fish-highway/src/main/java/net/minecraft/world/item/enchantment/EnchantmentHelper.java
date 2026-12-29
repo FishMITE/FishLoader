@@ -17,9 +17,33 @@ import java.util.TreeMap;
 public final class EnchantmentHelper {
     private EnchantmentHelper() {}
 
+    public static int enchantability(ItemStack stack) {
+        if (!stack.has(DataComponents.MAX_STACK_SIZE)) return stack.getItem().getItemEnchantability();
+        return stack.getOrDefault(DataComponents.ENCHANTABLE, 0);
+    }
+
+    /** R196 gives half credit above the first band and quarter credit above the second. */
+    public static int adjustedPower(int power, ItemStack stack) {
+        int value = enchantability(stack);
+        if (value <= 0) return 0;
+        if (power <= value) return power;
+        int excess = power - value;
+        return Math.round(value + Math.min(excess, value) * 0.5F
+                + Math.clamp(excess - value, 0, value) * 0.25F);
+    }
+
     public static ItemEnchantments getDataEnchantments(ItemStack stack, boolean stored) {
         return ((MutableDataComponentHolder) stack).getOrDefault(
                 stored ? DataComponents.STORED_ENCHANTMENTS : DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
+    }
+
+    /** Native entries already participate in the R196 table, anvil and tooltip paths. */
+    public static ItemEnchantments definitionEntries(ItemStack stack, boolean stored) {
+        var all = getDataEnchantments(stack, stored);
+        if (all.levels().isEmpty()) return all;
+        var result = new TreeMap<>(all.levels());
+        result.keySet().removeIf(id -> BuiltInRegistries.ENCHANTMENT.getValue(id) != null);
+        return result.size() == all.levels().size() ? all : new ItemEnchantments(result);
     }
 
     public static void setDataEnchantments(ItemStack stack, boolean stored, ItemEnchantments levels) {
@@ -84,24 +108,31 @@ public final class EnchantmentHelper {
 
     /** Validated upgrades preserve unresolved component entries. Raw setters remain available for migration. */
     public static boolean apply(HolderLookup.Provider lookup, ItemStack stack, Identifier id, int level) {
+        if (stack.stackSize < 1) return false;
         var registry = lookup.lookupRegistry(Registries.ENCHANTMENT_DEFINITION).orElse(null);
-        if (registry == null || stack.stackSize < 1) return false;
-        var def = registry.getValue(id);
+        var legacy = BuiltInRegistries.ENCHANTMENT.getValue(id);
         boolean book = stack.getItem() == Item.enchantedBook;
-        if (def == null || !book && !supports(def, stack, false)) return false;
-        level = ((IItemExtension)stack.getItem()).applyEnchantments(stack, id, level);
-        if (level < 1 || level > def.maxLevel()) return false;
+        var item = (IItemExtension)stack.getItem();
+        int max;
+        if (legacy != null) {
+            if (!book && !((net.neoforged.neoforge.common.extensions.IEnchantmentExtension)legacy)
+                    .canApplyAtEnchantingTable(stack)) return false;
+            level = item.applyEnchantments(stack, legacy, level);
+            max = legacy.hasLevels() ? legacy.getNumLevels() : 1;
+        } else {
+            var def = registry == null ? null : registry.getValue(id);
+            if (def == null || !book && !supports(def, stack, false)) return false;
+            level = item.applyEnchantments(stack, id, level);
+            max = def.maxLevel();
+        }
+        if (level < 1 || level > max) return false;
         var existing = getDataEnchantments(stack, book);
         if (existing.level(id) >= level || existing.level(id) == 0 && existing.levels().size() >= ItemEnchantments.LIMIT)
             return false;
-        for (var other : existing.levels().keySet())
-            if (!id.equals(other) && registry.containsKey(other) && !compatible(lookup, id, other)) return false;
-        var tags = book ? stack.getStoredEnchantmentTagList() : stack.getEnchantmentTagList();
-        if (tags != null) {
-            for (var key : net.minecraft.EnchantmentHelper.getEnchantmentsMapFromTags(tags).keySet()) {
-                var other = BuiltInRegistries.ENCHANTMENT.byId((Integer) key);
-                if (other != null && !compatible(lookup, id, BuiltInRegistries.ENCHANTMENT.getKey(other))) return false;
-            }
+        for (var other : existing.levels().keySet()) {
+            if (id.equals(other)) continue;
+            if ((BuiltInRegistries.ENCHANTMENT.getValue(other) != null || registry != null && registry.containsKey(other))
+                    && !compatible(lookup, id, other)) return false;
         }
         setDataEnchantments(stack, book, existing.with(id, level));
         return true;
@@ -110,7 +141,7 @@ public final class EnchantmentHelper {
     /** Merge a stored book without consuming either input. A failed merge has no output. */
     public static ItemStack mergeBook(HolderLookup.Provider lookup, ItemStack left, ItemStack right, ItemStack nativeOutput) {
         if (left == null || left.stackSize != 1 || right == null || right.getItem() != Item.enchantedBook) return nativeOutput;
-        var stored = getDataEnchantments(right, true);
+        var stored = definitionEntries(right, true);
         if (nativeOutput != null) {
             var data = getDataEnchantments(left, false);
             for (var id : data.levels().keySet()) {
@@ -154,7 +185,7 @@ public final class EnchantmentHelper {
     public static ItemStack rollTable(HolderLookup.Provider lookup, ItemStack input, int power, java.util.Random random) {
         var definitions = lookup.lookupRegistry(Registries.ENCHANTMENT_DEFINITION).orElse(null);
         if (definitions == null || definitions.size() == 0 || input.stackSize != 1 || power <= 0
-                || input.getItem().getItemEnchantability() <= 0 || !input.isEnchantable()) return null;
+                || enchantability(input) <= 0 || !input.isEnchantable()) return null;
         boolean book = input.getItem() == Item.book;
         var eligible = new TreeMap<Identifier, EnchantmentDefinition>();
         for (var id : definitions.keySet()) {

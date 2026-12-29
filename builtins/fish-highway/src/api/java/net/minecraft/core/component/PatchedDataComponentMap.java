@@ -88,6 +88,8 @@ public final class PatchedDataComponentMap implements DataComponentMap {
         else changes.put(type, value);
     }
 
+    public DataComponentMap prototype() { return prototype; }
+
     public DataComponentPatch asPatch() {
         if (cachedPatch == null) cachedPatch = DataComponentPatch.snapshot(changes);
         return cachedPatch;

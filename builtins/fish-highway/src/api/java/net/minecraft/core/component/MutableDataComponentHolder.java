@@ -33,6 +33,24 @@ public interface MutableDataComponentHolder extends DataComponentHolder {
         applyComponents(patch.build());
     }
 
+    default DataComponentMap getPrototype() {
+        var values = getComponents();
+        return values instanceof PatchedDataComponentMap map ? map.prototype() : values;
+    }
+
+    default boolean isComponentsPatchEmpty() { return getComponentsPatch().isEmpty(); }
+
+    default boolean hasNonDefault(DataComponentType<?> type) { return getComponentsPatch().isPatched(type); }
+
+    default void restoreComponents(DataComponentPatch patch) { highway$mutable().restorePatch(patch); }
+
+    default void resetComponent(DataComponentType<?> type) {
+        var patch = getComponentsPatch();
+        if (patch.isPatched(type)) restoreComponents(patch.without(type));
+    }
+
+    default <T> T set(TypedDataComponent<T> value) { return set(value.type(), value.value()); }
+
     default DataComponentPatch getComponentsPatch() {
         return getComponents() instanceof PatchedDataComponentMap map ? map.asPatch() : DataComponentPatch.EMPTY;
     }

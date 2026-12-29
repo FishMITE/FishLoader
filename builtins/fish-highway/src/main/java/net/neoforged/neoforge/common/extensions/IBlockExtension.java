@@ -114,8 +114,12 @@ public interface IBlockExtension {
     default ItemStack getCloneItemStack(BlockState state, BlockPos pos, World level, boolean includeData, EntityPlayer player) {
         int id = state.block().idPicked(level, pos.getX(), pos.getY(), pos.getZ());
         if (id <= 0 || id >= Item.itemsList.length || Item.itemsList[id] == null) return null;
-        return org.moddedmite.fishloader.builtin.highway.game.item.BlockItemState.capture(
+        var copy = org.moddedmite.fishloader.builtin.highway.game.item.BlockItemState.capture(
                 new ItemStack(Item.itemsList[id], 1, state.block().getItemSubtype(state.metadata())), state);
+        if (!includeData || player == null || !player.inCreativeMode()) return copy;
+        return org.moddedmite.fishloader.builtin.highway.game.item.WorldComponents.pick(
+                level.getBlockTileEntity(pos.getX(), pos.getY(), pos.getZ()), copy,
+                player instanceof net.minecraft.ServerPlayer server && server.canCommandSenderUseCommand(2, "give"));
     }
 
     /** Opt in only if the block entity can be recreated from persistent NBT at a new position. */

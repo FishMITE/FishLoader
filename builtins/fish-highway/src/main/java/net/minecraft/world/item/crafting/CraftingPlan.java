@@ -34,8 +34,18 @@ public final class CraftingPlan {
             if (stack == null) continue;
             inputs[i] = stack.copy();
             costs[i] = Math.min(stack.stackSize,raw.consumption);
-            remainders[i] = remainder(stack,result);
+            remainders[i] = remainder(stack,result,raw.recipe);
         }
+    }
+
+    public static ItemStack remainder(ItemStack stack, ItemStack output, IRecipe recipe) {
+        if (recipe instanceof org.moddedmite.fishloader.builtin.highway.game.crafting.BookCopyRecipe
+                && stack != null && stack.getItem() == Item.writtenBook) {
+            var original = stack.copy();
+            original.stackSize = 1;
+            return original;
+        }
+        return remainder(stack, output);
     }
 
     public static ItemStack remainder(ItemStack stack, ItemStack output) {

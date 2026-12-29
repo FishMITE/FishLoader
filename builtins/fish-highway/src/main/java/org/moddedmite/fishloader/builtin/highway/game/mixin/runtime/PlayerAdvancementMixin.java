@@ -22,6 +22,9 @@ public abstract class PlayerAdvancementMixin implements AdvancementPacks.Holder 
 
     @Inject(method = "clonePlayer", at = @At("RETURN"))
     private void highway$clone(EntityPlayer old, boolean keep, CallbackInfo ci) {
+        ((org.moddedmite.fishloader.builtin.highway.game.item.WorldComponents.Carrier)this)
+                .highway$worldComponents().copyFrom(old, !keep);
+        if (keep) net.minecraft.world.item.ItemCooldowns.of((EntityPlayer)(Object)this).copyFrom(net.minecraft.world.item.ItemCooldowns.of(old));
         ((net.neoforged.neoforge.common.extensions.IEntityExtension)this).copyAttachmentsFrom(old, !keep);
         var tag = new NBTTagCompound();
         ((AdvancementPacks.Holder)old).highway$progress().write(tag);

@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin;
 
+import org.moddedmite.fishloader.builtin.highway.game.events.Placement;
 import org.moddedmite.fishloader.builtin.highway.game.block.state.BlockOverrides;
 import net.minecraft.Block;
 import org.moddedmite.fishloader.builtin.highway.game.Highway;
@@ -81,8 +82,33 @@ public abstract class BlockMixin implements BlockInitialization {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/Block;tryPlaceBlock(Lnet/minecraft/World;IIILnet/minecraft/EnumFace;ILnet/minecraft/Entity;ZZZ)Z"))
     private boolean highway$place(Block block, World world, int x, int y, int z, EnumFace face, int meta,
                                   Entity entity, boolean a, boolean b, boolean c, @Local(argsOnly = true) ItemStack stack) {
-        if (BlockItemState.properties(block).isEmpty())
-            return block.tryPlaceBlock(world, x, y, z, face, meta, entity, a, b, c);
+        if (!org.moddedmite.fishloader.builtin.highway.game.item.WorldComponents.accepts(block, world, stack)) return Placement.reject(world);
+        boolean placed;
+        if (BlockItemState.properties(block).isEmpty()) {
+            placed = block.tryPlaceBlock(world, x, y, z, face, meta, entity, a, b, c);
+        } else {
+            placed = highway$placeState(block, world, x, y, z, face, meta, entity, a, b, c, stack);
+        }
+        if (placed && !c && !world.isRemote) {
+            if (world.getBlockId(x, y, z) != block.blockID) {
+                if (stack.has(net.minecraft.core.component.DataComponents.CONTAINER)
+                        || stack.has(net.minecraft.core.component.DataComponents.CONTAINER_LOOT)
+                        || stack.has(net.minecraft.core.component.DataComponents.BLOCK_ENTITY_DATA))
+                    return Placement.reject(world);
+                return true;
+            }
+            try {
+                org.moddedmite.fishloader.builtin.highway.game.item.StackPayloads.place(world, x, y, z, stack, entity);
+            } catch (IllegalArgumentException invalid) {
+                return Placement.reject(world);
+            }
+        }
+        return placed;
+    }
+
+    @org.spongepowered.asm.mixin.Unique
+    private boolean highway$placeState(Block block, World world, int x, int y, int z, EnumFace face, int meta,
+                                       Entity entity, boolean a, boolean b, boolean c, ItemStack stack) {
         BlockState state;
         try {
             state = BlockItemState.restore(block, stack, meta);
@@ -225,5 +251,21 @@ public abstract class BlockMixin implements BlockInitialization {
         if (self.block() != block || !self.supportsExternalFaceHiding()) return;
         var neighbor = Highway.getBlockState(view,x,y,z);
         if (neighbor.hidesNeighborFace(view,new BlockPos(x,y,z),self,face)) result.setReturnValue(true);
+    }
+
+    @Redirect(method = "dropBlockAsItem_do", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/World;spawnEntityInWorld(Lnet/minecraft/Entity;)Z"))
+    private boolean highway$deliver(World world, Entity entity, @Local(argsOnly = true) BlockBreakInfo info) {
+        if (org.moddedmite.fishloader.builtin.highway.game.loot.LootPacks.capturing(world))
+            return world.spawnEntityInWorld(entity);
+        return org.moddedmite.fishloader.builtin.highway.game.item.WorldComponents.emit(world, entity, info);
+    }
+
+    @Redirect(method = "dropBlockAsItem_do", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/World;addToSpawnPendingList(Lnet/minecraft/Entity;J)V"))
+    private void highway$explosionDelivery(World world, Entity entity, long tick, @Local(argsOnly = true) BlockBreakInfo info) {
+        if (org.moddedmite.fishloader.builtin.highway.game.item.WorldComponents.reserved(info))
+            org.moddedmite.fishloader.builtin.highway.game.item.WorldComponents.emit(world, entity, info);
+        else world.addToSpawnPendingList(entity, tick);
     }
 }

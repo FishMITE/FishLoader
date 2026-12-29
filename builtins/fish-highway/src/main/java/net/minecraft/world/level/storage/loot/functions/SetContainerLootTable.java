@@ -45,17 +45,15 @@ public final class SetContainerLootTable extends LootItemConditionalFunction {
         static ItemStack run(ItemStack stack, Identifier name, long seed, Identifier blockEntityType) {
             if (stack == null) return null;
             var holder = (MutableDataComponentHolder) stack;
-            var existing = holder.get(DataComponents.CUSTOM_DATA);
-            var root = existing != null ? existing.copyTag() : new net.minecraft.NBTTagCompound();
-            var beTag = root.hasKey("BlockEntityTag")
-                    ? root.getCompoundTag("BlockEntityTag")
-                    : new net.minecraft.NBTTagCompound();
+            var existing = holder.get(DataComponents.BLOCK_ENTITY_DATA);
+            var beTag = existing != null ? existing.copyTag() : new net.minecraft.NBTTagCompound();
             beTag.setString("id", blockEntityType.toString());
-            beTag.setString("LootTable", name.toString());
-            if (seed != 0L) beTag.setLong("LootTableSeed", seed);
-            else beTag.removeTag("LootTableSeed");
-            root.setCompoundTag("BlockEntityTag", beTag);
-            holder.set(DataComponents.CUSTOM_DATA, CustomData.of(root));
+            beTag.removeTag("LootTable");
+            beTag.removeTag("LootTableSeed");
+            holder.applyComponents(net.minecraft.core.component.DataComponentPatch.builder()
+                    .remove(DataComponents.CONTAINER)
+                    .set(DataComponents.BLOCK_ENTITY_DATA, CustomData.of(beTag))
+                    .set(DataComponents.CONTAINER_LOOT, new DataComponents.ContainerLoot(name, seed)).build());
             return stack;
         }
     }

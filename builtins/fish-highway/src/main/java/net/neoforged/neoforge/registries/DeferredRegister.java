@@ -1,5 +1,7 @@
 package net.neoforged.neoforge.registries;
 
+import net.minecraft.core.component.predicates.DataComponentPredicate;
+
 import java.util.*;
 import java.util.function.*;
 import org.moddedmite.fishloader.builtin.highway.game.registry.RegistrationDiagnostics;
@@ -248,6 +250,19 @@ public class DeferredRegister<T> {
     public static Enchantments createEnchantments(String namespace) { return new Enchantments(namespace); }
     public static Materials createMaterials(String namespace) { return new Materials(namespace); }
     public static Curses createCurses(String namespace) { return new Curses(namespace); }
+
+    public static ComponentPredicates createDataComponentPredicates(String namespace) {
+        return new ComponentPredicates(namespace);
+    }
+
+    public static final class ComponentPredicates extends DeferredRegister<DataComponentPredicate.Type<?>> {
+        private ComponentPredicates(String namespace) { super(Registries.DATA_COMPONENT_PREDICATE_TYPE, namespace); }
+
+        public <P extends DataComponentPredicate> DeferredHolder<DataComponentPredicate.Type<?>, DataComponentPredicate.Type<P>>
+                registerPredicate(String name, com.mojang.serialization.Codec<P> codec) {
+            return register(name, () -> new DataComponentPredicate.ConcreteType<>(codec));
+        }
+    }
 
     public static DataComponents createDataComponents(String namespace) {
         return createDataComponents(Registries.DATA_COMPONENT_TYPE, namespace);

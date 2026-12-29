@@ -91,6 +91,7 @@ public abstract class TooltipRenderEvents extends GuiScreen implements TooltipCo
                                    @Local(argsOnly = true) List<String> lines) {
         var stack = highway$tooltip.getItemStack();
         var texture = stack == null ? null : IClientItemExtensions.of(stack).getTooltipTexture(stack);
+        if (stack != null) texture = stack.getOrDefault(net.minecraft.core.component.DataComponents.TOOLTIP_STYLE, texture);
         highway$texture = EVENT_BUS.post(new RenderTooltipEvent.Texture(highway$tooltip, lines, x, y, width, height, texture));
         highway$colors = EVENT_BUS.post(new RenderTooltipEvent.Color(highway$texture, background));
         if (highway$texture.getTexture() != null) TooltipContext.background(mc, highway$texture.getTexture(), highway$texture);

@@ -24,6 +24,12 @@ public final class Placement {
     private final int slot;
     private final ItemStack held, before;
     private final Runnable resetPlacement;
+    private boolean rejected;
+
+    public static boolean reject(World world) {
+        if (ACTIVE.isBound() && ACTIVE.get().world == world) ACTIVE.get().rejected = true;
+        return false;
+    }
 
     private Placement(World world, Entity actor, EnumFace face) {
         this.world = world;
@@ -80,7 +86,7 @@ public final class Placement {
             var result = ScopedValue.where(ACTIVE, placement).call(action::get);
             var snapshots = tx.changes();
             tx.afterRollback(() -> placement.correct(snapshots));
-            if (result == DENY || (!snapshots.isEmpty() && (result != SUCCESS || placement.vetoed(snapshots))))
+            if (placement.rejected || result == DENY || (!snapshots.isEmpty() && (result != SUCCESS || placement.vetoed(snapshots))))
                 return DENY;
             try { tx.commit(); }
             catch (net.neoforged.neoforge.common.util.WorldTransaction.PublicationException ex) {

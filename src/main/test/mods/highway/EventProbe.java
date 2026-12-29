@@ -1,5 +1,9 @@
 package example;
 
+import net.minecraft.core.component.predicates.DataComponentPredicate;
+import net.minecraft.core.component.DataComponentGetter;
+import net.minecraft.advancements.criterion.DataComponentMatchers;
+
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.JsonOps;
 import net.neoforged.neoforge.common.conditions.ConditionContext;
@@ -252,6 +256,14 @@ public final class EventProbe {
         if (event.getParseResults().commandString().equals("probe deny")) event.setCanceled(true);
     }
 
+    private record MinimumSize(int minimum) implements DataComponentPredicate {
+        @Override public boolean matches(DataComponentGetter input) {
+            return input.getOrDefault(net.minecraft.core.component.DataComponents.MAX_STACK_SIZE, 0) >= minimum;
+        }
+    }
+    private static final DataComponentPredicate.Type<MinimumSize> MINIMUM_SIZE =
+            new DataComponentPredicate.ConcreteType<>(Codec.INT.xmap(MinimumSize::new, MinimumSize::minimum));
+
     private static final Fluid OIL = new Fluid();
     private static final DataComponentType<SimpleFluidContent> TANK =
             DataComponentType.<SimpleFluidContent>builder().persistent(SimpleFluidContent.CODEC).build();
@@ -260,6 +272,7 @@ public final class EventProbe {
 
     @SubscribeEvent
     static void register(RegisterEvent event) {
+        event.register(Registries.DATA_COMPONENT_PREDICATE_TYPE, Identifier.parse("example:minimum_size"), () -> MINIMUM_SIZE);
         event.register(Registries.FLUID, Identifier.parse("example:oil"), () -> OIL);
         event.register(Registries.DATA_COMPONENT_TYPE, Identifier.parse("example:tank"), () -> TANK);
         event.register(Registries.DATA_COMPONENT_TYPE, Identifier.parse("example:bag"), () -> BAG);
@@ -495,10 +508,17 @@ public final class EventProbe {
                 || drops.isPresent() != peer || peer && drops.get().getFirst().getItem() !=
                 BuiltInRegistries.ITEM.getValueOrThrow(Identifier.parse("event_peer:token")))
             throw new AssertionError("Optional data mismatch for event_peer=" + peer);
+        var match = DataComponentMatchers.builder().partial(MINIMUM_SIZE, new MinimumSize(2))
+                .any(net.minecraft.core.component.DataComponents.MAX_STACK_SIZE).build();
+        var codec = DataComponentMatchers.CODEC.codec();
+        var decoded = codec.parse(JsonOps.INSTANCE, codec.encodeStart(JsonOps.INSTANCE, match).getOrThrow()).getOrThrow();
+        if (!decoded.test(new net.minecraft.ItemStack(net.minecraft.Item.stick))
+                || decoded.test(net.minecraft.core.component.DataComponentMap.EMPTY))
+            throw new AssertionError("Custom predicate registration");
         HighwayMod.verifyEnchantments();
         System.out.println("CONDITIONAL_DATA_VERIFIED peer=" + peer);
         var expected = new java.util.TreeSet<String>();
-        for (var key : java.util.List.of(MAGIC, Registries.MATERIAL, Registries.DATA_COMPONENT_TYPE, Registries.FLUID,
+        for (var key : java.util.List.of(MAGIC, Registries.MATERIAL, Registries.DATA_COMPONENT_TYPE, Registries.DATA_COMPONENT_PREDICATE_TYPE, Registries.FLUID,
                 Registries.BLOCK, Registries.ITEM, Registries.ENTITY_TYPE, Registries.BLOCK_ENTITY_TYPE,
                 Registries.POTION, Registries.ENCHANTMENT, Registries.CURSE, Registries.ENCHANTMENT_EFFECT_COMPONENT_TYPE,
                 Registries.ENCHANTMENT_LEVEL_BASED_VALUE_TYPE, Registries.ENCHANTMENT_VALUE_EFFECT_TYPE,

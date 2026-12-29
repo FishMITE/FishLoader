@@ -14,6 +14,10 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 
 public interface IItemExtension {
+    default net.minecraft.core.component.DataComponentMap components() {
+        return net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.defaultsFor((Item)this);
+    }
+
     /** R196 reads the actual held stack for hook material, damage and drops. */
     default boolean useFishingRod(EntityPlayer player,float partial,boolean ctrl) {
         var held = player.getHeldItemStack();
@@ -197,13 +201,18 @@ public interface IItemExtension {
     default int applyEnchantments(ItemStack stack, net.minecraft.resources.Identifier id, int level) { return level; }
     default int applyEnchantments(ItemStack stack, Enchantment enchantment, int level) { return level; }
 
-    default boolean isCombineRepairable(ItemStack stack) { return ((Item)this).isRepairable(); }
+    default boolean isCombineRepairable(ItemStack stack) {
+        return stack.has(REPAIRABLE) ? !stack.get(REPAIRABLE).items().isEmpty() : ((Item)this).isRepairable();
+    }
     default int getRepairCost(ItemStack stack) {
         Integer cost = stack.get(REPAIR_COST);
         return cost != null ? cost : ((Item)this).getRepairCost();
     }
     default Item getRepairItem(ItemStack stack) { return ((Item)this).getRepairItem(); }
-    default Material getMaterialForRepairs(ItemStack stack) { return ((Item)this).getMaterialForRepairs(); }
+    default Material getMaterialForRepairs(ItemStack stack) {
+        var material = stack.get(net.minecraft.core.component.MiteDataComponents.MATERIAL);
+        return material != null ? material : ((Item)this).getMaterialForRepairs();
+    }
 
     /** Armor slots follow the main inventory in R196 inventory order. */
     default void clientInventoryTick(ItemStack stack, EntityPlayer player, int slot, boolean selected) {}
@@ -230,12 +239,18 @@ public interface IItemExtension {
     default int getCraftingTicks(MiteRules.Craft context, int ticks) { return ticks; }
     default int getCraftingExperience(MiteRules.Craft context, int cost) { return cost; }
 
-    default boolean isRepairMaterial(MiteRules.Repair context, boolean allowed) { return allowed; }
+    default boolean isRepairMaterial(MiteRules.Repair context, boolean allowed) {
+        var materials = context.base().get(REPAIRABLE);
+        return materials == null ? allowed : materials.matches(context.ingredient());
+    }
     default boolean canCombineForRepair(MiteRules.Repair context, boolean allowed) { return allowed; }
     default boolean meetsRepairSkills(MiteRules.Repair context, boolean allowed) { return allowed; }
     default net.minecraft.EnumQuality getRepairQualityLimit(MiteRules.Repair context, net.minecraft.EnumQuality limit) { return limit; }
     default int getRepairAmount(MiteRules.Repair context, int durability) { return durability; }
-    default int getChainRepairCost(ItemStack stack, int cost) { return cost; }
+    default int getChainRepairCost(ItemStack stack, int cost) {
+        int override = stack.getOrDefault(REPAIR_COST, 0);
+        return override > 0 ? override : cost;
+    }
     default ItemStack getRepairResult(MiteRules.Repair context, ItemStack result) { return result; }
 
     default MiteRules.Food getFoodValues(ItemStack stack, EntityPlayer consumer, MiteRules.Food values) { return values; }

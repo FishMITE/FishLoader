@@ -1,6 +1,8 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin;
 
+import static net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.nativeValues;
 import net.minecraft.world.item.crafting.MiteRules;
+import static net.minecraft.core.component.DataComponents.*;
 import org.moddedmite.fishloader.builtin.highway.game.crafting.RuleScopes;
 import net.minecraft.*;
 import net.neoforged.neoforge.common.extensions.IItemExtension;
@@ -66,9 +68,14 @@ abstract class StackRules {
     private void highway$use(World level,EntityPlayer player,
             com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> original) {
         var stack=(ItemStack)(Object)this;
-        if (!stack.getItem().isIngestable(stack.getItemSubtype())) { original.call(level,player); return; }
+        if (!stack.isIngestable() && !stack.has(USE_REMAINDER)) { original.call(level,player); return; }
         var meal=new RuleScopes.Meal(stack.copy(),player);
-        ScopedValue.where(RuleScopes.MEAL,meal).run(() -> original.call(level,player));
+        ScopedValue.where(RuleScopes.MEAL,meal).run(() -> {
+            if (!level.isRemote && stack.has(FOOD) && !(stack.getItem() instanceof ItemFood)
+                    && (!(stack.getItem() instanceof ItemBlock) || !stack.getItem().isIngestable(stack)))
+                player.addFoodValue(stack.getItem());
+            original.call(level,player);
+        });
     }
 
     @Inject(method="getNutrition",at=@At("HEAD"),cancellable=true)
@@ -82,4 +89,90 @@ abstract class StackRules {
     @Redirect(method="getTooltip",at=@At(value="INVOKE",target="Lnet/minecraft/TileEntityFurnace;getHeatLevelRequired(I)I"))
     private int highway$heat(int ignored) { return MiteRules.minimumHeat((ItemStack)(Object)this); }
 
+
+    // R196 calculates actual melee damage from the equipped attribute, not the tooltip getter.
+    @Inject(method="getAttributeModifiers", at=@At("RETURN"), cancellable=true)
+    private void highway$attack(CallbackInfoReturnable<com.google.common.collect.Multimap<String, AttributeModifier>> ci) {
+        var stack = (ItemStack)(Object)this;
+        var weapon = stack.get(net.minecraft.core.component.DataComponents.WEAPON);
+        boolean override = stack.has(net.minecraft.core.component.DataComponents.ATTRIBUTE_MODIFIERS);
+        var base = nativeValues(stack).get(WEAPON);
+        if (!override && java.util.Objects.equals(weapon, base)) return;
+        com.google.common.collect.Multimap<String, AttributeModifier> values = com.google.common.collect.HashMultimap.create();
+        if (!override) values.putAll(ci.getReturnValue());
+        if (weapon != null || base != null) {
+            var attack = SharedMonsterAttributes.attackDamage.getAttributeUnlocalizedName();
+            values.get(attack).removeIf(modifier -> "Tool modifier".equals(modifier.getName()));
+            if (weapon != null) values.put(attack, new AttributeModifier(java.util.UUID.fromString("71c6b98e-3da8-4ef7-9d8b-9d6607f2f53d"),
+                    "Weapon modifier", weapon.meleeDamageBonus(), 0).setSaved(false));
+        }
+        ci.setReturnValue(values);
+    }
+
+    @Inject(method="getMeleeDamageBonus", at=@At("HEAD"), cancellable=true)
+    private void highway$weaponBonus(CallbackInfoReturnable<Float> ci) {
+        var weapon = ((ItemStack)(Object)this).get(net.minecraft.core.component.DataComponents.WEAPON);
+        if (weapon != null) ci.setReturnValue(weapon.meleeDamageBonus());
+        else if (nativeValues(((ItemStack)(Object)this).getItem()).has(WEAPON)) ci.setReturnValue(0f);
+    }
+
+    @Inject(method="hitEntity", at=@At("RETURN"))
+    private void highway$weaponWear(EntityLivingBase target, EntityPlayer player, CallbackInfo ci) {
+        var stack = (ItemStack)(Object)this;
+        if (stack.getItem() instanceof ItemTool || player.worldObj.isRemote || player.capabilities.isCreativeMode) return;
+        var weapon = stack.get(net.minecraft.core.component.DataComponents.WEAPON);
+        if (weapon != null && weapon.itemDamagePerAttack() > 0)
+            stack.tryDamageItem(DamageSource.generic, weapon.itemDamagePerAttack(), player);
+    }
+
+    @Redirect(method="isEnchantable", at=@At(value="INVOKE", target="Lnet/minecraft/Item;getItemEnchantability()I"))
+    private int highway$enchantability(Item item) {
+        return net.minecraft.world.item.enchantment.EnchantmentHelper.enchantability((ItemStack)(Object)this);
+    }
+
+    @Inject(method="hasMaterial(Lnet/minecraft/Material;Z)Z", at=@At("HEAD"), cancellable=true)
+    private void highway$materialCheck(Material material, boolean exclusive, CallbackInfoReturnable<Boolean> ci) {
+        var value = ((ItemStack)(Object)this).get(net.minecraft.core.component.MiteDataComponents.MATERIAL);
+        if (value != null) ci.setReturnValue(value == material);
+    }
+
+    @Inject(method="getMaxItemUseDuration", at=@At("HEAD"), cancellable=true)
+    private void highway$duration(CallbackInfoReturnable<Integer> ci) {
+        var stack = (ItemStack)(Object)this;
+        var use = stack.get(CONSUMABLE);
+        if (use == null && stack.has(BLOCKS_ATTACKS)) { ci.setReturnValue(72000); return; }
+        if (use != null && use.equals(nativeValues(stack).get(CONSUMABLE))) return;
+        if (use != null) ci.setReturnValue(use.ticks());
+        else if (nativeValues(stack).has(CONSUMABLE)) ci.setReturnValue(0);
+        else if (stack.has(FOOD)) ci.setReturnValue(32);
+    }
+
+    @Inject(method="getItemInUseAction", at=@At("HEAD"), cancellable=true)
+    private void highway$action(EntityPlayer player, CallbackInfoReturnable<EnumItemInUseAction> ci) {
+        var stack = (ItemStack)(Object)this;
+        var use = stack.get(CONSUMABLE);
+        if (use != null && use.equals(nativeValues(stack).get(CONSUMABLE))) return;
+        if (use == null && stack.has(BLOCKS_ATTACKS)) { ci.setReturnValue(EnumItemInUseAction.BLOCK); return; }
+        if (use != null) ci.setReturnValue(use.drink() ? EnumItemInUseAction.DRINK : EnumItemInUseAction.EAT);
+        else if (nativeValues(stack).has(CONSUMABLE)) ci.setReturnValue(null);
+        else if (stack.has(FOOD)) ci.setReturnValue(EnumItemInUseAction.EAT);
+    }
+
+    @Inject(method="isIngestable", at=@At("HEAD"), cancellable=true)
+    private void highway$ingest(CallbackInfoReturnable<Boolean> ci) {
+        var stack = (ItemStack)(Object)this;
+        var base = nativeValues(stack).get(CONSUMABLE);
+        if (base != null && base.equals(stack.get(CONSUMABLE))) return;
+        if (base != null) ci.setReturnValue(stack.has(CONSUMABLE));
+        else if (stack.has(CONSUMABLE) || stack.has(FOOD)) ci.setReturnValue(true);
+    }
+
+    @Inject(method="isAlwaysEdible", at=@At("HEAD"), cancellable=true)
+    private void highway$always(CallbackInfoReturnable<Boolean> ci) {
+        var stack = (ItemStack)(Object)this;
+        var food = stack.get(FOOD);
+        if (food != null) ci.setReturnValue(food.alwaysEat());
+        else if (nativeValues(stack).has(FOOD)) ci.setReturnValue(false);
+        else if (stack.has(CONSUMABLE) && !stack.getItem().isIngestable(stack)) ci.setReturnValue(true);
+    }
 }

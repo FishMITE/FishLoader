@@ -66,4 +66,13 @@ public abstract class ServerPayloadMixin {
         PayloadSession.of(handler.netManager).receive(packet.data, PacketFlow.SERVERBOUND,
                 handler.playerEntity, handler::kickPlayerFromServer, handler);
     }
+
+    // The vanilla handler has already checked the held book and supplied the server-side author.
+    // Preserve the server stack's other patches when switching its item prototype.
+    @Redirect(method="handleCustomPayload", at=@At(value="FIELD",
+            target="Lnet/minecraft/ItemStack;itemID:I", opcode=181))
+    private void highway$sign(ItemStack stack, int id) {
+        ((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)stack)
+                .changeItemPreservingComponents(Item.itemsList[id]);
+    }
 }

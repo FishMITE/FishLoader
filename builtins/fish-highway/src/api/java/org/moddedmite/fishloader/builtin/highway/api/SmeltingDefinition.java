@@ -8,19 +8,20 @@ import net.minecraft.resources.Identifier;
 import org.moddedmite.fishloader.builtin.highway.api.CraftingDefinition.Ingredient;
 
 /** A single input item per operation. The host furnace controls burn rate and allowable fuels. */
-public record SmeltingDefinition(Ingredient ingredient, Identifier result, int count, int heatLevel)
-        implements RecipeDefinition {
+public record SmeltingDefinition(Ingredient ingredient, Result output, int heatLevel) implements RecipeDefinition {
+    public SmeltingDefinition(Ingredient ingredient, Identifier result, int count, int heatLevel) {
+        this(ingredient, new Result(result, count, java.util.Map.of()), heatLevel);
+    }
+
     public SmeltingDefinition {
         Objects.requireNonNull(ingredient);
-        if (result.getPath().isEmpty() || count < 1 || count > 64)
-            throw new IllegalArgumentException("Invalid smelting result " + result + " x " + count);
-        if (heatLevel < 1 || heatLevel > 127) throw new IllegalArgumentException("Expected heat level 1–127, got " + heatLevel);
+        Objects.requireNonNull(output);
+        if (heatLevel < 1 || heatLevel > 127) throw new IllegalArgumentException("Invalid heat level " + heatLevel);
     }
 
     public static final MapCodec<SmeltingDefinition> MAP_CODEC = Codec.mapPair(
-            Ingredient.CODEC.fieldOf("ingredient"), Codec.mapPair(CraftingDefinition.RESULT,
+            Ingredient.CODEC.fieldOf("ingredient"), Codec.mapPair(Result.CODEC.fieldOf("result"),
                     Codec.intRange(1, 127).optionalFieldOf("fish:heat_level", 1)))
-            .xmap(p -> new SmeltingDefinition(p.getFirst(), p.getSecond().getFirst().getFirst(),
-                            p.getSecond().getFirst().getSecond(), p.getSecond().getSecond()),
-                    d -> Pair.of(d.ingredient, Pair.of(Pair.of(d.result, d.count), d.heatLevel)));
+            .xmap(p -> new SmeltingDefinition(p.getFirst(), p.getSecond().getFirst(), p.getSecond().getSecond()),
+                    d -> Pair.of(d.ingredient, Pair.of(d.output, d.heatLevel)));
 }

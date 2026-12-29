@@ -10,8 +10,9 @@ public final class SmeltingRecipe implements Recipe<SingleRecipeInput> {
             SmeltingDefinition.MAP_CODEC.xmap(SmeltingRecipe::new, SmeltingRecipe::definition));
     private final SmeltingDefinition definition;
     private final Ingredient input;
-    private final ItemStack nativeOutput;
-    public boolean isNative() { return nativeOutput != null; }
+    private final ItemStack output;
+    private final boolean nativeRecipe;
+    public boolean isNative() { return nativeRecipe; }
     public ItemStack remainingItem(SingleRecipeInput input, int slot) { return null; }
     public boolean uses(ItemStack stack) { return input.test(stack); }
     public java.util.List<ItemStack> displayResults() {
@@ -28,13 +29,14 @@ public final class SmeltingRecipe implements Recipe<SingleRecipeInput> {
     public int consumption(SingleRecipeInput stack, int slot) {
         if (!isNative()) return 1;
         if (stack.item().itemID == net.minecraft.Block.sand.blockID) return 4;
-        return stack.item().getItem() == net.minecraft.Item.clay && nativeOutput.getItem() == net.minecraft.Item.brick ? Math.min(4, stack.item().stackSize) : 1;
+        return stack.item().getItem() == net.minecraft.Item.clay && output.getItem() == net.minecraft.Item.brick ? Math.min(4, stack.item().stackSize) : 1;
     }
 
     private SmeltingRecipe(SmeltingDefinition definition, Ingredient input, ItemStack nativeOutput) {
         this.definition = definition;
         this.input = input;
-        this.nativeOutput = nativeOutput;
+        nativeRecipe = nativeOutput != null;
+        output = nativeRecipe ? nativeOutput : Recipe.createResult(definition.output());
     }
 
     public SmeltingRecipe(SmeltingDefinition definition) {
@@ -49,7 +51,7 @@ public final class SmeltingRecipe implements Recipe<SingleRecipeInput> {
         return stack.heat() >= MiteRules.minimumHeat(stack.item(),definition.heatLevel())
                 && stack.item().stackSize >= consumption(stack, 0);
     }
-    public ItemStack result() { return isNative() ? nativeOutput.copy() : new ItemStack(ITEM.getValueOrThrow(definition.result()), definition.count()); }
+    public ItemStack result() { return output.copy(); }
     public ItemStack assemble(SingleRecipeInput stack) {
         if (isNative() && stack.item().itemID == net.minecraft.Block.sand.blockID && stack.heat() == 1)
             return new ItemStack(net.minecraft.Block.sandStone);

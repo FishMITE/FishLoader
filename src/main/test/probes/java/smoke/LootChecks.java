@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Random;
 import net.minecraft.*;
+import org.moddedmite.fishloader.builtin.highway.game.item.WorldComponents;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.component.MutableDataComponentHolder;
 import net.minecraft.core.registries.Registries;
@@ -122,8 +123,8 @@ final class LootChecks {
         var modHolder = (MutableDataComponentHolder) modStack;
         if (!"Named Nugget".equals(modHolder.get(DataComponents.CUSTOM_NAME)))
             throw new AssertionError("ReferenceFunction did not apply set_name");
-        var modData = modHolder.get(DataComponents.CUSTOM_DATA);
-        if (modData == null || !modData.copyTag().getCompoundTag("display").hasKey("Lore"))
+        var modData = modHolder.get(DataComponents.LORE);
+        if (modData == null || !modData.lines().equals(List.of("From item_modifier")))
             throw new AssertionError("ReferenceFunction did not apply set_lore");
 
         // SetLoreFunction modes: replace_all, append, insert, replace_section
@@ -132,13 +133,11 @@ final class LootChecks {
         SetLoreFunction.setLore(List.of("line1"), "insert", 1, null).build().apply(loreStack, ctx);
         SetLoreFunction.setLore(List.of("line3"), "append").build().apply(loreStack, ctx);
         SetLoreFunction.setLore(List.of("mid"), "replace_section", 1, 2).build().apply(loreStack, ctx);
-        var loreList = ((MutableDataComponentHolder) loreStack).get(DataComponents.CUSTOM_DATA)
-                .copyTag().getCompoundTag("display").getTagList("Lore");
-        if (loreList.tagCount() != 3
-                || !"line0".equals(((NBTTagString) loreList.tagAt(0)).data)
-                || !"mid".equals(((NBTTagString) loreList.tagAt(1)).data)
-                || !"line3".equals(((NBTTagString) loreList.tagAt(2)).data))
-            throw new AssertionError("SetLoreFunction mode mismatch: tagCount=" + loreList.tagCount());
+        var loreList = ((MutableDataComponentHolder) loreStack).get(DataComponents.LORE).lines();
+        if (!loreList.equals(List.of("line0", "mid", "line3"))
+                || loreStack.stackTagCompound.getCompoundTag("display").getTagList("Lore").tagCount() != 3)
+            throw new AssertionError("SetLoreFunction mode mismatch " + loreList);
+
 
         // SetComponentsFunction
         var compStack = SetComponentsFunction
@@ -194,17 +193,66 @@ final class LootChecks {
                 || contents.copyStackInSlot(0).stackSize != 3)
             throw new AssertionError("Set/ModifyContainerContents failed");
 
+        var nested = net.minecraft.advancements.criterion.DataComponentMatchers.PREDICATES.parse(
+                com.mojang.serialization.JsonOps.INSTANCE, com.google.gson.JsonParser.parseString("""
+                    {"minecraft:container":{"items":{"size":1,"contains":[{"count":{"min":3}}],"count":[{"test":{"count":3},"count":1}]}}}
+                    """)).getOrThrow();
+        if (!nested.test(box, holder.lookup()) || nested.test(loreStack, holder.lookup()))
+            throw new AssertionError("Nested stack predicate");
+        var portable = new TileEntityChest();
+        WorldComponents.place(portable, box);
+        portable.setCustomInvName("Cargo");
+        if (!"Cargo".equals(((MutableDataComponentHolder)portable).get(DataComponents.CUSTOM_NAME)))
+            throw new AssertionError("Native chest name missing");
+        var tracked = net.minecraft.core.component.DataComponentType.<Boolean>builder()
+                .networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.BOOL).syncToTracking().build();
+        var receiver = ((WorldComponents.Carrier)portable).highway$worldComponents();
+        try {
+            receiver.receive(net.minecraft.core.component.DataComponentPatch.builder().set(tracked, true).build(), false);
+            if (!Boolean.TRUE.equals(receiver.view().get(tracked))) throw new AssertionError("Missing tracked value");
+            receiver.receive(net.minecraft.core.component.DataComponentPatch.EMPTY, true);
+            if (receiver.view().has(tracked) || !"Cargo".equals(portable.getCustomInvName()))
+                throw new AssertionError("Incorrect snapshot replacement");
+        } catch (java.io.IOException ex) { throw new AssertionError(ex); }
+        portable.getStackInSlot(0).stackSize = 2;
+        var portableTag = new NBTTagCompound();
+        portable.writeToNBT(portableTag);
+        var reopened = new TileEntityChest();
+        reopened.readFromNBT(portableTag);
+        var info = new BlockBreakInfo(Block.chest.blockID, 0);
+        info.tile_entity = reopened;
+        var harvest = new WorldComponents.Harvest();
+        ScopedValue.where(WorldComponents.HARVEST, harvest).run(() -> {
+            harvest.reserve(reopened);
+            var drop = WorldComponents.drop(info, new ItemStack(Block.chest));
+            if (harvest.deliver(drop, () -> false) || ((MutableDataComponentHolder)drop).has(DataComponents.CONTAINER))
+                throw new AssertionError("Rejected drop retained contents");
+            if (!harvest.deliver(drop, () -> true)) throw new AssertionError("Delivery failed");
+            if (reopened.getStackInSlot(0) != null || ((MutableDataComponentHolder)drop)
+                    .get(DataComponents.CONTAINER).copyStackInSlot(0).stackSize != 2)
+                throw new AssertionError("Portable inventory not transferred");
+            var second = WorldComponents.drop(info, new ItemStack(Block.chest));
+            harvest.deliver(second, () -> true);
+            if (((MutableDataComponentHolder)second).has(DataComponents.CONTAINER))
+                throw new AssertionError("Duplicated container");
+            var placed = new TileEntityChest();
+            WorldComponents.place(placed, drop);
+            if (!"Cargo".equals(placed.getCustomInvName())) throw new AssertionError("Lost chest name");
+            if (placed.getStackInSlot(0).stackSize != 2) throw new AssertionError("Lost inventory on placement");
+        });
         SetContainerLootTable.withLootTable(Identifier.withDefaultNamespace("chest"), chestKey.identifier(), 99L)
                 .build().apply(box, ctx);
-        var beTag = ((MutableDataComponentHolder) box).get(DataComponents.CUSTOM_DATA)
-                .copyTag().getCompoundTag("BlockEntityTag");
-        if (!chestKey.identifier().toString().equals(beTag.getString("LootTable"))
-                || beTag.getLong("LootTableSeed") != 99L
+        var beTag = ((MutableDataComponentHolder) box).get(DataComponents.BLOCK_ENTITY_DATA).copyTag();
+        var pending = ((MutableDataComponentHolder) box).get(DataComponents.CONTAINER_LOOT);
+        if (!pending.equals(new DataComponents.ContainerLoot(chestKey.identifier(), 99L))
+                || ((MutableDataComponentHolder) box).has(DataComponents.CONTAINER)
                 || !"minecraft:chest".equals(beTag.getString("id")))
             throw new AssertionError("SetContainerLootTable failed");
 
         // TileEntityChest (RandomizableContainer) NBT round-trip & unpack
         var chest = new TileEntityChest();
+        var chestComponents = (MutableDataComponentHolder) chest;
+        chestComponents.set(DataComponents.CUSTOM_NAME, "Cache");
         var rc = (RandomizableContainer) chest;
         rc.setLootTable(chestKey, 3L);
         var saved = new NBTTagCompound();
@@ -215,12 +263,18 @@ final class LootChecks {
 
         var loaded = new TileEntityChest();
         loaded.readFromNBT(saved);
+        var loadedValues = (MutableDataComponentHolder) loaded;
+        if (!"Cache".equals(loadedValues.get(DataComponents.CUSTOM_NAME))
+                || loadedValues.get(DataComponents.CONTAINER_LOOT).seed() != 3L || loadedValues.has(DataComponents.CONTAINER))
+            throw new AssertionError("Tile components or lazy loot lost");
         var loadedRc = (RandomizableContainer) loaded;
         if (!chestKey.equals(loadedRc.getLootTable()) || loadedRc.getLootTableSeed() != 3L)
             throw new AssertionError("ChestLootMixin readFromNBT lost LootTable state");
         loadedRc.unpackLootTable(null);
         if (loadedRc.getLootTable() != null)
             throw new AssertionError("ChestLootMixin did not clear loot table on unpack");
+        if (loadedValues.has(DataComponents.CONTAINER_LOOT) || !loadedValues.has(DataComponents.CONTAINER))
+            throw new AssertionError("Unpacked inventory not visible");
         int filledSlots = 0;
         for (int i = 0; i < loaded.getSizeInventory(); i++) {
             if (loaded.getStackInSlot(i) != null) filledSlots++;
@@ -302,18 +356,14 @@ final class LootChecks {
                 var stateCtx = new LootContext.Builder(stateParams).withOptionalRandomSeed(1L).create(Optional.empty());
                 var untouched = new ItemStack(Item.stick);
                 CopyBlockState.copyState(bid, List.of()).build().apply(untouched, stateCtx);
-                var untouchedData = ((MutableDataComponentHolder) untouched).get(DataComponents.CUSTOM_DATA);
-                if (untouchedData != null && untouchedData.copyTag().hasKey(
-                        org.moddedmite.fishloader.builtin.highway.game.item.BlockItemState.TAG))
+                var untouchedData = ((MutableDataComponentHolder) untouched).get(DataComponents.BLOCK_STATE);
+                if (untouchedData != null)
                     throw new AssertionError("CopyBlockState wrote tag for empty properties list");
 
                 var wantedProp = def.getProperties().getFirst().getName();
                 var copied = new ItemStack(Item.stick);
                 CopyBlockState.copyState(bid, List.of(wantedProp)).build().apply(copied, stateCtx);
-                var stateTag = ((MutableDataComponentHolder) copied).get(DataComponents.CUSTOM_DATA)
-                        .copyTag().getCompoundTag(
-                                org.moddedmite.fishloader.builtin.highway.game.item.BlockItemState.TAG)
-                        .getCompoundTag("Properties");
+                var stateTag = ((MutableDataComponentHolder) copied).get(DataComponents.BLOCK_STATE).copyTag().getCompoundTag("Properties");
                 if (stateTag.getTags().size() != 1 || !stateTag.hasKey(wantedProp))
                     throw new AssertionError("CopyBlockState did not filter properties: " + stateTag.getTags());
                 break;

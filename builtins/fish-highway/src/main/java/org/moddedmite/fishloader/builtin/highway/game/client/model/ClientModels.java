@@ -52,7 +52,30 @@ public final class ClientModels {
     private static volatile Models objects = terrain;
 
     static ItemPlan.Baked plan(ItemStack stack) {
-        return (stack.getItem() instanceof ItemBlock ? terrain : objects).plans.get(stack.getItem());
+        var item = stack.getItem();
+        var atlas = item instanceof ItemBlock ? terrain : objects;
+        var id = stack.get(net.minecraft.core.component.DataComponents.ITEM_MODEL);
+        if (id != null && Boolean.valueOf(item instanceof ItemBlock).equals(ModelEvent.standalone().get(id))) {
+            var model = extra.get(id);
+            if (model != null) {
+                var draw = new ItemPlan.Draw(model.sprites, model.geometry, Map.of());
+                return context -> List.of(draw);
+            }
+        }
+        var target = id == null ? item : ITEM.getValue(id);
+        if (target != null && (target instanceof ItemBlock) == (item instanceof ItemBlock)) {
+            var plan = atlas.plans.get(target);
+            if (plan != null) return plan;
+            if (target != item || stack.has(net.minecraft.core.component.DataComponents.CUSTOM_MODEL_DATA)) {
+                var cube = target instanceof ItemBlock form ? atlas.cubes.get(form.getBlock()) : null;
+                var icons = cube == null ? atlas.layers.get(target) : cube.inventory.sprites;
+                if (icons != null && !icons.isEmpty()) {
+                    var draw = new ItemPlan.Draw(icons, cube == null ? null : cube.inventory.geometry, Map.of());
+                    return context -> List.of(draw);
+                }
+            }
+        }
+        return atlas.plans.get(item);
     }
 
     public static List<ModelEvent.ItemPart> parts(ModelEvent.ItemContext context) {

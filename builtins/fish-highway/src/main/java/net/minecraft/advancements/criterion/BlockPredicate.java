@@ -44,8 +44,9 @@ public record BlockPredicate(Optional<PredicateTargets> blocks, Optional<StatePr
             if (p.properties.isPresent() && !p.properties.get().matches(state)) return false;
             if (p.nbt.isPresent() && !p.nbt.get().matches(tile)) return false;
             if (!p.components.isEmpty()) {
-                if (!(tile instanceof net.minecraft.core.component.DataComponentHolder holder)) return false;
-                return p.components.test(holder.getComponents(), registries);
+                if (tile == null) return false;
+                var holder = (net.minecraft.core.component.DataComponentHolder) tile;
+                return p.components.test(holder, registries);
             }
             return true;
         }

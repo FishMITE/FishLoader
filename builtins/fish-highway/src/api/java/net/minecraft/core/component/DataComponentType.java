@@ -10,7 +10,17 @@ public final class DataComponentType<T> {
     private final Codec<T> codec;
     private final StreamCodec<StreamCodec.IO, T> streamCodec;
 
+    private final boolean worldSync, copyOnDeath, transfer, writable;
+    public boolean syncToTracking() { return worldSync; }
+    public boolean copyOnDeath() { return copyOnDeath; }
+    public boolean transfersToBlock() { return transfer; }
+    public boolean worldWritable() { return writable; }
+
     private DataComponentType(Builder<T> builder) {
+        worldSync = builder.worldSync;
+        copyOnDeath = builder.copyOnDeath;
+        transfer = builder.transfer;
+        writable = builder.writable;
         codec = builder.codec;
         streamCodec = builder.streamCodec;
     }
@@ -20,6 +30,11 @@ public final class DataComponentType<T> {
     /** Null for transient components. */
     public Codec<T> codec() { return codec; }
 
+    public Codec<T> codecOrThrow() {
+        if (codec == null) throw new IllegalStateException("Transient component has no persistent codec");
+        return codec;
+    }
+
     public boolean isTransient() { return codec == null; }
 
     /** Null for components with no wire representation. */
@@ -28,6 +43,12 @@ public final class DataComponentType<T> {
     public static final class Builder<T> {
         private Codec<T> codec;
         private StreamCodec<StreamCodec.IO, T> streamCodec;
+
+        private boolean worldSync, copyOnDeath, transfer = true, writable = true;
+        public Builder<T> syncToTracking() { worldSync = true; return this; }
+        public Builder<T> copyOnDeath() { copyOnDeath = true; return this; }
+        public Builder<T> noBlockTransfer() { transfer = false; return this; }
+        public Builder<T> itemOnly() { writable = transfer = false; return this; }
 
         public Builder<T> persistent(Codec<T> codec) {
             this.codec = Objects.requireNonNull(codec);
@@ -40,6 +61,8 @@ public final class DataComponentType<T> {
         }
 
         public DataComponentType<T> build() {
+            if (worldSync && (streamCodec == null || !writable))
+                throw new IllegalStateException("Tracked components require a world target and stream codec");
             if (codec == null && streamCodec == null) {
                 throw new IllegalStateException("A component needs a persistent or network codec");
             }

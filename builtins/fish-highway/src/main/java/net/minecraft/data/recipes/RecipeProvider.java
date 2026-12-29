@@ -30,6 +30,9 @@ public abstract class RecipeProvider implements DataProvider {
             var cache = output.withConditions(conditions);
             if (!ids.add(id)) throw new IllegalArgumentException("Duplicate recipe " + id);
             cache.item(id, "result.id", recipe.result());
+            var remainder = recipe.output().components().get("minecraft:use_remainder");
+            if (remainder != null) cache.item(id, "result.components.minecraft:use_remainder.id",
+                    remainder.get("id").read(Identifier.CODEC).getOrThrow());
             switch (recipe) {
                 case CraftingDefinition craft -> {
                     craft.key().forEach((symbol, value) -> ingredient(cache, id, "key." + symbol, value));
@@ -48,6 +51,16 @@ public abstract class RecipeProvider implements DataProvider {
         return CompletableFuture.allOf(writes.toArray(CompletableFuture[]::new));
     }
     private static void ingredient(CachedOutput cache, Identifier id, String field, CraftingDefinition.Ingredient value) {
+        var custom = value.custom();
+        if (custom != null && "neoforge:components".equals(custom.get("neoforge:ingredient_type").asString(""))) {
+            var items = custom.get("items").orElseEmptyList();
+            if (items.asString().result().isPresent() || items.asStreamOpt().result().isPresent()) {
+                var targets = items.read(net.minecraft.advancements.criterion.PredicateTargets.CODEC).getOrThrow();
+                if (targets.isEmpty()) throw new IllegalArgumentException("Empty component ingredient in " + id);
+                targets.tag().ifPresent(tag -> cache.registry(id, field + ".items", "item", tag, true, false));
+                for (var item : targets.ids()) cache.item(id, field + ".items", item);
+            }
+        }
         for (int i = 0; i < value.choices().size(); i++)
             cache.registry(id, value.choices().size() == 1 ? field : field + "[" + i + "]",
                     "item", value.choices().get(i), value.tag(), false);

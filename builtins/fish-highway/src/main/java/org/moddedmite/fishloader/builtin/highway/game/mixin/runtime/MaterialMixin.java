@@ -72,4 +72,11 @@ public abstract class MaterialMixin implements IMaterialExtension {
         String key = "material." + id.getNamespace() + "." + id.getPath();
         if (StatCollector.func_94522_b(key)) ci.setReturnValue(StatCollector.translateToLocal(key));
     }
+
+    @org.spongepowered.asm.mixin.Shadow protected int min_harvest_level;
+
+    @Override public int getToolHarvestLevel() {
+        return min_harvest_level == 0 || ((Material)(Object)this).isMetal()
+                ? min_harvest_level : min_harvest_level - 1;
+    }
 }

@@ -12,21 +12,37 @@ public final class IngredientComponents {
     private static final Codec<Map<String,Dynamic<?>>> ENTRIES = Codec.unboundedMap(Codec.STRING, Codec.PASSTHROUGH);
     public static final Codec<DataComponentPatch> CODEC = new Codec<>() {
         public <T> DataResult<com.mojang.datafixers.util.Pair<DataComponentPatch,T>> decode(DynamicOps<T> ops, T input) {
-            return ENTRIES.decode(ops, input).map(pair -> pair.mapFirst(IngredientComponents::decode));
+            return ENTRIES.decode(ops, input).flatMap(pair -> {
+                try { return DataResult.success(pair.mapFirst(IngredientComponents::decode)); }
+                catch (RuntimeException ex) { return DataResult.error(() -> "Invalid component patch: " + ex.getMessage()); }
+            });
         }
         public <T> DataResult<T> encode(DataComponentPatch value, DynamicOps<T> ops, T prefix) {
-            return ENTRIES.encode(IngredientComponents.encode(ops, value), ops, prefix);
+            var result = ops.mapBuilder();
+            for (var type : value.keySet()) {
+                if (type.isTransient()) return DataResult.error(() -> "Transient component in persistent patch");
+                var key = DATA_COMPONENT_TYPE.getKey(type);
+                if (key == null) return DataResult.error(() -> "Unregistered component");
+                if (value.get(type).isEmpty()) result.add(ops.createString("!" + key), ops.emptyMap());
+                else result.add(ops.createString(key.toString()), write(ops, value, type));
+            }
+            return result.build(prefix);
         }
     };
 
-    private static DataComponentPatch decode(Map<String,Dynamic<?>> values) {
+    public static DataComponentPatch decode(Map<String,Dynamic<?>> values) {
         var builder = DataComponentPatch.builder();
         var seen = new HashSet<DataComponentType<?>>();
         values.forEach((key, data) -> {
             boolean remove = key.startsWith("!");
             var type = DATA_COMPONENT_TYPE.getValueOrThrow(Identifier.parse(remove ? key.substring(1) : key));
             if (!seen.add(type)) throw new IllegalArgumentException("Duplicate component " + key);
-            if (remove) builder.remove(type);
+            if (type.isTransient()) throw new IllegalArgumentException("Transient component " + key);
+            if (remove) {
+                if (data.getMapValues().result().filter(Map::isEmpty).isEmpty())
+                    throw new IllegalArgumentException("Expected empty object for " + key);
+                builder.remove(type);
+            }
             else read(builder, type, data);
         });
         return builder.build();
@@ -37,20 +53,8 @@ public final class IngredientComponents {
         builder.set(type, data.read(type.codec()).getOrThrow());
     }
 
-    private static Map<String,Dynamic<?>> encode(DynamicOps<?> ops, DataComponentPatch patch) {
-        var values = new TreeMap<String,Dynamic<?>>();
-        for (var entry : patch.entrySet()) {
-            var type = entry.getKey();
-            String name = DATA_COMPONENT_TYPE.getResourceKeyOrThrow(type).identifier().toString();
-            if (entry.getValue().isEmpty()) values.put("!" + name, new Dynamic<>(JsonOps.INSTANCE, JsonOps.INSTANCE.emptyMap()));
-            else values.put(name, write(ops, patch, type));
-        }
-        return values;
-    }
-
-    private static <T,B> Dynamic<?> write(DynamicOps<B> ops, DataComponentPatch patch, DataComponentType<T> type) {
-        if (type.isTransient()) throw new IllegalArgumentException("Transient component in data");
-        return new Dynamic<>(ops, type.codec().encodeStart(ops, patch.get(type).orElseThrow()).getOrThrow());
+    private static <T,B> DataResult<B> write(DynamicOps<B> ops, DataComponentPatch patch, DataComponentType<T> type) {
+        return type.codec().encodeStart(ops, patch.get(type).orElseThrow());
     }
 
     public static DataComponentPatch copy(DataComponentMap map) {

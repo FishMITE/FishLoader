@@ -23,9 +23,27 @@ abstract class BlockDamageEvents {
         if (!original.call(player)) return false;
         var stack = player.getHeldItemStack();
         float blocked = Math.max(0, amount - Math.max(1, amount / 2));
+        var profile = stack.get(net.minecraft.core.component.DataComponents.BLOCKS_ATTACKS);
+        if (profile != null) {
+            blocked = profile.blocked(player, DamageDefense.CURRENT.get().container.getSource(), amount);
+            if (blocked <= 0) return false;
+        }
         var event = EVENT_BUS.post(new LivingShieldBlockEvent(player, DamageDefense.CURRENT.get().container,
                 Optional.of(blocked), true));
         if (!event.getBlocked() || player.getHeldItemStack() != stack) return false;
+        if (profile != null) {
+            if (event.shieldDamage() < 0) event.setShieldDamage(profile.wear(event.getBlockedDamage()));
+            if (!player.worldObj.isRemote && event.getBlockedDamage() > 0) {
+                if (!profile.blockSound().isEmpty()) player.worldObj.playSoundAtEntity(player, profile.blockSound(), 1, 1);
+                if (!(stack.getItem() instanceof ItemTool) && event.shieldDamage() > 0)
+                    stack.tryDamageItem(DamageSource.generic, event.shieldDamage(), player);
+                if (profile.disableTicks() > 0 && event.getDamageSource().getResponsibleEntity() instanceof EntityLivingBase attacker
+                        && attacker.getHeldItem() instanceof ItemAxe) {
+                    net.minecraft.world.item.ItemCooldowns.of(player).addCooldown(stack, profile.disableTicks());
+                    player.clearItemInUse();
+                }
+            }
+        }
         shared.set(event);
         return true;
     }

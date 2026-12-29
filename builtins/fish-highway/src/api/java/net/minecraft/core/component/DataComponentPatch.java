@@ -26,6 +26,8 @@ public final class DataComponentPatch {
     }
 
     public Set<Map.Entry<DataComponentType<?>, Optional<?>>> entrySet() { return changes.entrySet(); }
+    public Set<DataComponentType<?>> keySet() { return changes.keySet(); }
+    public boolean isPatched(DataComponentType<?> type) { return changes.containsKey(type); }
     public int size() { return changes.size(); }
     public boolean isEmpty() { return changes.isEmpty(); }
 
@@ -56,6 +58,16 @@ public final class DataComponentPatch {
 
         public <T> Builder set(TypedDataComponent<T> entry) {
             return set(entry.type(), entry.value());
+        }
+
+        public Builder set(Iterable<? extends TypedDataComponent<?>> entries) {
+            for (var value : entries) set(value);
+            return this;
+        }
+
+        public Builder addAll(DataComponentPatch patch) {
+            changes.putAll(patch.changes);
+            return this;
         }
 
         public Builder remove(DataComponentType<?> type) {

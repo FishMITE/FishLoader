@@ -1,5 +1,8 @@
 package net.minecraft.data.recipes;
 
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.component.DataComponentPatch;
+
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import org.moddedmite.fishloader.builtin.highway.api.CraftingDefinition.Ingredient;
@@ -8,6 +11,38 @@ import org.moddedmite.fishloader.builtin.highway.api.SmeltingDefinition;
 public final class SimpleCookingRecipeBuilder implements RecipeBuilder {
     private final Ingredient input;
     private final Identifier result;
+    private final ComponentData components = new ComponentData();
+
+    public <T> SimpleCookingRecipeBuilder component(ComponentData.Key<T> key, T value) {
+        components.set(key, value);
+        return this;
+    }
+
+    public <T> SimpleCookingRecipeBuilder component(DataComponentType<T> type, T value) {
+        components.set(type, value);
+        return this;
+    }
+
+    public SimpleCookingRecipeBuilder components(DataComponentPatch patch) {
+        components.apply(patch);
+        return this;
+    }
+
+    public SimpleCookingRecipeBuilder removeComponent(DataComponentType<?> type) {
+        components.remove(type);
+        return this;
+    }
+
+    public <T> SimpleCookingRecipeBuilder component(Identifier id, com.mojang.serialization.Codec<T> codec, T value) {
+        components.set(id, codec, value);
+        return this;
+    }
+
+    public SimpleCookingRecipeBuilder removeComponent(Identifier id) {
+        components.remove(id);
+        return this;
+    }
+
     private int count = 1;
     private int heatLevel = 1;
 
@@ -39,6 +74,6 @@ public final class SimpleCookingRecipeBuilder implements RecipeBuilder {
     }
 
     @Override public SmeltingDefinition build() {
-        return new SmeltingDefinition(input, result, count, heatLevel);
+        return new SmeltingDefinition(input, components.result(result, count), heatLevel);
     }
 }

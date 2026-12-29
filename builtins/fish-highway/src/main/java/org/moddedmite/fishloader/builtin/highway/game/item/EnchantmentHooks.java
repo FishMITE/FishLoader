@@ -80,7 +80,7 @@ public final class EnchantmentHooks {
                 if (registry != null && !owner.isDead) for (var slot : SLOTS) {
                     var stack = owner.getCurrentItemOrArmor(slot.index());
                     if (stack == null || stack.stackSize <= 0) continue;
-                    for (var entry : EnchantmentHelper.getDataEnchantments(stack, false).levels().entrySet()) {
+                    for (var entry : EnchantmentHelper.definitionEntries(stack, false).levels().entrySet()) {
                         var def = registry.getValue(entry.getKey());
                         if (def == null || !def.slots().contains(slot) || !def.effects().has(LOCATION_CHANGED)
                                 || !EnchantmentHelper.supports(def, stack, false)) continue;
@@ -118,7 +118,7 @@ public final class EnchantmentHooks {
         for (var slot : SLOTS) {
             var stack = owner.getCurrentItemOrArmor(slot.index());
             if (stack == null || stack.stackSize <= 0) continue;
-            var levels = EnchantmentHelper.getDataEnchantments(stack, false).levels();
+            var levels = EnchantmentHelper.definitionEntries(stack, false).levels();
             for (var entry : levels.entrySet()) {
                 var def = registry.getValue(entry.getKey());
                 if (def == null || !def.effects().has(component) || !def.slots().contains(slot)

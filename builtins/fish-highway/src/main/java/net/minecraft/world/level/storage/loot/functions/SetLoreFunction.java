@@ -7,7 +7,6 @@ import java.util.*;
 import net.minecraft.ItemStack;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.component.MutableDataComponentHolder;
-import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.storage.loot.*;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParam;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
@@ -63,19 +62,8 @@ public final class SetLoreFunction extends LootItemConditionalFunction {
                              Optional<Integer> offsetOpt, Optional<Integer> sizeOpt) {
             if (stack == null) return null;
             var holder = (MutableDataComponentHolder) stack;
-            var existingData = holder.get(DataComponents.CUSTOM_DATA);
-            var root = existingData != null ? existingData.copyTag() : new net.minecraft.NBTTagCompound();
-            var display = root.hasKey("display") ? root.getCompoundTag("display") : new net.minecraft.NBTTagCompound();
-
-            var lines = new ArrayList<String>();
-            if (display.hasKey("Lore")) {
-                var oldList = display.getTagList("Lore");
-                for (int i = 0; i < oldList.tagCount(); i++) {
-                    var entry = oldList.tagAt(i);
-                    if (entry instanceof net.minecraft.NBTTagString str) lines.add(str.data);
-                }
-            }
-
+            var lore = holder.get(DataComponents.LORE);
+            List<String> lines = lore == null ? List.of() : lore.lines();
             List<String> next;
             switch (mode) {
                 case "replace_all" -> next = new ArrayList<>(addition);
@@ -97,13 +85,7 @@ public final class SetLoreFunction extends LootItemConditionalFunction {
                 }
             }
 
-            var newList = new net.minecraft.NBTTagList("Lore");
-            for (var line : next) {
-                newList.appendTag(new net.minecraft.NBTTagString("", line));
-            }
-            display.setTag("Lore", newList);
-            root.setCompoundTag("display", display);
-            holder.set(DataComponents.CUSTOM_DATA, CustomData.of(root));
+            holder.set(DataComponents.LORE, new DataComponents.ItemLore(next));
             return stack;
         }
     }

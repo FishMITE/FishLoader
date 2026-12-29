@@ -1,5 +1,10 @@
 package net.minecraft.data;
 
+import net.minecraft.advancements.criterion.DataComponentMatchers;
+import net.minecraft.advancements.criterion.MinMaxBounds.Ints;
+import net.minecraft.core.component.predicates.*;
+import net.minecraft.world.item.component.UseCooldown;
+
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 import java.nio.file.*;
@@ -92,6 +97,10 @@ class ContentProviderTest {
         assertThrows(IllegalArgumentException.class, () -> builder.heatLevel(0).build());
         assertThrows(IllegalArgumentException.class, () -> builder.heatLevel(128).build());
         assertThrows(IllegalArgumentException.class, () -> builder.heatLevel(1).count(65).build());
+        var large = builder.component(Identifier.parse("minecraft:max_stack_size"), com.mojang.serialization.Codec.INT, 80)
+                .removeComponent(Identifier.parse("minecraft:lore")).build();
+        var encoded = RecipeDefinition.CODEC.encodeStart(JsonOps.INSTANCE, large).getOrThrow();
+        assertEquals(large, RecipeDefinition.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow());
         var generator = new DataGenerator(new PackOutput(root.resolve("gen")));
         generator.addProvider("server", new RecipeProvider(generator.getPackOutput()) {
             protected void buildRecipes(RecipeOutput output) {
@@ -119,5 +128,18 @@ class ContentProviderTest {
         });
         assertThrows(IllegalArgumentException.class, () -> generator.run(false));
         assertFalse(Files.exists(root.resolve("gen/data/test/recipe/a.json")));
+    }
+
+    @Test void componentRecipeWithoutGameBootstrap() {
+        var key = new ComponentData.Key<>(Identifier.parse("minecraft:use_cooldown"), UseCooldown.CODEC);
+        var matcher = DataComponentMatchers.builder().partial(DataComponentPredicates.USE_COOLDOWN,
+                new UseCooldownPredicate(Ints.atLeast(10), java.util.Optional.of(b))).build();
+        var input = new ComponentData().remove(a).ingredient(b, matcher);
+        var recipe = ShapelessRecipeBuilder.shapeless(a).requires(input).component(key, new UseCooldown(25)).build();
+        var json = RecipeDefinition.CODEC.encodeStart(JsonOps.INSTANCE, recipe).getOrThrow().getAsJsonObject();
+        var ingredient = json.getAsJsonArray("ingredients").get(0).getAsJsonObject();
+        assertTrue(ingredient.getAsJsonObject("components").has("!" + a));
+        assertEquals(matcher, DataComponentMatchers.PREDICATES.parse(JsonOps.INSTANCE, ingredient.get("predicates")).getOrThrow());
+        assertEquals(recipe, RecipeDefinition.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow());
     }
 }
