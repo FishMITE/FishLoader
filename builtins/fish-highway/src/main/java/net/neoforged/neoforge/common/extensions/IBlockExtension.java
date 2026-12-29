@@ -167,6 +167,9 @@ public interface IBlockExtension {
     }
 
     default int getRequiredHarvestLevel(MiteRules.Harvest context, int level) { return level; }
+    default java.util.Optional<net.minecraft.resources.ResourceKey<net.minecraft.world.level.storage.loot.LootTable>> getLootTable() {
+        return org.moddedmite.fishloader.builtin.highway.game.loot.LootPacks.defaultBlockTable((Block) this);
+    }
     default boolean acceptsCraft(MiteRules.Craft context, Material required, boolean allowed) { return allowed; }
     default float getWorkbenchSpeedBonus(MiteRules.Craft context, float bonus) { return bonus; }
     default boolean acceptsSmeltingInput(ItemStack input) { return true; }

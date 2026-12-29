@@ -7,7 +7,6 @@ import net.neoforged.neoforge.common.world.BiomeModifiers.SpawnCost;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.*;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.BiomeEdits;
-import org.moddedmite.fishloader.builtin.highway.api.LootDefinition;
 
 /** Server data only. The generator never loads R196 classes or invokes a gameplay modifier. */
 public final class ModifierData {
@@ -43,36 +42,6 @@ public final class ModifierData {
         boolean tag = target.startsWith("#");
         var id = Identifier.parse(tag ? target.substring(1) : target);
         return (tag ? "#" : "") + id;
-    }
-
-    public static ModifierData addItem(Identifier item, int count) {
-        if (count < 1 || count > 64) throw new IllegalArgumentException("Invalid loot count " + count);
-        var json = rule("fish:add_item","item",item.toString());
-        json.addProperty("count",count);
-        return new ModifierData(json);
-    }
-    public static ModifierData removeItem(Identifier item) {
-        return new ModifierData(rule("fish:remove_item","item",item.toString()));
-    }
-    public static ModifierData replaceItem(Identifier from, Identifier to) {
-        var json = rule("fish:replace_item","item",from.toString());
-        json.addProperty("replacement",to.toString());
-        return new ModifierData(json);
-    }
-    public static ModifierData addTable(Identifier table) {
-        return new ModifierData(rule("fish:add_table","table",table.toString()));
-    }
-    private ModifierData with(String key, JsonElement value) {
-        var next = json();
-        next.add(key,value);
-        return new ModifierData(next);
-    }
-    public ModifierData targetTable(Identifier id) { return with("target_table",new JsonPrimitive(id.toString())); }
-    public ModifierData entity(Identifier id) { return with("entity",new JsonPrimitive(id.toString())); }
-    public ModifierData block(Identifier id) { return with("block",new JsonPrimitive(id.toString())); }
-    public ModifierData priority(int value) { return with("priority",new JsonPrimitive(value)); }
-    public ModifierData condition(LootDefinition.Condition condition) {
-        return with("condition",LootDefinition.Condition.CODEC.encodeStart(JsonOps.INSTANCE,condition).getOrThrow());
     }
 
     public static ModifierData features(String biome, Identifier feature, String step, boolean add) {

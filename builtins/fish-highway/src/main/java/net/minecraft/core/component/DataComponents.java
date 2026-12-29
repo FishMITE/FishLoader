@@ -4,6 +4,7 @@ import com.mojang.serialization.Codec;
 import net.minecraft.EnumQuality;
 import net.minecraft.Item;
 import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -33,6 +34,8 @@ public final class DataComponents {
             .persistent(Codec.BOOL).networkSynchronized(ByteBufCodecs.BOOL).build();
     public static final DataComponentType<ItemEnchantments> ENCHANTMENTS = enchantments();
     public static final DataComponentType<ItemEnchantments> STORED_ENCHANTMENTS = enchantments();
+    public static final DataComponentType<ItemContainerContents> CONTAINER = DataComponentType.<ItemContainerContents>builder()
+            .persistent(ItemContainerContents.CODEC).build();
 
     static DataComponentType<Integer> integer(int min, int max) {
         return DataComponentType.<Integer>builder().persistent(Codec.intRange(min, max))
@@ -62,6 +65,7 @@ public final class DataComponents {
         Registry.register(registry, "minecraft:enchantment_glint_override", ENCHANTMENT_GLINT_OVERRIDE);
         Registry.register(registry, "minecraft:enchantments", ENCHANTMENTS);
         Registry.register(registry, "minecraft:stored_enchantments", STORED_ENCHANTMENTS);
+        Registry.register(registry, "minecraft:container", CONTAINER);
         MiteDataComponents.bootstrap();
     }
 

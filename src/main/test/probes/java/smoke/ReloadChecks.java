@@ -5,6 +5,9 @@ import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementSy
 import org.moddedmite.fishloader.builtin.highway.game.crafting.CraftingPacks;
 import org.moddedmite.fishloader.builtin.highway.game.crafting.NativeRecipes;
 import org.moddedmite.fishloader.builtin.highway.game.loot.LootPacks;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.modifier.StructureRules;
 
@@ -18,7 +21,6 @@ import net.minecraft.server.ReloadableServerResources;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.BiomeEdits;
 import org.moddedmite.fishloader.builtin.highway.api.diagnostics.ModifierDiagnostics;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.StructureIndex;
-import org.moddedmite.fishloader.builtin.highway.api.LootDefinition.EntityContext;
 import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
 
 final class ReloadChecks {
@@ -222,6 +224,10 @@ final class ReloadChecks {
     }
 
     private static boolean rollZombie() {
-        return LootPacks.rollEntity(Identifier.parse("zombie"), new EntityContext(null, false), new Random(1)).isPresent();
+        return LootPacks.rollEntity(Identifier.parse("example:entities/zombie"),
+                new LootParams.Builder(null)
+                        .withParameter(LootContextParams.ORIGIN, Vec3.createVectorHelper(0, 0, 0))
+                        .create(LootContextParamSets.CHEST),
+                new Random(1)).isPresent();
     }
 }

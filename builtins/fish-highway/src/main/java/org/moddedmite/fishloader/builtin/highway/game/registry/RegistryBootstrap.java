@@ -273,6 +273,13 @@ public final class RegistryBootstrap {
             addRegistry(BuiltInRegistries.CUSTOM_STAT);
             addRegistry(BuiltInRegistries.RECIPE_TYPE);
             addRegistry(BuiltInRegistries.RECIPE_SERIALIZER);
+            addRegistry(BuiltInRegistries.LOOT_POOL_ENTRY_TYPE);
+            addRegistry(BuiltInRegistries.LOOT_CONDITION_TYPE);
+            addRegistry(BuiltInRegistries.LOOT_FUNCTION_TYPE);
+            addRegistry(BuiltInRegistries.LOOT_NUMBER_PROVIDER_TYPE);
+            net.minecraft.world.level.storage.loot.LootRegistries.bootstrap();
+            addRegistry(NeoForgeRegistries.GLOBAL_LOOT_MODIFIER_SERIALIZERS);
+            net.neoforged.neoforge.common.loot.NeoForgeLootModifiers.bootstrap();
             addRegistry(NeoForgeRegistries.HOLDER_SET_TYPES);
             addRegistry(NeoForgeRegistries.INGREDIENT_TYPES);
             addRegistry(NeoForgeRegistries.FLUID_INGREDIENT_TYPES);

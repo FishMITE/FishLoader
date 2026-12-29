@@ -1,83 +1,374 @@
 package org.moddedmite.fishloader.builtin.highway.game.loot;
 
-import org.moddedmite.fishloader.builtin.highway.game.reload.modifier.ModifierTestPacks;
-
-import java.io.IOException;
-import java.nio.file.*;
+import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
 import java.util.*;
+import net.minecraft.advancements.criterion.*;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.MappedRegistry;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
-import org.moddedmite.fishloader.builtin.highway.api.LootDefinition;
-import org.moddedmite.fishloader.builtin.highway.api.LootDefinition.*;
-import org.moddedmite.fishloader.builtin.highway.api.LootTables;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.ReloadableRegistries;
+import net.minecraft.world.level.storage.loot.*;
+import net.minecraft.world.level.storage.loot.entries.*;
+import net.minecraft.world.level.storage.loot.functions.*;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+import net.minecraft.world.level.storage.loot.predicates.*;
+import net.minecraft.world.level.storage.loot.providers.number.*;
+import net.neoforged.neoforge.common.loot.*;
+import net.neoforged.neoforge.event.LootTableLoadEvent;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class LootRulesTest {
-    @TempDir Path root;
-    private final Identifier parent = Identifier.parse("test:parent");
-    private final Identifier child = Identifier.parse("test:child");
-    private final Identifier ore = Identifier.parse("test:ore");
-    private final Identifier dust = Identifier.parse("test:dust");
-    private final LootTables tables = new LootTables(Map.of(
-            parent, table(Entry.table(child, 1)), child, table(Entry.item(ore, 1, 2))));
+    @Test void full264TableRoundTripWithDefaultsAllowed() {
+        LootRegistries.bootstrap();
+        NeoForgeLootModifiers.bootstrap();
 
-    private static LootDefinition table(Entry entry) {
-        return new LootDefinition(List.of(new Pool(1, List.of(entry), List.of())));
+        String json = """
+                {
+                  "type": "minecraft:block",
+                  "random_sequence": "test:blocks/ore",
+                  "pools": [
+                    {
+                      "name": "main",
+                      "rolls": { "type": "minecraft:uniform", "min": 1, "max": 3 },
+                      "bonus_rolls": 0.5,
+                      "conditions": [],
+                      "entries": [
+                        {
+                          "type": "minecraft:alternatives",
+                          "children": [
+                            {
+                              "type": "minecraft:item",
+                              "name": "minecraft:diamond_ore",
+                              "weight": 1,
+                              "conditions": [
+                                {
+                                  "condition": "minecraft:match_tool",
+                                  "predicate": {
+                                    "items": "#minecraft:pickaxes",
+                                    "count": { "min": 1 },
+                                    "predicates": {
+                                      "minecraft:enchantments": [
+                                        { "enchantments": "minecraft:silk_touch", "levels": { "min": 1 } }
+                                      ]
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "type": "minecraft:item",
+                              "name": "minecraft:diamond",
+                              "functions": [
+                                {
+                                  "function": "minecraft:apply_bonus",
+                                  "enchantment": "minecraft:fortune",
+                                  "formula": "minecraft:ore_drops"
+                                },
+                                {
+                                  "function": "minecraft:set_count",
+                                  "count": { "type": "minecraft:binomial", "n": 2, "p": 0.5 },
+                                  "add": true
+                                },
+                                {
+                                  "function": "minecraft:limit_count",
+                                  "limit": { "min": 1, "max": 8 }
+                                },
+                                {
+                                  "function": "minecraft:set_components",
+                                  "components": {
+                                    "minecraft:custom_name": "Shiny"
+                                  }
+                                },
+                                { "function": "minecraft:explosion_decay" }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+                """;
+        var parsed = LootTable.DIRECT_CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(json)).getOrThrow();
+        assertEquals(LootContextParamSets.BLOCK, parsed.getParamSet());
+        assertEquals(Optional.of(Identifier.parse("test:blocks/ore")), parsed.getRandomSequence());
+        assertEquals(1, parsed.getPools().size());
+        assertEquals("main", parsed.getPool("main").getName());
+
+        var encoded = LootTable.DIRECT_CODEC.encodeStart(JsonOps.INSTANCE, parsed).getOrThrow();
+        var reparsed = LootTable.DIRECT_CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow();
+        assertEquals(1, reparsed.getPools().size());
+        assertEquals(parsed.getParamSet(), reparsed.getParamSet());
     }
 
-    private LootRules rules(String... json) throws IOException {
-        var dir = Files.createDirectories(root.resolve("test/loot_modifiers"));
-        for (int i = 0; i < json.length; i++) Files.writeString(dir.resolve(i + ".json"), json[i]);
-        return new LootRules(tables, ModifierTestPacks.load(root), id -> 64, id -> {}, id -> {});
-    }
-
-    @Test void rootOnlyAndOrderedEdits() throws IOException {
-        var rules = rules("""
-                {"type":"fish:add_table","table":"test:child","target_table":"test:parent"}
-                """, """
-                {"type":"fish:replace_item","item":"test:ore","replacement":"test:dust"}
-                """, """
-                {"type":"fish:add_item","item":"test:ore"}
+    @Test void predicatesRoundTripAll264Fields() {
+        var locJson = JsonParser.parseString("""
+                {
+                  "position": { "x": { "min": 0.0, "max": 100.0 }, "y": 64.0 },
+                  "biomes": "minecraft:plains",
+                  "dimension": "minecraft:overworld",
+                  "smokey": true,
+                  "can_see_sky": true,
+                  "light": { "light": { "min": 8, "max": 15 } },
+                  "block": { "blocks": "#minecraft:logs", "state": { "axis": "y" } }
+                }
                 """);
-        assertEquals(List.of(new Drop(dust,2), new Drop(dust,2), new Drop(ore,1)),
-                rules.roll(parent, null, new ChestContext(), new Random(1)));
-    }
+        var loc = LocationPredicate.CODEC.parse(JsonOps.INSTANCE, locJson).getOrThrow();
+        assertTrue(loc.smokey().orElse(false));
+        assertTrue(loc.canSeeSky().orElse(false));
+        var locEncoded = LocationPredicate.CODEC.encodeStart(JsonOps.INSTANCE, loc).getOrThrow();
+        assertEquals(loc, LocationPredicate.CODEC.parse(JsonOps.INSTANCE, locEncoded).getOrThrow());
 
-    @Test void emptyAndNativeSelectors() throws IOException {
-        var rules = rules("""
-                {"type":"fish:remove_item","item":"test:ore","target_table":"test:parent"}
-                """, """
-                {"type":"fish:add_item","item":"test:dust","entity":"test:pig",
-                 "conditions":[{"condition":"minecraft:killed_by_player"}]}
+        var entityJson = JsonParser.parseString("""
+                {
+                  "type": "minecraft:zombie",
+                  "flags": { "is_on_fire": true, "is_baby": false, "is_in_water": false },
+                  "distance": { "horizontal": { "max": 16.0 } },
+                  "movement": { "fall_distance": { "min": 2.0 } },
+                  "team": "red",
+                  "periodic_tick": 20
+                }
                 """);
-        var random = new Random(1);
-        assertTrue(rules.roll(parent, null, new ChestContext(), random).isEmpty());
-        var pig = Identifier.parse("test:pig");
-        var original = new Drop(ore, 2);
-        var drops = rules.modify(List.of(original), null, pig, new EntityContext(null,true), random);
-        assertSame(original, drops.getFirst());
-        assertEquals(new Drop(dust,1), drops.getLast());
-        assertTrue(rules.modify(List.of(), null, pig, new EntityContext(null,false), random).isEmpty());
-    }
+        var entity = EntityPredicate.CODEC.parse(JsonOps.INSTANCE, entityJson).getOrThrow();
+        assertEquals(Optional.of("red"), entity.team());
+        assertEquals(Optional.of(20), entity.periodicTick());
 
-    @Test void skippedRuleDoesNotConsumeRandom() throws IOException {
-        var rules = rules("""
-                {"type":"fish:add_item","target_table":"test:child","item":"test:dust",
-                 "condition":{"condition":"minecraft:random_chance","chance":0.5}}
+        var dmgJson = JsonParser.parseString("""
+                {
+                  "tags": [{ "id": "minecraft:is_fire", "expected": true }],
+                  "is_direct": false
+                }
                 """);
-        var a = new Random(5);
-        var b = new Random(5);
-        assertEquals(tables.roll(parent, new ChestContext(), a), rules.roll(parent,null,new ChestContext(),b));
-        assertEquals(a.nextLong(), b.nextLong());
+        var dmg = DamageSourcePredicate.CODEC.parse(JsonOps.INSTANCE, dmgJson).getOrThrow();
+        assertEquals(1, dmg.tags().size());
+        assertEquals(Optional.of(false), dmg.isDirect());
     }
 
-    @Test void invalidReferencesAndTyposFail() {
-        assertThrows(IllegalArgumentException.class, () -> rules("""
-                {"type":"fish:add_table","table":"test:missing"}
-                """));
-        assertThrows(IOException.class, () -> rules("""
-                {"type":"fish:add_item","item":"test:ore","target_tabel":"test:parent"}
-                """));
+    @Test void inlineAndRecursiveValidation() {
+        LootRegistries.bootstrap();
+        var keyA = ResourceKey.create(Registries.LOOT_TABLE, Identifier.parse("test:a"));
+        var tableA = LootTable.lootTable()
+                .withPool(LootPool.lootPool().add(NestedLootTable.lootTableReference(keyA)))
+                .build();
+        var ctx = new ValidationContext(LootContextParamSets.EMPTY, HolderLookup.Provider.EMPTY, Map.of(keyA.identifier(), tableA))
+                .enterElement("{test:a}", keyA);
+        tableA.validate(ctx);
+        assertTrue(ctx.hasErrors());
+        assertTrue(ctx.getReport().contains("recursively"));
+
+        var inline = LootTable.lootTable().withPool(LootPool.lootPool()
+                .add(NestedLootTable.inlineLootTable(LootTable.lootTable()
+                        .withPool(LootPool.lootPool().add(EmptyLootItem.emptyItem())).build())))
+                .build();
+        var inlineJson = LootTable.DIRECT_CODEC.encodeStart(JsonOps.INSTANCE, inline).getOrThrow();
+        assertDoesNotThrow(() -> LootTable.DIRECT_CODEC.parse(JsonOps.INSTANCE, inlineJson).getOrThrow());
+    }
+
+    @Test void neoForgeConditionsAndLootTableLoadEvent() {
+        LootRegistries.bootstrap();
+        NeoForgeLootModifiers.bootstrap();
+
+        var tableId = Identifier.parse("test:blocks/demo");
+        var mod = new AddTableLootModifier(
+                new LootItemCondition[]{ LootTableIdCondition.builder(tableId).build() },
+                ResourceKey.create(Registries.LOOT_TABLE, Identifier.parse("test:extra")));
+        var json = IGlobalLootModifier.DIRECT_CODEC.encodeStart(JsonOps.INSTANCE, mod).getOrThrow();
+        var decoded = IGlobalLootModifier.DIRECT_CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertInstanceOf(AddTableLootModifier.class, decoded);
+
+        var table = LootTable.lootTable().withPool(LootPool.lootPool().name("base").add(EmptyLootItem.emptyItem())).build();
+        var event = new LootTableLoadEvent(tableId, table);
+        assertNotNull(event.getTable().getPool("base"));
+        event.getTable().addPool(LootPool.lootPool().name("extra").add(EmptyLootItem.emptyItem()).build());
+        assertNotNull(event.getTable().getPool("extra"));
+        event.getTable().removePool("base");
+        assertNull(event.getTable().getPool("base"));
+        event.getTable().freeze();
+        assertThrows(IllegalStateException.class, () -> event.getTable().addPool(LootPool.lootPool().build()));
+    }
+
+    @Test void reloadableRegistriesHolderAndReferenceCycles() {
+        LootRegistries.bootstrap();
+
+        var tableKey = ResourceKey.create(Registries.LOOT_TABLE, Identifier.parse("test:chests/alpha"));
+        var missingKey = ResourceKey.create(Registries.LOOT_TABLE, Identifier.parse("test:chests/missing"));
+        var selfPredId = Identifier.parse("test:self_pred");
+        var okPredId = Identifier.parse("test:ok_pred");
+        var wrapPredId = Identifier.parse("test:wrap_pred");
+        var selfModId = Identifier.parse("test:self_mod");
+
+        var tableReg = new MappedRegistry<LootTable>(Registries.LOOT_TABLE);
+        var table = LootTable.lootTable().build();
+        table.freeze();
+        tableReg.register(tableKey, table);
+        tableReg.freeze();
+
+        var predReg = new MappedRegistry<LootItemCondition>(Registries.PREDICATE);
+        var selfPred = new ConditionReference(selfPredId);
+        var okPred = LootItemRandomChanceCondition.randomChance(1.0F).build();
+        var wrapPred = new ConditionReference(okPredId);
+        predReg.register(ResourceKey.create(Registries.PREDICATE, selfPredId), selfPred);
+        predReg.register(ResourceKey.create(Registries.PREDICATE, okPredId), okPred);
+        predReg.register(ResourceKey.create(Registries.PREDICATE, wrapPredId), wrapPred);
+        predReg.freeze();
+
+        var modReg = new MappedRegistry<LootItemFunction>(Registries.ITEM_MODIFIER);
+        var selfMod = ReferenceFunction.reference(selfModId).build();
+        modReg.register(ResourceKey.create(Registries.ITEM_MODIFIER, selfModId), selfMod);
+        modReg.freeze();
+
+        var holder = new ReloadableRegistries.Holder(HolderLookup.Provider.create(tableReg, predReg, modReg));
+        assertSame(table, holder.getLootTable(tableKey));
+        assertSame(LootTable.EMPTY, holder.getLootTable(missingKey));
+        assertTrue(holder.getKeys(Registries.LOOT_TABLE).contains(tableKey.identifier()));
+        assertTrue(holder.getKeys(Registries.PREDICATE).contains(selfPredId));
+        assertTrue(holder.getKeys(Registries.ITEM_MODIFIER).contains(selfModId));
+
+        var ctx = new LootContext.Builder(new LootParams.Builder(null).create(LootContextParamSets.EMPTY))
+                .withOptionalRandomSeed(1L)
+                .withRegistries(holder.lookup())
+                .create(Optional.empty());
+        assertFalse(selfPred.test(ctx));
+        assertTrue(wrapPred.test(ctx));
+        assertFalse(new ConditionReference(Identifier.parse("test:absent")).test(ctx));
+        assertNull(selfMod.apply(null, ctx));
+    }
+
+    @Test void phase2CodecsRoundTrip() {
+        LootRegistries.bootstrap();
+
+        // ScoreboardValue (context & fixed)
+        var scoreCtxJson = JsonParser.parseString("""
+                { "type": "minecraft:score", "target": "this", "score": "kills", "scale": 2.0 }
+                """);
+        var scoreCtx = NumberProviders.CODEC.parse(JsonOps.INSTANCE, scoreCtxJson).getOrThrow();
+        assertInstanceOf(ScoreboardValue.class, scoreCtx);
+        var scoreCtxOut = NumberProviders.CODEC.encodeStart(JsonOps.INSTANCE, scoreCtx).getOrThrow();
+        assertEquals(scoreCtx, NumberProviders.CODEC.parse(JsonOps.INSTANCE, scoreCtxOut).getOrThrow());
+
+        var scoreFixedJson = JsonParser.parseString("""
+                { "type": "minecraft:score", "target": { "type": "fixed", "name": "#global" }, "score": "pts" }
+                """);
+        var scoreFixed = NumberProviders.CODEC.parse(JsonOps.INSTANCE, scoreFixedJson).getOrThrow();
+        assertInstanceOf(ScoreboardValue.class, scoreFixed);
+        var scoreFixedOut = NumberProviders.CODEC.encodeStart(JsonOps.INSTANCE, scoreFixed).getOrThrow();
+        assertEquals(scoreFixed, NumberProviders.CODEC.parse(JsonOps.INSTANCE, scoreFixedOut).getOrThrow());
+
+        // EntityHasScoreCondition
+        var entScoreJson = JsonParser.parseString("""
+                { "condition": "minecraft:entity_scores", "entity": "this", "scores": { "kills": { "min": 1, "max": 5 } } }
+                """);
+        var entScore = LootItemCondition.DIRECT_CODEC.parse(JsonOps.INSTANCE, entScoreJson).getOrThrow();
+        assertInstanceOf(EntityHasScoreCondition.class, entScore);
+        assertDoesNotThrow(() -> LootItemCondition.DIRECT_CODEC.encodeStart(JsonOps.INSTANCE, entScore).getOrThrow());
+
+        // SetLoreFunction (with offset and size)
+        var loreJson = JsonParser.parseString("""
+                { "function": "minecraft:set_lore", "mode": "replace_section", "offset": 1, "size": 2, "lore": ["a", "b"] }
+                """);
+        var lore = LootItemFunctions.ROOT_CODEC.parse(JsonOps.INSTANCE, loreJson).getOrThrow();
+        assertInstanceOf(SetLoreFunction.class, lore);
+        var loreOut = LootItemFunctions.ROOT_CODEC.encodeStart(JsonOps.INSTANCE, lore).getOrThrow();
+        assertInstanceOf(SetLoreFunction.class, LootItemFunctions.ROOT_CODEC.parse(JsonOps.INSTANCE, loreOut).getOrThrow());
+
+        // SetContainerContents
+        var setContentsJson = JsonParser.parseString("""
+                {
+                  "function": "minecraft:set_contents",
+                  "component": "minecraft:container",
+                  "entries": [{ "type": "minecraft:item", "name": "minecraft:stick" }]
+                }
+                """);
+        var setContents = LootItemFunctions.ROOT_CODEC.parse(JsonOps.INSTANCE, setContentsJson).getOrThrow();
+        assertInstanceOf(SetContainerContents.class, setContents);
+        assertDoesNotThrow(() -> LootItemFunctions.ROOT_CODEC.encodeStart(JsonOps.INSTANCE, setContents).getOrThrow());
+
+        // ModifyContainerContents
+        var modContentsJson = JsonParser.parseString("""
+                {
+                  "function": "minecraft:modify_contents",
+                  "component": "minecraft:container",
+                  "modifier": { "function": "minecraft:set_count", "count": 3 }
+                }
+                """);
+        var modContents = LootItemFunctions.ROOT_CODEC.parse(JsonOps.INSTANCE, modContentsJson).getOrThrow();
+        assertInstanceOf(ModifyContainerContents.class, modContents);
+        assertDoesNotThrow(() -> LootItemFunctions.ROOT_CODEC.encodeStart(JsonOps.INSTANCE, modContents).getOrThrow());
+
+        // SetContainerLootTable
+        var setTableJson = JsonParser.parseString("""
+                {
+                  "function": "minecraft:set_loot_table",
+                  "type": "minecraft:chest",
+                  "name": "test:chests/secret",
+                  "seed": 42
+                }
+                """);
+        var setTable = LootItemFunctions.ROOT_CODEC.parse(JsonOps.INSTANCE, setTableJson).getOrThrow();
+        assertInstanceOf(SetContainerLootTable.class, setTable);
+        assertDoesNotThrow(() -> LootItemFunctions.ROOT_CODEC.encodeStart(JsonOps.INSTANCE, setTable).getOrThrow());
+    }
+
+    @Test void locationNullWorldAndZeroExplosionRadius() {
+        LootRegistries.bootstrap();
+
+        var posOnly = LocationPredicate.location()
+                .setX(MinMaxBounds.Doubles.between(0.0, 10.0))
+                .build();
+        assertTrue(posOnly.matches(null, 5.0, 64.0, 0.0, HolderLookup.Provider.EMPTY));
+        assertFalse(posOnly.matches(null, 20.0, 64.0, 0.0, HolderLookup.Provider.EMPTY));
+
+        var withDim = LocationPredicate.location()
+                .setDimension(Identifier.withDefaultNamespace("overworld"))
+                .build();
+        assertFalse(withDim.matches(null, 0.0, 64.0, 0.0, HolderLookup.Provider.EMPTY));
+
+        var withSky = LocationPredicate.location()
+                .setCanSeeSky(true)
+                .build();
+        assertFalse(withSky.matches(null, 0.0, 64.0, 0.0, HolderLookup.Provider.EMPTY));
+
+        var zeroRadiusParams = new LootParams.Builder(null)
+                .withParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.EXPLOSION_RADIUS, 0.0F)
+                .create(LootContextParamSets.EMPTY);
+        var ctx = new LootContext.Builder(zeroRadiusParams)
+                .withOptionalRandomSeed(1L)
+                .create(Optional.empty());
+        assertTrue(ExplosionCondition.survivesExplosion().build().test(ctx));
+    }
+
+    @Test void lootTableProviderValidatesCompositeEntryChildren() {
+        LootRegistries.bootstrap();
+        var recorded = new ArrayList<String>();
+        var tmp = java.nio.file.Path.of(System.getProperty("java.io.tmpdir"), "fish-loot-provider-test-" + System.nanoTime());
+        var provider = new net.minecraft.data.loot.LootTableProvider(
+                new net.minecraft.data.PackOutput(tmp),
+                Set.of(),
+                List.of(new net.minecraft.data.loot.LootTableProvider.SubProviderEntry(
+                        lookup -> new net.minecraft.data.loot.BlockLootSubProvider(lookup) {
+                            @Override
+                            protected void generate() {
+                                add(Identifier.parse("test:ore"),
+                                        createOreDrop(Identifier.parse("test:ore"), Identifier.parse("test:gem")));
+                            }
+                        },
+                        LootContextParamSets.BLOCK)),
+                java.util.concurrent.CompletableFuture.completedFuture(HolderLookup.Provider.EMPTY));
+        var sink = new net.minecraft.data.CachedOutput() {
+            @Override public void writeIfNeeded(java.nio.file.Path path, byte[] bytes) {}
+            @Override public void registry(Identifier source, String field, String registry,
+                                           Identifier id, boolean tag, boolean optional) {
+                recorded.add(field + "->" + id);
+            }
+        };
+        provider.run(sink).join();
+        assertTrue(recorded.stream().anyMatch(s -> s.contains(".children[0].name->test:ore")),
+                "Expected composite child 0 reference, got " + recorded);
+        assertTrue(recorded.stream().anyMatch(s -> s.contains(".children[1].name->test:gem")),
+                "Expected composite child 1 reference, got " + recorded);
     }
 }

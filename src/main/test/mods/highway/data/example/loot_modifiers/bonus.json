@@ -1,7 +1,14 @@
 {
-  "type": "fish:add_item",
-  "target_table": "example:blocks/copper_ore",
-  "condition": {"condition": "fish:metadata", "value": 2},
-  "item": "mite:copper_nugget",
-  "count": 3
+  "type": "neoforge:add_table",
+  "conditions": [
+    {
+      "condition": "neoforge:loot_table_id",
+      "loot_table_id": "example:blocks/copper_ore"
+    },
+    {
+      "condition": "fish:block_metadata",
+      "value": 2
+    }
+  ],
+  "table": "example:copper_bonus"
 }

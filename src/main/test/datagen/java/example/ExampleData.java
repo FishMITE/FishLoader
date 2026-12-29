@@ -22,8 +22,19 @@ import org.moddedmite.fishloader.builtin.highway.api.SoundDefinition;
 import net.minecraft.data.loot.*;
 import net.minecraft.client.data.models.*;
 import net.minecraft.client.data.models.BlockModelGenerators.Variant;
-import org.moddedmite.fishloader.builtin.highway.api.LootDefinition;
-import org.moddedmite.fishloader.builtin.highway.api.LootDefinition.*;
+import net.minecraft.advancements.criterion.ItemPredicate;
+import net.minecraft.world.level.storage.loot.LootPool;
+import net.minecraft.world.level.storage.loot.LootTable;
+import net.minecraft.world.level.storage.loot.entries.EmptyLootItem;
+import net.minecraft.world.level.storage.loot.entries.LootItem;
+import net.minecraft.world.level.storage.loot.entries.NestedLootTable;
+import net.minecraft.world.level.storage.loot.functions.SetItemCountFunction;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+import net.minecraft.world.level.storage.loot.predicates.BlockMetadataCondition;
+import net.minecraft.world.level.storage.loot.predicates.ExplosionCondition;
+import net.minecraft.world.level.storage.loot.predicates.LootItemKilledByPlayerCondition;
+import net.minecraft.world.level.storage.loot.predicates.MatchTool;
+import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
 import net.minecraft.core.*;
 import net.minecraft.data.recipes.*;
 import net.minecraft.tags.TagKey;
@@ -71,29 +82,50 @@ public final class ExampleData implements DataEntrypoint {
         var token = Identifier.parse("event_peer:token");
         var installed = modLoaded("event_peer");
         var spell = new SpellRegistered(Identifier.parse("event_peer:ice"));
-        var loot = Identifier.parse("example:copper");
-        var copperDrop = Entry.item(Identifier.parse("mite:copper_nugget"), 1, 2);
-        event.addProvider(out -> new LootTableProvider(out,
-                tables -> {
-                    tables.accept(loot, new LootDefinition(List.of(new Pool(1, List.of(copperDrop), List.of()))));
-                    tables.accept(Identifier.parse("example:chests/sample"),
-                            new LootDefinition(List.of(new Pool(2, List.of(Entry.table(loot, 1)), List.of()))));
-                },
-                new BlockLootSubProvider() {
-                    protected void generate() {
-                        add(ExampleContent.ORE, new LootDefinition(List.of(
-                                new Pool(1, List.of(Entry.table(loot, 1)), List.of(Condition.metadata(0),
-                                        Condition.tool(Identifier.parse("stick")), Condition.exploded(false))))));
-                    }
-                },
-                new EntityLootSubProvider() {
-                    protected void generate() {
-                        add(peer, new LootDefinition(List.of(new Pool(1, List.of(Entry.item(token, 1, 1)), List.of()))),
-                                itemRegistered(token));
-                        add(Identifier.parse("example:zombie"), new LootDefinition(List.of(
-                                new Pool(1, List.of(copperDrop, Entry.empty(1)), List.of(Condition.playerKill())))));
-                    }
-                }));
+        var lootKey = ResourceKey.create(net.minecraft.core.registries.Registries.LOOT_TABLE, Identifier.parse("example:copper"));
+        var bonusKey = ResourceKey.create(net.minecraft.core.registries.Registries.LOOT_TABLE, Identifier.parse("example:copper_bonus"));
+        var chestKey = ResourceKey.create(net.minecraft.core.registries.Registries.LOOT_TABLE, Identifier.parse("example:chests/sample"));
+        var nugget = Identifier.parse("mite:copper_nugget");
+        event.addProvider(out -> new LootTableProvider(
+                out,
+                java.util.Set.of(lootKey, chestKey),
+                List.of(
+                        new LootTableProvider.SubProviderEntry(provider -> tables -> {
+                            tables.accept(lootKey, LootTable.lootTable().withPool(LootPool.lootPool()
+                                    .setRolls(ConstantValue.exactly(1.0F))
+                                    .add(LootItem.lootTableItem(nugget).apply(SetItemCountFunction.setCount(ConstantValue.exactly(2.0F))))));
+                            tables.accept(bonusKey, LootTable.lootTable().withPool(LootPool.lootPool()
+                                    .setRolls(ConstantValue.exactly(1.0F))
+                                    .add(LootItem.lootTableItem(nugget).apply(SetItemCountFunction.setCount(ConstantValue.exactly(3.0F))))));
+                            tables.accept(chestKey, LootTable.lootTable().withPool(LootPool.lootPool()
+                                    .setRolls(ConstantValue.exactly(2.0F))
+                                    .add(NestedLootTable.lootTableReference(lootKey))));
+                        }, LootContextParamSets.CHEST),
+                        new LootTableProvider.SubProviderEntry(provider -> new BlockLootSubProvider(provider) {
+                            protected void generate() {
+                                add(ExampleContent.ORE, LootTable.lootTable().withPool(LootPool.lootPool()
+                                        .setRolls(ConstantValue.exactly(1.0F))
+                                        .add(NestedLootTable.lootTableReference(lootKey))
+                                        .when(BlockMetadataCondition.hasMetadata(0))
+                                        .when(MatchTool.toolMatches(ItemPredicate.item().of(Identifier.parse("stick"))))
+                                        .when(ExplosionCondition.survivesExplosion())));
+                            }
+                        }, LootContextParamSets.BLOCK),
+                        new LootTableProvider.SubProviderEntry(provider -> new EntityLootSubProvider(provider) {
+                            protected void generate() {
+                                add(peer, LootTable.lootTable().withPool(LootPool.lootPool()
+                                        .setRolls(ConstantValue.exactly(1.0F))
+                                        .add(LootItem.lootTableItem(token))),
+                                        itemRegistered(token));
+                                add(Identifier.parse("example:zombie"), LootTable.lootTable().withPool(LootPool.lootPool()
+                                        .setRolls(ConstantValue.exactly(1.0F))
+                                        .add(LootItem.lootTableItem(nugget).apply(SetItemCountFunction.setCount(ConstantValue.exactly(2.0F))))
+                                        .add(EmptyLootItem.emptyItem())
+                                        .when(LootItemKilledByPlayerCondition.killedByPlayer())));
+                            }
+                        }, LootContextParamSets.ENTITY)
+                ),
+                event.registries()));
         event.addProvider((out, lookup) -> new ItemTagsProvider<Object>(out, lookup) {
             protected void addTags(HolderLookup.Provider provider) {
                 tag(peer).withConditions(installed, spell).add(token);

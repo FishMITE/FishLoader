@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "entries": [
+    "example:bonus",
+    "example:custom_append"
+  ]
+}

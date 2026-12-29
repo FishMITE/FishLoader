@@ -64,12 +64,12 @@ public final class ModifierReport {
                 default -> "structure";
             };
             var entry = active.get(source.origin());
-            boolean legacy = kind.equals("loot") && source.id().toString().equals("fish:global_loot_modifiers");
-            String status = source.filtered() ? "condition_false" : legacy ? "legacy_index"
+            boolean manifest = kind.equals("loot") && ModifierPacks.GLM_INDEX.equals(source.id());
+            String status = source.filtered() ? "condition_false" : manifest ? "manifest"
                     : latest.get(new Key(source.directory(),source.id())) != source ? "overridden"
                     : entry != null ? "active" : source.type().equals("fish:none") ? "disabled" : "unlisted";
             String phase = entry == null ? "" : switch (entry.value()) {
-                case IGlobalLootModifier loot -> "priority=" + loot.priority();
+                case IGlobalLootModifier loot -> "glm";
                 case BiomeModifiers.Rule rule -> rule.when().name();
                 case StructureModifiers.AddSpawnsStructureModifier add -> "ADD";
                 case StructureModifiers.RemoveSpawnsStructureModifier remove -> "REMOVE";

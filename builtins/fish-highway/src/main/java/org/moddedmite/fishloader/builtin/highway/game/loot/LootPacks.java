@@ -1,37 +1,75 @@
 package org.moddedmite.fishloader.builtin.highway.game.loot;
 
-import org.moddedmite.fishloader.builtin.highway.game.Highway;
-import org.moddedmite.fishloader.builtin.highway.game.item.BlockItemState;
-import org.moddedmite.fishloader.builtin.highway.game.registry.RegistryBootstrap;
-import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
-import org.moddedmite.fishloader.builtin.highway.game.reload.modifier.ModifierPacks;
-import org.moddedmite.fishloader.builtin.highway.game.resources.HighwayResourceManager;
-
 import com.mojang.serialization.JsonOps;
-import java.io.*;
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import java.io.IOException;
 import java.util.*;
 import java.util.random.RandomGenerator;
 import net.minecraft.*;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.MappedRegistry;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.RegistryOps;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.ReloadableRegistries;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.levelgen.LegacyRandomSource;
+import net.minecraft.world.level.storage.loot.*;
+import net.minecraft.world.level.storage.loot.functions.LootItemFunction;
+import net.minecraft.world.level.storage.loot.functions.LootItemFunctions;
+import net.minecraft.world.level.storage.loot.functions.SequenceFunction;
+import net.minecraft.world.level.storage.loot.parameters.*;
+import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.extensions.IBlockExtension;
+import net.neoforged.neoforge.common.loot.IGlobalLootModifier;
+import net.neoforged.neoforge.event.LootTableLoadEvent;
 import org.moddedmite.fishloader.builtin.highway.api.diagnostics.ConditionDiagnostics;
-import org.moddedmite.fishloader.builtin.highway.api.LootDefinition;
-import org.moddedmite.fishloader.builtin.highway.api.LootDefinition.*;
-import org.moddedmite.fishloader.builtin.highway.api.LootTables;
+import org.moddedmite.fishloader.builtin.highway.game.Highway;
+import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
+import org.moddedmite.fishloader.builtin.highway.game.reload.modifier.ModifierPacks;
+import org.moddedmite.fishloader.builtin.highway.game.resources.DataFiles;
+import org.moddedmite.fishloader.builtin.highway.game.resources.HighwayResourceManager;
 import static net.minecraft.core.registries.BuiltInRegistries.*;
 
-/** Bound tables and opt-in native modifiers. A successful empty roll still owns the callback. */
+/** Automatic 26.4 loot table loading, LootTableLoadEvent dispatch, GLM execution, and native R196 fallback. */
 public final class LootPacks {
-    private static final Set<String> enabled = new TreeSet<>();
-    private static final Map<Identifier,Identifier> blocks = new TreeMap<>(), entities = new TreeMap<>();
-    public record State(LootRules rules, Set<Identifier> filtered) {
-        Identifier binding(Identifier table) {
-            return rules == null || table == null || filtered.contains(table) ? null : table;
+    private static final Map<Block, Optional<ResourceKey<LootTable>>> BLOCK_OVERRIDES =
+            Collections.synchronizedMap(new IdentityHashMap<>());
+
+    public record State(Map<Identifier, LootTable> tables,
+                        Registry<LootTable> registry,
+                        Map<Identifier, LootItemCondition> predicates,
+                        Registry<LootItemCondition> predicateRegistry,
+                        Map<Identifier, LootItemFunction> itemModifiers,
+                        Registry<LootItemFunction> itemModifierRegistry,
+                        ReloadableRegistries.Holder holder,
+                        List<ModifierPacks.Entry<IGlobalLootModifier>> modifiers) {
+        public LootTable get(Identifier id) {
+            return id == null ? null : tables.get(id);
+        }
+        public LootItemCondition predicate(Identifier id) {
+            return id == null ? null : predicates.get(id);
+        }
+        public LootItemFunction itemModifier(Identifier id) {
+            return id == null ? null : itemModifiers.get(id);
         }
     }
 
-    private static final State EMPTY = new State(null, Set.of());
+    private static final State EMPTY = createEmpty();
+    private static State createEmpty() {
+        var reg = new MappedRegistry<LootTable>(Registries.LOOT_TABLE);
+        reg.freeze();
+        var predReg = new MappedRegistry<LootItemCondition>(Registries.PREDICATE);
+        predReg.freeze();
+        var modReg = new MappedRegistry<LootItemFunction>(Registries.ITEM_MODIFIER);
+        modReg.freeze();
+        var holder = new ReloadableRegistries.Holder(HolderLookup.Provider.create(reg, predReg, modReg));
+        return new State(Map.of(), reg, Map.of(), predReg, Map.of(), modReg, holder, List.of());
+    }
+
     private static State state() {
         var game = HighwayResourceReload.game();
         return game == null ? EMPTY : game.loot();
@@ -39,74 +77,181 @@ public final class LootPacks {
 
     private LootPacks() {}
 
-    public static void enable(String mod) {
-        RegistryBootstrap.checkWritable();
-        enabled.add(mod);
+    public static void overrideBlockTable(Block block, Optional<ResourceKey<LootTable>> override) {
+        BLOCK_OVERRIDES.put(Objects.requireNonNull(block), Objects.requireNonNull(override));
     }
 
-    public static void bindBlock(Identifier block, Identifier table) { bind(blocks,block,table); }
-    public static void bindEntity(Identifier entity, Identifier table) { bind(entities,entity,table); }
+    public static Optional<ResourceKey<LootTable>> defaultBlockTable(Block block) {
+        if (block == null) return Optional.empty();
+        var override = BLOCK_OVERRIDES.get(block);
+        if (override != null) return override;
+        var id = BLOCK.getKey(block);
+        return id == null ? Optional.empty() : Optional.of(ResourceKey.create(Registries.LOOT_TABLE, id.withPrefix("blocks/")));
+    }
 
-    private static void bind(Map<Identifier,Identifier> bindings, Identifier target, Identifier table) {
-        RegistryBootstrap.checkWritable();
-        if (bindings.putIfAbsent(target,Objects.requireNonNull(table)) != null)
-            throw new IllegalArgumentException("Duplicate loot binding " + target);
+    public static Optional<LootTable> table(Identifier id) {
+        return Optional.ofNullable(state().get(id));
+    }
+
+    public static Optional<LootTable> table(ResourceKey<LootTable> key) {
+        return key == null ? Optional.empty() : table(key.identifier());
+    }
+
+    public static Optional<LootItemCondition> predicate(Identifier id) {
+        return Optional.ofNullable(state().predicate(id));
+    }
+
+    public static Optional<LootItemFunction> itemModifier(Identifier id) {
+        return Optional.ofNullable(state().itemModifier(id));
+    }
+
+    public static ReloadableRegistries.Holder reloadableRegistries() {
+        return state().holder();
     }
 
     public static State prepare(HighwayResourceManager resources, ModifierPacks.Snapshot modifiers,
-                         ConditionDiagnostics report) throws IOException {
-        var definitions = new TreeMap<Identifier,LootDefinition>();
-        var skipped = resources.definitions("loot_table", enabled, report, (id,origin,json) -> {
-            var table = LootDefinition.CODEC.parse(JsonOps.INSTANCE,json).getOrThrow();
-            if (!LootDefinition.CODEC.encodeStart(JsonOps.INSTANCE,table).getOrThrow().equals(json))
-                throw new IllegalArgumentException("Unsupported fields or noncanonical loot table " + id);
-            if (definitions.putIfAbsent(id,table) != null) throw new IllegalArgumentException("Duplicate loot table " + id);
-            for (var pool : table.pools()) {
-                for (var entry : pool.entries()) {
-                    if (entry.type().equals("minecraft:item")
-                            && entry.count() > new ItemStack(ITEM.getValueOrThrow(entry.id())).getMaxStackSize())
-                        throw new IllegalArgumentException("Oversized stack " + entry.id());
+                                ConditionDiagnostics report, HolderLookup.Provider lookup) throws IOException {
+        LootRegistries.bootstrap();
+        var ops = RegistryOps.forLookup(lookup);
+        var condOps = DataFiles.conditions(lookup, true);
+        var rawTables = new TreeMap<Identifier, LootTable>();
+        var origins = new HashMap<Identifier, String>();
+
+        for (var file : resources.list("loot_table")) {
+            var id = file.id("loot_table");
+            var origin = file.origin();
+            try {
+                var json = file.readJson();
+                var body = report == null ? condOps.filter(json)
+                        : report.filter(condOps, json, file.sourcePackId(), "loot_table", id, origin);
+                file.recordCondition(body.isPresent());
+                if (body.isEmpty()) {
+                    rawTables.remove(id);
+                    origins.remove(id);
+                    continue;
                 }
-                for (var condition : pool.conditions()) {
-                    if (condition.type().equals("fish:tool")) ITEM.getValueOrThrow((Identifier)condition.value());
-                    if (condition.type().equals("fish:killer")) ENTITY_TYPE.getValueOrThrow((Identifier)condition.value());
+                var parsed = LootTable.DIRECT_CODEC.parse(ops, body.get()).getOrThrow();
+                parsed.setLootTableId(id);
+                rawTables.put(id, parsed);
+                origins.put(id, origin);
+            } catch (RuntimeException error) {
+                throw new IOException("Invalid loot_table " + origin + ": " + error.getMessage(), error);
+            }
+        }
+
+        // Load standalone predicate/*.json
+        var predicates = new TreeMap<Identifier, LootItemCondition>();
+        var predicateRegistry = new MappedRegistry<LootItemCondition>(Registries.PREDICATE);
+        for (var file : resources.list("predicate")) {
+            var id = file.id("predicate");
+            var origin = file.origin();
+            try (var reader = file.reader()) {
+                var json = DataFiles.readJson(reader);
+                var body = json.isJsonObject()
+                        ? (report == null ? condOps.filter(json)
+                                : report.filter(condOps, json, file.sourcePackId(), "predicate", id, origin))
+                        : Optional.of(json);
+                file.recordCondition(body.isPresent());
+                if (body.isEmpty()) {
+                    predicates.remove(id);
+                    continue;
+                }
+                var parsed = LootItemCondition.DIRECT_CODEC.parse(ops, body.get()).getOrThrow();
+                predicates.put(id, parsed);
+            } catch (RuntimeException error) {
+                throw new IOException("Invalid predicate " + origin + ": " + error.getMessage(), error);
+            }
+        }
+        predicates.forEach((id, cond) -> predicateRegistry.register(ResourceKey.create(Registries.PREDICATE, id), cond));
+        predicateRegistry.freeze();
+
+        // Load standalone item_modifier/*.json (supports single object or array -> SequenceFunction)
+        var itemModifiers = new TreeMap<Identifier, LootItemFunction>();
+        var itemModifierRegistry = new MappedRegistry<LootItemFunction>(Registries.ITEM_MODIFIER);
+        for (var file : resources.list("item_modifier")) {
+            var id = file.id("item_modifier");
+            var origin = file.origin();
+            try (var reader = file.reader()) {
+                var json = DataFiles.readJson(reader);
+                var body = json.isJsonObject()
+                        ? (report == null ? condOps.filter(json)
+                                : report.filter(condOps, json, file.sourcePackId(), "item_modifier", id, origin))
+                        : Optional.of(json);
+                file.recordCondition(body.isPresent());
+                if (body.isEmpty()) {
+                    itemModifiers.remove(id);
+                    continue;
+                }
+                var element = body.get();
+                LootItemFunction parsed = element.isJsonArray()
+                        ? SequenceFunction.of(LootItemFunctions.TYPED_CODEC.listOf().parse(ops, element).getOrThrow())
+                        : LootItemFunctions.ROOT_CODEC.parse(ops, element).getOrThrow();
+                itemModifiers.put(id, parsed);
+            } catch (RuntimeException error) {
+                throw new IOException("Invalid item_modifier " + origin + ": " + error.getMessage(), error);
+            }
+        }
+        itemModifiers.forEach((id, fn) -> itemModifierRegistry.register(ResourceKey.create(Registries.ITEM_MODIFIER, id), fn));
+        itemModifierRegistry.freeze();
+
+        // Static validation (recursion, depth <= 32, param sets) against this reload snapshot.
+        for (var entry : rawTables.entrySet()) {
+            var id = entry.getKey();
+            var table = entry.getValue();
+            var key = ResourceKey.create(Registries.LOOT_TABLE, id);
+            var ctx = new ValidationContext(table.getParamSet(), lookup, rawTables)
+                    .enterElement("{" + id + "}", key);
+            table.validate(ctx);
+            if (ctx.hasErrors()) {
+                throw new IOException("Invalid loot_table " + origins.get(id) + " [" + id + "]: " + ctx.getReport());
+            }
+        }
+
+        // Post LootTableLoadEvent before freezing, matching NeoForge 26.4.
+        var finalTables = new TreeMap<Identifier, LootTable>();
+        var registry = new MappedRegistry<LootTable>(Registries.LOOT_TABLE);
+        for (var entry : rawTables.entrySet()) {
+            var id = entry.getKey();
+            var table = entry.getValue();
+            var event = new LootTableLoadEvent(id, table);
+            NeoForge.EVENT_BUS.post(event);
+            var resolved = event.isCanceled() ? LootTable.EMPTY : event.getTable();
+            if (resolved.getLootTableId() == null && resolved != LootTable.EMPTY) {
+                resolved.setLootTableId(id);
+            }
+            resolved.freeze();
+            finalTables.put(id, resolved);
+            registry.register(ResourceKey.create(Registries.LOOT_TABLE, id), resolved);
+        }
+        registry.freeze();
+
+        var holder = new ReloadableRegistries.Holder(
+                HolderLookup.Provider.create(registry, predicateRegistry, itemModifierRegistry).withFallback(lookup));
+        return new State(Collections.unmodifiableMap(finalTables), registry,
+                Collections.unmodifiableMap(predicates), predicateRegistry,
+                Collections.unmodifiableMap(itemModifiers), itemModifierRegistry,
+                holder, modifiers.loot());
+    }
+
+    private static final ScopedValue<Boolean> IN_MODIFIERS = ScopedValue.newInstance();
+
+    /** Runs all active Global Loot Modifiers on generatedLoot in manifest order. */
+    public static ObjectArrayList<ItemStack> applyModifiers(ObjectArrayList<ItemStack> generatedLoot, LootContext context) {
+        var mods = state().modifiers;
+        if (mods.isEmpty()) return generatedLoot;
+        if (IN_MODIFIERS.isBound()) throw new IllegalStateException("Recursive global loot modifier execution");
+        return ScopedValue.where(IN_MODIFIERS, Boolean.TRUE).call(() -> {
+            var current = generatedLoot;
+            for (var entry : mods) {
+                try {
+                    current = entry.value().apply(current, context);
+                    if (current.size() > 65536) throw new IllegalArgumentException("Excessive loot size");
+                } catch (RuntimeException e) {
+                    throw new IllegalStateException(entry.origin() + " [" + entry.id() + "]", e);
                 }
             }
+            return current;
         });
-        var compiled = new LootTables(definitions);
-        // A second pack may have supplied an active definition for the same ID.
-        skipped.removeAll(definitions.keySet());
-        blocks.forEach((id,table) -> {
-            if (skipped.contains(table)) return;
-            BLOCK.getValueOrThrow(id);
-            compiled.require(table,Kind.BLOCK);
-        });
-        entities.forEach((id,table) -> {
-            if (skipped.contains(table)) return;
-            ENTITY_TYPE.getValueOrThrow(id);
-            compiled.require(table,Kind.ENTITY);
-        });
-        var next = new LootRules(compiled, modifiers,
-                id -> new ItemStack(ITEM.getValueOrThrow(id)).getMaxStackSize(),
-                BLOCK::getValueOrThrow, ENTITY_TYPE::getValueOrThrow);
-        return new State(next, Set.copyOf(skipped));
-    }
-
-    private static List<ItemStack> stacks(LootRules rules, Identifier table, Identifier source, Context context, RandomGenerator random) {
-        var result = new ArrayList<ItemStack>();
-        for (var drop : rules.roll(table, source, context, random)) appendStacks(drop, result);
-        return result;
-    }
-
-    private static void appendStacks(Drop drop, List<ItemStack> result) {
-        var item = new ItemStack(ITEM.getValueOrThrow(drop.item()));
-        if (drop.count() <= 0 || drop.count() > 64 || item.getMaxStackSize() <= 0)
-            throw new IllegalArgumentException("Invalid loot stack " + drop);
-        int limit = item.getMaxStackSize();
-        for (int left = drop.count(); left > 0; left -= limit) {
-            if (result.size() >= 65536) throw new IllegalArgumentException("Too many loot stacks");
-            result.add(new ItemStack(item.getItem(), Math.min(limit, left)));
-        }
     }
 
     public interface BreakAccess {
@@ -114,40 +259,100 @@ public final class LootPacks {
         boolean highway$claimLoot();
     }
 
-    public static boolean bound(Block block) {
-        return blockTable(state(), block) != null;
+    public static boolean needsBlockState(Block block) {
+        if (block == null) return false;
+        var st = state();
+        if (!st.modifiers.isEmpty()) return true;
+        var key = ((IBlockExtension) block).getLootTable();
+        return key.isPresent() && st.get(key.get().identifier()) != null;
     }
 
-    private static Identifier blockTable(State state, Block block) {
-        if (blocks.isEmpty() || block == null) return null;
-        var id = BLOCK.getKey(block);
-        return id == null ? null : state.binding(blocks.get(id));
+    public static boolean bound(Block block) {
+        if (block == null) return false;
+        var key = ((IBlockExtension) block).getLootTable();
+        return key.isPresent() && state().get(key.get().identifier()) != null;
+    }
+
+    private static LootParams blockParams(BlockBreakInfo info, BlockState state, Identifier tableId) {
+        var origin = Vec3.createVectorHelper(info.x + 0.5, info.y + 0.5, info.z + 0.5);
+        var builder = new LootParams.Builder(info.world)
+                .withParameter(LootContextParams.ORIGIN, origin)
+                .withParameter(LootContextParams.BLOCK_STATE, state)
+                .withParameter(LootContextParams.TOOL, info.responsible_item_stack)
+                .withOptionalParameter(LootContextParams.BLOCK_ENTITY, info.tile_entity)
+                .withOptionalParameter(LootContextParams.THIS_ENTITY, info.responsible_entity)
+                .withOptionalParameter(LootContextParams.BLOCK_BREAK_INFO, info);
+        if (info.wasExploded()) {
+            builder.withParameter(LootContextParams.EXPLOSION_RADIUS,
+                    info.explosion != null ? info.explosion.explosion_size_vs_blocks : 1.0F);
+        }
+        return builder.create(LootContextParamSets.BLOCK);
+    }
+
+    private static LootParams blockParamsWithNullTool(BlockBreakInfo info, BlockState state) {
+        var origin = Vec3.createVectorHelper(info.x + 0.5, info.y + 0.5, info.z + 0.5);
+        var builder = new LootParams.Builder(info.world)
+                .withParameter(LootContextParams.ORIGIN, origin)
+                .withOptionalParameter(LootContextParams.BLOCK_STATE, state)
+                .withOptionalParameter(LootContextParams.BLOCK_ENTITY, info.tile_entity)
+                .withOptionalParameter(LootContextParams.THIS_ENTITY, info.responsible_entity)
+                .withOptionalParameter(LootContextParams.BLOCK_BREAK_INFO, info);
+        if (info.wasExploded()) {
+            builder.withParameter(LootContextParams.EXPLOSION_RADIUS,
+                    info.explosion != null ? info.explosion.explosion_size_vs_blocks : 1.0F);
+        }
+        if (info.responsible_item_stack != null) {
+            builder.withParameter(LootContextParams.TOOL, info.responsible_item_stack);
+        }
+        return builder.create(info.responsible_item_stack != null && state != null ? LootContextParamSets.BLOCK : null);
+    }
+
+    private static BlockState resolveState(Block block, BlockBreakInfo info) {
+        var state = ((BreakAccess) info).highway$lootState();
+        if (state != null && state.getBlock() == block) return state;
+        int meta = info.getMetadata();
+        var def = net.minecraft.world.level.block.state.StateDefinition.forBlock(block);
+        if (def != null && !def.getProperties().isEmpty() && meta >= def.getStateCount() / def.getExtensionCount()) {
+            return null;
+        }
+        return BlockState.of(block, meta);
     }
 
     public static Optional<List<ItemStack>> rollBlock(BlockBreakInfo info, RandomGenerator random) {
-        var state = state();
-        var table = blockTable(state, info.block);
+        if (info == null || info.block == null) return Optional.empty();
+        var key = ((IBlockExtension) info.block).getLootTable();
+        if (key.isEmpty()) return Optional.of(List.of());
+        var table = state().get(key.get().identifier());
         if (table == null) return Optional.empty();
-        return Optional.of(stacks(state.rules, table, BLOCK.getKey(info.block), context(info), random));
+        var params = blockParamsWithNullTool(info, resolveState(info.block, info));
+        var ctx = new LootContext.Builder(params)
+                .withRandom(new LegacyRandomSource(random.nextLong()))
+                .withQueriedLootTableId(key.get().identifier())
+                .create(table.getRandomSequence());
+        return Optional.of(table.getRandomItems(ctx));
     }
 
-    private static BlockContext context(BlockBreakInfo info) {
-        var tool = info.responsible_item_stack;
-        var properties = new HashMap<String,String>();
-        var state = ((BreakAccess)info).highway$lootState();
-        if (state != null && state.getBlock() == info.block) {
-            var definition = StateDefinition.forBlock(info.block);
-            if (definition != null) for (var property : definition.getProperties())
-                properties.put(property.getName(),BlockItemState.name(state,property));
+    public static Integer dropBlock(Block block, BlockBreakInfo info) {
+        if (block == null || info == null || info.block != block) return null;
+        var key = ((IBlockExtension) block).getLootTable();
+        if (key.isEmpty()) return 0; // explicit noLootTable()
+        var table = state().get(key.get().identifier());
+        if (table == null) return null; // fallback to native MITE drop
+        if (info.world == null || info.world.isRemote || !((BreakAccess) info).highway$claimLoot()) return 0;
+        var params = blockParamsWithNullTool(info, resolveState(block, info));
+        var ctx = new LootContext.Builder(params)
+                .withQueriedLootTableId(key.get().identifier())
+                .create(table.getRandomSequence());
+        int count = 0;
+        for (var stack : table.getRandomItems(ctx)) {
+            count += block.dropBlockAsEntityItem(info, stack);
         }
-        return new BlockContext(tool == null ? null : ITEM.getKey(tool.getItem()),
-                info.getMetadata(),info.wasExploded(),properties);
+        return count;
     }
 
     private record Capture(World world, Object owner, List<EntityItem> items) {}
     private static final ScopedValue<Capture> CAPTURE = ScopedValue.newInstance();
 
-    /** Native loot modifiers run before the victim's final drop collection. */
     public static boolean captureFor(Entity owner, EntityItem item) {
         return CAPTURE.isBound() && CAPTURE.get().owner == owner && CAPTURE.get().items.add(item);
     }
@@ -157,129 +362,127 @@ public final class LootPacks {
                 && CAPTURE.get().items.add(item);
     }
 
-    // Identity preserves the exact native entity, including NBT, motion and pickup delay.
-    private static int collect(LootRules rules, World world, Object owner, Identifier source, Context context,
-                               java.util.function.IntSupplier original, java.util.function.ToIntFunction<ItemStack> emit) {
+    // Preserves native EntityItem instances (motion, pickup delay, NBT) when untouched by GLMs.
+    private static int collect(World world, Object owner, Identifier tableId, LootParams params,
+                               java.util.function.IntSupplier original,
+                               java.util.function.ToIntFunction<ItemStack> emit) {
         var capture = new Capture(world, owner, new ArrayList<>());
         int result = ScopedValue.where(CAPTURE, capture).call(original::getAsInt);
         return ScopedValue.where(CAPTURE, new Capture(null, null, List.of())).call(() -> {
-            var originalItems = new IdentityHashMap<Drop, EntityItem>();
-            var raw = new ArrayList<Drop>();
+            var stackToEntity = new IdentityHashMap<ItemStack, EntityItem>();
+            var raw = new ObjectArrayList<ItemStack>();
             for (var entity : capture.items) {
                 var stack = entity.getEntityItem();
-                var id = ITEM.getKey(stack.getItem());
-                if (id == null) {
+                if (stack == null || ITEM.getKey(stack.getItem()) == null) {
                     capture.items.forEach(world::spawnEntityInWorld);
                     return result;
                 }
-                var drop = new Drop(id, stack.stackSize);
-                raw.add(drop);
-                originalItems.put(drop, entity);
+                raw.add(stack);
+                stackToEntity.put(stack, entity);
             }
-            var additions = new ArrayList<ItemStack>();
-            var retained = new ArrayList<EntityItem>();
+            var ctx = new LootContext.Builder(params).withQueriedLootTableId(tableId).create(Optional.empty());
+            var output = applyModifiers(raw, ctx);
             int count = result;
-            var output = rules.modify(raw, null, source, context, world.rand, (from, to) -> {
-                var entity = originalItems.remove(from);
-                if (entity != null) originalItems.put(to, entity);
-            });
-            for (var drop : output) {
-                var kept = originalItems.remove(drop);
-                if (kept == null) {
-                    appendStacks(drop, additions);
-                    continue;
+            var additions = new ArrayList<ItemStack>();
+            for (var stack : output) {
+                if (stack == null || stack.stackSize <= 0) continue;
+                var kept = stackToEntity.remove(stack);
+                if (kept != null) {
+                    kept.setEntityItemStack(stack);
+                    world.spawnEntityInWorld(kept);
+                } else {
+                    additions.add(stack);
                 }
-                // Reuse the original emission so a replacement never rerolls explosion survival.
-                if (!drop.item().equals(ITEM.getKey(kept.getEntityItem().getItem()))) {
-                    int start = additions.size();
-                    appendStacks(drop, additions);
-                    kept.setEntityItemStack(additions.remove(start));
-                }
-                retained.add(kept);
             }
-            retained.forEach(world::spawnEntityInWorld);
             for (var addition : additions) count += emit.applyAsInt(addition);
-            return Math.max(0, count - originalItems.size());
+            return Math.max(0, count - stackToEntity.size());
         });
     }
 
     public static int nativeBlock(Block block, BlockBreakInfo info, java.util.function.IntSupplier original) {
-        var rules = state().rules;
-        if (rules == null || info.world == null || info.world.isRemote || info.block != block
-                || CAPTURE.isBound() && CAPTURE.get().owner == info) return original.getAsInt();
-        var id = BLOCK.getKey(block);
-        if (!rules.nativeTarget(Kind.BLOCK, id)) return original.getAsInt();
-        return collect(rules, info.world, info, id, context(info), original, stack -> block.dropBlockAsEntityItem(info, stack));
-    }
-
-    public static void nativeEntity(EntityLivingBase victim, boolean playerKill, DamageSource damage, Runnable original) {
-        var rules = state().rules;
-        var id = rules == null || victim.worldObj.isRemote ? null : type(victim);
-        if (id == null || !rules.nativeTarget(Kind.ENTITY, id)) {
-            original.run();
-            return;
+        var st = state();
+        if (st.modifiers.isEmpty() || info == null || info.world == null || info.world.isRemote || info.block != block
+                || (CAPTURE.isBound() && CAPTURE.get().owner == info)) {
+            return original.getAsInt();
         }
-        collect(rules, victim.worldObj, victim, id, new EntityContext(type(damage.getResponsibleEntity()), playerKill),
-                () -> { original.run(); return 0; }, stack -> { victim.dropItemStack(stack); return 1; });
+        var key = ((IBlockExtension) block).getLootTable();
+        var tableId = key.map(ResourceKey::identifier).orElse(null);
+        var params = blockParamsWithNullTool(info, resolveState(block, info));
+        return collect(info.world, info, tableId, params, original,
+                stack -> block.dropBlockAsEntityItem(info, stack));
     }
 
-    public static Integer dropBlock(Block block, BlockBreakInfo info) {
-        var state = state();
-        var table = blockTable(state, block);
-        if (table == null || info.block != block) return null;
-        if (info.world == null || info.world.isRemote || !((BreakAccess)info).highway$claimLoot()) return 0;
-        int count = 0;
-        for (var stack : stacks(state.rules, table, BLOCK.getKey(block), context(info), info.world.rand))
-            count += block.dropBlockAsEntityItem(info,stack);
-        return count;
-    }
-
-    private static Identifier type(Entity entity) {
+    private static Identifier entityId(Entity entity) {
         return entity == null ? null : Highway.getEntityType(entity.getClass()).map(ENTITY_TYPE::getKey).orElse(null);
     }
 
-    public static Optional<List<ItemStack>> rollEntity(Identifier victim, EntityContext context, RandomGenerator random) {
-        var state = state();
-        var table = state.binding(entities.get(victim));
-        return table == null ? Optional.empty() : Optional.of(stacks(state.rules, table,victim,context,random));
+    private static Identifier entityTableId(Entity entity) {
+        var id = entityId(entity);
+        return id == null ? null : id.withPrefix("entities/");
+    }
+
+    private static LootParams entityParams(EntityLivingBase victim, boolean playerKill, DamageSource damage) {
+        var origin = Vec3.createVectorHelper(victim.posX, victim.posY, victim.posZ);
+        var builder = new LootParams.Builder(victim.worldObj)
+                .withParameter(LootContextParams.THIS_ENTITY, victim)
+                .withParameter(LootContextParams.ORIGIN, origin)
+                .withParameter(LootContextParams.DAMAGE_SOURCE, damage)
+                .withOptionalParameter(LootContextParams.ATTACKING_ENTITY, damage != null ? damage.getResponsibleEntity() : null)
+                .withOptionalParameter(LootContextParams.DIRECT_ATTACKING_ENTITY, damage != null ? damage.getImmediateEntity() : null);
+        if (playerKill && damage != null && damage.getResponsibleEntity() instanceof EntityPlayer player) {
+            builder.withParameter(LootContextParams.LAST_DAMAGE_PLAYER, player);
+        }
+        return builder.create(LootContextParamSets.ENTITY);
+    }
+
+    public static Optional<List<ItemStack>> rollEntity(Identifier tableId, LootParams params, RandomGenerator random) {
+        var table = state().get(tableId);
+        if (table == null) return Optional.empty();
+        var ctx = new LootContext.Builder(params)
+                .withRandom(new LegacyRandomSource(random.nextLong()))
+                .withQueriedLootTableId(tableId)
+                .create(table.getRandomSequence());
+        return Optional.of(table.getRandomItems(ctx));
     }
 
     public static boolean dropEntity(EntityLivingBase victim, boolean playerKill, DamageSource damage) {
-        if (entities.isEmpty()) return false;
-        var id = type(victim);
-        var state = state();
-        var table = id == null ? null : state.binding(entities.get(id));
+        var tableId = entityTableId(victim);
+        var table = tableId == null ? null : state().get(tableId);
         if (table == null) return false;
         if (!victim.worldObj.isRemote) {
-            var context = new EntityContext(type(damage.getResponsibleEntity()),playerKill);
-            for (var stack : stacks(state.rules, table, id, context, victim.worldObj.rand)) victim.dropItemStack(stack);
+            var params = entityParams(victim, playerKill, damage);
+            var ctx = new LootContext.Builder(params)
+                    .withQueriedLootTableId(tableId)
+                    .create(table.getRandomSequence());
+            for (var stack : table.getRandomItems(ctx)) victim.dropItemStack(stack);
         }
         return true;
     }
 
-    /** Call on the server with the container's persistent data. Never overwrite an occupied slot. */
-    public static boolean fillOnce(IInventory inventory, NBTTagCompound data, Identifier table, long seed) {
-        String key = "fish:loot_filled";
-        var state = state();
-        if (data.getBoolean(key) || state.binding(table) == null) return false;
-        var random = new Random(seed);
-        var drops = stacks(state.rules, table,null,new ChestContext(),random);
-        var slots = new ArrayList<Integer>();
-        for (int i = 0; i < inventory.getSizeInventory(); i++)
-            if (inventory.getStackInSlot(i) == null) slots.add(i);
-        if (drops.size() > slots.size()) return false;
-        Collections.shuffle(slots,random);
-        var chosen = new ArrayList<Integer>();
-        for (var stack : drops) {
-            if (stack.stackSize > inventory.getInventoryStackLimit()) return false;
-            var slot = slots.stream().filter(i -> inventory.isItemValidForSlot(i,stack)).findFirst();
-            if (slot.isEmpty()) return false;
-            chosen.add(slot.get());
-            slots.remove(slot.get());
+    public static void nativeEntity(EntityLivingBase victim, boolean playerKill, DamageSource damage, Runnable original) {
+        var st = state();
+        if (st.modifiers.isEmpty() || victim.worldObj.isRemote
+                || (CAPTURE.isBound() && CAPTURE.get().owner == victim)) {
+            original.run();
+            return;
         }
-        data.setBoolean(key,true);
-        for (int i = 0; i < drops.size(); i++) inventory.setInventorySlotContents(chosen.get(i),drops.get(i));
-        inventory.onInventoryChanged();
+        var tableId = entityTableId(victim);
+        var params = entityParams(victim, playerKill, damage);
+        collect(victim.worldObj, victim, tableId, params,
+                () -> { original.run(); return 0; },
+                stack -> { victim.dropItemStack(stack); return 1; });
+    }
+
+    public static boolean fillOnce(IInventory inventory, NBTTagCompound data, ResourceKey<LootTable> key, long seed) {
+        String flag = "fish:loot_filled";
+        if (data.getBoolean(flag)) return false;
+        var table = table(key).orElse(null);
+        if (table == null) return false;
+        var params = new LootParams.Builder(null)
+                .withParameter(LootContextParams.ORIGIN, Vec3.createVectorHelper(0, 0, 0))
+                .create(LootContextParamSets.CHEST);
+        if (!table.fill(inventory, params, seed)) return false;
+        data.setBoolean(flag, true);
         return true;
     }
 }

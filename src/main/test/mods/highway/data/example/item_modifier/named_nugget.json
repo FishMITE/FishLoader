@@ -1,0 +1,14 @@
+[
+  {
+    "function": "minecraft:set_name",
+    "name": "Named Nugget",
+    "target": "custom_name"
+  },
+  {
+    "function": "minecraft:set_lore",
+    "mode": "replace_all",
+    "lore": [
+      "From item_modifier"
+    ]
+  }
+]

@@ -102,6 +102,21 @@ public final class Registries {
     public static final ResourceKey<Registry<Identifier>> CUSTOM_STAT =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("custom_stat"));
 
+    public static final ResourceKey<Registry<net.minecraft.world.level.storage.loot.LootTable>> LOOT_TABLE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("loot_table"));
+    public static final ResourceKey<Registry<net.minecraft.world.level.storage.loot.predicates.LootItemCondition>> PREDICATE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("predicate"));
+    public static final ResourceKey<Registry<net.minecraft.world.level.storage.loot.functions.LootItemFunction>> ITEM_MODIFIER =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("item_modifier"));
+    public static final ResourceKey<Registry<net.minecraft.world.level.storage.loot.entries.LootPoolEntryType>> LOOT_POOL_ENTRY_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("loot_pool_entry_type"));
+    public static final ResourceKey<Registry<net.minecraft.world.level.storage.loot.predicates.LootItemConditionType>> LOOT_CONDITION_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("loot_condition_type"));
+    public static final ResourceKey<Registry<net.minecraft.world.level.storage.loot.functions.LootItemFunctionType<?>>> LOOT_FUNCTION_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("loot_function_type"));
+    public static final ResourceKey<Registry<net.minecraft.world.level.storage.loot.providers.number.LootNumberProviderType>> LOOT_NUMBER_PROVIDER_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("loot_number_provider_type"));
+
     private Registries() {}
     public static final ResourceKey<Registry<ParticleType<?>>> PARTICLE_TYPE = ResourceKey.createRegistryKey(Identifier.parse("minecraft:particle_type"));
 

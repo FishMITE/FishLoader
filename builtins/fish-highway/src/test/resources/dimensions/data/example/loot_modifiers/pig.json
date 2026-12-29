@@ -1,1 +1,10 @@
-{"type":"fish:add_item","entity":"minecraft:pig","item":"minecraft:stick","count":2}
+{
+  "type": "neoforge:add_table",
+  "conditions": [
+    {
+      "condition": "neoforge:loot_table_id",
+      "loot_table_id": "minecraft:entities/pig"
+    }
+  ],
+  "table": "example:copper"
+}

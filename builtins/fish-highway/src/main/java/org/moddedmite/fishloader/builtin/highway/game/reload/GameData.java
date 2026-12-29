@@ -17,10 +17,14 @@ public record GameData(LootPacks.State loot, BiomeRules biomes, BiomeRules gener
                 ModifierReport report, CraftingPacks.State recipes, AdvancementPacks.State advancements) {
     static GameData prepare(HighwayResourceManager resources, ConditionDiagnostics report, BiomeRules generation,
                             net.minecraft.core.HolderLookup.Provider lookup, net.minecraft.server.ReloadableServerResources session) throws IOException {
-        var modifiers = ModifierPacks.prepare(resources, report);
+        var modifiers = ModifierPacks.prepare(resources, report, lookup);
         var biomes = new BiomeRules(modifiers, resources);
         var structures = new StructureRules(modifiers, resources);
-        var loot = LootPacks.prepare(resources, modifiers, report);
+        var loot = LootPacks.prepare(resources, modifiers, report, lookup);
+        if (session != null) {
+            session.installLootTables(loot.registry());
+            session.installReloadableRegistries(loot.holder());
+        }
         var recipes = CraftingPacks.prepare(resources, report, lookup, session);
         var advancements = AdvancementPacks.prepare(resources, report, recipes);
         var fixed = generation == null ? biomes : generation;

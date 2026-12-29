@@ -30,6 +30,21 @@ public final class BiomeRules {
         return game == null ? null : game.biomes();
     }
 
+    private static final Map<BiomeGenBase, Identifier> LEGACY_IDS = createLegacyIds();
+    private static Map<BiomeGenBase, Identifier> createLegacyIds() {
+        var map = new IdentityHashMap<BiomeGenBase, Identifier>();
+        legacyBiomes().forEach((id, biome) -> map.put(biome, id));
+        return Collections.unmodifiableMap(map);
+    }
+
+    public static Identifier idOf(BiomeGenBase biome) {
+        if (biome == null) return null;
+        var mapped = LEGACY_IDS.get(biome);
+        if (mapped != null) return mapped;
+        return biome.biomeName == null ? null
+                : Identifier.tryParse("minecraft:" + biome.biomeName.toLowerCase(java.util.Locale.ROOT).replace(' ', '_'));
+    }
+
     public static boolean matchesTag(Identifier tag, Identifier target) {
         var rules = active();
         return rules != null && rules.tags.getOrDefault(tag,Set.of()).contains(target);

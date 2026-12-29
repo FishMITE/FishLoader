@@ -35,7 +35,7 @@ public abstract class BreakStateMixin implements LootPacks.BreakAccess {
 
     @Inject(method = "<init>(Lnet/minecraft/World;III)V", at = @At("RETURN"))
     private void highway$capture(World world, int x, int y, int z, CallbackInfo ci) {
-        if (block != null && (LootPacks.bound(block) || !BlockItemState.properties(block).isEmpty() || BlockOverrides.of(block).experience())) {
+        if (block != null && (LootPacks.needsBlockState(block) || !BlockItemState.properties(block).isEmpty() || BlockOverrides.of(block).experience())) {
             var state = ((WorldBlockStateAccess) world).getBlockState(new BlockPos(x, y, z));
             if (state.getBlock() == block) highway$broken = state;
         }
@@ -51,6 +51,6 @@ public abstract class BreakStateMixin implements LootPacks.BreakAccess {
             @At(value = "INVOKE", target = "Lnet/minecraft/Block;dropBlockAsEntityItem(Lnet/minecraft/BlockBreakInfo;)I")})
     private int highway$dispatchLoot(Block block, BlockBreakInfo info, Operation<Integer> original) {
         Integer count = LootPacks.dropBlock(block,info);
-        return count == null ? original.call(block,info) : count;
+        return count == null ? LootPacks.nativeBlock(block, info, () -> original.call(block,info)) : count;
     }
 }

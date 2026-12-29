@@ -1,1 +1,10 @@
-{"type":"fish:replace_item","block":"minecraft:sand","item":"minecraft:sand","replacement":"minecraft:stick"}
+{
+  "type": "neoforge:add_table",
+  "conditions": [
+    {
+      "condition": "neoforge:loot_table_id",
+      "loot_table_id": "minecraft:blocks/sand"
+    }
+  ],
+  "table": "example:copper"
+}

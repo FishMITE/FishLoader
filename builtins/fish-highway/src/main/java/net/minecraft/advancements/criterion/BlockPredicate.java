@@ -1,0 +1,67 @@
+package net.minecraft.advancements.criterion;
+
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.util.Optional;
+import net.minecraft.TileEntity;
+import net.minecraft.World;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.level.block.state.BlockState;
+import org.moddedmite.fishloader.builtin.highway.game.Highway;
+
+/** Full 26.4 BlockPredicate: blocks, state properties, nbt, and components. */
+public record BlockPredicate(Optional<PredicateTargets> blocks, Optional<StatePropertiesPredicate> properties,
+                             Optional<NbtPredicate> nbt, DataComponentMatchers components) {
+    public static final Codec<BlockPredicate> CODEC = RecordCodecBuilder.create(i -> i.group(
+            PredicateTargets.CODEC.optionalFieldOf("blocks").forGetter(BlockPredicate::blocks),
+            StatePropertiesPredicate.CODEC.optionalFieldOf("state").forGetter(BlockPredicate::properties),
+            NbtPredicate.CODEC.optionalFieldOf("nbt").forGetter(BlockPredicate::nbt),
+            DataComponentMatchers.CODEC.forGetter(BlockPredicate::components)
+    ).apply(i, BlockPredicate::new));
+
+    public boolean matches(World world, BlockPos pos, HolderLookup.Provider registries) {
+        return world != null && pos != null && Runtime.matchesPos(this, world, pos, registries);
+    }
+
+    public boolean matches(BlockState state, TileEntity tile, HolderLookup.Provider registries) {
+        return Runtime.matchesState(this, state, tile, registries);
+    }
+
+    private static final class Runtime {
+        static boolean matchesPos(BlockPredicate p, World world, BlockPos pos, HolderLookup.Provider registries) {
+            BlockState state = Highway.getBlockState(world, pos.getX(), pos.getY(), pos.getZ());
+            TileEntity tile = world.getBlockTileEntity(pos.getX(), pos.getY(), pos.getZ());
+            return matchesState(p, state, tile, registries);
+        }
+
+        static boolean matchesState(BlockPredicate p, BlockState state, TileEntity tile, HolderLookup.Provider registries) {
+            if (p.blocks.isPresent()) {
+                var id = state == null ? null : state.identifier();
+                if (!p.blocks.get().matches(BuiltInRegistries.BLOCK, id)) return false;
+            }
+            if (p.properties.isPresent() && !p.properties.get().matches(state)) return false;
+            if (p.nbt.isPresent() && !p.nbt.get().matches(tile)) return false;
+            if (!p.components.isEmpty()) {
+                if (!(tile instanceof net.minecraft.core.component.DataComponentHolder holder)) return false;
+                return p.components.test(holder.getComponents(), registries);
+            }
+            return true;
+        }
+    }
+
+    public static Builder block() { return new Builder(); }
+    public static final class Builder {
+        private Optional<PredicateTargets> blocks = Optional.empty();
+        private Optional<StatePropertiesPredicate> properties = Optional.empty();
+        private Optional<NbtPredicate> nbt = Optional.empty();
+        private DataComponentMatchers components = DataComponentMatchers.ANY;
+
+        public Builder of(PredicateTargets blocks) { this.blocks = Optional.of(blocks); return this; }
+        public Builder setProperties(StatePropertiesPredicate.Builder properties) { this.properties = properties.build(); return this; }
+        public Builder hasNbt(NbtPredicate nbt) { this.nbt = Optional.of(nbt); return this; }
+        public Builder withComponents(DataComponentMatchers components) { this.components = components; return this; }
+        public BlockPredicate build() { return new BlockPredicate(blocks, properties, nbt, components); }
+    }
+}

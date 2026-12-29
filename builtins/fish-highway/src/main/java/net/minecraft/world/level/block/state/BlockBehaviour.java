@@ -29,6 +29,8 @@ public final class BlockBehaviour {
         private boolean ticks;
         private final List<Property<?>> extended = new ArrayList<>();
         private final List<Property<?>> stateProperties = new ArrayList<>();
+        private boolean lootOverrideSet;
+        private java.util.Optional<net.minecraft.resources.ResourceKey<net.minecraft.world.level.storage.loot.LootTable>> lootTableOverride = java.util.Optional.empty();
 
         public static Properties of() {
             return new Properties();
@@ -101,6 +103,18 @@ public final class BlockBehaviour {
             return this;
         }
 
+        public Properties noLootTable() {
+            lootOverrideSet = true;
+            lootTableOverride = java.util.Optional.empty();
+            return this;
+        }
+
+        public Properties overrideLootTable(java.util.Optional<net.minecraft.resources.ResourceKey<net.minecraft.world.level.storage.loot.LootTable>> table) {
+            lootOverrideSet = true;
+            lootTableOverride = Objects.requireNonNull(table);
+            return this;
+        }
+
         /** Called by the enhanced Block constructor before claiming a slot. */
         public Material validate() {
             Identifier name = ConstructionContext.currentName();
@@ -120,6 +134,9 @@ public final class BlockBehaviour {
             ((BlockInitialization) block).highway$properties(hardness, resistance, light, ticks);
             ((BlockInitialization) block).highway$stateDefinition(stateProperties.toArray(Property<?>[]::new), extended.toArray(Property<?>[]::new));
             if (texture != null) block.setTextureName(texture.toString());
+            if (lootOverrideSet) {
+                org.moddedmite.fishloader.builtin.highway.game.loot.LootPacks.overrideBlockTable(block, lootTableOverride);
+            }
         }
     }
 }

@@ -16,6 +16,35 @@ import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceRelo
 public final class ReloadableServerResources {
     private net.minecraft.world.item.crafting.RecipeManager recipes;
     private Map<String,String> details = Map.of();
+    private net.minecraft.core.Registry<net.minecraft.world.level.storage.loot.LootTable> lootTables;
+    private ReloadableRegistries.Holder reloadableRegistries = ReloadableRegistries.Holder.EMPTY;
+
+    public void installLootTables(net.minecraft.core.Registry<net.minecraft.world.level.storage.loot.LootTable> tables) {
+        this.lootTables = Objects.requireNonNull(tables);
+    }
+
+    public void installReloadableRegistries(ReloadableRegistries.Holder holder) {
+        this.reloadableRegistries = Objects.requireNonNull(holder);
+    }
+
+    public ReloadableRegistries.Holder reloadableRegistries() {
+        return reloadableRegistries;
+    }
+
+    public net.minecraft.core.HolderLookup.Provider fullRegistries() {
+        return reloadableRegistries != ReloadableRegistries.Holder.EMPTY
+                ? reloadableRegistries.lookup()
+                : conditions.registries();
+    }
+
+    public net.minecraft.core.Registry<net.minecraft.world.level.storage.loot.LootTable> lootTables() {
+        return lootTables;
+    }
+
+    public net.minecraft.world.level.storage.loot.LootTable getLootTable(
+            net.minecraft.resources.ResourceKey<net.minecraft.world.level.storage.loot.LootTable> key) {
+        return lootTables == null ? null : lootTables.getValue(key.identifier());
+    }
 
     public void installRecipes(net.minecraft.world.item.crafting.RecipeManager recipes, Map<String,String> details) {
         if (this.recipes != null) throw new IllegalStateException("Recipes already installed");

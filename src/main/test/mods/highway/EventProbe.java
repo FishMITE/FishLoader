@@ -9,7 +9,9 @@ import org.moddedmite.fishloader.api.Loader;
 import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementPacks;
 import org.moddedmite.fishloader.builtin.highway.game.crafting.CraftingPacks;
 import org.moddedmite.fishloader.builtin.highway.game.loot.LootPacks;
-import org.moddedmite.fishloader.builtin.highway.api.LootDefinition.EntityContext;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.core.registries.Registries;
@@ -483,7 +485,11 @@ public final class EventProbe {
         } catch (IllegalStateException expected) {}
         boolean peer = conditions.isModLoaded("event_peer");
         var id = Identifier.parse("example:peer");
-        var drops = LootPacks.rollEntity(Identifier.parse("minecraft:cow"), new EntityContext(null, true), new java.util.Random(1));
+        var drops = LootPacks.rollEntity(Identifier.parse("example:entities/peer"),
+                new LootParams.Builder(null)
+                        .withParameter(LootContextParams.ORIGIN, net.minecraft.Vec3.createVectorHelper(0, 0, 0))
+                        .create(LootContextParamSets.CHEST),
+                new java.util.Random(1));
         if (conditions.isTagLoaded(net.minecraft.tags.TagKey.create(Registries.ITEM, id)) != peer
                 || (CraftingPacks.result(id) != null) != peer || AdvancementPacks.definitions().containsKey(id) != peer
                 || drops.isPresent() != peer || peer && drops.get().getFirst().getItem() !=
@@ -505,6 +511,9 @@ public final class EventProbe {
                 Registries.DENSITY_FUNCTION_TYPE, Registries.FEATURE_TYPE, Registries.MATERIAL_CONDITION_TYPE,
                 Registries.PLACEMENT_MODIFIER_TYPE, Registries.STRUCTURE_PLACEMENT, Registries.STRUCTURE_PROCESSOR,
                 Registries.SOUND_EVENT, Registries.CUSTOM_STAT, Registries.RECIPE_TYPE, Registries.RECIPE_SERIALIZER,
+                Registries.LOOT_POOL_ENTRY_TYPE, Registries.LOOT_CONDITION_TYPE,
+                Registries.LOOT_FUNCTION_TYPE, Registries.LOOT_NUMBER_PROVIDER_TYPE,
+                net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.GLOBAL_LOOT_MODIFIER_SERIALIZERS,
                 net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.CONDITION_SERIALIZERS,
                 NeoForgeRegistries.Keys.HOLDER_SET_TYPES, NeoForgeRegistries.Keys.INGREDIENT_TYPES, NeoForgeRegistries.Keys.FLUID_INGREDIENT_TYPES,
                 net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.ATTACHMENT_TYPES))

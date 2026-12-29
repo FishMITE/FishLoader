@@ -610,6 +610,10 @@ public final class HighwayMod implements ModInitializer {
         var particles = DeferredRegister.create(net.minecraft.core.registries.Registries.PARTICLE_TYPE, "example");
         sparks = particles.register("copper_spark", SimpleParticleType::new);
         particles.register(bus);
+        var glmSerializers = DeferredRegister.create(
+                net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.GLOBAL_LOOT_MODIFIER_SERIALIZERS, "example");
+        glmSerializers.register("append_item", () -> AppendItemLootModifier.CODEC);
+        glmSerializers.register(bus);
         var potion = potions.registerPotion("new_potion", SamplePotion::new);
         var treasure = enchants.registerEnchantment("treasure", Treasure::new);
         var salt = items.registerSimpleItem("salt_crystal", p -> p.texture(Identifier.parse("example:shared")));
@@ -834,10 +838,6 @@ public final class HighwayMod implements ModInitializer {
         org.moddedmite.fishloader.builtin.highway.game.crafting.CraftingPacks.enable("highway_example");
         org.moddedmite.fishloader.builtin.highway.game.resources.ModelBindings.bindBlock(ORE);
         org.moddedmite.fishloader.builtin.highway.game.resources.ModelBindings.bindItem(INGOT);
-        org.moddedmite.fishloader.builtin.highway.game.loot.LootPacks.enable("highway_example");
-        org.moddedmite.fishloader.builtin.highway.game.loot.LootPacks.bindEntity(Identifier.parse("minecraft:cow"), Identifier.parse("example:entities/peer"));
-        org.moddedmite.fishloader.builtin.highway.game.loot.LootPacks.bindBlock(ORE, Identifier.parse("example:blocks/copper_ore"));
-        org.moddedmite.fishloader.builtin.highway.game.loot.LootPacks.bindEntity(Identifier.parse("minecraft:zombie"), Identifier.parse("example:entities/zombie"));
         var numericBlock = new LegacyNumericBlock(3000);
         var numericItem = new LegacyNumericItem(3000);
         if (numericBlock.blockID == 3000 || numericItem.itemID == 3256) {
@@ -1047,5 +1047,36 @@ public final class HighwayMod implements ModInitializer {
 
     private static final class Zinc extends Item {
         Zinc() { super(new Material[]{Material.stone}, "zinc"); }
+    }
+
+    static final class AppendItemLootModifier extends net.neoforged.neoforge.common.loot.LootModifier {
+        static final com.mojang.serialization.MapCodec<AppendItemLootModifier> CODEC =
+                com.mojang.serialization.codecs.RecordCodecBuilder.mapCodec(i -> codecStart(i).and(i.group(
+                        Identifier.CODEC.fieldOf("item").forGetter(m -> m.item),
+                        com.mojang.serialization.Codec.INT.optionalFieldOf("count", 1).forGetter(m -> m.count)
+                )).apply(i, AppendItemLootModifier::new));
+
+        private final Identifier item;
+        private final int count;
+
+        AppendItemLootModifier(net.minecraft.world.level.storage.loot.predicates.LootItemCondition[] conditions,
+                               Identifier item, int count) {
+            super(conditions);
+            this.item = item;
+            this.count = count;
+        }
+
+        @Override
+        protected it.unimi.dsi.fastutil.objects.ObjectArrayList<ItemStack> doApply(
+                it.unimi.dsi.fastutil.objects.ObjectArrayList<ItemStack> generatedLoot,
+                net.minecraft.world.level.storage.loot.LootContext context) {
+            generatedLoot.add(new ItemStack(ITEM.getValueOrThrow(item), count));
+            return generatedLoot;
+        }
+
+        @Override
+        public com.mojang.serialization.MapCodec<? extends net.neoforged.neoforge.common.loot.IGlobalLootModifier> codec() {
+            return CODEC;
+        }
     }
 }

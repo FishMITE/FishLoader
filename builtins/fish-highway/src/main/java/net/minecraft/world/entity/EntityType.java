@@ -42,6 +42,9 @@ public final class EntityType<T extends Entity> {
     public Class<T> implementation() { return implementation; }
     public ResourceKey<EntityType<?>> key() { return key; }
     public String getDescriptionId() { return key.identifier().toLanguageKey("entity"); }
+    public java.util.Optional<net.minecraft.resources.ResourceKey<net.minecraft.world.level.storage.loot.LootTable>> getDefaultLootTable() {
+        return java.util.Optional.of(ResourceKey.create(Registries.LOOT_TABLE, key.identifier().withPrefix("entities/")));
+    }
     public MobCategory getCategory() { return category; }
     public float getWidth() { return width; }
     public float getHeight() { return height; }

@@ -209,10 +209,14 @@ final class WorldgenData {
     }
 
     static void gather(GatherDataEvent.Server event) {
-        event.addProvider((out, lookup) -> new GlobalLootModifierProvider(out, lookup) {
+        event.addProvider((out, lookup) -> new GlobalLootModifierProvider(out, lookup, "example") {
             protected void start() {
-                add(id("zombie_bonus"), ModifierData.addItem(Identifier.parse("stick"), 1)
-                        .entity(Identifier.parse("zombie")).priority(500),
+                add("zombie_bonus", new net.neoforged.neoforge.common.loot.AddTableLootModifier(
+                        new net.minecraft.world.level.storage.loot.predicates.LootItemCondition[]{
+                                net.neoforged.neoforge.common.loot.LootTableIdCondition.builder(
+                                        Identifier.parse("example:entities/zombie")).build()
+                        },
+                        ResourceKey.create(net.minecraft.core.registries.Registries.LOOT_TABLE, Identifier.parse("example:copper"))),
                         NeoForgeConditions.always());
             }
         });

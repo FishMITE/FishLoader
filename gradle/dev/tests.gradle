@@ -58,7 +58,7 @@ loader.dependencies.add('testImplementation', files(configClasses, project(':loa
 
 // 测试模组按外部消费者的方式单独编译，避免把测试类和 JUnit 带进游戏。
 def fixtures = file('src/main/test/mods')
-def gameApi = files(loaderJar, tasks.named('enhanceHighway'))
+def gameApi = files(loaderJar, tasks.named('enhanceHighway'), moduleFiles(configurations.gameCompile, 'fastutil'))
 def testMod = { String name, String path, String archive, libraries, List extraSources = [] ->
     def classes = tasks.register("compile${name}", JavaCompile) {
         source fileTree(path) { include '**/*.java' }
@@ -98,7 +98,8 @@ peerJar.configure { from("$fixtures/event-peer/data") { into 'data' } }
 worldgenMod.configure {
     from(pack.map { it.dir('data/workshop/recipe') }) { into 'fixtures' }
     from(pack) {
-        include 'data/example/loot_modifiers/**/*.json', 'data/example/fish/**/*.json',
+        include 'data/example/loot_modifiers/**/*.json', 'data/neoforge/loot_modifiers/**/*.json',
+                'data/example/fish/**/*.json',
                 'data/example/data_maps/**/*.json', 'data/example/dimension*/*.json', 'data/example/worldgen/**/*.json'
     }
 }

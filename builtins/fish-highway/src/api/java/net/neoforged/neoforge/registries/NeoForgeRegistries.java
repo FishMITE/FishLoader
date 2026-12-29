@@ -33,6 +33,8 @@ public final class NeoForgeRegistries {
         public static final ResourceKey<Registry<MapCodec<? extends ICondition>>> CONDITION_CODECS =
                 ResourceKey.createRegistryKey(Identifier.parse("fish:condition_codecs"));
         public static final ResourceKey<Registry<MapCodec<? extends ICondition>>> CONDITION_SERIALIZERS = CONDITION_CODECS;
+        public static final ResourceKey<Registry<MapCodec<?>>> GLOBAL_LOOT_MODIFIER_SERIALIZERS =
+                ResourceKey.createRegistryKey(Identifier.parse("neoforge:global_loot_modifier_serializers"));
     }
 
     public static final Registry<HolderSetType> HOLDER_SET_TYPES =
@@ -45,6 +47,8 @@ public final class NeoForgeRegistries {
     }
 
     public static final Registry<AttachmentType<?>> ATTACHMENT_TYPES = new MappedRegistry<>(Keys.ATTACHMENT_TYPES);
+    public static final Registry<MapCodec<?>> GLOBAL_LOOT_MODIFIER_SERIALIZERS =
+            new MappedRegistry<>(Keys.GLOBAL_LOOT_MODIFIER_SERIALIZERS);
     public static final Registry<MapCodec<? extends ICondition>> CONDITION_SERIALIZERS = createConditionRegistry();
 
     public static Registry<MapCodec<? extends ICondition>> createConditionRegistry() {

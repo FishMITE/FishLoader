@@ -64,6 +64,15 @@ public final class BuiltInRegistries {
     public static final Registry<net.minecraft.resources.Identifier> CUSTOM_STAT =
             new GameRegistry<>(Registries.CUSTOM_STAT);
 
+    public static final Registry<net.minecraft.world.level.storage.loot.entries.LootPoolEntryType> LOOT_POOL_ENTRY_TYPE =
+            net.minecraft.world.level.storage.loot.LootRegistries.POOL_ENTRY_TYPE;
+    public static final Registry<net.minecraft.world.level.storage.loot.predicates.LootItemConditionType> LOOT_CONDITION_TYPE =
+            net.minecraft.world.level.storage.loot.LootRegistries.CONDITION_TYPE;
+    public static final Registry<net.minecraft.world.level.storage.loot.functions.LootItemFunctionType<?>> LOOT_FUNCTION_TYPE =
+            net.minecraft.world.level.storage.loot.LootRegistries.FUNCTION_TYPE;
+    public static final Registry<net.minecraft.world.level.storage.loot.providers.number.LootNumberProviderType> LOOT_NUMBER_PROVIDER_TYPE =
+            net.minecraft.world.level.storage.loot.LootRegistries.NUMBER_PROVIDER_TYPE;
+
     private static class GameRegistry<T> extends MappedRegistry<T> {
         GameRegistry(ResourceKey<? extends Registry<T>> key) {
             super(key);
