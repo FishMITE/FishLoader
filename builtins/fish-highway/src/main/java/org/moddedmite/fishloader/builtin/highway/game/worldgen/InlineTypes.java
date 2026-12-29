@@ -40,6 +40,11 @@ public final class InlineTypes<T> {
         names.put(codec,name);
     }
 
+    public synchronized boolean supports(Identifier id) {
+        String name = id.toString();
+        return builtins.contains(name) || byName.containsKey(name);
+    }
+
     public synchronized Codec<T> freeze() {
         if (frozen == null) {
             Codec<MapCodec<? extends T>> types = Codec.STRING.flatXmap(

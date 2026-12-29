@@ -5,12 +5,25 @@ import java.util.List;
 import java.util.function.Predicate;
 import net.minecraft.world.level.levelgen.carver.WorldCarver;
 import net.minecraft.world.level.levelgen.densityfunction.DensitySampler;
+import net.minecraft.world.level.levelgen.densityfunction.DensityVolume;
 import net.minecraft.world.level.levelgen.material.MaterialRules;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.GenerationRegion;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.HeightRange;
 
 public record ChunkTerrainBuilder<S>(DensitySampler density, Aquifer aquifer, Palette<S> palette,
-                                     Biomes biomes, MaterialRules.Rule<S> materials) {
+                                     Biomes biomes, MaterialRules.Rule<S> materials, SurfaceContext surface) {
+    public ChunkTerrainBuilder(DensitySampler density, Aquifer aquifer, Palette<S> palette,
+                               Biomes biomes, MaterialRules.Rule<S> materials) {
+        this(density, aquifer, palette, biomes, materials, SurfaceContext.DEFAULT);
+    }
+
+    public interface SurfaceContext {
+        SurfaceContext DEFAULT = new SurfaceContext() {};
+        default int surfaceDepth(int x, int z) { return 3; }
+        default double surfaceSecondary(int x, int z) { return 0.0; }
+        default int preliminarySurface(int x, int z) { return Integer.MIN_VALUE; }
+    }
+
     public record Palette<S>(S air, S water, S lava, S rock, Predicate<S> solid, Predicate<S> uncarvable) {}
     public interface Biomes { Object at(int x, int y, int z); }
     public interface Extension<S> { S apply(int x, int y, int z, S state, NoiseColumn base); }
@@ -31,10 +44,13 @@ public record ChunkTerrainBuilder<S>(DensitySampler density, Aquifer aquifer, Pa
         var updates = new ArrayList<FluidUpdate>();
         var columns = new ArrayList<NoiseColumn>(256);
         // A one-column halo keeps slopes independent of chunk generation order.
+        var volume = new DensityVolume(18, heights.height(), 18, cx * 16 - 1, heights.minY(), cz * 16 - 1);
+        float[] densities = density.sampleVolume(volume);
         int[][] top = new int[18][18];
         for (int z = 0; z < 18; z++) for (int x = 0; x < 18; x++) {
             if ((x == 0 || x == 17) && (z == 0 || z == 17)) continue;
-            var column = getBaseColumn(cx*16+x-1,cz*16+z-1,heights);
+            var column = NoiseColumn.sampleFromArray(densities, volume.indexUnchecked(x, 0, z),
+                    aquifer, cx * 16 + x - 1, cz * 16 + z - 1, heights);
             top[x][z] = column.height(true);
             if (x > 0 && x < 17 && z > 0 && z < 17) columns.add(column);
         }
@@ -43,6 +59,9 @@ public record ChunkTerrainBuilder<S>(DensitySampler density, Aquifer aquifer, Pa
             int x = cx*16+u-1, z = cz*16+v-1;
             var column = columns.get(i);
             int above = 0, bottom = heights.endY(), water = Integer.MIN_VALUE;
+            int surfaceDepth = surface.surfaceDepth(x, z);
+            double surfaceSecondary = surface.surfaceSecondary(x, z);
+            int preliminarySurface = surface.preliminarySurface(x, z);
             for (int y = heights.endY()-1; y >= heights.minY(); y--) {
                 var cell = column.at(y);
                 S material = null;
@@ -52,7 +71,8 @@ public record ChunkTerrainBuilder<S>(DensitySampler density, Aquifer aquifer, Pa
                         while (bottom > heights.minY() && column.at(bottom-1).state() == Aquifer.State.SOLID) bottom--;
                     }
                     var context = new MaterialRules.Context(x,y,z,++above,y-bottom+1,water,
-                            top[u+1][v]-top[u-1][v],top[u][v+1]-top[u][v-1],biomes.at(x,y,z));
+                            top[u+1][v]-top[u-1][v],top[u][v+1]-top[u][v-1],biomes.at(x,y,z),
+                            surfaceDepth, surfaceSecondary, preliminarySurface);
                     material = materials.apply(context);
                     if (material == null) material = palette.rock;
                     if (mask != null && mask.get(x,y,z) && !palette.uncarvable.test(material))

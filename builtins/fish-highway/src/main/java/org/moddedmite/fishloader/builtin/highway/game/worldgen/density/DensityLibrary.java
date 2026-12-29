@@ -187,7 +187,7 @@ public final class DensityLibrary {
                         nodes.put(id, node);
                         boolean graph = json.isJsonObject() && DensityDecoder.reserved(
                                 Identifier.parse(json.getAsJsonObject().get("type").getAsString()));
-                        encoded.put(id, !graph && node instanceof DensityFunction.Leaf leaf
+                        encoded.put(id, !graph && node instanceof DensityFunction.Leaf leaf && types.canEncode(leaf.sampler())
                                 ? types.encode(leaf.sampler()) : json.deepCopy());
                         break;
                     }

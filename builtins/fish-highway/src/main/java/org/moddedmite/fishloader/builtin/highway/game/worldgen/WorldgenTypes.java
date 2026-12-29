@@ -18,6 +18,21 @@ import org.moddedmite.fishloader.builtin.highway.game.worldgen.terrain.MaterialC
 
 /** Per-loader codec registrations. Construction of WorldgenPacks freezes all nine tables. */
 public final class WorldgenTypes<S> {
+    /** Thrown when a pack or saved snapshot references an unregistered worldgen codec. */
+    public static final class MissingCodecException extends IllegalArgumentException {
+        private final String category;
+        private final Identifier id;
+
+        public MissingCodecException(String category, Identifier id) {
+            super("Missing " + category + " codec " + id);
+            this.category = category;
+            this.id = id;
+        }
+
+        public String category() { return category; }
+        public Identifier id() { return id; }
+    }
+
     public interface Carver {
         MapCodec<? extends Carver> codec();
         WorldCarver compile();
@@ -42,7 +57,7 @@ public final class WorldgenTypes<S> {
     public final InlineTypes<Carver> carvers = new InlineTypes<>("carver",
             Set.of("minecraft:cave","minecraft:canyon"),Carver::codec);
     public final InlineTypes<Placement> placements = new InlineTypes<>("structure placement",
-            Set.of("minecraft:origin","minecraft:random_spread","minecraft:concentric_rings"),Placement::codec);
+            Set.of("minecraft:origin","minecraft:dimension_origin","minecraft:random_spread","minecraft:concentric_rings"),Placement::codec);
     public final InlineTypes<Generator<S>> generators = new InlineTypes<>("chunk generator",
             Set.of("minecraft:noise","minecraft:flat"),Generator::codec);
 

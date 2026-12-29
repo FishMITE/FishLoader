@@ -18,12 +18,18 @@ import net.minecraft.world.level.biome.NoiseBiomeChunk;
 
 /** Per-save factory. The provider and chunk manager share the same seed-bound generator. */
 public final class ChunkGeneratorFactory {
-    private final LongFunction<? extends ChunkGenerator<BlockState,Identifier,NBTTagCompound>> bind;
+    record Bound(ChunkGenerator<BlockState,Identifier,NBTTagCompound> generator, List<BlockState> states) {}
+
+    private final LongFunction<Bound> bind;
     private final Map<Identifier,BiomeGenBase> mapping;
     private final DimensionManifest.Layout layout;
+    private final net.minecraft.world.level.dimension.DimensionType dimensionType;
+    private final Optional<Long> seedOverride;
     private final List<BlockState> states;
+    private List<BlockState> activeStates;
     private ChunkGenerator<BlockState,Identifier,NBTTagCompound> source;
     private BiomeManager<Identifier> biomes;
+    private long worldSeed;
     private long seed;
     private Set<Identifier> readableBiomes;
 
@@ -31,14 +37,36 @@ public final class ChunkGeneratorFactory {
             LongFunction<? extends ChunkGenerator<BlockState,Identifier,NBTTagCompound>> bind,
             Map<Identifier,BiomeGenBase> mapping,List<BlockState> states) {
         this.layout = Objects.requireNonNull(layout);
+        this.dimensionType = null;
+        this.seedOverride = Optional.empty();
+        var defaultStates = List.copyOf(states);
+        if (defaultStates.isEmpty() || !defaultStates.getFirst().isAir())
+            throw new IllegalArgumentException("Default state must be air");
+        this.states = defaultStates;
+        this.bind = seed -> new Bound(Objects.requireNonNull(bind.apply(seed)), defaultStates);
+        this.mapping = Map.copyOf(mapping);
+    }
+
+    ChunkGeneratorFactory(DimensionManifest.Layout layout, LongFunction<Bound> bind,
+            Map<Identifier,BiomeGenBase> mapping, List<BlockState> baseStates, boolean dynamicPalette) {
+        this(layout, bind, mapping, baseStates, null, Optional.empty());
+    }
+
+    ChunkGeneratorFactory(DimensionManifest.Layout layout, LongFunction<Bound> bind,
+            Map<Identifier,BiomeGenBase> mapping, List<BlockState> baseStates,
+            net.minecraft.world.level.dimension.DimensionType dimensionType, Optional<Long> seedOverride) {
+        this.layout = Objects.requireNonNull(layout);
+        this.dimensionType = dimensionType;
+        this.seedOverride = Objects.requireNonNull(seedOverride, "seedOverride");
         this.bind = Objects.requireNonNull(bind);
         this.mapping = Map.copyOf(mapping);
-        this.states = List.copyOf(states);
+        this.states = List.copyOf(baseStates);
         if (this.states.isEmpty() || !this.states.getFirst().isAir())
             throw new IllegalArgumentException("Default state must be air");
     }
 
     public DimensionManifest.Layout layout() { return layout; }
+    net.minecraft.world.level.dimension.DimensionType dimensionType() { return dimensionType; }
     SortedMap<Identifier,Integer> projections() {
         var result = new TreeMap<Identifier,Integer>();
         for (var key : readableBiomes) result.put(key,mapping.get(key).biomeID);
@@ -47,10 +75,15 @@ public final class ChunkGeneratorFactory {
 
     boolean acceptsBiome(Identifier key) { return readableBiomes.contains(key); }
 
-    void bind(long worldSeed, boolean hasHistory) {
+    void bind(long hostSeed, boolean hasHistory) {
         if (source != null) throw new IllegalStateException("Generator already bound");
-        seed = worldSeed;
-        var next = Objects.requireNonNull(bind.apply(seed));
+        this.worldSeed = hostSeed;
+        this.seed = seedOverride.orElse(hostSeed);
+        var bound = Objects.requireNonNull(bind.apply(seed));
+        var next = Objects.requireNonNull(bound.generator());
+        var boundStates = List.copyOf(Objects.requireNonNull(bound.states()));
+        if (boundStates.isEmpty() || !boundStates.getFirst().isAir())
+            throw new IllegalArgumentException("Default state must be air");
         if (next instanceof NoiseBasedChunkGenerator<?,?> noise &&
                 (noise.seed()!=seed || noise.hasSkyLight()!=layout.hasSkyLight()))
             throw new IllegalArgumentException("Wrong generator seed or skylight");
@@ -68,15 +101,17 @@ public final class ChunkGeneratorFactory {
         }
         biomes = new BiomeManager<>(new NoiseBiomeChunk<>(layout.physical(),next::getNoiseBiome),
                 BiomeManager.obfuscateSeed(seed));
+        activeStates = boundStates;
         source = next;
     }
 
     Optional<TerrainWork<Integer>> prefetchWork(Identifier key) {
-        return source instanceof NoiseBasedChunkGenerator<?,?> noise ? noise.prefetchWork(key,states) : Optional.empty();
+        return source instanceof NoiseBasedChunkGenerator<?,?> noise ? noise.prefetchWork(key,activeStates) : Optional.empty();
     }
 
     void close() {
         source = null;
+        activeStates = null;
         readableBiomes = null;
         biomes = null;
     }
@@ -90,7 +125,7 @@ public final class ChunkGeneratorFactory {
     }
 
     IChunkProvider chunks(World world) {
-        if (seed != world.getSeed()) throw new IllegalStateException("Different world seed");
+        if (worldSeed != world.getSeed()) throw new IllegalStateException("Different world seed");
         var generator = Objects.requireNonNull(source);
         var manager = biomes;
         var owner = Thread.currentThread();
@@ -126,7 +161,7 @@ public final class ChunkGeneratorFactory {
             @Override public Chunk provideChunk(int cx,int cz) {
                 if (Thread.currentThread() != owner) throw new IllegalStateException("Off-thread chunk creation");
                 if (generator != source) throw new IllegalStateException("Stale generator");
-                return ExtendedChunk.generate(world,cx,cz,generator,states,id -> mapping.get(id).biomeID);
+                return ExtendedChunk.generate(world,cx,cz,generator,activeStates,id -> mapping.get(id).biomeID);
             }
             @Override public void populate(IChunkProvider provider,int cx,int cz) {}
             @Override public void recreateStructures(int cx,int cz) {}

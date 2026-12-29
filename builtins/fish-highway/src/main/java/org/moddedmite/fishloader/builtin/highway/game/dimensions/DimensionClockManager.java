@@ -10,14 +10,32 @@ import net.minecraft.world.clock.*;
 public final class DimensionClockManager implements ClockManager {
     private final ClockInstance fallback;
     private final Map<Identifier, ClockInstance> overrides = new HashMap<>();
+    private Identifier defaultClock;
+    private volatile boolean paused;
 
     public DimensionClockManager(WorldServer level) {
         fallback = new ClockInstance() {
             public long totalTicks() { return level.getTotalWorldTime(); }
             public float partialTick() { return 0; }
-            public float rate() { return 1; }
-            public boolean isPaused() { return false; }
+            public float rate() { return paused ? 0f : 1f; }
+            public boolean isPaused() { return paused; }
         };
+    }
+
+    public void setDefaultClock(Identifier key) {
+        this.defaultClock = Objects.requireNonNull(key);
+    }
+
+    public Optional<Identifier> defaultClock() {
+        return Optional.ofNullable(defaultClock);
+    }
+
+    public void setPaused(boolean paused) {
+        this.paused = paused;
+    }
+
+    public boolean isPaused() {
+        return paused;
     }
 
     public void bind(Identifier key, ClockInstance instance) {
@@ -25,6 +43,13 @@ public final class DimensionClockManager implements ClockManager {
     }
 
     public ClockInstance getInstance(Holder<WorldClock> definition) {
-        return overrides.getOrDefault(definition.unwrapKey().orElseThrow().identifier(), fallback);
+        var id = definition.unwrapKey().orElseThrow().identifier();
+        var override = overrides.get(id);
+        if (override != null) return override;
+        if (defaultClock != null) {
+            var def = overrides.get(defaultClock);
+            if (def != null) return def;
+        }
+        return fallback;
     }
 }

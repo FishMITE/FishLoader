@@ -21,9 +21,15 @@ public record NoiseColumn(int minBlockY, List<Aquifer.Sample> blocks) {
 
     public static NoiseColumn sample(DensitySampler density, Aquifer aquifer, int x, int z, HeightRange range) {
         float[] values = density.sampleColumn(x, z, range);
-        var cells = new Aquifer.Sample[values.length];
-        for (int i = 0; i < values.length; i++)
-            cells[i] = aquifer.computeSubstance(x, range.minY() + i, z, values[i]);
+        return sampleFromArray(values, 0, aquifer, x, z, range);
+    }
+
+    public static NoiseColumn sampleFromArray(float[] densities, int offset, Aquifer aquifer, int x, int z, HeightRange range) {
+        int height = range.height();
+        var cells = new Aquifer.Sample[height];
+        for (int i = 0; i < height; i++) {
+            cells[i] = aquifer.computeSubstance(x, range.minY() + i, z, densities[offset + i]);
+        }
         return new NoiseColumn(range.minY(), List.of(cells));
     }
 }

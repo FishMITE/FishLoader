@@ -10,6 +10,7 @@ import net.minecraft.world.level.levelgen.*;
 import net.minecraft.world.level.levelgen.carver.WorldCarver;
 import net.minecraft.world.level.levelgen.feature.Feature.Pos;
 import net.minecraft.world.level.levelgen.placement.FeaturePlacer;
+import net.minecraft.world.level.levelgen.placement.PlacementContext;
 import net.minecraft.world.level.levelgen.structure.*;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.GenerationRegion;
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.ChunkScheduler.*;
@@ -28,6 +29,7 @@ public final class WorldgenPipeline<S,B> {
     private final WorldCarver.Sources carvers;
     private final List<StructureSet<S,B>> sets;
     private final FeatureSorter<S,B> features;
+    private PlacementContext.BlockInfo<S> blockInfo;
     private final ChunkScheduler scheduler = new ChunkScheduler(this::run);
     private final Map<Chunk,List<StructureStart<S>>> starts = new HashMap<>(), references = new HashMap<>();
     private final Map<Chunk,List<NoiseBiomeResolver<B>>> coarse = new HashMap<>();
@@ -248,7 +250,7 @@ public final class WorldgenPipeline<S,B> {
         }
         var beard = new Beardifier(nearby(c,12));
         var builder = new ChunkTerrainBuilder<S>(beard.addTo(base.density()),
-                base.aquifer(),base.palette(),this::biome,base.materials());
+                base.aquifer(), base.palette(), this::biome, base.materials(), base.surface());
         var mask = WorldCarver.mask(seed,c.x(),c.z(),generation,carvers);
         var result = new ChunkTerrainBuilder.Result[1];
         region.transaction(c.x(),c.z(),0,window -> result[0] = builder.fillChunk(
@@ -317,6 +319,17 @@ public final class WorldgenPipeline<S,B> {
             results.put(target,new ChunkTerrainBuilder.Result(original.base(),original.surface(),original.floor(),remaining));
     }
 
+    public WorldgenPipeline<S,B> withBlockInfo(PlacementContext.BlockInfo<S> info) {
+        this.blockInfo = Objects.requireNonNull(info);
+        return this;
+    }
+
+    private PlacementContext.BlockInfo<S> effectiveBlockInfo() {
+        if (this.blockInfo != null) return this.blockInfo;
+        var p = base.palette();
+        return PlacementContext.BlockInfo.ofPalette(p.air(), p.water(), p.lava(), p.solid());
+    }
+
     private void decorate(Chunk c, GenerationRegion<S> window) {
         var present = new HashSet<B>();
         var steps = new TreeSet<>(features.steps());
@@ -328,13 +341,17 @@ public final class WorldgenPipeline<S,B> {
         var origin = new Pos(c.x()*16,generation.minY(),c.z()*16);
         var random = new WorldgenRandom(WorldgenRandom.Algorithm.XOROSHIRO.newInstance(0));
         long decoration = random.setDecorationSeed(seed,origin.x(),origin.z());
-        var placer = new FeaturePlacer<>(window);
+        var ctx = new PlacementContext<>(effectiveBlockInfo(), this::biome);
+        var wrapped = PlacementContext.wrap(window, ctx);
+        var placer = new FeaturePlacer<>(wrapped);
         for (int step : steps) {
-            for (var start : references(c)) if (start.step() == step) start.placeInChunk(window,c.x(),c.z());
+            for (var start : references(c)) if (start.step() == step) start.placeInChunk(wrapped,c.x(),c.z());
             for (var entry : features.at(step,present)) {
+                ctx.setFeatureBiomes(entry.biomes());
                 random.setFeatureSeed(decoration,entry.index(),step);
                 placer.place(entry.feature(),random,origin);
             }
         }
+        ctx.setFeatureBiomes(null);
     }
 }

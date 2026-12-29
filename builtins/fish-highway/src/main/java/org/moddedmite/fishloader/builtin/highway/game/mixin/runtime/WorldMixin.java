@@ -22,7 +22,13 @@ public abstract class WorldMixin implements WorldBlockStateAccess, CapabilityLis
 
     public TimelineReload highway$timelines() {
         if (!((Object)this instanceof net.minecraft.WorldServer world)) throw new IllegalStateException("Server timelines only");
-        if (highway$timelines == null) highway$timelines = new TimelineReload(world);
+        if (highway$timelines == null) {
+            highway$timelines = new TimelineReload(world);
+            if (world.provider instanceof org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions.Provider custom
+                    && custom.dimensionType() != null) {
+                highway$timelines.bindDimensionType(custom.dimensionType());
+            }
+        }
         return highway$timelines;
     }
 

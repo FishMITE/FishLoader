@@ -2,6 +2,8 @@ package net.minecraft.world.level.levelgen.densityfunction;
 
 import java.util.Objects;
 import net.minecraft.world.level.levelgen.densityfunction.op.BinaryFunction;
+import net.minecraft.world.level.levelgen.densityfunction.op.ClampFunction;
+import net.minecraft.world.level.levelgen.densityfunction.op.PowFunction;
 import net.minecraft.world.level.levelgen.densityfunction.op.UnaryFunction;
 import net.minecraft.world.level.levelgen.densityfunction.op.upscale.UpscaleFunction;
 
@@ -65,8 +67,7 @@ public final class DensityFunctions {
     }
 
     public static DensityFunction clamp(DensityFunction input, float min, float max) {
-        if (min > max) throw new IllegalArgumentException("Inverted clamp");
-        return (c,x,y,z) -> Math.clamp(input.sampleValue(c,x,y,z), min, max);
+        return new ClampFunction(input, min, max);
     }
 
     public static DensityFunction pow(DensityFunction base, DensityFunction exponent) {
@@ -80,7 +81,7 @@ public final class DensityFunctions {
             if (magnitude == 3) special = cube(base);
             if (special != null) return power < 0 ? reciprocal(special) : special;
         }
-        return (c,x,y,z) -> (float) Math.pow(base.sampleValue(c,x,y,z), exponent.sampleValue(c,x,y,z));
+        return new PowFunction(base, exponent);
     }
 
     public static DensityFunction abs(DensityFunction input) {

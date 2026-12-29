@@ -71,6 +71,9 @@ public final class DensityTypes {
 
     private record Type<T extends DensitySampler>(Class<T> implementation, MapCodec<T> codec) {
         JsonElement encode(DensitySampler value, Identifier id) {
+            if (implementation == null) {
+                throw new IllegalArgumentException("Density codec registered without class cannot be encoded: " + id);
+            }
             var object = codec.codec().encodeStart(JsonOps.INSTANCE, implementation.cast(value))
                     .getOrThrow(IllegalArgumentException::new).getAsJsonObject();
             object.addProperty("type", id.toString());
@@ -109,6 +112,23 @@ public final class DensityTypes {
         return this;
     }
 
+    @SuppressWarnings("unchecked")
+    public DensityTypes register(Identifier id, MapCodec<? extends DensitySampler> codec) {
+        if (frozen) throw new IllegalStateException("Density types frozen: " + id);
+        if (DensityDecoder.reserved(id)) throw new IllegalArgumentException("Reserved density type " + id);
+        var type = new Type<>(null, (MapCodec<DensitySampler>) Objects.requireNonNull(codec));
+        Registry.register(types, id, type);
+        return this;
+    }
+
+    public boolean supports(Identifier id) {
+        return DensityDecoder.reserved(id) || types.containsKey(id);
+    }
+
+    public boolean canEncode(DensitySampler sampler) {
+        return sampler instanceof Constant || implementations.containsKey(sampler.getClass());
+    }
+
     public DensityTypes freeze() {
         types.freeze();
         frozen = true;
@@ -126,7 +146,8 @@ public final class DensityTypes {
     }
 
     private <T extends DensitySampler> void copy(Identifier id, Type<T> type) {
-        register(id,type.implementation(),type.codec());
+        if (type.implementation() == null) register(id, type.codec());
+        else register(id, type.implementation(), type.codec());
     }
 
     public DensityLibrary build() {

@@ -104,4 +104,23 @@ public final class Registries {
 
     private Registries() {}
     public static final ResourceKey<Registry<ParticleType<?>>> PARTICLE_TYPE = ResourceKey.createRegistryKey(Identifier.parse("minecraft:particle_type"));
+
+    public static final ResourceKey<Registry<MapCodec<? extends net.minecraft.world.level.levelgen.densityfunction.DensitySampler>>> DENSITY_FUNCTION_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("worldgen/density_function_type"));
+    public static final ResourceKey<Registry<MapCodec<? extends org.moddedmite.fishloader.builtin.highway.game.worldgen.biome.BiomeLibrary.Definition>>> BIOME_SOURCE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("worldgen/biome_source"));
+    public static final ResourceKey<Registry<MapCodec<? extends net.minecraft.world.level.levelgen.material.condition.MaterialCondition>>> MATERIAL_CONDITION_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("worldgen/material_condition_type"));
+    public static final ResourceKey<Registry<MapCodec<? extends org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenTypes.Carver>>> CARVER_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("worldgen/carver_type"));
+    public static final ResourceKey<Registry<MapCodec<? extends net.minecraft.world.level.levelgen.feature.FeatureTypes.Definition<net.minecraft.world.level.block.state.BlockState>>>> FEATURE_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("worldgen/feature_type"));
+    public static final ResourceKey<Registry<MapCodec<? extends net.minecraft.world.level.levelgen.placement.PlacementModifierTypes.Definition<net.minecraft.world.level.block.state.BlockState>>>> PLACEMENT_MODIFIER_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("worldgen/placement_modifier_type"));
+    public static final ResourceKey<Registry<MapCodec<? extends net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorTypes.Definition<net.minecraft.world.level.block.state.BlockState>>>> STRUCTURE_PROCESSOR =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("worldgen/structure_processor"));
+    public static final ResourceKey<Registry<MapCodec<? extends org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenTypes.Placement>>> STRUCTURE_PLACEMENT =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("worldgen/structure_placement"));
+    public static final ResourceKey<Registry<MapCodec<? extends org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenTypes.Generator<net.minecraft.world.level.block.state.BlockState>>>> CHUNK_GENERATOR =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("worldgen/chunk_generator"));
 }

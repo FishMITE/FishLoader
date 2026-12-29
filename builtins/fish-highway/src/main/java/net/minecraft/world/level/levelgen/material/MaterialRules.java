@@ -9,9 +9,17 @@ public final class MaterialRules {
     private MaterialRules() {}
 
     public record Context(int x, int y, int z, int stoneAbove, int stoneBelow, int waterHeight,
-                          int gradientX, int gradientZ, Object biome) {
+                          int gradientX, int gradientZ, Object biome,
+                          int surfaceDepth, double surfaceSecondary, int preliminarySurface) {
+        public Context(int x, int y, int z, int stoneAbove, int stoneBelow, int waterHeight,
+                       int gradientX, int gradientZ, Object biome) {
+            this(x, y, z, stoneAbove, stoneBelow, waterHeight, gradientX, gradientZ, biome,
+                    3, 0.0, Integer.MIN_VALUE);
+        }
         public boolean steep() { return Math.max(Math.abs(gradientX), Math.abs(gradientZ)) >= 4; }
         public boolean dry() { return waterHeight == Integer.MIN_VALUE || y >= waterHeight; }
+        public boolean hole() { return surfaceDepth <= 0; }
+        public boolean abovePreliminarySurface() { return preliminarySurface != Integer.MIN_VALUE && y >= preliminarySurface; }
         public float sample(DensitySampler sampler) { return sampler.sampleValue(x,y,z); }
     }
 

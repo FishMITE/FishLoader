@@ -15,13 +15,20 @@ public final class FeatureTypes<S> {
     }
 
     private final InlineTypes<Definition<S>> types = new InlineTypes<>("feature",
-            Set.of("minecraft:simple_block","minecraft:replace_single_block","minecraft:ore","minecraft:tree"),
+            Set.of("minecraft:simple_block","minecraft:replace_single_block","minecraft:ore","minecraft:tree",
+                    "minecraft:no_op","minecraft:sequence","minecraft:simple_random_selector",
+                    "minecraft:random_selector","minecraft:weighted_random_selector",
+                    "minecraft:scattered_ore","minecraft:disk","minecraft:block_column",
+                    "minecraft:block_blob","minecraft:geode","minecraft:spring_feature",
+                    "minecraft:lake","minecraft:vegetation_patch","minecraft:template"),
             Definition::codec);
 
     public FeatureTypes<S> register(Identifier id, MapCodec<? extends Definition<S>> codec) {
         types.register(id,codec);
         return this;
     }
+
+    public boolean supports(Identifier id) { return types.supports(id); }
 
     public Codec<Definition<S>> freeze() { return types.freeze(); }
 }

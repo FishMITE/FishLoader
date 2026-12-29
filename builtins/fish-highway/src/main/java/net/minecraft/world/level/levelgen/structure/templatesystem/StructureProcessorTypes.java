@@ -15,12 +15,16 @@ public final class StructureProcessorTypes<S> {
     }
 
     private final InlineTypes<Definition<S>> types = new InlineTypes<>("structure processor",
-            Set.of("minecraft:block_ignore"),Definition::codec,"processor_type");
+            Set.of("minecraft:block_ignore", "minecraft:nop", "minecraft:block_rot",
+                    "minecraft:protected_blocks", "minecraft:gravity", "minecraft:rule"),
+            Definition::codec,"processor_type");
 
     public StructureProcessorTypes<S> register(Identifier id, MapCodec<? extends Definition<S>> codec) {
         types.register(id,codec);
         return this;
     }
+
+    public boolean supports(Identifier id) { return types.supports(id); }
 
     public Codec<Definition<S>> freeze() { return types.freeze(); }
 }

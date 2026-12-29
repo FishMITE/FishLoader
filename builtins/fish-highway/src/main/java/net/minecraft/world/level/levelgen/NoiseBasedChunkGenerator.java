@@ -62,7 +62,7 @@ public final class NoiseBasedChunkGenerator<S,T> implements ChunkGenerator<S,Ide
         this.lavaLevel = lavaLevel;
         var settings = snapshot.settings(generator.settings());
         generation = settings.heights();
-        biomeSource = snapshot.biomes().decode(generator.biomeSource().json().getAsJsonObject());
+        biomeSource = snapshot.biomes().decode(generator.biomeSource().toJson());
         biomes = biomeSource.possibleBiomes();
         resolver = new NoiseBiomeChunk<>(physical,biomeSource.createResolver(settings.router().createClimateSampler()));
     }
@@ -86,7 +86,7 @@ public final class NoiseBasedChunkGenerator<S,T> implements ChunkGenerator<S,Ide
     public Optional<TerrainWork<Integer>> prefetchWork(Identifier key, List<?> hostStates) {
         if (!dimension.equals(key) || !states.equals(hostStates)) return Optional.empty();
         var generator = snapshot.lookup().registryOrThrow(LEVEL_STEM.key()).getValueOrThrow(dimension).generator();
-        var type = generator.biomeSource().json().getAsJsonObject().get("type");
+        var type = generator.biomeSource().toJson().get("type");
         if (type==null || !Identifier.parse(type.getAsString()).equals(Identifier.parse("minecraft:fixed")))
             return Optional.empty();
         return TerrainWork.detached(dimension,snapshot.pipelineInput(dimension),states,palette,lavaLevel);

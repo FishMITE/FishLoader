@@ -12,12 +12,18 @@ public record StructureSet<S,B>(StructurePlacement placement, List<Entry<S,B>> e
     public record Context<B>(int chunkX, int chunkZ, NoiseBiomeResolver<B> biomes,
                              BiFunction<Integer,Integer,NoiseColumn> column, RandomSource random) {}
     public interface Layout<S,B> { List<Piece<S>> pieces(Context<B> context); }
-    public record Entry<S,B>(String id, int weight, int step, boolean adapt, Layout<S,B> layout,
+    public record Entry<S,B>(String id, int weight, int step, TerrainAdjustment adjustment, Layout<S,B> layout,
                              List<Processor<S>> processors) {
+        public Entry(String id, int weight, int step, boolean adapt, Layout<S,B> layout,
+                     List<Processor<S>> processors) {
+            this(id, weight, step, adapt ? TerrainAdjustment.BEARD_THIN : TerrainAdjustment.NONE, layout, processors);
+        }
         public Entry {
             if (weight <= 0 || step < 0) throw new IllegalArgumentException("Weight or step");
+            if (adjustment == null) adjustment = TerrainAdjustment.NONE;
             processors = List.copyOf(processors);
         }
+        public boolean adapt() { return adjustment != TerrainAdjustment.NONE; }
     }
     public StructureSet {
         entries = List.copyOf(entries);
@@ -38,7 +44,7 @@ public record StructureSet<S,B>(StructurePlacement placement, List<Entry<S,B>> e
             total -= entry.weight;
             var pieces = entry.layout.pieces(new Context<>(x,z,biomes,column,random));
             if (!pieces.isEmpty()) return Optional.of(new StructureStart<>(entry.id,x,z,entry.step,
-                    entry.adapt,pieces,entry.processors));
+                    entry.adjustment,pieces,entry.processors));
         }
         return Optional.empty();
     }

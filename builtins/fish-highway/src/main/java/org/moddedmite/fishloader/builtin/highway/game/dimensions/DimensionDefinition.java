@@ -61,17 +61,71 @@ public record DimensionDefinition(Identifier key, Settings settings, WorldgenPac
 
     public static DimensionDefinition capture(Identifier key, Settings settings, List<WorldgenPacks.Pack> packs)
             throws IOException {
-        return new DimensionDefinition(key,settings,loader(new WorldgenTypes<>()).capture(packs,key));
+        return new DimensionDefinition(key, settings, loader(Dimensions.worldgenTypes(), null).capture(packs, key));
+    }
+
+    private static BlockState resolveState(Identifier id, Map<String, String> properties) {
+        int slot = BlockSerialization.readId(id.toString());
+        if (slot == 0) {
+            if (!properties.isEmpty()) throw new IllegalArgumentException("Air cannot have properties");
+            return BlockState.AIR;
+        }
+        Block block = Block.blocksList[slot];
+        BlockState state = ((net.minecraft.world.level.block.state.BlockStateAccess) block).defaultBlockState();
+        if (properties.isEmpty()) return state;
+        var definition = net.minecraft.world.level.block.state.StateDefinition.forBlock(block);
+        if (definition == null || definition.getProperties().isEmpty()) {
+            throw new IllegalArgumentException("Block " + id + " has no properties");
+        }
+        for (var entry : properties.entrySet()) {
+            net.minecraft.world.level.block.state.properties.Property<?> matched = null;
+            for (var prop : definition.getProperties()) {
+                if (prop.getName().equals(entry.getKey())) {
+                    matched = prop;
+                    break;
+                }
+            }
+            if (matched == null) throw new IllegalArgumentException("Unknown property " + id + "." + entry.getKey());
+            state = applyProperty(state, matched, entry.getValue(), id);
+        }
+        return state;
+    }
+
+    private static <T extends Comparable<T>> BlockState applyProperty(
+            BlockState state, net.minecraft.world.level.block.state.properties.Property<T> property,
+            String rawValue, Identifier id) {
+        var value = property.getValue(rawValue).orElseThrow(() ->
+                new IllegalArgumentException("Invalid property " + id + "." + property.getName() + "=" + rawValue));
+        return state.setValue(property, value);
     }
 
     private static BlockState state(Identifier id) {
-        int slot = BlockSerialization.readId(id.toString());
-        return slot==0 ? BlockState.AIR : BlockState.of(Block.blocksList[slot],0);
+        return resolveState(id, Map.of());
     }
 
-    private static WorldgenPacks<BlockState> loader(WorldgenTypes<BlockState> types) {
-        return new WorldgenPacks<>(DimensionDefinition::state,Map.of(),types,(id,props) ->
-                props.isEmpty() ? state(id) : new StoredState(id.toString(),-1,props).resolve());
+    private static final net.minecraft.world.level.levelgen.placement.PlacementContext.BlockInfo<BlockState> BLOCK_INFO =
+            new net.minecraft.world.level.levelgen.placement.PlacementContext.BlockInfo<>(
+                    BlockState::isAir,
+                    s -> !s.isAir() && s.getBlock().blockMaterial.isSolid(),
+                    s -> !s.isAir() && !s.getFluidState().isEmpty(),
+                    s -> s.isAir() || s.getBlock().blockMaterial.isReplaceable(),
+                    (tagId, s) -> !s.isAir() && s.is(net.minecraft.tags.TagKey.create(
+                            net.minecraft.core.registries.Registries.BLOCK, tagId)));
+
+    private static WorldgenPacks<BlockState> loader(WorldgenTypes<BlockState> types, Set<BlockState> collector) {
+        return new WorldgenPacks<>(
+                id -> {
+                    var resolved = resolveState(id, Map.of());
+                    if (collector != null) collector.add(resolved);
+                    return resolved;
+                },
+                Map.of(),
+                types,
+                (id, props) -> {
+                    var resolved = resolveState(id, props);
+                    if (collector != null) collector.add(resolved);
+                    return resolved;
+                }).withBlockInfo(BLOCK_INFO);
     }
 
     boolean sameConfiguration(DimensionDefinition other) {
@@ -107,21 +161,25 @@ public record DimensionDefinition(Identifier key, Settings settings, WorldgenPac
         var water = state(settings.water);
         var lava = state(settings.lava);
         var palette = new ChunkTerrainBuilder.Palette<>(BlockState.AIR,water,lava,rock,rock::equals,s -> false);
-        var blocks = new LinkedHashSet<>(List.of(BlockState.AIR,rock,water,lava));
-        settings.extraBlocks.forEach(id -> blocks.add(state(id)));
+        var baseBlocks = new LinkedHashSet<>(List.of(BlockState.AIR, rock, water, lava));
+        settings.extraBlocks.forEach(id -> baseBlocks.add(state(id)));
         if (layout.generatorKey().equals("minecraft:flat")) {
-            var config = resources.get(LEVEL_STEM,key).generator().config().orElseThrow().json();
-            FlatLevelSource.LAYERS.parse(JsonOps.INSTANCE,config)
-                    .getOrThrow().forEach(layer -> blocks.add(state(layer.block())));
+            var config = resources.get(LEVEL_STEM, key).generator().config().orElseThrow().json();
+            FlatLevelSource.LAYERS.parse(JsonOps.INSTANCE, config)
+                    .getOrThrow().forEach(layer -> baseBlocks.add(resolveState(layer.block(), layer.properties())));
         }
-        var states = List.copyOf(blocks);
-        return new ChunkGeneratorFactory(layout,seed -> {
+        var stem = resources.get(LEVEL_STEM, key);
+        var dimensionType = resources.get(DIMENSION_TYPE, stem.type());
+        return new ChunkGeneratorFactory(layout, seed -> {
             try {
-                var snapshot = loader(types).restore(seed,settings.algorithm,resources);
-                return snapshot.createGenerator(key,states,palette,settings.lavaLevel);
+                var collected = new LinkedHashSet<>(baseBlocks);
+                var snapshot = loader(types, collected).restore(seed, settings.algorithm, resources);
+                var boundStates = List.copyOf(collected);
+                var generator = snapshot.createGenerator(key, boundStates, palette, settings.lavaLevel);
+                return new ChunkGeneratorFactory.Bound(generator, boundStates);
             } catch (IOException failure) {
-                throw new UncheckedIOException("Cannot restore "+key,failure);
+                throw new UncheckedIOException("Cannot restore " + key, failure);
             }
-        },mapping,states);
+        }, mapping, List.copyOf(baseBlocks), dimensionType, stem.seedOverride());
     }
 }

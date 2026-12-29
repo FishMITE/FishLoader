@@ -47,7 +47,7 @@ public record TerrainWork<S>(Identifier dimension, WorldgenPacks.PipelineInput<S
         var biome = biomes.iterator().next();
         var carvers = input.carvers().get(biome);
         if (carvers==null || !carvers.isEmpty()) return Optional.empty();
-        for (var node : settings.router().json().getAsJsonObject().entrySet())
+        for (var node : settings.router().toJson().getAsJsonObject().entrySet())
             if (!supported(node.getValue(),0)) return Optional.empty();
         int rock = states.indexOf(palette.rock()), water = states.indexOf(palette.water());
         int hot = states.indexOf(palette.lava());

@@ -58,7 +58,9 @@ public final class DatapackBuiltinEntriesProvider implements DataProvider {
     private record Entry<T>(ResourceKey<Registry<T>> key, Codec<T> codec) {}
 
     private <T> void write(Entry<T> entry, RegistryOps ops, CachedOutput sink, List<CompletableFuture<?>> tasks) {
-        var registry = lookup.registryOrThrow(entry.key);
+        var optional = lookup.lookupRegistry(entry.key);
+        if (optional.isEmpty()) return;
+        var registry = optional.get();
         var id = entry.key.identifier();
         String path = (id.getNamespace().equals("minecraft") ? "" : id.getNamespace()+"/")+id.getPath();
         var files = output.createPathProvider(PackOutput.Target.DATA_PACK,path);
@@ -82,8 +84,14 @@ public final class DatapackBuiltinEntriesProvider implements DataProvider {
 
     private static void dimension(CachedOutput sink, Identifier owner, JsonObject stem) {
         reference(sink,owner,"$.type","dimension_type",stem.get("type"));
+        if (stem.has("structure_sets")) {
+            int idx = 0;
+            for (var set : stem.getAsJsonArray("structure_sets"))
+                reference(sink,owner,"$.structure_sets["+(idx++)+"]","worldgen/structure_set",set);
+        }
         var generator = stem.getAsJsonObject("generator");
-        if (!Identifier.parse(generator.get("type").getAsString()).toString().equals("minecraft:noise")) return;
+        String genType = Identifier.parse(generator.get("type").getAsString()).toString();
+        if (!genType.equals("minecraft:noise")) return;
         reference(sink,owner,"$.generator.settings","worldgen/noise_settings",generator.get("settings"));
         var source = generator.getAsJsonObject("biome_source");
         String field = "$.generator.biome_source.";

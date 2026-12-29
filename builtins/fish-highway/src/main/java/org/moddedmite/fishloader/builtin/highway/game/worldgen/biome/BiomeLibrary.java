@@ -48,6 +48,7 @@ public final class BiomeLibrary<S> {
             types.register(key,codec);
             return this;
         }
+        public boolean supports(Identifier key) { return types.supports(key); }
         public Codec<Definition> freeze() { return types.freeze(); }
     }
 

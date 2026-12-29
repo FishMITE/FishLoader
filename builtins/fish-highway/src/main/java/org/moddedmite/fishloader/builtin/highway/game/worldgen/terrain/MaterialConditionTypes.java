@@ -10,8 +10,11 @@ import net.minecraft.world.level.levelgen.material.condition.MaterialCondition;
 
 /** Local to a pack loader or datagen bootstrap. The same codec instance identifies a type on write. */
 public final class MaterialConditionTypes {
-    private static final Set<String> BUILTINS = Set.of("minecraft:vertical_gradient", "minecraft:biome",
-            "minecraft:steep", "fish:dry");
+    private static final Set<String> BUILTINS = Set.of(
+            "minecraft:vertical_gradient", "minecraft:biome", "minecraft:steep", "fish:dry",
+            "minecraft:y_above", "minecraft:water", "minecraft:stone_depth",
+            "minecraft:noise_threshold", "minecraft:not", "minecraft:above_preliminary_surface",
+            "minecraft:hole");
     private final InlineTypes<MaterialCondition> types =
             new InlineTypes<>("material condition",BUILTINS,MaterialCondition::codec);
 
@@ -19,6 +22,8 @@ public final class MaterialConditionTypes {
         types.register(id,codec);
         return this;
     }
+
+    public boolean supports(Identifier id) { return types.supports(id); }
 
     public Codec<MaterialCondition> freeze() { return types.freeze(); }
 }

@@ -68,4 +68,11 @@ public abstract class RenderGlobalMixin {
     private int highway$last(int y) {
         return highway$sections==null ? y : highway$sections.last(y);
     }
+
+    @Redirect(method="renderSky", at=@At(value="FIELD",
+            target="Lnet/minecraft/WorldProvider;dimensionId:I", ordinal=0))
+    private int highway$endSkybox(WorldProvider provider) {
+        return provider instanceof org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions.Provider custom
+                && custom.environment().endSky() ? 1 : provider.dimensionId;
+    }
 }

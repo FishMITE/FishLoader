@@ -5,7 +5,10 @@ import com.google.gson.JsonObject;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.densityfunction.*;
+import net.minecraft.world.level.levelgen.densityfunction.generator.DistanceToPointFunction;
 import net.minecraft.world.level.levelgen.densityfunction.generator.NoiseFunction;
+import net.minecraft.world.level.levelgen.densityfunction.generator.ShiftNoiseFunction;
+import net.minecraft.world.level.levelgen.densityfunction.generator.SimpleDensityFunction;
 import net.minecraft.world.level.levelgen.densityfunction.op.*;
 import net.minecraft.world.level.levelgen.densityfunction.op.upscale.UpscaleFunction;
 import net.minecraft.world.level.levelgen.synth.BlendedNoise;
@@ -76,9 +79,9 @@ record DensityDecoder(DensityTypes types, RandomState state, Function<Identifier
 
     private DensityFunction graph(String type, JsonObject o) {
         return switch (type) {
-            case "blend_alpha" -> (c,x,y,z) -> c.inputs().alpha().sampleValue(x,y,z);
-            case "blend_offset" -> (c,x,y,z) -> c.inputs().offset().sampleValue(x,y,z);
-            case "beardifier" -> (c,x,y,z) -> c.inputs().beardifier().sampleValue(x,y,z);
+            case "blend_alpha" -> SimpleDensityFunction.BLEND_ALPHA;
+            case "blend_offset" -> SimpleDensityFunction.BLEND_OFFSET;
+            case "beardifier" -> SimpleDensityFunction.BEARDIFIER;
             case "end_outer_islands" -> new DensityFunction.Leaf(state.outerIslands());
             case "old_blended_noise" -> new DensityFunction.Leaf(state.blended(new BlendedNoise(
                     number(o,"xz_scale"), number(o,"y_scale"), number(o,"xz_factor"),
@@ -88,9 +91,9 @@ record DensityDecoder(DensityTypes types, RandomState state, Function<Identifier
             case "shift", "shift_a", "shift_b" -> {
                 Noise n = noise(o);
                 yield switch (type) {
-                    case "shift_a" -> (c,x,y,z) -> n.get(x*0.25,0,z*0.25)*4;
-                    case "shift_b" -> (c,x,y,z) -> n.get(z*0.25,x*0.25,0)*4;
-                    default -> (c,x,y,z) -> n.get(x*0.25,y*0.25,z*0.25)*4;
+                    case "shift_a" -> new ShiftNoiseFunction.ShiftA(n);
+                    case "shift_b" -> new ShiftNoiseFunction.ShiftB(n);
+                    default -> new ShiftNoiseFunction.Shift(n);
                 };
             }
             case "distance_to_point" -> {
@@ -98,7 +101,7 @@ record DensityDecoder(DensityTypes types, RandomState state, Function<Identifier
                 if (p.size() != 3) throw new IllegalArgumentException("Expected three $.point coordinates");
                 int a = integer(p.get(0),"point[0]"), b = integer(p.get(1),"point[1]"), d = integer(p.get(2),"point[2]");
                 var metric = choice(o,"metric",DistanceMetric.class);
-                yield (c,x,y,z) -> metric.compute(a-x,b-y,d-z);
+                yield new DistanceToPointFunction(a, b, d, metric);
             }
             case "add", "sub", "mul", "div", "min", "max" -> new BinaryFunction(
                     BinaryFunction.Type.valueOf(type.toUpperCase(Locale.ROOT)), child(o,"left"), child(o,"right"));
@@ -111,49 +114,21 @@ record DensityDecoder(DensityTypes types, RandomState state, Function<Identifier
                 yield DensityFunctions.pow(base, exponent);
             }
             case "spline" -> spline(field(o,"spline"));
-            case "lerp" -> {
-                var alpha = child(o,"alpha");
-                var first = child(o,"first");
-                var second = child(o,"second");
-                yield (c,x,y,z) -> {
-                    float t = alpha.sampleValue(c,x,y,z);
-                    if (t == 1) return second.sampleValue(c,x,y,z);
-                    float a = first.sampleValue(c,x,y,z);
-                    return t == 0 ? a : a + t * (second.sampleValue(c,x,y,z) - a);
-                };
-            }
+            case "lerp" -> new LerpFunction(child(o,"alpha"), child(o,"first"), child(o,"second"));
             case "clamp" -> {
                 var input = child(o,"input");
                 float lo = value(o,"min"), hi = value(o,"max");
                 if (lo > hi) throw new IllegalArgumentException("$.min exceeds $.max");
                 yield DensityFunctions.clamp(input,lo,hi);
             }
-            case "range_choice" -> {
-                var input = child(o,"input");
-                float lo = value(o,"min_inclusive"), hi = value(o,"max_exclusive");
-                var inside = child(o,"when_in_range");
-                var outside = child(o,"when_out_of_range");
-                yield (c,x,y,z) -> {
-                    float v = input.sampleValue(c,x,y,z);
-                    return (v >= lo && v < hi ? inside : outside).sampleValue(c,x,y,z);
-                };
-            }
+            case "range_choice" -> new RangeChoiceFunction(
+                    child(o,"input"), value(o,"min_inclusive"), value(o,"max_exclusive"),
+                    child(o,"when_in_range"), child(o,"when_out_of_range"));
             case "interval_select" -> intervals(o);
             case "cache" -> child(o,"input").cached();
-            case "blend_density" -> {
-                var input = child(o,"input");
-                yield (c,x,y,z) -> c.inputs().blender().blend(x,y,z,input.sampleValue(c,x,y,z));
-            }
+            case "blend_density" -> new BlendDensityFunction(child(o,"input"));
             case "upscale" -> new UpscaleFunction(child(o,"input"), axis(o,"x"), axis(o,"y"), axis(o,"z"));
-            case "slice" -> {
-                var input = child(o,"input");
-                int k = integer(o,"coordinate");
-                yield switch (choice(o,"axis",DensityFunctions.Axis.class)) {
-                    case X -> (c,x,y,z) -> input.sampleValue(c,k,y,z);
-                    case Y -> (c,x,y,z) -> input.sampleValue(c,x,k,z);
-                    case Z -> (c,x,y,z) -> input.sampleValue(c,x,y,k);
-                };
-            }
+            case "slice" -> new SliceFunction(choice(o,"axis",DensityFunctions.Axis.class), integer(o,"coordinate"), child(o,"input"));
             case "domain_warp" -> {
                 var input = child(o,"input");
                 var dx = optional(o,"offset_x");
@@ -162,8 +137,7 @@ record DensityDecoder(DensityTypes types, RandomState state, Function<Identifier
                 if (dx.equals(ZERO) && dy.equals(ZERO) && dz.equals(ZERO)) {
                     throw new IllegalArgumentException("Expected nonzero $.offset_x, $.offset_y or $.offset_z");
                 }
-                yield (c,x,y,z) -> input.sampleValue(c,x+(int)dx.sampleValue(c,x,y,z),
-                        y+(int)dy.sampleValue(c,x,y,z),z+(int)dz.sampleValue(c,x,y,z));
+                yield new DomainWarpFunction(input, dx, dy, dz);
             }
             case "find_top_surface" -> surface(o);
             default -> new UnaryFunction(UnaryFunction.Type.valueOf(type.toUpperCase(Locale.ROOT)), child(o,"input"));
@@ -176,18 +150,8 @@ record DensityDecoder(DensityTypes types, RandomState state, Function<Identifier
     }
 
     private DensityFunction surface(JsonObject o) {
-        var density = child(o,"density");
-        var upper = child(o,"upper_bound");
-        int lower = integer(o,"lower_bound"), step = integer(o,"cell_height");
-        if (lower < -4064 || lower > 4062) throw new IllegalArgumentException("Invalid $.lower_bound");
-        if (step < 1) throw new IllegalArgumentException("Expected positive $.cell_height");
-        return (c,x,y,z) -> {
-            int top = (int) Math.floor(upper.sampleValue(c,x,y,z) / step) * step;
-            for (long h = top; h > lower; h -= step) {
-                if (density.sampleValue(c,x,(int)h,z) > 0) return h;
-            }
-            return lower;
-        };
+        return new FindTopSurfaceFunction(child(o,"density"), child(o,"upper_bound"),
+                integer(o,"lower_bound"), integer(o,"cell_height"));
     }
 
     private DensityFunction intervals(JsonObject o) {
@@ -198,18 +162,13 @@ record DensityDecoder(DensityTypes types, RandomState state, Function<Identifier
             throw new IllegalArgumentException("Expected one more $.functions entry than $.thresholds");
         }
         float[] limits = new float[bounds.size()];
-        DensityFunction[] options = new DensityFunction[functions.size()];
+        var options = new ArrayList<DensityFunction>(functions.size());
         for (int i = 0; i < limits.length; i++) {
             limits[i] = value(bounds.get(i),"thresholds[" + i + "]");
             if (i > 0 && limits[i] < limits[i-1]) throw new IllegalArgumentException("Unsorted $.thresholds");
         }
-        for (int i = 0; i < options.length; i++) options[i] = decode(functions.get(i));
-        return (c,x,y,z) -> {
-            float v = input.sampleValue(c,x,y,z);
-            int i = 0;
-            while (i < limits.length && !(v < limits[i])) i++;
-            return options[i].sampleValue(c,x,y,z);
-        };
+        for (int i = 0; i < functions.size(); i++) options.add(decode(functions.get(i)));
+        return new IntervalSelectFunction(input, limits, options);
     }
 
     private DensityFunction spline(JsonElement element) {

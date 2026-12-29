@@ -261,6 +261,7 @@ public final class RegistryBootstrap {
             addRegistry(BuiltInRegistries.ATTRIBUTE_TYPE);
             net.minecraft.world.attribute.AttributeTypes.bootstrap();
             addRegistry(BuiltInRegistries.ENVIRONMENT_ATTRIBUTE);
+            net.minecraft.world.attribute.EnvironmentAttributes.bootstrap();
             addRegistry(BuiltInRegistries.ATTRIBUTE);
             net.minecraft.world.entity.ai.attributes.Attributes.bootstrap();
             addRegistry(BuiltInRegistries.WORKBENCH_TIER);
@@ -273,6 +274,16 @@ public final class RegistryBootstrap {
             addRegistry(NeoForgeRegistries.FLUID_INGREDIENT_TYPES);
             CraftingPacks.bootstrap();
             addRegistry(NeoForgeRegistries.ATTACHMENT_TYPES);
+            addRegistry(BuiltInRegistries.DENSITY_FUNCTION_TYPE);
+            addRegistry(BuiltInRegistries.BIOME_SOURCE);
+            addRegistry(BuiltInRegistries.MATERIAL_CONDITION_TYPE);
+            addRegistry(BuiltInRegistries.CARVER_TYPE);
+            addRegistry(BuiltInRegistries.FEATURE_TYPE);
+            addRegistry(BuiltInRegistries.PLACEMENT_MODIFIER_TYPE);
+            addRegistry(BuiltInRegistries.STRUCTURE_PROCESSOR);
+            addRegistry(BuiltInRegistries.STRUCTURE_PLACEMENT);
+            addRegistry(BuiltInRegistries.CHUNK_GENERATOR);
+            org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions.flushWorldgenToRegistries();
             ModEvents.broadcast(NewRegistryEvent::new);
             RegistryManager.finishRegistration(custom.values());
             state = State.DISPATCHING;
@@ -333,6 +344,7 @@ public final class RegistryBootstrap {
             BuiltInRegistries.CURSE.freeze();
             NeoForgeRegistries.CONDITION_SERIALIZERS.freeze();
             custom.values().forEach(Registry::freeze);
+            org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions.bindWorldgenRegistries();
             RegistryManager.capture(commonRegistries);
             net.minecraft.world.entity.ai.village.poi.PoiTypes.bootstrap();
             for (var sound : BuiltInRegistries.SOUND_EVENT) {

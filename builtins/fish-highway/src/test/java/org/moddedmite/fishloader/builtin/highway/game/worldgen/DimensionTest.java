@@ -27,12 +27,20 @@ class DimensionTest {
             var override = Files.createDirectories(save.resolve("probe/dimension_type")).resolve("scaled.json");
             var valid = Files.readString(base.resolve("probe/dimension_type/scaled.json"));
             for (var invalid : List.of(valid.replace("#305080","blue"),valid.replace("180","360"),
-                    valid.replace("overworld","end"),valid.replace("sun_angle","unknown"))) {
+                    valid.replace("overworld","void"),valid.replace("sun_angle","unknown"))) {
                 Files.writeString(override,invalid);
                 var error = assertThrows(IllegalArgumentException.class,() -> session.load(packs,x -> {}));
                 assertTrue(error.getMessage().contains("addon"),error.getMessage());
                 assertSame(loaded,session.current());
             }
+            Files.writeString(override,valid.replace("overworld","end"));
+            var withEnd = session.load(packs,x -> {});
+            var endType = withEnd.snapshot().lookup().registryOrThrow(WorldgenRegistries.DIMENSION_TYPE.key())
+                    .getValueOrThrow(Identifier.parse("probe:scaled"));
+            assertEquals(DimensionType.Skybox.END, endType.skybox());
+            assertTrue(endType.hasEndFlashes());
+            assertTrue(endType.environment().endSky());
+            assertFalse(endType.environment().sky());
             Files.writeString(override,valid);
             Files.writeString(stem,Files.readString(stem).replace("probe:scaled","demo:missing"));
             var error = assertThrows(IllegalArgumentException.class,() -> session.load(packs,x -> {}));

@@ -1,12 +1,48 @@
 package net.minecraft.world.attribute;
 
+import com.mojang.datafixers.util.Either;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.schedule.Activity;
 
 public interface AttributeTypes {
-    AttributeType<Activity> ACTIVITY = Registry.register(BuiltInRegistries.ATTRIBUTE_TYPE, "activity",
+    private static <T> AttributeType<T> register(String name, AttributeType<T> type) {
+        return Registry.register(BuiltInRegistries.ATTRIBUTE_TYPE, name, type);
+    }
+
+    AttributeType<Activity> ACTIVITY = register("activity",
             AttributeType.ofNotInterpolated(BuiltInRegistries.ACTIVITY.byNameCodec()));
+
+    AttributeType<Boolean> BOOLEAN = register("boolean",
+            AttributeType.ofNotInterpolated(Codec.BOOL));
+
+    AttributeType<Integer> INT = register("integer",
+            AttributeType.ofNotInterpolated(Codec.INT));
+
+    AttributeType<Float> FLOAT = register("float",
+            new AttributeType<>(Codec.FLOAT, (t, a, b) -> a + (b - a) * t));
+
+    AttributeType<Float> ANGLE_DEGREES = register("angle_degrees",
+            new AttributeType<>(Codec.FLOAT, (t, a, b) -> a + (b - a) * t));
+
+    AttributeType<Integer> RGB_COLOR = register("rgb_color",
+            AttributeType.ofNotInterpolated(Codec.either(Codec.STRING, Codec.INT).comapFlatMap(
+                    either -> either.map(
+                            s -> {
+                                if (!s.matches("#[0-9a-fA-F]{6}"))
+                                    return DataResult.error(() -> "RGB color requires #RRGGBB, got " + s);
+                                return DataResult.success(Integer.parseInt(s.substring(1), 16));
+                            },
+                            i -> i >= 0 && i <= 0xffffff
+                                    ? DataResult.success(i)
+                                    : DataResult.error(() -> "RGB color out of range: " + i)
+                    ),
+                    color -> Either.left(String.format("#%06x", color & 0xffffff)))));
+
+    AttributeType<String> STRING = register("string",
+            AttributeType.ofNotInterpolated(Codec.STRING));
 
     static void bootstrap() {}
 }

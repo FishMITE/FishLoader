@@ -30,7 +30,13 @@ public final class DimensionLogin {
             out.writeShort(name.length());
             out.writeBytes(name);
             var env = entry.environment;
-            out.writeBoolean(env.sky());
+            int skyByte = switch (env.skybox()) {
+                case "none" -> 0;
+                case "overworld" -> 1;
+                case "end" -> 2;
+                default -> throw new IOException("Invalid skybox " + env.skybox());
+            };
+            out.writeByte(skyByte);
             out.writeFloat(env.ambient());
             out.writeInt(env.skyColor());
             out.writeInt(env.fogColor());
@@ -68,9 +74,14 @@ public final class DimensionLogin {
             var ids = new TreeSet<Integer>();
             DimensionEnvironment env;
             int sky = in.readUnsignedByte();
-            if (sky>1) throw new IOException("Invalid skybox");
+            String skybox = switch (sky) {
+                case 0 -> "none";
+                case 1 -> "overworld";
+                case 2 -> "end";
+                default -> throw new IOException("Invalid skybox");
+            };
             try {
-                env = new DimensionEnvironment(sky==1,in.readFloat(),in.readInt(),in.readInt(),in.readFloat());
+                env = new DimensionEnvironment(skybox,in.readFloat(),in.readInt(),in.readInt(),in.readFloat());
             } catch (IllegalArgumentException e) {
                 throw new IOException("Invalid environment for "+name,e);
             }

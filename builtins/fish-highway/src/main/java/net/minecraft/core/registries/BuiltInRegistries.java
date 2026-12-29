@@ -234,4 +234,23 @@ public final class BuiltInRegistries {
 
     private BuiltInRegistries() {}
     public static final Registry<ParticleType<?>> PARTICLE_TYPE = new GameRegistry<>(Registries.PARTICLE_TYPE) {};
+
+    public static final Registry<MapCodec<? extends net.minecraft.world.level.levelgen.densityfunction.DensitySampler>> DENSITY_FUNCTION_TYPE =
+            new GameRegistry<>(Registries.DENSITY_FUNCTION_TYPE) {};
+    public static final Registry<MapCodec<? extends org.moddedmite.fishloader.builtin.highway.game.worldgen.biome.BiomeLibrary.Definition>> BIOME_SOURCE =
+            new GameRegistry<>(Registries.BIOME_SOURCE) {};
+    public static final Registry<MapCodec<? extends net.minecraft.world.level.levelgen.material.condition.MaterialCondition>> MATERIAL_CONDITION_TYPE =
+            new GameRegistry<>(Registries.MATERIAL_CONDITION_TYPE) {};
+    public static final Registry<MapCodec<? extends org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenTypes.Carver>> CARVER_TYPE =
+            new GameRegistry<>(Registries.CARVER_TYPE) {};
+    public static final Registry<MapCodec<? extends net.minecraft.world.level.levelgen.feature.FeatureTypes.Definition<net.minecraft.world.level.block.state.BlockState>>> FEATURE_TYPE =
+            new GameRegistry<>(Registries.FEATURE_TYPE) {};
+    public static final Registry<MapCodec<? extends net.minecraft.world.level.levelgen.placement.PlacementModifierTypes.Definition<net.minecraft.world.level.block.state.BlockState>>> PLACEMENT_MODIFIER_TYPE =
+            new GameRegistry<>(Registries.PLACEMENT_MODIFIER_TYPE) {};
+    public static final Registry<MapCodec<? extends net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorTypes.Definition<net.minecraft.world.level.block.state.BlockState>>> STRUCTURE_PROCESSOR =
+            new GameRegistry<>(Registries.STRUCTURE_PROCESSOR) {};
+    public static final Registry<MapCodec<? extends org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenTypes.Placement>> STRUCTURE_PLACEMENT =
+            new GameRegistry<>(Registries.STRUCTURE_PLACEMENT) {};
+    public static final Registry<MapCodec<? extends org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenTypes.Generator<net.minecraft.world.level.block.state.BlockState>>> CHUNK_GENERATOR =
+            new GameRegistry<>(Registries.CHUNK_GENERATOR) {};
 }
