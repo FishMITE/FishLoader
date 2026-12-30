@@ -77,11 +77,11 @@ public abstract class ClientMappingMixin implements AdvancementSync.Connection, 
             catch (Exception error) { network.networkShutdown("disconnect.genericReason", "Server data: " + error.getMessage()); }
             return;
         }
-        if (highway$maps.versioned() && ("fish:advancements".equals(packet.channel) || "fish:datamaps".equals(packet.channel))) {
+        if (highway$maps.versioned() && "fish:advancements".equals(packet.channel)) {
             ci.cancel();
             return;
         }
-        if (highway$maps.receive(packet) || highway$advancements.receive(packet)) ci.cancel();
+        if (highway$advancements.receive(packet)) ci.cancel();
     }
 
     @Inject(method = "handleLogin", at = @At("HEAD"), cancellable = true)

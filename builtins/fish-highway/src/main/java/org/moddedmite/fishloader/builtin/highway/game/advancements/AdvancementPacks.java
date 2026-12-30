@@ -48,11 +48,12 @@ public final class AdvancementPacks {
         enabled.add(Objects.requireNonNull(mod));
     }
 
-    public static State prepare(HighwayResourceManager resources, ConditionDiagnostics report, CraftingPacks.State recipes) throws IOException {
+    public static State prepare(HighwayResourceManager resources, ConditionDiagnostics report, CraftingPacks.State recipes,
+                                net.neoforged.neoforge.common.conditions.ConditionalOps<com.google.gson.JsonElement> context) throws IOException {
         var values = new TreeMap<Identifier, AdvancementDefinition>();
         var inventory = new IdentityHashMap<Item,List<Goal>>();
         var crafted = new HashMap<Identifier,List<Goal>>();
-        resources.definitions("advancement", enabled, report, (id, origin, json) -> {
+        resources.definitions("advancement", enabled, report, context, (id, origin, json) -> {
             var codec = AdvancementDefinition.CODEC;
             var value = codec.parse(JsonOps.INSTANCE, json).getOrThrow();
             // A hand-written display may explicitly specify the defaults omitted by DFU.

@@ -15,7 +15,12 @@ import net.neoforged.neoforge.capabilities.ItemCapability;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 
-public interface IItemStackExtension {
+public interface IItemStackExtension extends net.minecraft.core.TypedInstance<Item> {
+    @Override
+    default net.minecraft.core.Holder<Item> typeHolder() {
+        return net.minecraft.core.registries.BuiltInRegistries.ITEM.wrapAsHolder(stack().getItem());
+    }
+
     default boolean matchesComponents(net.minecraft.advancements.criterion.DataComponentMatchers matchers,
                                       HolderLookup.Provider lookup) {
         return matchers.test(stack(), lookup);

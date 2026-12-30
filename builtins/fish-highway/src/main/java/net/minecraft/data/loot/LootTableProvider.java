@@ -114,8 +114,6 @@ public class LootTableProvider implements DataProvider {
     private static void validateEntry(CachedOutput cache, Identifier id, String path, LootPoolEntryContainer entry) {
         if (entry instanceof LootItem item) {
             cache.item(id, path + ".name", item.itemId());
-        } else if (entry instanceof TagEntry tag) {
-            cache.registry(id, path + ".name", "item", tag.tag().identifier(), true, false);
         } else if (entry instanceof NestedLootTable nested) {
             nested.contents().ifRight(inline -> validateReferences(cache, id, inline));
         } else if (entry instanceof CompositeEntryBase composite) {

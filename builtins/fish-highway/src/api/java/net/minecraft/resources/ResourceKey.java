@@ -11,6 +11,10 @@ import java.util.WeakHashMap;
 
 /** The name of an entry, scoped to the registry that owns it. */
 public final class ResourceKey<T> {
+    public static final Codec<ResourceKey<? extends Registry<?>>> REGISTRY_CODEC = Identifier.CODEC
+            .xmap(ResourceKey::createRegistryKey, ResourceKey::identifier);
+    public static final net.minecraft.network.codec.StreamCodec<io.netty.buffer.ByteBuf, ResourceKey<? extends Registry<?>>> REGISTRY_STREAM_CODEC =
+            Identifier.STREAM_CODEC.map(ResourceKey::createRegistryKey, ResourceKey::identifier);
     private static final Identifier ROOT = Identifier.withDefaultNamespace("root");
     private static final WeakHashMap<ResourceKey<?>, WeakReference<ResourceKey<?>>> KEYS = new WeakHashMap<>();
 
@@ -31,7 +35,7 @@ public final class ResourceKey<T> {
         return create(ROOT, id);
     }
 
-    public static <T> ResourceKey<T> create(ResourceKey<? extends Registry<T>> registry, Identifier id) {
+    public static <T> ResourceKey<T> create(ResourceKey<? extends Registry<? extends T>> registry, Identifier id) {
         return create(registry.identifier(), id);
     }
 

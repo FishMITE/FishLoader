@@ -19,9 +19,9 @@ public final class ComponentSerialization {
 
     private ComponentSerialization() {}
 
-    private static final class Frozen {
-        static final NbtOps OPS = NbtOps.withRegistries(RegistryOps.json(
-                MATERIAL, BLOCK, BLOCK_ENTITY_TYPE, CURSE, DATA_COMPONENT_TYPE, ENCHANTMENT, ENTITY_TYPE, ITEM, POTION, FLUID));
+    private static RegistryOps<NBTBase> ops() {
+        var lookup = org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload.currentRegistries();
+        return RegistryOps.create(NbtOps.withRegistries(RegistryOps.forLookup(lookup)), lookup);
     }
 
     public static void write(NBTTagCompound root, DataComponentPatch patch) {
@@ -50,7 +50,7 @@ public final class ComponentSerialization {
     }
 
     private static <T> NBTBase encode(DataComponentType<T> type, DataComponentPatch patch) {
-        var tag = type.codec().encodeStart(Frozen.OPS, patch.get(type).orElseThrow()).getOrThrow();
+        var tag = type.codec().encodeStart(ops(), patch.get(type).orElseThrow()).getOrThrow();
         if (tag instanceof NBTTagEnd) throw new IllegalArgumentException("Cannot store an end tag");
         return tag.copy();
     }
@@ -88,7 +88,7 @@ public final class ComponentSerialization {
     }
 
     private static <T> void decode(DataComponentPatch.Builder patch, DataComponentType<T> type, NBTBase tag) {
-        patch.set(type, type.codec().parse(Frozen.OPS, tag).getOrThrow());
+        patch.set(type, type.codec().parse(ops(), tag).getOrThrow());
     }
 
     private static RegistrySerializationException failure(NBTTagCompound root, String name, RuntimeException cause) {

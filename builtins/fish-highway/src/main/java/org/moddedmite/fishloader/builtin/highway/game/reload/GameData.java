@@ -17,16 +17,21 @@ public record GameData(LootPacks.State loot, BiomeRules biomes, BiomeRules gener
                 ModifierReport report, CraftingPacks.State recipes, AdvancementPacks.State advancements) {
     static GameData prepare(HighwayResourceManager resources, ConditionDiagnostics report, BiomeRules generation,
                             net.minecraft.core.HolderLookup.Provider lookup, net.minecraft.server.ReloadableServerResources session) throws IOException {
-        var modifiers = ModifierPacks.prepare(resources, report, lookup);
-        var biomes = new BiomeRules(modifiers, resources);
-        var structures = new StructureRules(modifiers, resources);
-        var loot = LootPacks.prepare(resources, modifiers, report, lookup);
+        if (session == null) lookup = DatapackRegistries.INSTANCE.startupWorldgen(resources, lookup);
+        var context = session == null
+                ? org.moddedmite.fishloader.builtin.highway.game.resources.DataFiles.conditions(lookup, true)
+                : new net.neoforged.neoforge.common.conditions.ConditionalOps<>(com.mojang.serialization.JsonOps.INSTANCE,
+                        (net.minecraft.core.HolderLookup.Provider) session.getConditionContext().registries(), session.getConditionContext());
+        var modifiers = ModifierPacks.prepare(resources, report, context);
+        var biomes = new BiomeRules(modifiers, resources, lookup.registryOrThrow(net.minecraft.core.registries.Registries.BIOME));
+        var structures = new StructureRules(modifiers, lookup.registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE));
+        var loot = LootPacks.prepare(resources, modifiers, report, lookup, context);
         if (session != null) {
             session.installLootTables(loot.registry());
             session.installReloadableRegistries(loot.holder());
         }
         var recipes = CraftingPacks.prepare(resources, report, lookup, session);
-        var advancements = AdvancementPacks.prepare(resources, report, recipes);
+        var advancements = AdvancementPacks.prepare(resources, report, recipes, context);
         var fixed = generation == null ? biomes : generation;
         return new GameData(loot, biomes, fixed, structures, new ModifierReport(modifiers, biomes.pendingGeneration(fixed)), recipes, advancements);
     }

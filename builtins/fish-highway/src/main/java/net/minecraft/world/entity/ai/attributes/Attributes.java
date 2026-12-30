@@ -11,7 +11,7 @@ public final class Attributes {
     private static Holder<Attribute> bind(String path, Attribute attribute) {
         var id = Identifier.withDefaultNamespace(path);
         Registry.register(ATTRIBUTE, id, attribute);
-        return ATTRIBUTE.getHolder(id).orElseThrow();
+        return ATTRIBUTE.get(id).orElseThrow();
     }
     public static final Holder<Attribute> MAX_HEALTH = bind("max_health", SharedMonsterAttributes.maxHealth);
     public static final Holder<Attribute> FOLLOW_RANGE = bind("follow_range", SharedMonsterAttributes.followRange);

@@ -12,8 +12,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import java.util.zip.ZipFile;
-import java.util.function.Predicate;
 import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.PackResources;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.resources.IoSupplier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.event.AddPackFindersEvent;
@@ -25,9 +27,58 @@ import org.moddedmite.fishloader.api.event.ModEvents;
 public final class HighwayResourceManager implements ResourceManager {
     private HighwayResourceManager() {}
 
+    public static HighwayResourceManager worldgenTags(Map<Identifier, List<String>> stacks) throws IOException {
+        var manager = new HighwayResourceManager();
+        for (var stack : stacks.entrySet()) {
+            var id = stack.getKey();
+            manager.priority = 0;
+            for (var json : stack.getValue()) {
+                String pack = "worldgen/" + manager.priority++;
+                manager.count(pack);
+                manager.add(pack, id.getNamespace() + "/" + id.getPath(), json.getBytes(StandardCharsets.UTF_8));
+            }
+        }
+        return manager;
+    }
+
     private static final int FILE_LIMIT = 8 << 20, TOTAL_LIMIT = 128 << 20, ENTRY_LIMIT = 100_000;
 
-    public static final class FileResource implements Resource {
+    private final Map<String, IndexedPack> sources = new LinkedHashMap<>();
+
+    private final class IndexedPack implements PackResources {
+        private final String name;
+        private final Map<Identifier, FileResource> files = new TreeMap<>();
+
+        IndexedPack(String name) { this.name = name; }
+        public String packId() { return name; }
+        public Optional<net.minecraft.server.packs.repository.KnownPack> knownPackInfo() { return Optional.empty(); }
+        public void close() {} // Snapshots own byte arrays, not open files.
+        public IoSupplier<InputStream> getRootResource(String... path) { return null; }
+        public <T> T getMetadataSection(net.minecraft.server.packs.metadata.MetadataSectionType<T> type) { return null; }
+        public IoSupplier<InputStream> getResource(PackType type, Identifier id) {
+            var file = files.get(id);
+            return type == PackType.SERVER_DATA && file != null ? file::open : null;
+        }
+        public Set<String> getNamespaces(PackType type) {
+            return type == PackType.SERVER_DATA ? namespaces(files.keySet()) : Set.of();
+        }
+        public void listResources(PackType type, String namespace, String directory, ResourceOutput output) {
+            if (type != PackType.SERVER_DATA) return;
+            files.forEach((id, file) -> {
+                if (id.getNamespace().equals(namespace) && (directory.isEmpty() || id.getPath().startsWith(directory + "/")))
+                    output.accept(id, file::open);
+            });
+        }
+    }
+
+    private static Set<String> namespaces(Set<Identifier> keys) {
+        return keys.stream().map(Identifier::getNamespace).collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
+    @Override public Set<String> getNamespaces() { return namespaces(stacks.keySet()); }
+    @Override public java.util.stream.Stream<PackResources> listPacks() { return sources.values().stream().map(p -> p); }
+
+    public static final class FileResource extends Resource {
         final String pack;
         final Identifier location;
         final int priority;
@@ -37,8 +88,10 @@ public final class HighwayResourceManager implements ResourceManager {
         public String decision() { return decision; }
         public void recordCondition(boolean active) { decision = active ? "active" : "condition_false"; }
 
-        FileResource(String pack, Identifier location, int priority, byte[] bytes) {
-            this.pack = pack;
+        FileResource(IndexedPack source, Identifier location, int priority, byte[] bytes) {
+            super(source, () -> new ByteArrayInputStream(bytes));
+            source.files.put(location, this);
+            this.pack = source.packId();
             this.location = location;
             this.priority = priority;
             this.bytes = bytes;
@@ -59,7 +112,7 @@ public final class HighwayResourceManager implements ResourceManager {
         @Override public String sourcePackId() { return pack; }
         @Override public InputStream open() { return new ByteArrayInputStream(bytes); }
 
-        @Override public com.google.gson.JsonObject readJson() throws IOException {
+        public com.google.gson.JsonObject readJson() throws IOException {
             try (var reader = reader()) {
                 return DataFiles.readObject(reader);
             } catch (IOException | RuntimeException ex) {
@@ -78,7 +131,28 @@ public final class HighwayResourceManager implements ResourceManager {
     private final List<Root> selection = new ArrayList<>();
     public List<Root> selection() { return List.copyOf(selection); }
 
-    private void damageDefaults() throws IOException {
+    // Stable R196 projections, also the lowest-priority is_overworld definition.
+    public static final List<String> OVERWORLD_BIOMES = List.of(("ocean plains desert windswept_hills forest taiga swamp river frozen_ocean frozen_river " +
+                "snowy_plains ice_mountains beach desert_hills forest_hills taiga_hills extreme_hills_edge " +
+                "jungle jungle_hills mite:desert_river mite:jungle_river mite:swamp_river").split(" "));
+
+    private void defaults() throws IOException {
+        var biomes = new com.google.gson.JsonArray();
+        for (var name : OVERWORLD_BIOMES) {
+            biomes.add(name);
+            var id = Identifier.parse(name);
+            var value = new JsonObject();
+            value.addProperty("fish:legacy_biome", id.toString());
+            add("fish-highway", id.getNamespace() + "/worldgen/biome/" + id.getPath() + ".json",
+                    value.toString().getBytes(StandardCharsets.UTF_8));
+        }
+        add("fish-highway", "minecraft/worldgen/structure/swamp_hut.json",
+                "{\"fish:legacy_structure\":\"swamp_hut\"}".getBytes(StandardCharsets.UTF_8));
+        var overworld = new JsonObject();
+        overworld.add("values", biomes);
+        add("fish-highway", "minecraft/tags/worldgen/biome/is_overworld.json",
+                overworld.toString().getBytes(StandardCharsets.UTF_8));
+
         for (var name : List.of("water","lava","swimmable")) {
             var json = new JsonObject();
             var values = new com.google.gson.JsonArray();
@@ -112,7 +186,7 @@ public final class HighwayResourceManager implements ResourceManager {
 
     public static HighwayResourceManager reopen(List<Root> selection) throws IOException {
         var index = new HighwayResourceManager();
-        index.damageDefaults();
+        index.defaults();
         for (var root : selection) {
             if (root.modData) index.mod(root.pack, root.path);
             else {
@@ -135,17 +209,17 @@ public final class HighwayResourceManager implements ResourceManager {
         return stack == null ? Optional.empty() : Optional.of(stack.getLast());
     }
 
-    @Override public Map<Identifier, Resource> listResources(String directory, Predicate<Identifier> filter) {
+    @Override public Map<Identifier, Resource> listResources(String directory, Selector filter) {
         var result = new TreeMap<Identifier, Resource>();
         listResourceStacks(directory, filter).forEach((id, files) -> result.put(id, files.getLast()));
         return Collections.unmodifiableMap(result);
     }
 
-    @Override public Map<Identifier, List<Resource>> listResourceStacks(String directory, Predicate<Identifier> filter) {
+    @Override public Map<Identifier, List<Resource>> listResourceStacks(String directory, Selector filter) {
         String prefix = directory.isEmpty() ? "" : directory + "/";
         var result = new TreeMap<Identifier, List<Resource>>();
         stacks.forEach((id, files) -> {
-            if (id.getPath().startsWith(prefix) && filter.test(id)) result.put(id, List.copyOf(files));
+            if (id.getPath().startsWith(prefix) && filter.isIncluded(id)) result.put(id, List.copyOf(files));
         });
         return Collections.unmodifiableMap(result);
     }
@@ -229,7 +303,7 @@ public final class HighwayResourceManager implements ResourceManager {
             json.getAsJsonObject(directory).entrySet().forEach(entry -> {
                 var id = Identifier.parse(entry.getKey());
                 var path = id.withPath(directory + "/" + id.getPath() + ".json");
-                resources.stacks.put(path, List.of(new FileResource("server", path, 0,
+                resources.stacks.put(path, List.of(new FileResource(resources.sources.get("server"), path, 0,
                         entry.getValue().toString().getBytes(StandardCharsets.UTF_8))));
             });
         }
@@ -244,7 +318,7 @@ public final class HighwayResourceManager implements ResourceManager {
 
     public static HighwayResourceManager read(Map<String,List<Path>> roots, List<Source> sources, Path save) throws IOException {
         var index = new HighwayResourceManager();
-        index.damageDefaults();
+        index.defaults();
         for (var source : sources) if (source.position() == Position.BOTTOM) index.extra(source);
         for (var mod : roots.entrySet()) {
             index.claim(mod.getKey());
@@ -260,6 +334,7 @@ public final class HighwayResourceManager implements ResourceManager {
     }
 
     private void claim(String id) throws IOException {
+        sources.computeIfAbsent(id, IndexedPack::new);
         if (!packs.add(id)) throw new IOException("Duplicate data pack " + id);
     }
 
@@ -380,6 +455,6 @@ public final class HighwayResourceManager implements ResourceManager {
             throw new IOException("Invalid resource " + pack + " " + name);
         if (data.length > FILE_LIMIT || (bytes += data.length) > TOTAL_LIMIT)
             throw new IOException("Resource byte limit exceeded at " + pack + " " + name);
-        stacks.computeIfAbsent(id, ignored -> new ArrayList<>()).add(new FileResource(pack, id, priority, data));
+        stacks.computeIfAbsent(id, ignored -> new ArrayList<>()).add(new FileResource(sources.computeIfAbsent(pack, IndexedPack::new), id, priority, data));
     }
 }

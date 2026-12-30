@@ -10,7 +10,6 @@ import com.google.gson.stream.JsonToken;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.Identifier;
-import net.neoforged.neoforge.common.conditions.ConditionContext;
 import net.neoforged.neoforge.common.conditions.ConditionalOps;
 import org.moddedmite.fishloader.api.Loader;
 import org.moddedmite.fishloader.builtin.highway.api.diagnostics.ConditionDiagnostics;
@@ -35,7 +34,7 @@ public final class DataFiles {
     }
 
     public static ConditionalOps<JsonElement> conditions(HolderLookup.Provider lookup, boolean tagsAvailable) {
-        var context = new ConditionContext(lookup, Loader.getInstance()::hasMod, tagsAvailable);
+        var context = new ReloadConditions(lookup, Loader.getInstance()::hasMod, tagsAvailable);
         return new ConditionalOps<>(JsonOps.INSTANCE, lookup, context);
     }
 

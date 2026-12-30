@@ -22,7 +22,7 @@ public final class MiteDataComponents {
     }
     public static final DataComponentType<Material> MATERIAL = DataComponentType.<Material>builder()
             .persistent(Identifier.CODEC.xmap(id -> BuiltInRegistries.MATERIAL.getValueOrThrow(id), MiteDataComponents::key))
-            .networkSynchronized(Identifier.STREAM_CODEC.map(id -> BuiltInRegistries.MATERIAL.getValueOrThrow(id),
+            .networkSynchronized(Identifier.IO_CODEC.map(id -> BuiltInRegistries.MATERIAL.getValueOrThrow(id),
                     MiteDataComponents::key)).build();
     public static final DataComponentType<Integer> HARVEST_LEVEL = DataComponents.integer(0, Integer.MAX_VALUE);
     public static final DataComponentType<Integer> HARVEST_REQUIREMENTS = DataComponents.integer(0, Integer.MAX_VALUE);
@@ -64,7 +64,7 @@ public final class MiteDataComponents {
                 try { return DataResult.success(EnumQuality.valueOf(name)); }
                 catch (IllegalArgumentException ex) { return DataResult.error(() -> "Unknown quality " + name); }
             }, EnumQuality::name))
-            .networkSynchronized(ByteBufCodecs.stringUtf8(32).map(EnumQuality::valueOf, EnumQuality::name)).build();
+            .networkSynchronized(ByteBufCodecs.ioStringUtf8(32).map(EnumQuality::valueOf, EnumQuality::name)).build();
 
     static void definitions(java.util.function.BiConsumer<String, DataComponentType<?>> define) {
         define.accept("mite:nutrition", NUTRITION);

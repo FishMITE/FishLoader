@@ -87,7 +87,7 @@ public record EnchantmentDefinition(String description, Targets supportedItems, 
         }
 
         private <T> boolean matches(Registry<T> registry, Identifier id) {
-            return tag.isEmpty() ? ids.contains(id) : registry.getHolder(id)
+            return tag.isEmpty() ? ids.contains(id) : registry.get(id)
                     .map(h -> h.is(TagKey.create(registry.key(), tag.get()))).orElse(false);
         }
     }
@@ -104,13 +104,13 @@ public record EnchantmentDefinition(String description, Targets supportedItems, 
                         errors.put(key, new IllegalArgumentException("Unknown item " + item));
             for (var targets : List.of(def.supportedItems, def.primaryItems.orElse(Targets.EMPTY)))
                 targets.tag.ifPresent(tag -> {
-                    if (BuiltInRegistries.ITEM.getTag(TagKey.create(BuiltInRegistries.ITEM.key(), tag)).isEmpty())
+                    if (BuiltInRegistries.ITEM.get(TagKey.create(BuiltInRegistries.ITEM.key(), tag)).isEmpty())
                         errors.put(key, new IllegalArgumentException("Unknown item tag #" + tag));
                 });
             def.exclusiveSet.tag.ifPresent(tag -> {
                 var legacy = BuiltInRegistries.ENCHANTMENT;
-                if (registry.getTag(TagKey.create(registry.key(), tag)).isEmpty()
-                        && legacy.getTag(TagKey.create(legacy.key(), tag)).isEmpty())
+                if (registry.get(TagKey.create(registry.key(), tag)).isEmpty()
+                        && legacy.get(TagKey.create(legacy.key(), tag)).isEmpty())
                     errors.put(key, new IllegalArgumentException("Unknown enchantment tag #" + tag));
             });
             for (var other : def.exclusiveSet.ids)

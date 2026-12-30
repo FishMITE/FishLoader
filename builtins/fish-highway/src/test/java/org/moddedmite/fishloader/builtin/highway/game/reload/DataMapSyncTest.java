@@ -32,12 +32,17 @@ class DataMapSyncTest {
         var server = new MappedRegistry.DataMaps.Batch();
         String value = "火".repeat(25000);
         server.put(registry, type, Map.of(id, value));
-        var frames = new ArrayList<byte[]>();
-        DataMapSync.frames(DataMapSync.encode(lookup, List.of(type), server), frames::add);
-        var receiver = new DataMapSync();
-        assertThrows(IllegalArgumentException.class, () -> receiver.append(frames.get(1)));
-        for (var frame : frames.subList(0,frames.size()-1)) assertNull(receiver.append(frame));
-        var bytes = receiver.append(frames.getLast());
+        var bytes = DataMapSync.encode(lookup, List.of(type), server);
+        var data = new ReloadWire.Snapshot(new ReloadWire.Version(UUID.randomUUID(), 1,
+                org.moddedmite.fishloader.builtin.highway.game.resources.DataFiles.digest(bytes)), bytes);
+        var receiver = new ReloadWire();
+        assertThrows(IllegalArgumentException.class, () -> receiver.accept(data.frame(ReloadWire.PART)));
+        ReloadWire.Snapshot received = null;
+        for (int offset = 0; offset < bytes.length; offset += ReloadWire.PART) {
+            assertNull(received);
+            received = receiver.accept(data.frame(offset));
+        }
+        assertArrayEquals(bytes, received.body());
         var local = new MappedRegistry.DataMaps.Batch();
         local.put(registry, type, Map.of(id, "local"));
         var decoded = DataMapSync.decode(lookup, List.of(type,other), local, bytes);

@@ -134,6 +134,51 @@ final class BuiltinBoundaries {
                     && source.reader.getClassName().equals("net/neoforged/neoforge/common/conditions/ICondition")
                     && (name.equals("com.google.gson.JsonElement") || name.equals("com.google.gson.JsonObject")
                     || name.equals("com.google.gson.JsonParseException"))) return null;
+            if (source.module.id().equals("fish-highway")) {
+                String owner = source.reader.getClassName();
+                if (owner.equals("net/minecraft/server/packs/repository/KnownPack") && name.equals("com.mojang.datafixers.util.Function3")) return null;
+                if (owner.startsWith("net/minecraft/network/codec/StreamCodec")
+                        && (name.startsWith("com.mojang.datafixers.util.Function") || name.equals("com.google.common.base.Suppliers")
+                        || name.equals("com.google.common.base.Supplier"))) return null;
+                if ((owner.equals("net/minecraft/core/MappedRegistry") || owner.startsWith("net/minecraft/core/MappedRegistry$"))
+                        && (name.equals("com.google.common.collect.ImmutableMap")
+                        || name.equals("com.google.common.collect.ImmutableMap$Builder")
+                        || name.equals("com.google.common.collect.ImmutableCollection"))) return null;
+                if (owner.startsWith("net/minecraft/core/component/DataComponentLookup")
+                        && (name.startsWith("com.google.common.collect.ImmutableMultimap")
+                        || name.equals("com.google.common.collect.Multimap"))) return null;
+                if (owner.equals("net/minecraft/util/DependencySorter")
+                        && (name.equals("com.google.common.collect.Multimap")
+                        || name.equals("com.google.common.collect.HashMultimap"))) return null;
+                if (owner.equals("net/minecraft/core/HolderGetter") && name.equals("com.mojang.datafixers.DataFixUtils")) return null;
+                if (owner.equals("net/minecraft/util/StrictJsonParser") && name.startsWith("com.google.gson.")) return null;
+                if (owner.startsWith("net/minecraft/server/packs/resources/Resource") && name.startsWith("com.google.gson.")) return null;
+                if ((owner.equals("net/minecraft/core/HolderLookup$Provider") || owner.equals("net/minecraft/resources/RegistryOps")
+                        || owner.equals("net/minecraft/tags/TagLoader")) && name.equals("com.google.gson.JsonElement")) return null;
+                if ((owner.equals("net/minecraft/server/packs/repository/KnownPack") || owner.startsWith("net/minecraft/network/") || owner.equals("net/minecraft/resources/Identifier")
+                        || owner.equals("net/minecraft/resources/ResourceKey") || owner.equals("net/minecraft/tags/TagKey") || owner.startsWith("net/minecraft/tags/TagNetworkSerialization"))
+                        && (name.startsWith("io.netty.buffer.") || name.equals("io.netty.handler.codec.EncoderException")
+                        || name.equals("io.netty.handler.codec.DecoderException"))) return null;
+                if (owner.equals("net/minecraft/core/Holder$Reference")
+                        && (name.equals("it.unimi.dsi.fastutil.objects.ReferenceSet")
+                        || name.equals("it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet"))) return null;
+                if (owner.equals("net/minecraft/world/flag/FeatureFlagSet") && name.equals("it.unimi.dsi.fastutil.HashCommon")) return null;
+                if (owner.startsWith("net/minecraft/tags/TagNetworkSerialization")
+                        && name.startsWith("it.unimi.dsi.fastutil.ints.")) return null;
+                if (owner.equals("net/minecraft/tags/TagKey")
+                        && (name.equals("com.google.common.collect.Interner")
+                        || name.equals("com.google.common.collect.Interners"))) return null;
+                // RecordCodecBuilder uses the DFU applicative products for two and three fields.
+                if ((owner.equals("net/minecraft/tags/TagEntry") || owner.equals("net/minecraft/tags/TagFile")
+                        || owner.equals("net/minecraft/advancements/predicates/TagPredicate")
+                        || owner.equals("net/neoforged/neoforge/registries/holdersets/NotHolderSet$Type"))
+                        && switch (name) {
+                            case "com.mojang.datafixers.Products", "com.mojang.datafixers.Products$P2",
+                                 "com.mojang.datafixers.Products$P3", "com.mojang.datafixers.kinds.App",
+                                 "com.mojang.datafixers.kinds.Applicative", "com.mojang.datafixers.util.Function3" -> true;
+                            default -> false;
+                        }) return null;
+            }
             if (source.module.id().equals("fish-highway") && (name.startsWith("com.mojang.serialization.")
                     || name.equals("com.mojang.datafixers.util.Pair") || name.equals("com.mojang.datafixers.util.Either"))) {
                 return null;

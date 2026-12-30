@@ -53,11 +53,13 @@ public final class DataMapLayers {
 
         public void stage(MappedRegistry.DataMaps.Batch batch) { batch.put(registry, type, values); }
 
-        void resolve(Either<TagKey<R>, ResourceKey<R>> source, boolean required, Consumer<ResourceKey<R>> action) {
+        void resolve(ConditionalOps<?> ops, Either<TagKey<R>, ResourceKey<R>> source, boolean required, Consumer<ResourceKey<R>> action) {
             source.ifLeft(tag -> {
                 if (required && type instanceof AdvancedDataMapType<R, T, ?> advanced && !advanced.supportsTags())
                     throw new IllegalArgumentException(type.id() + ": " + advanced.getNoTagsReason());
-                for (var holder : registry.getTagOrEmpty(tag)) action.accept(holder.unwrapKey().orElseThrow());
+                var members = ops.conditionContext() instanceof net.neoforged.neoforge.common.conditions.ConditionContext context
+                        ? context.getTag(tag) : registry.getTagOrEmpty(tag);
+                for (var holder : members) action.accept(holder.unwrapKey().orElseThrow());
             }).ifRight(key -> {
                 if (registry.containsKey(key)) action.accept(registry.resolve(key));
                 else if (required) throw new IllegalArgumentException("Unknown target " + key + " for " + type.id());
@@ -77,16 +79,16 @@ public final class DataMapLayers {
             }
             // Tags first, then explicit IDs. JSON member order is irrelevant.
             var keys = new ArrayList<>(file.values().keySet());
-            keys.sort(Comparator.comparing(k -> k.map(t -> "#" + t.identifier(), id -> "@" + id.identifier())));
+            keys.sort(Comparator.comparing(k -> k.map(t -> "#" + t.location(), id -> "@" + id.identifier())));
             for (var source : keys) {
                 var entry = file.values().get(source);
-                String selector = source.map(t -> "#" + t.identifier(), k -> k.identifier().toString());
+                String selector = source.map(t -> "#" + t.location(), k -> k.identifier().toString());
                 if (entry.isEmpty()) {
                     trace.accept(new Change(selector, selector, "skip"));
                     continue;
                 }
                 var incoming = entry.get().carrier();
-                resolve(source, true, key -> {
+                resolve(ops, source, true, key -> {
                     var previous = values.get(key);
                     var value = previous == null || incoming.replace() ? incoming.value()
                             : merger.merge(registry, sources.get(key), previous, source, incoming.value());
@@ -97,12 +99,12 @@ public final class DataMapLayers {
                 });
             }
             for (var removal : file.removals()) {
-                resolve(removal.key(), false, key -> {
+                resolve(ops, removal.key(), false, key -> {
                     var previous = values.get(key);
                     if (previous == null) return;
                     var rest = removal.remover().flatMap(r -> r.remove(previous, registry, sources.get(key),
                             registry.getValueOrThrow(key)));
-                    trace.accept(new Change(key.identifier().toString(), removal.key().map(t -> "#" + t.identifier(),
+                    trace.accept(new Change(key.identifier().toString(), removal.key().map(t -> "#" + t.location(),
                             k -> k.identifier().toString()), rest.isPresent() ? "partial_remove" : "remove"));
                     if (rest.isPresent()) values.put(key, rest.get());
                     else {

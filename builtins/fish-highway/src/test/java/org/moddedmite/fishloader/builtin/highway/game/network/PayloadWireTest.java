@@ -19,7 +19,7 @@ class PayloadWireTest {
     }
     private static final Identifier ID = Message.TYPE.id();
     private static final Registration<Message> ENTRY = new Registration<>("example", Message.TYPE,
-            ByteBufCodecs.STRING_UTF8.map(Message::new, Message::text), "1", false, Direction.SERVERBOUND,
+            ByteBufCodecs.IO_STRING_UTF8.map(Message::new, Message::text), "1", false, Direction.SERVERBOUND,
             HandlerThread.MAIN, (msg, ctx) -> {}, HandlerThread.MAIN, null, false);
     private static final Map<Identifier,Registration<?>> ENTRIES = Map.of(ID, ENTRY);
 

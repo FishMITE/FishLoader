@@ -18,7 +18,7 @@ public record CustomDisplayIngredient(Ingredient base, SlotDisplay display) impl
             SlotDisplay.CODEC.fieldOf("display").forGetter(CustomDisplayIngredient::display)
     ).apply(b, CustomDisplayIngredient::new));
     public static final StreamCodec<RegistryFriendlyByteBuf,CustomDisplayIngredient> STREAM_CODEC = StreamCodec.composite(
-            Ingredient.STREAM_CODEC, CustomDisplayIngredient::base, SlotDisplay.STREAM_CODEC, CustomDisplayIngredient::display, CustomDisplayIngredient::new);
+            Ingredient.CONTENTS_STREAM_CODEC, CustomDisplayIngredient::base, SlotDisplay.STREAM_CODEC, CustomDisplayIngredient::display, CustomDisplayIngredient::new);
     public static final IngredientType<CustomDisplayIngredient> TYPE = new IngredientType<>(CODEC, STREAM_CODEC);
     public static Ingredient of(Ingredient base, SlotDisplay display) {
         return new CustomDisplayIngredient(base, display).toVanilla();

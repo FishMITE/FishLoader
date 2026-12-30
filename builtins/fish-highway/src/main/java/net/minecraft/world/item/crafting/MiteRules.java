@@ -33,10 +33,10 @@ public final class MiteRules {
         public boolean effective(boolean original) {
             var profile = tool.get(DataComponents.TOOL);
             if (profile == null && nativeValues(tool.getItem()).has(DataComponents.TOOL)) return false;
-            if (profile != null && !profile.blocks().isEmpty()) {
+            if (profile != null && !profile.rules().isEmpty()) {
                 var block = state.getBlock();
                 int base = tool.getItem() instanceof ItemTool t ? t.getMaterialHarvestLevel() : 0;
-                original = profile.matches(block) && level(base) >= requiredLevel(block.getMinHarvestLevel(state.getMetadata()));
+                original = !state.isAir() && profile.isCorrectForDrops(state) && level(base) >= requiredLevel(block.getMinHarvestLevel(state.getMetadata()));
             }
             return skilled() && item(tool).isToolEffective(this, original);
         }
@@ -53,7 +53,7 @@ public final class MiteRules {
         public float speed(float original, boolean effective) {
             var profile = tool.get(DataComponents.TOOL);
             if (profile != null && effective && !profile.equals(nativeValues(tool.getItem()).get(DataComponents.TOOL)))
-                original = profile.speed();
+                original = profile.getMiningSpeed(state);
             float adjusted = item(tool).getToolEfficiency(this, original);
             return Float.isFinite(adjusted) ? Math.max(0, adjusted) : original;
         }
@@ -215,7 +215,7 @@ public final class MiteRules {
         var profile = stack.get(DataComponents.TOOL);
         if (profile == null) return 0;
         int wear = profile.damagePerBlock();
-        if (wear < 0) wear = stack.getItem() instanceof ItemTool tool ? tool.getToolDecayFromBreakingBlock(info) : 0;
+        if (profile == nativeValues(stack.getItem()).get(DataComponents.TOOL)) wear = stack.getItem() instanceof ItemTool tool ? tool.getToolDecayFromBreakingBlock(info) : 0;
         return Math.max(0, item(stack).getHarvestWear(stack, info, wear));
     }
 

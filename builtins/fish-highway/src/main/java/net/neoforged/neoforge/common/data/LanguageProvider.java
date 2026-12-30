@@ -88,7 +88,7 @@ public abstract class LanguageProvider implements DataProvider {
         }
     }
     public void add(TagKey<?> tag, String value) {
-        add(key("tag." + tag.registry().identifier().toShortLanguageKey().replace('/', '.'), tag.identifier()), value);
+        add(key("tag." + tag.registry().identifier().toShortLanguageKey().replace('/', '.'), tag.location()), value);
     }
     public void addBlock(Supplier<? extends Block> block, String value) { add(block.get(), value); }
     public void addItem(Supplier<? extends Item> item, String value) { add(item.get(), value); }

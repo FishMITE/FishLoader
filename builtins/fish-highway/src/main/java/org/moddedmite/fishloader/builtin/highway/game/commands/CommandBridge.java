@@ -31,7 +31,7 @@ public final class CommandBridge {
         Commands.CommandSelection selection = server != null && server.isDedicatedServer()
                 ? Commands.CommandSelection.DEDICATED
                 : Commands.CommandSelection.INTEGRATED;
-        return new Commands(selection, CommandBuildContext.builtin());
+        return new Commands(selection, org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload::currentRegistries);
     }
 
     public static SuggestionBox buildCombinedSuggestionBox(Commands commands, CommandHandler handler) {

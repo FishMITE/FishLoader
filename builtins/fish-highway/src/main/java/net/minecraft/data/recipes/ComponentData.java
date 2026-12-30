@@ -27,7 +27,7 @@ public final class ComponentData {
         }
     }
 
-    private final JsonOps ops;
+    private final com.mojang.serialization.DynamicOps<com.google.gson.JsonElement> ops;
 
     public ComponentData() { ops = JsonOps.INSTANCE; }
 

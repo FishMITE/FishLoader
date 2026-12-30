@@ -6,7 +6,7 @@ import com.mojang.serialization.MapCodec;
 import net.minecraft.world.item.enchantment.*;
 import net.minecraft.world.level.block.WorkbenchTier;
 
-import org.moddedmite.fishloader.builtin.highway.game.resources.HighwayTags;
+import org.moddedmite.fishloader.builtin.highway.game.resources.StartupTags;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.Block;
@@ -87,11 +87,6 @@ public final class BuiltInRegistries {
                     || key.equals(Registries.ENCHANTMENT) || key.equals(Registries.CURSE);
         }
 
-        private Runnable prepareTags(HighwayTags.Startup startup) {
-            var definitions = startup.load(this);
-            return () -> bindTags(definitions);
-        }
-
         @Override
         public void validateWrite(ResourceKey<T> name) {
             RegistryBootstrap.checkWritable();
@@ -109,18 +104,18 @@ public final class BuiltInRegistries {
 
     public static final Registry<DataComponentPredicate.Type<?>> DATA_COMPONENT_PREDICATE_TYPE =
             new GameRegistry<>(Registries.DATA_COMPONENT_PREDICATE_TYPE) {
-                @Override public void register(ResourceKey<DataComponentPredicate.Type<?>> key, DataComponentPredicate.Type<?> value) {
+                @Override public net.minecraft.core.Holder.Reference<DataComponentPredicate.Type<?>> register(ResourceKey<DataComponentPredicate.Type<?>> key, DataComponentPredicate.Type<?> value, net.minecraft.core.RegistrationInfo info) {
                     if (value instanceof DataComponentPredicate.NamedType<?> named && !named.id().equals(key.identifier()))
                         throw new IllegalArgumentException("Predicate name differs from registration: " + named.id());
-                    super.register(key, value);
+                    return super.register(key, value, info);
                 }
             };
     public static final Registry<DataComponentType<?>> DATA_COMPONENT_TYPE =
             new GameRegistry<>(Registries.DATA_COMPONENT_TYPE) {
-                @Override public void register(ResourceKey<DataComponentType<?>> key, DataComponentType<?> value) {
+                @Override public net.minecraft.core.Holder.Reference<DataComponentType<?>> register(ResourceKey<DataComponentType<?>> key, DataComponentType<?> value, net.minecraft.core.RegistrationInfo info) {
                     if (value.declaredId() != null && !value.declaredId().equals(key.identifier()))
                         throw new IllegalArgumentException("Component name differs from registration: " + value.declaredId());
-                    super.register(key, value);
+                    return super.register(key, value, info);
                 }
             };
 
@@ -165,27 +160,29 @@ public final class BuiltInRegistries {
         }
 
         @Override
-        public void register(ResourceKey<EntityType<?>> name, EntityType<?> value) {
+        public net.minecraft.core.Holder.Reference<EntityType<?>> register(ResourceKey<EntityType<?>> name, EntityType<?> value, net.minecraft.core.RegistrationInfo info) {
             if (!name.equals(value.key())) throw new IllegalArgumentException("Expected " + value.key() + ", got " + name);
             if (value.implementation() != null) {
                 validateWrite(name);
                 EntityBindings.validate(value);
             }
-            super.register(name, value);
+            var holder = super.register(name, value, info);
             if (value.implementation() != null) EntityBindings.bind(value);
+            return holder;
         }
     };
 
     public static final Registry<BlockEntityType<?>> BLOCK_ENTITY_TYPE = new GameRegistry<>(Registries.BLOCK_ENTITY_TYPE) {
         @Override
-        public void register(ResourceKey<BlockEntityType<?>> name, BlockEntityType<?> value) {
+        public net.minecraft.core.Holder.Reference<BlockEntityType<?>> register(ResourceKey<BlockEntityType<?>> name, BlockEntityType<?> value, net.minecraft.core.RegistrationInfo info) {
             if (!name.equals(value.key())) throw new IllegalArgumentException("Expected " + value.key() + ", got " + name);
             if (value.implementation() != null) {
                 validateWrite(name);
                 EntityBindings.validate(value);
             }
-            super.register(name, value);
+            var holder = super.register(name, value, info);
             if (value.implementation() != null) EntityBindings.bind(value);
+            return holder;
         }
     };
 
@@ -242,12 +239,6 @@ public final class BuiltInRegistries {
     /** Class initialization performs the binding on first use, including direct field access. */
     public static void bootStrap() {}
 
-    public static void bindStartupTags(HighwayTags.Startup startup) {
-        if (!RegistryBootstrap.freezing()) throw new IllegalStateException("Not freezing registries");
-        var bindings = java.util.List.<Registry<?>>of(MATERIAL, BLOCK, BLOCK_ENTITY_TYPE, CURSE, DATA_COMPONENT_TYPE, DATA_COMPONENT_PREDICATE_TYPE, ENCHANTMENT, ENTITY_TYPE, ITEM, POTION, FLUID)
-                .stream().map(table -> ((GameRegistry<?>) table).prepareTags(startup)).toList();
-        bindings.forEach(Runnable::run);
-    }
 
     public static void freeze() {
         RegistryBootstrap.finish();

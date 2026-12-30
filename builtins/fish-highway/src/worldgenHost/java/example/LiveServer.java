@@ -18,11 +18,23 @@ import org.moddedmite.fishloader.builtin.highway.game.network.WorldgenChunkData;
 final class LiveServer {
     private final List<PlayerTravel.TravelTask> transfers = new ArrayList<>();
     private LiveStage stage = JOIN;
+    private int tagRevision;
+
+    private static void changeTags(int revision) throws IOException {
+        var file = Path.of("world/datapacks/live_tags/data/test/tags/damage_type/live.json");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, "{\"values\":[\"minecraft:" + (revision == 1 ? "drown" : "in_fire") + "\"]}");
+        org.moddedmite.fishloader.builtin.highway.api.diagnostics.ReloadDiagnostics.of(Packet.class).execute("run", "");
+    }
     private final Map<String,PlayerTravel.Position> home = new HashMap<>();
 
     static void install(Identifier markers,Identifier noise) {
         var test = new LiveServer();
-        NeoForge.EVENT_BUS.addListener(ServerStartedEvent.class,e -> signal("ready"));
+        NeoForge.EVENT_BUS.addListener(ServerStartedEvent.class,e -> {
+            try { changeTags(0); }
+            catch (IOException error) { throw new UncheckedIOException(error); }
+            signal("ready");
+        });
         NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class,e -> {
             try { test.tick(e,markers,noise); }
             catch (Exception | AssertionError ex) {
@@ -99,6 +111,16 @@ final class LiveServer {
                 if (!actual.equals(expected)) throw new AssertionError(name+" "+stage+" expected "+expected+" got "+actual);
             }
         }
+        if (stage == JOIN) {
+            for (String name : List.of("GridOne", "GridTwo"))
+                if (!Files.exists(Path.of("..", name, "tags-" + tagRevision))) return;
+            if (tagRevision < 2) {
+                changeTags(++tagRevision);
+                return;
+            }
+            System.out.println("Both clients verified tag login and two updates");
+        }
+        if (stage == REJOIN && !Files.exists(Path.of("../GridOne/tags-rejoin"))) return;
         System.out.println("Both clients verified stage "+stage);
         if (stage==RETURNED) {
             stage = stage.next();

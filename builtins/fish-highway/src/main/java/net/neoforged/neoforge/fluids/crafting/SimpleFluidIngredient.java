@@ -11,7 +11,7 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import static net.minecraft.core.registries.BuiltInRegistries.FLUID;
 
 public final class SimpleFluidIngredient extends FluidIngredient {
-    public static final Codec<SimpleFluidIngredient> CODEC = RegistryCodecs.homogeneousList(FLUID.key())
+    public static final Codec<SimpleFluidIngredient> CODEC = RegistryCodecs.holderSet(FLUID.key())
             .xmap(SimpleFluidIngredient::new, SimpleFluidIngredient::values);
     public static final FluidIngredientType<SimpleFluidIngredient> TYPE = new FluidIngredientType<>(
             CODEC.fieldOf("fluids"), ByteBufCodecs.holderSet(FLUID.key()).map(SimpleFluidIngredient::new, SimpleFluidIngredient::values));

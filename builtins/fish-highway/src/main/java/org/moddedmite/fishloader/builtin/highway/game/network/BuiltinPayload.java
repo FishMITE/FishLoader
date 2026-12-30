@@ -14,7 +14,7 @@ import org.moddedmite.fishloader.builtin.highway.api.BuiltinPayloadSender;
 public record BuiltinPayload(Type<BuiltinPayload> type, byte[] bytes) implements CustomPacketPayload {
     private static final String REQUEST = "fish:cmd_sug_req";
     private static final Map<String, Integer> LIMITS = Map.of(
-            "fish:advancements", 32000, "fish:datamaps", 30008, "fish:attachments", 30000,
+            "fish:advancements", 32000, "fish:attachments", 30000,
             "fish:reload", 28064, "fish:reload_ack", 56, "fish:progress", 32056,
             REQUEST, 29000, "fish:cmd_sug_res", 32766, BuiltinPayloadSender.TREE, 1048400);
 
@@ -42,8 +42,10 @@ public record BuiltinPayload(Type<BuiltinPayload> type, byte[] bytes) implements
                 in.readFully(bytes);
                 return new BuiltinPayload(type, bytes);
             });
-            if ((REQUEST.equals(channel) || channel.equals("fish:reload_ack"))) registrar.optional().playToServer(type, codec, BuiltinPayload::deliver);
-            else registrar.optional().largeClientbound().playToClient(type, codec, BuiltinPayload::deliver);
+            var binding = channel.startsWith("fish:reload") || channel.equals("fish:progress")
+                    ? registrar.versioned("2") : registrar.optional();
+            if (REQUEST.equals(channel) || channel.equals("fish:reload_ack")) binding.playToServer(type, codec, BuiltinPayload::deliver);
+            else binding.largeClientbound().playToClient(type, codec, BuiltinPayload::deliver);
         });
     }
 

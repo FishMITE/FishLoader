@@ -33,7 +33,7 @@ public record BlocksAttacksPredicate(Ints delay,
     public boolean matches(BlocksAttacks value) {
         return delay.matches(value.delay())
                 && (damageReductions.isEmpty() || damageReductions.get().test(value.damageReductions(), DamageReductionPredicate::matches))
-                && (bypassedBy.isEmpty() || bypassedBy.get().test(value.bypassedBy(), Objects::equals))
+                && (bypassedBy.isEmpty() || bypassedBy.get().test(value.bypassedBy().orElse(net.minecraft.core.HolderSet.empty()).stream().map(h -> h.unwrapKey().orElseThrow().identifier().toString()).toList(), Objects::equals))
                 && wearThreshold.matches(value.wearThreshold())
                 && wearBase.matches(value.wearBase())
                 && wearFactor.matches(value.wearFactor())

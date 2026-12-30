@@ -1,51 +1,54 @@
 package net.minecraft.tags;
 
+import com.google.common.collect.Interner;
+import com.google.common.collect.Interners;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
-import com.mojang.serialization.JavaOps;
+import java.util.Optional;
+import io.netty.buffer.ByteBuf;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 
-import java.util.Objects;
-import java.util.Optional;
+public record TagKey<T>(ResourceKey<? extends Registry<T>> registry, Identifier location) {
+    private static final Interner<TagKey<?>> VALUES = Interners.newWeakInterner();
 
-/** A tag name scoped to one registry type. Creating a key does not load its members. */
-public record TagKey<T>(ResourceKey<? extends Registry<T>> registry, Identifier identifier) {
+    @Deprecated
     public TagKey {
-        Objects.requireNonNull(registry);
-        Objects.requireNonNull(identifier);
-        if (identifier.getNamespace().isEmpty() || identifier.getPath().isEmpty()) {
-            throw new IllegalArgumentException("Empty tag namespace or path in " + identifier);
-        }
     }
 
-    public static <T> Codec<TagKey<T>> codec(ResourceKey<? extends Registry<T>> registry) {
-        return Identifier.CODEC.flatXmap(id -> id.getNamespace().isEmpty() || id.getPath().isEmpty()
-                ? DataResult.error(() -> "Empty tag name " + id) : DataResult.success(create(registry, id)),
-                key -> key.isFor(registry) ? DataResult.success(key.identifier())
-                        : DataResult.error(() -> "Foreign tag " + key));
+    public static <T> Codec<TagKey<T>> codec(ResourceKey<? extends Registry<T>> registryName) {
+        return Identifier.CODEC.xmap(name -> create(registryName, name), TagKey::location);
     }
 
-    public static <T> Codec<TagKey<T>> hashedCodec(ResourceKey<? extends Registry<T>> registry) {
-        var names = codec(registry);
-        return Codec.STRING.flatXmap(value -> value.startsWith("#")
-                        ? names.parse(JavaOps.INSTANCE, value.substring(1))
-                        : DataResult.error(() -> "Expected #tag, got " + value),
-                key -> key.isFor(registry) ? DataResult.success("#" + key.identifier())
-                        : DataResult.error(() -> "Foreign tag " + key));
+    public static <T> Codec<TagKey<T>> hashedCodec(ResourceKey<? extends Registry<T>> registryName) {
+        return Codec.STRING
+            .comapFlatMap(
+                name -> name.startsWith("#") ? Identifier.read(name.substring(1)).map(id -> create(registryName, id)) : DataResult.error(() -> "Not a tag id"),
+                e -> "#" + e.location
+            );
     }
 
-    public static <T> TagKey<T> create(ResourceKey<? extends Registry<T>> registry, Identifier id) {
-        return new TagKey<>(registry, id);
+    public static <T> StreamCodec<ByteBuf, TagKey<T>> streamCodec(ResourceKey<? extends Registry<T>> registryName) {
+        return Identifier.STREAM_CODEC.map(location -> create(registryName, location), TagKey::location);
     }
 
-    public boolean isFor(ResourceKey<? extends Registry<?>> type) {
-        return registry.equals(type);
+    public static <T> TagKey<T> create(ResourceKey<? extends Registry<? extends T>> registry, Identifier location) {
+        ResourceKey<? extends Registry<T>> castAway = (ResourceKey<? extends Registry<T>>)registry;
+        return (TagKey<T>)VALUES.intern(new TagKey<>(castAway, location));
     }
 
-    @SuppressWarnings("unchecked")
-    public <E> Optional<TagKey<E>> cast(ResourceKey<? extends Registry<E>> type) {
-        return isFor(type) ? Optional.of((TagKey<E>) this) : Optional.empty();
+    public boolean isFor(ResourceKey<? extends Registry<?>> registry) {
+        return this.registry == registry;
+    }
+
+    public <E> Optional<TagKey<E>> cast(ResourceKey<? extends Registry<E>> registry) {
+        return this.isFor(registry) ? Optional.of((TagKey<E>)this) : Optional.empty();
+    }
+
+    @Override
+    public String toString() {
+        return "TagKey[" + this.registry.identifier() + " / " + this.location + "]";
     }
 }

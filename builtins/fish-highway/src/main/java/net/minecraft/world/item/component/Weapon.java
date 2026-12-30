@@ -14,6 +14,6 @@ public record Weapon(int itemDamagePerAttack, float meleeDamageBonus) {
             Codec.FLOAT.fieldOf("melee_damage_bonus").forGetter(Weapon::meleeDamageBonus)
     ).apply(i, Weapon::new));
     public static final StreamCodec<StreamCodec.IO, Weapon> STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.VAR_INT, Weapon::itemDamagePerAttack,
+            ByteBufCodecs.IO_VAR_INT, Weapon::itemDamagePerAttack,
             ByteBufCodecs.INT.map(Float::intBitsToFloat, Float::floatToIntBits), Weapon::meleeDamageBonus, Weapon::new);
 }

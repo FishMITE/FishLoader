@@ -30,7 +30,7 @@ public abstract class FluidIngredient implements java.util.function.Predicate<Fl
             Codec.lazyInitialized(() -> SimpleFluidIngredient.CODEC)).xmap(
             e -> e.map(i -> i, i -> i), i -> i instanceof SimpleFluidIngredient simple ? Either.right(simple) : Either.left(i));
 
-    public static final StreamCodec<RegistryFriendlyByteBuf,FluidIngredient> STREAM_CODEC = RegistryFriendlyByteBuf.nested(StreamCodec.of((buf, value) -> {
+    public static final StreamCodec<RegistryFriendlyByteBuf,FluidIngredient> STREAM_CODEC = RegistryFriendlyByteBuf.nested(StreamCodec.ofChecked((buf, value) -> {
         var type = value.getType();
         buf.writeIdentifier(FLUID_INGREDIENT_TYPES.getResourceKeyOrThrow(type).identifier());
         write(buf, type, value);
@@ -64,7 +64,7 @@ public abstract class FluidIngredient implements java.util.function.Predicate<Fl
         if (resource.isEmpty()) throw new IllegalArgumentException("Empty ingredient");
         return DataComponentFluidIngredient.of(true, resource.toStack(1));
     }
-    public static FluidIngredient of(TagKey<Fluid> tag) { return of(FLUID.getTag(tag).orElseThrow()); }
+    public static FluidIngredient of(TagKey<Fluid> tag) { return of(FLUID.get(tag).orElseThrow()); }
     public static SlotDisplay displayForSingleFluid(Holder<Fluid> holder) {
         return new SlotDisplay(List.of(SlotDisplay.fluid(holder.value(), DataComponentPatch.EMPTY)));
     }

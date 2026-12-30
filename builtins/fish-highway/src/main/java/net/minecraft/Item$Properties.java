@@ -24,6 +24,7 @@ public final class Item$Properties {
     private float difficulty = -1;
     private Identifier texture;
     private boolean layeredBow;
+    private boolean fireResistant;
 
     /** Use standby and pulling_0..2 under the texture directory, with the arrow drawn separately. */
     public Item$Properties layeredBow() {
@@ -32,6 +33,7 @@ public final class Item$Properties {
     }
 
     public <T> Item$Properties component(DataComponentType<T> type, T value) {
+        if (type == DataComponents.DAMAGE_RESISTANT) fireResistant = false;
         components.set(type, value);
         return this;
     }
@@ -61,7 +63,8 @@ public final class Item$Properties {
     }
 
     public Item$Properties fireResistant() {
-        return component(DataComponents.DAMAGE_RESISTANT, new DamageResistant(java.util.List.of("#fire")));
+        fireResistant = true;
+        return this;
     }
 
     DataComponentMap buildComponents() {
@@ -120,6 +123,7 @@ public final class Item$Properties {
     }
 
     void apply(Item item) {
+        if (fireResistant) net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.fireResistant(item);
         // The vanilla constructors already added wood and the reinforcement or arrowhead.
         if (layeredBow) {
             String directory = ConstructionContext.defaultTexture(validate());

@@ -13,7 +13,7 @@ public final class PoiTypes {
     public static void bootstrap() {
         var next = new HashMap<BlockState, Holder<PoiType>>();
         for (var key : POINT_OF_INTEREST_TYPE.keySet()) {
-            var holder = POINT_OF_INTEREST_TYPE.getHolder(key).orElseThrow();
+            var holder = POINT_OF_INTEREST_TYPE.get(key).orElseThrow();
             for (var state : holder.value().matchingStates()) {
                 var previous = next.putIfAbsent(state, holder);
                 if (previous != null) throw new IllegalStateException("POI state " + state + " used by "

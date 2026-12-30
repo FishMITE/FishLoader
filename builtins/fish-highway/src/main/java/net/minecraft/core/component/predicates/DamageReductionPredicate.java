@@ -21,7 +21,7 @@ public record DamageReductionPredicate(Doubles horizontalBlockingAngle,
 
     public boolean matches(BlocksAttacks.Reduction value) {
         return horizontalBlockingAngle.matches(value.horizontalBlockingAngle())
-                && (types.isEmpty() || types.get().test(value.types(), Objects::equals))
+                && (types.isEmpty() || types.get().test(value.types().orElse(net.minecraft.core.HolderSet.empty()).stream().map(h -> h.unwrapKey().orElseThrow().identifier().toString()).toList(), Objects::equals))
                 && base.matches(value.base())
                 && factor.matches(value.factor());
     }

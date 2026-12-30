@@ -11,28 +11,24 @@ import com.mojang.serialization.RecordBuilder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.RegistryOps;
 
-import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.IntConsumer;
-import java.util.stream.IntStream;
-import java.util.stream.LongStream;
 import java.util.stream.Stream;
 
 /** Carries conditions through nested DFU codecs while retaining the caller's data format and registries. */
-public final class ConditionalOps<T> implements DynamicOps<T>, RegistryOps.Context {
+public final class ConditionalOps<T> extends RegistryOps<T> implements RegistryOps.Context {
     public static final String DEFAULT_CONDITIONS_KEY = "fish:conditions";
     public static final String CONDITIONAL_VALUE_KEY = "fish:value";
 
     private static final Codec<Optional<Dynamic<?>>> FILTER = createConditionalCodec(Codec.PASSTHROUGH);
 
-    private final DynamicOps<T> delegate;
-    private final RegistryOps registries;
+    private final RegistryOps<?> registries;
     private final ICondition.IContext context;
 
     public ConditionalOps(DynamicOps<T> ops, ICondition.IContext context) {
-        this(ops, ops instanceof RegistryOps json ? json
+        this(ops, ops instanceof RegistryOps<?> json ? json
                 : ops instanceof RegistryOps.Context scoped ? scoped.registryContext() : null, context);
     }
 
@@ -40,13 +36,13 @@ public final class ConditionalOps<T> implements DynamicOps<T>, RegistryOps.Conte
         this(ops, RegistryOps.forLookup(registries), context);
     }
 
-    private ConditionalOps(DynamicOps<T> ops, RegistryOps registries, ICondition.IContext context) {
-        this.delegate = Objects.requireNonNull(ops);
+    private ConditionalOps(DynamicOps<T> ops, RegistryOps<?> registries, ICondition.IContext context) {
+        super(ops, registries == null ? HolderLookup.Provider.EMPTY : registries.getterProvider);
         this.registries = registries;
         this.context = Objects.requireNonNull(context);
     }
 
-    @Override public RegistryOps registryContext() { return registries; }
+    @Override public RegistryOps<?> registryContext() { return registries; }
 
     /** Strip the condition envelope before strict field checks, duplicate detection or reference resolution. */
     public Optional<T> filter(T input) {
@@ -177,30 +173,4 @@ public final class ConditionalOps<T> implements DynamicOps<T>, RegistryOps.Conte
             });
         }
     }
-
-    @Override public T empty() { return delegate.empty(); }
-    @Override public boolean compressMaps() { return delegate.compressMaps(); }
-    @Override public <U> U convertTo(DynamicOps<U> target, T value) { return delegate.convertTo(target, value); }
-    @Override public DataResult<Number> getNumberValue(T value) { return delegate.getNumberValue(value); }
-    @Override public T createNumeric(Number value) { return delegate.createNumeric(value); }
-    @Override public DataResult<Boolean> getBooleanValue(T value) { return delegate.getBooleanValue(value); }
-    @Override public T createBoolean(boolean value) { return delegate.createBoolean(value); }
-    @Override public DataResult<String> getStringValue(T value) { return delegate.getStringValue(value); }
-    @Override public T createString(String value) { return delegate.createString(value); }
-    @Override public DataResult<T> mergeToList(T list, T value) { return delegate.mergeToList(list, value); }
-    @Override public DataResult<T> mergeToList(T list, List<T> values) { return delegate.mergeToList(list, values); }
-    @Override public DataResult<T> mergeToMap(T map, T key, T value) { return delegate.mergeToMap(map, key, value); }
-    @Override public DataResult<T> mergeToMap(T map, MapLike<T> values) { return delegate.mergeToMap(map, values); }
-    @Override public DataResult<Stream<Pair<T, T>>> getMapValues(T value) { return delegate.getMapValues(value); }
-    @Override public DataResult<MapLike<T>> getMap(T value) { return delegate.getMap(value); }
-    @Override public T createMap(Stream<Pair<T, T>> entries) { return delegate.createMap(entries); }
-    @Override public DataResult<Stream<T>> getStream(T value) { return delegate.getStream(value); }
-    @Override public T createList(Stream<T> values) { return delegate.createList(values); }
-    @Override public T remove(T value, String key) { return delegate.remove(value, key); }
-    @Override public DataResult<ByteBuffer> getByteBuffer(T value) { return delegate.getByteBuffer(value); }
-    @Override public T createByteList(ByteBuffer values) { return delegate.createByteList(values); }
-    @Override public DataResult<IntStream> getIntStream(T value) { return delegate.getIntStream(value); }
-    @Override public T createIntList(IntStream values) { return delegate.createIntList(values); }
-    @Override public DataResult<LongStream> getLongStream(T value) { return delegate.getLongStream(value); }
-    @Override public T createLongList(LongStream values) { return delegate.createLongList(values); }
 }

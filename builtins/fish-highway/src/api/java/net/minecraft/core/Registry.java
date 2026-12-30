@@ -7,45 +7,115 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
 
-import java.util.List;
+import java.util.Iterator;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import net.minecraft.core.component.DataComponentLookup;
+import java.util.stream.Stream;
+import net.minecraft.tags.TagLoader;
+import net.neoforged.neoforge.common.extensions.PendingTagsExtension;
+import net.minecraft.util.ExtraCodecs;
+import net.minecraft.util.RandomSource;
+import com.mojang.serialization.DynamicOps;
+import com.mojang.serialization.Lifecycle;
 
-public interface Registry<T> extends IdMap<T>, IRegistryExtension<T> {
+public interface Registry<T> extends IdMap<T>, com.mojang.serialization.Keyable, HolderLookup.RegistryLookup<T>, IRegistryExtension<T> {
     ResourceKey<? extends Registry<T>> key();
 
     default Codec<T> byNameCodec() {
-        return Identifier.CODEC.flatXmap(id -> getOptional(id).map(DataResult::success)
-                        .orElseGet(() -> DataResult.error(() -> "Unknown " + id + " in " + key())),
-                value -> getResourceKey(value).map(ResourceKey::identifier).map(DataResult::success)
-                        .orElseGet(() -> DataResult.error(() -> "Unregistered value in " + key())));
+        return this.referenceHolderWithLifecycle().flatComapMap(Holder.Reference::value, value -> this.safeCastToReference(this.wrapAsHolder((T)value)));
     }
 
     default Codec<Holder<T>> holderByNameCodec() {
-        return Identifier.CODEC.flatXmap(id -> getHolder(id).<DataResult<Holder<T>>>map(DataResult::success)
-                        .orElseGet(() -> DataResult.error(() -> "Unknown " + id + " in " + key())),
-                holder -> holder.unwrapKey().filter(k -> getHolder(k).orElse(null) == holder.getDelegate())
-                        .map(this::resolve).map(ResourceKey::identifier).map(DataResult::success)
-                        .orElseGet(() -> DataResult.error(() -> "Direct or foreign holder in " + key())));
+        return this.referenceHolderWithLifecycle().flatComapMap(holder -> (Holder<T>)holder, this::safeCastToReference);
     }
 
-    Optional<Holder.Reference<T>> getHolder(Identifier id);
-    Optional<Holder.Reference<T>> getHolder(int id);
+    private Codec<Holder.Reference<T>> referenceHolderWithLifecycle() {
+        Codec<Holder.Reference<T>> referenceCodec = Identifier.CODEC
+            .comapFlatMap(
+                name -> this.get(name).map(DataResult::success).orElseGet(() -> DataResult.error(() -> "Unknown registry key in " + this.key() + ": " + name)),
+                holder -> holder.key().identifier()
+            );
+        return ExtraCodecs.overrideLifecycle(
+            referenceCodec, e -> this.registrationInfo(e.key()).map(RegistrationInfo::lifecycle).orElse(Lifecycle.experimental())
+        );
+    }
+
+    private DataResult<Holder.Reference<T>> safeCastToReference(Holder<T> holder) {
+        // Neo: unwrap custom delegating holders
+        return holder.getDelegate() instanceof Holder.Reference<T> reference
+            ? DataResult.success(reference)
+            : DataResult.error(() -> "Unregistered holder in " + this.key() + ": " + holder);
+    }
+
+    @Override
+    default <U> Stream<U> keys(DynamicOps<U> ops) {
+        return this.keySet().stream().map(k -> ops.createString(k.toString()));
+    }
+
+    default Optional<Holder.Reference<T>> getAny() { return listElements().findFirst(); }
+    default Set<ResourceKey<T>> registryKeySet() { return listElementIds().collect(java.util.stream.Collectors.toUnmodifiableSet()); }
+    default Optional<Holder.Reference<T>> getRandom(RandomSource random) {
+        var holders = listElements().toList();
+        return holders.isEmpty() ? Optional.empty() : Optional.of(holders.get(random.nextInt(holders.size())));
+    }
+    default Stream<T> stream() { return java.util.stream.StreamSupport.stream(spliterator(), false); }
+
+    Optional<Holder.Reference<T>> get(Identifier id);
+    Optional<Holder.Reference<T>> get(int id);
     Holder<T> wrapAsHolder(T value);
-    Optional<HolderSet.Named<T>> getTag(TagKey<T> tag);
-    Set<TagKey<T>> getTagNames();
+    @Override <A> Map<ResourceKey<T>, A> getDataMap(net.neoforged.neoforge.registries.datamaps.DataMapType<T,A> type);
+    default Set<Map.Entry<ResourceKey<T>, T>> entrySet() {
+        return listElements().map(h -> Map.entry(h.key(), h.value())).collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+    default Stream<HolderSet.Named<T>> listTags() { return getTags(); }
+    Stream<HolderSet.Named<T>> getTags();
 
-    default Optional<Holder.Reference<T>> getHolder(ResourceKey<T> key) {
-        return key.isFor(key()) ? getHolder(key.identifier()) : Optional.empty();
+    default IdMap<Holder<T>> asHolderIdMap() {
+        return new IdMap<Holder<T>>() {
+            public int getId(Holder<T> thing) {
+                return Registry.this.getId(thing.value());
+            }
+
+            public Holder<T> byId(int id) {
+                return (Holder<T>)Registry.this.get(id).orElse(null);
+            }
+
+            @Override
+            public int size() {
+                return Registry.this.size();
+            }
+
+            @Override
+            public Iterator<Holder<T>> iterator() {
+                return Registry.this.listElements().map(e -> (Holder<T>)e).iterator();
+            }
+        };
     }
 
-    default Holder.Reference<T> getHolderOrThrow(ResourceKey<T> key) {
-        return getHolder(key).orElseThrow(() -> new IllegalStateException("Missing key " + key));
+    default Iterable<Holder.Reference<T>> holders() {
+        return () -> this.listElements().iterator();
     }
 
-    default Iterable<Holder<T>> getTagOrEmpty(TagKey<T> tag) {
-        return getTag(tag).<Iterable<Holder<T>>>map(set -> set).orElse(List.of());
+    Registry.PendingTags<T> prepareTagReload(TagLoader.LoadResult<T> tags);
+
+    DataComponentLookup<T> componentLookup();
+
+    interface PendingTags<T> extends PendingTagsExtension<T> {
+        ResourceKey<? extends Registry<? extends T>> key();
+
+        HolderLookup.RegistryLookup<T> lookup();
+
+        void apply();
+
+        int size();
     }
+    default Optional<Holder.Reference<T>> get(ResourceKey<T> key) {
+        return key.isFor(key()) ? get(key.identifier()) : Optional.empty();
+    }
+
+    Optional<RegistrationInfo> registrationInfo(ResourceKey<T> key);
 
     Identifier getKey(T value);
 
@@ -62,7 +132,7 @@ public interface Registry<T> extends IdMap<T>, IRegistryExtension<T> {
     }
 
     default Optional<T> getOptional(Identifier id) {
-        return getHolder(id).filter(Holder::isBound).map(Holder::value);
+        return get(id).filter(Holder::isBound).map(Holder::value);
     }
 
     default Optional<T> getOptional(ResourceKey<T> key) {
@@ -91,19 +161,37 @@ public interface Registry<T> extends IdMap<T>, IRegistryExtension<T> {
 
     Registry<T> freeze();
 
-    static <V, T extends V> T register(Registry<V> registry, String id, T value) {
-        return register(registry, Identifier.parse(id), value);
+    static <T> T register(Registry<? super T> registry, String name, T value) {
+        return register((WritableRegistry<? super T>)registry, name, value);
     }
 
-    static <V, T extends V> T register(Registry<V> registry, Identifier id, T value) {
-        return register(registry, ResourceKey.create(registry.key(), id), value);
+    static <T> T register(WritableRegistry<? super T> registry, String name, T value) {
+        return register(registry, Identifier.parse(name), value);
+    }
+
+    static <V, T extends V> T register(Registry<V> registry, Identifier location, T value) {
+        return register((WritableRegistry<V>)registry, location, value);
+    }
+
+    static <V, T extends V> T register(WritableRegistry<V> registry, Identifier location, T value) {
+        return register(registry, ResourceKey.create(registry.key(), location), value);
     }
 
     static <V, T extends V> T register(Registry<V> registry, ResourceKey<V> key, T value) {
-        if (!(registry instanceof WritableRegistry<V> writable)) {
-            throw new IllegalStateException("Read-only registry " + registry.key());
-        }
-        writable.register(key, value);
+        return register((WritableRegistry<V>)registry, key, value);
+    }
+
+    static <V, T extends V> T register(WritableRegistry<V> registry, ResourceKey<V> key, T value) {
+        registry.register(key, (V)value, RegistrationInfo.BUILT_IN);
         return value;
     }
+
+    static <R, T extends R> Holder.Reference<T> registerForHolder(Registry<R> registry, ResourceKey<R> key, T value) {
+        return ((WritableRegistry)registry).register(key, (R)value, RegistrationInfo.BUILT_IN);
+    }
+
+    static <R, T extends R> Holder.Reference<T> registerForHolder(Registry<R> registry, Identifier location, T value) {
+        return registerForHolder(registry, ResourceKey.create(registry.key(), location), value);
+    }
+
 }

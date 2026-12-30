@@ -14,6 +14,23 @@ import org.moddedmite.fishloader.builtin.highway.game.network.PayloadSession;
 final class LiveClient {
     private LiveStage stage = Boolean.getBoolean("probe.reconnect") ? REJOIN : JOIN;
     private int ticks, actions;
+    private int tagRevision;
+
+    private void tags(net.neoforged.neoforge.event.TagsUpdatedEvent.ClientPacketReceived event) {
+        var type = net.minecraft.core.registries.Registries.DAMAGE_TYPE;
+        var key = net.minecraft.tags.TagKey.create(type, net.minecraft.resources.Identifier.parse("test:live"));
+        var registry = event.getRegistries().lookupOrThrow(type);
+        var fire = registry.getOrThrow(net.minecraft.world.damagesource.DamageTypes.IN_FIRE);
+        var drown = registry.getOrThrow(net.minecraft.world.damagesource.DamageTypes.DROWN);
+        var set = registry.getOrThrow(key);
+        boolean rejoin = Boolean.getBoolean("probe.reconnect");
+        boolean burning = rejoin || tagRevision != 1;
+        if (!event.shouldUpdateStaticData() || set.size() != 1 || set.get(0) != (burning ? fire : drown)
+                || fire.is(key) != burning || drown.is(key) == burning) throw new AssertionError("Bad tag revision " + tagRevision);
+        try { Files.writeString(Path.of("tags-" + (rejoin ? "rejoin" : tagRevision)), set.get(0).unwrapKey().orElseThrow().identifier().toString()); }
+        catch (IOException error) { throw new UncheckedIOException(error); }
+        tagRevision++;
+    }
     private WorldClient previous;
     private Chunk home;
     private boolean returning;
@@ -74,6 +91,7 @@ final class LiveClient {
 
     static void install() {
         var test = new LiveClient();
+        NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.TagsUpdatedEvent.ClientPacketReceived.class, test::tags);
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class,e -> {
             try { test.tick(); }
             catch (IOException ex) { throw new UncheckedIOException(ex); }

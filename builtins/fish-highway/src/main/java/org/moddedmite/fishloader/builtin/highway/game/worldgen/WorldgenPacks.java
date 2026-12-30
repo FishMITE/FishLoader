@@ -1,5 +1,8 @@
 package org.moddedmite.fishloader.builtin.highway.game.worldgen;
 
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenRegistries.Biome;
+import org.moddedmite.fishloader.builtin.highway.game.resources.ReloadConditions;
+
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.biome.BiomeLibrary;
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.density.DensityLibrary;
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.density.DensityTypes;
@@ -13,6 +16,8 @@ import net.minecraft.world.level.levelgen.feature.FeatureTypes;
 
 import com.google.gson.*;
 import net.minecraft.NBTTagCompound;
+import org.moddedmite.fishloader.builtin.highway.game.resources.HighwayResourceManager;
+import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.BiomeEdits;
 import com.mojang.serialization.JsonOps;
@@ -28,7 +33,6 @@ import net.minecraft.core.*;
 import net.neoforged.neoforge.registries.datamaps.DataMapType;
 import org.moddedmite.fishloader.builtin.highway.api.DataMapLayers;
 import net.minecraft.resources.*;
-import net.neoforged.neoforge.common.conditions.ConditionContext;
 import net.neoforged.neoforge.common.conditions.ConditionalOps;
 import net.neoforged.neoforge.common.conditions.ICondition;
 import org.moddedmite.fishloader.api.Loader;
@@ -227,8 +231,8 @@ public final class WorldgenPacks<S> {
     }
 
     private static ConditionalOps<JsonElement> mapOps(HolderLookup.Provider lookup,ICondition.IContext context) {
-        var combined = lookup.withFallback(context.registries());
-        return new ConditionalOps<>(JsonOps.INSTANCE,combined,new ConditionContext(combined,context::isModLoaded));
+        var combined = lookup.withFallback((HolderLookup.Provider) context.registries());
+        return new ConditionalOps<>(JsonOps.INSTANCE,combined,new ReloadConditions(combined,context::isModLoaded));
     }
 
     private Map<Identifier,List<Node>> readMaps(HolderLookup.Provider lookup, List<Pack> packs, ICondition.IContext context,
@@ -344,7 +348,7 @@ public final class WorldgenPacks<S> {
         var lookup = HolderLookup.Provider.builtins();
         // Standalone pack checks have no game loader. They can supply their own context.
         if (lookup == HolderLookup.Provider.EMPTY) return ICondition.IContext.EMPTY;
-        return new ConditionContext(lookup, Loader.getInstance()::hasMod);
+        return new ReloadConditions(lookup, Loader.getInstance()::hasMod);
     }
 
     public Snapshot<S> reload(long seed, WorldgenRandom.Algorithm algorithm, List<Path> roots) throws IOException {
@@ -458,7 +462,7 @@ public final class WorldgenPacks<S> {
         var binary = new LinkedHashMap<Identifier,TemplateSource<S>>();
         selected.binary.forEach((id,path) -> binary.put(id,states -> StructureTemplate.load(states,path)));
         try {
-            var snapshot = decode(seed,algorithm,files,binary,BiomeEdits::plan);
+            var snapshot = decode(seed,algorithm,files,binary,BiomeEdits::plan, HighwayResourceManager.worldgenTags(selected.tags));
             applyMaps(snapshot.lookup(),readMaps(snapshot.lookup(),packs,context,report),context);
             return new Loaded<>(snapshot, history);
         } catch (RuntimeException e) {
@@ -473,11 +477,12 @@ public final class WorldgenPacks<S> {
     }
 
     private record Selection(Map<Type<?>,Map<Identifier,Document>> files, Map<Identifier,Path> binary,
-                             Map<Resource,List<Origin>> history) {}
+                             Map<Resource,List<Origin>> history, Map<Identifier,List<String>> tags) {}
 
     private static Selection select(List<Pack> packs,ICondition.IContext context,ConditionDiagnostics report) throws IOException {
-        var ops = new ConditionalOps<>(JsonOps.INSTANCE, context.registries(), context);
+        var ops = new ConditionalOps<>(JsonOps.INSTANCE, (HolderLookup.Provider) context.registries(), context);
         var history = new LinkedHashMap<Resource,List<Origin>>();
+        var tags = new TreeMap<Identifier,List<String>>();
         var files = new LinkedHashMap<Type<?>,Map<Identifier,Document>>();
         for (var type : TYPES) files.put(type,new TreeMap<>(Comparator.comparing(Identifier::toString)));
         var binary = new LinkedHashMap<Identifier,Path>();
@@ -497,6 +502,14 @@ public final class WorldgenPacks<S> {
                         continue;
                     }
                     if (relative.getNameCount() < 3 || !relative.toString().endsWith(".json")) continue;
+                    if (relative.getName(1).toString().equals("tags")) {
+                        String name = relative.subpath(1, relative.getNameCount()).toString().replace('\\', '/');
+                        if (TYPES.stream().anyMatch(type -> name.startsWith("tags/" + type.key().identifier().getPath() + "/"))) {
+                            var id = Identifier.fromNamespaceAndPath(relative.getName(0).toString(), name);
+                            tags.computeIfAbsent(id, ignored -> new ArrayList<>()).add(Files.readString(file));
+                        }
+                        continue;
+                    }
                     int start = relative.getName(1).toString().equals("worldgen") ? 3 : 2;
                     if (relative.getNameCount() <= start) continue;
                     String dir = relative.subpath(1,start).toString().replace('\\','/');
@@ -522,7 +535,7 @@ public final class WorldgenPacks<S> {
             }
         }
         history.replaceAll((key,list) -> List.copyOf(list));
-        return new Selection(files,binary,history);
+        return new Selection(files,binary,history,tags);
     }
 
     @FunctionalInterface
@@ -572,13 +585,17 @@ public final class WorldgenPacks<S> {
 
     /** Winning documents after priority and condition filtering. No source path or executable callback is persisted. */
     public record SavedPack(Map<Identifier,Map<Identifier,Node>> registries, Map<Identifier,String> templates,
-                            Map<Identifier,List<Node>> maps, Map<Identifier,SavedBiomePlan> biomeModifiers) {
+                            Map<Identifier,List<Node>> maps, Map<Identifier,SavedBiomePlan> biomeModifiers,
+                            Map<Identifier,List<String>> tags) {
         public SavedPack(Map<Identifier,Map<Identifier,Node>> registries, Map<Identifier,String> templates,
                          Map<Identifier,List<Node>> maps) {
-            this(registries, templates, maps, Map.of());
+            this(registries, templates, maps, Map.of(), Map.of());
         }
 
         public SavedPack {
+            var tagStacks = new TreeMap<Identifier,List<String>>();
+            tags.forEach((key,values) -> tagStacks.put(key,List.copyOf(values)));
+            tags = Collections.unmodifiableMap(tagStacks);
             var tables = new TreeMap<Identifier,Map<Identifier,Node>>();
             registries.forEach((key,values) -> tables.put(key,Collections.unmodifiableMap(new TreeMap<>(values))));
             registries = Collections.unmodifiableMap(tables);
@@ -595,7 +612,9 @@ public final class WorldgenPacks<S> {
                 Codec.unboundedMap(Identifier.CODEC,Codec.STRING).fieldOf("templates").forGetter(SavedPack::templates),
                 Codec.unboundedMap(Identifier.CODEC,Node.CODEC.listOf()).fieldOf("data_maps").forGetter(SavedPack::maps),
                 Codec.unboundedMap(Identifier.CODEC,SavedBiomePlan.CODEC)
-                        .optionalFieldOf("biome_modifiers", Map.of()).forGetter(SavedPack::biomeModifiers)
+                        .optionalFieldOf("biome_modifiers", Map.of()).forGetter(SavedPack::biomeModifiers),
+                Codec.unboundedMap(Identifier.CODEC,Codec.STRING.listOf())
+                        .optionalFieldOf("tags", Map.of()).forGetter(SavedPack::tags)
         ).apply(i,SavedPack::new));
 
         public <V> V get(Type<V> type,Identifier id) {
@@ -612,7 +631,7 @@ public final class WorldgenPacks<S> {
             var selected = select(packs,context,report);
             // Do not require another dimension's generator codec to reopen this one.
             selected.files.get(LEVEL_STEM).keySet().retainAll(Set.of(dimension));
-            var lookup = lookup(selected.files);
+            var lookup = lookup(selected.files, HighwayResourceManager.worldgenTags(selected.tags));
             lookup.registryOrThrow(LEVEL_STEM.key()).getValueOrThrow(dimension);
             var placedKeys = selected.files.get(PLACED).keySet();
             var carverKeys = selected.files.get(CARVER).keySet();
@@ -641,7 +660,7 @@ public final class WorldgenPacks<S> {
                 if (Files.size(entry.getValue())>(8L<<20)) throw new IOException("Oversized template "+entry.getKey());
                 binary.put(entry.getKey(),Base64.getEncoder().encodeToString(Files.readAllBytes(entry.getValue())));
             }
-            var result = new SavedPack(values,binary,readMaps(lookup,packs,context,report),biomeModifiers);
+            var result = new SavedPack(values,binary,readMaps(lookup,packs,context,report),biomeModifiers,selected.tags);
             report.finish(null,new Gson()::toJson);
             return result;
         } catch (IOException | RuntimeException failure) {
@@ -796,21 +815,21 @@ public final class WorldgenPacks<S> {
         var snapshot = decode(seed,algorithm,files,binary,id -> {
             var plan = saved.biomeModifiers().get(id);
             return plan == null ? EMPTY_BIOME_PLAN : plan.toPlan();
-        });
+        }, HighwayResourceManager.worldgenTags(saved.tags));
         applyMaps(snapshot.lookup(),saved.maps,runtimeConditions());
         return snapshot;
     }
 
-    private static HolderLookup.Provider lookup(Map<Type<?>,Map<Identifier,Document>> files) {
+    private static HolderLookup.Provider lookup(Map<Type<?>,Map<Identifier,Document>> files, ResourceManager tags) {
         var builder = new RegistrySetBuilder();
         for (var type : TYPES) load(builder,type,files.get(type));
-        return builder.build();
+        return builder.build(HolderLookup.Provider.EMPTY, tags);
     }
 
     private Snapshot<S> decode(long seed, WorldgenRandom.Algorithm algorithm,
                                Map<Type<?>,Map<Identifier,Document>> files, Map<Identifier,TemplateSource<S>> binary,
-                               Function<Identifier,BiomeEdits.Plan> biomePlans) throws IOException {
-        var lookup = lookup(files);
+                               Function<Identifier,BiomeEdits.Plan> biomePlans, ResourceManager tags) throws IOException {
+        var lookup = lookup(files, tags);
         var stemRegistry = lookup.registryOrThrow(LEVEL_STEM.key());
         var stemIds = List.copyOf(files.get(LEVEL_STEM).keySet());
         var seedOverrides = new LinkedHashMap<Identifier,Snapshot<S>>();
@@ -823,7 +842,7 @@ public final class WorldgenPacks<S> {
                 if (stem.seedOverride().isPresent() && stem.seedOverride().get() != seed) {
                     var singleFiles = new LinkedHashMap<>(files);
                     singleFiles.put(LEVEL_STEM, Map.of(stemId, files.get(LEVEL_STEM).get(stemId)));
-                    seedOverrides.put(stemId, decode(stem.seedOverride().get(), algorithm, singleFiles, binary, biomePlans));
+                    seedOverrides.put(stemId, decode(stem.seedOverride().get(), algorithm, singleFiles, binary, biomePlans, tags));
                 }
             }
         }

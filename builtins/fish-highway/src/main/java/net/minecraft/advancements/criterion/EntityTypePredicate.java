@@ -1,18 +1,26 @@
 package net.minecraft.advancements.criterion;
 
 import com.mojang.serialization.Codec;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.core.registries.codec.RegistryCodecs;
 import net.minecraft.Entity;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import org.moddedmite.fishloader.builtin.highway.game.Highway;
 
-public record EntityTypePredicate(PredicateTargets types) {
-    public static final Codec<EntityTypePredicate> CODEC = PredicateTargets.CODEC.xmap(
+public record EntityTypePredicate(HolderSet<net.minecraft.world.entity.EntityType<?>> types) {
+    public static final Codec<EntityTypePredicate> CODEC = RegistryCodecs.holderSet(Registries.ENTITY_TYPE).xmap(
             EntityTypePredicate::new, EntityTypePredicate::types);
 
-    public static EntityTypePredicate of(Identifier type) { return new EntityTypePredicate(PredicateTargets.ofId(type)); }
-    public static EntityTypePredicate of(TagKey<?> tag) { return new EntityTypePredicate(PredicateTargets.ofTag(tag)); }
+    public static EntityTypePredicate of(HolderSet<net.minecraft.world.entity.EntityType<?>> types) {
+        return new EntityTypePredicate(types);
+    }
+
+    public static EntityTypePredicate of(net.minecraft.core.HolderGetter<net.minecraft.world.entity.EntityType<?>> lookup,
+                                         TagKey<net.minecraft.world.entity.EntityType<?>> tag) {
+        return of(lookup.getOrThrow(tag));
+    }
 
     public boolean matches(Entity entity) {
         if (entity == null) return false;
@@ -23,8 +31,7 @@ public record EntityTypePredicate(PredicateTargets types) {
         static boolean matches(EntityTypePredicate pred, Entity entity) {
             var type = Highway.getEntityType(entity.getClass());
             if (type.isEmpty()) return false;
-            var key = BuiltInRegistries.ENTITY_TYPE.getKey(type.get());
-            return pred.types.matches(BuiltInRegistries.ENTITY_TYPE, key);
+            return pred.types.contains(BuiltInRegistries.ENTITY_TYPE.wrapAsHolder(type.get()));
         }
     }
 }

@@ -7,5 +7,5 @@ import net.minecraft.resources.ResourceKey;
 
 public interface BootstrapContext<T> {
     Holder.Reference<T> register(ResourceKey<T> key, T value);
-    <U> HolderLookup<U> lookup(ResourceKey<? extends Registry<U>> registry);
+    <U> net.minecraft.core.HolderGetter<U> lookup(ResourceKey<? extends Registry<U>> registry);
 }

@@ -5,6 +5,7 @@ import com.mojang.serialization.Codec;
 import java.util.*;
 import net.minecraft.DamageSource;
 import net.minecraft.Vec3;
+import net.minecraft.advancements.predicates.TagPredicate;
 import net.minecraft.World;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
@@ -35,7 +36,7 @@ public record DamageSourcePredicate(
         static boolean matches(DamageSourcePredicate p, World world, Vec3 origin, DamageSource source, HolderLookup.Provider registries) {
             var ext = (IDamageSourceExtension) source;
             for (var tagPred : p.tags) {
-                if (ext.is(world, tagPred.tag()) != tagPred.expected()) return false;
+                if (!ext.typeHolder(world).map(tagPred::matches).orElse(false)) return false;
             }
             var direct = source.getImmediateEntity();
             var responsible = source.getResponsibleEntity();

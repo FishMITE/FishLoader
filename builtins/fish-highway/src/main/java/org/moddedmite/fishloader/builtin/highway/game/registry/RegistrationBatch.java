@@ -6,7 +6,7 @@ import net.minecraft.Block;
 import net.minecraft.Item;
 import net.minecraft.ItemBlock;
 import net.minecraft.core.Registry;
-import net.minecraft.core.WritableRegistry;
+import net.minecraft.core.MappedRegistry;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import org.moddedmite.fishloader.builtin.highway.api.LegacyBindings;
@@ -135,7 +135,7 @@ public final class RegistrationBatch {
     }
 
     private static <T> void validate(Registry<T> registry, Identifier name) {
-        ((WritableRegistry<T>) registry).validateWrite(ResourceKey.create(registry.key(), name));
+        ((MappedRegistry<T>) registry).validateWrite(ResourceKey.create(registry.key(), name));
     }
 
     private static void verifyItem(int slot, Item item, Identifier name) {

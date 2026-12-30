@@ -1,5 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.reload;
 
+import org.moddedmite.fishloader.builtin.highway.game.resources.ReloadConditions;
+
 import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.JsonOps;
@@ -43,15 +45,15 @@ class HighwayResourceReloadTest {
     }
 
     private void load(HighwayResourceReload loader) throws IOException {
-        loader.load(packs, new ConditionalOps<>(JsonOps.INSTANCE, lookup, new ConditionContext(lookup, packs::containsKey)),
+        loader.load(packs, new ConditionalOps<>(JsonOps.INSTANCE, lookup, new ReloadConditions(lookup, packs::containsKey)),
                 null, events::add);
     }
 
     @Test void layersAndRollback() throws IOException {
         Registry.register(registry, "test:fire", "fire");
+        var fire = registry.get(Identifier.parse("test:fire")).orElseThrow();
+        registry.bindTags(Map.of(TagKey.create(key, Identifier.parse("test:basic")), List.of(fire)));
         registry.freeze();
-        var fire = registry.getHolder(Identifier.parse("test:fire")).orElseThrow();
-        registry.bindStartupTags(Map.of(TagKey.create(key, Identifier.parse("test:basic")), List.of(fire)));
         var loader = new HighwayResourceReload(lookup, List.of(type));
         write("a", """
                 {"values":{"test:fire":["b"],"#test:basic":["a","drop"]}}
@@ -91,10 +93,10 @@ class HighwayResourceReloadTest {
         Registry.register(items, "test:wand", "wand");
         items.freeze();
         registry.freeze();
-        var wand = items.getHolder(Identifier.parse("test:wand")).orElseThrow();
+        var wand = items.get(Identifier.parse("test:wand")).orElseThrow();
         var cost = DataMapType.builder(Identifier.parse("test:cost"), itemKey, Codec.INT).build();
         var provider = HolderLookup.Provider.create(items, registry);
-        var ops = new ConditionalOps<>(JsonOps.INSTANCE, provider, new ConditionContext(provider, packs::containsKey));
+        var ops = new ConditionalOps<>(JsonOps.INSTANCE, provider, new ReloadConditions(provider, packs::containsKey));
         var loader = new HighwayResourceReload(provider, List.of(cost, type));
         write("a", "{\"values\":{}}");
         var file = Files.createDirectories(root.resolve("a/test/data_maps/item")).resolve("cost.json");

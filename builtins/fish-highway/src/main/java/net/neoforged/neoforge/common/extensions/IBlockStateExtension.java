@@ -8,7 +8,12 @@ import net.minecraft.util.TriState;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.block.state.BlockState;
 
-public interface IBlockStateExtension {
+public interface IBlockStateExtension extends net.minecraft.core.TypedInstance<Block> {
+    @Override
+    default net.minecraft.core.Holder<Block> typeHolder() {
+        return net.minecraft.core.registries.BuiltInRegistries.BLOCK.wrapAsHolder(state().block());
+    }
+
     private BlockState state() { return (BlockState)this; }
     private IBlockExtension owner() { return (IBlockExtension)state().block(); }
 

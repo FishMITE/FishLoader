@@ -25,10 +25,14 @@ public interface ICondition {
 
     interface IContext {
         IContext EMPTY = new IContext() {};
-        IContext TAGS_INVALID = ConditionContext.beforeTags(HolderLookup.Provider.EMPTY, id -> false);
+        IContext TAGS_INVALID = new IContext() {
+            @Override public <T> boolean isTagLoaded(TagKey<T> key) { throw new UnsupportedOperationException("Tags not bound"); }
+            @Override public <T> Collection<Holder<T>> getTag(TagKey<T> key) { throw new UnsupportedOperationException("Tags not bound"); }
+        };
 
         default boolean isModLoaded(String modid) { return false; }
-        default HolderLookup.Provider registries() { return HolderLookup.Provider.EMPTY; }
+        default net.minecraft.core.HolderGetter.Provider registries() { return HolderLookup.Provider.EMPTY; }
+        default net.minecraft.world.flag.FeatureFlagSet enabledFeatures() { return net.minecraft.world.flag.FeatureFlagSet.of(); }
         default <T> boolean isTagLoaded(TagKey<T> key) { return false; }
         default <T> Collection<Holder<T>> getTag(TagKey<T> key) { return List.of(); }
     }

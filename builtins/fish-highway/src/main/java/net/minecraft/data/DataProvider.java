@@ -21,6 +21,12 @@ public interface DataProvider {
     CompletableFuture<?> run(CachedOutput output);
     String getName();
 
+    static <T> CompletableFuture<?> saveStable(CachedOutput output, net.minecraft.core.HolderGetter.Provider registries,
+                                               Codec<T> codec, T value, Path path) {
+        return saveStable(output, codec.encodeStart(registries.createSerializationContext(JsonOps.INSTANCE), value)
+                .getOrThrow(error -> new IllegalArgumentException(path + ": " + error)), path);
+    }
+
     private static JsonElement sorted(JsonElement value) {
         if (value.isJsonObject()) {
             var result = new JsonObject();

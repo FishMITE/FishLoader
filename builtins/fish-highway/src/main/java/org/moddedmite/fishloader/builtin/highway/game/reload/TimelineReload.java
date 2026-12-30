@@ -77,7 +77,7 @@ public final class TimelineReload {
         if (!baseAttributes.isEmpty()) builder.addConstantLayer(baseAttributes);
         if (snapshot != null) {
             for (var id : ids) {
-                var holder = snapshot.getHolder(id);
+                var holder = snapshot.get(id);
                 if (holder.isPresent()) builder.addTimelineLayer(holder.get(), clocks);
                 else if (strict) throw new IllegalArgumentException("Unknown timeline " + id);
                 else System.getLogger("FishLoader").log(System.Logger.Level.WARNING, "Removed timeline " + id);

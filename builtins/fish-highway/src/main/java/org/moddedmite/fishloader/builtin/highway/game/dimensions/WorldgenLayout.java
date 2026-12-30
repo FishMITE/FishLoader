@@ -9,7 +9,7 @@ import org.moddedmite.fishloader.builtin.highway.api.worldgen.HeightRange;
 
 /** Immutable per-connection table. Dictionary indices follow logical key order, independent of host slots. */
 public record WorldgenLayout(Map<Integer,Entry> dimensions) {
-    private static final StreamCodec<StreamCodec.IO,String> KEY = ByteBufCodecs.stringUtf8(512);
+    private static final StreamCodec<StreamCodec.IO,String> KEY = ByteBufCodecs.ioStringUtf8(512);
     public record Entry(Identifier key, Layout layout, SortedMap<Identifier,Integer> biomes) {
         public Entry {
             Objects.requireNonNull(key);
@@ -64,7 +64,7 @@ public record WorldgenLayout(Map<Integer,Entry> dimensions) {
             out.writeInt(l.generationVersion());
             out.writeInt(l.configVersion());
             out.write(HexFormat.of().parseHex(l.configDigest()));
-            ByteBufCodecs.VAR_INT.encode(io,e.biomes.size());
+            ByteBufCodecs.IO_VAR_INT.encode(io,e.biomes.size());
             for (var biome : e.biomes.entrySet()) {
                 KEY.encode(io,biome.getKey().toString());
                 out.writeByte(biome.getValue());
@@ -96,7 +96,7 @@ public record WorldgenLayout(Map<Integer,Entry> dimensions) {
                 if (flags > 3) throw new IOException("Invalid dimension flags");
                 var layout = new Layout(physical,generation,logical,(flags&1)!=0,(flags&2)!=0,in.readInt(),
                         key(io).toString(),in.readInt(),in.readInt(),HexFormat.of().formatHex(in.readNBytes(32)));
-                int count = ByteBufCodecs.VAR_INT.decode(io);
+                int count = ByteBufCodecs.IO_VAR_INT.decode(io);
                 if (count <= 0 || count > in.available()/5) throw new IOException("Invalid biome count");
                 var biomes = new TreeMap<Identifier,Integer>();
                 for (int j=0;j<count;j++) {

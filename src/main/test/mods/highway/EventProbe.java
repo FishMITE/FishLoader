@@ -84,7 +84,7 @@ public final class EventProbe {
         private String pack;
         public void reload(ResourceManager manager) throws java.io.IOException {
             var file = manager.getResource(Identifier.parse("probe:tags/item/reload.json")).orElseThrow();
-            if (!file.readJson().has("values")) throw new java.io.IOException("Missing tag values");
+            if (!net.minecraft.util.StrictJsonParser.parse(file.readAllAsString()).getAsJsonObject().has("values")) throw new java.io.IOException("Missing tag values");
             pack = file.sourcePackId();
         }
     }
@@ -329,7 +329,7 @@ public final class EventProbe {
     @SubscribeEvent
     static void payloads(RegisterPayloadHandlersEvent event) {
         event.registrar("1").playToServer(Ping.TYPE,
-                StreamCodec.composite(ByteBufCodecs.VAR_INT, Ping::sequence, Ping::new), (ping, ctx) -> {});
+                StreamCodec.composite(ByteBufCodecs.IO_VAR_INT, Ping::sequence, Ping::new), (ping, ctx) -> {});
     }
 
     private static RegisterCapabilitiesEvent capabilities;
@@ -462,14 +462,14 @@ public final class EventProbe {
                 || updates != 1 || !Integer.valueOf(3).equals(FIRE.getData(MANA))
                 || !"low".equals(CHIP.getData(PRICE))
                 || Loader.getInstance().hasMod("event_peer") && !Integer.valueOf(5).equals(
-                        magic.getHolder(Identifier.parse("event_peer:ice")).orElseThrow().getData(MANA)))
+                        magic.get(Identifier.parse("event_peer:ice")).orElseThrow().getData(MANA)))
             throw new AssertionError("Data map lookup");
         try {
             saved.register(MANA);
             throw new AssertionError("Late data map registration");
         } catch (IllegalStateException expected) {}
         if (CHIP.get() != BuiltInRegistries.ITEM.getValueOrThrow(CHIP.key())
-                || CHIP.getDelegate() != BuiltInRegistries.ITEM.getHolderOrThrow(CHIP.key())
+                || CHIP.getDelegate() != BuiltInRegistries.ITEM.getOrThrow(CHIP.key())
                 || ORE.get() != BuiltInRegistries.BLOCK.byId(ORE.get().blockID)
                 || CHIP.get() != Item.itemsList[CHIP.get().itemID])
             throw new AssertionError("Deferred binding");
@@ -481,7 +481,9 @@ public final class EventProbe {
                 || !FIRE.get().equals("fire") || magic.getValueOrThrow(FIRE.key()) != FIRE.get())
             throw new AssertionError("Custom registry lookup");
         var provider = HolderLookup.Provider.builtins();
-        var conditions = new ConditionContext(provider, Loader.getInstance()::hasMod);
+        var conditions = new ConditionContext(java.util.List.of(), provider, net.minecraft.world.flag.FeatureFlagSet.of()) {
+            @Override public boolean isModLoaded(String id) { return Loader.getInstance().hasMod(id); }
+        };
         var ops = new ConditionalOps<>(JsonOps.INSTANCE, provider, conditions);
         var data = new com.google.gson.JsonObject();
         ICondition.writeConditions(provider, data, modLoaded("highway_example"), registered(FIRE.key()),
@@ -503,7 +505,10 @@ public final class EventProbe {
                         .withParameter(LootContextParams.ORIGIN, net.minecraft.Vec3.createVectorHelper(0, 0, 0))
                         .create(LootContextParamSets.CHEST),
                 new java.util.Random(1));
-        if (conditions.isTagLoaded(net.minecraft.tags.TagKey.create(Registries.ITEM, id)) != peer
+        var peerTag = net.minecraft.tags.TagKey.create(Registries.ITEM, id);
+        var plainTag = net.minecraft.tags.TagKey.create(Registries.ITEM, Identifier.parse("example:without_peer"));
+        if (!conditions.isTagLoaded(peerTag) || conditions.getTag(peerTag).size() != (peer ? 1 : 0)
+                || conditions.getTag(plainTag).size() != 1
                 || (CraftingPacks.result(id) != null) != peer || AdvancementPacks.definitions().containsKey(id) != peer
                 || drops.isPresent() != peer || peer && drops.get().getFirst().getItem() !=
                 BuiltInRegistries.ITEM.getValueOrThrow(Identifier.parse("event_peer:token")))

@@ -21,8 +21,8 @@ public record ToolPredicate(Optional<CollectionPredicate<Identifier>> blocks,
     @Override public DataComponentType<Tool> componentType() { return DataComponents.TOOL; }
 
     public boolean matches(Tool value) {
-        return (blocks.isEmpty() || blocks.get().test(value.blocks(), Objects::equals))
-                && speed.matches(value.speed())
+        return (blocks.isEmpty() || blocks.get().test(value.rules().stream().flatMap(rule -> rule.blocks().stream()).map(h -> h.unwrapKey().orElseThrow().identifier()).toList(), Objects::equals))
+                && speed.matches(value.defaultMiningSpeed())
                 && damagePerBlock.matches(value.damagePerBlock());
     }
 }

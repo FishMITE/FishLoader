@@ -77,7 +77,7 @@ final class PackCheck {
     }
 
     static void verify(WorldgenPacks.Snapshot<String> original) {
-        var plain = original.lookup().registryOrThrow(WorldgenRegistries.BIOME.key()).getHolder(id("plain")).orElseThrow();
+        var plain = original.lookup().registryOrThrow(WorldgenRegistries.BIOME.key()).get(id("plain")).orElseThrow();
         if (!Integer.valueOf(8).equals(plain.getData(RAIN))) throw new AssertionError("Missing biome data map");
         var blocks = new ChunkTerrainBuilder.Palette<>("air","water","air","rock","rock"::equals,s -> false);
         var basin = new NoiseBasedChunkGenerator<>(original,id("basin"),PALETTE,blocks,-8);

@@ -1,59 +1,237 @@
 package net.minecraft.core;
 
-import net.minecraft.tags.TagKey;
-
+import com.mojang.datafixers.util.Either;
+import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.Spliterator;
+import java.util.function.Function;
 import java.util.stream.Stream;
+import net.minecraft.tags.TagKey;
+import net.minecraft.util.RandomSource;
 
-public interface HolderSet<T> extends Iterable<Holder<T>> {
-    List<Holder<T>> contents();
+
+import net.neoforged.neoforge.common.extensions.IHolderSetExtension;
+
+public interface HolderSet<T> extends Iterable<Holder<T>>, IHolderSetExtension<T> {
+    Stream<Holder<T>> stream();
+
+    int size();
+
+    boolean isBound();
+
+    Either<TagKey<T>, List<Holder<T>>> unwrap();
+
+    Optional<Holder<T>> getRandomElement(RandomSource random);
+
+    Holder<T> get(int index);
+
+    boolean contains(final Holder<T> value);
+
+    boolean canSerializeIn(HolderOwner<T> owner);
+
     Optional<TagKey<T>> unwrapKey();
 
-    default int size() { return contents().size(); }
-    default Holder<T> get(int index) { return contents().get(index); }
-    default Iterator<Holder<T>> iterator() { return contents().iterator(); }
-    default Stream<Holder<T>> stream() { return contents().stream(); }
-    default boolean contains(Holder<T> holder) { return contents().stream().anyMatch(entry -> entry.getDelegate().equals(holder.getDelegate())); }
+    @Deprecated
+    static <T> HolderSet.Named<T> emptyNamed(HolderOwner<T> owner, TagKey<T> key) {
+        return new HolderSet.Named<T>(owner, key) {
+            @Override
+            public List<Holder<T>> contents() {
+                throw new UnsupportedOperationException("Tag " + this.key() + " can't be dereferenced during construction");
+            }
+        };
+    }
 
-    static <T> Direct<T> direct(List<? extends Holder<T>> values) {
-        return new Direct<>(List.copyOf(values));
+    static <T> HolderSet<T> empty() {
+        return (HolderSet<T>)HolderSet.Direct.EMPTY;
     }
 
     @SafeVarargs
-    static <T> Direct<T> direct(Holder<T>... values) {
-        return new Direct<>(List.of(values));
+    static <T> HolderSet.Direct<T> direct(Holder<T>... values) {
+        return new HolderSet.Direct<>(List.of(values));
     }
 
-    record Direct<T>(List<Holder<T>> contents) implements HolderSet<T> {
-        public Direct { contents = List.copyOf(contents); }
-        public Optional<TagKey<T>> unwrapKey() { return Optional.empty(); }
+    static <T> HolderSet.Direct<T> direct(List<? extends Holder<T>> values) {
+        return new HolderSet.Direct<>(List.copyOf(values));
     }
 
-    final class Named<T> implements HolderSet<T> {
-        private final MappedRegistry<T> owner;
-        private final TagKey<T> key;
+    @SafeVarargs
+    static <E, T> HolderSet.Direct<T> direct(Function<E, Holder<T>> holderGetter, E... elements) {
+        return direct(Stream.of(elements).map(holderGetter).toList());
+    }
+
+    static <E, T> HolderSet.Direct<T> direct(Function<E, Holder<T>> holderGetter, Collection<E> elements) {
+        return direct(elements.stream().map(holderGetter).toList());
+    }
+
+    final class Direct<T> extends HolderSet.ListBacked<T> {
+        private static final HolderSet.Direct<?> EMPTY = new HolderSet.Direct(List.of());
         private final List<Holder<T>> contents;
+        private Set<Holder<T>> contentsSet;
 
-        Named(MappedRegistry<T> owner, TagKey<T> key, List<Holder<T>> contents) {
+        private Direct(List<Holder<T>> contents) {
+            this.contents = contents;
+        }
+
+        @Override
+        protected List<Holder<T>> contents() {
+            return this.contents;
+        }
+
+        @Override
+        public boolean isBound() {
+            return true;
+        }
+
+        @Override
+        public Either<TagKey<T>, List<Holder<T>>> unwrap() {
+            return Either.right(this.contents);
+        }
+
+        @Override
+        public Optional<TagKey<T>> unwrapKey() {
+            return Optional.empty();
+        }
+
+        @Override
+        public boolean contains(Holder<T> value) {
+            if (this.contentsSet == null) {
+                this.contentsSet = Set.copyOf(this.contents);
+            }
+
+            return this.contentsSet.contains(value);
+        }
+
+        @Override
+        public String toString() {
+            return "DirectSet[" + this.contents + "]";
+        }
+
+        @Override
+        public boolean equals(Object obj) {
+            return this == obj ? true : obj instanceof HolderSet.Direct<?> direct && this.contents.equals(direct.contents);
+        }
+
+        @Override
+        public int hashCode() {
+            return this.contents.hashCode();
+        }
+    }
+
+    abstract class ListBacked<T> implements HolderSet<T> {
+        protected abstract List<Holder<T>> contents();
+
+        @Override
+        public int size() {
+            return this.contents().size();
+        }
+
+        @Override
+        public Spliterator<Holder<T>> spliterator() {
+            return this.contents().spliterator();
+        }
+
+        @Override
+        public Iterator<Holder<T>> iterator() {
+            return this.contents().iterator();
+        }
+
+        @Override
+        public Stream<Holder<T>> stream() {
+            return this.contents().stream();
+        }
+
+        @Override
+        public Optional<Holder<T>> getRandomElement(RandomSource random) {
+            return size() == 0 ? Optional.empty() : Optional.of(get(random.nextInt(size())));
+        }
+
+        @Override
+        public Holder<T> get(int index) {
+            return this.contents().get(index);
+        }
+
+        @Override
+        public boolean canSerializeIn(HolderOwner<T> owner) {
+            return true;
+        }
+    }
+
+    class Named<T> extends HolderSet.ListBacked<T> {
+        private final HolderOwner<T> owner;
+        private final TagKey<T> key;
+        private List<Holder<T>> contents;
+        /// Neo: holds invalidation callbacks to be run when tags rebind
+        private final List<Runnable> invalidationCallbacks = new java.util.ArrayList<>();
+
+        protected Named(HolderOwner<T> owner, TagKey<T> key) {
             this.owner = owner;
             this.key = key;
+        }
+
+        void bind(List<Holder<T>> contents) {
             this.contents = List.copyOf(contents);
+            // Neo: invoke invalidation listeners when tags rebind
+            for (Runnable runnable : this.invalidationCallbacks) {
+                runnable.run();
+            }
         }
 
-        public boolean belongsTo(Registry<T> registry) { return owner == registry; }
-        public TagKey<T> key() { return key; }
-        List<Holder<T>> initialContents() { return contents; }
+        public TagKey<T> key() {
+            return this.key;
+        }
 
-        /** A retained named handle follows replacement and becomes empty on removal. */
+        @Override
         public List<Holder<T>> contents() {
-            var current = owner.getTag(key).orElse(null);
-            return current == null ? List.of() : current.contents;
+            if (this.contents == null) {
+                throw new IllegalStateException("Trying to access unbound tag '" + this.key + "' from registry " + this.owner);
+            } else {
+                return this.contents;
+            }
         }
-        public Optional<TagKey<T>> unwrapKey() { return Optional.of(key); }
-        public boolean contains(Holder<T> holder) {
-            return holder.getDelegate() instanceof Holder.Reference<T> ref && ref.belongsTo(owner) && ref.is(key);
+
+        @Override
+        public boolean isBound() {
+            return this.contents != null;
+        }
+
+        @Override
+        public Either<TagKey<T>, List<Holder<T>>> unwrap() {
+            return Either.left(this.key);
+        }
+
+        @Override
+        public Optional<TagKey<T>> unwrapKey() {
+            return Optional.of(this.key);
+        }
+
+        @Override
+        public boolean contains(Holder<T> value) {
+            return value.is(this.key);
+        }
+
+        @Override
+        public String toString() {
+            return "NamedSet(" + this.key + ")[" + this.contents + "]";
+        }
+
+        @Override
+        public boolean canSerializeIn(HolderOwner<T> context) {
+            return context.canSerialize(this.owner);
+        }
+
+        /// Neo: add an invalidation listener to be notified when the bound tag contents change
+        @Override
+        public void addInvalidationListener(Runnable runnable) {
+            this.invalidationCallbacks.add(runnable);
+        }
+
+        /// Neo: {@return whether this holderset can be immediately resolved to the contents it contains}
+        @Override
+        public boolean isImmediatelyResolvable() {
+            return false;
         }
     }
 }

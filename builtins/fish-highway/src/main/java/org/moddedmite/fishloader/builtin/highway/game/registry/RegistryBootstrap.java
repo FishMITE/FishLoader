@@ -13,7 +13,7 @@ import org.moddedmite.fishloader.builtin.highway.game.registry.datamaps.MiteData
 import org.moddedmite.fishloader.builtin.highway.game.reload.DatapackRegistries;
 import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
 import org.moddedmite.fishloader.builtin.highway.game.resources.DataFiles;
-import org.moddedmite.fishloader.builtin.highway.game.resources.HighwayTags;
+import org.moddedmite.fishloader.builtin.highway.game.resources.StartupTags;
 import org.moddedmite.fishloader.builtin.highway.game.resources.SoundBindings;
 
 import net.neoforged.neoforge.registries.datamaps.DataMapType;
@@ -129,9 +129,9 @@ public final class RegistryBootstrap {
         dataMaps = Map.copyOf(types);
     }
 
-    private static <T> void bindCustomTags(Registry<T> registry, HighwayTags.Startup tags) {
+    private static <T> void bindInitialTags(Registry<T> registry, StartupTags tags) {
         if (registry instanceof net.minecraft.core.MappedRegistry<T> mapped)
-            mapped.bindStartupTags(tags.load(mapped));
+            tags.load(mapped).apply();
     }
 
     private static void preflight(List<Registry<?>> registries) {
@@ -345,6 +345,9 @@ public final class RegistryBootstrap {
             state = State.FREEZING;
             closeLegacy();
             var report = RegistryReport.validate();
+            HolderLookup.Provider.builtins().listRegistries().forEach(registry -> {
+                if (registry instanceof net.minecraft.core.MappedRegistry<?> mapped && !mapped.isFrozen()) mapped.bindAllTagsToEmpty();
+            });
             BuiltInRegistries.MATERIAL.freeze();
             BuiltInRegistries.BLOCK.freeze();
             BuiltInRegistries.ITEM.freeze();
@@ -370,9 +373,8 @@ public final class RegistryBootstrap {
                 net.neoforged.neoforge.event.RegisterTooltipAppendersEvent.install();
                 ClientCreativeTabs.install();
             }
-            var tags = new HighwayTags.Startup();
-            BuiltInRegistries.bindStartupTags(tags);
-            custom.values().forEach(registry -> bindCustomTags(registry, tags));
+            var tags = new StartupTags();
+            commonRegistries.forEach(registry -> bindInitialTags(registry, tags));
             LivingAttributes.initialize();
             net.neoforged.neoforge.transfer.fluid.BucketResourceHandler.initialize();
             AttachmentReport.install();

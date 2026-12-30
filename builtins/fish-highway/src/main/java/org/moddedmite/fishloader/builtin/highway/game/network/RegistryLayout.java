@@ -146,20 +146,11 @@ public final class RegistryLayout {
             }
         }
         for (String bucket : net.neoforged.neoforge.transfer.fluid.BucketResourceHandler.layout()) text(hash,bucket);
-        tags(hash, net.minecraft.core.registries.BuiltInRegistries.FLUID);
         fixedIds(hash, net.minecraft.core.registries.BuiltInRegistries.POTION);
         fixedIds(hash, net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT);
         fixedIds(hash, net.minecraft.core.registries.BuiltInRegistries.CURSE);
         names(hash, net.minecraft.core.registries.BuiltInRegistries.MATERIAL.keySet().stream().map(Object::toString).sorted().toList());
         names(hash, net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.keySet().stream().map(Object::toString).sorted().toList());
-        tags(hash, BLOCK);
-        tags(hash, BLOCK_ENTITY_TYPE);
-        tags(hash, net.minecraft.core.registries.BuiltInRegistries.CURSE);
-        tags(hash, net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT);
-        tags(hash, ENTITY_TYPE);
-        tags(hash, ITEM);
-        tags(hash, net.minecraft.core.registries.BuiltInRegistries.MATERIAL);
-        tags(hash, net.minecraft.core.registries.BuiltInRegistries.POTION);
         names(hash, net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_PREDICATE_TYPE.keySet().stream()
                 .map(Object::toString).sorted().toList());
         var components = net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE;
@@ -172,7 +163,6 @@ public final class RegistryLayout {
         }
         number(hash, synchronizedNames.size());
         names(hash, synchronizedNames);
-        tags(hash, components);
         if (!CraftingPacks.manifest().isEmpty()) names(hash, CraftingPacks.manifest());
         if (!AdvancementPacks.order().isEmpty()) names(hash, AdvancementPacks.manifest());
         text(hash, "fish-dimensions/2");
@@ -186,17 +176,6 @@ public final class RegistryLayout {
             hash.update(("menu/" + id + "/" + menus.getValue(id).extended() + ";").getBytes(StandardCharsets.UTF_8));
         names(hash, org.moddedmite.fishloader.builtin.highway.game.entity.LivingAttributes.layout());
         digest = hash.digest();
-    }
-
-    private static <T> void tags(MessageDigest hash, net.minecraft.core.Registry<T> registry) {
-        text(hash, registry.key().identifier().toString());
-        number(hash, registry.getTagNames().size());
-        for (var tag : registry.getTagNames().stream().sorted(java.util.Comparator.comparing(t -> t.identifier())).toList()) {
-            text(hash, tag.identifier().toString());
-            var members = registry.getTag(tag).orElseThrow();
-            number(hash, members.size());
-            for (var member : members) text(hash, member.unwrapKey().orElseThrow().identifier().toString());
-        }
     }
 
     /** Potion and enchantment references remain numeric in R196 packets, so peers must share exact slots. */
@@ -266,8 +245,12 @@ public final class RegistryLayout {
 
     public void write(DataOutput output) throws IOException {
         var stream = StreamCodec.IO.writing(output);
-        HEADER.encode(stream, MAGIC);
-        DIGEST.encode(stream, digest);
+        try {
+            HEADER.encode(stream, MAGIC);
+            DIGEST.encode(stream, digest);
+        } catch (java.io.UncheckedIOException failure) {
+            throw failure.getCause();
+        }
         for (int id : blocks) output.writeInt(id);
         for (int id : items) output.writeInt(id);
         for (int id : stats) output.writeInt(id);
@@ -276,8 +259,13 @@ public final class RegistryLayout {
 
     public ConnectionIds read(DataInput input) throws IOException {
         var stream = StreamCodec.IO.reading(input);
-        if (HEADER.decode(stream) != MAGIC) throw new IOException("Incompatible Fish Highway protocol");
-        var peer = DIGEST.decode(stream);
+        byte[] peer;
+        try {
+            if (HEADER.decode(stream) != MAGIC) throw new IOException("Incompatible Fish Highway protocol");
+            peer = DIGEST.decode(stream);
+        } catch (java.io.UncheckedIOException failure) {
+            throw failure.getCause();
+        }
         if (!Arrays.equals(peer, digest)) throw new IOException("Fish Highway registry names differ");
 
         var fromBlocks = new HashMap<Integer, Integer>();

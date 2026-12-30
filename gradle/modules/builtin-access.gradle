@@ -120,7 +120,8 @@ ext.configureBuiltinAccess = { Project mod ->
     inputs.sharedApi.from(shared)
     if (mod.name == 'fish-highway') {
         inputs.compileLibraries.from(moduleFiles(configurations.launchLibs, 'authlib'))
-        inputs.sharedApi.from(shadedModules('datafixerupper', 'gson', 'bus'))
+        inputs.sharedApi.from(shadedModules('datafixerupper', 'gson', 'bus', 'guava', 'netty-common', 'netty-buffer', 'netty-codec-base'))
+        inputs.sharedApi.from(moduleFiles(configurations.gameCompile, 'fastutil'))
     }
     if (mod.name == 'conditional-mixin') {
         inputs.sharedApi.from(mixinPluginApi, shadedModules('asm', 'asm-tree', 'log4j-api'))

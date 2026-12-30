@@ -137,7 +137,7 @@ public final class DatapackBuiltinEntriesProvider implements DataProvider {
 
     private record Entry<T>(ResourceKey<Registry<T>> key, Codec<T> codec) {}
 
-    private <T> void write(Entry<T> entry, HolderLookup.Provider provider, RegistryOps ops, CachedOutput sink, List<CompletableFuture<?>> tasks) {
+    private <T> void write(Entry<T> entry, HolderLookup.Provider provider, RegistryOps<com.google.gson.JsonElement> ops, CachedOutput sink, List<CompletableFuture<?>> tasks) {
         var optional = provider.lookupRegistry(entry.key);
         if (optional.isEmpty()) return;
         var registry = optional.get();

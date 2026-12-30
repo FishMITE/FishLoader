@@ -18,7 +18,7 @@ import static net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYP
 public final class ComponentNetwork {
     private static final int MAX_BYTES = 65535;
     private static final int MAX_ENTRIES = 256;
-    private static final StreamCodec<StreamCodec.IO, String> NAME = ByteBufCodecs.stringUtf8(512);
+    private static final StreamCodec<StreamCodec.IO, String> NAME = ByteBufCodecs.ioStringUtf8(512);
     private static final byte[] EMPTY = new byte[0];
 
     private ComponentNetwork() {}

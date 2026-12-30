@@ -292,13 +292,11 @@ public final class PayloadSession {
         }
     }
 
-    private synchronized void submit(byte[] data, boolean snapshot) {
+    private synchronized void submit(byte[] data) {
         if (phase != Phase.PLAY) throw new IllegalStateException("Closed payload session");
         if (data.length <= MAX && outbound.isEmpty()) transmit(data);
         else {
-            // Data map snapshots retain their existing 8 MiB bound across all segments.
-            int capacity = (snapshot || queued > 2 * PayloadParts.LIMIT) ? 10 : 2;
-            if (queued + data.length > capacity * PayloadParts.LIMIT || outbound.size() >= 512)
+            if (queued + data.length > 2 * PayloadParts.LIMIT || outbound.size() >= 512)
                 throw new IllegalStateException("Payload send queue full");
             outbound.add(data);
             queued += data.length;
@@ -331,7 +329,7 @@ public final class PayloadSession {
         check(entry, flow);
         try {
             if (payload instanceof MenuSync.Open || payload instanceof WorldgenSync.Switch) transmit(encode(entry, payload, flow));
-            else submit(encode(entry, payload, flow), payload instanceof BuiltinPayload && id.toString().equals("fish:datamaps"));
+            else submit(encode(entry, payload, flow));
             traffic.count("PLAY " + id + " sent", 1);
         } catch (IOException ex) {
             PayloadReport.failures.count("encode", 1);

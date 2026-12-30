@@ -47,8 +47,14 @@ class DataMapTest {
                 {"values":{"example:fire":{"fish:conditions":[{"type":"fish:never"}],"value":"bad"}}}
                 """)).getOrThrow();
         assertTrue(file.values().get(Either.right(FIRE)).isEmpty());
-        for (String key : new String[]{"#", "bad ID", "example:"})
+        for (String key : new String[]{"#bad ID", "bad ID", "example:A"})
             assertTrue(FILE.parse(JsonOps.INSTANCE, JsonParser.parseString("{\"values\":{\"" + key + "\":5}}")).isError());
+        // Identifier.read accepts empty paths for both element and tag references.
+        var targets = FILE.parse(JsonOps.INSTANCE, JsonParser.parseString("""
+                {"values":{"#":5,"example:":6}}
+                """)).getOrThrow().values();
+        assertEquals(2, targets.size());
+        assertTrue(targets.keySet().stream().anyMatch(k -> k.left().isPresent()));
         assertThrows(IllegalArgumentException.class, () -> DataMapFile.codec(OTHER, COST));
     }
 
@@ -56,7 +62,7 @@ class DataMapTest {
     void bindingIsLocalAndReadOnly() {
         var registry = new MappedRegistry<>(MAGIC);
         Registry.register(registry, FIRE, "fire");
-        var holder = registry.getHolderOrThrow(FIRE);
+        var holder = registry.getOrThrow(FIRE);
         assertNull(holder.getData(COST));
         var data = new HashMap<>(Map.of(FIRE, 3));
         assertThrows(IllegalStateException.class, () -> registry.bindDataMap(COST, data));

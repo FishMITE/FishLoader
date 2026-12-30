@@ -133,7 +133,7 @@ public record DimensionType(int minY, int height, int logicalHeight, boolean has
             if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString())
                 throw new IllegalArgumentException(key + " requires string");
         } else if (RegistryBootstrap.frozen()) {
-            var attr = BuiltInRegistries.ENVIRONMENT_ATTRIBUTE.getHolder(key);
+            var attr = BuiltInRegistries.ENVIRONMENT_ATTRIBUTE.get(key);
             if (attr.isEmpty()) throw new IllegalArgumentException("Unsupported attributes." + key);
             attr.get().value().valueCodec().parse(JsonOps.INSTANCE, value)
                     .getOrThrow(err -> new IllegalArgumentException("Invalid attributes." + key + ": " + err));
@@ -146,7 +146,7 @@ public record DimensionType(int minY, int height, int logicalHeight, boolean has
         if (attributes.isEmpty() || !RegistryBootstrap.frozen()) return EnvironmentAttributeMap.EMPTY;
         var builder = EnvironmentAttributeMap.builder();
         for (var entry : attributes.entrySet()) {
-            var attr = BuiltInRegistries.ENVIRONMENT_ATTRIBUTE.getHolder(entry.getKey()).orElse(null);
+            var attr = BuiltInRegistries.ENVIRONMENT_ATTRIBUTE.get(entry.getKey()).orElse(null);
             if (attr != null) decodeAndSet(builder, attr.value(), entry.getValue(), entry.getKey());
         }
         return builder.build();

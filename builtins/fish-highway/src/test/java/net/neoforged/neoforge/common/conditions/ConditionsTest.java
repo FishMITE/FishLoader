@@ -1,5 +1,7 @@
 package net.neoforged.neoforge.common.conditions;
 
+import org.moddedmite.fishloader.builtin.highway.game.resources.ReloadConditions;
+
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
@@ -34,13 +36,13 @@ class ConditionsTest {
         Items() {
             super(ITEMS);
             Registry.register(this, COPPER, "copper");
+            bindTags(Map.of(METALS, List.of(get(COPPER).orElseThrow()), EMPTY, List.of()));
             freeze();
-            bindTags(Map.of(METALS, List.of(getHolder(COPPER).orElseThrow()), EMPTY, List.of()));
         }
     }
 
     private final HolderLookup.Provider lookup = HolderLookup.Provider.create(new Items());
-    private final ConditionContext context = new ConditionContext(lookup, "example"::equals);
+    private final ReloadConditions context = new ReloadConditions(lookup, "example"::equals);
     private final ConditionalOps<JsonElement> ops = new ConditionalOps<>(lookup.jsonOps(), context);
 
     @Test void builtinsAndNestedCombinationsRoundTrip() {
@@ -67,7 +69,7 @@ class ConditionsTest {
         assertTrue(context.isTagLoaded(EMPTY));
         assertTrue(tagEmpty(missing).test(context));
         assertTrue(itemTagEmpty("test", "empty").test(context));
-        assertEquals("copper", context.getTag(METALS).getFirst().value());
+        assertEquals("copper", context.getTag(METALS).iterator().next().value());
         assertFalse(tagEmpty(METALS).test(context));
     }
 
@@ -76,7 +78,7 @@ class ConditionsTest {
         Registry.register(registry, COPPER, "copper");
         registry.freeze();
         var provider = HolderLookup.Provider.create(registry);
-        var early = ConditionContext.beforeTags(provider, "example"::equals);
+        var early = ReloadConditions.beforeTags(provider, "example"::equals);
         var scoped = new ConditionalOps<>(JsonOps.INSTANCE, provider, early);
         var key = ResourceKey.create(MAGIC, COPPER);
         assertTrue(registered(key).test(early));
@@ -90,7 +92,7 @@ class ConditionsTest {
         var failure = assertThrows(JsonParseException.class, () -> ICondition.conditionsMatched(scoped, body));
         assertTrue(failure.getMessage().contains("fish:conditions[1]"));
         assertTrue(failure.getMessage().contains("before binding"));
-        assertThrows(IllegalStateException.class, provider::jsonOps);
+        assertSame(registry, RegistryOps.lookup(provider.jsonOps(), MAGIC).getOrThrow());
         assertSame(registry, RegistryOps.lookup(scoped, MAGIC).getOrThrow());
     }
 
@@ -159,7 +161,7 @@ class ConditionsTest {
         var java = ops.withParent(JavaOps.INSTANCE);
         assertSame(context, ConditionalOps.retrieveContext().codec().parse(java, Map.of()).getOrThrow());
         var codec = ConditionalOps.createConditionalCodecWithConditions(RegistryFixedCodec.create(ITEMS));
-        var holder = lookup.registryOrThrow(ITEMS).getHolder(COPPER).orElseThrow();
+        var holder = lookup.registryOrThrow(ITEMS).get(COPPER).orElseThrow();
         var value = new WithConditions<net.minecraft.core.Holder<String>>(holder, modLoaded("example"));
         var encoded = codec.encodeStart(java, Optional.of(value)).getOrThrow();
         assertSame(holder, ICondition.getWithWithConditionsCodec(codec, java, encoded).orElseThrow());

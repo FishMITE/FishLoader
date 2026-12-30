@@ -25,6 +25,10 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.core.particles.ParticleType;
 
 public final class Registries {
+    public static final ResourceKey<Registry<net.minecraft.world.level.biome.Biome>> BIOME =
+            ResourceKey.createRegistryKey(Identifier.parse("worldgen/biome"));
+    public static final ResourceKey<Registry<net.minecraft.world.level.levelgen.structure.Structure>> STRUCTURE =
+            ResourceKey.createRegistryKey(Identifier.parse("worldgen/structure"));
     public static final ResourceKey<Registry<net.minecraft.world.attribute.EnvironmentAttribute<?>>> ENVIRONMENT_ATTRIBUTE =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("environment_attribute"));
     public static final ResourceKey<Registry<net.minecraft.world.attribute.AttributeType<?>>> ATTRIBUTE_TYPE =
@@ -143,4 +147,15 @@ public final class Registries {
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("worldgen/structure_placement"));
     public static final ResourceKey<Registry<MapCodec<? extends org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenTypes.Generator<net.minecraft.world.level.block.state.BlockState>>>> CHUNK_GENERATOR =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("worldgen/chunk_generator"));
+    public static String elementsDirPath(ResourceKey<? extends Registry<?>> registryKey) {
+        return net.minecraft.resources.FileToIdConverter.registry(registryKey).prefix();
+    }
+
+    public static String componentsDirPath(ResourceKey<? extends Registry<?>> key) {
+        return "components/" + elementsDirPath(key);
+    }
+
+    public static String tagsDirPath(ResourceKey<? extends Registry<?>> registryKey) {
+        return "tags/" + elementsDirPath(registryKey);
+    }
 }

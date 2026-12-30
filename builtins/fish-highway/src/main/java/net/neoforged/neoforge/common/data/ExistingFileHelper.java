@@ -39,6 +39,26 @@ public final class ExistingFileHelper {
         knownNamespaces = Set.copyOf(namespaces);
     }
 
+    /** Reserve the inventory keys without loading game objects in the standalone generator. */
+    public net.minecraft.core.HolderLookup.Provider registrationLookup() {
+        var registries = new TreeMap<String, net.minecraft.core.MappedRegistry<Object>>();
+        for (String name : List.of("item", "block")) {
+            var key = net.minecraft.resources.ResourceKey.<Object>createRegistryKey(Identifier.parse(name));
+            var registry = new net.minecraft.core.MappedRegistry<>(key);
+            var lookup = registry.createRegistrationLookup();
+            if (dependencies != null) {
+                for (String entry : dependencies) {
+                    if (entry.startsWith(name + " ")) {
+                        var id = Identifier.parse(entry.substring(name.length() + 1));
+                        lookup.getOrThrow(net.minecraft.resources.ResourceKey.create(key, id));
+                    }
+                }
+            }
+            registries.put(name, registry);
+        }
+        return net.minecraft.core.HolderLookup.Provider.create(registries.values().toArray(net.minecraft.core.Registry<?>[]::new));
+    }
+
     public void includeClient(boolean enabled) { client = enabled; }
     public List<String> diagnostics() { return diagnostics; }
 
@@ -93,7 +113,7 @@ public final class ExistingFileHelper {
         if (!tag && condition instanceof RegisteredCondition<?> entry)
             return entry.registryKey().registry().equals(Identifier.parse(registry)) && entry.registryKey().identifier().equals(id);
         if (tag && condition instanceof NotCondition not && not.value() instanceof TagEmptyCondition<?> test)
-            return test.tag().registry().identifier().equals(Identifier.parse(registry)) && test.tag().identifier().equals(id);
+            return test.tag().registry().identifier().equals(Identifier.parse(registry)) && test.tag().location().equals(id);
         return false;
     }
 

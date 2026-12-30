@@ -15,7 +15,7 @@ final class PayloadWire {
     static final int OFFER = 1, ACCEPT = 2, DATA = 3, CONFIG = 5;
     static final int MAX = 30000;
     static final int VERSION = 1;
-    private static final StreamCodec<StreamCodec.IO,String> TEXT = ByteBufCodecs.stringUtf8(512);
+    private static final StreamCodec<StreamCodec.IO,String> TEXT = ByteBufCodecs.ioStringUtf8(512);
 
     record Channel(String version, Direction direction, boolean optional, boolean large) {}
     record Frame(int kind, Map<Identifier,Channel> manifest, CustomPacketPayload payload) {}
@@ -112,7 +112,7 @@ final class PayloadWire {
             CustomPacketPayload payload;
             try {
                 payload = Objects.requireNonNull(entry.codec().decode(new RegistryFriendlyByteBuf(in, HolderLookup.Provider.builtins())));
-            } catch (IOException | RuntimeException ex) {
+            } catch (RuntimeException ex) {
                 throw new IOException("Decoding " + id + " from " + entry.owner(), ex);
             }
             if (!entry.type().equals(payload.type())) throw new IOException("Decoded type mismatch " + id);

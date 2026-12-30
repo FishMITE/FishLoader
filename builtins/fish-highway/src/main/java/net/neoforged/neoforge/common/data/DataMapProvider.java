@@ -53,7 +53,7 @@ public abstract class DataMapProvider implements DataProvider {
         file.carrier().values().forEach((target, entry) -> {
             var conditions = new ArrayList<>(file.conditions());
             conditions.addAll(entry.orElseThrow().conditions());
-            var id = target.map(TagKey::identifier, ResourceKey::identifier);
+            var id = target.map(TagKey::location, ResourceKey::identifier);
             if (target.right().isPresent() && lookup.lookupRegistry(type.registryKey())
                     .map(r -> r.containsKey(id)).orElse(false)) return;
             cache.withConditions(conditions).registry(type.id(), "values", folder, id, target.left().isPresent(), false);

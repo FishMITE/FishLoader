@@ -12,7 +12,7 @@ import net.minecraft.world.item.equipment.Equippable;
 
 public record EquippablePredicate(Optional<EquipmentSlot> slot,
         Optional<String> equipSound,
-        Optional<PredicateTargets> allowedEntities,
+        Optional<net.minecraft.core.HolderSet<net.minecraft.world.entity.EntityType<?>>> allowedEntities,
         Optional<Boolean> dispensable,
         Optional<Boolean> swappable,
         Optional<Boolean> damageOnHurt,
@@ -20,7 +20,7 @@ public record EquippablePredicate(Optional<EquipmentSlot> slot,
     public static final Codec<EquippablePredicate> CODEC = PredicateCodecs.fields(RecordCodecBuilder.mapCodec(i -> i.group(
             PredicateCodecs.enumeration(EquipmentSlot.class).optionalFieldOf("slot").forGetter(EquippablePredicate::slot),
             Codec.STRING.optionalFieldOf("equip_sound").forGetter(EquippablePredicate::equipSound),
-            PredicateTargets.CODEC.optionalFieldOf("allowed_entities").forGetter(EquippablePredicate::allowedEntities),
+            net.minecraft.core.registries.codec.RegistryCodecs.holderSet(net.minecraft.core.registries.Registries.ENTITY_TYPE).optionalFieldOf("allowed_entities").forGetter(EquippablePredicate::allowedEntities),
             Codec.BOOL.optionalFieldOf("dispensable").forGetter(EquippablePredicate::dispensable),
             Codec.BOOL.optionalFieldOf("swappable").forGetter(EquippablePredicate::swappable),
             Codec.BOOL.optionalFieldOf("damage_on_hurt").forGetter(EquippablePredicate::damageOnHurt),

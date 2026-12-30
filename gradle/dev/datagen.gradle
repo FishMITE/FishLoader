@@ -4,6 +4,7 @@ sourceSets.create('datagen') {
     resources.srcDirs = ['src/main/test/datagen/resources']
     compileClasspath = files(tasks.named('shadowJar')) + moduleFiles(configurations.gameCompile, 'fastutil')
     runtimeClasspath = output + compileClasspath
+    compileClasspath += files(tasks.named('enhanceHighway'))
 }
 def generated = providers.gradleProperty('dataOutput').orElse('build/generated/datagen')
 [runData: '--all', runServerData: '--server', runClientData: '--client', checkGeneratedResources: '--all'].each { label, side ->

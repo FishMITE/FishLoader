@@ -17,13 +17,13 @@ modBus.addListener(NewRegistryEvent.class, event -> event.create(
 注册顺序为 `NewRegistryEvent` → `ModifyRegistriesEvent` → 各表的 `RegisterEvent` → 冻结 → 标签和数据映射加载。可在修改事件中取得其他 Mod 的表并安装回调。构建器支持 `onAdd`、`onBake` 和 `onClear`。冻结回调执行时，启动标签尚未绑定。
 
 - 实际条目优先于别名。别名可以串联，冲突和循环会被拒绝。写入磁盘时使用正式键。
-- `getValue`、`byId` 可以回退到默认项。`getOptional`、`getHolder`、`containsKey` 和存档读取仍区分缺失项。
+- `getValue`、`byId` 可以回退到默认项。`getOptional`、`get`、`containsKey` 和存档读取仍区分缺失项。
 - 使用 `withIntrusiveHolders()` 时，值在注册前要调用 `createIntrusiveHolder(value)`。冻结时会检查未完成的绑定。
 - `sync(true)` 同步自定义表的编号顺序与别名。两端需要有相同的条目名称。收到新编号时，先清理依赖旧编号的缓存，再按新顺序重放添加和冻结回调。断开连接时恢复本地表。原生方块、物品和实体的游戏槽位继续按连接进行转换。
 
 ## HolderSet
 
-`RegistryCodecs.homogeneousList(key)` 与 `ByteBufCodecs.holderSet(key)` 支持单项、列表、标签和嵌套集合。下面的表达式选出矿石标签中未被排除的条目。
+`RegistryCodecs.holderSet(key)` 与 `ByteBufCodecs.holderSet(key)` 支持单项、列表、标签和嵌套集合。下面的表达式选出矿石标签中未被排除的条目。
 
 ```json
 {
@@ -32,7 +32,13 @@ modBus.addListener(NewRegistryEvent.class, event -> event.create(
 }
 ```
 
-`neoforge:or` 使用 `values` 求并集。`neoforge:any` 表示当前表的全部条目。组合集合按当前标签内容计算，网络传输保留表达式。自定义类型实现 `HolderSetType` 的数据和网络编解码器，注册到 `NeoForgeRegistries.HOLDER_SET_TYPES`。
+`neoforge:or` 使用 `values` 求并集。`neoforge:any` 表示当前表的全部条目。组合集合在依赖的 Named 重新绑定时清除缓存。只有冻结前声明的 Named 会被复用，运行期创建的集合在重载后需要通过 registry.get(tag) 重新获取。自定义类型实现 `HolderSetType` 的数据和网络编解码器，注册到 `NeoForgeRegistries.HOLDER_SET_TYPES`。
+
+## 标签重载和数据生成
+
+准备监听器通过 `event.getConditionContext().getTag(key)` 读取本轮成员。已有 Holder 的 `is(key)` 在应用时更新。数据映射在 `TagsUpdatedEvent.ServerDataLoad` 内应用，依赖新映射的代码监听 `DataMapsUpdatedEvent`。依赖新默认组件的代码监听 `DefaultDataComponentsBoundEvent`。关闭世界时恢复启动数据。
+
+`TagsProvider` 用 `tag(tagKey).add(resourceKey)` 写入成员。`tag(tagKey, true)` 设置替换，`remove` 接受元素键或标签键。同一命名空间的必需引用会校验。共享方块与物品声明使用 `BlockItemTagsProvider` 分别投影到两侧。详见 [迁移记录](TAG_MIGRATION.md#85-数据生成迁移)。
 
 ## 数据映射
 

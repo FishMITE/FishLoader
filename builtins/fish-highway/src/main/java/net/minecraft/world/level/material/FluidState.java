@@ -3,11 +3,14 @@ package net.minecraft.world.level.material;
 import net.minecraft.*;
 import org.moddedmite.fishloader.builtin.highway.game.Highway;
 import net.minecraft.core.BlockPos;
-import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
-public record FluidState(Fluid getType, int metadata) {
+public record FluidState(Fluid getType, int metadata) implements net.minecraft.core.TypedInstance<Fluid> {
+    @Override public net.minecraft.core.Holder<Fluid> typeHolder() {
+        return net.minecraft.core.registries.BuiltInRegistries.FLUID.wrapAsHolder(getType);
+    }
+
 
     public record Flow(double x,double z) {}
     public Flow getFlow(IBlockAccess world,BlockPos p) {
@@ -28,7 +31,6 @@ public record FluidState(Fluid getType, int metadata) {
     }
     public boolean isEmpty() { return getType.isEmpty(); }
     public boolean is(Fluid fluid) { return getType == fluid; }
-    public boolean is(TagKey<Fluid> tag) { return getType.is(tag); }
     public boolean isSource() { return !isEmpty() && metadata == 0; }
     public boolean isFalling() { return metadata >= 8; }
     public int getAmount() { return isEmpty() ? 0 : isFalling() ? 8 : 8-metadata; }

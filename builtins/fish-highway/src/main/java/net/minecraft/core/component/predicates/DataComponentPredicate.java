@@ -21,17 +21,17 @@ public interface DataComponentPredicate {
                         return DataResult.error(() -> "Mismatched predicate for " + entry.getKey());
                 return DataResult.success(values);
             });
-    StreamCodec<RegistryFriendlyByteBuf, Single<?>> SINGLE_STREAM_CODEC = StreamCodec.of(
+    StreamCodec<RegistryFriendlyByteBuf, Single<?>> SINGLE_STREAM_CODEC = StreamCodec.ofChecked(
             (buf, single) -> single.write(buf), buf -> Type.STREAM_CODEC.decode(buf).singleStreamCodec().decode(buf));
 
     StreamCodec<RegistryFriendlyByteBuf, Map<Type<?>, DataComponentPredicate>> STREAM_CODEC =
-            StreamCodec.of((buf, predicates) -> {
+            StreamCodec.ofChecked((buf, predicates) -> {
                 if (predicates.size() > MAX_PREDICATES) throw new IOException("Too many component predicates");
-                ByteBufCodecs.VAR_INT.encode(buf, predicates.size());
+                ByteBufCodecs.IO_VAR_INT.encode(buf, predicates.size());
                 for (var entry : predicates.entrySet())
                     SINGLE_STREAM_CODEC.encode(buf, Single.fromEntry(entry));
             }, buf -> {
-                int count = ByteBufCodecs.VAR_INT.decode(buf);
+                int count = ByteBufCodecs.IO_VAR_INT.decode(buf);
                 if (count < 0 || count > MAX_PREDICATES) throw new IOException("Invalid predicate count " + count);
                 var values = new LinkedHashMap<Type<?>, DataComponentPredicate>();
                 for (int i = 0; i < count; i++) {
@@ -57,7 +57,7 @@ public interface DataComponentPredicate {
 
     interface Type<T extends DataComponentPredicate> {
         Codec<Type<?>> CODEC = Codec.STRING.flatXmap(DataComponentPredicates::decodeKey, DataComponentPredicates::encodeKey);
-        StreamCodec<RegistryFriendlyByteBuf, Type<?>> STREAM_CODEC = StreamCodec.of((buf, type) -> {
+        StreamCodec<RegistryFriendlyByteBuf, Type<?>> STREAM_CODEC = StreamCodec.ofChecked((buf, type) -> {
             ByteBufCodecs.BOOL.encode(buf, type instanceof AnyValue.Type);
             buf.writeIdentifier(DataComponentPredicates.name(type).getOrThrow(IOException::new));
         }, buf -> {

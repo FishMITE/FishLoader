@@ -159,7 +159,7 @@ public final class HighwayNetworkProbe {
             check((!server || splitForm.itemID == 32000) && splitForm.itemID != split.blockID && splitForm.getBlock() == split
                     && split.createStackedBlock(0).getItem() == splitForm
                     && split.idPicked(null, 0, 0, 0) == splitForm.itemID, "Independent form");
-            var ownerType = DataComponentType.<String>builder().networkSynchronized(ByteBufCodecs.STRING_UTF8).build();
+            var ownerType = DataComponentType.<String>builder().networkSynchronized(ByteBufCodecs.IO_STRING_UTF8).build();
             var pick = Registry.register(BuiltInRegistries.ITEM, "probe:pick", new Pick(server ? 5000 : 5001, ownerType));
             Registry.register(BuiltInRegistries.ITEM, "probe:arrow", new ItemArrow((server ? 5001 : 5000) - 256, Material.iron));
             var reserved = LegacyBindings.of(Block.class);
@@ -190,7 +190,7 @@ public final class HighwayNetworkProbe {
             init.highway$stateDefinition(new Property<?>[]{IntegerProperty.create("variant", 0, 15)}, new Property<?>[]{color});
             init.registerDefaultState(init.defaultBlockState().setValue(color, 7));
             Highway.preserveOnItem(wide, color);
-            var level = DataComponentType.<Integer>builder().networkSynchronized(ByteBufCodecs.VAR_INT).build();
+            var level = DataComponentType.<Integer>builder().networkSynchronized(ByteBufCodecs.IO_VAR_INT).build();
             var types = BuiltInRegistries.DATA_COMPONENT_TYPE;
             if (server) Registry.register(types, "probe:level", level);
             Registry.register(types, "probe:owner", ownerType);
@@ -381,8 +381,8 @@ public final class HighwayNetworkProbe {
                 var peer = new ArrayList<>(signatures);
                 peer.removeAll(optional);
                 check(hello.accepts(peer), "Optional MITE maps required");
-                peer.set(1, sig.replace("/19/", "/18/"));
-                check(sig.startsWith("fish-highway/19/") && !hello.accepts(peer), "Protocol version");
+                peer.set(1, sig.replace("/20/", "/19/"));
+                check(sig.startsWith("fish-highway/20/") && !hello.accepts(peer), "Protocol version");
                 peer.set(1, sig + "0");
                 check(!hello.accepts(peer), "Malformed handshake");
                 peer.remove(1);
@@ -504,6 +504,14 @@ public final class HighwayNetworkProbe {
                     connection.process(new Packet53BlockChange() {
                         @Override public void processPacket(NetHandler unused) {
                             var ids = RegistryConnection.ids();
+                            var tagId = net.minecraft.resources.Identifier.parse("test:remote");
+                            var payload = new net.minecraft.tags.TagNetworkSerialization.NetworkPayload(java.util.Map.of(
+                                    tagId, it.unimi.dsi.fastutil.ints.IntList.of(remote, -1, 4095)));
+                            var key = net.minecraft.core.registries.Registries.BLOCK;
+                            var members = ids.localTags(key, payload).resolve(net.minecraft.core.registries.BuiltInRegistries.BLOCK)
+                                    .tags().get(net.minecraft.tags.TagKey.create(key, tagId));
+                            check(members.size() == 2 && members.getFirst().value() == ore &&
+                                    members.getLast().value().blockID == 1024, "Negotiated block tag slots");
                             var section = new ExtendedBlockStorage(0, true);
                             section.setExtBlockID(0, 0, 0, remote);
                             section.setExtBlockID(1, 0, 0, 4095);
@@ -535,13 +543,13 @@ public final class HighwayNetworkProbe {
                 RegistryLayout.local().write(new DataOutputStream(layout));
                 byte[] bad = layout.toByteArray();
                 check(bad.length == RegistryLayout.local().size(), "Layout size");
-                // Protocol 19 uses a big-endian magic followed by the raw 32-byte handshake digest.
+                // Protocol 20 uses a big-endian magic followed by the raw 32-byte handshake digest.
                 var oldHeader = new ByteArrayOutputStream();
                 var legacy = new DataOutputStream(oldHeader);
-                legacy.writeInt(0x46485713);
+                legacy.writeInt(0x46485714);
                 String signature = RegistryHandshake.of(Packet.class).signature();
                 legacy.write(java.util.HexFormat.of().parseHex(signature.substring(signature.lastIndexOf('/') + 1)));
-                check(java.util.Arrays.equals(oldHeader.toByteArray(), java.util.Arrays.copyOf(bad, 36)), "Protocol 19 header");
+                check(java.util.Arrays.equals(oldHeader.toByteArray(), java.util.Arrays.copyOf(bad, 36)), "Protocol 20 header");
                 for (int length : new int[]{0, 3, 4, 35, bad.length - 1}) {
                     reject(java.util.Arrays.copyOf(bad, length));
                 }

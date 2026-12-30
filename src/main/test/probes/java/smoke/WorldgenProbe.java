@@ -91,8 +91,7 @@ public final class WorldgenProbe {
                 var cost = net.neoforged.neoforge.registries.RegistryManager.getDataMap(prices,
                         net.minecraft.resources.Identifier.parse("example:cost"));
                 var copper = net.minecraft.resources.Identifier.parse("example:copper");
-                var previous = net.minecraft.server.ReloadableServerResources.current().getConditionContext()
-                        .registries().registryOrThrow(prices).getHolder(copper).orElseThrow();
+                var previous = net.minecraft.server.ReloadableServerResources.current().registries().registryOrThrow(prices).get(copper).orElseThrow();
                 java.nio.file.Files.writeString(map, "{\"values\":{\"#example:common\":20}}");
                 java.nio.file.Files.writeString(material, "9");
                 java.nio.file.Files.writeString(price, "2");
@@ -143,8 +142,8 @@ public final class WorldgenProbe {
                         line.contains("worldgen_example:material") && line.contains("restart=0")))
                     throw new AssertionError("Stale pending material change");
                 var committed = net.minecraft.server.ReloadableServerResources.current();
-                var current = committed.getConditionContext().registries().registryOrThrow(prices)
-                        .getHolder(copper).orElseThrow();
+                var current = committed.registries().registryOrThrow(prices)
+                        .get(copper).orElseThrow();
                 if (previous.getData(cost) != null) throw new AssertionError("Stale holder read replacement map");
                 java.nio.file.Files.writeString(map, "{\"values\":{\"example:copper\":false}}");
                 net.neoforged.neoforge.registries.DataMapLoader.reload();
@@ -187,7 +186,7 @@ public final class WorldgenProbe {
                         other.resolve("datapacks/second/data/example/worldgen_example/material"));
                 java.nio.file.Files.writeString(otherRoot.resolve("tin.json"), "5");
                 org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload.open(owner, other);
-                if (net.minecraft.server.ReloadableServerResources.current().getConditionContext().registries()
+                if (net.minecraft.server.ReloadableServerResources.current().registries()
                         .registryOrThrow(prices).size() != 0) throw new AssertionError("Previous save leaked prices");
                 org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload.close(owner);
             }

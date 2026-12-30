@@ -125,6 +125,7 @@ public class Commands {
         reload.then(literal("explain").then(argument("resource", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
                 .executes(ctx -> reload(ctx.getSource(), "explain", ctx.getArgument("resource", String.class)))));
         dispatcher.register(reload);
+        dispatcher.register(literal("neoforge").then(net.neoforged.neoforge.server.command.TagsCommand.register()));
         dispatcher.register(literal("fish").requires(hasPermission(CommandPermissionLevels.LEVEL_ADMINS))
                 .then(reload).then(maps).then(attachments).then(caps).then(transfer).then(payload).then(config).then(modifier));
         EffectCommands.register(dispatcher);

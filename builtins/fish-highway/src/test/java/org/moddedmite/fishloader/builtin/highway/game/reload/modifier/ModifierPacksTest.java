@@ -1,5 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.reload.modifier;
 
+import org.moddedmite.fishloader.builtin.highway.game.resources.ReloadConditions;
+
 import com.google.gson.JsonElement;
 import com.mojang.serialization.*;
 import java.io.IOException;
@@ -47,7 +49,7 @@ class ModifierPacksTest {
         var roots = new LinkedHashMap<String, List<Path>>();
         for (var mod : mods) roots.put(mod, List.of(root.resolve(mod)));
         var provider = HolderLookup.Provider.create();
-        var ops = new ConditionalOps<JsonElement>(JsonOps.INSTANCE, provider, new ConditionContext(provider, roots::containsKey));
+        var ops = new ConditionalOps<JsonElement>(JsonOps.INSTANCE, provider, new ReloadConditions(provider, roots::containsKey));
         packs.load(roots, ops, null);
         return packs.snapshot();
     }
@@ -150,7 +152,7 @@ class ModifierPacksTest {
         var customKey = net.minecraft.resources.ResourceKey.<String>createRegistryKey(
                 Identifier.parse("test:custom_things"));
         var customReg = new net.minecraft.core.MappedRegistry<String>(customKey);
-        customReg.register(net.minecraft.resources.ResourceKey.create(customKey, Identifier.parse("test:widget")), "ok");
+        customReg.register(net.minecraft.resources.ResourceKey.create(customKey, Identifier.parse("test:widget")), "ok", net.minecraft.core.RegistrationInfo.BUILT_IN);
         customReg.freeze();
         var customLookup = HolderLookup.Provider.create(customReg);
 
@@ -165,7 +167,7 @@ class ModifierPacksTest {
                 }
                 """);
         var ops = new ConditionalOps<JsonElement>(JsonOps.INSTANCE, customLookup,
-                new ConditionContext(customLookup, id -> false));
+                new ReloadConditions(customLookup, id -> false));
         packs.load(Map.of("a", List.of(root.resolve("a"))), ops, null);
         var snapshot = packs.snapshot();
         assertEquals(1, snapshot.loot().size());

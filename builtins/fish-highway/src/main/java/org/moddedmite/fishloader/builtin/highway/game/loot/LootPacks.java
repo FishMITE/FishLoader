@@ -1,6 +1,5 @@
 package org.moddedmite.fishloader.builtin.highway.game.loot;
 
-import com.mojang.serialization.JsonOps;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import java.io.IOException;
 import java.util.*;
@@ -11,7 +10,6 @@ import net.minecraft.core.MappedRegistry;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
-import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.ReloadableRegistries;
 import net.minecraft.world.level.block.state.BlockState;
@@ -110,10 +108,9 @@ public final class LootPacks {
     }
 
     public static State prepare(HighwayResourceManager resources, ModifierPacks.Snapshot modifiers,
-                                ConditionDiagnostics report, HolderLookup.Provider lookup) throws IOException {
+                                ConditionDiagnostics report, HolderLookup.Provider lookup, net.neoforged.neoforge.common.conditions.ConditionalOps<com.google.gson.JsonElement> condOps) throws IOException {
         LootRegistries.bootstrap();
-        var ops = RegistryOps.forLookup(lookup);
-        var condOps = DataFiles.conditions(lookup, true);
+        var ops = condOps;
         var rawTables = new TreeMap<Identifier, LootTable>();
         var origins = new HashMap<Identifier, String>();
 
@@ -162,7 +159,7 @@ public final class LootPacks {
                 throw new IOException("Invalid predicate " + origin + ": " + error.getMessage(), error);
             }
         }
-        predicates.forEach((id, cond) -> predicateRegistry.register(ResourceKey.create(Registries.PREDICATE, id), cond));
+        predicates.forEach((id, cond) -> predicateRegistry.register(ResourceKey.create(Registries.PREDICATE, id), cond, net.minecraft.core.RegistrationInfo.BUILT_IN));
         predicateRegistry.freeze();
 
         // Load standalone item_modifier/*.json (supports single object or array -> SequenceFunction)
@@ -191,7 +188,7 @@ public final class LootPacks {
                 throw new IOException("Invalid item_modifier " + origin + ": " + error.getMessage(), error);
             }
         }
-        itemModifiers.forEach((id, fn) -> itemModifierRegistry.register(ResourceKey.create(Registries.ITEM_MODIFIER, id), fn));
+        itemModifiers.forEach((id, fn) -> itemModifierRegistry.register(ResourceKey.create(Registries.ITEM_MODIFIER, id), fn, net.minecraft.core.RegistrationInfo.BUILT_IN));
         itemModifierRegistry.freeze();
 
         // Static validation (recursion, depth <= 32, param sets) against this reload snapshot.
@@ -221,7 +218,7 @@ public final class LootPacks {
             }
             resolved.freeze();
             finalTables.put(id, resolved);
-            registry.register(ResourceKey.create(Registries.LOOT_TABLE, id), resolved);
+            registry.register(ResourceKey.create(Registries.LOOT_TABLE, id), resolved, net.minecraft.core.RegistrationInfo.BUILT_IN);
         }
         registry.freeze();
 

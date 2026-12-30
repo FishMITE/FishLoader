@@ -52,17 +52,7 @@ public final class NeoForgeRegistries {
     public static final Registry<MapCodec<? extends ICondition>> CONDITION_SERIALIZERS = createConditionRegistry();
 
     public static Registry<MapCodec<? extends ICondition>> createConditionRegistry() {
-        var types = new MappedRegistry<>(Keys.CONDITION_CODECS) {
-            private boolean bound;
-            @Override public Registry<MapCodec<? extends ICondition>> freeze() {
-                super.freeze();
-                if (!bound) {
-                    bindTags(Map.of());
-                    bound = true;
-                }
-                return this;
-            }
-        };
+        var types = new MappedRegistry<>(Keys.CONDITION_CODECS);
         Registry.register(types, "fish:always", AlwaysCondition.CODEC);
         Registry.register(types, "fish:never", NeverCondition.CODEC);
         Registry.register(types, "fish:mod_loaded", ModLoadedCondition.CODEC);

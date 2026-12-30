@@ -22,7 +22,7 @@ public abstract class ContextAwareReloadListener implements PreparableReloadList
     }
 
     protected final ICondition.IContext getContext() { return context.orElse(ICondition.IContext.EMPTY); }
-    protected final HolderLookup.Provider getRegistryLookup() { return getContext().registries(); }
+    protected final HolderLookup.Provider getRegistryLookup() { return (HolderLookup.Provider) getContext().registries(); }
 
     protected final ConditionalOps<JsonElement> makeConditionalOps() {
         return makeConditionalOps(JsonOps.INSTANCE);

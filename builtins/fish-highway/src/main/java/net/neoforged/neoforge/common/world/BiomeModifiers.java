@@ -91,7 +91,7 @@ public final class BiomeModifiers {
                 else {
                     var registry = net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE;
                     var tag = net.minecraft.tags.TagKey.create(registry.key(), target.id);
-                    for (var holder : registry.getTag(tag).orElseThrow(() ->
+                    for (var holder : registry.get(tag).orElseThrow(() ->
                             new IllegalArgumentException("Missing entity type tag " + target.id)))
                         apply(out, holder.unwrapKey().orElseThrow().identifier());
                 }

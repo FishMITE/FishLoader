@@ -10,8 +10,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
 
 /** The key is available during declaration. Only successful publication binds the value. */
-public class DeferredHolder<R, T extends R> implements Holder.Delegating<R>, Supplier<T> {
-    private final ResourceKey<R> key;
+public class DeferredHolder<R, T extends R> extends Holder.Reference<R> implements Supplier<T> {
     private final boolean lookup;
 
     public static <R,T extends R> DeferredHolder<R,T> create(ResourceKey<? extends Registry<R>> registry, Identifier id) {
@@ -35,24 +34,35 @@ public class DeferredHolder<R, T extends R> implements Holder.Delegating<R>, Sup
 
     protected DeferredHolder(ResourceKey<R> key) { this(key, false); }
     protected DeferredHolder(ResourceKey<R> key, boolean lookup) {
-        this.key = java.util.Objects.requireNonNull(key);
+        super(Type.STAND_ALONE, null, java.util.Objects.requireNonNull(key), null);
         this.lookup = lookup;
     }
 
     void bind(Registry<R> registry) {
-        if (delegate != null) throw new IllegalStateException("Already bound " + key);
-        delegate = registry.getHolderOrThrow(key);
+        if (delegate != null) throw new IllegalStateException("Already bound " + key());
+        delegate = registry.getOrThrow(key());
     }
 
-    public ResourceKey<R> key() { return key; }
-    public ResourceKey<Registry<R>> getRegistryKey() { return key.registryKey(); }
-    public Identifier getId() { return key.identifier(); }
-    public Optional<ResourceKey<R>> unwrapKey() { return Optional.of(key); }
+    @Override public net.minecraft.core.HolderLookup.RegistryLookup<R> unwrapLookup() {
+        return delegate != null ? delegate.unwrapLookup()
+                : net.minecraft.core.HolderLookup.Provider.builtins().lookupRegistry(getRegistryKey()).orElse(null);
+    }
+    @Override public boolean canSerializeIn(net.minecraft.core.HolderOwner<R> owner) {
+        return isBound() && delegate.canSerializeIn(owner);
+    }
+    @Override public boolean areComponentsBound() { return isBound() && delegate.areComponentsBound(); }
+    @Override public net.minecraft.core.component.DataComponentMap components() {
+        return isBound() ? delegate.components() : net.minecraft.core.component.DataComponentMap.EMPTY;
+    }
+    @Override public boolean is(Holder<R> holder) { return isBound() && delegate.is(holder); }
+    public ResourceKey<Registry<R>> getRegistryKey() { return key().registryKey(); }
+    public Identifier getId() { return key().identifier(); }
+    public Optional<ResourceKey<R>> unwrapKey() { return Optional.of(key()); }
     public Kind kind() { return Kind.REFERENCE; }
     public boolean isBound() {
         if (lookup && delegate == null)
-            net.minecraft.core.HolderLookup.Provider.builtins().lookupRegistry(key.registryKey())
-                    .flatMap(registry -> registry.getHolder(key)).ifPresent(holder -> delegate = holder);
+            net.minecraft.core.HolderLookup.Provider.builtins().lookupRegistry(key().registryKey())
+                    .flatMap(registry -> registry.get(key())).ifPresent(holder -> delegate = holder);
         return delegate != null;
     }
     public Optional<T> asOptional() { return isBound() ? Optional.of(get()) : Optional.empty(); }
@@ -63,10 +73,10 @@ public class DeferredHolder<R, T extends R> implements Holder.Delegating<R>, Sup
 
     @SuppressWarnings("unchecked")
     public T value() {
-        org.moddedmite.fishloader.builtin.highway.game.registry.RegistrationDiagnostics.read(key, isBound());
-        if (!isBound()) throw new IllegalStateException("Unbound " + key + ". Wait for registration before reading its value");
+        org.moddedmite.fishloader.builtin.highway.game.registry.RegistrationDiagnostics.read(key(), isBound());
+        if (!isBound()) throw new IllegalStateException("Unbound " + key() + ". Wait for registration before reading its value");
         return (T) delegate.value();
     }
 
-    public String toString() { return "DeferredHolder[" + key + "]"; }
+    public String toString() { return "DeferredHolder[" + key() + "]"; }
 }

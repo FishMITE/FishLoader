@@ -205,7 +205,7 @@ public final class CraftingPacks {
         if (node.isJsonObject()) node.getAsJsonObject().entrySet().forEach(e -> limit(e.getValue(), depth + 1, budget));
     }
 
-    public static State receive(HighwayResourceManager resources, HolderLookup.Provider lookup, JsonObject properties) throws IOException {
+    public static State receive(HighwayResourceManager resources, HolderLookup.Provider lookup, JsonObject properties, net.neoforged.neoforge.common.conditions.ICondition.IContext conditions) throws IOException {
         var sets = new HashMap<ResourceKey<RecipePropertySet>,RecipePropertySet>();
         properties.entrySet().forEach(entry -> {
             var ids = new HashSet<Identifier>();
@@ -217,20 +217,29 @@ public final class CraftingPacks {
             sets.put(ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE_PROPERTY_SET,
                     Identifier.parse(entry.getKey())), new RecipePropertySet(ids));
         });
-        return compile(resources, null, lookup, null, Map.copyOf(sets));
+        return compile(resources, null, lookup, null, Map.copyOf(sets), conditions);
     }
 
     public static State prepare(HighwayResourceManager resources, ConditionDiagnostics report, HolderLookup.Provider lookup,
                          ReloadableServerResources session) throws IOException {
-        return compile(resources, report, lookup, session, null);
+        return compile(resources, report, lookup, session, null, session == null ? null : session.getConditionContext());
+    }
+
+    private static java.util.stream.Stream<net.minecraft.core.Holder<Item>> inputs(
+            net.minecraft.world.item.crafting.Ingredient ingredient,
+            net.neoforged.neoforge.common.conditions.ICondition.IContext context) {
+        if (context != null && !ingredient.isCustom() && ingredient.getValues().unwrapKey().isPresent())
+            return context.getTag(ingredient.getValues().unwrapKey().orElseThrow()).stream();
+        return ingredient.items();
     }
 
     private static State compile(HighwayResourceManager resources, ConditionDiagnostics report, HolderLookup.Provider lookup,
-                                 ReloadableServerResources session, Map<ResourceKey<RecipePropertySet>,RecipePropertySet> synced) throws IOException {
+                                 ReloadableServerResources session, Map<ResourceKey<RecipePropertySet>,RecipePropertySet> synced, net.neoforged.neoforge.common.conditions.ICondition.IContext conditions) throws IOException {
         boolean remote = synced != null;
         var entries = new TreeMap<Identifier,Recipe<?>>();
         var details = new TreeMap<String,String>();
-        var ops = DataFiles.conditions(lookup, true);
+        var ops = conditions == null ? DataFiles.conditions(lookup, true)
+                : new net.neoforged.neoforge.common.conditions.ConditionalOps<>(com.mojang.serialization.JsonOps.INSTANCE, lookup, conditions);
         var disabled = new TreeSet<Identifier>();
         var priorities = RecipePriorityManager.load(resources);
         var recipes = new TreeMap<Identifier, Source>(priorities.order());
@@ -294,7 +303,7 @@ public final class CraftingPacks {
                         var tier = craft.workbenchTier().map(WORKBENCH_TIER::getValueOrThrow).orElse(null);
                         var value = (CraftingRecipe)entries.get(id);
                         var choices = Arrays.stream(value.slots()).map(i -> i == null ? List.<Item>of()
-                                : i.items().map(h -> h.value()).toList()).toList();
+                                : inputs(i, conditions).map(h -> h.value()).toList()).toList();
                         pending.add(new Variant(id, value, choices, value.result(), tier));
                     }
                     case SmeltingDefinition smelt -> { /* indexed with native inputs below */ }
@@ -323,7 +332,7 @@ public final class CraftingPacks {
         all.putAll(entries);
         all.keySet().stream().sorted(Comparator.comparingInt(priorities::priority).reversed()).forEach(id -> {
             if (all.get(id) instanceof SmeltingRecipe recipe)
-                recipe.input().items().forEach(h -> smelting.computeIfAbsent(h.value().itemID, k -> new ArrayList<>()).add(new RecipeHolder<>(id,recipe)));
+                inputs(recipe.input(), conditions).forEach(h -> smelting.computeIfAbsent(h.value().itemID, k -> new ArrayList<>()).add(new RecipeHolder<>(id,recipe)));
         });
         var properties = remote ? synced : RecipePropertySetManager.collect(all.values(), smelting.keySet());
         var manager = new RecipeManager(all, priorities, properties);
@@ -337,8 +346,14 @@ public final class CraftingPacks {
             var result = holder.value().result();
             if (result != null) results.put(holder.id(), result.getItem());
         }
+        // Machine-only changes must not reinstall an identical native crafting and furnace catalog.
+        var previous = state();
+        boolean unchanged = previous != EMPTY && names.isEmpty() && previous.manifest().isEmpty()
+                && manager.getAllRecipesFor(RecipeType.CRAFTING).equals(previous.manager().getAllRecipesFor(RecipeType.CRAFTING))
+                && manager.getAllRecipesFor(RecipeType.SMELTING).equals(previous.manager().getAllRecipesFor(RecipeType.SMELTING))
+                && smelting.equals(previous.furnaceInputs());
         return new State(List.copyOf(names), manager, Map.copyOf(results),
-                Set.copyOf(craftingIds), List.copyOf(pending), Map.copyOf(smelting), nativeRecipes);
+                Set.copyOf(craftingIds), List.copyOf(pending), Map.copyOf(smelting), unchanged ? previous.nativeRecipes() : nativeRecipes);
     }
 
     record Variant(Identifier id, CraftingRecipe value, List<List<Item>> choices, ItemStack output,

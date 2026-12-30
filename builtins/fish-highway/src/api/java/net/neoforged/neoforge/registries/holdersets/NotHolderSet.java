@@ -1,39 +1,183 @@
+/*
+ * Copyright (c) Forge Development LLC and contributors
+ * SPDX-License-Identifier: LGPL-2.1-only
+ */
+
 package net.neoforged.neoforge.registries.holdersets;
 
-import net.minecraft.core.*;
-import java.util.*;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.StreamCodec;
+import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Stream;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderOwner;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.codec.HolderSetCodec;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.tags.TagKey;
+import net.minecraft.util.RandomSource;
 
-public final class NotHolderSet<T> implements ICustomHolderSet<T> {
-    private final Registry<T> registry;
-    public Registry<T> registry() { return registry; }
+/**
+ * <p>Holderset that represents all elements of a registry not present in another holderset.
+ * neoforge:exclusion is preferable when the number of allowed elements is small relative to the size of the registry.
+ * Json format:</p>
+ *
+ * <pre>
+ * {
+ *   "type": "neoforge:not",
+ *   "value": "not_this_holderset" // string, list, or object
+ * }
+ * </pre>
+ */
+// this doesn't extend CompositeHolderSet because it doesn't need to cache a set
+public class NotHolderSet<T> implements ICustomHolderSet<T> {
+    private final List<Runnable> owners = new ArrayList<>();
+    private final AnyHolderSet<T> completeSet;
     private final HolderSet<T> value;
-    public NotHolderSet(Registry<T> registry, HolderSet<T> value) {
-        this.registry = Objects.requireNonNull(registry);
-        this.value = Objects.requireNonNull(value);
+    private List<Holder<T>> list = null;
+
+    public HolderSet<T> value() {
+        return this.value;
     }
-    public HolderSet<T> value() { return value; }
-    public List<Holder<T>> contents() {
-        var excluded = new HashSet<Holder<T>>();
-        for (var holder : value) excluded.add(holder.getDelegate());
-        var result = new ArrayList<Holder<T>>();
-        for (var entry : registry) {
-            var holder = registry.wrapAsHolder(entry);
-            if (!excluded.contains(holder)) result.add(holder);
-        }
-        return List.copyOf(result);
+
+    public NotHolderSet(HolderLookup.RegistryLookup<T> registryLookup, HolderSet<T> value) {
+        this(registryLookup.getCompleteHolderSetOrThrow(), value);
     }
-    public HolderSetType type() { return TYPE; }
-    public static final HolderSetType TYPE = new HolderSetType() {
-        public <T> MapCodec<NotHolderSet<T>> makeCodec(Registry<T> registry, Codec<HolderSet<T>> nested) {
-            return nested.fieldOf("value").xmap(value -> new NotHolderSet<>(registry, value), NotHolderSet::value);
+
+    private NotHolderSet(AnyHolderSet<T> completeSet, HolderSet<T> value) {
+        this.completeSet = completeSet;
+        this.value = value;
+        this.value.addInvalidationListener(this::invalidate);
+    }
+
+    @Override
+    public HolderSetType type() {
+        return NotHolderSet.TYPE;
+    }
+
+    @Override
+    public boolean isImmediatelyResolvable() {
+        return this.completeSet.isImmediatelyResolvable() && value.isImmediatelyResolvable();
+    }
+
+    @Override
+    public void addInvalidationListener(Runnable runnable) {
+        this.owners.add(runnable);
+    }
+
+    @Override
+    public Iterator<Holder<T>> iterator() {
+        return this.getList().iterator();
+    }
+
+    @Override
+    public Stream<Holder<T>> stream() {
+        return this.getList().stream();
+    }
+
+    @Override
+    public int size() {
+        return this.getList().size();
+    }
+
+    @Override
+    public Either<TagKey<T>, List<Holder<T>>> unwrap() {
+        return Either.right(this.getList());
+    }
+
+    @Override
+    public Optional<Holder<T>> getRandomElement(RandomSource random) {
+        List<Holder<T>> list = this.getList();
+        int size = list.size();
+        return size > 0
+                ? Optional.of(list.get(random.nextInt(size)))
+                : Optional.empty();
+    }
+
+    @Override
+    public Holder<T> get(int i) {
+        return this.getList().get(i);
+    }
+
+    @Override
+    public boolean contains(Holder<T> holder) {
+        return !this.value.contains(holder) && this.completeSet.contains(holder);
+    }
+
+    @Override
+    public boolean canSerializeIn(HolderOwner<T> holderOwner) {
+        return this.completeSet.canSerializeIn(holderOwner) && this.value.canSerializeIn(holderOwner);
+    }
+
+    @Override
+    public Optional<TagKey<T>> unwrapKey() {
+        return Optional.empty();
+    }
+
+    @Override
+    public String toString() {
+        return "NotSet(" + this.value + ")";
+    }
+
+    private List<Holder<T>> getList() {
+        if (this.list == null) {
+            this.list = this.completeSet.stream()
+                    .filter(holder -> !this.value.contains(holder))
+                    .toList();
         }
-        public <T> StreamCodec<RegistryFriendlyByteBuf, NotHolderSet<T>> makeStreamCodec(
-                Registry<T> registry, StreamCodec<RegistryFriendlyByteBuf, HolderSet<T>> nested) {
-            return nested.map(value -> new NotHolderSet<>(registry, value), NotHolderSet::value);
+        return this.list;
+    }
+
+    private void invalidate() {
+        this.list = null;
+        for (Runnable runnable : this.owners) {
+            runnable.run();
         }
-    };
+    }
+
+    @Override
+    public boolean isBound() {
+        return this.completeSet.isBound() && this.value.isBound();
+    }
+
+    public static final Type TYPE = new Type();
+
+    public static class Type implements HolderSetType {
+        @Override
+        public <T> MapCodec<? extends ICustomHolderSet<T>> makeCodec(ResourceKey<? extends Registry<T>> registryKey, Codec<Holder<T>> holderCodec, boolean forceList) {
+            return RecordCodecBuilder.<NotHolderSet<T>>mapCodec(
+                    builder -> builder
+                            .group(
+                                    ((MapCodec<AnyHolderSet<T>>) AnyHolderSet.TYPE.makeCodec(registryKey, holderCodec, forceList)).forGetter(holderSet -> holderSet.completeSet),
+                                    HolderSetCodec.create(registryKey, holderCodec, forceList).fieldOf("value").forGetter(NotHolderSet::value))
+                            .apply(builder, NotHolderSet::new));
+        }
+
+        @Override
+        public <T> StreamCodec<RegistryFriendlyByteBuf, ? extends ICustomHolderSet<T>> makeStreamCodec(ResourceKey<? extends Registry<T>> registryKey) {
+            return new StreamCodec<RegistryFriendlyByteBuf, NotHolderSet<T>>() {
+                private final StreamCodec<RegistryFriendlyByteBuf, HolderSet<T>> holderSetCodec = ByteBufCodecs.holderSet(registryKey);
+
+                @Override
+                public NotHolderSet<T> decode(RegistryFriendlyByteBuf buf) {
+                    return new NotHolderSet<>(buf.registryAccess().getCompleteHolderSetOrThrow(registryKey), holderSetCodec.decode(buf));
+                }
+
+                @Override
+                public void encode(RegistryFriendlyByteBuf buf, NotHolderSet<T> holderSet) {
+                    holderSetCodec.encode(buf, holderSet.value);
+                }
+            };
+        }
+    }
 }

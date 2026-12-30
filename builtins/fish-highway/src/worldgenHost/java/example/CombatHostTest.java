@@ -214,8 +214,8 @@ final class CombatHostTest {
     private static void equipment(WorldServer level, ServerPlayer player) {
         var previous = player.getHeldItemStack();
         var shield = new ItemStack(Item.swordIron,1,0);
-        shield.set(DataComponents.BLOCKS_ATTACKS, new BlocksAttacks(0, List.of(new BlocksAttacks.Reduction(180, List.of(), 0, 1)),
-                List.of(), 1, 2, 0, "", 0, ""));
+        shield.set(DataComponents.BLOCKS_ATTACKS, new BlocksAttacks(0, List.of(new BlocksAttacks.Reduction(180, java.util.Optional.empty(), 0, 1)),
+                java.util.Optional.empty(), 1, 2, 0, "", 0, ""));
         float health = player.getHealth();
         player.setHeldItemStack(shield);
         check(player.setHeldItemInUse() && player.isBlocking(), "component block start");

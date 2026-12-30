@@ -36,10 +36,10 @@ public final class ItemResource implements DataComponentHolderResource<Item> {
             .validate(r -> r.isEmpty() ? DataResult.error(() -> "Empty item") : DataResult.success(r));
     public static final Codec<ItemResource> OPTIONAL_CODEC = CODEC.optionalFieldOf("stack", EMPTY).codec();
 
-    public static final StreamCodec<RegistryFriendlyByteBuf,ItemResource> OPTIONAL_STREAM_CODEC = StreamCodec.of(
+    public static final StreamCodec<RegistryFriendlyByteBuf,ItemResource> OPTIONAL_STREAM_CODEC = StreamCodec.ofChecked(
             (buf, value) -> net.minecraft.Packet.writeItemStack(value.toStack(), buf.output()),
             buf -> of(net.minecraft.Packet.readItemStack(buf.input())));
-    public static final StreamCodec<RegistryFriendlyByteBuf,ItemResource> STREAM_CODEC = StreamCodec.of((buf, value) -> {
+    public static final StreamCodec<RegistryFriendlyByteBuf,ItemResource> STREAM_CODEC = StreamCodec.ofChecked((buf, value) -> {
         if (value.isEmpty()) throw new IOException("Empty ItemResource");
         OPTIONAL_STREAM_CODEC.encode(buf, value);
     }, buf -> {

@@ -14,8 +14,8 @@ public record DifferenceIngredient(Ingredient base, Ingredient subtracted) imple
             .xmap(p -> new DifferenceIngredient(p.getFirst(), p.getSecond()), d -> Pair.of(d.base, d.subtracted));
     public static final IngredientType<DifferenceIngredient> TYPE = new IngredientType<>(CODEC,
             net.minecraft.network.codec.StreamCodec.composite(
-                    Ingredient.STREAM_CODEC, DifferenceIngredient::base,
-                    Ingredient.STREAM_CODEC, DifferenceIngredient::subtracted, DifferenceIngredient::new));
+                    Ingredient.CONTENTS_STREAM_CODEC, DifferenceIngredient::base,
+                    Ingredient.CONTENTS_STREAM_CODEC, DifferenceIngredient::subtracted, DifferenceIngredient::new));
     public IngredientType<DifferenceIngredient> getType() { return TYPE; }
     public static Ingredient of(Ingredient base, Ingredient subtracted) {
         return new DifferenceIngredient(base, subtracted).toVanilla();

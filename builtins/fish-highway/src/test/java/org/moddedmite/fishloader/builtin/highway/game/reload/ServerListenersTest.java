@@ -1,5 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.reload;
 
+import org.moddedmite.fishloader.builtin.highway.game.resources.ReloadConditions;
+
 import org.moddedmite.fishloader.builtin.highway.game.resources.HighwayResourceManager;
 
 import com.mojang.serialization.Codec;
@@ -11,7 +13,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import net.minecraft.core.*;
 import net.minecraft.resources.*;
-import net.minecraft.server.ReloadableServerResources;
 import net.minecraft.server.packs.resources.*;
 import net.minecraft.tags.TagKey;
 import net.neoforged.neoforge.common.conditions.*;
@@ -35,7 +36,12 @@ class ServerListenersTest {
         int value;
         public void reload(ResourceManager manager) throws IOException {
             var file = manager.getResource(FILE).orElseThrow();
-            value = file.readJson().get("value").getAsInt();
+            try (var reader = new com.google.gson.stream.JsonReader(file.openAsReader())) {
+                value = org.moddedmite.fishloader.builtin.highway.game.resources.DataFiles.readObject(reader)
+                        .get("value").getAsInt();
+            } catch (IOException | RuntimeException failure) {
+                throw new IOException(file.sourcePackId() + " data/" + FILE.getNamespace() + "/" + FILE.getPath(), failure);
+            }
         }
     }
 
@@ -51,8 +57,7 @@ class ServerListenersTest {
     ServerListenersTest() {
         Registry.register(items, "test:ore", "ore");
         items.freeze();
-        items.bindStartupTags(Map.of());
-        ore = items.getHolder(Identifier.parse("test:ore")).orElseThrow();
+        ore = items.get(Identifier.parse("test:ore")).orElseThrow();
         loader = new HighwayResourceReload(lookup, List.of(cost), List.of(items));
     }
 
@@ -63,18 +68,19 @@ class ServerListenersTest {
     }
 
     private void load(Consumer<AddServerReloadListenersEvent> register) throws IOException {
-        var before = new ConditionalOps<>(JsonOps.INSTANCE, lookup, ConditionContext.beforeTags(lookup, id -> false));
-        var after = new ConditionalOps<>(JsonOps.INSTANCE, lookup, new ConditionContext(lookup, id -> false));
+        var before = new ConditionalOps<>(JsonOps.INSTANCE, lookup, ReloadConditions.beforeTags(lookup, id -> false));
+        var after = new ConditionalOps<>(JsonOps.INSTANCE, lookup, new ReloadConditions(lookup, id -> false));
         loader.apply(HighwayResourceManager.read(Map.of(), List.of(), save), before, after, null, () -> {}, event -> {
             if (event instanceof AddServerReloadListenersEvent add) register.accept(add);
             if (event instanceof TagsUpdatedEvent.ServerDataLoad tags) {
                 assertSame(loader.listeners(), tags.getServerResources());
+                new net.neoforged.neoforge.common.NeoForgeEventHandler().tagsUpdated(tags);
                 updates++;
             }
         });
     }
 
-    @Test void sortedListenersSeePendingTagsAndMapsAndReadOnlyResources() throws IOException {
+    @Test void sortedListenersSeePendingTagsAndCommittedMapsAndReadOnlyResources() throws IOException {
         write("a/data/test/rules/cost.json", "{\"value\":1}");
         write("z/data/test/rules/cost.json", "{\"value\":6}");
         write("a/data/test/tags/item/ores.json", "{\"values\":[\"test:ore\"]}");
@@ -86,14 +92,14 @@ class ServerListenersTest {
             assertThrows(IllegalArgumentException.class, () -> candidate.getListener(INDEX));
             event.addListener(B, resources -> {
                 assertEquals(6, candidate.getListener(INDEX).value);
-                assertEquals(3, ore.getData(cost));
+                assertNull(ore.getData(cost));
                 order.add(B);
             });
             event.addRetainedListener(INDEX, new Index());
             event.addDependency(A, B);
             event.addDependency(A, B);
             event.addListener(C, resources -> {
-                assertTrue(ore.is(tag));
+                assertFalse(ore.is(tag));
                 assertNull(ore.getData(cost));
                 var stack = resources.getResourceStack(FILE);
                 assertEquals(List.of("file/a", "file/z"), stack.stream().map(Resource::sourcePackId).toList());
@@ -101,7 +107,7 @@ class ServerListenersTest {
                 assertEquals(stack, resources.listResourceStacks("rules", id -> true).get(FILE));
                 assertSame(stack.getLast(), resources.listResources("rules", FILE::equals).get(FILE));
                 assertTrue(resources.listResources("rule", id -> true).isEmpty());
-                assertEquals(1, stack.getFirst().readJson().get("value").getAsInt());
+                assertEquals(1, net.minecraft.util.StrictJsonParser.parse(stack.getFirst().readAllAsString()).getAsJsonObject().get("value").getAsInt());
                 order.add(C);
             });
             event.addDependency(C, DATA_MAPS);
@@ -127,8 +133,8 @@ class ServerListenersTest {
             event.addRetainedListener(INDEX, new Index());
             event.addListener(B, resources -> {
                 assertEquals(2, candidate.getListener(INDEX).value);
-                assertEquals(4, ore.getData(cost));
-                assertTrue(ore.is(tag));
+                assertEquals(3, ore.getData(cost));
+                assertFalse(ore.is(tag));
                 assertTrue(CompletableFuture.supplyAsync(() ->
                         !ore.is(tag) && ore.getData(cost) == 3 && loader.listeners() == first).join());
                 throw new IOException("bad rules");
@@ -160,8 +166,9 @@ class ServerListenersTest {
             boolean found;
             boolean cleared() { return getContext() == ICondition.IContext.EMPTY; }
             public void reload(ResourceManager manager) throws IOException {
-                assertSame(lookup, getRegistryLookup());
-                var json = manager.getResource(FILE).orElseThrow().readJson();
+                assertSame(ore, getRegistryLookup().getOrThrow(ore.key()));
+                assertEquals(getContext().isTagLoaded(tag), getRegistryLookup().get(tag).isPresent());
+                var json = net.minecraft.util.StrictJsonParser.parse(manager.getResource(FILE).orElseThrow().readAllAsString()).getAsJsonObject();
                 found = makeConditionalOps().filter(json).isPresent();
                 if (!found) throw new IOException("Condition rejected");
             }
@@ -178,6 +185,39 @@ class ServerListenersTest {
         assertFalse(listener.found);
         assertTrue(listener.cleared());
         assertFalse(ore.is(tag));
+    }
+
+    @Test void tagEventSurroundsMapApplicationAndPrecedesComponentBinding() throws IOException {
+        write("a/data/test/tags/item/ores.json", "{\"values\":[\"test:ore\"]}");
+        write("a/data/test/data_maps/item/cost.json", "{\"values\":{\"#test:ores\":3}}");
+        var order = new ArrayList<String>();
+        var before = new ConditionalOps<>(JsonOps.INSTANCE, lookup, ReloadConditions.beforeTags(lookup, id -> false));
+        var after = new ConditionalOps<>(JsonOps.INSTANCE, lookup, new ReloadConditions(lookup, id -> false));
+        loader.apply(HighwayResourceManager.read(Map.of(), List.of(), save), before, after, null, () -> {}, event -> {
+            if (event instanceof AddServerReloadListenersEvent add) {
+                assertEquals(List.of(ore), add.getConditionContext().getTag(tag));
+                assertFalse(ore.is(tag));
+                order.add("prepare");
+            } else if (event instanceof TagsUpdatedEvent.ServerDataLoad tags) {
+                assertSame(items, tags.getRegistries().lookupOrThrow(key));
+                assertTrue(ore.is(tag));
+                assertNull(ore.getData(cost));
+                assertFalse(ore.areComponentsBound());
+                order.add("tags");
+                new net.neoforged.neoforge.common.NeoForgeEventHandler().tagsUpdated(tags);
+                order.add("after maps");
+            } else if (event instanceof net.neoforged.neoforge.registries.datamaps.DataMapsUpdatedEvent) {
+                assertEquals(3, ore.getData(cost));
+                assertFalse(ore.areComponentsBound());
+                order.add("maps");
+            } else if (event instanceof net.neoforged.neoforge.event.DefaultDataComponentsBoundEvent bound) {
+                assertTrue(bound.shouldUpdateStaticData());
+                assertTrue(ore.areComponentsBound());
+                order.add("components");
+            }
+        });
+        assertEquals(List.of("prepare", "tags", "maps", "after maps", "components"), order);
+        assertThrows(IllegalStateException.class, () -> loader.listeners().updateComponentsAndStaticRegistryTags());
     }
 
     @Test void graphErrorsPrecedeExecutionAndRegistrationCannotEscape() throws IOException {

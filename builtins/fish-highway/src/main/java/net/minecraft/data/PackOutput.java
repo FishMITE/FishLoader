@@ -4,36 +4,18 @@ import java.nio.file.Path;
 import java.util.Objects;
 import net.minecraft.resources.Identifier;
 
-public final class PackOutput {
-    public enum Target { DATA_PACK, RESOURCE_PACK }
+public class PackOutput implements net.neoforged.neoforge.common.extensions.PackOutputExtension {
+    public enum Target { DATA_PACK, RESOURCE_PACK, REPORTS }
 
     private final Path root;
-    private final String modId;
 
     public PackOutput(Path root) {
-        this(root, null);
-    }
-
-    public PackOutput(Path root, String modId) {
         this.root = Objects.requireNonNull(root, "root").toAbsolutePath().normalize();
-        if (modId != null && (modId.isEmpty() || !Identifier.isValidNamespace(modId))) {
-            throw new IllegalArgumentException("Invalid mod id: " + modId);
-        }
-        this.modId = modId;
     }
 
     public Path root() { return root; }
     public Path getOutputFolder() { return root; }
-    public Path getOutputFolder(Target target) { return root.resolve(target == Target.DATA_PACK ? "data" : "assets"); }
-
-    public String getModId() { return modId; }
-
-    public String getModIdOrThrow() {
-        if (modId == null) {
-            throw new IllegalStateException("PackOutput does not have a mod id");
-        }
-        return modId;
-    }
+    public Path getOutputFolder(Target target) { return root.resolve(switch (target) { case DATA_PACK -> "data"; case RESOURCE_PACK -> "assets"; case REPORTS -> "reports"; }); }
 
     public PackOutput subpack(String relativePath) {
         Objects.requireNonNull(relativePath, "relativePath");
@@ -45,7 +27,20 @@ public final class PackOutput {
         if (!subRoot.startsWith(root) || subRoot.equals(root)) {
             throw new IllegalArgumentException("Unsafe subpack path: " + relativePath);
         }
-        return new PackOutput(subRoot, modId);
+        var output = new PackOutput(subRoot);
+        return getModId() == null ? output : output.withModId(getModId());
+    }
+
+    public PathProvider createRegistryElementsPathProvider(net.minecraft.resources.ResourceKey<? extends net.minecraft.core.Registry<?>> key) {
+        return createPathProvider(Target.DATA_PACK, net.minecraft.core.registries.Registries.elementsDirPath(key));
+    }
+
+    public PathProvider createRegistryComponentPathProvider(net.minecraft.resources.ResourceKey<? extends net.minecraft.core.Registry<?>> key) {
+        return createPathProvider(Target.REPORTS, net.minecraft.core.registries.Registries.componentsDirPath(key));
+    }
+
+    public PathProvider createRegistryTagsPathProvider(net.minecraft.resources.ResourceKey<? extends net.minecraft.core.Registry<?>> key) {
+        return createPathProvider(Target.DATA_PACK, net.minecraft.core.registries.Registries.tagsDirPath(key));
     }
 
     public PathProvider createPathProvider(Target target, String kind) {
@@ -54,20 +49,21 @@ public final class PackOutput {
 
     @Override
     public boolean equals(Object o) {
-        return o instanceof PackOutput other && root.equals(other.root) && Objects.equals(modId, other.modId);
+        return o instanceof PackOutput other && root.equals(other.root) && Objects.equals(getModId(), other.getModId());
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(root, modId);
+        return Objects.hash(root, getModId());
     }
 
     @Override
     public String toString() {
-        return modId == null ? "PackOutput[" + root + "]" : "PackOutput[" + modId + "@" + root + "]";
+        return getModId() == null ? "PackOutput[" + root + "]" : "PackOutput[" + getModId() + "@" + root + "]";
     }
 
     public record PathProvider(Path base, String kind) {
+        public Path json(net.minecraft.resources.ResourceKey<?> key) { return json(key.identifier()); }
         public Path json(Identifier id) { return file(id, "json"); }
         public Path file(Identifier id, String extension) {
             Path namespace = base.resolve(id.getNamespace()).normalize();

@@ -16,7 +16,7 @@ import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.item.component.Weapon;
 import net.minecraft.world.item.component.Tool;
 import net.minecraft.world.item.component.*;
-import net.minecraft.world.item.component.Repairable;
+import net.minecraft.world.item.enchantment.Repairable;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.core.Registry;
@@ -39,7 +39,7 @@ public final class DataComponents {
     public static final DataComponentType<ItemLore> LORE = DataComponentType.<ItemLore>builder()
             .persistent(Codec.STRING.listOf(0, 256).xmap(ItemLore::new, ItemLore::lines))
             .networkSynchronized(StreamCodec.composite(
-                    ByteBufCodecs.list(ByteBufCodecs.STRING_UTF8, 256), ItemLore::lines,
+                    ByteBufCodecs.list(ByteBufCodecs.IO_STRING_UTF8, 256), ItemLore::lines,
                     ItemLore::new)).build();
 
     public record TooltipDisplay(boolean hideTooltip, List<Identifier> hiddenComponents) {
@@ -59,7 +59,7 @@ public final class DataComponents {
                     Identifier.CODEC.listOf(0, 256).optionalFieldOf("hidden_components", List.of()).forGetter(TooltipDisplay::hiddenComponents)).apply(i, TooltipDisplay::new)))
             .networkSynchronized(StreamCodec.composite(
                     ByteBufCodecs.BOOL, TooltipDisplay::hideTooltip,
-                    ByteBufCodecs.list(Identifier.STREAM_CODEC, 256), TooltipDisplay::hiddenComponents,
+                    ByteBufCodecs.list(Identifier.IO_CODEC, 256), TooltipDisplay::hiddenComponents,
                     TooltipDisplay::new)).build();
 
     public record CustomModelData(List<Float> floats, List<Boolean> flags, List<String> strings, List<Integer> colors) {
@@ -85,7 +85,7 @@ public final class DataComponents {
             .networkSynchronized(StreamCodec.composite(
                     ByteBufCodecs.list(StreamCodec.<Float>ofIO(java.io.DataOutput::writeFloat, java.io.DataInput::readFloat), 256), CustomModelData::floats,
                     ByteBufCodecs.list(ByteBufCodecs.BOOL, 256), CustomModelData::flags,
-                    ByteBufCodecs.list(ByteBufCodecs.STRING_UTF8, 256), CustomModelData::strings,
+                    ByteBufCodecs.list(ByteBufCodecs.IO_STRING_UTF8, 256), CustomModelData::strings,
                     ByteBufCodecs.list(ByteBufCodecs.INT, 256), CustomModelData::colors,
                     CustomModelData::new)).build();
 
@@ -94,13 +94,13 @@ public final class DataComponents {
                 try { return com.mojang.serialization.DataResult.success(EnumRarity.valueOf(name)); }
                 catch (IllegalArgumentException ex) { return com.mojang.serialization.DataResult.error(() -> "Unknown rarity " + name); }
             }, EnumRarity::name))
-            .networkSynchronized(ByteBufCodecs.stringUtf8(32).map(EnumRarity::valueOf, EnumRarity::name)).build();
+            .networkSynchronized(ByteBufCodecs.ioStringUtf8(32).map(EnumRarity::valueOf, EnumRarity::name)).build();
     public static final DataComponentType<Identifier> TOOLTIP_STYLE = identifier();
     public static final DataComponentType<Identifier> ITEM_MODEL = identifier();
 
     private static DataComponentType<Identifier> identifier() {
         return DataComponentType.<Identifier>builder().persistent(Identifier.CODEC)
-                .networkSynchronized(Identifier.STREAM_CODEC).build();
+                .networkSynchronized(Identifier.IO_CODEC).build();
     }
 
     public record Food(int nutrition, int satiation, boolean alwaysEat) {
@@ -113,20 +113,31 @@ public final class DataComponents {
                 Codec.intRange(0, 32767).fieldOf("satiation").forGetter(Food::satiation),
                 Codec.BOOL.fieldOf("always_eat").forGetter(Food::alwaysEat)
         ).apply(i, Food::new));
-        public static final StreamCodec<StreamCodec.IO, Food> STREAM_CODEC = StreamCodec.of((io, v) -> {
+        public static final StreamCodec<StreamCodec.IO, Food> STREAM_CODEC = StreamCodec.ofChecked((io, v) -> {
             io.output().writeShort(v.nutrition);
             io.output().writeShort(v.satiation);
             io.output().writeBoolean(v.alwaysEat);
         }, io -> new Food(io.input().readUnsignedShort(), io.input().readUnsignedShort(), io.input().readBoolean()));
     }
 
+    private static net.minecraft.core.HolderLookup.Provider registries() {
+        return org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload.currentRegistries();
+    }
+
+    private static <T> StreamCodec<StreamCodec.IO,T> registryStream(StreamCodec<net.minecraft.network.RegistryFriendlyByteBuf,T> codec) {
+        return StreamCodec.of((buf, value) -> codec.encode(buf instanceof net.minecraft.network.RegistryFriendlyByteBuf b
+                ? b : new net.minecraft.network.RegistryFriendlyByteBuf(buf.output(), registries()), value),
+                buf -> codec.decode(buf instanceof net.minecraft.network.RegistryFriendlyByteBuf b
+                        ? b : new net.minecraft.network.RegistryFriendlyByteBuf(buf.input(), registries())));
+    }
+
     // The same schema drives data packs, saves and bounded network frames.
     private static <T> DataComponentType<T> synced(Codec<T> codec) {
-        var text = ByteBufCodecs.stringUtf8(65535);
-        StreamCodec<StreamCodec.IO,T> stream = StreamCodec.of((buf, value) -> {
-            var json = codec.encodeStart(com.mojang.serialization.JsonOps.INSTANCE, value).getOrThrow(java.io.IOException::new);
+        var text = ByteBufCodecs.ioStringUtf8(65535);
+        StreamCodec<StreamCodec.IO,T> stream = StreamCodec.ofChecked((buf, value) -> {
+            var json = codec.encodeStart(net.minecraft.resources.RegistryOps.forLookup(registries()), value).getOrThrow(java.io.IOException::new);
             text.encode(buf, json.toString());
-        }, buf -> codec.parse(com.mojang.serialization.JsonOps.INSTANCE,
+        }, buf -> codec.parse(net.minecraft.resources.RegistryOps.forLookup(registries()),
                 com.google.gson.JsonParser.parseString(text.decode(buf))).getOrThrow(java.io.IOException::new));
         return DataComponentType.<T>builder().persistent(codec).networkSynchronized(stream).build();
     }
@@ -143,7 +154,7 @@ public final class DataComponents {
                 Codec.intRange(0, Integer.MAX_VALUE).fieldOf("sugar").forGetter(Nutrients::sugar),
                 Codec.intRange(0, Integer.MAX_VALUE).fieldOf("insulin").forGetter(Nutrients::insulin)
         ).apply(i, Nutrients::new));
-        public static final StreamCodec<StreamCodec.IO, Nutrients> STREAM_CODEC = StreamCodec.of((io, v) -> {
+        public static final StreamCodec<StreamCodec.IO, Nutrients> STREAM_CODEC = StreamCodec.ofChecked((io, v) -> {
             io.output().writeInt(v.protein);
             io.output().writeInt(v.fats);
             io.output().writeInt(v.phytonutrients);
@@ -178,12 +189,13 @@ public final class DataComponents {
 
 
     public static final DataComponentType<Tool> TOOL = DataComponentType.<Tool>builder()
-            .persistent(Tool.CODEC).networkSynchronized(Tool.STREAM_CODEC).build();
+            .persistent(Tool.CODEC).networkSynchronized(registryStream(Tool.STREAM_CODEC)).build();
     public static final DataComponentType<Integer> COOKING_FUEL = integer(0, Integer.MAX_VALUE);
 
     public static final DataComponentType<Integer> ENCHANTABLE = integer(0, Integer.MAX_VALUE);
     public static final DataComponentType<Equippable> EQUIPPABLE = synced(Equippable.CODEC);
-    public static final DataComponentType<DamageResistant> DAMAGE_RESISTANT = synced(DamageResistant.CODEC);
+    public static final DataComponentType<DamageResistant> DAMAGE_RESISTANT = DataComponentType.<DamageResistant>builder()
+            .persistent(DamageResistant.CODEC).networkSynchronized(registryStream(DamageResistant.STREAM_CODEC)).build();
     public static final DataComponentType<BlocksAttacks> BLOCKS_ATTACKS = synced(BlocksAttacks.CODEC);
     public static final DataComponentType<DeathProtection> DEATH_PROTECTION = synced(DeathProtection.CODEC);
     public static final DataComponentType<AdventureModePredicate> CAN_BREAK = synced(AdventureModePredicate.CODEC);
@@ -194,7 +206,7 @@ public final class DataComponents {
     public static final DataComponentType<Weapon> WEAPON = DataComponentType.<Weapon>builder()
             .persistent(Weapon.CODEC).networkSynchronized(Weapon.STREAM_CODEC).build();
     public static final DataComponentType<Repairable> REPAIRABLE = DataComponentType.<Repairable>builder()
-            .persistent(Repairable.CODEC).networkSynchronized(Repairable.STREAM_CODEC).build();
+            .persistent(Repairable.CODEC).networkSynchronized(registryStream(Repairable.STREAM_CODEC)).build();
 
     public static final DataComponentType<CustomData> CUSTOM_DATA = DataComponentType.<CustomData>builder()
             .persistent(CustomData.CODEC).networkSynchronized(CustomData.STREAM_CODEC).build();
@@ -203,7 +215,7 @@ public final class DataComponents {
 
     private static DataComponentType<String> name() {
         return DataComponentType.<String>builder().persistent(Codec.STRING)
-                .networkSynchronized(ByteBufCodecs.STRING_UTF8).build();
+                .networkSynchronized(ByteBufCodecs.IO_STRING_UTF8).build();
     }
 
     public static final DataComponentType<Integer> MAX_STACK_SIZE = integer(1, 127);
@@ -224,7 +236,7 @@ public final class DataComponents {
                     Identifier.CODEC.fieldOf("loot_table").forGetter(ContainerLoot::lootTable),
                     Codec.LONG.optionalFieldOf("seed", 0L).forGetter(ContainerLoot::seed)
             ).apply(i, ContainerLoot::new)))
-            .networkSynchronized(StreamCodec.composite(Identifier.STREAM_CODEC, ContainerLoot::lootTable,
+            .networkSynchronized(StreamCodec.composite(Identifier.IO_CODEC, ContainerLoot::lootTable,
                     ByteBufCodecs.LONG, ContainerLoot::seed, ContainerLoot::new)).build();
 
     public static final DataComponentType<ItemContainerContents> CONTAINER = DataComponentType.<ItemContainerContents>builder()
@@ -232,7 +244,7 @@ public final class DataComponents {
 
     static DataComponentType<Integer> integer(int min, int max) {
         return DataComponentType.<Integer>builder().persistent(Codec.intRange(min, max))
-                .networkSynchronized(ByteBufCodecs.VAR_INT).build();
+                .networkSynchronized(ByteBufCodecs.IO_VAR_INT).build();
     }
 
     static DataComponentType<Unit> flag() {
@@ -240,7 +252,7 @@ public final class DataComponents {
                 .validate(value -> value ? com.mojang.serialization.DataResult.success(true)
                         : com.mojang.serialization.DataResult.error(() -> "Remove a flag instead of setting false"))
                 .xmap(value -> Unit.INSTANCE, unit -> true))
-                .networkSynchronized(StreamCodec.of((io, value) -> {}, io -> Unit.INSTANCE)).build();
+                .networkSynchronized(StreamCodec.ofChecked((io, value) -> {}, io -> Unit.INSTANCE)).build();
     }
 
     private static DataComponentType<ItemEnchantments> enchantments() {
@@ -332,7 +344,7 @@ public final class DataComponents {
         var sample = new net.minecraft.ItemStack(item);
         addVariantDefaults(builder, item, sample, 0);
         if (item instanceof net.minecraft.ItemTool tool) {
-            builder.set(TOOL, new Tool(List.of(), Math.max(1, tool.getMaterialHarvestEfficiency()), -1));
+            builder.set(TOOL, new Tool(List.of(), Math.max(1, tool.getMaterialHarvestEfficiency()), 1, true));
             builder.set(WEAPON, new Weapon(Math.max(0, Math.round(tool.getBaseDecayRateForAttackingEntity(sample))),
                     tool.getMeleeDamageBonus()));
         }

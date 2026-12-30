@@ -1,16 +1,776 @@
 package net.minecraft.network.codec;
 
+import com.google.common.base.Suppliers;
+import com.mojang.datafixers.util.Function10;
+import com.mojang.datafixers.util.Function11;
+import com.mojang.datafixers.util.Function12;
+import com.mojang.datafixers.util.Function13;
+import com.mojang.datafixers.util.Function14;
+import com.mojang.datafixers.util.Function3;
+import com.mojang.datafixers.util.Function4;
+import com.mojang.datafixers.util.Function5;
+import com.mojang.datafixers.util.Function6;
+import com.mojang.datafixers.util.Function7;
+import com.mojang.datafixers.util.Function8;
+import com.mojang.datafixers.util.Function9;
+import io.netty.buffer.ByteBuf;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import java.io.DataInput;
 import java.io.DataOutput;
 import java.io.IOException;
 import java.util.Objects;
-import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
-/** A typed wire field. MITE streams propagate checked I/O failures to the packet reader. */
-public interface StreamCodec<B, V> {
-    V decode(B buffer) throws IOException;
-    void encode(B buffer, V value) throws IOException;
+public interface StreamCodec<B, V> extends StreamEncoder<B, V>, StreamDecoder<B, V> {
+    static <B, V> StreamCodec<B, V> of(StreamEncoder<B, V> encoder, StreamDecoder<B, V> decoder) {
+        return new StreamCodec<B, V>() {
+            @Override
+            public V decode(B input) {
+                return decoder.decode(input);
+            }
 
+            @Override
+            public void encode(B output, V value) {
+                encoder.encode(output, value);
+            }
+        };
+    }
+
+    static <B, V> StreamCodec<B, V> ofMember(StreamMemberEncoder<B, V> encoder, StreamDecoder<B, V> decoder) {
+        return new StreamCodec<B, V>() {
+            @Override
+            public V decode(B input) {
+                return decoder.decode(input);
+            }
+
+            @Override
+            public void encode(B output, V value) {
+                encoder.encode(value, output);
+            }
+        };
+    }
+
+    static <B, V> StreamCodec<B, V> unit(V instance) {
+        return new StreamCodec<B, V>() {
+            @Override
+            public V decode(B input) {
+                return instance;
+            }
+
+            @Override
+            public void encode(B output, V value) {
+                if (!value.equals(instance)) {
+                    throw new IllegalStateException("Can't encode '" + value + "', expected '" + instance + "'");
+                }
+            }
+        };
+    }
+
+    default <O> StreamCodec<B, O> apply(StreamCodec.CodecOperation<B, V, O> operation) {
+        return operation.apply(this);
+    }
+
+    default <O> StreamCodec<B, O> map(Function<? super V, ? extends O> to, Function<? super O, ? extends V> from) {
+        return new StreamCodec<B, O>() {
+            @Override
+            public O decode(B input) {
+                return (O)to.apply(StreamCodec.this.decode(input));
+            }
+
+            @Override
+            public void encode(B output, O value) {
+                StreamCodec.this.encode(output, (V)from.apply(value));
+            }
+        };
+    }
+
+    default <O extends ByteBuf> StreamCodec<O, V> mapStream(Function<O, ? extends B> operation) {
+        return new StreamCodec<O, V>() {
+            public V decode(O input) {
+                B wrappedStream = (B)operation.apply(input);
+                return StreamCodec.this.decode(wrappedStream);
+            }
+
+            public void encode(O output, V value) {
+                B wrappedStream = (B)operation.apply(output);
+                StreamCodec.this.encode(wrappedStream, value);
+            }
+        };
+    }
+
+    default <U> StreamCodec<B, U> dispatch(Function<? super U, ? extends V> type, Function<? super V, ? extends StreamCodec<? super B, ? extends U>> codec) {
+        return new StreamCodec<B, U>() {
+            @Override
+            public U decode(B input) {
+                V key = StreamCodec.this.decode(input);
+                StreamCodec<? super B, ? extends U> valueCodec = (StreamCodec<? super B, ? extends U>)codec.apply(key);
+                return (U)valueCodec.decode(input);
+            }
+
+            @Override
+            public void encode(B output, U value) {
+                V key = (V)type.apply(value);
+                StreamCodec<B, U> valueCodec = (StreamCodec<B, U>)codec.apply(key);
+                StreamCodec.this.encode(output, key);
+                valueCodec.encode(output, value);
+            }
+        };
+    }
+
+    static <B, C, T1> StreamCodec<B, C> composite(StreamCodec<? super B, T1> codec1, Function<C, T1> getter1, Function<T1, C> constructor) {
+        return new StreamCodec<B, C>() {
+            @Override
+            public C decode(B input) {
+                T1 v1 = codec1.decode(input);
+                return constructor.apply(v1);
+            }
+
+            @Override
+            public void encode(B output, C value) {
+                codec1.encode(output, getter1.apply(value));
+            }
+        };
+    }
+
+    static <B, C, T1, T2> StreamCodec<B, C> composite(
+        StreamCodec<? super B, T1> codec1,
+        Function<C, T1> getter1,
+        StreamCodec<? super B, T2> codec2,
+        Function<C, T2> getter2,
+        BiFunction<T1, T2, C> constructor
+    ) {
+        return new StreamCodec<B, C>() {
+            @Override
+            public C decode(B input) {
+                T1 v1 = codec1.decode(input);
+                T2 v2 = codec2.decode(input);
+                return constructor.apply(v1, v2);
+            }
+
+            @Override
+            public void encode(B output, C value) {
+                codec1.encode(output, getter1.apply(value));
+                codec2.encode(output, getter2.apply(value));
+            }
+        };
+    }
+
+    static <B, C, T1, T2, T3> StreamCodec<B, C> composite(
+        StreamCodec<? super B, T1> codec1,
+        Function<C, T1> getter1,
+        StreamCodec<? super B, T2> codec2,
+        Function<C, T2> getter2,
+        StreamCodec<? super B, T3> codec3,
+        Function<C, T3> getter3,
+        Function3<T1, T2, T3, C> constructor
+    ) {
+        return new StreamCodec<B, C>() {
+            @Override
+            public C decode(B input) {
+                T1 v1 = codec1.decode(input);
+                T2 v2 = codec2.decode(input);
+                T3 v3 = codec3.decode(input);
+                return constructor.apply(v1, v2, v3);
+            }
+
+            @Override
+            public void encode(B output, C value) {
+                codec1.encode(output, getter1.apply(value));
+                codec2.encode(output, getter2.apply(value));
+                codec3.encode(output, getter3.apply(value));
+            }
+        };
+    }
+
+    static <B, C, T1, T2, T3, T4> StreamCodec<B, C> composite(
+        StreamCodec<? super B, T1> codec1,
+        Function<C, T1> getter1,
+        StreamCodec<? super B, T2> codec2,
+        Function<C, T2> getter2,
+        StreamCodec<? super B, T3> codec3,
+        Function<C, T3> getter3,
+        StreamCodec<? super B, T4> codec4,
+        Function<C, T4> getter4,
+        Function4<T1, T2, T3, T4, C> constructor
+    ) {
+        return new StreamCodec<B, C>() {
+            @Override
+            public C decode(B input) {
+                T1 v1 = codec1.decode(input);
+                T2 v2 = codec2.decode(input);
+                T3 v3 = codec3.decode(input);
+                T4 v4 = codec4.decode(input);
+                return constructor.apply(v1, v2, v3, v4);
+            }
+
+            @Override
+            public void encode(B output, C value) {
+                codec1.encode(output, getter1.apply(value));
+                codec2.encode(output, getter2.apply(value));
+                codec3.encode(output, getter3.apply(value));
+                codec4.encode(output, getter4.apply(value));
+            }
+        };
+    }
+
+    static <B, C, T1, T2, T3, T4, T5> StreamCodec<B, C> composite(
+        StreamCodec<? super B, T1> codec1,
+        Function<C, T1> getter1,
+        StreamCodec<? super B, T2> codec2,
+        Function<C, T2> getter2,
+        StreamCodec<? super B, T3> codec3,
+        Function<C, T3> getter3,
+        StreamCodec<? super B, T4> codec4,
+        Function<C, T4> getter4,
+        StreamCodec<? super B, T5> codec5,
+        Function<C, T5> getter5,
+        Function5<T1, T2, T3, T4, T5, C> constructor
+    ) {
+        return new StreamCodec<B, C>() {
+            @Override
+            public C decode(B input) {
+                T1 v1 = codec1.decode(input);
+                T2 v2 = codec2.decode(input);
+                T3 v3 = codec3.decode(input);
+                T4 v4 = codec4.decode(input);
+                T5 v5 = codec5.decode(input);
+                return constructor.apply(v1, v2, v3, v4, v5);
+            }
+
+            @Override
+            public void encode(B output, C value) {
+                codec1.encode(output, getter1.apply(value));
+                codec2.encode(output, getter2.apply(value));
+                codec3.encode(output, getter3.apply(value));
+                codec4.encode(output, getter4.apply(value));
+                codec5.encode(output, getter5.apply(value));
+            }
+        };
+    }
+
+    static <B, C, T1, T2, T3, T4, T5, T6> StreamCodec<B, C> composite(
+        StreamCodec<? super B, T1> codec1,
+        Function<C, T1> getter1,
+        StreamCodec<? super B, T2> codec2,
+        Function<C, T2> getter2,
+        StreamCodec<? super B, T3> codec3,
+        Function<C, T3> getter3,
+        StreamCodec<? super B, T4> codec4,
+        Function<C, T4> getter4,
+        StreamCodec<? super B, T5> codec5,
+        Function<C, T5> getter5,
+        StreamCodec<? super B, T6> codec6,
+        Function<C, T6> getter6,
+        Function6<T1, T2, T3, T4, T5, T6, C> constructor
+    ) {
+        return new StreamCodec<B, C>() {
+            @Override
+            public C decode(B input) {
+                T1 v1 = codec1.decode(input);
+                T2 v2 = codec2.decode(input);
+                T3 v3 = codec3.decode(input);
+                T4 v4 = codec4.decode(input);
+                T5 v5 = codec5.decode(input);
+                T6 v6 = codec6.decode(input);
+                return constructor.apply(v1, v2, v3, v4, v5, v6);
+            }
+
+            @Override
+            public void encode(B output, C value) {
+                codec1.encode(output, getter1.apply(value));
+                codec2.encode(output, getter2.apply(value));
+                codec3.encode(output, getter3.apply(value));
+                codec4.encode(output, getter4.apply(value));
+                codec5.encode(output, getter5.apply(value));
+                codec6.encode(output, getter6.apply(value));
+            }
+        };
+    }
+
+    static <B, C, T1, T2, T3, T4, T5, T6, T7> StreamCodec<B, C> composite(
+        StreamCodec<? super B, T1> codec1,
+        Function<C, T1> getter1,
+        StreamCodec<? super B, T2> codec2,
+        Function<C, T2> getter2,
+        StreamCodec<? super B, T3> codec3,
+        Function<C, T3> getter3,
+        StreamCodec<? super B, T4> codec4,
+        Function<C, T4> getter4,
+        StreamCodec<? super B, T5> codec5,
+        Function<C, T5> getter5,
+        StreamCodec<? super B, T6> codec6,
+        Function<C, T6> getter6,
+        StreamCodec<? super B, T7> codec7,
+        Function<C, T7> getter7,
+        Function7<T1, T2, T3, T4, T5, T6, T7, C> constructor
+    ) {
+        return new StreamCodec<B, C>() {
+            @Override
+            public C decode(B input) {
+                T1 v1 = codec1.decode(input);
+                T2 v2 = codec2.decode(input);
+                T3 v3 = codec3.decode(input);
+                T4 v4 = codec4.decode(input);
+                T5 v5 = codec5.decode(input);
+                T6 v6 = codec6.decode(input);
+                T7 v7 = codec7.decode(input);
+                return constructor.apply(v1, v2, v3, v4, v5, v6, v7);
+            }
+
+            @Override
+            public void encode(B output, C value) {
+                codec1.encode(output, getter1.apply(value));
+                codec2.encode(output, getter2.apply(value));
+                codec3.encode(output, getter3.apply(value));
+                codec4.encode(output, getter4.apply(value));
+                codec5.encode(output, getter5.apply(value));
+                codec6.encode(output, getter6.apply(value));
+                codec7.encode(output, getter7.apply(value));
+            }
+        };
+    }
+
+    static <B, C, T1, T2, T3, T4, T5, T6, T7, T8> StreamCodec<B, C> composite(
+        StreamCodec<? super B, T1> codec1,
+        Function<C, T1> getter1,
+        StreamCodec<? super B, T2> codec2,
+        Function<C, T2> getter2,
+        StreamCodec<? super B, T3> codec3,
+        Function<C, T3> getter3,
+        StreamCodec<? super B, T4> codec4,
+        Function<C, T4> getter4,
+        StreamCodec<? super B, T5> codec5,
+        Function<C, T5> getter5,
+        StreamCodec<? super B, T6> codec6,
+        Function<C, T6> getter6,
+        StreamCodec<? super B, T7> codec7,
+        Function<C, T7> getter7,
+        StreamCodec<? super B, T8> codec8,
+        Function<C, T8> getter8,
+        Function8<T1, T2, T3, T4, T5, T6, T7, T8, C> constructor
+    ) {
+        return new StreamCodec<B, C>() {
+            @Override
+            public C decode(B input) {
+                T1 v1 = codec1.decode(input);
+                T2 v2 = codec2.decode(input);
+                T3 v3 = codec3.decode(input);
+                T4 v4 = codec4.decode(input);
+                T5 v5 = codec5.decode(input);
+                T6 v6 = codec6.decode(input);
+                T7 v7 = codec7.decode(input);
+                T8 v8 = codec8.decode(input);
+                return constructor.apply(v1, v2, v3, v4, v5, v6, v7, v8);
+            }
+
+            @Override
+            public void encode(B output, C value) {
+                codec1.encode(output, getter1.apply(value));
+                codec2.encode(output, getter2.apply(value));
+                codec3.encode(output, getter3.apply(value));
+                codec4.encode(output, getter4.apply(value));
+                codec5.encode(output, getter5.apply(value));
+                codec6.encode(output, getter6.apply(value));
+                codec7.encode(output, getter7.apply(value));
+                codec8.encode(output, getter8.apply(value));
+            }
+        };
+    }
+
+    static <B, C, T1, T2, T3, T4, T5, T6, T7, T8, T9> StreamCodec<B, C> composite(
+        StreamCodec<? super B, T1> codec1,
+        Function<C, T1> getter1,
+        StreamCodec<? super B, T2> codec2,
+        Function<C, T2> getter2,
+        StreamCodec<? super B, T3> codec3,
+        Function<C, T3> getter3,
+        StreamCodec<? super B, T4> codec4,
+        Function<C, T4> getter4,
+        StreamCodec<? super B, T5> codec5,
+        Function<C, T5> getter5,
+        StreamCodec<? super B, T6> codec6,
+        Function<C, T6> getter6,
+        StreamCodec<? super B, T7> codec7,
+        Function<C, T7> getter7,
+        StreamCodec<? super B, T8> codec8,
+        Function<C, T8> getter8,
+        StreamCodec<? super B, T9> codec9,
+        Function<C, T9> getter9,
+        Function9<T1, T2, T3, T4, T5, T6, T7, T8, T9, C> constructor
+    ) {
+        return new StreamCodec<B, C>() {
+            @Override
+            public C decode(B input) {
+                T1 v1 = codec1.decode(input);
+                T2 v2 = codec2.decode(input);
+                T3 v3 = codec3.decode(input);
+                T4 v4 = codec4.decode(input);
+                T5 v5 = codec5.decode(input);
+                T6 v6 = codec6.decode(input);
+                T7 v7 = codec7.decode(input);
+                T8 v8 = codec8.decode(input);
+                T9 v9 = codec9.decode(input);
+                return constructor.apply(v1, v2, v3, v4, v5, v6, v7, v8, v9);
+            }
+
+            @Override
+            public void encode(B output, C value) {
+                codec1.encode(output, getter1.apply(value));
+                codec2.encode(output, getter2.apply(value));
+                codec3.encode(output, getter3.apply(value));
+                codec4.encode(output, getter4.apply(value));
+                codec5.encode(output, getter5.apply(value));
+                codec6.encode(output, getter6.apply(value));
+                codec7.encode(output, getter7.apply(value));
+                codec8.encode(output, getter8.apply(value));
+                codec9.encode(output, getter9.apply(value));
+            }
+        };
+    }
+
+    static <B, C, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10> StreamCodec<B, C> composite(
+        StreamCodec<? super B, T1> codec1,
+        Function<C, T1> getter1,
+        StreamCodec<? super B, T2> codec2,
+        Function<C, T2> getter2,
+        StreamCodec<? super B, T3> codec3,
+        Function<C, T3> getter3,
+        StreamCodec<? super B, T4> codec4,
+        Function<C, T4> getter4,
+        StreamCodec<? super B, T5> codec5,
+        Function<C, T5> getter5,
+        StreamCodec<? super B, T6> codec6,
+        Function<C, T6> getter6,
+        StreamCodec<? super B, T7> codec7,
+        Function<C, T7> getter7,
+        StreamCodec<? super B, T8> codec8,
+        Function<C, T8> getter8,
+        StreamCodec<? super B, T9> codec9,
+        Function<C, T9> getter9,
+        StreamCodec<? super B, T10> codec10,
+        Function<C, T10> getter10,
+        Function10<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, C> constructor
+    ) {
+        return new StreamCodec<B, C>() {
+            @Override
+            public C decode(B input) {
+                T1 v1 = codec1.decode(input);
+                T2 v2 = codec2.decode(input);
+                T3 v3 = codec3.decode(input);
+                T4 v4 = codec4.decode(input);
+                T5 v5 = codec5.decode(input);
+                T6 v6 = codec6.decode(input);
+                T7 v7 = codec7.decode(input);
+                T8 v8 = codec8.decode(input);
+                T9 v9 = codec9.decode(input);
+                T10 v10 = codec10.decode(input);
+                return constructor.apply(v1, v2, v3, v4, v5, v6, v7, v8, v9, v10);
+            }
+
+            @Override
+            public void encode(B output, C value) {
+                codec1.encode(output, getter1.apply(value));
+                codec2.encode(output, getter2.apply(value));
+                codec3.encode(output, getter3.apply(value));
+                codec4.encode(output, getter4.apply(value));
+                codec5.encode(output, getter5.apply(value));
+                codec6.encode(output, getter6.apply(value));
+                codec7.encode(output, getter7.apply(value));
+                codec8.encode(output, getter8.apply(value));
+                codec9.encode(output, getter9.apply(value));
+                codec10.encode(output, getter10.apply(value));
+            }
+        };
+    }
+
+    static <B, C, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11> StreamCodec<B, C> composite(
+        StreamCodec<? super B, T1> codec1,
+        Function<C, T1> getter1,
+        StreamCodec<? super B, T2> codec2,
+        Function<C, T2> getter2,
+        StreamCodec<? super B, T3> codec3,
+        Function<C, T3> getter3,
+        StreamCodec<? super B, T4> codec4,
+        Function<C, T4> getter4,
+        StreamCodec<? super B, T5> codec5,
+        Function<C, T5> getter5,
+        StreamCodec<? super B, T6> codec6,
+        Function<C, T6> getter6,
+        StreamCodec<? super B, T7> codec7,
+        Function<C, T7> getter7,
+        StreamCodec<? super B, T8> codec8,
+        Function<C, T8> getter8,
+        StreamCodec<? super B, T9> codec9,
+        Function<C, T9> getter9,
+        StreamCodec<? super B, T10> codec10,
+        Function<C, T10> getter10,
+        StreamCodec<? super B, T11> codec11,
+        Function<C, T11> getter11,
+        Function11<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, C> constructor
+    ) {
+        return new StreamCodec<B, C>() {
+            @Override
+            public C decode(B input) {
+                T1 v1 = codec1.decode(input);
+                T2 v2 = codec2.decode(input);
+                T3 v3 = codec3.decode(input);
+                T4 v4 = codec4.decode(input);
+                T5 v5 = codec5.decode(input);
+                T6 v6 = codec6.decode(input);
+                T7 v7 = codec7.decode(input);
+                T8 v8 = codec8.decode(input);
+                T9 v9 = codec9.decode(input);
+                T10 v10 = codec10.decode(input);
+                T11 v11 = codec11.decode(input);
+                return constructor.apply(v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11);
+            }
+
+            @Override
+            public void encode(B output, C value) {
+                codec1.encode(output, getter1.apply(value));
+                codec2.encode(output, getter2.apply(value));
+                codec3.encode(output, getter3.apply(value));
+                codec4.encode(output, getter4.apply(value));
+                codec5.encode(output, getter5.apply(value));
+                codec6.encode(output, getter6.apply(value));
+                codec7.encode(output, getter7.apply(value));
+                codec8.encode(output, getter8.apply(value));
+                codec9.encode(output, getter9.apply(value));
+                codec10.encode(output, getter10.apply(value));
+                codec11.encode(output, getter11.apply(value));
+            }
+        };
+    }
+
+    static <B, C, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12> StreamCodec<B, C> composite(
+        StreamCodec<? super B, T1> codec1,
+        Function<C, T1> getter1,
+        StreamCodec<? super B, T2> codec2,
+        Function<C, T2> getter2,
+        StreamCodec<? super B, T3> codec3,
+        Function<C, T3> getter3,
+        StreamCodec<? super B, T4> codec4,
+        Function<C, T4> getter4,
+        StreamCodec<? super B, T5> codec5,
+        Function<C, T5> getter5,
+        StreamCodec<? super B, T6> codec6,
+        Function<C, T6> getter6,
+        StreamCodec<? super B, T7> codec7,
+        Function<C, T7> getter7,
+        StreamCodec<? super B, T8> codec8,
+        Function<C, T8> getter8,
+        StreamCodec<? super B, T9> codec9,
+        Function<C, T9> getter9,
+        StreamCodec<? super B, T10> codec10,
+        Function<C, T10> getter10,
+        StreamCodec<? super B, T11> codec11,
+        Function<C, T11> getter11,
+        StreamCodec<? super B, T12> codec12,
+        Function<C, T12> getter12,
+        Function12<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, C> constructor
+    ) {
+        return new StreamCodec<B, C>() {
+            @Override
+            public C decode(B input) {
+                T1 v1 = codec1.decode(input);
+                T2 v2 = codec2.decode(input);
+                T3 v3 = codec3.decode(input);
+                T4 v4 = codec4.decode(input);
+                T5 v5 = codec5.decode(input);
+                T6 v6 = codec6.decode(input);
+                T7 v7 = codec7.decode(input);
+                T8 v8 = codec8.decode(input);
+                T9 v9 = codec9.decode(input);
+                T10 v10 = codec10.decode(input);
+                T11 v11 = codec11.decode(input);
+                T12 v12 = codec12.decode(input);
+                return constructor.apply(v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12);
+            }
+
+            @Override
+            public void encode(B output, C value) {
+                codec1.encode(output, getter1.apply(value));
+                codec2.encode(output, getter2.apply(value));
+                codec3.encode(output, getter3.apply(value));
+                codec4.encode(output, getter4.apply(value));
+                codec5.encode(output, getter5.apply(value));
+                codec6.encode(output, getter6.apply(value));
+                codec7.encode(output, getter7.apply(value));
+                codec8.encode(output, getter8.apply(value));
+                codec9.encode(output, getter9.apply(value));
+                codec10.encode(output, getter10.apply(value));
+                codec11.encode(output, getter11.apply(value));
+                codec12.encode(output, getter12.apply(value));
+            }
+        };
+    }
+
+    static <B, C, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13> StreamCodec<B, C> composite(
+        StreamCodec<? super B, T1> codec1,
+        Function<C, T1> getter1,
+        StreamCodec<? super B, T2> codec2,
+        Function<C, T2> getter2,
+        StreamCodec<? super B, T3> codec3,
+        Function<C, T3> getter3,
+        StreamCodec<? super B, T4> codec4,
+        Function<C, T4> getter4,
+        StreamCodec<? super B, T5> codec5,
+        Function<C, T5> getter5,
+        StreamCodec<? super B, T6> codec6,
+        Function<C, T6> getter6,
+        StreamCodec<? super B, T7> codec7,
+        Function<C, T7> getter7,
+        StreamCodec<? super B, T8> codec8,
+        Function<C, T8> getter8,
+        StreamCodec<? super B, T9> codec9,
+        Function<C, T9> getter9,
+        StreamCodec<? super B, T10> codec10,
+        Function<C, T10> getter10,
+        StreamCodec<? super B, T11> codec11,
+        Function<C, T11> getter11,
+        StreamCodec<? super B, T12> codec12,
+        Function<C, T12> getter12,
+        StreamCodec<? super B, T13> codec13,
+        Function<C, T13> getter13,
+        Function13<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, C> constructor
+    ) {
+        return new StreamCodec<B, C>() {
+            @Override
+            public C decode(B input) {
+                T1 v1 = codec1.decode(input);
+                T2 v2 = codec2.decode(input);
+                T3 v3 = codec3.decode(input);
+                T4 v4 = codec4.decode(input);
+                T5 v5 = codec5.decode(input);
+                T6 v6 = codec6.decode(input);
+                T7 v7 = codec7.decode(input);
+                T8 v8 = codec8.decode(input);
+                T9 v9 = codec9.decode(input);
+                T10 v10 = codec10.decode(input);
+                T11 v11 = codec11.decode(input);
+                T12 v12 = codec12.decode(input);
+                T13 v13 = codec13.decode(input);
+                return constructor.apply(v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13);
+            }
+
+            @Override
+            public void encode(B output, C value) {
+                codec1.encode(output, getter1.apply(value));
+                codec2.encode(output, getter2.apply(value));
+                codec3.encode(output, getter3.apply(value));
+                codec4.encode(output, getter4.apply(value));
+                codec5.encode(output, getter5.apply(value));
+                codec6.encode(output, getter6.apply(value));
+                codec7.encode(output, getter7.apply(value));
+                codec8.encode(output, getter8.apply(value));
+                codec9.encode(output, getter9.apply(value));
+                codec10.encode(output, getter10.apply(value));
+                codec11.encode(output, getter11.apply(value));
+                codec12.encode(output, getter12.apply(value));
+                codec13.encode(output, getter13.apply(value));
+            }
+        };
+    }
+
+    static <B, C, T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14> StreamCodec<B, C> composite(
+        StreamCodec<? super B, T1> codec1,
+        Function<C, T1> getter1,
+        StreamCodec<? super B, T2> codec2,
+        Function<C, T2> getter2,
+        StreamCodec<? super B, T3> codec3,
+        Function<C, T3> getter3,
+        StreamCodec<? super B, T4> codec4,
+        Function<C, T4> getter4,
+        StreamCodec<? super B, T5> codec5,
+        Function<C, T5> getter5,
+        StreamCodec<? super B, T6> codec6,
+        Function<C, T6> getter6,
+        StreamCodec<? super B, T7> codec7,
+        Function<C, T7> getter7,
+        StreamCodec<? super B, T8> codec8,
+        Function<C, T8> getter8,
+        StreamCodec<? super B, T9> codec9,
+        Function<C, T9> getter9,
+        StreamCodec<? super B, T10> codec10,
+        Function<C, T10> getter10,
+        StreamCodec<? super B, T11> codec11,
+        Function<C, T11> getter11,
+        StreamCodec<? super B, T12> codec12,
+        Function<C, T12> getter12,
+        StreamCodec<? super B, T13> codec13,
+        Function<C, T13> getter13,
+        StreamCodec<? super B, T14> codec14,
+        Function<C, T14> getter14,
+        Function14<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, C> constructor
+    ) {
+        return new StreamCodec<B, C>() {
+            @Override
+            public C decode(B input) {
+                T1 v1 = codec1.decode(input);
+                T2 v2 = codec2.decode(input);
+                T3 v3 = codec3.decode(input);
+                T4 v4 = codec4.decode(input);
+                T5 v5 = codec5.decode(input);
+                T6 v6 = codec6.decode(input);
+                T7 v7 = codec7.decode(input);
+                T8 v8 = codec8.decode(input);
+                T9 v9 = codec9.decode(input);
+                T10 v10 = codec10.decode(input);
+                T11 v11 = codec11.decode(input);
+                T12 v12 = codec12.decode(input);
+                T13 v13 = codec13.decode(input);
+                T14 v14 = codec14.decode(input);
+                return constructor.apply(v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14);
+            }
+
+            @Override
+            public void encode(B output, C value) {
+                codec1.encode(output, getter1.apply(value));
+                codec2.encode(output, getter2.apply(value));
+                codec3.encode(output, getter3.apply(value));
+                codec4.encode(output, getter4.apply(value));
+                codec5.encode(output, getter5.apply(value));
+                codec6.encode(output, getter6.apply(value));
+                codec7.encode(output, getter7.apply(value));
+                codec8.encode(output, getter8.apply(value));
+                codec9.encode(output, getter9.apply(value));
+                codec10.encode(output, getter10.apply(value));
+                codec11.encode(output, getter11.apply(value));
+                codec12.encode(output, getter12.apply(value));
+                codec13.encode(output, getter13.apply(value));
+                codec14.encode(output, getter14.apply(value));
+            }
+        };
+    }
+
+    static <B, T> StreamCodec<B, T> recursive(UnaryOperator<StreamCodec<B, T>> factory) {
+        return new StreamCodec<B, T>() {
+            private final Supplier<StreamCodec<B, T>> inner = Suppliers.memoize(() -> factory.apply(this));
+
+            @Override
+            public T decode(B input) {
+                return this.inner.get().decode(input);
+            }
+
+            @Override
+            public void encode(B output, T value) {
+                this.inner.get().encode(output, value);
+            }
+        };
+    }
+
+    default <S extends B> StreamCodec<S, V> cast() {
+        return (StreamCodec<S, V>)this;
+    }
+
+    @FunctionalInterface
+    interface CodecOperation<B, S, T> {
+        StreamCodec<B, T> apply(StreamCodec<B, S> original);
+    }
+
+    /** Bridge checked R196 packet I/O at the transport boundary. */
     @FunctionalInterface
     interface Encoder<B, V> {
         void encode(B buffer, V value) throws IOException;
@@ -21,112 +781,14 @@ public interface StreamCodec<B, V> {
         V decode(B buffer) throws IOException;
     }
 
-    static <B, V> StreamCodec<B, V> of(Encoder<B, V> encoder, Decoder<B, V> decoder) {
-        return new StreamCodec<>() {
-            public V decode(B buffer) throws IOException { return decoder.decode(buffer); }
-            public void encode(B buffer, V value) throws IOException { encoder.encode(buffer, value); }
-        };
-    }
-
-    default <U> StreamCodec<B, U> map(Function<? super V, ? extends U> read,
-                                      Function<? super U, ? extends V> write) {
-        return of((buffer, value) -> encode(buffer, write.apply(value)), buffer -> read.apply(decode(buffer)));
-    }
-
-
-    @FunctionalInterface
-    interface MemberEncoder<B, V> {
-        void encode(V value, B buffer) throws IOException;
-    }
-
-    static <B, V> StreamCodec<B, V> ofMember(MemberEncoder<B, V> writer, Decoder<B, V> reader) {
-        return of((buf, value) -> writer.encode(value, buf), reader);
-    }
-
-    static <B, V, T1> StreamCodec<B, V> composite(
-            StreamCodec<? super B, T1> c1, Function<V, T1> get1,
-            Function<T1, V> make) {
-        return of((buf, value) -> {
-            c1.encode(buf, get1.apply(value));
-        }, buf -> make.apply(c1.decode(buf)));
-    }
-
-    static <B, V, T1, T2> StreamCodec<B, V> composite(
-            StreamCodec<? super B, T1> c1, Function<V, T1> get1,
-            StreamCodec<? super B, T2> c2, Function<V, T2> get2,
-            java.util.function.BiFunction<T1, T2, V> make) {
-        return of((buf, value) -> {
-            c1.encode(buf, get1.apply(value));
-            c2.encode(buf, get2.apply(value));
-        }, buf -> make.apply(c1.decode(buf), c2.decode(buf)));
-    }
-
-    interface Constructor3<T1, T2, T3, V> { V apply(T1 v1, T2 v2, T3 v3); }
-
-    static <B, V, T1, T2, T3> StreamCodec<B, V> composite(
-            StreamCodec<? super B, T1> c1, Function<V, T1> get1,
-            StreamCodec<? super B, T2> c2, Function<V, T2> get2,
-            StreamCodec<? super B, T3> c3, Function<V, T3> get3,
-            Constructor3<T1, T2, T3, V> make) {
-        return of((buf, value) -> {
-            c1.encode(buf, get1.apply(value));
-            c2.encode(buf, get2.apply(value));
-            c3.encode(buf, get3.apply(value));
-        }, buf -> make.apply(c1.decode(buf), c2.decode(buf), c3.decode(buf)));
-    }
-
-    interface Constructor4<T1, T2, T3, T4, V> { V apply(T1 v1, T2 v2, T3 v3, T4 v4); }
-
-    static <B, V, T1, T2, T3, T4> StreamCodec<B, V> composite(
-            StreamCodec<? super B, T1> c1, Function<V, T1> get1,
-            StreamCodec<? super B, T2> c2, Function<V, T2> get2,
-            StreamCodec<? super B, T3> c3, Function<V, T3> get3,
-            StreamCodec<? super B, T4> c4, Function<V, T4> get4,
-            Constructor4<T1, T2, T3, T4, V> make) {
-        return of((buf, value) -> {
-            c1.encode(buf, get1.apply(value));
-            c2.encode(buf, get2.apply(value));
-            c3.encode(buf, get3.apply(value));
-            c4.encode(buf, get4.apply(value));
-        }, buf -> make.apply(c1.decode(buf), c2.decode(buf), c3.decode(buf), c4.decode(buf)));
-    }
-
-    interface Constructor5<T1, T2, T3, T4, T5, V> { V apply(T1 v1, T2 v2, T3 v3, T4 v4, T5 v5); }
-
-    static <B, V, T1, T2, T3, T4, T5> StreamCodec<B, V> composite(
-            StreamCodec<? super B, T1> c1, Function<V, T1> get1,
-            StreamCodec<? super B, T2> c2, Function<V, T2> get2,
-            StreamCodec<? super B, T3> c3, Function<V, T3> get3,
-            StreamCodec<? super B, T4> c4, Function<V, T4> get4,
-            StreamCodec<? super B, T5> c5, Function<V, T5> get5,
-            Constructor5<T1, T2, T3, T4, T5, V> make) {
-        return of((buf, value) -> {
-            c1.encode(buf, get1.apply(value));
-            c2.encode(buf, get2.apply(value));
-            c3.encode(buf, get3.apply(value));
-            c4.encode(buf, get4.apply(value));
-            c5.encode(buf, get5.apply(value));
-        }, buf -> make.apply(c1.decode(buf), c2.decode(buf), c3.decode(buf), c4.decode(buf), c5.decode(buf)));
-    }
-
-    interface Constructor6<T1, T2, T3, T4, T5, T6, V> { V apply(T1 v1, T2 v2, T3 v3, T4 v4, T5 v5, T6 v6); }
-
-    static <B, V, T1, T2, T3, T4, T5, T6> StreamCodec<B, V> composite(
-            StreamCodec<? super B, T1> c1, Function<V, T1> get1,
-            StreamCodec<? super B, T2> c2, Function<V, T2> get2,
-            StreamCodec<? super B, T3> c3, Function<V, T3> get3,
-            StreamCodec<? super B, T4> c4, Function<V, T4> get4,
-            StreamCodec<? super B, T5> c5, Function<V, T5> get5,
-            StreamCodec<? super B, T6> c6, Function<V, T6> get6,
-            Constructor6<T1, T2, T3, T4, T5, T6, V> make) {
-        return of((buf, value) -> {
-            c1.encode(buf, get1.apply(value));
-            c2.encode(buf, get2.apply(value));
-            c3.encode(buf, get3.apply(value));
-            c4.encode(buf, get4.apply(value));
-            c5.encode(buf, get5.apply(value));
-            c6.encode(buf, get6.apply(value));
-        }, buf -> make.apply(c1.decode(buf), c2.decode(buf), c3.decode(buf), c4.decode(buf), c5.decode(buf), c6.decode(buf)));
+    static <B, V> StreamCodec<B, V> ofChecked(Encoder<B, V> encoder, Decoder<B, V> decoder) {
+        return of((output, value) -> {
+            try { encoder.encode(output, value); }
+            catch (IOException e) { throw new java.io.UncheckedIOException(e); }
+        }, input -> {
+            try { return decoder.decode(input); }
+            catch (IOException e) { throw new java.io.UncheckedIOException(e); }
+        });
     }
 
     /** Adapter for the separate input and output interfaces of legacy packets. */
@@ -148,7 +810,7 @@ public interface StreamCodec<B, V> {
     }
 
     static <V> StreamCodec<IO, V> ofIO(Encoder<DataOutput, V> encoder, Decoder<DataInput, V> decoder) {
-        return of((io, value) -> {
+        return ofChecked((io, value) -> {
             if (io.output == null) throw new IOException("Read-only packet stream");
             encoder.encode(io.output, value);
         }, io -> {

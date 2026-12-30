@@ -47,6 +47,7 @@ public enum LoaderLibrary {
 	SAT4J_CORE(ContradictionException.class),
 	SAT4J_PB(SolverFactory.class),
 	GSON(Gson.class),
+tFASTUTIL("it/unimi/dsi/fastutil/ints/IntList.class", false),
 	SERVER_LAUNCH("fabric-server-launch.properties", EnvType.SERVER), // installer generated jar to run setup loader's class path
 	SERVER_LAUNCHER("net/fabricmc/installer/ServerLauncher.class", EnvType.SERVER), // installer based launch-through method
 	JUNIT_API("org/junit/jupiter/api/Test.class", null),

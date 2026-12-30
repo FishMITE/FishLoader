@@ -11,7 +11,7 @@ public interface IDamageSourceExtension {
     default Optional<ResourceKey<DamageType>> typeKey() { return DamageSources.identify((DamageSource)this); }
     default boolean is(ResourceKey<DamageType> key) { return typeKey().filter(key::equals).isPresent(); }
     default Optional<Holder.Reference<DamageType>> typeHolder(World world) {
-        return typeKey().flatMap(k -> DamageSources.forWorld(world).registry().getHolder(k));
+        return typeKey().flatMap(k -> DamageSources.forWorld(world).registry().get(k));
     }
     default boolean is(World world, TagKey<DamageType> tag) {
         return typeHolder(world).filter(h -> h.is(tag)).isPresent();

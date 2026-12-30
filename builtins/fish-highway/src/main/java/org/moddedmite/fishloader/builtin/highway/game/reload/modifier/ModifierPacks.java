@@ -1,6 +1,5 @@
 package org.moddedmite.fishloader.builtin.highway.game.reload.modifier;
 
-import org.moddedmite.fishloader.builtin.highway.game.resources.DataFiles;
 import org.moddedmite.fishloader.builtin.highway.game.resources.HighwayResourceManager;
 
 import com.google.gson.*;
@@ -8,7 +7,6 @@ import com.mojang.serialization.MapCodec;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.*;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.common.RegisterModifierTypesEvent;
 import net.neoforged.neoforge.common.conditions.ConditionalOps;
@@ -108,9 +106,8 @@ public final class ModifierPacks {
     }
 
     public static Snapshot prepare(HighwayResourceManager resources, ConditionDiagnostics report,
-                                   HolderLookup.Provider lookup) throws IOException {
-        return INSTANCE.compile(resources,
-                DataFiles.conditions(lookup == null ? HolderLookup.Provider.builtins() : lookup, true), report);
+                                   ConditionalOps<JsonElement> context) throws IOException {
+        return INSTANCE.compile(resources, context, report);
     }
 
     private <T> void register(Types<T> types, Identifier id, MapCodec<? extends T> codec) {
