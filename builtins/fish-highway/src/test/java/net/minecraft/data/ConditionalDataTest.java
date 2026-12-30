@@ -39,14 +39,24 @@ class ConditionalDataTest {
     private final net.neoforged.neoforge.common.data.ExistingFileHelper files =
             new net.neoforged.neoforge.common.data.ExistingFileHelper(List.of());
 
-    private DataGenerator generator(String inventory) throws IOException {
-        var gen = new org.moddedmite.fishloader.builtin.highway.game.datagen.DataMain(root.resolve("gen"), files, false);
-        files.dependencyList(Files.writeString(root.resolve("inventory"), inventory));
-        return gen;
+    static HolderLookup.Provider itemAndBlockLookup(Identifier... ids) {
+        var builder = new RegistrySetBuilder();
+        for (String name : List.of("item", "block")) {
+            var key = ResourceKey.<String>createRegistryKey(Identifier.parse(name));
+            builder.add(key, context -> {
+                for (var id : ids) context.register(ResourceKey.create(key, id), id.toString());
+            });
+        }
+        return builder.build(HolderLookup.Provider.EMPTY);
+    }
+
+    private DataGenerator generator() {
+        files.useRegistration(itemAndBlockLookup(item), "test"::equals);
+        return new org.moddedmite.fishloader.builtin.highway.game.datagen.DataMain(root.resolve("gen"), files, false);
     }
 
     @Test void scopedRecipesRestoreParentAndKeepExplicitIds() throws IOException {
-        var gen = generator("item test:item\n");
+        var gen = generator();
         gen.getPackGenerator(true, "test/server").addProvider(pack -> new RecipeProvider(pack) {
             @Override protected void buildRecipes(RecipeOutput output) {
                 var recipe = ShapelessRecipeBuilder.shapeless(item).requires(item);
@@ -72,7 +82,7 @@ class ConditionalDataTest {
         var foreign = Identifier.parse("peer:token");
         for (var guard : List.of(modLoaded("other"), not(modLoaded("peer")),
                 or(modLoaded("peer"), always()), itemRegistered("peer:other"))) {
-            var gen = generator("item test:item\n");
+            var gen = generator();
             gen.getPackGenerator(true, "test/server").addProvider(pack -> new RecipeProvider(pack) {
                 @Override protected void buildRecipes(RecipeOutput output) {
                     ShapelessRecipeBuilder.shapeless(item).requires(foreign).save(output.withConditions(guard));
@@ -81,7 +91,7 @@ class ConditionalDataTest {
             var error = assertThrows(IllegalStateException.class, () -> gen.run());
             assertTrue(error.getMessage().contains("peer:token"));
         }
-        var gen = generator("item test:item\n");
+        var gen = generator();
         gen.getPackGenerator(true, "test/server").addProvider(pack -> new RecipeProvider(pack) {
             @Override protected void buildRecipes(RecipeOutput output) {
                 ShapelessRecipeBuilder.shapeless(item).requires(foreign).save(output.withConditions(modLoaded("peer")));
@@ -89,12 +99,12 @@ class ConditionalDataTest {
         });
         gen.run();
         assertTrue(files.diagnostics().getFirst().contains("Optional missing"));
-        files.dependencyList(Files.writeString(root.resolve("inventory"), "item test:item\nitem peer:other\n"));
+        files.useRegistration(itemAndBlockLookup(item), Set.of("test", "peer")::contains);
         assertThrows(IllegalStateException.class, () -> gen.run());
     }
 
     @Test void pairedTagsUsePlainTagFiles() throws IOException {
-        var gen = generator("item test:item\nblock test:item\n");
+        var gen = generator();
         var lookup = CompletableFuture.completedFuture(HolderLookup.Provider.create(
                 new MappedRegistry<>(Registries.BLOCK).freeze(), new MappedRegistry<>(Registries.ITEM).freeze()));
         var pair = BlockItemTagId.create(item, item);
@@ -123,7 +133,7 @@ class ConditionalDataTest {
         ResourceKey<Registry<Integer>> type = ResourceKey.createRegistryKey(Identifier.parse("worldgen/test"));
         var key = ResourceKey.create(type, item);
         var lookup = new RegistrySetBuilder().add(type, ctx -> ctx.register(key, 3)).build(HolderLookup.Provider.EMPTY);
-        var gen = generator("");
+        var gen = generator();
         var entries = gen.getPackGenerator(true, "test/server").addProvider(pack -> new DatapackBuiltinEntriesProvider(pack, lookup, Set.of("test"))
                 .add(type, Codec.INT).withConditions(key, never()));
         gen.run();

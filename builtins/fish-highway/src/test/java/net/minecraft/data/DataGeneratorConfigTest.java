@@ -1,5 +1,6 @@
 package net.minecraft.data;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -24,6 +25,54 @@ class DataGeneratorConfigTest {
         return new DataGeneratorConfig(Set.of("demo"), root, List.of(),
                 CompletableFuture.completedFuture(HolderLookup.Provider.create()),
                 false, false, false, true, generator, List.of(), assets);
+    }
+
+    @Test void resourceReferencesRespectPackFilters() throws Exception {
+        var lower = root.resolve("lower");
+        var filter = Files.createDirectory(root.resolve("filter"));
+        var hidden = Path.of("data/demo/recipe/hidden.json");
+        var visible = Path.of("data/demo/recipe/visible.json");
+        Files.createDirectories(lower.resolve(hidden).getParent());
+        Files.writeString(lower.resolve(hidden), "{}");
+        Files.writeString(lower.resolve(visible), "{}");
+        Files.writeString(filter.resolve("pack.mcmeta"), """
+                {"filter":{"block":[{"namespace":"demo","path":"recipe/hidden.json"}]}}
+                """);
+        var roots = List.of(lower, filter);
+        var files = new ExistingFileHelper(roots);
+        var output = root.resolve("out");
+        var generator = new DataMain(output, files, false);
+        try (var config = new DataGeneratorConfig(Set.of("demo"), output, List.of(),
+                CompletableFuture.completedFuture(HolderLookup.Provider.create()),
+                false, false, false, true, generator, roots, sink -> {})) {
+            files.useResourceManager(config::getResourceManager);
+            files.require(visible);
+            files.validate(new PackOutput(output), Set.of());
+            files.require(hidden);
+            var error = assertThrows(IllegalStateException.class, () -> files.validate(new PackOutput(output), Set.of()));
+            assertTrue(error.getMessage().contains(hidden.toString()));
+            files.validate(new PackOutput(output), Set.of(output.resolve(hidden)));
+        }
+    }
+
+    @Test void mergedProvidersKeepTheirOwnPackEvenWithTheSamePrefix() throws Exception {
+        var generator = new DataMain(root, new ExistingFileHelper(List.of()), false);
+        var second = new DataGenerator.Uncached(root, "demo");
+        for (String name : List.of("first", "second")) {
+            DataGenerator owner = name.equals("first") ? generator : second;
+            owner.getPackGenerator(true, "demo/server", name).addProvider(pack -> new DataProvider() {
+                public String getName() { return name; }
+                public CompletableFuture<?> run(CachedOutput cache) {
+                    var path = Path.of("data/demo/recipe/" + name + ".json");
+                    cache.file(net.minecraft.resources.Identifier.parse("demo:entry"), "recipe", path);
+                    return DataProvider.saveStable(cache, new com.google.gson.JsonObject(), pack.getOutputFolder().resolve(path));
+                }
+            });
+        }
+        generator.merge(second);
+        generator.run();
+        assertTrue(Files.exists(root.resolve("first/data/demo/recipe/first.json")));
+        assertTrue(Files.exists(root.resolve("second/data/demo/recipe/second.json")));
     }
 
     @Test void closeAllPacksOnConstructionAndProviderFailure() {

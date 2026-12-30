@@ -63,9 +63,9 @@ def generate = tasks.register('generateFishLoaderRuntimeMetadata') {
                 capabilities: [namedDevelopment: true, intermediaryAccessWidener: true, headlessServer: true],
                 graphics: [backend: 'lwjgl3', windowSystem: 'sdl3'],
                 mixin: [group: 'org.spongepowered', version: mixinVersion.get()],
-                datagen: [version: 2, publicationMain: 'org.moddedmite.fishloader.builtin.highway.game.datagen.SharedOutput',
+                datagen: [version: 3, publicationMain: 'org.moddedmite.fishloader.builtin.highway.game.datagen.SharedOutput',
                           registrationMain: 'net.xiaoyu233.fml.relaunch.DataRegistration',
-                          mainClass: 'org.moddedmite.fishloader.builtin.highway.game.datagen.DataMain'],
+                          mainClass: 'net.xiaoyu233.fml.relaunch.DataGeneration'],
                 mainClass: [client: 'net.xiaoyu233.fml.relaunch.client.Main',
                             server: 'net.xiaoyu233.fml.relaunch.server.Main'],
                 libraries: base.get(),
@@ -153,7 +153,7 @@ tasks.register('checkFishLoaderRuntimeMetadata') {
             assert data.mappings.namespace == 'mcp'
             assert jar.getJarEntry(data.mappings.path) && jar.getJarEntry(data.accessWidener)
             assert data.mainClass.keySet() == ['client', 'server'] as Set
-            assert data.datagen.version == 2 && jar.getJarEntry(data.datagen.publicationMain.replace('.', '/') + '.class')
+            assert data.datagen.version == 3 && jar.getJarEntry(data.datagen.publicationMain.replace('.', '/') + '.class')
             assert jar.getJarEntry(data.datagen.mainClass.replace('.', '/') + '.class')
             assert jar.getJarEntry(data.datagen.registrationMain.replace('.', '/') + '.class')
             assert jar.getJarEntry('org/moddedmite/fishloader/builtin/highway/game/datagen/DataRegistrationCheck.class')

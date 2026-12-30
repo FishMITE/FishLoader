@@ -219,9 +219,9 @@ class Datagen264Test {
         var out = new PackOutput(dir.resolve("dx")).withModId("demo");
         var files = new net.neoforged.neoforge.common.data.ExistingFileHelper(List.of(out.getOutputFolder()));
         var gen = new org.moddedmite.fishloader.builtin.highway.game.datagen.DataMain(out.getOutputFolder(), files, false);
-        files.dependencyList(Files.writeString(dir.resolve("deps"),
-                "block demo:pillar\nblock demo:flower\nblock demo:furnace\nblock demo:slab\nblock demo:stairs\n"
-                        + "item demo:pillar\nitem demo:flower\nitem demo:furnace\nitem demo:slab\nitem demo:stairs\n"));
+        files.useRegistration(ConditionalDataTest.itemAndBlockLookup(
+                Identifier.parse("demo:pillar"), Identifier.parse("demo:flower"), Identifier.parse("demo:furnace"),
+                Identifier.parse("demo:slab"), Identifier.parse("demo:stairs")), "demo"::equals);
         // Seed placeholder textures & sound files inside out root so ExistingFileHelper passes.
         for (String rel : List.of(
                 "assets/demo/textures/block/end.png",

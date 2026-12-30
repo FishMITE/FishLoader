@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiFunction;
 import net.minecraft.WorldVersion;
 
 import net.neoforged.neoforge.data.event.PackGatherer;
@@ -17,6 +18,8 @@ public abstract class DataGenerator {
     protected final PackOutput vanillaPackOutput;
     protected final Set<String> allProviderIds = new HashSet<>();
     protected final Map<String, DataProvider> providersToRun = new LinkedHashMap<>();
+    // A provider name is not a path. Keep its actual pack when merging subpacks.
+    private final Map<String, PackOutput> providerOutputs = new LinkedHashMap<>();
     /// Neo: holds the mod ID for which this generator is used
     private final String modId;
 
@@ -84,9 +87,11 @@ public abstract class DataGenerator {
                 throw new IllegalStateException("Duplicate provider: " + id);
             }
             this.providersToRun.put(id, provider);
+            this.providerOutputs.put(id, other.providerOutputs.get(id));
         });
 
         other.providersToRun.clear();
+        other.providerOutputs.clear();
         other.allProviderIds.clear();
     }
 
@@ -157,6 +162,7 @@ public abstract class DataGenerator {
 
             if (this.toRun) {
                 DataGenerator.this.providersToRun.put(providerId, provider);
+                DataGenerator.this.providerOutputs.put(providerId, this.output);
             }
 
             return provider;
@@ -177,12 +183,17 @@ public abstract class DataGenerator {
 
         @Override
         public void run() throws IOException {
+            runProviders((id, pack) -> CachedOutput.NO_CACHE);
+        }
+
+        // Fish workers buffer each provider until reference validation succeeds.
+        protected final void runProviders(BiFunction<String, PackOutput, CachedOutput> outputs) {
             Stopwatch totalTime = Stopwatch.createStarted();
             Stopwatch stopwatch = Stopwatch.createUnstarted();
             this.providersToRun.forEach((providerId, provider) -> {
                 DataGenerator.LOGGER.log(System.Logger.Level.INFO, "Starting uncached provider: {0}", providerId);
                 stopwatch.start();
-                provider.run(CachedOutput.NO_CACHE).join();
+                provider.run(outputs.apply(providerId, super.providerOutputs.get(providerId))).join();
                 stopwatch.stop();
                 DataGenerator.LOGGER.log(System.Logger.Level.INFO, "{0} finished after {1} ms", providerId, stopwatch.elapsed(TimeUnit.MILLISECONDS));
                 stopwatch.reset();

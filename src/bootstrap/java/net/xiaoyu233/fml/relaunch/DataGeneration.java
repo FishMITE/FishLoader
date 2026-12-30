@@ -7,7 +7,7 @@ public final class DataGeneration {
     public static void main(String[] args) throws Exception {
         if (args.length == 0 || !("--server".equals(args[0]) || "--client".equals(args[0])))
             throw new IllegalArgumentException("Expected --server or --client as first argument");
-        Bootstrap.launchData("org.moddedmite.fishloader.builtin.highway.game.datagen.DataMain$Registered",
+        Bootstrap.launchData("org.moddedmite.fishloader.builtin.highway.game.datagen.DataMain",
                 args, "--server".equals(args[0]));
     }
 }

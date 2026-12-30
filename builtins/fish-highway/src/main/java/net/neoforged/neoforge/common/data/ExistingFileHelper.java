@@ -1,10 +1,10 @@
 package net.neoforged.neoforge.common.data;
 
-import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
@@ -20,57 +20,22 @@ public final class ExistingFileHelper {
     private final List<Path> roots;
     private final Set<Path> required = ConcurrentHashMap.newKeySet();
     private final Set<Reference> references = ConcurrentHashMap.newKeySet();
-    private Set<String> dependencies;
-    private HolderLookup.Provider lookup;
+    private HolderLookup.Provider lookup = HolderLookup.Provider.EMPTY;
+    private Predicate<String> modLoaded = id -> org.moddedmite.fishloader.api.Loader.getInstance().hasMod(id);
     private Function<PackType, ResourceManager> resources;
 
-    public void useRegistration(HolderLookup.Provider lookup, Function<PackType, ResourceManager> resources) {
-        this.lookup = lookup;
-        this.resources = resources;
-    }
-
-    private Set<String> knownNamespaces = Set.of();
     private boolean client = true;
     private List<String> diagnostics = List.of();
 
     public ExistingFileHelper(List<Path> roots) { this.roots = List.copyOf(roots); }
 
-    /** A supplied inventory is complete, including vanilla and the generating mod. */
-    public void dependencyList(Path path) throws IOException {
-        var keys = new HashSet<String>();
-        var namespaces = new HashSet<String>();
-        for (String line : Files.readAllLines(path)) {
-            line = line.strip();
-            if (line.isEmpty() || line.startsWith("//")) continue;
-            String[] parts = line.split("\\s+");
-            if (parts.length != 2 || !parts[0].matches("#?[a-z0-9_./-]+"))
-                throw new IOException("Invalid dependency in " + path + ": " + line);
-            var id = Identifier.parse(parts[1]);
-            keys.add(parts[0] + " " + id);
-            namespaces.add(id.getNamespace());
-        }
-        dependencies = Set.copyOf(keys);
-        knownNamespaces = Set.copyOf(namespaces);
+    public void useResourceManager(Function<PackType, ResourceManager> resources) {
+        this.resources = Objects.requireNonNull(resources);
     }
 
-    /** Reserve the inventory keys without loading game objects in the standalone generator. */
-    public net.minecraft.core.HolderLookup.Provider registrationLookup() {
-        var registries = new TreeMap<String, net.minecraft.core.MappedRegistry<Object>>();
-        for (String name : List.of("item", "block")) {
-            var key = net.minecraft.resources.ResourceKey.<Object>createRegistryKey(Identifier.parse(name));
-            var registry = new net.minecraft.core.MappedRegistry<>(key);
-            var lookup = registry.createRegistrationLookup();
-            if (dependencies != null) {
-                for (String entry : dependencies) {
-                    if (entry.startsWith(name + " ")) {
-                        var id = Identifier.parse(entry.substring(name.length() + 1));
-                        lookup.getOrThrow(net.minecraft.resources.ResourceKey.create(key, id));
-                    }
-                }
-            }
-            registries.put(name, registry);
-        }
-        return net.minecraft.core.HolderLookup.Provider.create(registries.values().toArray(net.minecraft.core.Registry<?>[]::new));
+    public void useRegistration(HolderLookup.Provider lookup, Predicate<String> modLoaded) {
+        this.lookup = Objects.requireNonNull(lookup);
+        this.modLoaded = Objects.requireNonNull(modLoaded);
     }
 
     public void includeClient(boolean enabled) { client = enabled; }
@@ -95,7 +60,7 @@ public final class ExistingFileHelper {
     public void file(String source, Path path, List<ICondition> conditions, Path subpackPrefix) {
         if (!client && path.startsWith("assets")) return;
         boolean optional = path.getNameCount() > 2 && conditions.stream().anyMatch(condition ->
-                guards(condition, source, path.getName(1).toString(), null, null, false));
+                guards(condition, path.getName(1).toString(), null, null, false));
         Path prefix = subpackPrefix == null ? null : checked(subpackPrefix);
         references.add(new Reference(source, checked(path), null, optional, prefix));
     }
@@ -107,9 +72,9 @@ public final class ExistingFileHelper {
     public void registry(String source, String registry, Identifier id, boolean tag, boolean optional,
                          List<ICondition> conditions) {
         optional |= conditions.stream().anyMatch(condition ->
-                guards(condition, source, id.getNamespace(), registry, id, tag));
+                guards(condition, id.getNamespace(), registry, id, tag));
         var table = ResourceKey.<Object>createRegistryKey(Identifier.parse(registry));
-        if (lookup != null && !tag) {
+        if (!tag) {
             if (lookup.lookup(table).flatMap(values -> values.get(ResourceKey.create(table, id))).isPresent()) return;
         }
         Path file = tag ? checked(Path.of("data", id.getNamespace(), Registries.tagsDirPath(table), id.getPath()+".json")) : null;
@@ -117,16 +82,13 @@ public final class ExistingFileHelper {
     }
 
     // An OR only guarantees a dependency if every successful branch requires it.
-    private boolean guards(ICondition condition, String source, String namespace, String registry, Identifier id, boolean tag) {
+    private boolean guards(ICondition condition, String namespace, String registry, Identifier id, boolean tag) {
         if (condition instanceof AndCondition and) return and.children().stream()
-                .anyMatch(child -> guards(child, source, namespace, registry, id, tag));
+                .anyMatch(child -> guards(child, namespace, registry, id, tag));
         if (condition instanceof OrCondition or) return !or.values().isEmpty() && or.values().stream()
-                .allMatch(child -> guards(child, source, namespace, registry, id, tag));
+                .allMatch(child -> guards(child, namespace, registry, id, tag));
         if (condition instanceof ModLoadedCondition mod && mod.modid().equals(namespace)) {
-            if (lookup != null) return !org.moddedmite.fishloader.api.Loader.getInstance().hasMod(mod.modid());
-            // A supplied inventory for a present dependency still catches misspelled IDs.
-            return !source.startsWith(namespace + "/") && !namespace.equals("minecraft") && !namespace.equals("mite")
-                    && !knownNamespaces.contains(namespace);
+            return !modLoaded.test(namespace);
         }
         if (id == null) return false;
         if (!tag && condition instanceof RegisteredCondition<?> entry)
@@ -156,10 +118,8 @@ public final class ExistingFileHelper {
         for (var ref : references) {
             if (ref.file != null && (exists(ref.file, output, generated)
                     || ref.prefix != null && exists(ref.prefix.resolve(ref.file), output, generated))) continue;
-            if (ref.key != null && dependencies != null && dependencies.contains(ref.key)) continue;
             String detail = ref.source + " -> " + (ref.key == null ? ref.file : ref.key);
-            if (ref.key != null && dependencies == null && lookup == null) notes.add("Unverified external " + detail);
-            else if (ref.optional) notes.add("Optional missing " + detail);
+            if (ref.optional) notes.add("Optional missing " + detail);
             else errors.add("Missing resource " + detail);
         }
         diagnostics = List.copyOf(notes);

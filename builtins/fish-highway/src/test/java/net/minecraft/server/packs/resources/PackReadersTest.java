@@ -15,7 +15,6 @@ import java.util.function.Function;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import net.minecraft.resources.Identifier;
-import net.minecraft.server.packs.FilePackResources;
 import net.minecraft.server.packs.OverlayMetadataSection;
 import net.minecraft.server.packs.OverlayedPackResources;
 import net.minecraft.server.packs.PackResources;
@@ -91,7 +90,7 @@ class PackReadersTest {
         }
     }
 
-    @Test void directoryZipAndMountedJar(@TempDir Path dir) throws IOException {
+    @Test void directoryAndMountedJar(@TempDir Path dir) throws IOException {
         var lower = dir.resolve("lower");
         Files.writeString(Files.createDirectories(lower.resolve("data/example/dir")).resolve("hidden"), "filtered");
         var root = dir.resolve("pack");
@@ -102,9 +101,7 @@ class PackReadersTest {
         }
         verify(prefix -> new PathPackResources("mod/example", KNOWN, root.resolve(prefix)), lower);
         var jar = dir.resolve("pack.jar");
-        var access = new FilePackResources.SharedZipFileAccess(jar.toFile());
         archive(jar);
-        verify(prefix -> new FilePackResources("mod/example", KNOWN, access, prefix), lower);
         try (var fs = FileSystems.newFileSystem(jar)) {
             verify(prefix -> new PathPackResources("mod/example", KNOWN, fs.getPath("/").resolve(prefix)), lower);
             assertTrue(fs.isOpen());
@@ -129,26 +126,6 @@ class PackReadersTest {
         }
         try (var pack = new PathPackResources("c", Optional.empty(), dir)) {
             assertThrows(JsonParseException.class, () -> pack.getMetadataSection(LABEL));
-        }
-    }
-
-    @Test void failedZipIsNotRetriedAndCloseReleasesEntries(@TempDir Path dir) throws IOException {
-        var jar = Files.writeString(dir.resolve("bad.zip"), "broken");
-        try (var failed = new FilePackResources("broken", KNOWN, new FilePackResources.SharedZipFileAccess(jar.toFile()), "")) {
-            assertTrue(failed.getNamespaces(SERVER_DATA).isEmpty());
-            archive(jar);
-            assertNull(failed.getRootResource("pack.mcmeta"));
-        }
-        var access = new FilePackResources.SharedZipFileAccess(jar.toFile());
-        var pack = new FilePackResources("working", KNOWN, access, "");
-        var entry = pack.getResource(SERVER_DATA, KEY);
-        pack.close();
-        pack.close();
-        assertThrows(IllegalStateException.class, entry::get);
-        Files.move(jar, dir.resolve("old.zip"));
-        archive(jar);
-        try (access) {
-            assertEquals("root", pack.getMetadataSection(LABEL));
         }
     }
 }

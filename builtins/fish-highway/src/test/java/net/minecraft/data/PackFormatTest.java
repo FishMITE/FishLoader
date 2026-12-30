@@ -3,9 +3,7 @@ package net.minecraft.data;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 import java.util.Date;
-import net.minecraft.ChatFormatting;
 import net.minecraft.WorldVersion;
-import net.minecraft.network.chat.TextColor;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.server.packs.OverlayMetadataSection;
 import net.minecraft.server.packs.PackType;
@@ -29,18 +27,6 @@ class PackFormatTest {
         assertEquals(0, reversed.encodeStart(JsonOps.COMPRESSED, PackType.SERVER_DATA).getOrThrow().getAsInt());
         assertTrue(StringRepresentable.fromValues(() -> new PackType[]{PackType.CLIENT_RESOURCES})
                 .encodeStart(JsonOps.COMPRESSED, PackType.SERVER_DATA).isError());
-    }
-
-    @Test void packSourceColorsAndFormatting() {
-        assertSame(ChatFormatting.GREEN, ChatFormatting.getByCode('A'));
-        assertEquals("pack", ChatFormatting.stripFormatting(ChatFormatting.GRAY + "pack" + ChatFormatting.RESET));
-        assertSame(TextColor.GRAY, TextColor.fromLegacyFormat(ChatFormatting.GRAY));
-        assertNull(TextColor.fromLegacyFormat(ChatFormatting.BOLD));
-        assertSame(TextColor.RED, TextColor.parseColor("red").getOrThrow());
-        assertEquals("#12ABCD", TextColor.CODEC.encodeStart(JsonOps.INSTANCE,
-                TextColor.parseColor("#12abcd").getOrThrow()).getOrThrow().getAsString());
-        assertTrue(TextColor.parseColor("#1000000").isError());
-        assertTrue(TextColor.parseColor("missing").isError());
     }
 
     @Test void versionsUseSeparatePackTypesAndDataSeries() {

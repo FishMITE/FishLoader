@@ -3,9 +3,7 @@ package example;
 import net.minecraft.core.registries.codec.RegistryFixedCodec;
 
 import com.mojang.serialization.Codec;
-import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import net.neoforged.neoforge.common.conditions.ICondition;
 import net.neoforged.neoforge.common.data.ConditionalOutput;
 import net.neoforged.neoforge.common.data.JsonCodecProvider;
 import static net.neoforged.neoforge.common.conditions.NeoForgeConditions.*;
@@ -58,9 +56,6 @@ public final class ExampleData implements DataEntrypoint {
 
     @Override public String modContainerId() { return "highway_example"; }
     public String modId() { return "example"; }
-    @Override public void registerConditions(Registry<MapCodec<? extends ICondition>> registry) {
-        Registry.register(registry, SpellRegistered.ID, SpellRegistered.CODEC);
-    }
 
     @Override public void gatherRegistryEntries(GatherDataRegistryEntriesEvent event) {
         WorldgenData.gatherRegistryEntries(event);

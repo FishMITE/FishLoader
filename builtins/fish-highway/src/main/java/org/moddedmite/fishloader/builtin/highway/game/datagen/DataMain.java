@@ -19,11 +19,10 @@ import net.neoforged.neoforge.data.event.GatherDataEvent;
 import net.neoforged.neoforge.data.event.GatherDataRegistryEntriesEvent;
 
 /** Runs one side in its own JVM. Publication is a separate build task. */
-public final class DataMain extends DataGenerator {
+public final class DataMain extends DataGenerator.Uncached {
     private final ExistingFileHelper existing;
     private final boolean check;
     private final Set<String> complete = new HashSet<>();
-    private final Map<String, Path> prefixes = new HashMap<>();
 
     public DataMain(Path root, ExistingFileHelper existing, boolean check) {
         super(root.toAbsolutePath().normalize(), null);
@@ -36,7 +35,6 @@ public final class DataMain extends DataGenerator {
         Path root = getOutputFolder();
         Path target = output.getOutputFolder().toAbsolutePath().normalize();
         if (!target.startsWith(root)) throw new IllegalArgumentException("Unsafe subpack path " + target);
-        if (!target.equals(root)) prefixes.put(prefix, root.relativize(target));
         return super.getPackGenerator(run, prefix, output);
     }
 
@@ -44,12 +42,11 @@ public final class DataMain extends DataGenerator {
     public void run() throws IOException {
         var batch = new SharedOutput(vanillaPackOutput);
         existing.resetReferences();
-        getProvidersView().forEach((id, provider) -> {
-            Path subpack = prefixes.entrySet().stream()
-                    .filter(entry -> id.startsWith(entry.getKey() + "/"))
-                    .max(Comparator.comparingInt(entry -> entry.getKey().length()))
-                    .map(Map.Entry::getValue).orElse(null);
-            provider.run(tracking(id, subpack, batch.forProvider(id), List.of())).join();
+        runProviders((id, pack) -> {
+            Path root = getOutputFolder();
+            Path target = pack.getOutputFolder().toAbsolutePath().normalize();
+            if (!target.startsWith(root)) throw new IllegalArgumentException("Unsafe subpack path " + target);
+            return tracking(id, target.equals(root) ? null : root.relativize(target), batch.forProvider(id), List.of());
         });
         existing.validate(vanillaPackOutput, batch.generated());
         batch.finish(getProvidersView().keySet(), complete, check);
@@ -73,27 +70,15 @@ public final class DataMain extends DataGenerator {
         };
     }
 
-    public static final class Registered {
-        public static void main(String[] args) throws Exception {
-            RegistryBootstrap.beginDataGeneration();
-            generate(args, HolderLookup.Provider.builtins());
-        }
-    }
-
-    // Protocol 2 standalone workers do not have a game classpath.
     public static void main(String[] args) throws Exception {
-        generate(args, null);
-    }
-
-    private static void generate(String[] args, HolderLookup.Provider registered) throws Exception {
-        net.minecraft.SharedConstants.tryDetectVersion();
+        RegistryBootstrap.beginDataGeneration();
         var options = new ArrayDeque<>(List.of(args));
         boolean server = false, client = false, check = false;
         String mod = null;
         var existing = new ArrayList<Path>();
         var inputs = new ArrayList<Path>();
         boolean dev = false, reports = false;
-        Path output = null, dependencies = null;
+        Path output = null;
         while (!options.isEmpty()) {
             String option = options.remove();
             switch (option) {
@@ -104,7 +89,6 @@ public final class DataMain extends DataGenerator {
                 case "--reports" -> reports = true;
                 case "--validate" -> check = true;
                 case "--output" -> output = Path.of(options.remove());
-                case "--dependencies" -> dependencies = Path.of(options.remove());
                 case "--existing" -> existing.add(Path.of(options.remove()));
                 case "--mod" -> mod = options.remove();
                 default -> throw new IllegalArgumentException("Unknown option " + option);
@@ -115,10 +99,6 @@ public final class DataMain extends DataGenerator {
         var generator = new DataMain(Objects.requireNonNull(output, "--output"), files, false);
         var rootOutput = generator.vanillaPackOutput;
         files.includeClient(client);
-        if (dependencies != null) {
-            if (registered != null) throw new IllegalArgumentException("--dependencies requires standalone generation");
-            files.dependencyList(dependencies);
-        }
         var mods = new TreeMap<String, DataEntrypoint>();
         for (var entry : ServiceLoader.load(DataEntrypoint.class)) {
             String id = entry.modId();
@@ -127,30 +107,24 @@ public final class DataMain extends DataGenerator {
         }
         if (mods.isEmpty() || mod != null && !mods.containsKey(mod))
             throw new IllegalArgumentException("No matching datagen entrypoint " + mod);
-        if (registered == null) {
-            ModEvents.initialize(List.copyOf(mods.keySet()));
-            var conditions = net.neoforged.neoforge.registries.NeoForgeRegistries.CONDITION_SERIALIZERS;
-            for (var entry : mods.values()) entry.registerConditions(conditions);
-            conditions.freeze();
-        }
-
         var owners = new LinkedHashMap<String, ModContainer>();
         var selected = new LinkedHashSet<String>();
         var registryState = new RegistryGathererState();
         for (var entry : mods.values()) {
             String id = entry.modId();
-            var owner = ModEvents.container(registered == null ? id : entry.modContainerId());
+            var owner = ModEvents.container(entry.modContainerId());
             owners.put(id, owner);
             if (mod == null || mod.equals(id)) selected.add(owner.getModId());
             var bus = owner.getEventBus();
             entry.registerDataListeners(bus);
             bus.post(new GatherDataRegistryEntriesEvent(id, registryState.view(id)));
         }
-        var lookup = registryState.build(registered == null ? files.registrationLookup() : registered);
+        var lookup = registryState.build(HolderLookup.Provider.builtins());
         var lookupFuture = CompletableFuture.completedFuture(lookup);
         try (var config = new DataGeneratorConfig(selected, output, inputs, lookupFuture, dev, reports, check,
                 true, generator, existing, sink -> ResourcePackLoader.openVanillaPack(PackType.CLIENT_RESOURCES).ifPresent(sink))) {
-            if (registered != null) files.useRegistration(lookup, config::getResourceManager);
+            files.useResourceManager(config::getResourceManager);
+            files.useRegistration(lookup, org.moddedmite.fishloader.api.Loader.getInstance()::hasMod);
             for (var entry : owners.entrySet()) {
                 String id = entry.getKey();
                 if (mod != null && !mod.equals(id)) continue;
