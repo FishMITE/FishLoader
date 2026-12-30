@@ -5,7 +5,7 @@ import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
 import net.minecraft.world.level.storage.loot.*;
-import net.minecraft.world.level.storage.loot.parameters.LootContextParam;
+import net.minecraft.util.context.ContextKey;
 
 public record TimeCheck(Optional<Long> period, IntRange value) implements LootItemCondition {
     public static final MapCodec<TimeCheck> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
@@ -22,6 +22,6 @@ public record TimeCheck(Optional<Long> period, IntRange value) implements LootIt
         return value.test(context, (int) time);
     }
 
-    @Override public Set<LootContextParam<?>> getReferencedContextParams() { return value.getReferencedContextParams(); }
+    @Override public Set<ContextKey<?>> getReferencedContextParams() { return value.getReferencedContextParams(); }
     @Override public LootItemConditionType getType() { return LootRegistries.TIME_CHECK; }
 }

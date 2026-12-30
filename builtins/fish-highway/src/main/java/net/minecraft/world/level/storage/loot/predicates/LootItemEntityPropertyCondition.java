@@ -1,5 +1,6 @@
 package net.minecraft.world.level.storage.loot.predicates;
 
+import net.minecraft.util.context.ContextKey;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
@@ -37,7 +38,7 @@ public record LootItemEntityPropertyCondition(
         }
     }
 
-    @Override public Set<LootContextParam<?>> getReferencedContextParams() {
+    @Override public Set<ContextKey<?>> getReferencedContextParams() {
         return Set.of(LootContextParams.ORIGIN, entityTarget.getParam());
     }
     @Override public LootItemConditionType getType() { return LootRegistries.ENTITY_PROPERTIES; }

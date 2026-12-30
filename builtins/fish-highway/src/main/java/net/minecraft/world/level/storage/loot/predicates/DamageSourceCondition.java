@@ -1,5 +1,6 @@
 package net.minecraft.world.level.storage.loot.predicates;
 
+import net.minecraft.util.context.ContextKey;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
@@ -30,7 +31,7 @@ public record DamageSourceCondition(Optional<DamageSourcePredicate> predicate) i
         }
     }
 
-    @Override public Set<LootContextParam<?>> getReferencedContextParams() {
+    @Override public Set<ContextKey<?>> getReferencedContextParams() {
         return Set.of(LootContextParams.ORIGIN, LootContextParams.DAMAGE_SOURCE);
     }
     @Override public LootItemConditionType getType() { return LootRegistries.DAMAGE_SOURCE_PROPERTIES; }

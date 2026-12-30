@@ -6,6 +6,9 @@ import java.util.*;
 import net.minecraft.advancements.criterion.*;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.MappedRegistry;
+import net.minecraft.core.RegistrySetBuilder;
+import net.minecraft.data.loot.LootTableProvider;
+import net.neoforged.neoforge.common.conditions.NeoForgeConditions;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -199,7 +202,7 @@ class LootRulesTest {
 
         var tableId = Identifier.parse("test:blocks/demo");
         var mod = new AddTableLootModifier(
-                new LootItemCondition[]{ LootTableIdCondition.builder(tableId).build() },
+                java.util.Optional.of(net.minecraft.core.Holder.direct(LootTableIdCondition.builder(tableId).build())), IGlobalLootModifier.DEFAULT_PRIORITY,
                 ResourceKey.create(Registries.LOOT_TABLE, Identifier.parse("test:extra")));
         var json = IGlobalLootModifier.DIRECT_CODEC.encodeStart(JsonOps.INSTANCE, mod).getOrThrow();
         var decoded = IGlobalLootModifier.DIRECT_CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
@@ -370,10 +373,9 @@ class LootRulesTest {
         LootRegistries.bootstrap();
         var recorded = new ArrayList<String>();
         var tmp = java.nio.file.Path.of(System.getProperty("java.io.tmpdir"), "fish-loot-provider-test-" + System.nanoTime());
-        var provider = new net.minecraft.data.loot.LootTableProvider(
-                new net.minecraft.data.PackOutput(tmp),
-                Set.of(),
-                List.of(new net.minecraft.data.loot.LootTableProvider.SubProviderEntry(
+        var provider = new LootTableProvider(
+                Set.of(ResourceKey.create(Registries.LOOT_TABLE, Identifier.parse("test:blocks/ore"))),
+                List.of(new LootTableProvider.SubProviderEntry(
                         lookup -> new net.minecraft.data.loot.BlockLootSubProvider(lookup) {
                             @Override
                             protected void generate() {
@@ -381,8 +383,13 @@ class LootRulesTest {
                                         createOreDrop(Identifier.parse("test:ore"), Identifier.parse("test:gem")));
                             }
                         },
-                        LootContextParamSets.BLOCK)),
-                java.util.concurrent.CompletableFuture.completedFuture(HolderLookup.Provider.EMPTY));
+                        LootContextParamSets.BLOCK)));
+        var lookup = new RegistrySetBuilder().add(Registries.LOOT_TABLE, provider)
+                .build(HolderLookup.Provider.EMPTY);
+        var key = ResourceKey.create(Registries.LOOT_TABLE, Identifier.parse("test:blocks/ore"));
+        var table = lookup.getOrThrow(key).value();
+        assertEquals(Optional.of(key.identifier()), table.getRandomSequence());
+        assertSame(LootContextParamSets.BLOCK, table.getParamSet());
         var sink = new net.minecraft.data.CachedOutput() {
             @Override public void writeIfNeeded(java.nio.file.Path path, byte[] bytes, com.google.common.hash.HashCode hash) {}
             @Override public void registry(Identifier source, String field, String registry,
@@ -390,10 +397,42 @@ class LootRulesTest {
                 recorded.add(field + "->" + id);
             }
         };
-        provider.run(sink).join();
+        new net.neoforged.neoforge.common.data.DatapackBuiltinEntriesProvider(
+                new net.minecraft.data.PackOutput(tmp), lookup, Set.of("test"))
+                .add(Registries.LOOT_TABLE, LootTable.DIRECT_CODEC).run(sink).join();
         assertTrue(recorded.stream().anyMatch(s -> s.contains(".children[0].name->test:ore")),
                 "Expected composite child 0 reference, got " + recorded);
         assertTrue(recorded.stream().anyMatch(s -> s.contains(".children[1].name->test:gem")),
                 "Expected composite child 1 reference, got " + recorded);
+    }
+
+    @Test void missingRequiredTableFailsDuringRegistryBuild() {
+        var key = ResourceKey.create(Registries.LOOT_TABLE, Identifier.parse("test:missing"));
+        var provider = new LootTableProvider(Set.of(key), List.of());
+        var error = assertThrows(IllegalStateException.class, () -> new RegistrySetBuilder()
+                .add(Registries.LOOT_TABLE, provider).build(HolderLookup.Provider.EMPTY));
+        assertTrue(Arrays.stream(error.getSuppressed()).anyMatch(e -> e.getMessage().contains("test:missing")));
+    }
+
+    @Test void tableConditionsFollowBuilderAndNestedContexts() {
+        var key = ResourceKey.create(Registries.LOOT_TABLE, Identifier.parse("test:guarded"));
+        var plain = ResourceKey.create(Registries.LOOT_TABLE, Identifier.parse("test:plain"));
+        var outer = NeoForgeConditions.modLoaded("outer");
+        var inner = NeoForgeConditions.modLoaded("inner");
+        var local = NeoForgeConditions.always();
+        var entry = new LootTableProvider.SubProviderEntry(output -> () -> {
+            var scoped = output.withConditions(List.of(outer)).withConditions(List.of(inner));
+            var ref = scoped.accept(key, LootTable.lootTable().withCondition(local));
+            assertSame(ref, output.lookup(Registries.LOOT_TABLE).getOrThrow(key));
+            output.accept(plain, LootTable.lootTable());
+        }, LootContextParamSets.CHEST);
+        var registries = new RegistrySetBuilder().add(Registries.LOOT_TABLE,
+                new LootTableProvider(Set.of(key), List.of(entry))).buildPatch(
+                HolderLookup.Provider.EMPTY, HolderLookup.Provider.EMPTY,
+                new net.minecraft.core.Cloner.Factory().addCodec(Registries.LOOT_TABLE, LootTable.DIRECT_CODEC));
+        assertEquals(Map.of(key, List.of(local, inner, outer)), registries.conditionsByRegistry().get(Registries.LOOT_TABLE));
+        var copy = registries.full().getOrThrow(key).value();
+        assertSame(LootContextParamSets.CHEST, copy.getParamSet());
+        assertEquals(Optional.of(key.identifier()), copy.getRandomSequence());
     }
 }

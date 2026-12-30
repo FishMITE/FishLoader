@@ -1,5 +1,9 @@
 package net.minecraft.world.level.block.state;
 
+import com.mojang.datafixers.util.Pair;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.MapCodec;
+import java.util.function.Supplier;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,6 +21,23 @@ public final class StateDefinition<O, S> {
     private final int count;
     private final int extensions;
     private final int legacySize;
+    private final MapCodec<BlockState> propertiesCodec;
+
+    public boolean isSingletonState() {
+        return properties.isEmpty();
+    }
+
+    public MapCodec<BlockState> propertiesCodec() {
+        return propertiesCodec;
+    }
+
+    private static <T extends Comparable<T>> MapCodec<BlockState> appendPropertyCodec(
+            MapCodec<BlockState> codec, Supplier<BlockState> defaults, Property<T> property) {
+        return Codec.mapPair(codec, property.valueCodec().fieldOf(property.getName())
+                        .orElseGet(error -> {}, () -> property.value(defaults.get())))
+                .xmap(pair -> pair.getFirst().setValue(property, pair.getSecond().value()),
+                        state -> Pair.of(state, property.value(state)));
+    }
 
     private StateDefinition(O owner, List<Property<?>> properties, int legacySize) {
         this.owner = owner;
@@ -33,6 +54,12 @@ public final class StateDefinition<O, S> {
         extensions = legacySize == 0 ? (int) product : strides[legacySize - 1];
         count = (int) product;
         if (count / extensions > 16) throw new IllegalArgumentException("Use extendedStateProperties beyond 16 metadata values");
+        Supplier<BlockState> defaults = () -> ((BlockStateAccess) owner).defaultBlockState();
+        MapCodec<BlockState> codec = MapCodec.unit(defaults);
+        for (var property : properties.stream().sorted(java.util.Comparator.comparing(Property::getName)).toList()) {
+            codec = appendPropertyCodec(codec, defaults, property);
+        }
+        propertiesCodec = codec;
         if (owner instanceof net.minecraft.Block) {
             if (net.minecraft.core.registries.BuiltInRegistries.isFrozen())
                 throw new IllegalStateException("Block states already frozen");
@@ -78,10 +105,6 @@ public final class StateDefinition<O, S> {
 
     public int getMetadata(Map<Property<?>, ? extends Comparable<?>> values) {
         return getStateIndex(values) / extensions;
-    }
-
-    public int getMetadataFor(Property<?> property, Comparable<?> value, int current) {
-        return withValue(property, value, current) / extensions;
     }
 
     public int withValue(Property<?> property, Comparable<?> value, int current) {

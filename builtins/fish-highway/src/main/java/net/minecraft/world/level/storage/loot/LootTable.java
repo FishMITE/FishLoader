@@ -4,6 +4,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import java.util.*;
+import net.neoforged.neoforge.common.conditions.ICondition;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import net.minecraft.IInventory;
@@ -15,7 +16,7 @@ import net.minecraft.world.level.levelgen.LegacyRandomSource;
 import net.minecraft.world.level.storage.loot.functions.FunctionUserBuilder;
 import net.minecraft.world.level.storage.loot.functions.LootItemFunction;
 import net.minecraft.world.level.storage.loot.functions.LootItemFunctions;
-import net.minecraft.world.level.storage.loot.parameters.LootContextParamSet;
+import net.minecraft.util.context.ContextKeySet;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 
 /** Full NeoForge 26.4 LootTable with type, random_sequence, pools, functions, mutability until frozen, and GLM execution. */
@@ -29,7 +30,7 @@ public final class LootTable {
             LootItemFunctions.ROOT_CODEC.listOf().optionalFieldOf("functions", List.of()).forGetter(t -> t.functions)
     ).apply(i, LootTable::new));
 
-    private final LootContextParamSet paramSet;
+    private final ContextKeySet paramSet;
     private final Optional<Identifier> randomSequence;
     private final List<LootPool> pools;
     private final List<LootItemFunction> functions;
@@ -37,7 +38,7 @@ public final class LootTable {
     private boolean isFrozen;
     private Identifier lootTableId;
 
-    LootTable(LootContextParamSet paramSet, Optional<Identifier> randomSequence,
+    LootTable(ContextKeySet paramSet, Optional<Identifier> randomSequence,
               List<LootPool> pools, List<LootItemFunction> functions) {
         this.paramSet = paramSet;
         this.randomSequence = randomSequence;
@@ -46,7 +47,7 @@ public final class LootTable {
         this.compositeFunction = LootItemFunctions.compose(this.functions);
     }
 
-    public LootContextParamSet getParamSet() { return paramSet; }
+    public ContextKeySet getParamSet() { return paramSet; }
     public Optional<Identifier> getRandomSequence() { return randomSequence; }
     public List<LootPool> getPools() { return isFrozen ? Collections.unmodifiableList(pools) : pools; }
     public List<LootItemFunction> getFunctions() { return functions; }
@@ -189,19 +190,34 @@ public final class LootTable {
     public static Builder lootTable() { return new Builder(); }
 
     public static final class Builder implements FunctionUserBuilder<Builder> {
+        private final List<ICondition> conditions = new ArrayList<>();
         private final List<LootPool> pools = new ArrayList<>();
         private final List<LootItemFunction> functions = new ArrayList<>();
-        private LootContextParamSet paramSet = LootContextParamSets.ALL_PARAMS;
+        private ContextKeySet paramSet = LootContextParamSets.ALL_PARAMS;
         private Optional<Identifier> randomSequence = Optional.empty();
 
         public Builder withPool(LootPool.Builder pool) { pools.add(pool.build()); return this; }
-        public Builder setParamSet(LootContextParamSet paramSet) { this.paramSet = Objects.requireNonNull(paramSet); return this; }
+        public Builder setParamSet(ContextKeySet paramSet) { this.paramSet = Objects.requireNonNull(paramSet); return this; }
         public Builder setRandomSequence(Identifier id) { this.randomSequence = Optional.of(id); return this; }
         @Override public Builder apply(LootItemFunction.Builder function) { functions.add(function.build()); return this; }
         @Override public Builder unwrap() { return this; }
 
         public LootTable build() {
             return new LootTable(paramSet, randomSequence, pools, functions);
+        }
+
+        public LootTable.Builder withCondition(ICondition condition) {
+            this.conditions.add(condition);
+            return this;
+        }
+
+        public LootTable.Builder withConditions(List<ICondition> conditions) {
+            this.conditions.addAll(conditions);
+            return this;
+        }
+
+        public List<ICondition> buildConditions() {
+            return List.copyOf(this.conditions);
         }
     }
 }

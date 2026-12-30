@@ -7,8 +7,17 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.level.levelgen.carver.WorldCarver;
+import net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider;
+import net.minecraft.world.attribute.EnvironmentAttributeMap;
+import net.minecraft.world.level.biome.Biome.ClimateSettings;
+import net.minecraft.world.level.biome.BiomeGenerationSettings;
+import net.neoforged.neoforge.common.world.ModifiableBiomeInfo;
+import net.minecraft.world.level.biome.BiomeSpecialEffects;
 import net.minecraft.resources.*;
 import net.minecraft.world.level.levelgen.NoiseSettings;
+import net.minecraft.world.level.levelgen.placement.PlacedFeature;
 import net.minecraft.world.level.levelgen.data.*;
 import net.minecraft.world.level.levelgen.structure.TerrainAdjustment;
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
@@ -33,30 +42,39 @@ public final class WorldgenRegistries {
                            Optional<BlockStateData> defaultFluid,
                            Optional<MaterialRuleData> materialRule,
                            Optional<AquiferConfigData> aquifers) {
+        public net.minecraft.world.level.levelgen.VerticalAnchor.Context anchorContext() {
+            return new net.minecraft.world.level.levelgen.VerticalAnchor.Context(noise.minY(), noise.height(), seaLevel);
+        }
         public Settings(NoiseSettings noise, int seaLevel, NoiseRouterData router) {
             this(noise,seaLevel,router,Optional.empty(),Optional.empty(),Optional.empty());
         }
     }
-    public record Biome(List<List<Identifier>> features, List<Identifier> carvers) implements net.minecraft.world.level.biome.Biome {
-        public Biome(List<List<Identifier>> features) { this(features,List.of()); }
-        public Biome { carvers = List.copyOf(carvers); features = features.stream().map(List::copyOf).toList(); }
-    }
-    public record Placement(Identifier feature, List<PlacementModifierData> placement) {
-        public Placement { placement = List.copyOf(placement); }
+    public static final class Biome implements net.minecraft.world.level.biome.Biome {
+        private final ModifiableBiomeInfo modifiableBiomeInfo;
+
+        public Biome(ClimateSettings climateSettings, EnvironmentAttributeMap attributes, BiomeSpecialEffects effects,
+                     BiomeGenerationSettings generationSettings) {
+            this.modifiableBiomeInfo = new ModifiableBiomeInfo(new ModifiableBiomeInfo.BiomeInfo(
+                    climateSettings, attributes, effects, generationSettings));
+        }
+
+        @Override public ModifiableBiomeInfo modifiableBiomeInfo() { return modifiableBiomeInfo; }
     }
     public static final Type<NormalNoise> NOISE = new Type<>("noise",NormalNoise.CODEC);
     public static final Type<DensityFunctionData> DENSITY = new Type<>("density_function",DensityFunctionData.CODEC);
     public static final Type<ClimateParameterListData> PARAMETERS = new Type<>("multi_noise_biome_source_parameter_list",ClimateParameterListData.CODEC);
-    public static final Type<FeatureData> FEATURE = new Type<>("feature",FeatureData.CODEC);
-    public static final Type<Placement> PLACED = new Type<>("placed_feature",RecordCodecBuilder.create(i -> i.group(
-            Identifier.CODEC.fieldOf("feature").forGetter(Placement::feature),
-            PlacementModifierData.CODEC.listOf().fieldOf("placement").forGetter(Placement::placement)).apply(i,Placement::new)));
-    public static final Type<CarverData> CARVER = new Type<>("carver",CarverData.CODEC);
+    public static final Type<BlockStateProvider> BLOCK_STATE_PROVIDER = new Type<>(Registries.BLOCK_STATE_PROVIDER,
+            Codec.lazyInitialized(() -> BlockStateProvider.DIRECT_CODEC));
+    public static final Type<FeatureData> FEATURE = new Type<>(Registries.FEATURE, FeatureData.CODEC);
+    public static final Type<PlacedFeature> PLACED = new Type<>(Registries.PLACED_FEATURE, PlacedFeature.DIRECT_CODEC);
+    public static final Type<WorldCarver> CARVER = new Type<>(Registries.CARVER, WorldCarver.DIRECT_CODEC);
     public static final Type<MaterialRuleData> MATERIAL_RULE = new Type<>("material_rule",MaterialRuleData.CODEC);
     public static final Type<MaterialConditionData> MATERIAL_CONDITION = new Type<>("material_condition",MaterialConditionData.CODEC);
     public static final Type<Biome> BIOME = new Type<>("biome",RecordCodecBuilder.create(i -> i.group(
-            Identifier.CODEC.listOf().listOf().optionalFieldOf("features",List.of()).forGetter(Biome::features),
-            Identifier.CODEC.listOf().optionalFieldOf("carvers",List.of()).forGetter(Biome::carvers)).apply(i,Biome::new)));
+            ClimateSettings.CODEC.forGetter(b -> b.modifiableBiomeInfo().getOriginalBiomeInfo().climateSettings()),
+            EnvironmentAttributeMap.CODEC_ONLY_POSITIONAL.optionalFieldOf("attributes", EnvironmentAttributeMap.EMPTY).forGetter(b -> b.modifiableBiomeInfo().getOriginalBiomeInfo().attributes()),
+            BiomeSpecialEffects.CODEC.fieldOf("effects").forGetter(b -> b.modifiableBiomeInfo().getOriginalBiomeInfo().effects()),
+            BiomeGenerationSettings.CODEC.forGetter(b -> b.modifiableBiomeInfo().getOriginalBiomeInfo().generationSettings())).apply(i,Biome::new)));
     public static final Type<Settings> SETTINGS = new Type<>("noise_settings",RecordCodecBuilder.create(i -> i.group(
             NoiseSettings.CODEC.fieldOf("noise").forGetter(Settings::noise),
             Codec.INT.fieldOf("sea_level").forGetter(Settings::seaLevel),
@@ -68,9 +86,6 @@ public final class WorldgenRegistries {
                                  Optional<Identifier> processors) {
         public PoolElementDef(Identifier location) {
             this(false, Optional.of(location), false, Optional.empty());
-        }
-        public static PoolElementDef emptyElement() {
-            return new PoolElementDef(true, Optional.empty(), false, Optional.empty());
         }
         public static PoolElementDef single(Identifier location, boolean terrainMatching, Identifier processors) {
             return new PoolElementDef(false, Optional.of(location), terrainMatching, Optional.ofNullable(processors));
@@ -192,5 +207,5 @@ public final class WorldgenRegistries {
             ResourceKey.createRegistryKey(Identifier.parse("minecraft:dimension_type")),DimensionType.DIRECT_CODEC);
     public static final Type<LevelStem> LEVEL_STEM = new Type<>(
             ResourceKey.createRegistryKey(Identifier.parse("minecraft:dimension")),LevelStem.CODEC);
-    public static final List<Type<?>> TYPES = List.of(NOISE,DENSITY,PARAMETERS,FEATURE,PLACED,CARVER,BIOME,MATERIAL_RULE,MATERIAL_CONDITION,SETTINGS,TEMPLATE,POOL,PROCESSORS,STRUCTURE,SET,DIMENSION_TYPE,LEVEL_STEM);
+    public static final List<Type<?>> TYPES = List.of(NOISE,DENSITY,PARAMETERS,BLOCK_STATE_PROVIDER,FEATURE,PLACED,CARVER,BIOME,MATERIAL_RULE,MATERIAL_CONDITION,SETTINGS,TEMPLATE,POOL,PROCESSORS,STRUCTURE,SET,DIMENSION_TYPE,LEVEL_STEM);
 }

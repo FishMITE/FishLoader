@@ -1,6 +1,8 @@
 package org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler;
 
 import java.util.*;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.chunk.CarvingMask;
 import java.util.function.Function;
 import net.minecraft.world.level.biome.NoiseBiomeChunk;
 import net.minecraft.server.level.WorldGenRegion;
@@ -17,16 +19,42 @@ import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.ChunkSc
 
 /** One synchronous session per seed, immutable configuration and destination. */
 public final class WorldgenPipeline<S,B> {
+    @FunctionalInterface
+    public interface CarverSources {
+        List<WorldCarver> at(int chunkX, int chunkZ);
+    }
+
+    public static CarvingMask createCarvingMask(long seed, ChunkPos pos, VerticalAnchor.Context context,
+                                                 HeightRange physical, CarverSources sources) {
+        int minY = Math.max(context.minY(), physical.minY()) + 1;
+        int maxY = Math.min(context.maxY(), physical.endY() - 1) - 7;
+        if (maxY <= minY) return null;
+        CarvingMask mask = new CarvingMask(minY, maxY);
+        WorldgenRandom random = new WorldgenRandom(new LegacyRandomSource(0));
+        for (int dx = -8; dx <= 8; dx++) {
+            for (int dz = -8; dz <= 8; dz++) {
+                ChunkPos source = new ChunkPos(pos.x() + dx, pos.z() + dz);
+                int index = 0;
+                for (WorldCarver carver : sources.at(source.x(), source.z())) {
+                    random.setLargeFeatureSeed(seed + index++, source.x(), source.z());
+                    if (carver.isStartChunk(random)) carver.carve(context, random, pos, source, mask);
+                }
+            }
+        }
+        return mask.isEmpty() ? null : mask;
+    }
+
     private final long seed, zoom;
     private final MemoryRegion<S> region;
     private final NoiseBiomeResolver<B> source;
     private final NoiseBiomeResolver<B> boundedNoise;
     private final Function<Chunk,NoiseBiomeResolver<B>> chunkSource;
     private final HeightRange generation;
+    private final VerticalAnchor.Context anchors;
     private int computedChunks;
     private Runnable checkpoint = () -> {};
     private final ChunkTerrainBuilder<S> base;
-    private final WorldCarver.Sources carvers;
+    private final CarverSources carvers;
     private final List<StructureSet<S,B>> sets;
     private final FeatureSorter<S,B> features;
     private PlacementContext.BlockInfo<S> blockInfo;
@@ -38,16 +66,17 @@ public final class WorldgenPipeline<S,B> {
     private final Map<Chunk,ChunkTerrainBuilder.Result> results = new HashMap<>();
 
     public WorldgenPipeline(long seed, MemoryRegion<S> region, NoiseBiomeResolver<B> source,
-                            ChunkTerrainBuilder<S> base, WorldCarver.Sources carvers,
-                            List<StructureSet<S,B>> sets, FeatureSorter<S,B> features) {
-        this(seed,region,source,base,carvers,sets,features,region.heights(),chunk -> source);
+                            ChunkTerrainBuilder<S> base, CarverSources carvers,
+                            List<StructureSet<S,B>> sets, FeatureSorter<S,B> features, int seaLevel) {
+        this(seed,region,source,base,carvers,sets,features,new VerticalAnchor.Context(region.heights().minY(), region.heights().height(), seaLevel),chunk -> source);
     }
 
     public WorldgenPipeline(long seed, MemoryRegion<S> region, NoiseBiomeResolver<B> source,
-                     ChunkTerrainBuilder<S> base, WorldCarver.Sources carvers,
+                     ChunkTerrainBuilder<S> base, CarverSources carvers,
                      List<StructureSet<S,B>> sets, FeatureSorter<S,B> features,
-                     HeightRange generation, Function<Chunk,NoiseBiomeResolver<B>> chunkSource) {
-        this.generation = generation;
+                     VerticalAnchor.Context anchors, Function<Chunk,NoiseBiomeResolver<B>> chunkSource) {
+        this.anchors = anchors;
+        this.generation = new HeightRange(anchors.minY(), anchors.height());
         this.chunkSource = chunkSource;
         this.boundedNoise = new NoiseBiomeChunk<>(region.heights(),this::noise);
         this.seed = seed;
@@ -251,7 +280,7 @@ public final class WorldgenPipeline<S,B> {
         var beard = new Beardifier(nearby(c,12));
         var builder = new ChunkTerrainBuilder<S>(beard.addTo(base.density()),
                 base.aquifer(), base.palette(), this::biome, base.materials(), base.surface());
-        var mask = WorldCarver.mask(seed,c.x(),c.z(),generation,carvers);
+        var mask = createCarvingMask(seed, new ChunkPos(c.x(), c.z()), anchors, region.heights(), carvers);
         var result = new ChunkTerrainBuilder.Result[1];
         region.transaction(c.x(),c.z(),0,window -> result[0] = builder.fillChunk(
                 new WorldGenRegion<>(window,generation),c.x(),c.z(),mask,null));
@@ -338,10 +367,10 @@ public final class WorldgenPipeline<S,B> {
                 present.addAll(resolveBiomes(new Chunk(c.x()+i,c.z()+j)).present());
         }
         for (var start : references(c)) steps.add(start.step());
-        var origin = new Pos(c.x()*16,generation.minY(),c.z()*16);
+        var origin = new net.minecraft.core.BlockPos(c.x()*16,generation.minY(),c.z()*16);
         var random = new WorldgenRandom(WorldgenRandom.Algorithm.XOROSHIRO.newInstance(0));
-        long decoration = random.setDecorationSeed(seed,origin.x(),origin.z());
-        var ctx = new PlacementContext<>(effectiveBlockInfo(), this::biome);
+        long decoration = random.setDecorationSeed(seed,origin.getX(),origin.getZ());
+        var ctx = new PlacementContext<>(effectiveBlockInfo(), this::biome, anchors);
         var wrapped = PlacementContext.wrap(window, ctx);
         var placer = new FeaturePlacer<>(wrapped);
         for (int step : steps) {
@@ -349,7 +378,7 @@ public final class WorldgenPipeline<S,B> {
             for (var entry : features.at(step,present)) {
                 ctx.setFeatureBiomes(entry.biomes());
                 random.setFeatureSeed(decoration,entry.index(),step);
-                placer.place(entry.feature(),random,origin);
+                placer.placeWithBiomeCheck(entry.feature(),random,origin);
             }
         }
         ctx.setFeatureBiomes(null);

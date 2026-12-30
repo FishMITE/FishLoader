@@ -7,7 +7,7 @@ sourceSets.create('datagen') {
     compileClasspath += files(tasks.named('enhanceHighway'))
 }
 def generated = file(providers.gradleProperty('dataOutput').orElse('build/generated/datagen').get())
-def mod = providers.gradleProperty('dataMod').orNull
+def mod = providers.gradleProperty('dataMod').orElse('example').get()
 def workerRoot = layout.buildDirectory.dir('datagen-workers').get().asFile
 def gameJar = tasks.named('prepareMite').flatMap { it.outputJar }
 // Use the registration-only mod, never a jar containing this worker's generated output.
@@ -39,6 +39,8 @@ def workers = { String groupName, String target, boolean validate, boolean fixtu
             }
             if (target) args '--mod', target
             if (validate) args '--validate'
+            if (providers.gradleProperty('dataFlat').isPresent()) args '--flat'
+            if (providers.gradleProperty('dataUncached').isPresent()) args '--uncached'
             if (!fixture && providers.gradleProperty('dataExisting').isPresent())
                 args '--existing', file(providers.gradleProperty('dataExisting').get()).absolutePath
         }
@@ -72,20 +74,27 @@ tasks.named('checkGeneratedResources') { mustRunAfter 'runServerData', 'runClien
 
 def fixtureRoot = layout.buildDirectory.dir('worldgen-pack-test')
 def fixtureData = publish('generateWorldgenFixture', fixtureRoot.get().asFile, 'example', workers('Fixture', 'example', false, true))
+def worldgenVerification = { JavaExec task, String verifier ->
+    def work = new File(workerRoot, "Verification/${task.name}")
+    task.group = 'verification'
+    task.dependsOn fixtureData, registrationInputs
+    task.classpath = files(sourceSets.datagen.output, launchClasspaths.server)
+    task.mainClass = 'example.WorldgenVerification'
+    task.systemProperty 'minecraft.path', gameJar.get().asFile.absolutePath
+    task.systemProperty 'fabric.addMods', registrationInputs.asPath
+    task.systemProperty 'probe.datagen', 'true'
+    task.systemProperty 'java.awt.headless', 'true'
+    task.workingDir work
+    task.doFirst { work.mkdirs() }
+    task.args verifier, fixtureRoot.get().asFile.absolutePath
+}
+
 tasks.register('checkWorldgenPacks', JavaExec) {
-    group = 'verification'
-    dependsOn fixtureData
-    classpath = sourceSets.datagen.runtimeClasspath
-    mainClass = 'example.VerifyWorldgen'
-    args fixtureRoot.get().asFile.absolutePath
+    worldgenVerification(delegate, 'example.VerifyWorldgen')
 }
 
 tasks.register('checkWorldgenRegion', JavaExec) {
-    group = 'verification'
-    dependsOn fixtureData
-    classpath = sourceSets.datagen.runtimeClasspath
-    mainClass = 'example.VerifyRegion'
-    systemProperty 'java.awt.headless', 'true'
-    args fixtureRoot.get().asFile.absolutePath, layout.buildDirectory.dir('reports/worldgen').get().asFile.absolutePath
+    worldgenVerification(delegate, 'example.VerifyRegion')
+    args layout.buildDirectory.dir('reports/worldgen').get().asFile.absolutePath
 }
 tasks.named('checkWorldgenPacks') { dependsOn 'checkWorldgenRegion' }

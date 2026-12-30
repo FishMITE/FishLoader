@@ -71,8 +71,6 @@ public final class AdvancementPacks {
         AdvancementDefinition.validate(values);
         values.forEach((id, value) -> {
             value.display().icon().ifPresent(ITEM::getValueOrThrow);
-            for (var recipe : value.recipes()) if (!recipes.results().containsKey(recipe))
-                throw new IllegalArgumentException(id + " unlocks missing recipe " + recipe);
             value.criteria().forEach((name, c) -> {
                 var goal = new Goal(id, value, name);
                 if (c.trigger().equals("minecraft:inventory_changed")) {
@@ -144,10 +142,6 @@ public final class AdvancementPacks {
             toasts.clear();
         }
 
-        public boolean unlocked(Identifier recipe) {
-            return data.getInteger("version") == 1 && data.getCompoundTag("recipes").getBoolean(recipe.toString());
-        }
-
         public void obtained(Item item, Consumer<String> notify) { grant(state().inventory.get(item), display -> notify.accept(display.title())); }
         public void crafted(IRecipe recipe, Consumer<String> notify) {
             grant(state().crafted.get(CraftingPacks.recipeId(recipe)), display -> notify.accept(display.title()));
@@ -174,7 +168,6 @@ public final class AdvancementPacks {
                 for (var name : goal.definition.criteria().keySet()) if (earned.getBoolean(name)) names.add(name);
                 if (!goal.definition.complete(names)) continue;
                 entry.setBoolean("done", true);
-                for (var recipe : goal.definition.recipes()) child(data, "recipes").setBoolean(recipe.toString(), true);
                 var display = goal.definition.display();
                 if (display.showToast()) toasts.add(goal.id);
                 if (display.announceToChat()) announce.accept(display);

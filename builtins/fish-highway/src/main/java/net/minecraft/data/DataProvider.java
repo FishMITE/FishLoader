@@ -36,7 +36,7 @@ public interface DataProvider {
 
     ToIntFunction<String> FIXED_ORDER_FIELDS = Util.make(new Object2IntOpenHashMap<>(), m -> {
         // Neo: conditions go first
-        m.put("neoforge:conditions", -1);
+        m.put(ConditionalOps.DEFAULT_CONDITIONS_KEY, -1);
         m.put("neoforge:definition_type", 0);
         m.put("neoforge:ingredient_type", 0);
         m.put("type", 0);

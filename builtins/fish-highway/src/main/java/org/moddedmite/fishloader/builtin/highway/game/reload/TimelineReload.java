@@ -6,6 +6,8 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.attribute.EnvironmentAttributeMap;
+import net.minecraft.world.attribute.EnvironmentAttribute;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.modifier.BiomeRules;
 import net.minecraft.world.attribute.EnvironmentAttributeSystem;
 import net.minecraft.world.clock.ClockInstance;
 import net.minecraft.world.level.dimension.DimensionType;
@@ -22,28 +24,18 @@ public final class TimelineReload {
     private List<Identifier> keys = List.of();
     private EnvironmentAttributeMap baseAttributes = EnvironmentAttributeMap.EMPTY;
     private Registry<Timeline> registry;
+    private BiomeRules biomes;
     private long tick;
-    private EnvironmentAttributeSystem system = EnvironmentAttributeSystem.builder().build();
+    private EnvironmentAttributeSystem system;
 
     public TimelineReload(WorldServer level) {
         this.level = level;
         clocks = new DimensionClockManager(level);
+        rebuild(null, List.of(), false);
     }
-
-    public DimensionClockManager clocks() { return clocks; }
 
     private static Registry<Timeline> current() {
         return HighwayResourceReload.currentRegistries().registryOrThrow(Registries.TIMELINE);
-    }
-
-    public void bindBaseAttributes(EnvironmentAttributeMap attributes) {
-        this.baseAttributes = Objects.requireNonNull(attributes);
-        if (keys.isEmpty()) {
-            rebuild(null, List.of(), false);
-        } else {
-            var opt = HighwayResourceReload.currentRegistries().lookupRegistry(Registries.TIMELINE);
-            rebuild(opt.orElse(null), keys, false);
-        }
     }
 
     public void bindDimensionType(DimensionType type) {
@@ -72,9 +64,22 @@ public final class TimelineReload {
         keys = replacement;
     }
 
+    private static BiomeRules currentBiomes() {
+        var game = HighwayResourceReload.game();
+        return game == null ? null : game.biomes();
+    }
+
+    private <T> void addBiomeLayerForAttribute(EnvironmentAttributeSystem.Builder builder, EnvironmentAttribute<T> key, BiomeRules rules) {
+        builder.addPositionalLayer(key, (base, pos, weights) -> rules.attributesAt(level, pos).applyModifier(key, base));
+    }
+
     private void rebuild(Registry<Timeline> snapshot, List<Identifier> ids, boolean strict) {
         var builder = EnvironmentAttributeSystem.builder();
-        if (!baseAttributes.isEmpty()) builder.addConstantLayer(baseAttributes);
+        builder.addConstantLayer(baseAttributes);
+        var rules = currentBiomes();
+        if (rules != null) {
+            for (var key : rules.attributeKeys()) addBiomeLayerForAttribute(builder, key, rules);
+        }
         if (snapshot != null) {
             for (var id : ids) {
                 var holder = snapshot.get(id);
@@ -85,6 +90,7 @@ public final class TimelineReload {
         }
         system = builder.build();
         registry = snapshot;
+        biomes = rules;
     }
 
     public void bindClock(Identifier id, ClockInstance clock) {
@@ -93,10 +99,8 @@ public final class TimelineReload {
     }
 
     public EnvironmentAttributeSystem get() {
-        if (!keys.isEmpty()) {
-            var opt = HighwayResourceReload.currentRegistries().lookupRegistry(Registries.TIMELINE);
-            if (opt.isPresent() && opt.get() != registry) rebuild(opt.get(), keys, false);
-        }
+        var snapshot = keys.isEmpty() ? null : HighwayResourceReload.currentRegistries().lookupRegistry(Registries.TIMELINE).orElse(null);
+        if (biomes != currentBiomes() || !keys.isEmpty() && snapshot != registry) rebuild(snapshot, keys, false);
         long now = level.getTotalWorldTime();
         if (tick != now) {
             tick = now;

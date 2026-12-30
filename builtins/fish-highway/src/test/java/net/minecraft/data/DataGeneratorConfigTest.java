@@ -15,7 +15,6 @@ import net.neoforged.neoforge.common.data.ExistingFileHelper;
 import net.neoforged.neoforge.data.event.DataGeneratorConfig;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.moddedmite.fishloader.builtin.highway.game.datagen.DataMain;
 import static org.junit.jupiter.api.Assertions.*;
 
 class DataGeneratorConfigTest {
@@ -41,7 +40,7 @@ class DataGeneratorConfigTest {
         var roots = List.of(lower, filter);
         var files = new ExistingFileHelper(roots);
         var output = root.resolve("out");
-        var generator = new DataMain(output, files, false);
+        var generator = new DataGenerator.Uncached(output, "demo");
         try (var config = new DataGeneratorConfig(Set.of("demo"), output, List.of(),
                 CompletableFuture.completedFuture(HolderLookup.Provider.create()),
                 false, false, false, true, generator, roots, sink -> {})) {
@@ -56,7 +55,7 @@ class DataGeneratorConfigTest {
     }
 
     @Test void mergedProvidersKeepTheirOwnPackEvenWithTheSamePrefix() throws Exception {
-        var generator = new DataMain(root, new ExistingFileHelper(List.of()), false);
+        var generator = new DataGenerator.Uncached(root, "demo");
         var second = new DataGenerator.Uncached(root, "demo");
         for (String name : List.of("first", "second")) {
             DataGenerator owner = name.equals("first") ? generator : second;
@@ -70,14 +69,14 @@ class DataGeneratorConfigTest {
             });
         }
         generator.merge(second);
-        generator.run();
+        org.moddedmite.fishloader.builtin.highway.game.datagen.WorkerOutput.runValidated(generator, new ExistingFileHelper(List.of()));
         assertTrue(Files.exists(root.resolve("first/data/demo/recipe/first.json")));
         assertTrue(Files.exists(root.resolve("second/data/demo/recipe/second.json")));
     }
 
     @Test void closeAllPacksOnConstructionAndProviderFailure() {
         for (boolean duringSetup : List.of(true, false)) {
-            var generator = new DataMain(root, new ExistingFileHelper(List.of()), false);
+            var generator = new DataGenerator.Uncached(root, "demo");
             var closed = new java.util.ArrayList<String>();
             var primary = new IllegalStateException("generation");
             var cleanup = new IllegalStateException("close");

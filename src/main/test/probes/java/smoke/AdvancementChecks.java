@@ -24,8 +24,11 @@ final class AdvancementChecks {
         first.obtained(ingot, messages::add);
         first.obtained(Item.ingotCopper, messages::add);
         first.crafted(recipes.get(shaped), messages::add);
-        if (!first.unlocked(shaped) || new Progress().unlocked(shaped) || !messages.isEmpty())
-            throw new AssertionError("Per-player unlock " + messages);
+        if (!messages.isEmpty()) throw new AssertionError("Unexpected announcement " + messages);
+        var otherPlayer = new AdvancementSync();
+        new Progress().flush(otherPlayer::receive);
+        if (otherPlayer.count(Identifier.parse("example:copper")) != 0)
+            throw new AssertionError("Shared player progress");
         var client = new AdvancementSync();
         var packets = new ArrayList<Packet250CustomPayload>();
         var craft = Identifier.parse("example:craft");
@@ -39,6 +42,8 @@ final class AdvancementChecks {
         if (!packets.isEmpty()) throw new AssertionError("Resent unchanged progress");
         var saved = new NBTTagCompound();
         first.write(saved);
+        if (saved.getCompoundTag("fish:advancements").hasKey("recipes"))
+            throw new AssertionError("Unexpected recipe data in advancement progress");
         var removed = new Progress();
         removed.read(saved);
         var copied = new NBTTagCompound();
@@ -62,7 +67,7 @@ final class AdvancementChecks {
             client.receive(new Packet250CustomPayload("fish:advancements", new byte[7]));
             throw new AssertionError("Accepted truncated progress");
         } catch (IllegalArgumentException expected) {}
-        if (!next.unlocked(shaped) || !messages.equals(List.of("Copper work")))
+        if (!messages.equals(List.of("Copper work")))
             throw new AssertionError("Restored progress " + messages);
         saved.getCompoundTag("fish:advancements").setInteger("version", 2);
         next.read(saved);

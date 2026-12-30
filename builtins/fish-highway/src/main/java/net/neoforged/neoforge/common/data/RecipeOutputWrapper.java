@@ -1,108 +1,152 @@
+/*
+ * Copyright (c) NeoForged and contributors
+ * SPDX-License-Identifier: LGPL-2.1-only
+ */
+
 package net.neoforged.neoforge.common.data;
 
-import net.minecraft.data.recipes.RecipeOutput;
-import net.minecraft.resources.Identifier;
-import net.neoforged.neoforge.common.conditions.ICondition;
-import org.moddedmite.fishloader.builtin.highway.api.RecipeDefinition;
-
-import java.util.List;
+import it.unimi.dsi.fastutil.Stack;
+import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderGetter;
+import net.minecraft.core.Registry;
+import net.minecraft.data.recipes.RecipeBuilder;
+import net.minecraft.data.recipes.RecipeOutput;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.item.crafting.Recipe;
+import net.neoforged.neoforge.common.conditions.ICondition;
 
-/** A provider owns one stack. A single-use output snapshots its context without changing that stack. */
+/// An internal wrapper around [RecipeOutput] to handle scoping conditions and changing the
+/// default mod id used in [RecipeBuilder]s.
 public final class RecipeOutputWrapper implements ScopedRecipeOutput {
-    @FunctionalInterface
-    public interface Sink {
-        void write(Identifier id, RecipeDefinition value, List<ICondition> conditions);
+    static final ICondition[] EMPTY = new ICondition[0];
+
+    private final RecipeOutput output;
+    private final Stack<Context> context;
+
+    /// @param output        The original [RecipeOutput].
+    /// @param defaultModId      The default mod id to apply to [RecipeBuilder#save(RecipeOutput)] and [RecipeBuilder#save(RecipeOutput, String)].
+    /// @param defaultConditions The base conditions to apply to all recipes.
+    public RecipeOutputWrapper(RecipeOutput output, String defaultModId, ICondition[] defaultConditions) {
+        this.output = output;
+        this.context = new ObjectArrayList<>();
+        this.context.push(new Context(defaultModId, defaultConditions));
     }
 
-    @FunctionalInterface
-    public interface EncodedSink {
-        void write(Identifier id, com.google.gson.JsonObject body, List<ICondition> conditions);
+    private RecipeOutputWrapper(RecipeOutput output, Context context) {
+        this(output, context.modId(), context.conditions());
     }
 
-    private final EncodedSink encoded;
-    @Override public void acceptEncoded(Identifier id, com.google.gson.JsonObject body, ICondition... conditions) {
-        encoded.write(id, body, Stream.concat(active().conditions.stream(), List.of(conditions).stream()).toList());
+    /// Sets the context of the provided [RecipeOutput] using the [RecipeContextBuilder]. If the provided
+    /// output is already a [RecipeOutputWrapper], then the context is appended to the existing wrapper.
+    /// Otherwise, a new [RecipeOutputWrapper] is created. This should be used in a `try`-with-resources
+    /// block.
+    ///
+    /// @param output  The original recipe output.
+    /// @param builder A unary operator used to construct the context.
+    /// @return A wrapped recipe output.
+    public static RecipeOutputWrapper withContext(RecipeOutput output, UnaryOperator<RecipeContextBuilder> builder) {
+        // If the output is a wrapper
+        if (output instanceof RecipeOutputWrapper wrapper) {
+            // Push the context onto the wrapper.
+            wrapper.context.push(builder.apply(new RecipeContextBuilder(wrapper.modId())).build(wrapper.conditions()));
+            return wrapper;
+        } else {
+            // Otherwise, return a new wrapper.
+            return new RecipeOutputWrapper(output, builder.apply(new RecipeContextBuilder(null)).build(EMPTY));
+        }
     }
 
-    private record Context(String mod, List<ICondition> conditions) {}
-    private final Sink sink;
-    private final RecipeOutputWrapper root;
-    private final Context previous;
-    private final Context installed;
-    private Context current;
-    private boolean closed;
-
-    public RecipeOutputWrapper(Sink sink) { this(sink, (id, body, conditions) -> {
-        throw new UnsupportedOperationException("Output cannot carry custom recipes");
-    }); }
-
-    public RecipeOutputWrapper(Sink sink, EncodedSink encoded) {
-        this(sink, encoded, new Context(null, List.of()));
+    /// Sets the context of the provided [RecipeOutput] using the [RecipeContextBuilder]. If the provided
+    /// output is already a [RecipeOutputWrapper], then the context is appended to the existing wrapper.
+    /// Otherwise, a new [RecipeOutputWrapper] is created.
+    ///
+    /// This should be used only if the context is provided for a few recipes. Otherwise, use
+    /// [#withContext(RecipeOutput, UnaryOperator)].
+    ///
+    /// @param output  The original recipe output.
+    /// @param builder A unary operator used to construct the context.
+    /// @return A single use recipe output.
+    public static RecipeOutput singleUse(RecipeOutput output, UnaryOperator<RecipeContextBuilder> builder) {
+        // If the output is a wrapper.
+        if (output instanceof RecipeOutputWrapper wrapper) {
+            // Construct using the previous wrapper's context.
+            return new RecipeOutputWrapper(wrapper.output, builder.apply(new RecipeContextBuilder(wrapper.modId())).build(wrapper.conditions()));
+        } else {
+            // Otherwise, return a new wrapper.
+            return new RecipeOutputWrapper(output, builder.apply(new RecipeContextBuilder(null)).build(EMPTY));
+        }
     }
 
-    private RecipeOutputWrapper(Sink sink, EncodedSink encoded, Context context) {
-        this.encoded = encoded;
-        this.sink = sink;
-        root = this;
-        previous = installed = null;
-        current = context;
+    /// Modifies the namespace of the key identifier if the current mod id context is not `null`.
+    /// Otherwise, the original key is returned.
+    ///
+    /// @param output   The original recipe output.
+    /// @param original The original `ResourceKey` of the recipe.
+    /// @return The newly wrapped recipe key, or the original if the mod id context is `null`.
+    public static ResourceKey<Recipe<?>> modifyKey(RecipeOutput output, ResourceKey<Recipe<?>> original) {
+        // If the output is a wrapper.
+        if (output instanceof RecipeOutputWrapper wrapper && wrapper.modId() != null) {
+            // Set the namespace for the key.
+            return ResourceKey.create(original.registryKey(), Identifier.fromNamespaceAndPath(wrapper.modId(), original.identifier().getPath()));
+        } else {
+            // Otherwise, return the original key.
+            return original;
+        }
     }
 
-    private RecipeOutputWrapper(RecipeOutputWrapper parent, Context context) {
-        root = parent.root;
-        sink = parent.sink;
-        encoded = parent.encoded;
-        previous = root.current;
-        root.current = installed = context;
+    @Override
+    public <S> HolderGetter<S> lookup(ResourceKey<? extends Registry<? extends S>> key) {
+        return this.output.lookup(key);
     }
 
-    private static RecipeOutputWrapper wrap(RecipeOutput output) {
-        if (output instanceof RecipeOutputWrapper wrapper) return wrapper;
-        return new RecipeOutputWrapper((id, recipe, conditions) ->
-                output.accept(id, recipe, conditions.toArray(ICondition[]::new)),
-                (id, body, conditions) -> output.acceptEncoded(id, body, conditions.toArray(ICondition[]::new)));
+    @Override
+    public <S> Stream<Holder.Reference<S>> listContextElements(ResourceKey<? extends Registry<? extends S>> key) {
+        return this.output.listContextElements(key);
     }
 
-    private Context active() {
-        if (closed) throw new IllegalStateException("Closed recipe scope");
-        return root.current;
+    @Override
+    public void accept(ResourceKey<Recipe<?>> key, Recipe<?> recipe, ICondition... conditions) {
+        this.output.accept(key, recipe, mergeConditions(this.conditions(), conditions));
     }
 
-    private Context extend(UnaryOperator<RecipeContextBuilder> configure) {
-        var parent = active();
-        var next = configure.apply(new RecipeContextBuilder(parent.mod));
-        return new Context(next.mod, Stream.concat(parent.conditions.stream(), next.conditions.stream()).toList());
+    @Override
+    public void close() {
+        // Only pop the stack if not-empty.
+        if (!this.context.isEmpty()) {
+            this.context.pop();
+        }
     }
 
-    public static RecipeOutputWrapper withContext(RecipeOutput output, UnaryOperator<RecipeContextBuilder> configure) {
-        var wrapper = wrap(output);
-        return new RecipeOutputWrapper(wrapper, wrapper.extend(configure));
+    /// {@return the mod id at the top the stack, or `null`}
+    private String modId() {
+        return this.context.isEmpty() ? null : this.context.top().modId();
     }
 
-    public static RecipeOutput singleUse(RecipeOutput output, UnaryOperator<RecipeContextBuilder> configure) {
-        var wrapper = wrap(output);
-        return new RecipeOutputWrapper(wrapper.sink, wrapper.encoded, wrapper.extend(configure));
+    /// {@return the conditions at the top the stack, or an empty array}
+    private ICondition[] conditions() {
+        return this.context.isEmpty() ? EMPTY : this.context.top().conditions();
     }
 
-    @Override public void close() {
-        if (installed == null || root.current != installed)
-            throw new IllegalStateException("Recipe scopes must close once, innermost first");
-        root.current = previous;
-        closed = true;
+    /// A helper to merge two condition arrays into a new array.
+    ///
+    /// @param originalConditions The original condition array to merge.
+    /// @param newConditions      The array of new conditions to merge.
+    /// @return A new array containing all conditions.
+    static ICondition[] mergeConditions(ICondition[] originalConditions, ICondition... newConditions) {
+        if (newConditions.length == 0) {
+            return originalConditions;
+        } else if (originalConditions.length == 0) {
+            return newConditions;
+        } else {
+            var merged = java.util.Arrays.copyOf(originalConditions, originalConditions.length + newConditions.length);
+            System.arraycopy(newConditions, 0, merged, originalConditions.length, newConditions.length);
+            return merged;
+        }
     }
 
-    @Override public Identifier defaultId(Identifier id) {
-        var namespace = active().mod;
-        return namespace == null ? id : Identifier.fromNamespaceAndPath(namespace, id.getPath());
-    }
-
-    @Override public void accept(Identifier id, RecipeDefinition value) {
-        sink.write(id, value, active().conditions);
-    }
-
-    @Override public void accept(Identifier id, RecipeDefinition value, ICondition... conditions) {
-        sink.write(id, value, Stream.concat(active().conditions.stream(), List.of(conditions).stream()).toList());
-    }
+    record Context(String modId, ICondition[] conditions) {}
 }

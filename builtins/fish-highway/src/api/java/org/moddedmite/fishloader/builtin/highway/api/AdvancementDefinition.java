@@ -6,7 +6,7 @@ import net.minecraft.resources.Identifier;
 import static com.mojang.datafixers.util.Pair.of;
 
 public record AdvancementDefinition(Optional<Identifier> parent, Display display,
-        Map<String, Criterion> criteria, List<List<String>> requirements, List<Identifier> recipes) {
+        Map<String, Criterion> criteria, List<List<String>> requirements) {
     public enum Frame {
         TASK, GOAL, CHALLENGE;
 
@@ -58,8 +58,8 @@ public record AdvancementDefinition(Optional<Identifier> parent, Display display
     }
 
     public AdvancementDefinition(Optional<Identifier> parent, String title, String description,
-            Map<String,Criterion> criteria, List<List<String>> requirements, List<Identifier> recipes) {
-        this(parent, new Display(title, description), criteria, requirements, recipes);
+            Map<String,Criterion> criteria, List<List<String>> requirements) {
+        this(parent, new Display(title, description), criteria, requirements);
     }
 
     public String title() { return display.title(); }
@@ -83,10 +83,8 @@ public record AdvancementDefinition(Optional<Identifier> parent, Display display
 
     public AdvancementDefinition {
         parent.ifPresent(AdvancementDefinition::checkId);
-        recipes.forEach(AdvancementDefinition::checkId);
         criteria = Collections.unmodifiableSortedMap(new TreeMap<>(Map.copyOf(criteria)));
         requirements = requirements.stream().map(List::copyOf).toList();
-        recipes = List.copyOf(recipes);
         var names = new HashSet<String>();
         for (var group : requirements) {
             if (group.isEmpty() || new HashSet<>(group).size() != group.size())
@@ -96,7 +94,7 @@ public record AdvancementDefinition(Optional<Identifier> parent, Display display
         if (parent.isPresent() && display.background().isPresent())
             throw new IllegalArgumentException("Only a root advancement can set a background");
         if (names.isEmpty() || names.stream().anyMatch(String::isBlank)
-                || !names.equals(criteria.keySet()) || new HashSet<>(recipes).size() != recipes.size())
+                || !names.equals(criteria.keySet()))
             throw new IllegalArgumentException("Invalid advancement " + display.title() + " requirements " + names);
     }
 
@@ -127,10 +125,8 @@ public record AdvancementDefinition(Optional<Identifier> parent, Display display
             Codec.mapPair(Identifier.CODEC.optionalFieldOf("parent"),
                     Display.CODEC.fieldOf("display")),
             Codec.mapPair(Codec.unboundedMap(Codec.STRING, Criterion.CODEC).fieldOf("criteria"),
-                    Codec.mapPair(Codec.STRING.listOf().listOf().fieldOf("requirements"),
-                            Identifier.CODEC.listOf().fieldOf("recipes").codec().optionalFieldOf("rewards", List.of()))))
+                    Codec.STRING.listOf().listOf().fieldOf("requirements")))
             .codec().xmap(p -> new AdvancementDefinition(p.getFirst().getFirst(), p.getFirst().getSecond(),
-                    p.getSecond().getFirst(), p.getSecond().getSecond().getFirst(),
-                    p.getSecond().getSecond().getSecond()),
-                    a -> of(of(a.parent, a.display), of(a.criteria, of(a.requirements, a.recipes))));
+                    p.getSecond().getFirst(), p.getSecond().getSecond()),
+                    a -> of(of(a.parent, a.display), of(a.criteria, a.requirements)));
 }

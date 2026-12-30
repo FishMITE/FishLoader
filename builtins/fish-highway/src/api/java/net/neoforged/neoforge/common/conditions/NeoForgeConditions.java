@@ -2,7 +2,7 @@ package net.neoforged.neoforge.common.conditions;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
-import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import org.moddedmite.fishloader.builtin.highway.api.SharedRegistries;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -19,7 +19,7 @@ public final class NeoForgeConditions {
     private NeoForgeConditions() {}
 
     static Codec<ICondition> dispatchCodec() {
-        return NeoForgeRegistries.CONDITION_SERIALIZERS.byNameCodec().dispatch(ICondition::codec, Function.identity());
+        return SharedRegistries.CONDITION_SERIALIZERS.byNameCodec().dispatch(ICondition::codec, Function.identity());
     }
 
     public static ICondition always() { return AlwaysCondition.INSTANCE; }

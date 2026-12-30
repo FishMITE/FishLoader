@@ -83,7 +83,7 @@ def highwayRegistrationMod = tasks.register('highwayRegistrationModJar', Jar) {
     destinationDirectory = layout.buildDirectory.dir('highway-example')
 }
 def worldgenMod = testMod('WorldgenMod', "$fixtures/worldgen", 'worldgen-example', gameApi,
-        ['SpellRegistered', 'PackCheck', 'AtHeight', 'Pillar', 'SymmetricPair', 'PaintAbove'])
+        ['WorkshopRecipes', 'SpellRegistered', 'PackCheck', 'AtHeight', 'Pillar', 'SymmetricPair', 'PaintAbove'])
 def peerJar = testMod('EventPeer', "$fixtures/event-peer", 'event-peer', gameApi)
 // No dependency on processResources, generated packs or the full launchTest fixture graph.
 def registrationInputs = files(highwayRegistrationMod, peerJar)
@@ -140,10 +140,12 @@ peerJar.configure {
 }
 worldgenMod.configure {
     from("$fixtures/worldgen/pack.mcmeta")
+    from(pack.map { it.file('data/neoforge/recipe_priorities.json') }) { into 'fixtures' }
+    from(pack.map { it.dir('data/example/worldgen_example') }) { into 'fixtures' }
     from(pack.map { it.dir('data/workshop/recipe') }) { into 'fixtures' }
     from(pack) {
-        include 'data/example/loot_modifiers/**/*.json', 'data/neoforge/loot_modifiers/**/*.json',
-                'data/example/fish/**/*.json',
+        include 'data/example/loot_modifiers/**/*.json',
+                'data/example/neoforge/biome_modifier/**/*.json', 'data/example/neoforge/structure_modifier/**/*.json',
                 'data/example/data_maps/**/*.json', 'data/example/dimension*/*.json', 'data/example/worldgen/**/*.json'
     }
 }

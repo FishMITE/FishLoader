@@ -1,5 +1,6 @@
 package net.minecraft.world.level.storage.loot.functions;
 
+import net.minecraft.util.context.ContextKey;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -41,7 +42,7 @@ public final class CopyBlockState extends LootItemConditionalFunction {
         return Runtime.run(stack, context, block, properties);
     }
 
-    @Override public Set<LootContextParam<?>> getReferencedContextParams() { return Set.of(LootContextParams.BLOCK_STATE); }
+    @Override public Set<ContextKey<?>> getReferencedContextParams() { return Set.of(LootContextParams.BLOCK_STATE); }
     @Override public LootItemFunctionType<CopyBlockState> getType() { return LootRegistries.COPY_STATE; }
 
     private static final class Runtime {

@@ -1,16 +1,20 @@
 package example;
 
 import net.minecraft.core.registries.codec.RegistryFixedCodec;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.world.item.crafting.*;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import net.neoforged.neoforge.common.data.ConditionalOutput;
+import net.neoforged.neoforge.common.crafting.CompoundIngredient;
+import net.neoforged.neoforge.common.crafting.IntersectionIngredient;
 import net.neoforged.neoforge.common.data.JsonCodecProvider;
 import static net.neoforged.neoforge.common.conditions.NeoForgeConditions.*;
 import java.util.List;
 import java.util.Optional;
 import java.util.Map;
-import net.minecraft.data.advancements.AdvancementProvider;
+import net.minecraft.data.advancements.AdvancementSubProvider;
 import net.neoforged.neoforge.common.data.SoundDefinitionsProvider;
 import org.moddedmite.fishloader.builtin.highway.api.AdvancementDefinition;
 import org.moddedmite.fishloader.builtin.highway.api.AdvancementDefinition.Criterion;
@@ -57,11 +61,142 @@ public final class ExampleData implements DataEntrypoint {
     @Override public String modContainerId() { return "highway_example"; }
     public String modId() { return "example"; }
 
+    @Override public void registerDataListeners(net.neoforged.bus.api.IEventBus bus) {
+        DataEntrypoint.super.registerDataListeners(bus);
+        SymmetricPair.register(bus);
+        WorkshopRecipes.register(bus);
+        bus.addListener(net.neoforged.neoforge.registries.NewDatapackRegistryEvent.class, event -> {
+            event.<Integer>reloadableRegistry(b -> b.key(WorkshopRecipes.PRICES).codec(Codec.INT));
+            event.<Holder<Integer>>reloadableRegistry(b -> b.key(WorkshopRecipes.OFFERS).codec(RegistryFixedCodec.create(WorkshopRecipes.PRICES)));
+            event.worldRegistry(VALUES, Codec.STRING);
+            event.worldRegistry(LINKS, ALIAS_CODEC);
+            event.worldRegistry(MarketData.MATERIAL, MarketData.MATERIAL_CODEC);
+            event.worldRegistry(MarketData.OFFER, MarketData.OFFER_CODEC);
+        });
+    }
+
     @Override public void gatherRegistryEntries(GatherDataRegistryEntriesEvent event) {
+        var copper = Identifier.parse("example:copper");
+        var price = ResourceKey.create(WorkshopRecipes.PRICES, copper);
+        var offer = ResourceKey.create(WorkshopRecipes.OFFERS, copper);
+        event.add(WorkshopRecipes.PRICES, ctx -> ctx.register(price, 1));
+        event.add(WorkshopRecipes.OFFERS, ctx -> ctx.register(offer, ctx.lookup(WorkshopRecipes.PRICES).getOrThrow(price)));
+        event.gatherFor("example", "workshop").recipe(ExampleRecipes::new);
+        gatherLootTables(event);
+        event.advancement(ExampleAdvancements::new);
         WorldgenData.gatherRegistryEntries(event);
         MarketData.gatherRegistryEntries(event);
-        event.add(VALUES, Codec.STRING, ctx -> ctx.register(VALUE, "base"));
-        event.add(LINKS, ALIAS_CODEC, ctx -> ctx.register(LINK, new Alias(ctx.lookup(VALUES).getOrThrow(VALUE))));
+        event.add(VALUES, ctx -> ctx.register(VALUE, "base"));
+        event.add(LINKS, ctx -> ctx.register(LINK, new Alias(ctx.lookup(VALUES).getOrThrow(VALUE))));
+    }
+
+    private static final class ExampleAdvancements extends AdvancementSubProvider {
+        ExampleAdvancements(net.minecraft.data.worldgen.BootstrapContext<AdvancementDefinition> output) {
+            super(output);
+        }
+
+        @Override public void generate() {
+            var peer = Identifier.parse("example:peer");
+            var token = Identifier.parse("event_peer:token");
+            var root = Identifier.parse("example:copper");
+            var shaped = Identifier.parse("example:shaped");
+            output.register(ResourceKey.create(Registries.ADVANCEMENT, peer),
+                    new AdvancementDefinition(Optional.of(root),
+                            new Display("Peer token", "Find a token", Optional.empty(), Optional.empty(),
+                                    Frame.TASK, true, true, true),
+                            Map.of("token", Criterion.inventory(token)), List.of(List.of("token"))),
+                    modLoaded("event_peer"), new SpellRegistered(Identifier.parse("event_peer:ice")));
+            output.register(ResourceKey.create(Registries.ADVANCEMENT, root), new AdvancementDefinition(Optional.empty(),
+                    new Display("Copper", "Obtain a copper ingot", Optional.of(Identifier.parse("minecraft:iron_ingot")),
+                            Optional.of(Identifier.parse("example:block/copper_ore")), Frame.GOAL, true, false, false),
+                    Map.of("custom", Criterion.inventory(ExampleContent.INGOT),
+                            "native", Criterion.inventory(Identifier.parse("mite:copper_ingot"))),
+                    List.of(List.of("custom", "native"))));
+            output.register(ResourceKey.create(Registries.ADVANCEMENT, Identifier.parse("example:craft")), new AdvancementDefinition(Optional.of(root),
+                    new Display("Copper work", "Craft both copper recipes", Optional.of(Identifier.parse("minecraft:diamond")),
+                            Optional.empty(), Frame.CHALLENGE, false, true, true),
+                    Map.of("first", Criterion.crafted(shaped), "second", Criterion.crafted(Identifier.parse("example:shapeless"))),
+                    List.of(List.of("first"), List.of("second"))));
+        }
+    }
+
+    private static void gatherLootTables(GatherDataRegistryEntriesEvent event) {
+        var peer = Identifier.parse("example:peer");
+        var token = Identifier.parse("event_peer:token");
+        var lootKey = ResourceKey.create(Registries.LOOT_TABLE, Identifier.parse("example:copper"));
+        var bonusKey = ResourceKey.create(Registries.LOOT_TABLE, Identifier.parse("example:copper_bonus"));
+        var chestKey = ResourceKey.create(Registries.LOOT_TABLE, Identifier.parse("example:chests/sample"));
+        var nugget = Identifier.parse("mite:copper_nugget");
+        event.add(Registries.LOOT_TABLE, new LootTableProvider(
+                java.util.Set.of(lootKey, chestKey),
+                List.of(
+                        new LootTableProvider.SubProviderEntry(tables -> () -> {
+                            tables.accept(lootKey, LootTable.lootTable().withPool(LootPool.lootPool()
+                                    .setRolls(ConstantValue.exactly(1.0F))
+                                    .add(LootItem.lootTableItem(nugget).apply(SetItemCountFunction.setCount(ConstantValue.exactly(2.0F))))));
+                            tables.accept(bonusKey, LootTable.lootTable().withPool(LootPool.lootPool()
+                                    .setRolls(ConstantValue.exactly(1.0F))
+                                    .add(LootItem.lootTableItem(nugget).apply(SetItemCountFunction.setCount(ConstantValue.exactly(3.0F))))));
+                            tables.accept(chestKey, LootTable.lootTable().withPool(LootPool.lootPool()
+                                    .setRolls(ConstantValue.exactly(2.0F))
+                                    .add(NestedLootTable.lootTableReference(lootKey))));
+                        }, LootContextParamSets.CHEST),
+                        new LootTableProvider.SubProviderEntry(provider -> new BlockLootSubProvider(provider) {
+                            protected void generate() {
+                                add(ExampleContent.ORE, LootTable.lootTable().withPool(LootPool.lootPool()
+                                        .setRolls(ConstantValue.exactly(1.0F))
+                                        .add(NestedLootTable.lootTableReference(lootKey))
+                                        .when(BlockMetadataCondition.hasMetadata(0))
+                                        .when(MatchTool.toolMatches(ItemPredicate.item().of(net.minecraft.core.HolderSet.direct(
+                                                provider.lookup(Registries.ITEM).getOrThrow(ResourceKey.create(Registries.ITEM, Identifier.parse("stick")))))))
+                                        .when(ExplosionCondition.survivesExplosion())));
+                            }
+                        }, LootContextParamSets.BLOCK),
+                        new LootTableProvider.SubProviderEntry(provider -> new EntityLootSubProvider(provider) {
+                            public void generate() {
+                                add(peer, LootTable.lootTable().withPool(LootPool.lootPool()
+                                        .setRolls(ConstantValue.exactly(1.0F))
+                                        .add(LootItem.lootTableItem(token))).withCondition(itemRegistered(token)));
+                                add(Identifier.parse("example:zombie"), LootTable.lootTable().withPool(LootPool.lootPool()
+                                        .setRolls(ConstantValue.exactly(1.0F))
+                                        .add(LootItem.lootTableItem(nugget).apply(SetItemCountFunction.setCount(ConstantValue.exactly(2.0F))))
+                                        .add(EmptyLootItem.emptyItem())
+                                        .when(LootItemKilledByPlayerCondition.killedByPlayer())));
+                            }
+                        }, LootContextParamSets.ENTITY)
+                )));
+    }
+
+    private static final class ExampleRecipes extends RecipeProvider {
+        ExampleRecipes(net.minecraft.data.worldgen.BootstrapContext<Recipe<?>> context) {
+            super(context, "example");
+        }
+
+        @Override protected void buildRecipes() {
+            var copper = TagKey.create(Registries.ITEM, ExampleContent.COPPER);
+            var tokens = TagKey.create(Registries.ITEM, Identifier.parse("example:peer"));
+            var result = new ItemStackTemplate(items.getOrThrow(ResourceKey.create(Registries.ITEM, Identifier.parse("mite:copper_nugget"))));
+            var stick = items.getOrThrow(ResourceKey.create(Registries.ITEM, Identifier.parse("stick")));
+            var ingot = items.getOrThrow(ResourceKey.create(Registries.ITEM, Identifier.parse("mite:copper_ingot")));
+            shaped(RecipeCategory.MISC, result.withCount(2)).define('C', copper).define('S', Ingredient.of(stick))
+                    .pattern("CS").save(output, "shaped");
+            shapeless(RecipeCategory.MISC, result.withCount(3)).requires(copper).requires(Ingredient.of(ingot))
+                    .save(output, "shapeless");
+            output.accept(ResourceKey.create(Registries.RECIPE, Identifier.parse("example:smelt_copper")),
+                    new SmeltingRecipe(Ingredient.of(items.getOrThrow(copper)), result.withCount(2), 2));
+            try (var scope = output.withContext(builder -> builder.withConditions(modLoaded("event_peer")))) {
+                output.withConditions(not(tagEmpty(tokens))).accept(ResourceKey.create(Registries.RECIPE, Identifier.parse("example:peer")),
+                        new SmeltingRecipe(Ingredient.of(items.getOrThrow(tokens)), result, 1));
+            }
+            var offer = output.lookup(WorkshopRecipes.OFFERS).getOrThrow(ResourceKey.create(WorkshopRecipes.OFFERS, Identifier.parse("example:copper")));
+            var batch = new WorkshopRecipes.Batch(2).toVanilla();
+            var iron = items.getOrThrow(ResourceKey.create(Registries.ITEM, Identifier.parse("minecraft:iron_ingot")));
+            SpecialRecipeBuilder.special(() -> new WorkshopRecipes.Cut(offer, batch, false))
+                    .save(output, "workshop:cut_copper");
+            SpecialRecipeBuilder.special(() -> new WorkshopRecipes.Cut(offer, IntersectionIngredient.of(batch,
+                    CompoundIngredient.of(Ingredient.of(ingot), Ingredient.of(iron))), true))
+                    .save(output, ResourceKey.create(Registries.RECIPE, Identifier.parse("workshop:trim_copper")));
+        }
     }
 
     private static void verifyGeneration(GatherDataEvent event) {
@@ -123,53 +258,6 @@ public final class ExampleData implements DataEntrypoint {
         });
         var peer = Identifier.parse("example:peer");
         var token = Identifier.parse("event_peer:token");
-        var installed = modLoaded("event_peer");
-        var spell = new SpellRegistered(Identifier.parse("event_peer:ice"));
-        var lootKey = ResourceKey.create(net.minecraft.core.registries.Registries.LOOT_TABLE, Identifier.parse("example:copper"));
-        var bonusKey = ResourceKey.create(net.minecraft.core.registries.Registries.LOOT_TABLE, Identifier.parse("example:copper_bonus"));
-        var chestKey = ResourceKey.create(net.minecraft.core.registries.Registries.LOOT_TABLE, Identifier.parse("example:chests/sample"));
-        var nugget = Identifier.parse("mite:copper_nugget");
-        event.addProvider(out -> new LootTableProvider(
-                out,
-                java.util.Set.of(lootKey, chestKey),
-                List.of(
-                        new LootTableProvider.SubProviderEntry(provider -> tables -> {
-                            tables.accept(lootKey, LootTable.lootTable().withPool(LootPool.lootPool()
-                                    .setRolls(ConstantValue.exactly(1.0F))
-                                    .add(LootItem.lootTableItem(nugget).apply(SetItemCountFunction.setCount(ConstantValue.exactly(2.0F))))));
-                            tables.accept(bonusKey, LootTable.lootTable().withPool(LootPool.lootPool()
-                                    .setRolls(ConstantValue.exactly(1.0F))
-                                    .add(LootItem.lootTableItem(nugget).apply(SetItemCountFunction.setCount(ConstantValue.exactly(3.0F))))));
-                            tables.accept(chestKey, LootTable.lootTable().withPool(LootPool.lootPool()
-                                    .setRolls(ConstantValue.exactly(2.0F))
-                                    .add(NestedLootTable.lootTableReference(lootKey))));
-                        }, LootContextParamSets.CHEST),
-                        new LootTableProvider.SubProviderEntry(provider -> new BlockLootSubProvider(provider) {
-                            protected void generate() {
-                                add(ExampleContent.ORE, LootTable.lootTable().withPool(LootPool.lootPool()
-                                        .setRolls(ConstantValue.exactly(1.0F))
-                                        .add(NestedLootTable.lootTableReference(lootKey))
-                                        .when(BlockMetadataCondition.hasMetadata(0))
-                                        .when(MatchTool.toolMatches(ItemPredicate.item().of(net.minecraft.core.HolderSet.direct(
-                                                provider.getOrThrow(ResourceKey.create(net.minecraft.core.registries.Registries.ITEM, Identifier.parse("stick")))))))
-                                        .when(ExplosionCondition.survivesExplosion())));
-                            }
-                        }, LootContextParamSets.BLOCK),
-                        new LootTableProvider.SubProviderEntry(provider -> new EntityLootSubProvider(provider) {
-                            protected void generate() {
-                                add(peer, LootTable.lootTable().withPool(LootPool.lootPool()
-                                        .setRolls(ConstantValue.exactly(1.0F))
-                                        .add(LootItem.lootTableItem(token))),
-                                        itemRegistered(token));
-                                add(Identifier.parse("example:zombie"), LootTable.lootTable().withPool(LootPool.lootPool()
-                                        .setRolls(ConstantValue.exactly(1.0F))
-                                        .add(LootItem.lootTableItem(nugget).apply(SetItemCountFunction.setCount(ConstantValue.exactly(2.0F))))
-                                        .add(EmptyLootItem.emptyItem())
-                                        .when(LootItemKilledByPlayerCondition.killedByPlayer())));
-                            }
-                        }, LootContextParamSets.ENTITY)
-                ),
-                event.registries()));
         event.addProvider((out, lookup) -> new ItemTagsProvider(out, lookup) {
             protected void addTags(HolderLookup.Provider provider) {
                 tag(TagKey.create(registryKey, peer)).addOptional(ResourceKey.create(registryKey, token));
@@ -177,50 +265,13 @@ public final class ExampleData implements DataEntrypoint {
                         ResourceKey.createRegistryKey(Identifier.parse("item")), Identifier.parse("mite:ingots/copper")));
             }
         });
-        event.addProvider(out -> new RecipeProvider(out) {
-            protected void buildRecipes(RecipeOutput recipes) {
-                recipes.accept(Identifier.parse("workshop:cut_copper"), Identifier.parse("workshop:cut"),
-                        Codec.mapPair(Identifier.CODEC.fieldOf("offer"),
-                                Codec.mapPair(
-                                        Identifier.CODEC.fieldOf("neoforge:ingredient_type"),
-                                        Codec.INT.fieldOf("minimum")).codec().fieldOf("ingredient")),
-                        com.mojang.datafixers.util.Pair.of(Identifier.parse("example:copper"),
-                                com.mojang.datafixers.util.Pair.of(Identifier.parse("workshop:batch"), 2)));
-                var copper = TagKey.create(ResourceKey.createRegistryKey(Identifier.parse("item")), ExampleContent.COPPER);
-                var result = Identifier.parse("mite:copper_nugget");
-                var tokens = TagKey.create(ResourceKey.createRegistryKey(Identifier.parse("item")), peer);
-                try (var scope = recipes.withContext(builder -> builder.forMod("example").withConditions(installed))) {
-                    SimpleCookingRecipeBuilder.smelting(tokens, result)
-                            .save(scope.withConditions(not(tagEmpty(tokens))), "peer");
-                }
-                SimpleCookingRecipeBuilder.smelting(copper, result).heatLevel(2).count(2)
-                        .save(recipes, Identifier.parse("example:smelt_copper"));
-                ShapedRecipeBuilder.shaped(result, 2).pattern("CS").define('C', copper)
-                        .define('S', Identifier.parse("stick")).save(recipes, Identifier.parse("example:shaped"));
-                ShapelessRecipeBuilder.shapeless(result, 3).requires(copper).requires(Identifier.parse("mite:copper_ingot"))
-                        .save(recipes, Identifier.parse("example:shapeless"));
+        event.addProvider((out, lookup) -> new net.neoforged.neoforge.common.data.RecipePrioritiesProvider(out, lookup) {
+            @Override
+            protected void start() {
+                add("trim_copper", 5);
+                add("batch", 10);
             }
         });
-        event.addProvider(out -> new AdvancementProvider(out, entries -> {
-            var root = Identifier.parse("example:copper");
-            var shaped = Identifier.parse("example:shaped");
-            ConditionalOutput.withConditions(entries, installed, spell).accept(peer,
-                    new AdvancementDefinition(Optional.of(root),
-                            new Display("Peer token", "Find a token", Optional.empty(), Optional.empty(),
-                                    Frame.TASK, true, true, true),
-                            Map.of("token", Criterion.inventory(token)), List.of(List.of("token")), List.of(peer)));
-            entries.accept(root, new AdvancementDefinition(Optional.empty(),
-                    new Display("Copper", "Obtain a copper ingot", Optional.of(Identifier.parse("minecraft:iron_ingot")),
-                            Optional.of(Identifier.parse("example:block/copper_ore")), Frame.GOAL, true, false, false),
-                    Map.of("custom", Criterion.inventory(ExampleContent.INGOT),
-                            "native", Criterion.inventory(Identifier.parse("mite:copper_ingot"))),
-                    List.of(List.of("custom", "native")), List.of(shaped)));
-            entries.accept(Identifier.parse("example:craft"), new AdvancementDefinition(Optional.of(root),
-                    new Display("Copper work", "Craft both copper recipes", Optional.of(Identifier.parse("minecraft:diamond")),
-                            Optional.empty(), Frame.CHALLENGE, false, true, true),
-                    Map.of("first", Criterion.crafted(shaped), "second", Criterion.crafted(Identifier.parse("example:shapeless"))),
-                    List.of(List.of("first"), List.of("second")), List.of()));
-        }));
         event.addProvider((out, lookup) -> new JsonCodecProvider<>(out, PackOutput.Target.DATA_PACK, "links", ALIAS_CODEC, lookup) {
             @Override
             protected void gather() {

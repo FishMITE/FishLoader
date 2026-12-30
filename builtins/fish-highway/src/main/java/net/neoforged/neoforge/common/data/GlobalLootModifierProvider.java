@@ -1,83 +1,98 @@
+/*
+ * Copyright (c) Forge Development LLC and contributors
+ * SPDX-License-Identifier: LGPL-2.1-only
+ */
+
 package net.neoforged.neoforge.common.data;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
-import com.mojang.serialization.JsonOps;
-import java.util.*;
+import com.google.common.collect.ImmutableList;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.data.*;
+import net.minecraft.data.CachedOutput;
+import net.minecraft.data.DataProvider;
+import net.minecraft.data.PackOutput;
 import net.minecraft.resources.Identifier;
-import net.minecraft.resources.RegistryOps;
-import net.minecraft.world.level.storage.loot.LootRegistries;
 import net.neoforged.neoforge.common.conditions.ICondition;
+import net.neoforged.neoforge.common.conditions.WithConditions;
 import net.neoforged.neoforge.common.loot.IGlobalLootModifier;
-import net.neoforged.neoforge.common.loot.NeoForgeLootModifiers;
+import net.neoforged.neoforge.common.loot.LootModifier;
 
-/** Strict NeoForge 26.4 GlobalLootModifierProvider: writes per-modifier JSONs and data/neoforge/loot_modifiers/global_loot_modifiers.json. */
+/**
+ * Data Provider for the GlobalLootModifier system. See {@link LootModifier}
+ *
+ * This provider only requires implementing {@link #start()} and calling {@link #add} from it.
+ */
 public abstract class GlobalLootModifierProvider implements DataProvider {
-    private record Entry(IGlobalLootModifier modifier, List<ICondition> conditions) {}
-
     private final PackOutput output;
-    private final CompletableFuture<HolderLookup.Provider> registriesFuture;
+    private final CompletableFuture<HolderLookup.Provider> registriesLookup;
     protected HolderLookup.Provider registries;
     private final String modid;
-    private final Map<String, Entry> toSerialize = new LinkedHashMap<>();
-    private boolean replace;
+    private final Map<String, WithConditions<IGlobalLootModifier>> toSerialize = new LinkedHashMap<>();
 
-    protected GlobalLootModifierProvider(PackOutput output, CompletableFuture<HolderLookup.Provider> registries, String modid) {
-        this.output = Objects.requireNonNull(output);
-        this.registriesFuture = Objects.requireNonNull(registries);
-        this.modid = Objects.requireNonNull(modid);
+    public GlobalLootModifierProvider(PackOutput output, CompletableFuture<HolderLookup.Provider> registries) {
+        this.output = output;
+        this.registriesLookup = registries;
+        this.modid = output.getModIdOrThrow();
     }
 
+    /**
+     * Call {@link #add} here, which will pass in the necessary information to write the jsons.
+     */
     protected abstract void start();
 
-    protected void replace(boolean replace) { this.replace = replace; }
+    @Override
+    public final CompletableFuture<?> run(CachedOutput cache) {
+        return this.registriesLookup.thenCompose(registries -> this.run(cache, registries));
+    }
 
-    protected <T extends IGlobalLootModifier> void add(String modifier, T instance, List<ICondition> conditions) {
-        if (toSerialize.putIfAbsent(Objects.requireNonNull(modifier), new Entry(Objects.requireNonNull(instance), List.copyOf(conditions))) != null) {
-            throw new IllegalArgumentException("Duplicate loot modifier " + modid + ":" + modifier);
+    protected CompletableFuture<?> run(CachedOutput cache, HolderLookup.Provider registries) {
+        this.registries = registries;
+        start();
+
+        var paths = this.output.createPathProvider(PackOutput.Target.DATA_PACK, "loot_modifiers");
+
+        ImmutableList.Builder<CompletableFuture<?>> futuresBuilder = new ImmutableList.Builder<>();
+
+        for (var entry : toSerialize.entrySet()) {
+            var name = entry.getKey();
+            var lootModifier = entry.getValue();
+            Path modifierPath = paths.json(Identifier.fromNamespaceAndPath(modid, name));
+            futuresBuilder.add(DataProvider.saveStable(cache, registries, IGlobalLootModifier.CONDITIONAL_CODEC, Optional.of(lootModifier), modifierPath));
         }
+
+        return CompletableFuture.allOf(futuresBuilder.build().toArray(CompletableFuture[]::new));
     }
 
-    protected <T extends IGlobalLootModifier> void add(String modifier, T instance, ICondition... conditions) {
-        add(modifier, instance, List.of(conditions));
+    /**
+     * Passes in the data needed to create the file without any extra objects.
+     *
+     * @param modifier   the name of the modifier, which will be the file name
+     * @param instance   the instance to serialize
+     * @param conditions a list of conditions to add to the GLM file
+     */
+    public <T extends IGlobalLootModifier> void add(String modifier, T instance, List<ICondition> conditions) {
+        this.toSerialize.put(modifier, new WithConditions<>(conditions, instance));
     }
 
-    @Override public String getName() { return "Global Loot Modifiers : " + modid; }
+    /**
+     * Passes in the data needed to create the file without any extra objects.
+     *
+     * @param modifier   the name of the modifier, which will be the file name
+     * @param instance   the instance to serialize
+     * @param conditions a list of conditions to add to the GLM file
+     */
+    public <T extends IGlobalLootModifier> void add(String modifier, T instance, ICondition... conditions) {
+        add(modifier, instance, Arrays.asList(conditions));
+    }
 
     @Override
-    public final CompletableFuture<?> run(CachedOutput sink) {
-        return registriesFuture.thenCompose(provider -> {
-            LootRegistries.bootstrap();
-            NeoForgeLootModifiers.bootstrap();
-            this.registries = provider;
-            this.toSerialize.clear();
-            this.replace = false;
-            start();
-
-            var ops = RegistryOps.forLookup(provider);
-            var tasks = new ArrayList<CompletableFuture<?>>();
-            var modPaths = output.createPathProvider(PackOutput.Target.DATA_PACK, "loot_modifiers");
-            var entries = new JsonArray();
-
-            toSerialize.forEach((name, entry) -> {
-                var id = Identifier.fromNamespaceAndPath(modid, name);
-                entries.add(id.toString());
-                var json = IGlobalLootModifier.DIRECT_CODEC.encodeStart(ops, entry.modifier).getOrThrow();
-                var cache = sink.withConditions(entry.conditions);
-                tasks.add(DataProvider.saveStable(cache, json, modPaths.json(id), entry.conditions));
-            });
-
-            var manifest = new JsonObject();
-            manifest.addProperty("replace", replace);
-            manifest.add("entries", entries);
-            var manifestPath = output.getOutputFolder(PackOutput.Target.DATA_PACK)
-                    .resolve("neoforge/loot_modifiers/global_loot_modifiers.json");
-            tasks.add(DataProvider.saveStable(sink, manifest, manifestPath));
-
-            return CompletableFuture.allOf(tasks.toArray(CompletableFuture[]::new));
-        });
+    public String getName() {
+        return "Global Loot Modifiers : " + modid;
     }
 }

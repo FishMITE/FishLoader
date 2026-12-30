@@ -2,11 +2,11 @@ package net.minecraft.world.level.levelgen.feature;
 
 import java.util.Objects;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate;
-import net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider;
+import net.minecraft.world.level.levelgen.blockpredicates.TerrainPredicate;
+import net.minecraft.world.level.levelgen.feature.stateproviders.TerrainStateSampler;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.GenerationRegion;
 
-public record DiskFeature<S>(BlockStateProvider<S> stateProvider, BlockPredicate<S> target,
+public record DiskFeature<S>(TerrainStateSampler<S> stateProvider, TerrainPredicate<S> target,
                              int minRadius, int maxRadius, int halfHeight) implements Feature<S> {
     public DiskFeature {
         Objects.requireNonNull(stateProvider);

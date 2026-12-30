@@ -1,0 +1,24 @@
+package net.minecraft.world.level.levelgen.blockpredicates;
+
+import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.levelgen.placement.PlacementContext;
+import net.minecraft.world.level.block.state.BlockState;
+import org.moddedmite.fishloader.builtin.highway.api.worldgen.RegionView;
+import net.minecraft.world.level.levelgen.Heightmap;
+
+public record BelowHeightmapPredicate(Heightmap.Types heightmap) implements BlockPredicate {
+    public static final MapCodec<BelowHeightmapPredicate> CODEC = RecordCodecBuilder.mapCodec(
+        i -> i.group(Heightmap.Types.CODEC.fieldOf("heightmap").forGetter(BelowHeightmapPredicate::heightmap)).apply(i, BelowHeightmapPredicate::new)
+    );
+
+    public boolean test(RegionView<BlockState> level, BlockPos origin) {
+        return origin.getY() < PlacementContext.of(level).height(level, this.heightmap, origin.getX(), origin.getZ());
+    }
+
+    @Override
+    public BlockPredicateType<?> type() {
+        return BlockPredicateType.BELOW_HEIGHTMAP;
+    }
+}

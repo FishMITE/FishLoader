@@ -1,5 +1,6 @@
 package net.minecraft.world.level.storage.loot.predicates;
 
+import net.minecraft.util.context.ContextKey;
 import com.mojang.serialization.MapCodec;
 import java.util.Set;
 import net.minecraft.world.level.storage.loot.*;
@@ -21,6 +22,6 @@ public final class ExplosionCondition implements LootItemCondition {
         return context.getRandom().nextFloat() <= chance;
     }
 
-    @Override public Set<LootContextParam<?>> getReferencedContextParams() { return Set.of(LootContextParams.EXPLOSION_RADIUS); }
+    @Override public Set<ContextKey<?>> getReferencedContextParams() { return Set.of(LootContextParams.EXPLOSION_RADIUS); }
     @Override public LootItemConditionType getType() { return LootRegistries.SURVIVES_EXPLOSION; }
 }

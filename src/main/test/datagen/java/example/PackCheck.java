@@ -7,6 +7,7 @@ import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.Worldge
 import com.google.gson.JsonParser;
 import net.minecraft.resources.Identifier;
 import java.util.*;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.levelgen.carver.*;
 import net.minecraft.world.level.levelgen.*;
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.*;
@@ -23,7 +24,7 @@ final class PackCheck {
     static WorldgenPacks<String> packs() {
         var states = new HashMap<Identifier,String>();
         PALETTE.forEach(state -> states.put(id(state),state));
-        return new WorldgenPacks<>(states::get,DensityTypes::new,Map.of(),AtHeight.types(),Pillar.types(),SymmetricPair.types(),PaintAbove.types()).withDataMap(RAIN);
+        return new WorldgenPacks<>(states::get,DensityTypes::new,Map.of(),AtHeight.types(),Pillar.types(),PaintAbove.types()).withDataMap(RAIN);
     }
 
     static WorldgenPipeline<String,Identifier> wetPipeline(WorldgenPacks.Snapshot<String> snapshot,
@@ -113,20 +114,24 @@ final class PackCheck {
         }
         var sources = original.carvers((x,y,z) -> id(x == -4 && y == 0 && z == 0 ? "karst" : "plain"));
         var selected = sources.at(-1,0);
+        var holders = WorldCarver.LIST_CODEC.parse(original.lookup().jsonOps(),
+                JsonParser.parseString("[\"example:cave\",\"example:canyon\"]")).getOrThrow();
+        if (!holders.stream().map(holder -> holder.value()).toList().equals(selected))
+            throw new AssertionError("Carver holder binding");
         if (!sources.at(0,0).isEmpty() || selected.size() != 2 || !(selected.get(0) instanceof CaveWorldCarver)
                 || !(selected.get(1) instanceof CanyonWorldCarver)) throw new AssertionError("Carver binding");
-        var west = WorldCarver.mask(123,-1,0,terrain.heights(),sources);
-        var east = WorldCarver.mask(123,0,0,terrain.heights(),sources);
+        var west = WorldgenPipeline.createCarvingMask(123,new ChunkPos(-1,0),terrain.settings().anchorContext(),terrain.heights(),sources);
+        var east = WorldgenPipeline.createCarvingMask(123,ChunkPos.ZERO,terrain.settings().anchorContext(),terrain.heights(),sources);
         boolean crossing = false;
         for (int y = 0; y < 4; y++) for (int z = 0; z < 16; z++)
-            crossing |= west.get(-1,y,z) && east.get(0,y,z);
+            crossing |= west.getColumn(15,z).isCarved(y) && east.getColumn(0,z).isCarved(y);
         if (!crossing) throw new AssertionError("Missing cross-border carving");
         var carved = new MemoryRegion<>(terrain.heights(),0,0,1,1,PALETTE);
         builder.fillChunk(carved,0,0,east,null);
         var protectedPalette = new ChunkTerrainBuilder.Palette<>("air","air","air","rock","rock"::equals,"rock"::equals);
         terrain.builder(protectedPalette,(x,y,z) -> id("plain"),-8).fillChunk(carved,-1,0,west,null);
         for (int y = 0; y < 4; y++) for (int z = 0; z < 16; z++)
-            if (!carved.get(-1,y,z).equals("rock") || !carved.get(0,y,z).equals(east.get(0,y,z) ? "air" : "rock"))
+            if (!carved.get(-1,y,z).equals("rock") || !carved.get(0,y,z).equals(east.getColumn(0,z).isCarved(y) ? "air" : "rock"))
                 throw new AssertionError("Carver protection");
         var pipeline = original.pipeline(id("test"),source,region,palette,-8);
         pipeline.request(List.of(new Chunk(0,0)),Stage.FEATURES);

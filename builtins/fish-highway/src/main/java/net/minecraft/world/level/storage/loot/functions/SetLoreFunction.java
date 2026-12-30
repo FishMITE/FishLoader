@@ -8,7 +8,7 @@ import net.minecraft.ItemStack;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.component.MutableDataComponentHolder;
 import net.minecraft.world.level.storage.loot.*;
-import net.minecraft.world.level.storage.loot.parameters.LootContextParam;
+import net.minecraft.util.context.ContextKey;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 
 public final class SetLoreFunction extends LootItemConditionalFunction {
@@ -51,8 +51,8 @@ public final class SetLoreFunction extends LootItemConditionalFunction {
     }
 
     @Override
-    public Set<LootContextParam<?>> getReferencedContextParams() {
-        return resolutionContext.map(t -> Set.<LootContextParam<?>>of(t.getParam())).orElse(Set.of());
+    public Set<ContextKey<?>> getReferencedContextParams() {
+        return resolutionContext.map(t -> Set.<ContextKey<?>>of(t.getParam())).orElse(Set.of());
     }
 
     @Override public LootItemFunctionType<SetLoreFunction> getType() { return LootRegistries.SET_LORE; }

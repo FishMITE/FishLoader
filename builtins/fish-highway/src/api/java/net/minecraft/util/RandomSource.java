@@ -1,10 +1,13 @@
 package net.minecraft.util;
 
 import net.minecraft.world.level.levelgen.LegacyRandomSource;
+import net.minecraft.world.level.levelgen.SingleThreadedRandomSource;
 import net.minecraft.world.level.levelgen.PositionalRandomFactory;
 
 public interface RandomSource {
     static RandomSource create(long seed) { return new LegacyRandomSource(seed); }
+
+    static RandomSource createThreadLocalInstance(long seed) { return new SingleThreadedRandomSource(seed); }
 
     RandomSource fork();
     PositionalRandomFactory forkPositional();

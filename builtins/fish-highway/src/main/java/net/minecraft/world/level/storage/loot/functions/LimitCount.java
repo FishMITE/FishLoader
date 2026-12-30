@@ -5,7 +5,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
 import net.minecraft.ItemStack;
 import net.minecraft.world.level.storage.loot.*;
-import net.minecraft.world.level.storage.loot.parameters.LootContextParam;
+import net.minecraft.util.context.ContextKey;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 
 public final class LimitCount extends LootItemConditionalFunction {
@@ -31,6 +31,6 @@ public final class LimitCount extends LootItemConditionalFunction {
         return stack;
     }
 
-    @Override public Set<LootContextParam<?>> getReferencedContextParams() { return limiter.getReferencedContextParams(); }
+    @Override public Set<ContextKey<?>> getReferencedContextParams() { return limiter.getReferencedContextParams(); }
     @Override public LootItemFunctionType<LimitCount> getType() { return LootRegistries.LIMIT_COUNT; }
 }

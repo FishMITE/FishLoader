@@ -2,7 +2,6 @@ package org.moddedmite.fishloader.builtin.highway.game.worldgen.density;
 
 import com.google.gson.JsonElement;
 import net.minecraft.world.level.levelgen.VerticalAnchor;
-import org.moddedmite.fishloader.builtin.highway.api.worldgen.HeightRange;
 import com.google.gson.JsonPrimitive;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
@@ -87,7 +86,7 @@ public final class DensityTypes {
 
     public DensityTypes() { this(COORDINATE); }
 
-    public DensityTypes(HeightRange range) {
+    public DensityTypes(VerticalAnchor.Context range) {
         this(Codec.either(COORDINATE, VerticalAnchor.CODEC).xmap(
                 value -> value.map(n -> n, anchor -> anchor.resolveY(range)),
                 com.mojang.datafixers.util.Either::left));
@@ -136,7 +135,7 @@ public final class DensityTypes {
     }
 
     /** Preserve caller codecs and bind the built-in coordinate codec to this noise range. */
-    public DensityTypes forRange(HeightRange range) {
+    public DensityTypes forRange(VerticalAnchor.Context range) {
         var scoped = new DensityTypes(range);
         for (var type : types) {
             if (type.implementation() != Gradient.class && type.implementation() != Constant.class)

@@ -1,5 +1,6 @@
 package net.minecraft.world.level.storage.loot.predicates;
 
+import net.minecraft.util.context.ContextKey;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
@@ -38,7 +39,7 @@ public record LootItemBlockStatePropertyCondition(
         return properties.isEmpty() || properties.get().matches(state);
     }
 
-    @Override public Set<LootContextParam<?>> getReferencedContextParams() { return Set.of(LootContextParams.BLOCK_STATE); }
+    @Override public Set<ContextKey<?>> getReferencedContextParams() { return Set.of(LootContextParams.BLOCK_STATE); }
     @Override public LootItemConditionType getType() { return LootRegistries.BLOCK_STATE_PROPERTY; }
 
     public static final class Builder implements LootItemCondition.Builder {

@@ -141,12 +141,12 @@ class LaunchTest {
                     "example/PaintAbove.class", "data/example/worldgen/noise_settings/wet.json",
                     "data/example/worldgen/feature/pillar.json", "data/example/worldgen/placed_feature/pillar.json",
                     "data/example/loot_modifiers/zombie_bonus.json",
-                    "data/neoforge/loot_modifiers/global_loot_modifiers.json",
-                    "data/example/fish/biome_modifier/plain_ore.json",
-                    "data/example/fish/structure_modifier/post_pigs.json",
+                    "data/example/neoforge/biome_modifier/plain_ore.json",
+                    "data/example/neoforge/structure_modifier/post_pigs.json",
                     "data/example/worldgen/processor_list/paint.json"}) {
                 assertNotNull(jar.getEntry(name),name);
             }
+            assertNull(jar.getEntry("data/neoforge/loot_modifiers/global_loot_modifiers.json"));
             for (String name : new String[]{"example/ExampleData.class", "example/WorldgenData.class",
                     "example/VerifyWorldgen.class", "example/VerifyRegion.class",
                     "META-INF/services/org.moddedmite.fishloader.builtin.highway.game.datagen.DataEntrypoint"}) {

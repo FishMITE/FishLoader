@@ -54,9 +54,9 @@ public final class ConditionDiagnostics {
                 row.put("result", "skipped");
                 row.put("condition", failed.get("type"));
                 row.put("reason", switch (String.valueOf(failed.get("type"))) {
-                    case "fish:mod_loaded" -> "MOD_NOT_LOADED";
-                    case "fish:registered" -> "NOT_REGISTERED";
-                    case "fish:tag_empty" -> "TAG_NOT_EMPTY";
+                    case "neoforge:mod_loaded" -> "MOD_NOT_LOADED";
+                    case "neoforge:registered" -> "NOT_REGISTERED";
+                    case "neoforge:tag_empty" -> "TAG_NOT_EMPTY";
                     default -> "CONDITION_FALSE";
                 });
                 skipped.add(row);
@@ -75,11 +75,11 @@ public final class ConditionDiagnostics {
         if (!(value instanceof Map<?,?> map)) return;
         var registry = map.containsKey("registry") ? map.get("registry") : "minecraft:item";
         switch (String.valueOf(map.get("type"))) {
-            case "fish:and", "fish:or" -> collect(map.get("values"), refs);
-            case "fish:not" -> collect(map.get("value"), refs);
-            case "fish:mod_loaded" -> refs.add("mod " + map.get("modid"));
-            case "fish:registered" -> refs.add(registry + " " + map.get("value"));
-            case "fish:tag_empty" -> refs.add("#" + registry + " " + map.get("tag"));
+            case "neoforge:and", "neoforge:or" -> collect(map.get("values"), refs);
+            case "neoforge:not" -> collect(map.get("value"), refs);
+            case "neoforge:mod_loaded" -> refs.add("mod " + map.get("modid"));
+            case "neoforge:registered" -> refs.add(registry + " " + map.get("value"));
+            case "neoforge:tag_empty" -> refs.add("#" + registry + " " + map.get("tag"));
             default -> refs.add("condition " + map.get("type"));
         }
     }

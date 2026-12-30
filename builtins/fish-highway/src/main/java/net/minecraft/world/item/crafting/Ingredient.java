@@ -12,11 +12,10 @@ import net.minecraft.util.ExtraCodecs;
 import java.util.*;
 import java.util.stream.Stream;
 import net.minecraft.Item;
+import net.minecraft.world.level.ItemLike;
 import net.minecraft.ItemStack;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.Identifier;
-import net.minecraft.tags.TagKey;
-import net.neoforged.neoforge.common.conditions.ICondition.IContext;
 import net.neoforged.neoforge.common.crafting.*;
 import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
 
@@ -55,7 +54,7 @@ public final class Ingredient implements java.util.function.Predicate<ItemStack>
     }
 
     public static boolean testOptionalIngredient(Optional<Ingredient> ingredient, ItemStack stack) {
-        return ingredient.<Boolean>map(value -> value.test(stack)).orElseGet(() -> stack == null || stack.stackSize <= 0);
+        return stack == null || stack.stackSize <= 0 ? ingredient.isEmpty() : ingredient.isPresent() && ingredient.get().test(stack);
     }
 
     @Deprecated
@@ -146,15 +145,6 @@ public final class Ingredient implements java.util.function.Predicate<ItemStack>
         return this.customIngredientValues;
     }
 
-    static Ingredient bind(org.moddedmite.fishloader.builtin.highway.api.CraftingDefinition.Ingredient raw, IContext context) {
-        if (raw.custom() != null) return IngredientComponents.readBound(raw.custom(), CODEC);
-        if (raw.tag()) {
-            var key = TagKey.create(ITEM.key(), raw.choices().getFirst());
-            return of(context == IContext.EMPTY ? ITEM.getOrThrow(key) : context.registries().getOrThrow(key));
-        }
-        return of(HolderSet.direct(raw.choices().stream().map(id -> ITEM.get(id).orElseThrow()).toList()));
-    }
-
     public record Subtype(Identifier id, int subtype) implements ICustomIngredient {
         public static final IngredientType<Subtype> TYPE = new IngredientType<>(com.mojang.serialization.codecs.RecordCodecBuilder.mapCodec(b ->
                 b.group(Identifier.CODEC.fieldOf("item").forGetter(Subtype::id),
@@ -166,14 +156,26 @@ public final class Ingredient implements java.util.function.Predicate<ItemStack>
         public SlotDisplay display() { return new SlotDisplay(List.of(new SlotDisplay.Entry(false,id,DataComponentPatch.EMPTY,1,subtype))); }
     }
 
-    public static Ingredient of(Item... items) {
-        return of(HolderSet.direct(ITEM::wrapAsHolder, items));
+    public static Ingredient of(ItemLike itemLike) {
+        return new Ingredient(HolderSet.direct(itemLike.asItem().builtInRegistryHolder()));
     }
 
-    public static Ingredient of(Holder<Item> item) { return of(HolderSet.direct(item)); }
+    public static Ingredient of(ItemLike... items) {
+        return of(Arrays.stream(items));
+    }
+
+    public static Ingredient of(Holder<Item> item) {
+        return new Ingredient(HolderSet.direct(item));
+    }
 
     @SafeVarargs
-    public static Ingredient of(Holder<Item>... items) { return of(HolderSet.direct(items)); }
+    public static Ingredient of(Holder<Item>... items) {
+        return new Ingredient(HolderSet.direct(items));
+    }
+
+    public static Ingredient of(Stream<? extends ItemLike> items) {
+        return new Ingredient(HolderSet.direct(items.map(e -> e.asItem().builtInRegistryHolder()).toList()));
+    }
 
     public static Ingredient of(HolderSet<Item> values) { return new Ingredient(values); }
 

@@ -1,0 +1,56 @@
+package net.minecraft.util;
+
+public final class Mth {
+    private static final float[] SIN = new float[65536];
+    static {
+        for (int i = 0; i < SIN.length; i++) {
+            SIN[i] = (float)Math.sin(i / 10430.378350470453);
+        }
+
+        SIN[0] = 0.0F;
+        SIN[16384] = 1.0F;
+        SIN[32768] = 0.0F;
+        SIN[49152] = -1.0F;
+    }
+
+    public static float sin(double i) {
+        return i >= 0.0 ? SIN[(int)((long)(i * 10430.378350470453 + 0.5) & 65535L)] : -SIN[(int)((long)(-i * 10430.378350470453 + 0.5) & 65535L)];
+    }
+
+    public static float cos(double i) {
+        return i >= 0.0
+            ? SIN[(int)((long)(i * 10430.378350470453 + 16384.0 + 0.5) & 65535L)]
+            : SIN[(int)((long)(-i * 10430.378350470453 + 16384.0 + 0.5) & 65535L)];
+    }
+
+    public static float abs(float v) {
+        return Math.abs(v);
+    }
+
+    public static int floor(double v) {
+        return (int)Math.floor(v);
+    }
+
+    public static double clampedMap(double value, double fromMin, double fromMax, double toMin, double toMax) {
+        double alpha = (value - fromMin) / (fromMax - fromMin);
+        return alpha < 0 ? toMin : alpha > 1 ? toMax : toMin + alpha * (toMax - toMin);
+    }
+
+    private Mth() {}
+
+    public static int nextInt(RandomSource random, int minInclusive, int maxInclusive) {
+        return minInclusive >= maxInclusive ? minInclusive : random.nextInt(maxInclusive - minInclusive + 1) + minInclusive;
+    }
+
+    public static int randomBetweenInclusive(RandomSource random, int min, int maxInclusive) {
+        return random.nextInt(maxInclusive - min + 1) + min;
+    }
+
+    public static float randomBetween(RandomSource random, float min, float maxExclusive) {
+        return random.nextFloat() * (maxExclusive - min) + min;
+    }
+
+    public static float normal(RandomSource random, float mean, float deviation) {
+        return mean + (float)random.nextGaussian() * deviation;
+    }
+}

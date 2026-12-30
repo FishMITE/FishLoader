@@ -26,9 +26,6 @@ import net.minecraft.ShapelessRecipes;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import org.moddedmite.fishloader.builtin.highway.api.diagnostics.ConditionDiagnostics;
-import org.moddedmite.fishloader.builtin.highway.api.CraftingDefinition;
-import org.moddedmite.fishloader.builtin.highway.api.RecipeDefinition;
-import org.moddedmite.fishloader.builtin.highway.api.SmeltingDefinition;
 import net.minecraft.server.ReloadableServerResources;
 
 /** Opt-in per mod. Bind predicates against the staged registries before publishing native recipes. */
@@ -49,7 +46,7 @@ public final class CraftingPacks {
         public Map<ResourceKey<RecipePropertySet>, RecipePropertySet> properties() { return manager.propertySets(); }
     }
 
-    private static final State EMPTY = new State(List.of(), new RecipeManager(Map.of(), new RecipePriorityManager(Map.of()), Map.of()),
+    private static final State EMPTY = new State(List.of(), new RecipeManager(Map.of(), RecipePriorityManager.empty(), Map.of()),
             Map.of(), Set.of(), List.of(), Map.of(), new NativeRecipes());
 
     public static RecipeManager manager() { return state().manager; }
@@ -129,8 +126,6 @@ public final class CraftingPacks {
 
     public static List<String> manifest() { return state().manifest; }
 
-    private record Source(String origin, RecipeDefinition definition) {}
-
     public static RecipeHolder<SmeltingRecipe> smeltingHolder(ItemStack stack) {
         var current = state();
         for (var holder : current.furnaceInputs.getOrDefault(stack.itemID,List.of()))
@@ -151,7 +146,7 @@ public final class CraftingPacks {
     public static int requiredHeat(int slot, int original) {
         var candidates = state().furnaceInputs.get(slot);
         if (candidates != null && candidates.getFirst().value().input().isSimple())
-            return Math.max(original, candidates.getFirst().value().definition().heatLevel());
+            return Math.max(original, candidates.getFirst().value().heatLevel());
         var rule = MiteDataMaps.recycling(slot);
         return rule == null || candidates != null ? original : Math.max(original, rule.heatLevel());
     }
@@ -160,7 +155,7 @@ public final class CraftingPacks {
         if (output == null || input == null) return true;
         var smelt = smelt(input);
         int remaining = Math.min(limit, output.getMaxStackSize()) - output.stackSize;
-        if (smelt != null) return smelt.definition().count() <= remaining
+        if (smelt != null) return smelt.resultCount() <= remaining
                 && net.neoforged.neoforge.transfer.item.ItemResource.of(smelt.result()).matches(output);
         var rule = MiteDataMaps.recycling(input.itemID);
         return rule == null || rule.count() <= remaining;
@@ -176,8 +171,8 @@ public final class CraftingPacks {
         Registry.register(RECIPE_TYPE, "minecraft:crafting", RecipeType.CRAFTING);
         Registry.register(RECIPE_TYPE, "minecraft:smelting", RecipeType.SMELTING);
         Registry.register(RECIPE_SERIALIZER, "fish:native_crafting", CraftingRecipe.NATIVE);
-        Registry.register(RECIPE_SERIALIZER, "minecraft:crafting_shaped", CraftingRecipe.SHAPED);
-        Registry.register(RECIPE_SERIALIZER, "minecraft:crafting_shapeless", CraftingRecipe.SHAPELESS);
+        Registry.register(RECIPE_SERIALIZER, "minecraft:crafting_shaped", ShapedRecipe.SERIALIZER);
+        Registry.register(RECIPE_SERIALIZER, "minecraft:crafting_shapeless", ShapelessRecipe.SERIALIZER);
         Registry.register(RECIPE_SERIALIZER, "minecraft:smelting", SmeltingRecipe.SERIALIZER);
         Registry.register(INGREDIENT_TYPES, "neoforge:compound", CompoundIngredient.TYPE);
         Registry.register(INGREDIENT_TYPES, "neoforge:custom_display", CustomDisplayIngredient.TYPE);
@@ -250,7 +245,7 @@ public final class CraftingPacks {
                 : new net.neoforged.neoforge.common.conditions.ConditionalOps<>(com.mojang.serialization.JsonOps.INSTANCE, conditions.registries() instanceof HolderLookup.Provider p ? p : lookup, conditions);
         var disabled = new TreeSet<Identifier>();
         var priorities = RecipePriorityManager.load(resources);
-        var recipes = new TreeMap<Identifier, Source>(priorities.order());
+        var recipes = new TreeMap<Identifier, String>(priorities.order());
         resources.definitions("recipe", enabled, report, ops, session == null && !remote, (id, origin, json) -> {
             limit(json, 0, new int[1]);
             if (!json.has("type")) throw new IllegalArgumentException("Missing recipe type for " + id);
@@ -259,12 +254,12 @@ public final class CraftingPacks {
                 disabled.add(id);
                 return;
             }
-            var serializer = RECIPE_SERIALIZER.getValueOrThrow(Identifier.parse(type));
+            var serializerId = Identifier.parse(type);
             if (details.containsKey(id.toString())) throw new IllegalArgumentException("Duplicate " + id + " also in " + details.get(id.toString()));
             if (!NATIVE.contains(type)) {
                 if (session == null) throw new IllegalArgumentException("Unexpected machine recipe " + type);
-                var value = serializer.codec().codec().parse(ops, json).getOrThrow();
-                if (!(value instanceof Recipe<?> machine) || machine.getSerializer() != serializer
+                var machine = Recipe.DIRECT_CODEC.parse(ops, json).getOrThrow();
+                if (!serializerId.equals(RECIPE_SERIALIZER.getKey(machine.getSerializer()))
                         || machine.getType() == RecipeType.CRAFTING || machine.getType() == RecipeType.SMELTING
                         || RECIPE_TYPE.getKey(machine.getType()) == null)
                     throw new IllegalArgumentException("Invalid machine type or serializer for " + id);
@@ -277,12 +272,11 @@ public final class CraftingPacks {
             for (String field : List.of("experience", "cookingtime", "cooking_time")) {
                 if (json.has(field)) throw new IllegalArgumentException("R196 does not support " + field);
             }
-            var value = (Recipe<?>)serializer.codec().codec().parse(ops, json).getOrThrow();
+            var value = Recipe.DIRECT_CODEC.parse(ops, json).getOrThrow();
             entries.put(id, value);
-            RecipeDefinition definition = value instanceof CraftingRecipe craft ? craft.definition() : ((SmeltingRecipe)value).definition();
-            var canonical = RecipeDefinition.CODEC.encodeStart(ops, definition).getOrThrow();
+            var canonical = Recipe.DIRECT_CODEC.encodeStart(ops, value).getOrThrow();
             if (!canonical.equals(json)) throw new IllegalArgumentException("Unsupported fields or noncanonical recipe");
-            recipes.put(id, new Source(origin, definition));
+            recipes.put(id, origin);
         });
         // Factories resolve tags against this generation. Explicit pack entries take precedence.
         if (!remote) registered.forEach((id, factory) -> {
@@ -290,10 +284,8 @@ public final class CraftingPacks {
             var recipe = Objects.requireNonNull(factory.get());
             if (RECIPE_TYPE.getKey(recipe.getType()) == null || RECIPE_SERIALIZER.getKey(recipe.getSerializer()) == null)
                 throw new IllegalArgumentException("Unregistered recipe type or serializer for " + id);
-            if (recipe instanceof CraftingRecipe crafting && crafting.definition() != null)
-                recipes.put(id, new Source("code", crafting.definition()));
-            else if (recipe instanceof SmeltingRecipe furnace && !furnace.isNative())
-                recipes.put(id, new Source("code", furnace.definition()));
+            if (recipe instanceof NormalCraftingRecipe || recipe instanceof SmeltingRecipe furnace && !furnace.isNative())
+                recipes.put(id, "code");
             else if (recipe.getType() == RecipeType.CRAFTING || recipe.getType() == RecipeType.SMELTING)
                 throw new IllegalArgumentException("Expected a portable crafting or smelting recipe for " + id);
             else if (session == null) return;
@@ -303,24 +295,25 @@ public final class CraftingPacks {
         var smelting = new LinkedHashMap<Integer, List<RecipeHolder<SmeltingRecipe>>>();
         var pending = new ArrayList<Variant>();
         var names = new ArrayList<String>();
-        recipes.forEach((id, source) -> {
+        var results = new HashMap<Identifier,Item>();
+        recipes.forEach((id, origin) -> {
             try {
-                var definition = source.definition();
-                switch (definition) {
-                    case CraftingDefinition craft -> {
-                        var tier = craft.workbenchTier().map(WORKBENCH_TIER::getValueOrThrow).orElse(null);
-                        var value = (CraftingRecipe)entries.get(id);
-                        var choices = Arrays.stream(value.slots()).map(i -> i == null ? List.<Item>of()
-                                : inputs(i, conditions).map(h -> h.value()).toList()).toList();
-                        pending.add(new Variant(id, value, choices, value.result(), tier));
-                    }
-                    case SmeltingDefinition smelt -> { /* indexed with native inputs below */ }
+                var recipe = entries.get(id);
+                var output = recipe.displayResult();
+                if (output.isEmpty() || output.stackSize > output.getMaxStackSize())
+                    throw new IllegalArgumentException("Invalid result for " + id);
+                results.put(id, output.getItem());
+                if (recipe instanceof NormalCraftingRecipe craft) {
+                    var tier = craft.workbenchTier().map(WORKBENCH_TIER::getValueOrThrow).orElse(null);
+                    var choices = Arrays.stream(craft.slots()).map(i -> i == null ? List.<Item>of()
+                            : inputs(i, conditions).map(h -> h.value()).toList()).toList();
+                    pending.add(new Variant(id, craft, choices, output, tier));
                 }
                 details.merge(id.toString(), " priority=" + priorities.priority(id), String::concat);
                 names.add(id.toString());
-                names.add(RecipeDefinition.CODEC.encodeStart(ops, definition).getOrThrow().toString());
+                names.add(Recipe.DIRECT_CODEC.encodeStart(ops, recipe).getOrThrow().toString());
             } catch (RuntimeException error) {
-                throw new IllegalArgumentException("Invalid recipe " + id + " in " + source.origin(), error);
+                throw new IllegalArgumentException("Invalid recipe " + id + " in " + origin, error);
             }
         });
         for (var id : disabled) {
@@ -346,8 +339,6 @@ public final class CraftingPacks {
         var manager = new RecipeManager(all, priorities, properties);
         if (session != null) session.installRecipes(manager, details);
         smelting.replaceAll((key, list) -> List.copyOf(list));
-        var results = new HashMap<Identifier,Item>();
-        recipes.forEach((id, source) -> results.put(id, ITEM.getValueOrThrow(source.definition().result())));
         var craftingIds = new HashSet<Identifier>();
         for (var holder : manager.getAllRecipesFor(RecipeType.CRAFTING)) {
             craftingIds.add(holder.id());

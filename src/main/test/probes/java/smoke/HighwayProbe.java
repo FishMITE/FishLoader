@@ -30,6 +30,15 @@ import net.minecraft.StatList;
 import net.minecraft.core.Registry;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.CraftingBookCategory;
+import net.minecraft.world.item.crafting.ShapedRecipe;
+import net.minecraft.data.recipes.RecipeCategory;
+import net.minecraft.data.recipes.CustomCraftingRecipeBuilder;
+import net.minecraft.world.item.crafting.ShapelessRecipe;
+import net.minecraft.data.recipes.RecipeProvider;
+import net.minecraft.world.item.crafting.SmeltingRecipe;
+import static net.neoforged.neoforge.common.conditions.NeoForgeConditions.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -686,6 +695,71 @@ public final class HighwayProbe {
         var patch = DataComponentPatch.builder().set(DataComponents.MAX_STACK_SIZE, 7)
                 .remove(DataComponents.REPAIR_COST).build();
         var template = new ItemStackTemplate(chip, 3, patch);
+        var recipeKey = ResourceKey.create(Registries.RECIPE, Identifier.parse("example:template_probe"));
+        var explicit = ResourceKey.create(Registries.RECIPE, Identifier.parse("other:explicit"));
+        var scoped = ResourceKey.create(Registries.RECIPE, Identifier.parse("nested:new_chip"));
+        var bootstrap = RecipeProvider.asBootstrap(ctx -> new RecipeProvider(ctx, "example", always()) {
+            @Override protected void buildRecipes() {
+                var input = Ingredient.of(chip);
+                CustomCraftingRecipeBuilder.customCrafting(RecipeCategory.REDSTONE,
+                        (info, book) -> new ShapelessRecipe(info, book, template, java.util.List.of(input)))
+                        .group("custom").save(output, "other:custom");
+                twoByTwoPacker(RecipeCategory.BUILDING_BLOCKS, Item.ingotCopper, chip.value());
+                var builder = shaped(RecipeCategory.TOOLS, template).group("probe").showNotification(false)
+                        .define('C', input).pattern("   ").pattern(" CC").pattern("   ");
+                reject(() -> builder.define('C', input));
+                reject(() -> builder.define(' ', input));
+                reject(() -> builder.pattern("CC"));
+                reject(() -> builder.save(output, "new_chip"));
+                try (var outer = output.withContext(b -> b.forMod("nested").withConditions(modLoaded("peer")))) {
+                    var copy = output.withConditions(itemRegistered(chip.key().identifier()));
+                    try (var inner = outer.withContext(b -> b.forMod(null))) {
+                        builder.save(output, explicit);
+                        builder.save(output, "retained:original");
+                        builder.save(copy);
+                    }
+                }
+                builder.save(output, "ignored:template_probe");
+                reject(() -> new SmeltingRecipe(input, template, 0));
+                reject(() -> new SmeltingRecipe(input, template, 128));
+                output.accept(ResourceKey.create(Registries.RECIPE, Identifier.parse("example:heat")),
+                        new SmeltingRecipe(input, template, 127));
+            }
+        });
+        var cloner = new net.minecraft.core.Cloner.Factory().addCodec(Registries.RECIPE, Recipe.DIRECT_CODEC);
+        var registryPatch = new net.minecraft.core.RegistrySetBuilder().add(Registries.RECIPE, bootstrap)
+                .buildPatch(lookup, lookup, cloner);
+        var recipes = registryPatch.full();
+        var guards = registryPatch.conditionsByRegistry().get(Registries.RECIPE);
+        if (!java.util.List.of(always()).equals(guards.get(recipeKey))
+                || !java.util.List.of(always(), modLoaded("peer")).equals(guards.get(explicit))
+                || !guards.containsKey(ResourceKey.create(Registries.RECIPE, Identifier.parse("retained:original")))
+                || !java.util.List.of(always(), modLoaded("peer"), itemRegistered(chip.key().identifier())).equals(guards.get(scoped)))
+            throw new AssertionError("Recipe scope or condition order " + guards);
+        if (!(recipes.getOrThrow(ResourceKey.create(Registries.RECIPE, Identifier.parse("example:heat"))).value()
+                instanceof SmeltingRecipe smelting) || smelting.heatLevel() != 127 || smelting.resultCount() != 3)
+            throw new AssertionError("Smelting recipe patch");
+        if (!(recipes.getOrThrow(ResourceKey.create(Registries.RECIPE, Identifier.parse("other:custom"))).value()
+                instanceof ShapelessRecipe custom) || custom.category() != CraftingBookCategory.REDSTONE
+                || !custom.group().equals("custom") || !custom.showNotification())
+            throw new AssertionError("Custom crafting factory lost category, group or notification");
+        if (!(recipes.getOrThrow(ResourceKey.create(Registries.RECIPE, Identifier.parse("example:copper_ingot"))).value()
+                instanceof ShapedRecipe packed) || packed.getWidth() != 2 || packed.getHeight() != 2
+                || packed.category() != CraftingBookCategory.BUILDING)
+            throw new AssertionError("Packing recipe lost dimensions or default namespace");
+        var shaped = registryPatch.patches().getOrThrow(recipeKey).value();
+        reject(() -> new net.minecraft.core.RegistrySetBuilder().add(Registries.RECIPE, ctx -> {
+            ctx.register(recipeKey, shaped);
+            ctx.register(recipeKey, shaped);
+        }).buildPatch(lookup, lookup, cloner));
+        var ops = recipes.jsonOps();
+        var recipeHolder = Recipe.CODEC.parse(ops, Recipe.KEY_CODEC.encodeStart(ops, recipeKey).getOrThrow()).getOrThrow();
+        var body = Recipe.DIRECT_CODEC.encodeStart(ops, recipeHolder.value()).getOrThrow().getAsJsonObject();
+        if (!(recipeHolder.value() instanceof ShapedRecipe clone) || clone == shaped || clone.getWidth() != 2
+                || clone.getHeight() != 1 || clone.showNotification() || !clone.group().equals("probe")
+                || clone.category() != CraftingBookCategory.EQUIPMENT || chip.areComponentsBound()
+                || !ItemStackTemplate.CODEC.parse(ops, body.get("result")).getOrThrow().equals(template))
+            throw new AssertionError("Recipe patch changed unbound template, pattern or book info");
         var templates = ResourceKey.<ItemStackTemplate>createRegistryKey(Identifier.parse("example:templates"));
         var entry = ResourceKey.create(templates, Identifier.parse("example:chip"));
         var patched = new net.minecraft.core.RegistrySetBuilder().add(templates, ctx -> {

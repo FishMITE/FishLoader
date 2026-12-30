@@ -9,6 +9,11 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.chunk.*;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
 import net.minecraft.world.level.levelgen.carver.WorldCarver;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.chunk.CarverOutput;
+import net.minecraft.world.level.levelgen.VerticalAnchor;
+import net.minecraft.util.RandomSource;
+import net.minecraft.core.Registry;
 import net.minecraft.world.level.levelgen.densityfunction.DensitySampler;
 import net.minecraft.world.level.levelgen.feature.*;
 import net.minecraft.world.level.levelgen.material.MaterialRules;
@@ -32,20 +37,26 @@ class WorldgenTypeTest {
         public MapCodec<Condition> codec() { return CODEC; }
         public Predicate<MaterialRules.Context> compile() { return c -> true; }
     }
-    record Cave() implements WorldgenTypes.Carver {
+    record Cave() implements WorldCarver {
         static final MapCodec<Cave> CODEC = MapCodec.unit(new Cave());
         public MapCodec<Cave> codec() { return CODEC; }
-        public WorldCarver compile() { return (r,x,z,out) -> out.ellipsoid(x*16+8,8,z*16+8,2,2,-1,null); }
+        @Override public boolean isStartChunk(RandomSource random) { return true; }
+        @Override public boolean carve(VerticalAnchor.Context context, RandomSource random,
+                ChunkPos target, ChunkPos source, CarverOutput out) {
+            if (!source.equals(target)) return false;
+            out.carve(8, 8, 8);
+            return true;
+        }
     }
     record Plant() implements FeatureTypes.Definition<String> {
         static final MapCodec<Plant> CODEC = MapCodec.unit(new Plant());
         public MapCodec<Plant> codec() { return CODEC; }
         public Feature<String> compile(Function<Identifier,String> states) { return (w,r,p) -> true; }
     }
-    record Offset() implements PlacementModifierTypes.Definition<String> {
+    record Offset() implements net.minecraft.world.level.levelgen.placement.RepeatingPlacement {
         static final MapCodec<Offset> CODEC = MapCodec.unit(new Offset());
         public MapCodec<Offset> codec() { return CODEC; }
-        public PlacementModifier<String> compile(Function<Identifier,String> states) { return PlacementModifier.count(1); }
+        public int count(RandomSource random, net.minecraft.core.BlockPos origin) { return 1; }
     }
     record Replace() implements StructureProcessorTypes.Definition<String> {
         static final MapCodec<Replace> CODEC = MapCodec.unit(new Replace());
@@ -75,13 +86,13 @@ class WorldgenTypeTest {
 
     @Test void freezeAndRollback() throws Exception {
         var types = new WorldgenTypes<String>();
+        Registry.register(WorldgenTypeRegistries.CARVER_TYPE, DIM, Cave.CODEC);
+        Registry.register(WorldgenTypeRegistries.PLACEMENT_MODIFIER_TYPE, DIM, Offset.CODEC);
         var registrations = List.<Runnable>of(
                 () -> types.densities.register(DIM,Density.class,MapCodec.unit(new Density())),
                 () -> types.biomes.register(DIM,TestSource.CODEC),
                 () -> types.conditions.register(DIM,Condition.CODEC),
-                () -> types.carvers.register(DIM,Cave.CODEC),
                 () -> types.features.register(DIM,Plant.CODEC),
-                () -> types.modifiers.register(DIM,Offset.CODEC),
                 () -> types.processors.register(DIM,Replace.CODEC),
                 () -> types.placements.register(DIM,Origin.CODEC),
                 () -> types.generators.register(DIM,Flat.CODEC));
@@ -127,14 +138,17 @@ class WorldgenTypeTest {
                 {"structures":[{"structure":"test:demo","weight":1}],"placement":{"type":"test:demo"}}
                 """);
         resources.put("minecraft/worldgen/biome/the_end","""
-                {"features":[["test:demo"]],"carvers":["test:demo"]}
+                {"has_precipitation":false,"temperature":0.5,"downfall":0.5,"effects":{"water_color":"#3f76e4"},
+                 "features":[["test:demo"]],"carvers":["test:demo"]}
                 """);
         for (var e : resources.entrySet()) f.put(e.getKey(),e.getValue());
         try (var session = loader.session(42,WorldgenRandom.Algorithm.LEGACY)) {
             var loaded = session.load(f.packs(),l -> {});
             var snapshot = loaded.snapshot();
-            assertTrue(WorldCarver.mask(42,0,0,new HeightRange(0,32),snapshot.carvers((x,y,z) ->
-                    Identifier.parse("the_end"))).get(8,8,8));
+            assertTrue(org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.WorldgenPipeline.createCarvingMask(
+                    42, ChunkPos.ZERO, new VerticalAnchor.Context(0,32,0),
+                    new org.moddedmite.fishloader.builtin.highway.api.worldgen.HeightRange(0,32), snapshot.carvers((x,y,z) ->
+                    Identifier.parse("the_end"))).getColumn(8,8).isCarved(8));
             assertTrue(snapshot.structures(DIM).isEmpty());
             assertTrue(snapshot.structures().getFirst().placement().isStructureChunk(42,0,0));
             var other = Identifier.parse("test:other");

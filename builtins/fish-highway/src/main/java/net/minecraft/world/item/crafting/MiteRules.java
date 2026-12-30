@@ -194,7 +194,7 @@ public final class MiteRules {
 
     public static int minimumHeat(ItemStack stack) {
         var recipe=org.moddedmite.fishloader.builtin.highway.game.crafting.CraftingPacks.smeltingHolder(stack);
-        return minimumHeat(stack,recipe==null ? 1 : recipe.value().definition().heatLevel());
+        return minimumHeat(stack,recipe==null ? 1 : recipe.value().heatLevel());
     }
     public static int minimumHeat(ItemStack stack,int recipeHeat) {
         int heat=Math.max(recipeHeat,TileEntityFurnace.getHeatLevelRequired(stack.itemID));

@@ -4,6 +4,8 @@ import com.google.gson.*;
 import java.util.*;
 import java.util.function.Function;
 import net.minecraft.resources.Identifier;
+import net.neoforged.neoforge.common.conditions.ConditionalOps;
+import net.neoforged.neoforge.common.conditions.ICondition;
 import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.event.ModelEvent.Model;
 
@@ -119,17 +121,15 @@ final class ModelResolver {
                 }
                 if (loader.toString().equals("neoforge:conditional")) {
                     var ops = org.moddedmite.fishloader.builtin.highway.game.resources.DataFiles.conditions(true);
-                    var tests = new JsonObject();
-                    var conditions = json.has("neoforge:conditions") ? json.get("neoforge:conditions") : json.get("fish:conditions");
+                    var conditions = json.get(ConditionalOps.DEFAULT_CONDITIONS_KEY);
                     if (conditions == null || !conditions.isJsonArray()) throw new IllegalArgumentException("Missing conditions");
-                    tests.add("fish:conditions",conditions);
-                    boolean matched = net.neoforged.neoforge.common.conditions.ICondition.conditionsMatched(ops,tests);
+                    boolean matched = ICondition.conditionsMatched(ops, json);
                     var choice = json.get(matched ? "model" : "fallback");
                     if (choice != null) return choice.isJsonObject() ? load(null,choice.getAsJsonObject(),slots,seen)
                             : load(id(choice.getAsString()),null,slots,seen);
                     if (!matched) return Meshes.empty();
                     var base = json.deepCopy();
-                    for (var field : List.of("loader","fallback","neoforge:conditions","fish:conditions","display","transform")) base.remove(field);
+                    for (var field : List.of("loader","fallback",ConditionalOps.DEFAULT_CONDITIONS_KEY,"display","transform")) base.remove(field);
                     return load(null,base,slots,seen);
                 }
                 if (loader.toString().equals("neoforge:composite")) {

@@ -1,5 +1,6 @@
 package net.minecraft.world.level.storage.loot.functions;
 
+import net.minecraft.util.context.ContextKey;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.MapCodec;
@@ -27,7 +28,7 @@ public final class CopyComponentsFunction extends LootItemConditionalFunction {
         }, s -> s.name);
 
         Source(String name) { this.name = name; }
-        public LootContextParam<?> param() {
+        public ContextKey<?> param() {
             return switch (this) {
                 case BLOCK_ENTITY -> LootContextParams.BLOCK_ENTITY;
                 case THIS -> LootContextParams.THIS_ENTITY;
@@ -94,6 +95,6 @@ public final class CopyComponentsFunction extends LootItemConditionalFunction {
         }
     }
 
-    @Override public Set<LootContextParam<?>> getReferencedContextParams() { return Set.of(source.param()); }
+    @Override public Set<ContextKey<?>> getReferencedContextParams() { return Set.of(source.param()); }
     @Override public LootItemFunctionType<CopyComponentsFunction> getType() { return LootRegistries.COPY_COMPONENTS; }
 }

@@ -3,13 +3,13 @@ package net.minecraft.world.level.levelgen.feature;
 import java.util.HashSet;
 import java.util.Objects;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate;
-import net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider;
+import net.minecraft.world.level.levelgen.blockpredicates.TerrainPredicate;
+import net.minecraft.world.level.levelgen.feature.stateproviders.TerrainStateSampler;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.GenerationRegion;
 
 public record VegetationPatchFeature<S>(int surfaceDirY,
-                                        BlockPredicate<S> replaceable,
-                                        BlockStateProvider<S> groundState,
+                                        TerrainPredicate<S> replaceable,
+                                        TerrainStateSampler<S> groundState,
                                         Feature<S> vegetationFeature,
                                         int depth,
                                         float extraBottomBlockChance,

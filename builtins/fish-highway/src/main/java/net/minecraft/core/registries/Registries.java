@@ -1,5 +1,8 @@
 package net.minecraft.core.registries;
 
+import net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider;
+import net.minecraft.world.level.levelgen.blockpredicates.BlockPredicateType;
+
 import net.minecraft.core.component.predicates.DataComponentPredicate;
 
 import com.mojang.serialization.MapCodec;
@@ -93,6 +96,8 @@ public final class Registries {
     public static final ResourceKey<Registry<net.minecraft.world.inventory.MenuType<?>>> MENU =
             ResourceKey.createRegistryKey(Identifier.parse("minecraft:menu"));
 
+    public static final ResourceKey<Registry<net.minecraft.world.item.crafting.Recipe<?>>> RECIPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("recipe"));
     public static final ResourceKey<Registry<net.minecraft.world.item.crafting.RecipePropertySet>> RECIPE_PROPERTY_SET =
             ResourceKey.createRegistryKey(Identifier.parse("minecraft:recipe_property_set"));
 
@@ -111,6 +116,8 @@ public final class Registries {
     public static final ResourceKey<Registry<Identifier>> CUSTOM_STAT =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("custom_stat"));
 
+    public static final ResourceKey<Registry<org.moddedmite.fishloader.builtin.highway.api.AdvancementDefinition>> ADVANCEMENT =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("advancement"));
     public static final ResourceKey<Registry<net.minecraft.world.level.storage.loot.LootTable>> LOOT_TABLE =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("loot_table"));
     public static final ResourceKey<Registry<net.minecraft.world.level.storage.loot.predicates.LootItemCondition>> PREDICATE =
@@ -143,11 +150,29 @@ public final class Registries {
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("worldgen/biome_source"));
     public static final ResourceKey<Registry<MapCodec<? extends net.minecraft.world.level.levelgen.material.condition.MaterialCondition>>> MATERIAL_CONDITION_TYPE =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("worldgen/material_condition_type"));
-    public static final ResourceKey<Registry<MapCodec<? extends org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenTypes.Carver>>> CARVER_TYPE =
+    public static final ResourceKey<Registry<MapCodec<? extends net.minecraft.util.valueproviders.FloatProvider>>> FLOAT_PROVIDER_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("float_provider_type"));
+    public static final ResourceKey<Registry<net.minecraft.world.level.levelgen.heightproviders.HeightProviderType<?>>> HEIGHT_PROVIDER_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("height_provider_type"));
+    public static final ResourceKey<Registry<MapCodec<? extends net.minecraft.util.valueproviders.IntProvider>>> INT_PROVIDER_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("int_provider_type"));
+    public static final ResourceKey<Registry<net.minecraft.world.level.levelgen.carver.WorldCarver>> CARVER =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("worldgen/carver"));
+    public static final ResourceKey<Registry<MapCodec<? extends net.minecraft.world.level.levelgen.carver.WorldCarver>>> CARVER_TYPE =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("worldgen/carver_type"));
+    public static final ResourceKey<Registry<net.minecraft.world.level.levelgen.data.FeatureData>> FEATURE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("worldgen/feature"));
+    public static final ResourceKey<Registry<net.minecraft.world.level.levelgen.placement.PlacedFeature>> PLACED_FEATURE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("worldgen/placed_feature"));
     public static final ResourceKey<Registry<MapCodec<? extends net.minecraft.world.level.levelgen.feature.FeatureTypes.Definition<net.minecraft.world.level.block.state.BlockState>>>> FEATURE_TYPE =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("worldgen/feature_type"));
-    public static final ResourceKey<Registry<MapCodec<? extends net.minecraft.world.level.levelgen.placement.PlacementModifierTypes.Definition<net.minecraft.world.level.block.state.BlockState>>>> PLACEMENT_MODIFIER_TYPE =
+    public static final ResourceKey<Registry<BlockStateProvider>> BLOCK_STATE_PROVIDER =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("worldgen/block_state_provider"));
+    public static final ResourceKey<Registry<BlockPredicateType<?>>> BLOCK_PREDICATE_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("block_predicate_type"));
+    public static final ResourceKey<Registry<MapCodec<? extends BlockStateProvider>>> BLOCK_STATE_PROVIDER_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("worldgen/block_state_provider_type"));
+    public static final ResourceKey<Registry<MapCodec<? extends net.minecraft.world.level.levelgen.placement.PlacementModifier>>> PLACEMENT_MODIFIER_TYPE =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("worldgen/placement_modifier_type"));
     public static final ResourceKey<Registry<MapCodec<? extends net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorTypes.Definition<net.minecraft.world.level.block.state.BlockState>>>> STRUCTURE_PROCESSOR =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("worldgen/structure_processor"));

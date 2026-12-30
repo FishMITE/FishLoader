@@ -3,7 +3,10 @@ package org.moddedmite.fishloader.builtin.highway.game.datagen;
 import com.mojang.serialization.Codec;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.Consumer;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.core.registries.EmptyTagLookupWrapper;
+import net.minecraft.core.registries.SingleRegistryBootstrap;
+import net.minecraft.core.registries.MultiRegistryBootstrap;
 import net.minecraft.core.*;
 import net.minecraft.data.PackOutput;
 import net.minecraft.data.worldgen.BootstrapContext;
@@ -12,20 +15,34 @@ import net.minecraft.resources.ResourceKey;
 import net.neoforged.neoforge.common.conditions.ICondition;
 import net.neoforged.neoforge.common.data.DatapackBuiltinEntriesProvider;
 import net.neoforged.neoforge.data.event.DatapackRegistryGatherer;
+import net.neoforged.neoforge.data.event.GlobalDatapackRegistryGatherer;
+import org.moddedmite.fishloader.builtin.highway.game.reload.DatapackRegistries;
 
 /** Internal coordinator backing GatherDataRegistryEntriesEvent and GatherDataEvent.subpack. */
 public final class RegistryGathererState {
     private final Map<ResourceKey<?>, Codec<?>> codecs = new LinkedHashMap<>();
-    private final Map<ResourceKey<?>, List<BootstrapEntry<?>>> bootstraps = new LinkedHashMap<>();
+    private Map<ResourceKey<? extends Registry<?>>, Map<ResourceKey<?>, List<ICondition>>> conditions = Map.of();
+    private final RegistrySetBuilder builder = new RegistrySetBuilder();
     private final Map<String, ModRecord> mods = new LinkedHashMap<>();
 
-    private record BootstrapEntry<T>(String modId, Consumer<BootstrapContext<T>> bootstrap) {}
+    private static boolean reloadable(ResourceKey<? extends Registry<?>> key) {
+        return key.equals(Registries.RECIPE) || key.equals(Registries.LOOT_TABLE)
+                || key.equals(Registries.ADVANCEMENT) || DatapackRegistries.INSTANCE.reloadable(key);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Codec<?> codec(ResourceKey<? extends Registry<?>> registryKey) {
+        var key = (ResourceKey<Registry<Object>>) registryKey;
+        return DatapackBuiltinEntriesProvider.builtinCodec(key)
+                .or(() -> DatapackRegistries.INSTANCE.codec(key))
+                .orElseThrow(() -> new IllegalArgumentException("Not a datapack registry: " + key
+                        + ". Declare custom registries in NewDatapackRegistryEvent."));
+    }
 
     private static final class ModRecord {
         final Set<String> namespaces = new LinkedHashSet<>();
         final Set<ResourceKey<?>> registries = new LinkedHashSet<>();
         final Set<ResourceKey<?>> registeredKeys = new LinkedHashSet<>();
-        final Map<ResourceKey<?>, List<ICondition>> conditions = new LinkedHashMap<>();
 
         ModRecord(String modId) {
             namespaces.add(modId);
@@ -36,58 +53,63 @@ public final class RegistryGathererState {
         return mods.computeIfAbsent(modId, ModRecord::new);
     }
 
-    public DatapackRegistryGatherer view(String modId) {
+    public GlobalDatapackRegistryGatherer view(String modId) {
+        return view(modId, Set.of(modId));
+    }
+
+    private GlobalDatapackRegistryGatherer view(String modId, Set<String> namespaces) {
         Objects.requireNonNull(modId, "modId");
         var record = mod(modId);
-        return new DatapackRegistryGatherer() {
+        return new GlobalDatapackRegistryGatherer() {
             @Override
-            public <T> DatapackRegistryGatherer add(ResourceKey<? extends Registry<T>> key, Consumer<BootstrapContext<T>> bootstrap) {
-                @SuppressWarnings("unchecked")
-                var resolved = (Codec<T>) codecs.get(key);
-                if (resolved == null) {
-                    resolved = DatapackBuiltinEntriesProvider.builtinCodec(key)
-                            .orElseThrow(() -> new IllegalArgumentException("No built-in codec for registry " + key + "; pass a Codec explicitly"));
-                }
-                return add(key, resolved, bootstrap);
-            }
-
-            @Override
-            public <T> DatapackRegistryGatherer add(ResourceKey<? extends Registry<T>> key, Codec<T> codec, Consumer<BootstrapContext<T>> bootstrap) {
-                Objects.requireNonNull(key, "key");
-                Objects.requireNonNull(codec, "codec");
-                Objects.requireNonNull(bootstrap, "bootstrap");
-                var existing = codecs.putIfAbsent(key, codec);
-                if (existing != null && existing != codec) {
-                    throw new IllegalArgumentException("Conflicting codec for registry " + key);
-                }
+            public <T> DatapackRegistryGatherer add(ResourceKey<? extends Registry<T>> key, SingleRegistryBootstrap<T> bootstrap) {
+                Objects.requireNonNull(bootstrap);
+                codecs.computeIfAbsent(key, ignored -> codec(key));
                 record.registries.add(key);
-                bootstraps.computeIfAbsent(key, ignored -> new ArrayList<>())
-                        .add(new BootstrapEntry<>(modId, bootstrap));
+                builder.add(key, ctx -> bootstrap.run(tracking(ctx, record, namespaces)));
                 return this;
             }
 
             @Override
-            public DatapackRegistryGatherer withConditions(ResourceKey<?> entryKey, ICondition... conditions) {
-                Objects.requireNonNull(entryKey, "entryKey");
-                record.conditions.computeIfAbsent(entryKey, ignored -> new ArrayList<>())
-                        .addAll(List.of(conditions));
+            public DatapackRegistryGatherer add(MultiRegistryBootstrap bootstrap) {
+                var keys = Set.copyOf(bootstrap.requestedRegistries());
+                if (keys.stream().map(RegistryGathererState::reloadable).distinct().count() > 1)
+                    throw new IllegalArgumentException("Requested registries must all be in the same layer: " + keys);
+                var requested = new LinkedHashMap<ResourceKey<?>, Codec<?>>();
+                for (var key : keys) requested.put(key, codec(key));
+                codecs.putAll(requested);
+                record.registries.addAll(keys);
+                builder.add(new MultiRegistryBootstrap() {
+                    public Set<ResourceKey<? extends Registry<?>>> requestedRegistries() { return keys; }
+
+                    public void run(BootstrapGetter getter) {
+                        bootstrap.run(new BootstrapGetter() {
+                            public <T> BootstrapContext<T> get(ResourceKey<? extends Registry<T>> key) {
+                                if (!keys.contains(key)) throw new IllegalArgumentException("Undeclared registry " + key);
+                                return tracking(getter.get(key), record, namespaces);
+                            }
+                        });
+                    }
+                });
                 return this;
             }
 
             @Override
             public DatapackRegistryGatherer gatherFor(String extraModId, String... moreModIds) {
-                addNamespace(record, extraModId);
-                for (var more : moreModIds) addNamespace(record, more);
-                return this;
+                var selected = new LinkedHashSet<String>();
+                addNamespace(selected, extraModId);
+                for (var more : moreModIds) addNamespace(selected, more);
+                record.namespaces.addAll(selected);
+                return view(modId, Set.copyOf(selected));
             }
         };
     }
 
-    private static void addNamespace(ModRecord record, String namespace) {
+    private static void addNamespace(Set<String> namespaces, String namespace) {
         if (namespace == null || namespace.isEmpty() || !Identifier.isValidNamespace(namespace)) {
             throw new IllegalArgumentException("Invalid namespace: " + namespace);
         }
-        record.namespaces.add(namespace);
+        namespaces.add(namespace);
     }
 
     public HolderLookup.Provider build() {
@@ -95,18 +117,21 @@ public final class RegistryGathererState {
     }
 
     public HolderLookup.Provider build(HolderLookup.Provider parent) {
-        var builder = new RegistrySetBuilder();
-        for (var entry : bootstraps.entrySet()) {
-            addToBuilder(builder, entry.getKey(), entry.getValue());
-        }
-        if (parent.listRegistryKeys().noneMatch(bootstraps::containsKey)) return builder.build(parent);
+        if (codecs.isEmpty()) return parent;
 
         // A subpack extending an existing table needs a patch. Its inherited entries
         // are available for references but do not belong to the subpack output.
-        var context = HolderLookup.Provider.create(parent.listRegistries().filter(r -> !bootstraps.containsKey(r.key())));
+        var context = HolderLookup.Provider.create(parent.listRegistries().filter(r -> !codecs.containsKey(r.key())));
         var cloners = new Cloner.Factory();
         codecs.forEach((key, codec) -> addCloner(cloners, key, codec));
-        return builder.buildPatch(context, parent, cloners).full();
+        var patch = builder.buildPatch(EmptyTagLookupWrapper.wrap(context), parent, cloners);
+        for (var table : patch.patches().listRegistries().filter(r -> codecs.containsKey(r.key())).toList()) {
+            table.listElements().filter(holder -> !holder.isBound()).findFirst().ifPresent(holder -> {
+                throw new IllegalStateException("No value registered for " + holder.key());
+            });
+        }
+        conditions = patch.patchesWithConditions().conditionsByRegistry();
+        return patch.full();
     }
 
     @SuppressWarnings("unchecked")
@@ -114,49 +139,41 @@ public final class RegistryGathererState {
         factory.addCodec((ResourceKey<Registry<T>>) key, codec);
     }
 
-    @SuppressWarnings("unchecked")
-    private <T> void addToBuilder(RegistrySetBuilder builder, ResourceKey<?> key, List<BootstrapEntry<?>> entries) {
-        var regKey = (ResourceKey<Registry<T>>) key;
-        builder.add(regKey, ctx -> {
-            for (var entry : entries) {
-                var record = mod(entry.modId());
-                var typed = (BootstrapEntry<T>) entry;
-                typed.bootstrap().accept(new BootstrapContext<>() {
-                    @Override
-                    public Holder.Reference<T> register(ResourceKey<T> name, T value) {
-                        return register(name, value, new ICondition[0]);
-                    }
-
-                    @Override
-                    public Holder.Reference<T> register(ResourceKey<T> name, T value, ICondition... conditions) {
-                        var ref = ctx.register(name, value, conditions);
-                        if (conditions.length > 0) record.conditions.put(name, List.of(conditions));
-                        record.registeredKeys.add(name);
-                        return ref;
-                    }
-
-                    @Override
-                    public <U> net.minecraft.core.HolderGetter<U> lookup(ResourceKey<? extends Registry<? extends U>> registry) {
-                        return ctx.lookup(registry);
-                    }
-
-                    @Override
-                    public <U> java.util.stream.Stream<Holder.Reference<U>> listContextElements(ResourceKey<? extends Registry<? extends U>> key) {
-                        return ctx.listContextElements(key);
-                    }
-
-                    @Override
-                    public <U> Optional<HolderLookup<U>> holderLookup(ResourceKey<? extends Registry<? extends U>> key) {
-                        return ctx.holderLookup(key);
-                    }
-                });
+    private static <T> BootstrapContext<T> tracking(BootstrapContext<T> ctx, ModRecord record, Set<String> namespaces) {
+        return new BootstrapContext<>() {
+            @Override
+            public Holder.Reference<T> register(ResourceKey<T> name, T value) {
+                return register(name, value, new ICondition[0]);
             }
-        });
+
+            @Override
+            public Holder.Reference<T> register(ResourceKey<T> name, T value, ICondition... conditions) {
+                var ref = ctx.register(name, value, conditions);
+                if (!namespaces.contains(name.identifier().getNamespace())) return ref;
+                record.registeredKeys.add(name);
+                return ref;
+            }
+
+            @Override
+            public <U> net.minecraft.core.HolderGetter<U> lookup(ResourceKey<? extends Registry<? extends U>> registry) {
+                return ctx.lookup(registry);
+            }
+
+            @Override
+            public <U> java.util.stream.Stream<Holder.Reference<U>> listContextElements(ResourceKey<? extends Registry<? extends U>> key) {
+                return ctx.listContextElements(key);
+            }
+
+            @Override
+            public <U> Optional<HolderLookup<U>> holderLookup(ResourceKey<? extends Registry<? extends U>> key) {
+                return ctx.holderLookup(key);
+            }
+        };
     }
 
     public boolean hasEntries(String modId) {
         var record = mods.get(modId);
-        return record != null && (!record.registeredKeys.isEmpty() || !record.conditions.isEmpty());
+        return record != null && !record.registeredKeys.isEmpty();
     }
 
     @SuppressWarnings("unchecked")
@@ -168,7 +185,10 @@ public final class RegistryGathererState {
             var codec = (Codec<Object>) codecs.get(regKey);
             provider.add(key, codec);
         }
-        record.conditions.forEach((key, guards) -> provider.withConditions(key, guards.toArray(ICondition[]::new)));
+        for (var key : record.registeredKeys) {
+            var guards = conditions.getOrDefault(key.registryKey(), Map.of()).get(key);
+            if (guards != null) provider.withConditions(key, guards.toArray(ICondition[]::new));
+        }
         return provider;
     }
 }

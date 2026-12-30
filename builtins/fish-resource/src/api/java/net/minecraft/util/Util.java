@@ -35,4 +35,24 @@ public class Util {
             return DataResult.success(list);
         }
     }
+    public static <T> boolean isSymmetrical(int width, int height, List<T> ingredients) {
+        if (width == 1) {
+            return true;
+        }
+
+        int centerX = width / 2;
+
+        for (int y = 0; y < height; y++) {
+            for (int leftX = 0; leftX < centerX; leftX++) {
+                int rightX = width - 1 - leftX;
+                T left = ingredients.get(leftX + y * width);
+                T right = ingredients.get(rightX + y * width);
+                if (!left.equals(right)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
 }

@@ -1,6 +1,0 @@
-{
-  "type": "fish:add_features",
-  "biomes": "#probe:plains",
-  "features": "probe:marker",
-  "step": "raw_generation"
-}

@@ -19,6 +19,8 @@ public final class VerifyRegion {
             "water",0x268ddb,"marker",0xe5a842,"log",0x884523,"leaf",0x53924a,"ore",0xb49999);
 
     public static void main(String[] args) throws IOException {
+        org.moddedmite.fishloader.builtin.highway.game.registry.RegistryBootstrap.beginDataGeneration(() ->
+                SymmetricPair.register(org.moddedmite.fishloader.api.event.ModEvents.get("highway_example")));
         var snapshot = PackCheck.packs().reload(123,WorldgenRandom.Algorithm.XOROSHIRO,List.of(Path.of(args[0])));
         var output = Files.createDirectories(Path.of(args[1]));
         var range = snapshot.settings(id("wet")).heights();

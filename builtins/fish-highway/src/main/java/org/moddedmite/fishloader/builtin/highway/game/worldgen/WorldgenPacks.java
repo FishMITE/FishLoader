@@ -11,7 +11,6 @@ import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.Worldge
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.terrain.MaterialConditionTypes;
 
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorTypes;
-import net.minecraft.world.level.levelgen.placement.PlacementModifierTypes;
 import net.minecraft.world.level.levelgen.feature.FeatureTypes;
 
 import com.google.gson.*;
@@ -30,6 +29,10 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.function.*;
 import net.minecraft.core.*;
+import net.minecraft.core.BlockPos;
+import net.neoforged.neoforge.common.world.BiomeGenerationSettingsBuilder;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.neoforged.neoforge.registries.RegistryBuilder;
 import net.neoforged.neoforge.registries.datamaps.DataMapType;
 import org.moddedmite.fishloader.builtin.highway.api.DataMapLayers;
 import net.minecraft.resources.*;
@@ -43,8 +46,7 @@ import net.minecraft.world.level.levelgen.feature.*;
 import net.minecraft.world.level.levelgen.carver.*;
 import net.minecraft.world.level.levelgen.material.MaterialRules;
 import net.minecraft.world.level.levelgen.material.rule.OreVeinRule;
-import net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate;
-import net.minecraft.world.level.levelgen.heightproviders.HeightProvider;
+import net.minecraft.world.level.levelgen.blockpredicates.TerrainPredicate;
 import net.minecraft.world.level.levelgen.structure.StructureSet;
 import net.minecraft.world.level.levelgen.structure.placement.StructurePlacement;
 import net.minecraft.world.level.levelgen.structure.pools.JigsawPlacement;
@@ -137,7 +139,7 @@ public final class WorldgenPacks<S> {
                     structures(dimension),features,blockInfo);
         }
 
-        public WorldCarver.Sources carvers(NoiseBiomeResolver<Identifier> source) {
+        public WorldgenPipeline.CarverSources carvers(NoiseBiomeResolver<Identifier> source) {
             return (x,z) -> require(biomeCarvers,source.getNoiseBiome(x*4,0,z*4));
         }
         public Snapshot {
@@ -176,7 +178,7 @@ public final class WorldgenPacks<S> {
             var heights = region.heights();
             var builder = config.builder(palette,(x,y,z) -> source.getNoiseBiome(x >> 2,y >> 2,z >> 2),lavaLevel);
             var pipeline = new WorldgenPipeline<>(seed,region,source,builder,
-                    (x,z) -> require(carvers,source.getNoiseBiome(x*4,0,z*4)),structures,features,config.heights(),
+                    (x,z) -> require(carvers,source.getNoiseBiome(x*4,0,z*4)),structures,features,config.settings().anchorContext(),
                     c -> biomeSource.createResolverForChunk(sampler,c.x()*4,heights.getMinSectionY()*4,c.z()*4,
                             4,heights.getSectionsCount()*4,4));
             if (blockInfo != null) pipeline.withBlockInfo(blockInfo);
@@ -189,11 +191,9 @@ public final class WorldgenPacks<S> {
     private final DensityTypes densityTypes;
     private final Map<Identifier,StructureTemplate<S>> templates;
     private final Codec<StructureProcessorTypes.Definition<S>> processorTypes;
-    private final Codec<PlacementModifierTypes.Definition<S>> modifierTypes;
     private final Codec<FeatureTypes.Definition<S>> featureTypes;
     private final Codec<MaterialCondition> conditions;
     private final Codec<BiomeLibrary.Definition> biomeTypes;
-    private final Codec<WorldgenTypes.Carver> carverTypes;
     private final Codec<WorldgenTypes.Placement> placementTypes;
     private final Codec<WorldgenTypes.Generator<S>> generatorTypes;
     private volatile Snapshot<S> current;
@@ -293,26 +293,20 @@ public final class WorldgenPacks<S> {
     public WorldgenPacks(Function<Identifier,S> states, Supplier<DensityTypes> types,
                          Map<Identifier,StructureTemplate<S>> templates, MaterialConditionTypes conditions,
                          FeatureTypes<S> features) {
-        this(states,types,templates,conditions,features,new PlacementModifierTypes<>());
+        this(states,types,templates,conditions,features,new StructureProcessorTypes<>());
     }
 
     public WorldgenPacks(Function<Identifier,S> states, Supplier<DensityTypes> types,
                          Map<Identifier,StructureTemplate<S>> templates, MaterialConditionTypes conditions,
-                         FeatureTypes<S> features, PlacementModifierTypes<S> modifiers) {
-        this(states,types,templates,conditions,features,modifiers,new StructureProcessorTypes<>());
+                         FeatureTypes<S> features, StructureProcessorTypes<S> processors) {
+        this(states,types,templates,conditions,features,processors,new BiomeLibrary.Types());
     }
 
     public WorldgenPacks(Function<Identifier,S> states, Supplier<DensityTypes> types,
                          Map<Identifier,StructureTemplate<S>> templates, MaterialConditionTypes conditions,
-                         FeatureTypes<S> features, PlacementModifierTypes<S> modifiers, StructureProcessorTypes<S> processors) {
-        this(states,types,templates,conditions,features,modifiers,processors,new BiomeLibrary.Types());
-    }
-
-    public WorldgenPacks(Function<Identifier,S> states, Supplier<DensityTypes> types,
-                         Map<Identifier,StructureTemplate<S>> templates, MaterialConditionTypes conditions,
-                         FeatureTypes<S> features, PlacementModifierTypes<S> modifiers, StructureProcessorTypes<S> processors,
+                         FeatureTypes<S> features, StructureProcessorTypes<S> processors,
                          BiomeLibrary.Types biomeTypes) {
-        this(states,templates,new WorldgenTypes<>(types.get(),biomeTypes,conditions,features,modifiers,processors));
+        this(states,templates,new WorldgenTypes<>(types.get(),biomeTypes,conditions,features,processors));
     }
 
     public WorldgenPacks(Function<Identifier,S> states,Map<Identifier,StructureTemplate<S>> templates,WorldgenTypes<S> types) {
@@ -327,10 +321,8 @@ public final class WorldgenPacks<S> {
         this.templateStates = Objects.requireNonNull(templateStates);
         this.biomeTypes = types.biomes.freeze();
         this.processorTypes = types.processors.freeze();
-        this.modifierTypes = types.modifiers.freeze();
         this.featureTypes = types.features.freeze();
         this.conditions = types.conditions.freeze();
-        this.carverTypes = types.carvers.freeze();
         this.placementTypes = types.placements.freeze();
         this.generatorTypes = types.generators.freeze();
         this.templates = Map.copyOf(templates);
@@ -617,7 +609,30 @@ public final class WorldgenPacks<S> {
                         .optionalFieldOf("tags", Map.of()).forGetter(SavedPack::tags)
         ).apply(i,SavedPack::new));
 
+        private Map<Type<?>, Map<Identifier, Document>> documents() throws IOException {
+            var files = new LinkedHashMap<Type<?>,Map<Identifier,Document>>();
+            var unknown = new HashSet<>(registries.keySet());
+            for (var type : TYPES) {
+                var id = type.key().identifier();
+                unknown.remove(id);
+                var documents = new TreeMap<Identifier,Document>(Comparator.comparing(Identifier::toString));
+                registries.getOrDefault(id,Map.of()).forEach((key,node) ->
+                        documents.put(key,new Document(Path.of("saved-worldgen"),node.json())));
+                files.put(type,documents);
+            }
+            if (!unknown.isEmpty()) throw new IOException("Unknown saved worldgen registries "+unknown);
+            return files;
+        }
+
         public <V> V get(Type<V> type,Identifier id) {
+            // Dimension layout is read before missing-codec checks, so keep those metadata reads independent.
+            if (type != LEVEL_STEM && type != DIMENSION_TYPE && type != SETTINGS) {
+                try {
+                    return lookup(documents(), HighwayResourceManager.worldgenTags(tags)).registryOrThrow(type.key()).getValueOrThrow(id);
+                } catch (IOException e) {
+                    throw new java.io.UncheckedIOException(e);
+                }
+            }
             var node = registries.getOrDefault(type.key().identifier(),Map.of()).get(id);
             if (node==null) throw new IllegalArgumentException("Missing "+type.key()+" "+id);
             return type.codec().parse(JsonOps.INSTANCE,node.json()).getOrThrow(IllegalArgumentException::new);
@@ -697,17 +712,32 @@ public final class WorldgenPacks<S> {
             if (miss.isPresent()) return miss;
         }
         for (var node : saved.registries().getOrDefault(CARVER.key().identifier(), Map.of()).values()) {
-            var id = Identifier.parse(node.json().getAsJsonObject().get("type").getAsString());
-            if (!types.carvers.supports(id)) return Optional.of("carver " + id);
+            var missing = findMissingCarver(node.json());
+            if (missing.isPresent()) return missing;
+        }
+        for (var node : saved.registries().getOrDefault(BLOCK_STATE_PROVIDER.key().identifier(), Map.of()).values()) {
+            var missing = findMissingProvider(node.json());
+            if (missing.isPresent()) return missing;
         }
         for (var node : saved.registries().getOrDefault(FEATURE.key().identifier(), Map.of()).values()) {
-            var id = Identifier.parse(node.json().getAsJsonObject().get("type").getAsString());
-            if (!types.features.supports(id)) return Optional.of("feature " + id);
+            var missing = findMissingFeature(node.json(), types);
+            if (missing.isPresent()) return missing;
         }
         for (var node : saved.registries().getOrDefault(PLACED.key().identifier(), Map.of()).values()) {
-            for (var el : node.json().getAsJsonObject().getAsJsonArray("placement")) {
-                var id = Identifier.parse(el.getAsJsonObject().get("type").getAsString());
-                if (!types.modifiers.supports(id)) return Optional.of("placement modifier " + id);
+            var missing = findMissingPlacement(node.json(), types);
+            if (missing.isPresent()) return missing;
+        }
+        for (var node : saved.registries().getOrDefault(BIOME.key().identifier(), Map.of()).values()) {
+            var biome = node.json().getAsJsonObject();
+            var missing = findMissingCarver(biome.get("carvers"));
+            if (missing.isPresent()) return missing;
+            if (!biome.has("features")) continue;
+            for (var step : biome.getAsJsonArray("features")) {
+                if (!step.isJsonArray()) continue; // Named sets refer to registry entries checked above.
+                for (var placement : step.getAsJsonArray()) {
+                    missing = findMissingPlacement(placement, types);
+                    if (missing.isPresent()) return missing;
+                }
             }
         }
         for (var node : saved.registries().getOrDefault(PROCESSORS.key().identifier(), Map.of()).values()) {
@@ -730,6 +760,108 @@ public final class WorldgenPacks<S> {
         for (var node : saved.registries().getOrDefault(MATERIAL_CONDITION.key().identifier(), Map.of()).values()) {
             var miss = findMissingCondition(node.json(), types);
             if (miss.isPresent()) return miss;
+        }
+        return Optional.empty();
+    }
+
+    // Inspect only dispatch fields. A plain state has an id, and a holder reference is checked in its own entry.
+    private static Optional<String> findMissingProvider(JsonElement element) {
+        if (element == null || !element.isJsonObject()) return Optional.empty();
+        var provider = element.getAsJsonObject();
+        if (!provider.has("type")) return Optional.empty();
+        var id = Identifier.parse(provider.get("type").getAsString());
+        if (!BuiltInRegistries.BLOCK_STATE_PROVIDER_TYPE.containsKey(id)) return Optional.of("block state provider " + id);
+        switch (id.toString()) {
+            case "minecraft:copy_properties", "minecraft:randomized_int" -> {
+                return findMissingProvider(provider.get("source"));
+            }
+            case "minecraft:rotated" -> {
+                return findMissingProvider(provider.get("state"));
+            }
+            case "minecraft:rule_based" -> {
+                for (var entry : provider.getAsJsonArray("rules")) {
+                    var rule = entry.getAsJsonObject();
+                    var missing = findMissingPredicate(rule.getAsJsonObject("if_true"));
+                    if (missing.isPresent()) return missing;
+                    missing = findMissingProvider(rule.get("then"));
+                    if (missing.isPresent()) return missing;
+                }
+                return findMissingProvider(provider.get("fallback"));
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<String> findMissingPredicate(JsonObject predicate) {
+        var id = Identifier.parse(predicate.get("type").getAsString());
+        if (!BuiltInRegistries.BLOCK_PREDICATE_TYPE.containsKey(id)) return Optional.of("block predicate " + id);
+        switch (id.toString()) {
+            case "minecraft:not" -> { return findMissingPredicate(predicate.getAsJsonObject("predicate")); }
+            case "minecraft:volume_match" -> { return findMissingPredicate(predicate.getAsJsonObject("match")); }
+            case "minecraft:all_of", "minecraft:any_of" -> {
+                for (var child : predicate.getAsJsonArray("predicates")) {
+                    var missing = findMissingPredicate(child.getAsJsonObject());
+                    if (missing.isPresent()) return missing;
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<String> findMissingFeature(JsonElement element, WorldgenTypes<?> types) {
+        if (element == null || !element.isJsonObject()) return Optional.empty();
+        var feature = element.getAsJsonObject();
+        var id = Identifier.parse(feature.get("type").getAsString());
+        if (!types.features.supports(id)) return Optional.of("feature " + id);
+        if (id.equals(Identifier.withDefaultNamespace("vegetation_patch")))
+            return findMissingPlacement(feature.get("vegetation_feature"), types);
+        String field = switch (id.toString()) {
+            case "minecraft:sequence", "minecraft:simple_random_selector" -> "";
+            case "minecraft:random_selector" -> "feature";
+            case "minecraft:weighted_random_selector" -> "data";
+            default -> null;
+        };
+        if (field == null) return Optional.empty();
+        var children = feature.get("features");
+        if (!children.isJsonArray()) return findMissingPlacement(children, types);
+        for (var child : children.getAsJsonArray()) {
+            var missing = findMissingPlacement(field.isEmpty() ? child : child.getAsJsonObject().get(field), types);
+            if (missing.isPresent()) return missing;
+        }
+        return findMissingPlacement(feature.get("default"), types);
+    }
+
+    private static Optional<String> findMissingCarver(JsonElement element) {
+        if (element == null || element.isJsonPrimitive()) return Optional.empty();
+        if (element.isJsonArray()) {
+            for (var entry : element.getAsJsonArray()) {
+                var missing = findMissingCarver(entry);
+                if (missing.isPresent()) return missing;
+            }
+        } else if (element.isJsonObject() && element.getAsJsonObject().has("type")) {
+            var id = Identifier.parse(element.getAsJsonObject().get("type").getAsString());
+            if (!WorldgenTypeRegistries.CARVER_TYPE.containsKey(id)) return Optional.of("carver " + id);
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<String> findMissingPlacement(JsonElement element, WorldgenTypes<?> types) {
+        if (element == null || !element.isJsonObject()) return Optional.empty();
+        var placement = element.getAsJsonObject();
+        var missing = findMissingFeature(placement.get("feature"), types);
+        if (missing.isPresent() || !placement.has("placement")) return missing;
+        return findMissingModifier(placement.getAsJsonArray("placement"));
+    }
+
+    private static Optional<String> findMissingModifier(JsonArray modifiers) {
+        for (var element : modifiers) {
+            var modifier = element.getAsJsonObject();
+            var id = Identifier.parse(modifier.get("type").getAsString());
+            if (!WorldgenTypeRegistries.PLACEMENT_MODIFIER_TYPE.containsKey(id)) return Optional.of("placement modifier " + id);
+            if (id.equals(Identifier.withDefaultNamespace("randomly_selected"))) {
+                var missing = findMissingModifier(modifier.getAsJsonArray("placements"));
+                if (missing.isPresent()) return missing;
+            }
         }
         return Optional.empty();
     }
@@ -798,17 +930,7 @@ public final class WorldgenPacks<S> {
     }
 
     public Snapshot<S> restore(long seed, WorldgenRandom.Algorithm algorithm, SavedPack saved) throws IOException {
-        var files = new LinkedHashMap<Type<?>,Map<Identifier,Document>>();
-        var unknown = new HashSet<>(saved.registries.keySet());
-        for (var type : TYPES) {
-            var id = type.key().identifier();
-            unknown.remove(id);
-            var documents = new TreeMap<Identifier,Document>(Comparator.comparing(Identifier::toString));
-            saved.registries.getOrDefault(id,Map.of()).forEach((key,node) ->
-                    documents.put(key,new Document(Path.of("saved-worldgen"),node.json())));
-            files.put(type,documents);
-        }
-        if (!unknown.isEmpty()) throw new IOException("Unknown saved worldgen registries "+unknown);
+        var files = saved.documents();
         var binary = new LinkedHashMap<Identifier,TemplateSource<S>>();
         saved.templates.forEach((id,data) -> binary.put(id,states ->
                 TemplateNbt.read(new java.io.ByteArrayInputStream(Base64.getDecoder().decode(data)),states)));
@@ -821,9 +943,27 @@ public final class WorldgenPacks<S> {
     }
 
     private static HolderLookup.Provider lookup(Map<Type<?>,Map<Identifier,Document>> files, ResourceManager tags) {
-        var registries = new ArrayList<Registry<?>>();
-        for (var type : TYPES) registries.add(load(type, files.get(type), tags));
-        return HolderLookup.Provider.create(registries.toArray(Registry<?>[]::new));
+        // Reserve every selected key before decoding any holder, including forward references.
+        var pending = new ArrayList<PendingRegistry<?>>();
+        for (var type : TYPES) pending.add(new PendingRegistry<>(type, files.get(type)));
+        var lookup = HolderLookup.Provider.create(pending.stream().map(PendingRegistry::registry));
+        var combined = lookup.withFallback(HolderLookup.Provider.builtins());
+        // Biomes and nested features may reference tags before their contents are bound.
+        var ops = RegistryOps.create(JsonOps.INSTANCE, new HolderGetter.Provider() {
+            @Override
+            public <T> Optional<? extends HolderGetter<T>> lookup(ResourceKey<? extends Registry<? extends T>> key) {
+                var result = combined.lookup(key);
+                if (key.equals(PLACED.key()) || key.equals(CARVER.key())) return result.map(r -> ((WritableRegistry<T>) r).createRegistrationLookup());
+                return result;
+            }
+        });
+        for (var plan : pending) plan.decode(ops);
+        try {
+            for (var plan : pending) plan.bind(tags);
+        } catch (IllegalStateException e) {
+            throw new IllegalArgumentException("Invalid worldgen registry references: " + e.getMessage(), e);
+        }
+        return lookup;
     }
 
     private Snapshot<S> decode(long seed, WorldgenRandom.Algorithm algorithm,
@@ -849,7 +989,7 @@ public final class WorldgenPacks<S> {
         final long effectiveSeed = seed;
         var noises = sources(lookup,NOISE,files.get(NOISE));
         var functions = sources(lookup,DENSITY,files.get(DENSITY));
-        var bindings = new LinkedHashMap<NoiseSettings,DensityLibrary.Snapshot>();
+        var bindings = new LinkedHashMap<VerticalAnchor.Context,DensityLibrary.Snapshot>();
         // Validate unreferenced density functions even when the pack has no terrain settings.
         var shared = !files.get(SETTINGS).isEmpty() ? null
                 : new DensityLibrary(densityTypes).reload(effectiveSeed,algorithm,noises,functions);
@@ -858,8 +998,8 @@ public final class WorldgenPacks<S> {
         var savedConditions = new LinkedHashMap<Identifier, JsonElement>();
         files.get(MATERIAL_CONDITION).forEach((id, doc) -> savedConditions.put(id, doc.body()));
         var terrain = resolve(lookup,SETTINGS,files.get(SETTINGS),s -> {
-            var graph = shared != null ? shared : bindings.computeIfAbsent(s.noise(),noise -> {
-                var registry = densityTypes.forRange(new HeightRange(noise.minY(),noise.height()));
+            var graph = shared != null ? shared : bindings.computeIfAbsent(s.anchorContext(),context -> {
+                var registry = densityTypes.forRange(context);
                 return new DensityLibrary(registry).reload(effectiveSeed,algorithm,noises,functions);
             });
             return terrain(s,graph,files.get(BIOME).keySet(),savedRules,savedConditions);
@@ -870,24 +1010,24 @@ public final class WorldgenPacks<S> {
         for (var entry : binary.entrySet()) availableTemplates.put(entry.getKey(),entry.getValue().load(templateStates));
         availableTemplates.putAll(resolve(lookup,TEMPLATE,files.get(TEMPLATE),this::template));
         var processors = resolve(lookup,PROCESSORS,files.get(PROCESSORS),this::compileProcessors);
-        var features = resolveFeatures(lookup,files.get(FEATURE),availableTemplates,processors);
-        var placed = resolve(lookup,PLACED,files.get(PLACED),p -> new PlacedFeature<>(
-                require(features,p.feature()),p.placement().stream().map(this::modifier).toList()));
-        var carvers = resolve(lookup,CARVER,files.get(CARVER),this::carver);
+        var binding = new FeatureBinding(lookup, availableTemplates, processors);
+        resolve(lookup, FEATURE, files.get(FEATURE), binding::bind);
+        resolve(lookup, PLACED, files.get(PLACED), binding::placement);
+        var placed = lookup.registryOrThrow(PLACED.key());
+        var carvers = lookup.registryOrThrow(CARVER.key());
         var byBiome = new LinkedHashMap<Identifier,List<WorldCarver>>();
-        var biomes = resolve(lookup,BIOME,files.get(BIOME),b -> {
-            for (int i = 0; i < b.features().size(); i++)
-                checkReferences(placed,b.features().get(i),"$.features["+i+"]");
-            checkReferences(carvers,b.carvers(),"$.carvers");
-            return b;
-        });
+        var biomes = resolve(lookup, BIOME, files.get(BIOME), Function.identity());
         var origins = new LinkedHashSet<String>();
-        biomes.replaceAll((id, biome) -> applyEdits(id, biome, biomePlans.apply(id), placed.keySet(), carvers.keySet(), origins));
+        biomes.replaceAll((id, biome) -> applyEdits(id, biome, biomePlans.apply(id), placed, carvers, origins));
         var steps = new ArrayList<FeatureSorter.Step<S,Identifier>>();
         biomes.forEach((id,b) -> {
-            byBiome.put(id,b.carvers().stream().map(carvers::get).toList());
-            for (int i = 0; i < b.features().size(); i++)
-                steps.add(new FeatureSorter.Step<>(id,i,b.features().get(i).stream().map(placed::get).toList()));
+            var settings = b.getGenerationSettings();
+            var caves = new ArrayList<WorldCarver>();
+            settings.getCarvers().forEach(holder -> caves.add(holder.value()));
+            byBiome.put(id, List.copyOf(caves));
+            for (int i = 0; i < settings.features().size(); i++)
+                steps.add(new FeatureSorter.Step<>(id, i, settings.features().get(i).stream()
+                        .map(holder -> binding.placement(holder.value())).toList()));
         });
         var library = new BiomeLibrary<>(biomes,sources(lookup,PARAMETERS,files.get(PARAMETERS)),biomeTypes);
         var dimensions = resolve(lookup,DIMENSION_TYPE,files.get(DIMENSION_TYPE),type -> {
@@ -947,28 +1087,29 @@ public final class WorldgenPacks<S> {
         return new Snapshot<>(lookup,density,library,sorter,terrain,sets,byBiome,generators,blockInfo,seedOverrides);
     }
 
-    static Biome applyEdits(Identifier id, Biome original, BiomeEdits.Plan plan, Set<Identifier> placed,
-                            Set<Identifier> carvers, Set<String> origins) {
+    static Biome applyEdits(Identifier id, Biome original, BiomeEdits.Plan plan, Registry<PlacedFeature> placed,
+                            Registry<WorldCarver> carvers, Set<String> origins) {
         if (plan.features().isEmpty() && plan.carvers().isEmpty()) return original;
-        var steps = new ArrayList<List<Identifier>>();
-        for (var step : original.features()) steps.add(new ArrayList<>(step));
+        var settings = original.getGenerationSettings();
+        var builder = new BiomeGenerationSettingsBuilder(settings);
+        int stepCount = settings.features().size();
         for (var edit : plan.features()) {
             origins.add(edit.origin());
-            if (!edit.add() && edit.step() >= steps.size()) continue;
-            while (steps.size() <= edit.step()) steps.add(new ArrayList<>());
-            edit(id, steps.get(edit.step()), edit, placed);
+            if (!edit.add() && edit.step() >= stepCount) continue;
+            stepCount = Math.max(stepCount, edit.step() + 1);
+            edit(id, builder.getFeatures(GenerationStep.Decoration.values()[edit.step()]), edit, placed);
         }
-        var caves = new ArrayList<>(original.carvers());
-        for (var edit : plan.carvers()) edit(id, caves, edit, carvers);
-        return new Biome(steps, caves);
+        for (var edit : plan.carvers()) edit(id, builder.getCarvers(), edit, carvers);
+        return new Biome(original.climateSettings(), original.getAttributes(), original.getSpecialEffects(), builder.build());
     }
 
-    private static void edit(Identifier biome, List<Identifier> values, BiomeEdits.Edit edit, Set<Identifier> known) {
-        if (!edit.add()) values.removeIf(edit.id()::equals);
-        else {
-            if (!known.contains(edit.id())) throw new IllegalArgumentException(edit.origin()
-                    + " biome " + biome + " missing reference " + edit.id());
-            if (!values.contains(edit.id())) values.add(edit.id());
+    private static <T> void edit(Identifier biome, List<Holder<T>> holders, BiomeEdits.Edit edit, Registry<T> registry) {
+        if (!edit.add()) {
+            holders.removeIf(holder -> holder.is(edit.id()));
+        } else {
+            var added = registry.get(edit.id()).orElseThrow(() -> new IllegalArgumentException(edit.origin()
+                    + " biome " + biome + " missing reference " + edit.id()));
+            if (!holders.contains(added)) holders.add(added);
         }
     }
 
@@ -983,40 +1124,45 @@ public final class WorldgenPacks<S> {
         return values.get(id);
     }
 
-    private static <T> Registry<T> load(Type<T> type, Map<Identifier,Document> paths, ResourceManager tags) {
-        var values = new LinkedHashMap<Identifier,T>();
-        for (var entry : paths.entrySet()) {
-            try {
-                var json = entry.getValue().body();
-                if (type == DIMENSION_TYPE) checkKeys(json.getAsJsonObject(),"min_y","height","logical_height",
-                        "has_skylight","has_ceiling","coordinate_scale","ambient_light","skybox","attributes",
-                        "has_fixed_time","timelines","default_clock");
-                if (type == LEVEL_STEM) {
-                    var stem = json.getAsJsonObject();
-                    checkKeys(stem,"type","generator","structure_sets","fish:seed_override");
-                    var generator = field(stem,"generator").getAsJsonObject();
-                    checkKeys(generator,"type","biome_source","settings","config");
-                    var source = field(generator,"biome_source").getAsJsonObject();
-                    switch (Identifier.parse(field(source,"type").getAsString()).toString()) {
-                        case "minecraft:fixed" -> checkKeys(source,"type","biome");
-                        case "minecraft:multi_noise" -> checkKeys(source,"type","preset","biomes");
-                        case "minecraft:checkerboard" -> checkKeys(source,"type","biomes","scale");
-                        case "minecraft:the_end" -> checkKeys(source,"type");
-                        // Custom types validate their fields through the frozen codec during binding.
+    private record PendingRegistry<T>(Type<T> type, Map<Identifier, Document> paths, MappedRegistry<T> registry) {
+        PendingRegistry(Type<T> type, Map<Identifier, Document> paths) {
+            this(type, paths, new RegistryBuilder<>(type.key()).create(paths.keySet()));
+        }
+
+        void decode(RegistryOps<JsonElement> ops) {
+            for (var entry : paths.entrySet()) {
+                try {
+                    var json = entry.getValue().body();
+                    if (type == DIMENSION_TYPE) checkKeys(json.getAsJsonObject(),"min_y","height","logical_height",
+                            "has_skylight","has_ceiling","coordinate_scale","ambient_light","skybox","attributes",
+                            "has_fixed_time","timelines","default_clock");
+                    if (type == LEVEL_STEM) {
+                        var stem = json.getAsJsonObject();
+                        checkKeys(stem,"type","generator","structure_sets","fish:seed_override");
+                        var generator = field(stem,"generator").getAsJsonObject();
+                        checkKeys(generator,"type","biome_source","settings","config");
+                        var source = field(generator,"biome_source").getAsJsonObject();
+                        switch (Identifier.parse(field(source,"type").getAsString()).toString()) {
+                            case "minecraft:fixed" -> checkKeys(source,"type","biome");
+                            case "minecraft:multi_noise" -> checkKeys(source,"type","preset","biomes");
+                            case "minecraft:checkerboard" -> checkKeys(source,"type","biomes","scale");
+                            case "minecraft:the_end" -> checkKeys(source,"type");
+                            // Custom types validate their fields through the frozen codec during binding.
+                        }
                     }
+                    T value = type.codec().parse(ops, json).getOrThrow(IllegalArgumentException::new);
+                    registry.register(ResourceKey.create(type.key(), entry.getKey()), value, RegistrationInfo.BUILT_IN);
+                } catch (RuntimeException e) {
+                    throw new IllegalArgumentException(entry.getValue().path()+" ["+entry.getKey()+"] "+e.getMessage(),e);
                 }
-                values.put(entry.getKey(),type.codec().parse(JsonOps.INSTANCE,json).getOrThrow(IllegalArgumentException::new));
-            } catch (RuntimeException e) {
-                throw new IllegalArgumentException(entry.getValue().path()+" ["+entry.getKey()+"] "+e.getMessage(),e);
             }
         }
-        // Runtime world data owns real tags and data maps. Datagen lookups do not.
-        var registry = new MappedRegistry<>(type.key());
-        values.forEach((id, value) -> registry.register(ResourceKey.create(type.key(), id), value, RegistrationInfo.BUILT_IN));
-        registry.bindAllTagsToEmpty();
-        var elements = net.minecraft.tags.TagLoader.ElementLookup.fromWritableRegistry(registry);
-        registry.bindTags(net.minecraft.tags.TagLoader.loadTagsForRegistry(tags, registry.key(), elements));
-        return registry.freeze();
+
+        void bind(ResourceManager tags) {
+            var elements = net.minecraft.tags.TagLoader.ElementLookup.fromWritableRegistry(registry);
+            registry.bindTags(net.minecraft.tags.TagLoader.loadTagsForRegistry(tags, registry.key(), elements));
+            registry.freeze();
+        }
     }
 
     private static <T,R> Map<Identifier,R> resolve(HolderLookup.Provider lookup, Type<T> type,
@@ -1040,8 +1186,8 @@ public final class WorldgenPacks<S> {
     private Terrain<S> terrain(Settings s, DensityLibrary.Snapshot d, Set<Identifier> biomes,
                                Map<Identifier, JsonElement> savedRules, Map<Identifier, JsonElement> savedConditions) {
         var heights = new HeightRange(s.noise().minY(),s.noise().height());
-        var fluid = s.defaultFluid().map(n -> terrainState(n.toJson(),"default_fluid"));
-        var materials = s.materialRule().map(n -> rule(n.toJson(),d,heights,biomes,savedRules,savedConditions,new LinkedHashSet<>(),new LinkedHashSet<>(),0))
+        var fluid = s.defaultFluid().map(n -> resolveState(n,"default_fluid"));
+        var materials = s.materialRule().map(n -> rule(n.toJson(),d,s.anchorContext(),biomes,savedRules,savedConditions,new LinkedHashSet<>(),new LinkedHashSet<>(),0))
                 .orElse(c -> null);
         Function<Aquifer.FluidPicker,Aquifer> factory = Aquifer::createDisabled;
         if (s.aquifers().isPresent()) {
@@ -1081,29 +1227,17 @@ public final class WorldgenPacks<S> {
     }
 
     private S terrainState(JsonElement json, String key) {
-        if (json.isJsonObject()) {
-            var o = json.getAsJsonObject();
-            checkKeys(o, "Name", "Properties");
-            var id = Identifier.parse(string(field(o, "Name"), key + ".Name"));
-            if (o.has("Properties")) {
-                var propsJson = o.get("Properties");
-                if (!propsJson.isJsonObject())
-                    throw new IllegalArgumentException("Expected object for " + key + ".Properties");
-                var props = new TreeMap<String, String>();
-                for (var entry : propsJson.getAsJsonObject().entrySet()) {
-                    if (!entry.getValue().isJsonPrimitive() || !entry.getValue().getAsJsonPrimitive().isString())
-                        throw new IllegalArgumentException("Expected string for " + key + ".Properties." + entry.getKey());
-                    props.put(entry.getKey(), entry.getValue().getAsString());
-                }
-                return Objects.requireNonNull(templateStates.apply(id, props), "Missing " + key + " state " + id);
-            }
-            return Objects.requireNonNull(states.apply(id), "Missing " + key + " state " + id);
-        }
-        var id = Identifier.parse(string(json, key));
-        return Objects.requireNonNull(states.apply(id), "Missing " + key + " state " + id);
+        var ref = BlockStateData.CODEC.parse(JsonOps.INSTANCE, json)
+                .getOrThrow(error -> new IllegalArgumentException(key + ": " + error));
+        return resolveState(ref, key);
     }
 
-    private MaterialRules.Rule<S> rule(JsonElement json, DensityLibrary.Snapshot d, HeightRange heights,
+    private S resolveState(BlockStateData ref, String key) {
+        S state = ref.properties().isEmpty() ? states.apply(ref.name()) : templateStates.apply(ref.name(), ref.properties());
+        return Objects.requireNonNull(state, "Missing " + key + " state " + ref.name());
+    }
+
+    private MaterialRules.Rule<S> rule(JsonElement json, DensityLibrary.Snapshot d, VerticalAnchor.Context heights,
                                        Set<Identifier> biomes, Map<Identifier, JsonElement> savedRules,
                                        Map<Identifier, JsonElement> savedConditions, Set<Identifier> ruleStack,
                                        Set<Identifier> condStack, int depth) {
@@ -1152,7 +1286,7 @@ public final class WorldgenPacks<S> {
     }
 
     private Predicate<MaterialRules.Context> condition(JsonElement json, DensityLibrary.Snapshot d,
-                                                       HeightRange heights, Set<Identifier> biomes,
+                                                       VerticalAnchor.Context heights, Set<Identifier> biomes,
                                                        Map<Identifier, JsonElement> savedConditions,
                                                        Set<Identifier> condStack, int depth) {
         if (depth > 64) throw new IllegalArgumentException("Material condition nesting exceeds 64");
@@ -1234,413 +1368,205 @@ public final class WorldgenPacks<S> {
         };
     }
 
-    private S state(JsonObject o, String key) {
-        var id = Identifier.parse(string(field(o,key),key));
-        return Objects.requireNonNull(states.apply(id),"Missing state "+id);
-    }
-
-    private BlockStateProvider<S> provider(JsonObject o, String key) {
-        return provider(field(o,key),0);
-    }
-
-    private BlockStateProvider<S> provider(JsonElement json, int depth) {
-        if (depth > 32) throw new IllegalArgumentException("Provider nesting exceeds 32");
-        if (json.isJsonArray()) return weighted(json.getAsJsonArray(),"state");
-        if (!json.isJsonObject() || !json.getAsJsonObject().has("type"))
-            return BlockStateProvider.simple(terrainState(json,"state"));
-        var o = json.getAsJsonObject();
-        var type = Identifier.parse(string(field(o,"type"),"type")).toString();
-        return switch (type) {
-            case "minecraft:simple", "minecraft:simple_state_provider" ->
-                    BlockStateProvider.simple(terrainState(field(o,"state"),"state"));
-            case "minecraft:weighted", "minecraft:weighted_state_provider" ->
-                    weighted(array(o,"entries"),"data");
-            case "minecraft:rule_based", "minecraft:rule_based_state_provider" -> {
-                var rules = new ArrayList<RuleBasedStateProvider.Rule<S>>();
-                for (var element : array(o,"rules")) {
-                    var rule = element.getAsJsonObject();
-                    rules.add(new RuleBasedStateProvider.Rule<>(matching(rule,"if_true"),
-                            provider(field(rule,"then"),depth+1)));
-                }
-                yield new RuleBasedStateProvider<>(o.has("fallback") ? provider(field(o,"fallback"),depth+1) : null,rules);
-            }
-            case "minecraft:noise_provider" -> {
-                long nseed = field(o,"seed").getAsLong();
-                var noiseDef = net.minecraft.world.level.levelgen.synth.NormalNoise.CODEC
-                        .parse(JsonOps.INSTANCE, field(o,"noise")).getOrThrow(IllegalArgumentException::new);
-                float scale = value(o,"scale");
-                var list = new ArrayList<S>();
-                for (var el : array(o,"states")) list.add(terrainState(el,"states"));
-                yield BlockStateProvider.noiseProvider(noiseDef.create(new WorldgenRandom(new LegacyRandomSource(nseed))), scale, list);
-            }
-            case "minecraft:noise_threshold_provider" -> {
-                long nseed = field(o,"seed").getAsLong();
-                var noiseDef = net.minecraft.world.level.levelgen.synth.NormalNoise.CODEC
-                        .parse(JsonOps.INSTANCE, field(o,"noise")).getOrThrow(IllegalArgumentException::new);
-                float scale = value(o,"scale");
-                float threshold = value(o,"threshold");
-                float highChance = value(o,"high_chance");
-                S defaultState = terrainState(field(o,"default_state"),"default_state");
-                var lows = new ArrayList<S>();
-                for (var el : array(o,"low_states")) lows.add(terrainState(el,"low_states"));
-                var highs = new ArrayList<S>();
-                for (var el : array(o,"high_states")) highs.add(terrainState(el,"high_states"));
-                yield BlockStateProvider.noiseThresholdProvider(
-                        noiseDef.create(new WorldgenRandom(new LegacyRandomSource(nseed))),
-                        scale, threshold, highChance, defaultState, lows, highs);
-            }
-            default -> throw new IllegalArgumentException("Unsupported state provider "+type);
+    private TerrainStateSampler<S> provider(BlockStateProviderData data) {
+        return switch (data) {
+            case BlockStateProviderData.Simple p -> TerrainStateSampler.simple(resolveState(p.state(), "state"));
+            case BlockStateProviderData.Weighted p -> TerrainStateSampler.weighted(p.entries().stream()
+                    .map(e -> new TerrainStateSampler.Entry<>(resolveState(e.data(), "data"), e.weight())).toList());
+            case BlockStateProviderData.RuleBased p -> new RuleBasedSampler<>(p.fallback().map(this::provider).orElse(null),
+                    p.rules().stream().map(r -> new RuleBasedSampler.Rule<>(predicate(r.ifTrue()), provider(r.then()))).toList());
+            case BlockStateProviderData.Noise p -> TerrainStateSampler.noiseProvider(
+                    p.noise().create(new WorldgenRandom(new LegacyRandomSource(p.seed()))), p.scale(),
+                    p.states().stream().map(state -> resolveState(state, "states")).toList());
+            case BlockStateProviderData.NoiseThreshold p -> TerrainStateSampler.noiseThresholdProvider(
+                    p.noise().create(new WorldgenRandom(new LegacyRandomSource(p.seed()))), p.scale(), p.threshold(),
+                    p.highChance(), resolveState(p.defaultState(), "default_state"),
+                    p.lowStates().stream().map(state -> resolveState(state, "low_states")).toList(),
+                    p.highStates().stream().map(state -> resolveState(state, "high_states")).toList());
         };
     }
 
-    private BlockStateProvider<S> weighted(JsonArray list, String key) {
-        if (list.isEmpty()) throw new IllegalArgumentException("Empty weighted provider");
-        var entries = new ArrayList<BlockStateProvider.Entry<S>>();
-        for (var element : list) {
-            var entry = element.getAsJsonObject();
-            entries.add(new BlockStateProvider.Entry<>(terrainState(field(entry,key),key),integer(entry,"weight")));
+    private Set<S> predicateStates(List<BlockStateData> entries) {
+        var allowed = new HashSet<S>();
+        for (var entry : entries) {
+            allowed.add(resolveState(entry, "predicate"));
         }
-        return BlockStateProvider.weighted(entries);
+        return Set.copyOf(allowed);
     }
 
-    private BlockPredicate<S> matching(JsonObject o, String key) {
-        return predicate(field(o,key),0);
-    }
-
-    private BlockPredicate<S> predicate(JsonElement json, int depth) {
-        if (depth > 32) throw new IllegalArgumentException("Predicate nesting exceeds 32");
-        if (!json.isJsonObject()) return BlockPredicate.matching(terrainState(json,"blocks")::equals);
-        var o = json.getAsJsonObject();
-        var type = Identifier.parse(string(field(o,"type"),"type")).toString();
-        BlockPredicate<S> result = switch (type) {
-            case "minecraft:true" -> (w,p) -> true;
-            case "minecraft:inside_world_bounds" -> (w,p) -> w.heights().contains(p.y());
-            case "minecraft:height_range" -> {
-                var min = anchor(o,"min_inclusive");
-                var max = anchor(o,"max_inclusive");
-                yield (w,p) -> p.y() >= min.resolveY(w.heights()) && p.y() <= max.resolveY(w.heights());
-            }
-            case "minecraft:matching_blocks" -> {
-                var blocks = field(o,"blocks");
-                var allowed = new HashSet<S>();
-                if (blocks.isJsonArray()) for (var block : blocks.getAsJsonArray()) allowed.add(terrainState(block,"blocks"));
-                else allowed.add(terrainState(blocks,"blocks"));
-                yield BlockPredicate.matching(allowed::contains);
-            }
-            case "minecraft:matching_block_tag" -> {
-                String raw = string(field(o,"tag"),"tag");
-                var tagId = Identifier.parse(raw.startsWith("#") ? raw.substring(1) : raw);
-                yield BlockPredicate.matchingTag(tagId);
-            }
-            case "minecraft:matching_fluids" -> {
-                var fluids = field(o,"fluids");
-                var allowed = new HashSet<S>();
-                if (fluids.isJsonArray()) for (var f : fluids.getAsJsonArray()) allowed.add(terrainState(f,"fluids"));
-                else allowed.add(terrainState(fluids,"fluids"));
-                yield BlockPredicate.matchingFluids(allowed);
-            }
-            case "minecraft:solid" -> BlockPredicate.solid();
-            case "minecraft:replaceable" -> BlockPredicate.replaceable();
-            case "minecraft:below_heightmap" ->
-                    BlockPredicate.belowHeightmap(Heightmap.Types.fromName(string(field(o,"heightmap"),"heightmap")));
-            case "minecraft:has_sturdy_face" -> BlockPredicate.hasSturdyFace();
-            case "minecraft:not" -> predicate(field(o,"predicate"),depth+1).not();
-            case "minecraft:all_of", "minecraft:any_of" -> {
-                boolean all = type.equals("minecraft:all_of");
-                var children = new ArrayList<BlockPredicate<S>>();
-                for (var child : array(o,"predicates")) children.add(predicate(child,depth+1));
-                yield (w,p) -> {
-                    for (var child : children) if (child.test(w,p) != all) return !all;
-                    return all;
-                };
-            }
-            default -> throw new IllegalArgumentException("Unsupported block predicate "+type);
+    private TerrainPredicate<S> predicate(BlockPredicateData data) {
+        TerrainPredicate<S> result = switch (data) {
+            case BlockPredicateData.True ignored -> (w, p) -> true;
+            case BlockPredicateData.InsideWorldBounds ignored -> (w, p) -> w.heights().contains(p.y());
+            case BlockPredicateData.HeightRange range -> (w, p) -> {
+                var context = PlacementContext.of(w).verticalAnchorContext();
+                return p.y() >= range.minInclusive().resolveY(context) && p.y() <= range.maxInclusive().resolveY(context);
+            };
+            case BlockPredicateData.MatchingBlocks blocks -> TerrainPredicate.matching(predicateStates(blocks.blocks())::contains);
+            case BlockPredicateData.MatchingBlockTag tag -> TerrainPredicate.matchingTag(tag.tag());
+            case BlockPredicateData.MatchingFluids fluids -> TerrainPredicate.matchingFluids(predicateStates(fluids.fluids()));
+            case BlockPredicateData.Solid ignored -> TerrainPredicate.solid();
+            case BlockPredicateData.Replaceable ignored -> TerrainPredicate.replaceable();
+            case BlockPredicateData.BelowHeightmap below -> TerrainPredicate.belowHeightmap(below.heightmap());
+            case BlockPredicateData.Not not -> predicate(not.predicate()).not();
+            case BlockPredicateData.AllOf all -> combinePredicates(all.predicates(), true);
+            case BlockPredicateData.AnyOf any -> combinePredicates(any.predicates(), false);
         };
-        if (!o.has("offset")) return result;
-        var offset = array(o,"offset");
-        if (offset.size() != 3) throw new IllegalArgumentException("Expected three offset coordinates");
-        int[] delta = new int[3];
-        for (int i=0;i<3;i++) {
-            delta[i] = integer(offset.get(i),"offset");
-            if (delta[i] < -16 || delta[i] > 16) throw new IllegalArgumentException("Offset outside [-16,16]");
+        return data.offset().map(delta -> result.offset(delta.get(0), delta.get(1), delta.get(2))).orElse(result);
+    }
+
+    private TerrainPredicate<S> combinePredicates(List<BlockPredicateData> children, boolean all) {
+        var predicates = children.stream().map(this::predicate).toList();
+        return (w, p) -> {
+            for (var child : predicates) if (child.test(w, p) != all) return !all;
+            return all;
+        };
+    }
+
+    /** One binding per decoded registry entry. Inline entries do not share identity by value. */
+    private final class FeatureBinding {
+        private final Registry<FeatureData> registry;
+        private final RegistryOps<JsonElement> ops;
+        private final Map<Identifier,StructureTemplate<S>> availableTemplates;
+        private final Map<Identifier,List<StructureTemplate.Processor<S>>> processors;
+        private final Map<FeatureData,Feature<S>> resolved = new IdentityHashMap<>();
+        private final Set<FeatureData> active = Collections.newSetFromMap(new IdentityHashMap<>());
+
+        FeatureBinding(HolderLookup.Provider lookup, Map<Identifier,StructureTemplate<S>> availableTemplates,
+                       Map<Identifier,List<StructureTemplate.Processor<S>>> processors) {
+            registry = lookup.registryOrThrow(FEATURE.key());
+            ops = RegistryOps.forLookup(lookup.withFallback(HolderLookup.Provider.builtins()));
+            this.availableTemplates = availableTemplates;
+            this.processors = processors;
         }
-        return result.offset(delta[0],delta[1],delta[2]);
-    }
 
-    private Map<Identifier,Feature<S>> resolveFeatures(HolderLookup.Provider lookup,
-                                                       Map<Identifier,Document> docs,
-                                                       Map<Identifier,StructureTemplate<S>> availableTemplates,
-                                                       Map<Identifier,List<StructureTemplate.Processor<S>>> processors) {
-        var resolved = new LinkedHashMap<Identifier,Feature<S>>();
-        var raw = new LinkedHashMap<Identifier,JsonElement>();
-        docs.forEach((id, doc) -> raw.put(id, doc.body()));
-        var stack = new LinkedHashSet<Identifier>();
-        docs.forEach((id, doc) -> {
-            if (resolved.containsKey(id)) return;
+        Feature<S> bind(FeatureData data) {
+            var existing = resolved.get(data);
+            if (existing != null) return existing;
+            if (active.size() > 64) throw new IllegalArgumentException("Feature nesting exceeds 64");
+            if (!active.add(data)) throw new IllegalArgumentException("Feature cycle " + registry.getKey(data));
             try {
-                stack.add(id);
-                try {
-                    resolved.put(id, featureNode(raw.get(id), raw, resolved, stack, availableTemplates, processors, 0));
-                } finally {
-                    stack.remove(id);
-                }
-            } catch (RuntimeException e) {
-                throw new IllegalArgumentException(doc.path() + " [" + id + "] " + e.getMessage(), e);
-            }
-        });
-        return resolved;
-    }
-
-    private Feature<S> featureNode(JsonElement json, Map<Identifier,JsonElement> raw,
-                                   Map<Identifier,Feature<S>> resolved, Set<Identifier> stack,
-                                   Map<Identifier,StructureTemplate<S>> availableTemplates,
-                                   Map<Identifier,List<StructureTemplate.Processor<S>>> processors, int depth) {
-        if (depth > 64) throw new IllegalArgumentException("Feature nesting exceeds 64");
-        if (json.isJsonPrimitive() && json.getAsJsonPrimitive().isString()) {
-            var id = Identifier.parse(json.getAsString());
-            if (resolved.containsKey(id)) return resolved.get(id);
-            var target = raw.get(id);
-            if (target == null) throw new IllegalArgumentException("Missing feature reference " + id);
-            if (!stack.add(id)) throw new IllegalArgumentException("Feature cycle " + id);
-            try {
-                var built = featureNode(target, raw, resolved, stack, availableTemplates, processors, depth + 1);
-                resolved.put(id, built);
-                return built;
+                var result = compile(data);
+                resolved.put(data, result);
+                return result;
             } finally {
-                stack.remove(id);
+                active.remove(data);
             }
         }
-        var o = json.getAsJsonObject();
-        String type = Identifier.parse(string(field(o,"type"),"type")).toString();
-        return switch (type) {
-            case "minecraft:no_op" -> (r, rnd, p) -> true;
-            case "minecraft:simple_block" -> Feature.simpleBlock(provider(o,"state"));
-            case "minecraft:replace_single_block" -> Feature.replace(matching(o,"target"),provider(o,"state"));
-            case "minecraft:ore" -> new OreFeature<>(matching(o,"target"),terrainState(field(o,"state"),"state"),integer(o,"size"),
-                    o.has("discard_chance_on_air_exposure") ? value(o,"discard_chance_on_air_exposure") : 0,
-                    matching(o,"air"));
-            case "minecraft:scattered_ore" -> new ScatteredOreFeature<>(matching(o,"target"),
-                    terrainState(field(o,"state"),"state"), integer(o,"size"),
-                    o.has("discard_chance_on_air_exposure") ? value(o,"discard_chance_on_air_exposure") : 0,
-                    o.has("air") ? matching(o,"air") : null);
-            case "minecraft:disk" -> {
-                var rad = field(o,"radius");
-                int minR, maxR;
-                if (rad.isJsonPrimitive()) {
-                    minR = maxR = integer(rad,"radius");
-                } else if (rad.isJsonArray()) {
-                    var arr = rad.getAsJsonArray();
-                    minR = integer(arr.get(0),"radius[0]");
-                    maxR = integer(arr.get(1),"radius[1]");
-                } else {
-                    var ro = rad.getAsJsonObject();
-                    minR = integer(ro,"min_inclusive");
-                    maxR = integer(ro,"max_inclusive");
-                }
-                yield new DiskFeature<>(provider(o,"state_provider"), matching(o,"target"),
-                        minR, maxR, integer(o,"half_height"));
+
+        private final Map<PlacedFeature, BoundPlacement<S>> placements = new IdentityHashMap<>();
+
+        BoundPlacement<S> placement(PlacedFeature data) {
+            var result = placements.get(data);
+            if (result == null) {
+                result = bindPlacement(bind(data.feature().value()), data.placement());
+                placements.put(data, result);
             }
-            case "minecraft:block_column" -> {
-                var layers = new ArrayList<BlockColumnFeature.Layer<S>>();
-                for (var el : array(o,"layers")) {
-                    var lo = el.getAsJsonObject();
-                    layers.add(new BlockColumnFeature.Layer<>(integer(lo,"height"), provider(lo,"provider")));
-                }
-                int dir = switch (string(field(o,"direction"),"direction")) {
-                    case "up" -> 1;
-                    case "down" -> -1;
-                    default -> throw new IllegalArgumentException("Invalid block_column direction");
-                };
-                boolean prio = o.has("prioritize_tip") && o.get("prioritize_tip").getAsBoolean();
-                yield new BlockColumnFeature<>(layers, dir, matching(o,"allowed_placement"), prio);
-            }
-            case "minecraft:block_blob" -> new BlockBlobFeature<>(terrainState(field(o,"state"),"state"),
-                    o.has("ground") ? matching(o,"ground") : null);
-            case "minecraft:geode" -> {
-                var innerPlacements = new ArrayList<S>();
-                if (o.has("inner_placements")) {
-                    for (var el : array(o,"inner_placements")) innerPlacements.add(terrainState(el,"inner_placements"));
-                }
-                yield new GeodeFeature<>(
-                        provider(o,"filling_provider"), provider(o,"inner_layer_provider"),
-                        provider(o,"alternate_inner_layer_provider"), provider(o,"middle_layer_provider"),
-                        provider(o,"outer_layer_provider"), innerPlacements,
-                        o.has("cannot_replace") ? matching(o,"cannot_replace") : null,
-                        o.has("crack_chance") ? number(o,"crack_chance") : 0.95,
-                        o.has("outer_wall_distance") ? integer(o,"outer_wall_distance") : 5,
-                        o.has("distribution_points") ? integer(o,"distribution_points") : 4,
-                        o.has("point_offset") ? integer(o,"point_offset") : 1);
-            }
-            case "minecraft:spring_feature" -> new SpringFeature<>(terrainState(field(o,"state"),"state"),
-                    !o.has("requires_block_below") || o.get("requires_block_below").getAsBoolean(),
-                    o.has("rock_count") ? integer(o,"rock_count") : 4,
-                    o.has("hole_count") ? integer(o,"hole_count") : 1,
-                    matching(o,"valid_blocks"));
-            case "minecraft:lake" -> {
-                S airState = null;
-                try { airState = states.apply(Identifier.parse("minecraft:air")); } catch (RuntimeException ignored) {}
-                yield new LakeFeature<>(provider(o,"fluid"),
-                        o.has("barrier") ? provider(o,"barrier") : null, airState);
-            }
-            case "minecraft:vegetation_patch" -> {
-                int dir = switch (string(field(o,"surface"),"surface")) {
-                    case "floor" -> -1;
-                    case "ceiling" -> 1;
-                    default -> throw new IllegalArgumentException("Invalid vegetation_patch surface");
-                };
-                var veg = featureNode(field(o,"vegetation_feature"), raw, resolved, stack, availableTemplates, processors, depth + 1);
-                yield new VegetationPatchFeature<>(dir, matching(o,"replaceable"), provider(o,"ground_state"), veg,
-                        integer(o,"depth"),
-                        o.has("extra_bottom_block_chance") ? value(o,"extra_bottom_block_chance") : 0f,
-                        integer(o,"vertical_range"),
-                        o.has("vegetation_chance") ? value(o,"vegetation_chance") : 0.5f,
-                        integer(o,"xz_radius"),
-                        o.has("extra_edge_column_chance") ? value(o,"extra_edge_column_chance") : 0.3f);
-            }
-            case "minecraft:template" -> {
-                var tplId = Identifier.parse(string(field(o,"template"),"template"));
-                var tpl = require(availableTemplates, tplId);
-                var procList = o.has("processors")
-                        ? require(processors, Identifier.parse(string(o.get("processors"),"processors")))
-                        : List.<StructureTemplate.Processor<S>>of();
-                int rot = -1;
-                if (o.has("rotation")) {
-                    rot = switch (string(o.get("rotation"),"rotation")) {
-                        case "random" -> -1;
-                        case "none" -> 0;
-                        case "clockwise_90" -> 1;
-                        case "180" -> 2;
-                        case "counterclockwise_90" -> 3;
-                        default -> throw new IllegalArgumentException("Invalid template rotation");
+            return result;
+        }
+
+        private Feature<S> composite(FeatureData.Composite data) {
+            return switch (data) {
+                case SequenceFeature f -> {
+                    var children = f.features().stream().map(h -> placement(h.value())).toList();
+                    yield (level, random, pos) -> {
+                        var placer = new FeaturePlacer<>(level);
+                        var origin = new BlockPos(pos.x(), pos.y(), pos.z());
+                        for (var child : children) {
+                            if (!placer.place(child, random, origin)) return false;
+                        }
+                        return true;
                     };
                 }
-                yield new TemplateFeature<>(tpl, procList, rot);
-            }
-            case "minecraft:sequence" -> {
-                var list = new ArrayList<Feature<S>>();
-                for (var el : array(o,"features"))
-                    list.add(featureNode(el, raw, resolved, stack, availableTemplates, processors, depth + 1));
-                yield Feature.sequence(list);
-            }
-            case "minecraft:simple_random_selector" -> {
-                var list = new ArrayList<Feature<S>>();
-                for (var el : array(o,"features"))
-                    list.add(featureNode(el, raw, resolved, stack, availableTemplates, processors, depth + 1));
-                yield Feature.randomSelector(list);
-            }
-            case "minecraft:random_selector" -> {
-                var entries = new ArrayList<Map.Entry<Float, Feature<S>>>();
-                for (var el : array(o,"features")) {
-                    var eo = el.getAsJsonObject();
-                    float chance = value(eo,"chance");
-                    var feat = featureNode(field(eo,"feature"), raw, resolved, stack, availableTemplates, processors, depth + 1);
-                    entries.add(Map.entry(chance, feat));
+                case SimpleRandomSelectorFeature f -> {
+                    var children = f.features().stream().map(h -> placement(h.value())).toList();
+                    yield (level, random, pos) -> children.get(random.nextInt(children.size())).place(level, random, pos);
                 }
-                var fallback = featureNode(field(o,"default"), raw, resolved, stack, availableTemplates, processors, depth + 1);
-                yield (region, rnd, origin) -> {
-                    for (var e : entries) {
-                        if (rnd.nextFloat() < e.getKey()) return e.getValue().place(region, rnd, origin);
-                    }
-                    return fallback.place(region, rnd, origin);
-                };
-            }
-            case "minecraft:weighted_random_selector" -> {
-                var entries = new ArrayList<Map.Entry<Integer, Feature<S>>>();
-                int total = 0;
-                for (var el : array(o,"entries")) {
-                    var eo = el.getAsJsonObject();
-                    int w = integer(eo,"weight");
-                    if (w <= 0) throw new IllegalArgumentException("Invalid feature weight");
-                    total = Math.addExact(total, w);
-                    entries.add(Map.entry(w, featureNode(field(eo,"data"), raw, resolved, stack, availableTemplates, processors, depth + 1)));
+                case RandomSelectorFeature f -> {
+                    var entries = f.features().stream().map(e -> Map.entry(e.chance(), placement(e.feature().value()))).toList();
+                    var fallback = placement(f.defaultFeature().value());
+                    yield (level, random, pos) -> {
+                        for (var e : entries)
+                            if (random.nextFloat() < e.getKey()) return e.getValue().place(level, random, pos);
+                        return fallback.place(level, random, pos);
+                    };
                 }
-                if (entries.isEmpty()) throw new IllegalArgumentException("Empty weighted_random_selector");
-                int sum = total;
-                yield (region, rnd, origin) -> {
-                    int pick = rnd.nextInt(sum);
-                    for (var e : entries) if ((pick -= e.getKey()) < 0) return e.getValue().place(region, rnd, origin);
-                    throw new AssertionError();
-                };
-            }
-            case "minecraft:tree" -> tree(o);
-            default -> Objects.requireNonNull(featureTypes.parse(JsonOps.INSTANCE,o)
-                    .getOrThrow(error -> new IllegalArgumentException(type+": "+error))
-                    .compile(id -> Objects.requireNonNull(states.apply(id),"Missing feature state "+id)),
-                    "Missing feature implementation "+type);
-        };
-    }
-
-    private static JsonObject component(JsonObject tree, String key, String expected) {
-        var o = field(tree,key).getAsJsonObject();
-        if (!Identifier.parse(string(field(o,"type"),"type")).toString().equals(expected))
-            throw new IllegalArgumentException("Unsupported "+key+" "+o.get("type"));
-        return o;
-    }
-
-    private TreeFeature<S> tree(JsonObject o) {
-        int min, extra, second = 0, radius, height = 2;
-        if (o.has("trunk_placer")) {
-            var trunk = component(o,"trunk_placer","minecraft:straight_trunk_placer");
-            min = integer(trunk,"base_height");
-            extra = integer(trunk,"height_rand_a");
-            second = integer(trunk,"height_rand_b");
-        } else {
-            min = integer(o,"min_height");
-            extra = integer(o,"extra_height");
+                case WeightedRandomSelectorFeature f -> {
+                    var entries = f.features().map(h -> placement(h.value()));
+                    yield (level, random, pos) -> entries.getRandom(random)
+                            .map(child -> child.place(level, random, pos)).orElse(false);
+                }
+                case FeatureData.VegetationPatch f -> new VegetationPatchFeature<>(f.surface().equals("floor") ? -1 : 1,
+                        predicate(f.replaceable()), provider(f.groundState()), placement(f.vegetationFeature().value())::place, f.depth(),
+                        f.extraBottomBlockChance(), f.verticalRange(), f.vegetationChance(), f.xzRadius(), f.extraEdgeColumnChance());
+                default -> throw new IllegalArgumentException("Unsupported composite feature " + data.codec());
+            };
         }
-        if (o.has("foliage_placer")) {
-            var crown = component(o,"foliage_placer","fish:rounded");
-            radius = integer(crown,"radius");
-            height = integer(crown,"height");
-        } else radius = integer(o,"radius");
+
+        private Feature<S> compile(FeatureData data) {
+            return switch (data) {
+                case FeatureData.Composite f -> composite(f);
+                case FeatureData.NoOp ignored -> (level, random, pos) -> true;
+                case FeatureData.SimpleBlock f -> Feature.simpleBlock(provider(f.state()));
+                case FeatureData.ReplaceSingleBlock f -> Feature.replace(predicate(f.target()), provider(f.state()));
+                case FeatureData.Ore f -> new OreFeature<>(predicate(f.target()), resolveState(f.state(), "state"),
+                        f.size(), f.discardChanceOnAirExposure(), predicate(f.air()));
+                case FeatureData.ScatteredOre f -> new ScatteredOreFeature<>(predicate(f.target()),
+                        resolveState(f.state(), "state"), f.size(), f.discardChanceOnAirExposure(),
+                        f.air().map(WorldgenPacks.this::predicate).orElse(null));
+                case FeatureData.Disk f -> new DiskFeature<>(provider(f.stateProvider()), predicate(f.target()),
+                        f.minRadius(), f.maxRadius(), f.halfHeight());
+                case FeatureData.BlockColumn f -> new BlockColumnFeature<>(f.layers().stream()
+                        .map(layer -> new BlockColumnFeature.Layer<>(layer.height(), provider(layer.provider()))).toList(),
+                        f.direction().equals("up") ? 1 : -1, predicate(f.allowedPlacement()), f.prioritizeTip());
+                case FeatureData.BlockBlob f -> new BlockBlobFeature<>(resolveState(f.state(), "state"),
+                        f.ground().map(WorldgenPacks.this::predicate).orElse(null));
+                case FeatureData.Geode f -> new GeodeFeature<>(provider(f.fillingProvider()), provider(f.innerLayerProvider()),
+                        provider(f.alternateInnerLayerProvider()), provider(f.middleLayerProvider()), provider(f.outerLayerProvider()),
+                        f.innerPlacements().stream().map(state -> resolveState(state, "inner_placements")).toList(),
+                        f.cannotReplace().map(WorldgenPacks.this::predicate).orElse(null), f.crackChance(),
+                        f.outerWallDistance(), f.distributionPoints(), f.pointOffset());
+                case FeatureData.Spring f -> new SpringFeature<>(resolveState(f.state(), "state"), f.requiresBlockBelow(),
+                        f.rockCount(), f.holeCount(), predicate(f.validBlocks()));
+                case FeatureData.Lake f -> {
+                    S air = null;
+                    try { air = states.apply(Identifier.parse("minecraft:air")); } catch (RuntimeException ignored) {}
+                    yield new LakeFeature<>(provider(f.fluid()), f.barrier().map(WorldgenPacks.this::provider).orElse(null), air);
+                }
+                case FeatureData.Template f -> new TemplateFeature<>(require(availableTemplates, f.template()),
+                        f.processors().map(id -> require(processors, id)).orElse(List.of()),
+                        switch (f.rotation()) {
+                            case "random" -> -1;
+                            case "none" -> 0;
+                            case "clockwise_90" -> 1;
+                            case "180" -> 2;
+                            case "counterclockwise_90" -> 3;
+                            default -> throw new IllegalArgumentException("Invalid template rotation " + f.rotation());
+                        });
+                case FeatureData.Tree f -> tree(f);
+                case FeatureData.Custom f -> Objects.requireNonNull(featureTypes.parse(ops, f.raw())
+                        .getOrThrow(error -> new IllegalArgumentException(f.type() + ": " + error))
+                        .compile(id -> Objects.requireNonNull(states.apply(id), "Missing feature state " + id)),
+                        "Missing feature implementation " + f.type());
+            };
+        }
+    }
+
+    private TreeFeature<S> tree(FeatureData.Tree tree) {
         var decorators = new ArrayList<Feature<S>>();
-        if (o.has("decorators")) for (var element : array(o,"decorators")) {
-            var d = element.getAsJsonObject();
-            if (!Identifier.parse(string(field(d,"type"),"type")).toString().equals("fish:offset_block"))
-                throw new IllegalArgumentException("Unsupported tree decorator "+d.get("type"));
-            var delta = pos(d);
-            if (Math.max(Math.abs((long)delta.x()),Math.abs((long)delta.z())) > 16 || Math.abs((long)delta.y()) > 4096)
+        for (var d : tree.decorators()) {
+            if (Math.max(Math.abs((long)d.x()), Math.abs((long)d.z())) > 16 || Math.abs((long)d.y()) > 4096)
                 throw new IllegalArgumentException("Decorator offset outside tree limits");
-            var place = Feature.replace(matching(d,"predicate"),provider(d,"state"));
-            decorators.add((region,r,p) -> place.place(region,r,p.offset(delta.x(),delta.y(),delta.z())));
+            var place = Feature.replace(predicate(d.predicate()), provider(d.state()));
+            decorators.add((region, random, pos) -> place.place(region, random, pos.offset(d.x(), d.y(), d.z())));
         }
-        return new TreeFeature<>(min,extra,radius,matching(o,"ground"),matching(o,"replaceable"),
-                provider(o,o.has("trunk_provider") ? "trunk_provider" : "trunk"),
-                provider(o,o.has("foliage_provider") ? "foliage_provider" : "foliage"),
-                o.has("roots") ? provider(o,"roots") : null,decorators,second,height);
+        return new TreeFeature<>(tree.baseHeight(), tree.heightRandA(), tree.foliageRadius(), predicate(tree.ground()),
+                predicate(tree.replaceable()), provider(tree.trunkProvider()), provider(tree.foliageProvider()),
+                tree.roots().map(this::provider).orElse(null), decorators, tree.heightRandB(), tree.foliageHeight());
     }
 
     private static VerticalAnchor anchor(JsonObject o, String key) {
         return VerticalAnchor.CODEC.parse(JsonOps.INSTANCE,field(o,key)).getOrThrow(IllegalArgumentException::new);
-    }
-
-    private WorldCarver carver(CarverData data) {
-        var o = data.toJson().getAsJsonObject();
-        var type = Identifier.parse(string(field(o,"type"),"type")).toString();
-        if (!type.equals("minecraft:cave") && !type.equals("minecraft:canyon"))
-            return Objects.requireNonNull(carverTypes.parse(JsonOps.INSTANCE,o)
-                    .getOrThrow(IllegalArgumentException::new).compile(),"Missing carver");
-        float probability = value(o,"probability");
-        var y = height(field(o,"y").getAsJsonObject());
-        return switch (type) {
-            case "minecraft:cave" -> {
-                checkKeys(o,"type","probability","y","count","vertical_radius_multiplier","floor_level");
-                int count = integer(o,"count");
-                if (count < 0 || count > 256) throw new IllegalArgumentException("Invalid cave count");
-                yield new CaveWorldCarver(probability,y,count,
-                        value(o,"vertical_radius_multiplier"),value(o,"floor_level"));
-            }
-            case "minecraft:canyon" -> {
-                checkKeys(o,"type","probability","y","shape");
-                var shape = field(o,"shape").getAsJsonObject();
-                checkKeys(shape,"thickness","y_scale","distance_factor","width_smoothness");
-                float distance = value(shape,"distance_factor");
-                if (distance <= 0 || distance > 1) throw new IllegalArgumentException("Invalid canyon distance_factor");
-                yield new CanyonWorldCarver(probability,y,value(shape,"thickness"),value(shape,"y_scale"),
-                        Math.max(1,Math.round(112*distance)),integer(shape,"width_smoothness"));
-            }
-            default -> throw new IllegalArgumentException("Unsupported carver "+type);
-        };
     }
 
     private static void checkKeys(JsonObject o, String... keys) {
@@ -1649,87 +1575,21 @@ public final class WorldgenPacks<S> {
             throw new IllegalArgumentException("Unsupported field "+key);
     }
 
-    private static HeightProvider height(JsonObject o) {
-        if (!o.has("type")) return HeightProvider.constant(VerticalAnchor.CODEC.parse(JsonOps.INSTANCE,o).getOrThrow());
-        String type = Identifier.parse(string(field(o,"type"),"type")).toString();
-        if (type.equals("minecraft:weighted_list")) {
-            var entries = new ArrayList<HeightProvider.Weighted>();
-            for (var el : array(o,"distribution")) {
-                var eo = el.getAsJsonObject();
-                entries.add(new HeightProvider.Weighted(integer(eo,"weight"), height(field(eo,"data").getAsJsonObject())));
-            }
-            return HeightProvider.weightedList(entries);
-        }
-        var min = anchor(o,"min_inclusive");
-        var max = anchor(o,"max_inclusive");
-        return switch (type) {
-            case "minecraft:uniform" -> HeightProvider.uniform(min,max);
-            case "minecraft:trapezoid" -> HeightProvider.trapezoid(min,max,o.has("plateau") ? integer(o,"plateau") : 0);
-            case "minecraft:biased_to_bottom", "minecraft:very_biased_to_bottom" ->
-                    HeightProvider.biasedToBottom(min,max,o.has("inner") ? integer(o,"inner") : 1,
-                            type.equals("minecraft:very_biased_to_bottom"));
-            default -> throw new IllegalArgumentException("Unsupported height provider " + type);
-        };
+    private BoundPlacement<S> bindPlacement(Feature<S> feature, List<PlacementModifier> modifiers) {
+        var predicates = new HashMap<BlockPredicateData, TerrainPredicate<S>>();
+        for (var modifier : modifiers) bindPredicates(modifier, predicates);
+        return new BoundPlacement<>(feature, modifiers, predicates);
     }
 
-    private PlacementModifier<S> modifier(PlacementModifierData data) {
-        var o = data.toJson().getAsJsonObject();
-        String type = Identifier.parse(string(field(o,"type"),"type")).toString();
-        return switch (type) {
-            case "minecraft:height_range" -> PlacementModifier.heightRange(height(field(o,"height").getAsJsonObject()));
-            case "minecraft:block_predicate_filter" -> PlacementModifier.filter(matching(o,o.has("predicate") ? "predicate" : "state"));
-            case "minecraft:random_chance" -> PlacementModifier.randomChance(value(o,"chance"));
-            case "minecraft:count" -> PlacementModifier.count(integer(o,"count"));
-            case "minecraft:in_square" -> PlacementModifier.inSquare();
-            case "minecraft:rarity_filter" -> PlacementModifier.rarity(integer(o,"chance"));
-            case "fish:offset" -> PlacementModifier.offset(integer(o,"x"),integer(o,"y"),integer(o,"z"));
-            case "minecraft:offset" -> o.has("xz_spread") || o.has("y_spread")
-                    ? PlacementModifier.offsetSpread(o.has("xz_spread") ? integer(o,"xz_spread") : 0,
-                            o.has("y_spread") ? integer(o,"y_spread") : 0)
-                    : PlacementModifier.offset(integer(o,"x"),integer(o,"y"),integer(o,"z"));
-            case "minecraft:biome" -> PlacementModifier.biome();
-            case "minecraft:heightmap" ->
-                    PlacementModifier.heightmap(Heightmap.Types.fromName(string(field(o,"heightmap"),"heightmap")));
-            case "minecraft:environment_scan" -> {
-                int dir = switch (string(field(o,"direction_of_search"),"direction_of_search")) {
-                    case "up" -> 1;
-                    case "down" -> -1;
-                    default -> throw new IllegalArgumentException("Invalid direction_of_search");
-                };
-                var target = matching(o,"target_condition");
-                var allowed = o.has("allowed_search_condition") ? matching(o,"allowed_search_condition")
-                        : (BlockPredicate<S>) (w, p) -> true;
-                yield PlacementModifier.environmentScan(dir, target, allowed, integer(o,"max_steps"));
-            }
-            case "minecraft:surface_water_depth_filter" ->
-                    PlacementModifier.surfaceWaterDepthFilter(integer(o,"max_water_depth"));
-            case "minecraft:surface_relative_threshold_filter" ->
-                    PlacementModifier.surfaceRelativeThresholdFilter(
-                            Heightmap.Types.fromName(string(field(o,"heightmap"),"heightmap")),
-                            o.has("min_inclusive") ? integer(o,"min_inclusive") : Integer.MIN_VALUE,
-                            o.has("max_inclusive") ? integer(o,"max_inclusive") : Integer.MAX_VALUE);
-            case "minecraft:count_on_every_layer" ->
-                    PlacementModifier.countOnEveryLayer(integer(o,"count"));
-            case "minecraft:noise_based_count" ->
-                    PlacementModifier.noiseBasedCount(integer(o,"noise_to_count_ratio"),
-                            number(o,"noise_factor"), o.has("noise_offset") ? number(o,"noise_offset") : 0.0);
-            case "minecraft:noise_threshold_count" ->
-                    PlacementModifier.noiseThresholdCount(number(o,"noise_level"),
-                            integer(o,"below_noise"), integer(o,"above_noise"));
-            case "minecraft:fixed_placement" -> {
-                var list = new ArrayList<Feature.Pos>();
-                for (var el : array(o,"positions")) {
-                    var arr = el.getAsJsonArray();
-                    if (arr.size() != 3) throw new IllegalArgumentException("Expected [x,y,z] position");
-                    list.add(new Feature.Pos(integer(arr.get(0),"x"), integer(arr.get(1),"y"), integer(arr.get(2),"z")));
-                }
-                yield PlacementModifier.fixedPlacement(list);
-            }
-            default -> Objects.requireNonNull(modifierTypes.parse(JsonOps.INSTANCE,o)
-                    .getOrThrow(error -> new IllegalArgumentException(type+": "+error))
-                    .compile(id -> Objects.requireNonNull(states.apply(id),"Missing placement state "+id)),
-                    "Missing placement modifier "+type);
-        };
+    private void bindPredicates(PlacementModifier modifier, Map<BlockPredicateData, TerrainPredicate<S>> predicates) {
+        if (modifier instanceof BlockPredicateFilter filter) {
+            predicates.computeIfAbsent(filter.predicate(), this::predicate);
+        } else if (modifier instanceof EnvironmentScanPlacement scan) {
+            predicates.computeIfAbsent(scan.targetCondition(), this::predicate);
+            predicates.computeIfAbsent(scan.allowedSearchCondition(), this::predicate);
+        } else if (modifier instanceof RandomlySelectedPlacement random) {
+            for (var child : random.placements()) bindPredicates(child, predicates);
+        }
     }
 
     private static Feature.Pos pos(JsonObject o) {

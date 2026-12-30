@@ -2,11 +2,11 @@ package net.minecraft.world.level.levelgen.feature;
 
 import java.util.Objects;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate;
+import net.minecraft.world.level.levelgen.blockpredicates.TerrainPredicate;
 import net.minecraft.world.level.levelgen.placement.PlacementContext;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.GenerationRegion;
 
-public record BlockBlobFeature<S>(S state, BlockPredicate<S> ground) implements Feature<S> {
+public record BlockBlobFeature<S>(S state, TerrainPredicate<S> ground) implements Feature<S> {
     public BlockBlobFeature {
         Objects.requireNonNull(state);
     }

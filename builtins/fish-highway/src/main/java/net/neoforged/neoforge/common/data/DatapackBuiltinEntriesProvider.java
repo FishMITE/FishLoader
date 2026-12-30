@@ -12,10 +12,23 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.data.*;
 import net.minecraft.resources.*;
 import net.minecraft.world.clock.WorldClock;
+import org.moddedmite.fishloader.builtin.highway.api.AdvancementDefinition;
+import net.minecraft.world.level.storage.loot.LootTable;
+import net.minecraft.world.level.storage.loot.ValidationContext;
+import net.minecraft.world.level.storage.loot.entries.*;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.NormalCraftingRecipe;
+import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.SmeltingRecipe;
+import net.neoforged.neoforge.common.crafting.DataComponentIngredient;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.item.enchantment.EnchantmentDefinition;
 import net.minecraft.world.timeline.Timeline;
 import net.neoforged.neoforge.common.conditions.ICondition;
+import net.neoforged.neoforge.common.world.BiomeModifier;
+import net.neoforged.neoforge.common.world.StructureModifier;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenRegistries;
 
 public final class DatapackBuiltinEntriesProvider implements DataProvider {
@@ -27,11 +40,14 @@ public final class DatapackBuiltinEntriesProvider implements DataProvider {
             Codec<?> codec = type.codec();
             map.put(type.key(), () -> codec);
         }
+        map.put(Registries.ADVANCEMENT, () -> AdvancementDefinition.CODEC);
+        map.put(Registries.LOOT_TABLE, () -> LootTable.DIRECT_CODEC);
+        map.put(Registries.RECIPE, () -> Recipe.DIRECT_CODEC);
         map.put(Registries.WORLD_CLOCK, () -> WorldClock.DIRECT_CODEC);
         map.put(Registries.TIMELINE, () -> Timeline.DIRECT_CODEC);
         map.put(Registries.DAMAGE_TYPE, () -> DamageType.CODEC);
-        map.put(ModifierData.BIOME, () -> ModifierData.CODEC);
-        map.put(ModifierData.STRUCTURE, () -> ModifierData.CODEC);
+        map.put(NeoForgeRegistries.Keys.BIOME_MODIFIERS, () -> BiomeModifier.DIRECT_CODEC);
+        map.put(NeoForgeRegistries.Keys.STRUCTURE_MODIFIERS, () -> StructureModifier.DIRECT_CODEC);
         // Lazy so headless datagen never loads R196 EnumRarity unless enchantment definitions are actually used.
         map.put(Registries.ENCHANTMENT_DEFINITION, () -> EnchantmentDefinition.CODEC);
         return Collections.unmodifiableMap(map);
@@ -83,11 +99,14 @@ public final class DatapackBuiltinEntriesProvider implements DataProvider {
         for (var type : WorldgenRegistries.TYPES) {
             addType(type);
         }
+        addIfAbsent(Registries.ADVANCEMENT, AdvancementDefinition.CODEC);
+        addIfAbsent(Registries.LOOT_TABLE, LootTable.DIRECT_CODEC);
+        addIfAbsent(Registries.RECIPE, Recipe.DIRECT_CODEC);
         addIfAbsent(Registries.WORLD_CLOCK, WorldClock.DIRECT_CODEC);
         addIfAbsent(Registries.TIMELINE, Timeline.DIRECT_CODEC);
         addIfAbsent(Registries.DAMAGE_TYPE, DamageType.CODEC);
-        addIfAbsent(ModifierData.BIOME, ModifierData.CODEC);
-        addIfAbsent(ModifierData.STRUCTURE, ModifierData.CODEC);
+        addIfAbsent(NeoForgeRegistries.Keys.BIOME_MODIFIERS, BiomeModifier.DIRECT_CODEC);
+        addIfAbsent(NeoForgeRegistries.Keys.STRUCTURE_MODIFIERS, StructureModifier.DIRECT_CODEC);
         return this;
     }
 
@@ -122,11 +141,72 @@ public final class DatapackBuiltinEntriesProvider implements DataProvider {
                         || provider.lookupOrThrow(key.registryKey()).listElementIds().noneMatch(key::equals))
                     throw new IllegalArgumentException("No generated entry for conditions on " + key);
             }
+            if (entries.containsKey(Registries.ADVANCEMENT)) {
+                provider.lookup(Registries.ADVANCEMENT).ifPresent(registry -> {
+                    var definitions = new LinkedHashMap<Identifier, AdvancementDefinition>();
+                    registry.listElements().forEach(holder -> definitions.put(holder.key().identifier(), holder.value()));
+                    AdvancementDefinition.validate(definitions);
+                });
+            }
+            if (entries.containsKey(Registries.LOOT_TABLE)) validateLootTables(provider);
             var ops = provider.jsonOps();
             var tasks = new ArrayList<CompletableFuture<?>>();
             for (var entry : entries.values()) write(entry, provider, ops, sink, tasks);
             return CompletableFuture.allOf(tasks.toArray(CompletableFuture[]::new));
         });
+    }
+
+    private static void validateAdvancement(CachedOutput cache, Identifier id, AdvancementDefinition value) {
+        value.display().background().filter(texture -> !texture.getNamespace().equals("minecraft"))
+                .ifPresent(texture -> cache.file(id, "display.background", Path.of("assets", texture.getNamespace(),
+                        "textures", texture.getPath() + ".png")));
+        value.display().icon().ifPresent(icon -> cache.item(id, "display.icon.id", icon));
+        value.criteria().forEach((name,c) -> {
+            String field = "criteria." + name + ".conditions.";
+            if (c.trigger().equals("minecraft:recipe_crafted")) cache.file(id, field + "recipe_id", recipe(c.target()));
+            else cache.item(id, field + "items[0].items", c.target());
+        });
+    }
+
+    private static Path recipe(Identifier id) {
+        return Path.of("data", id.getNamespace(), "recipe", id.getPath() + ".json");
+    }
+
+    private static void validateLootTables(HolderLookup.Provider provider) {
+        provider.lookup(Registries.LOOT_TABLE).ifPresent(registry -> {
+            var tables = new LinkedHashMap<Identifier, LootTable>();
+            registry.listElements().forEach(holder -> tables.put(holder.key().identifier(), holder.value()));
+            var validation = new ValidationContext(LootContextParamSets.ALL_PARAMS, provider, tables);
+            tables.forEach((id, table) -> table.validate(validation.enterElement(
+                    "{" + id + "}", ResourceKey.create(Registries.LOOT_TABLE, id))));
+            if (validation.hasErrors()) throw new IllegalStateException("Loot table validation failed: " + validation.getReport());
+        });
+    }
+
+    private static void validateReferences(CachedOutput cache, Identifier id, LootTable table) {
+        for (int i = 0; i < table.getPools().size(); i++) {
+            var pool = table.getPools().get(i);
+            String prefix = "pools[" + i + "].";
+            for (int j = 0; j < pool.getEntries().size(); j++) {
+                validateEntry(cache, id, prefix + "entries[" + j + "]", pool.getEntries().get(j));
+            }
+        }
+    }
+
+    private static void validateEntry(CachedOutput cache, Identifier id, String path, LootPoolEntryContainer entry) {
+        if (entry instanceof LootItem item) {
+            cache.item(id, path + ".name", item.itemId());
+        } else if (entry instanceof NestedLootTable nested) {
+            nested.contents().ifLeft(key -> {
+                var target = key.identifier();
+                cache.file(id, path + ".value", Path.of("data", target.getNamespace(), "loot_table", target.getPath() + ".json"));
+            }).ifRight(inline -> validateReferences(cache, id, inline));
+        } else if (entry instanceof CompositeEntryBase composite) {
+            var children = composite.getChildren();
+            for (int i = 0; i < children.size(); i++) {
+                validateEntry(cache, id, path + ".children[" + i + "]", children.get(i));
+            }
+        }
     }
 
     private record Entry<T>(ResourceKey<Registry<T>> key, Codec<T> codec) {}
@@ -147,6 +227,18 @@ public final class DatapackBuiltinEntriesProvider implements DataProvider {
                     .getOrThrow(error -> new IllegalArgumentException(entry.key + " [" + name + "]: " + error));
             var guards = conditions.getOrDefault(entryKey, List.of());
             var tracked = sink.withConditions(guards);
+            if (holder.value() instanceof AdvancementDefinition advancement) {
+                validateAdvancement(tracked, name, advancement);
+            } else if (holder.value() instanceof LootTable table) {
+                validateReferences(tracked, name, table);
+            } else if (holder.value() instanceof NormalCraftingRecipe recipe) {
+                var slots = recipe.slots();
+                for (int i = 0; i < slots.length; i++) {
+                    if (slots[i] != null) ingredient(tracked, name, "ingredients[" + i + "]", slots[i]);
+                }
+            } else if (holder.value() instanceof SmeltingRecipe recipe) {
+                ingredient(tracked, name, "ingredient", recipe.input());
+            }
             switch (id.toString()) {
                 case "minecraft:dimension" -> dimension(tracked, name, json.getAsJsonObject());
                 case "minecraft:dimension_type" -> dimensionType(tracked, name, json.getAsJsonObject());
@@ -154,6 +246,14 @@ public final class DatapackBuiltinEntriesProvider implements DataProvider {
             }
             tasks.add(DataProvider.saveStable(sink, json, files.json(name), guards));
         }
+    }
+
+    // RegistrySetBuilder resolves entries, but tag contents are deliberately unavailable during bootstrap.
+    private static void ingredient(CachedOutput sink, Identifier owner, String field, Ingredient ingredient) {
+        var items = ingredient.getCustomIngredient() instanceof DataComponentIngredient components
+                ? components.itemSet() : ingredient.isCustom() ? null : ingredient.getValues();
+        if (items != null) items.unwrapKey().ifPresent(tag ->
+                sink.registry(owner, field, "item", tag.location(), true, false));
     }
 
     private static void reference(CachedOutput sink, Identifier owner, String field, String kind, JsonElement value) {

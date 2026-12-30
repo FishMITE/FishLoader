@@ -1,6 +1,12 @@
 package net.minecraft.util;
 
 import com.mojang.serialization.*;
+import com.mojang.serialization.codecs.BaseMapCodec;
+import com.mojang.serialization.DataResult.Error;
+import java.util.Map;
+import java.util.HexFormat;
+import java.util.Objects;
+import java.util.Optional;
 import org.moddedmite.fishloader.builtin.resource.api.ResourceCodecs;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -16,6 +22,90 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.core.HolderSet;
 
 public class ExtraCodecs {
+    public static final Codec<Float> POSITIVE_FLOAT = Codec.FLOAT.validate(value ->
+            value > 0 && Float.isFinite(value) ? com.mojang.serialization.DataResult.success(value)
+                    : com.mojang.serialization.DataResult.error(() -> "Value must be positive: " + value));
+    public static <T> Codec<List<T>> nonEmptyList(Codec<List<T>> listCodec) {
+        return listCodec.validate(list -> list.isEmpty() ? DataResult.error(() -> "List must have contents") : DataResult.success(list));
+    }
+
+    public static final Codec<Integer> POSITIVE_INT = intRangeWithMessage(1, Integer.MAX_VALUE, n -> "Value must be positive: " + n);
+
+    private static Codec<Integer> intRangeWithMessage(int minInclusive, int maxInclusive, Function<Integer, String> error) {
+        return Codec.INT
+            .validate(
+                value -> value.compareTo(minInclusive) >= 0 && value.compareTo(maxInclusive) <= 0
+                    ? DataResult.success(value)
+                    : DataResult.error(() -> error.apply(value))
+            );
+    }
+
+    public static <K, V> Codec<V> singleKeyDispatch(Codec<K> keyCodec, Function<V, K> keyGetter, Function<K, Codec<V>> valueCodecGetter) {
+        return new Codec<V>() {
+            @Override
+            public <T> DataResult<Pair<V, T>> decode(DynamicOps<T> ops, T input) {
+                return ops.getMap(input).flatMap(map -> {
+                    List<Pair<T, T>> entries = map.entries().toList();
+                    if (entries.size() != 1) {
+                        return DataResult.error(() -> "Expected one field, got " + entries.size() + " in " + input);
+                    }
+
+                    Pair<T, T> entry = entries.getFirst();
+                    return keyCodec.parse(ops, entry.getFirst()).flatMap(key -> {
+                        Codec<V> valueCodec = valueCodecGetter.apply((K)key);
+                        return valueCodec.parse(ops, entry.getSecond()).map(value -> Pair.of((V)value, input));
+                    });
+                });
+            }
+
+            @Override
+            public <T> DataResult<T> encode(V input, DynamicOps<T> ops, T prefix) {
+                if (!Objects.equals(prefix, ops.empty())) {
+                    return DataResult.error(() -> "Cannot merge single-key dispatched value with " + prefix);
+                }
+
+                K key = keyGetter.apply(input);
+                DataResult<T> keyResult = keyCodec.encodeStart(ops, key);
+                DataResult<T> valueResult = valueCodecGetter.apply(key).encodeStart(ops, input);
+                return keyResult.apply2stable((encodedKey, encodedValue) -> ops.createMap((Map<T, T>)Map.of(encodedKey, encodedValue)), valueResult);
+            }
+        };
+    }
+
+    public static final Codec<Integer> RGB_COLOR_CODEC = Codec.withAlternative(Codec.INT, Codec.FLOAT.listOf(3, 3),
+            v -> ARGB.colorFromFloat(1.0F, v.get(0), v.get(1), v.get(2)));
+    public static final Codec<Integer> STRING_RGB_COLOR = Codec.withAlternative(
+            hexColor(6).xmap(ARGB::opaque, ARGB::transparent), RGB_COLOR_CODEC);
+
+    private static Codec<Integer> hexColor(int expectedDigits) {
+        long maxValue = (1L << expectedDigits * 4) - 1L;
+        return Codec.STRING.comapFlatMap(string -> {
+            if (!string.startsWith("#")) {
+                return DataResult.error(() -> "Hex color must begin with #");
+            }
+
+            int digits = string.length() - "#".length();
+            if (digits != expectedDigits) {
+                return DataResult.error(() -> "Hex color is wrong size, expected " + expectedDigits + " digits but got " + digits);
+            }
+
+            try {
+                long value = HexFormat.fromHexDigitsToLong(string, "#".length(), string.length());
+                return value >= 0L && value <= maxValue ? DataResult.success((int)value) : DataResult.error(() -> "Color value out of range: " + string);
+            } catch (NumberFormatException e) {
+                return DataResult.error(() -> "Invalid color value: " + string);
+            }
+        }, value -> "#" + HexFormat.of().toHexDigits(value.intValue(), expectedDigits));
+    }
+    public static <I, E> Codec<E> idResolverCodec(Codec<I> value, Function<I, E> fromId, Function<E, I> toId) {
+        return value.flatXmap(id -> {
+            E element = fromId.apply((I)id);
+            return element == null ? DataResult.error(() -> "Unknown element id: " + id) : DataResult.success(element);
+        }, e -> {
+            I id = toId.apply((E)e);
+            return id == null ? DataResult.error(() -> "Element with unknown id: " + e) : DataResult.success(id);
+        });
+    }
     public static final Codec<Pattern> PATTERN = Codec.STRING.comapFlatMap(pattern -> {
         try {
             return DataResult.success(Pattern.compile(pattern));
@@ -122,4 +212,50 @@ public class ExtraCodecs {
         return overrideLifecycle(codec, lifecycleGetter, lifecycleGetter);
     }
 
+    public static <K, V> ExtraCodecs.StrictUnboundedMapCodec<K, V> strictUnboundedMap(Codec<K> keyCodec, Codec<V> elementCodec) {
+        return new ExtraCodecs.StrictUnboundedMapCodec<>(keyCodec, elementCodec);
+    }
+
+    public record StrictUnboundedMapCodec<K, V>(Codec<K> keyCodec, Codec<V> elementCodec) implements BaseMapCodec<K, V>, Codec<Map<K, V>> {
+        @Override
+        public <T> DataResult<Map<K, V>> decode(DynamicOps<T> ops, MapLike<T> input) {
+            var read = new java.util.LinkedHashMap<K, V>();
+
+            for (Pair<T, T> pair : input.entries().toList()) {
+                DataResult<K> k = this.keyCodec().parse(ops, pair.getFirst());
+                DataResult<V> v = this.elementCodec().parse(ops, pair.getSecond());
+                DataResult<Pair<K, V>> entry = k.apply2stable(Pair::of, v);
+                Optional<Error<Pair<K, V>>> error = entry.error();
+                if (error.isPresent()) {
+                    String errorMessage = error.get().message();
+                    return DataResult.error(() -> k.result().isPresent() ? "Map entry '" + k.result().get() + "' : " + errorMessage : errorMessage);
+                }
+
+                if (!entry.result().isPresent()) {
+                    return DataResult.error(() -> "Empty or invalid map contents are not allowed");
+                }
+
+                Pair<K, V> kvPair = entry.result().get();
+                if (read.putIfAbsent(kvPair.getFirst(), kvPair.getSecond()) != null)
+                    return DataResult.error(() -> "Duplicate map key " + kvPair.getFirst());
+            }
+
+            Map<K, V> elements = java.util.Collections.unmodifiableMap(read);
+            return DataResult.success(elements);
+        }
+
+        @Override
+        public <T> DataResult<Pair<Map<K, V>, T>> decode(DynamicOps<T> ops, T input) {
+            return ops.getMap(input).setLifecycle(Lifecycle.stable()).flatMap(map -> this.decode(ops, (MapLike<T>)map)).map(r -> Pair.of((Map<K, V>)r, input));
+        }
+
+        public <T> DataResult<T> encode(Map<K, V> input, DynamicOps<T> ops, T prefix) {
+            return this.encode(input, ops, ops.mapBuilder()).build(prefix);
+        }
+
+        @Override
+        public String toString() {
+            return "StrictUnboundedMapCodec[" + this.keyCodec + " -> " + this.elementCodec + "]";
+        }
+    }
 }

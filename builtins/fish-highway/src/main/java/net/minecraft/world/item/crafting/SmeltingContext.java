@@ -26,7 +26,7 @@ public record SmeltingContext(ItemStack input, int heat, BlockFurnace furnace, I
         var recipe = holder.value();
         if (input == null || !recipe.uses(input)) return SmeltingPlan.blocked(holder,SmeltingPlan.Status.NO_RECIPE);
         if (!MiteRules.accepts(input,furnace)) return SmeltingPlan.blocked(holder,SmeltingPlan.Status.WRONG_FURNACE);
-        if (heat <= 0 || heat < MiteRules.minimumHeat(input,recipe.definition().heatLevel()))
+        if (heat <= 0 || heat < MiteRules.minimumHeat(input,recipe.heatLevel()))
             return SmeltingPlan.blocked(holder,SmeltingPlan.Status.TOO_COLD);
         if (furnace != null && heat > furnace.getMaxHeatLevel())
             return SmeltingPlan.blocked(holder,SmeltingPlan.Status.TOO_HOT);

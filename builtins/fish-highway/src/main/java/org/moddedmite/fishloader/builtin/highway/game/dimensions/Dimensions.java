@@ -38,9 +38,7 @@ public final class Dimensions {
     private static final Map<Identifier,MapCodec<? extends net.minecraft.world.level.levelgen.densityfunction.DensitySampler>> densityFunctions = new LinkedHashMap<>();
     private static final Map<Identifier,MapCodec<? extends org.moddedmite.fishloader.builtin.highway.game.worldgen.biome.BiomeLibrary.Definition>> biomeSources = new LinkedHashMap<>();
     private static final Map<Identifier,MapCodec<? extends net.minecraft.world.level.levelgen.material.condition.MaterialCondition>> materialConditions = new LinkedHashMap<>();
-    private static final Map<Identifier,MapCodec<? extends WorldgenTypes.Carver>> carvers = new LinkedHashMap<>();
     private static final Map<Identifier,MapCodec<? extends net.minecraft.world.level.levelgen.feature.FeatureTypes.Definition<BlockState>>> features = new LinkedHashMap<>();
-    private static final Map<Identifier,MapCodec<? extends net.minecraft.world.level.levelgen.placement.PlacementModifierTypes.Definition<BlockState>>> placementModifiers = new LinkedHashMap<>();
     private static final Map<Identifier,MapCodec<? extends net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorTypes.Definition<BlockState>>> structureProcessors = new LinkedHashMap<>();
     private static final Map<Identifier,MapCodec<? extends WorldgenTypes.Placement>> structurePlacements = new LinkedHashMap<>();
     private static final Map<Identifier,MapCodec<? extends WorldgenTypes.Generator<BlockState>>> generators = new LinkedHashMap<>();
@@ -124,25 +122,11 @@ public final class Dimensions {
             throw new IllegalStateException("Duplicate material condition " + key);
     }
 
-    public static synchronized void registerCarver(Identifier key,
-            MapCodec<? extends WorldgenTypes.Carver> codec) {
-        checkWorldgenWritable(key);
-        if (carvers.putIfAbsent(Objects.requireNonNull(key), Objects.requireNonNull(codec)) != null)
-            throw new IllegalStateException("Duplicate carver " + key);
-    }
-
     public static synchronized void registerFeature(Identifier key,
             MapCodec<? extends net.minecraft.world.level.levelgen.feature.FeatureTypes.Definition<BlockState>> codec) {
         checkWorldgenWritable(key);
         if (features.putIfAbsent(Objects.requireNonNull(key), Objects.requireNonNull(codec)) != null)
             throw new IllegalStateException("Duplicate feature " + key);
-    }
-
-    public static synchronized void registerPlacementModifier(Identifier key,
-            MapCodec<? extends net.minecraft.world.level.levelgen.placement.PlacementModifierTypes.Definition<BlockState>> codec) {
-        checkWorldgenWritable(key);
-        if (placementModifiers.putIfAbsent(Objects.requireNonNull(key), Objects.requireNonNull(codec)) != null)
-            throw new IllegalStateException("Duplicate placement modifier " + key);
     }
 
     public static synchronized void registerStructureProcessor(Identifier key,
@@ -171,9 +155,7 @@ public final class Dimensions {
         flush(net.minecraft.core.registries.BuiltInRegistries.DENSITY_FUNCTION_TYPE, densityFunctions);
         flush(net.minecraft.core.registries.BuiltInRegistries.BIOME_SOURCE, biomeSources);
         flush(net.minecraft.core.registries.BuiltInRegistries.MATERIAL_CONDITION_TYPE, materialConditions);
-        flush(net.minecraft.core.registries.BuiltInRegistries.CARVER_TYPE, carvers);
         flush(net.minecraft.core.registries.BuiltInRegistries.FEATURE_TYPE, features);
-        flush(net.minecraft.core.registries.BuiltInRegistries.PLACEMENT_MODIFIER_TYPE, placementModifiers);
         flush(net.minecraft.core.registries.BuiltInRegistries.STRUCTURE_PROCESSOR, structureProcessors);
         flush(net.minecraft.core.registries.BuiltInRegistries.STRUCTURE_PLACEMENT, structurePlacements);
         flush(net.minecraft.core.registries.BuiltInRegistries.CHUNK_GENERATOR, generators);
@@ -188,9 +170,7 @@ public final class Dimensions {
         capture(net.minecraft.core.registries.BuiltInRegistries.DENSITY_FUNCTION_TYPE, densityFunctions);
         capture(net.minecraft.core.registries.BuiltInRegistries.BIOME_SOURCE, biomeSources);
         capture(net.minecraft.core.registries.BuiltInRegistries.MATERIAL_CONDITION_TYPE, materialConditions);
-        capture(net.minecraft.core.registries.BuiltInRegistries.CARVER_TYPE, carvers);
         capture(net.minecraft.core.registries.BuiltInRegistries.FEATURE_TYPE, features);
-        capture(net.minecraft.core.registries.BuiltInRegistries.PLACEMENT_MODIFIER_TYPE, placementModifiers);
         capture(net.minecraft.core.registries.BuiltInRegistries.STRUCTURE_PROCESSOR, structureProcessors);
         capture(net.minecraft.core.registries.BuiltInRegistries.STRUCTURE_PLACEMENT, structurePlacements);
         capture(net.minecraft.core.registries.BuiltInRegistries.CHUNK_GENERATOR, generators);
@@ -208,9 +188,7 @@ public final class Dimensions {
         densityFunctions.forEach(types.densities::register);
         biomeSources.forEach(types.biomes::register);
         materialConditions.forEach(types.conditions::register);
-        carvers.forEach(types.carvers::register);
         features.forEach(types.features::register);
-        placementModifiers.forEach(types.modifiers::register);
         structureProcessors.forEach(types.processors::register);
         structurePlacements.forEach(types.placements::register);
         generators.forEach(types.generators::register);
@@ -457,6 +435,8 @@ public final class Dimensions {
         }
 
         private DimensionEnvironment environment;
+        public Identifier biomeAt(int x, int y, int z) { return factory.biomeAt(worldObj, x, y, z); }
+        public BiomeGenBase nativeBiome(Identifier id) { return factory.nativeBiome(id); }
         public boolean acceptsBiome(Identifier id) { return factory != null && factory.acceptsBiome(id); }
         public DimensionEnvironment environment() { return environment; }
         public net.minecraft.world.level.dimension.DimensionType dimensionType() {

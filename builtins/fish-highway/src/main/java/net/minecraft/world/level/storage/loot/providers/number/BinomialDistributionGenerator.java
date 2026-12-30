@@ -6,7 +6,7 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 import net.minecraft.world.level.storage.loot.LootContext;
 import net.minecraft.world.level.storage.loot.LootRegistries;
-import net.minecraft.world.level.storage.loot.parameters.LootContextParam;
+import net.minecraft.util.context.ContextKey;
 
 public record BinomialDistributionGenerator(NumberProvider n, NumberProvider p) implements NumberProvider {
     public static final MapCodec<BinomialDistributionGenerator> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
@@ -31,7 +31,7 @@ public record BinomialDistributionGenerator(NumberProvider n, NumberProvider p) 
     @Override public float getFloat(LootContext context) { return getInt(context); }
 
     @Override
-    public Set<LootContextParam<?>> getReferencedContextParams() {
+    public Set<ContextKey<?>> getReferencedContextParams() {
         var set = new LinkedHashSet<>(n.getReferencedContextParams());
         set.addAll(p.getReferencedContextParams());
         return set;

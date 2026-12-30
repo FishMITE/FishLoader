@@ -192,8 +192,8 @@ public final class GameTests implements net.fabricmc.api.ModInitializer {
         var output = new net.minecraft.data.PackOutput(java.nio.file.Path.of("generated"));
         var files = new java.util.HashMap<java.nio.file.Path, byte[]>();
         new net.neoforged.neoforge.common.data.DatapackBuiltinEntriesProvider(output, lookup, java.util.Set.of("game_example"))
-                .addEnchantments().run(files::put).join();
-        var path = output.root().resolve("data/game_example/fish/enchantment/probe.json");
+                .addEnchantments().run((path, bytes, hash) -> files.put(path, bytes)).join();
+        var path = output.getOutputFolder().resolve("data/game_example/fish/enchantment/probe.json");
         h.assertTrue(files.containsKey(path), "Enchantment data generation path");
         var json = com.google.gson.JsonParser.parseString(new String(files.get(path), java.nio.charset.StandardCharsets.UTF_8));
         var generated = EnchantmentDefinition.CODEC.parse(lookup.jsonOps(), json).getOrThrow();
@@ -292,6 +292,13 @@ public final class GameTests implements net.fabricmc.api.ModInitializer {
     @GameTest @EmptyTemplate(floor=true)
     static void costs(GameTestHelper h) {
         var source = h.spawn(new net.minecraft.EntityCow(h.getLevel()), 0, 0, 0);
+        var attributes = ((net.neoforged.neoforge.common.extensions.ILevelExtension) h.getLevel()).environmentAttributes();
+        var settings = attributes.getValue(net.minecraft.world.attribute.EnvironmentAttributes.NATURAL_MOB_SPAWNS,
+                net.minecraft.Vec3.createVectorHelper(source.posX, source.posY, source.posZ));
+        var types = net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE;
+        var cost = settings.getMobSpawnCost(types.getValueOrThrow(Identifier.parse("minecraft:cow")));
+        h.assertTrue(cost != null && cost.energyBudget() == 0.75 && cost.charge() == 1, "Biome spawn cost");
+        h.assertTrue(settings.getMobSpawnCost(types.getValueOrThrow(Identifier.parse("minecraft:pig"))) == null, "Removed cost");
         var cow = new net.minecraft.EntityCow(h.getLevel());
         cow.setPosition(source.posX + 1, source.posY, source.posZ);
         h.assertTrue(!checkSpawnCosts(cow), "Near cow exceeds biome budget");
@@ -300,6 +307,27 @@ public final class GameTests implements net.fabricmc.api.ModInitializer {
         var pig = new net.minecraft.EntityPig(h.getLevel());
         pig.setPosition(source.posX, source.posY, source.posZ);
         h.assertTrue(checkSpawnCosts(pig), "Removed pig cost");
+
+        var level = (net.neoforged.neoforge.common.extensions.ILevelExtension) h.getLevel();
+        var provider = h.getLevel().getChunkProvider();
+        int x = (int) Math.floor(source.posX), y = (int) Math.floor(source.posY), z = (int) Math.floor(source.posZ);
+        var monsters = net.minecraft.EnumCreatureType.monster;
+        var animals = net.minecraft.EnumCreatureType.animal;
+        var before = provider.getPossibleCreatures(monsters, x, y, z);
+        h.assertTrue(!before.isEmpty(), "Expected native monsters before timeline");
+        level.bindTimelines(java.util.List.of(Identifier.parse("game_example:spawns")));
+        try {
+            var entries = provider.getPossibleCreatures(animals, x, y, z);
+            h.assertTrue(entries.size() == 1 && entries.get(0) instanceof net.minecraft.SpawnListEntry spawn
+                    && spawn.entityClass == net.minecraft.EntityPig.class && spawn.minGroupCount == 2
+                    && spawn.maxGroupCount == 2, "Timeline did not replace native animals");
+            h.assertTrue(provider.getPossibleCreatures(monsters, x, y, z).isEmpty(), "Explicitly empty monster list");
+            cow.setPosition(source.posX + 1, source.posY, source.posZ);
+            h.assertTrue(!checkSpawnCosts(cow), "Timeline lost inherited biome budget");
+        } finally {
+            level.bindTimelines(java.util.List.of());
+        }
+        h.assertTrue(provider.getPossibleCreatures(monsters, x, y, z).size() == before.size(), "Stale timeline list");
         h.succeed();
     }
 }

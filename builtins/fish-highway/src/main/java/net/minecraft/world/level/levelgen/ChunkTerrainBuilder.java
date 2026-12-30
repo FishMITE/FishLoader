@@ -3,7 +3,7 @@ package net.minecraft.world.level.levelgen;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
-import net.minecraft.world.level.levelgen.carver.WorldCarver;
+import net.minecraft.world.level.chunk.CarvingMask;
 import net.minecraft.world.level.levelgen.densityfunction.DensitySampler;
 import net.minecraft.world.level.levelgen.densityfunction.DensityVolume;
 import net.minecraft.world.level.levelgen.material.MaterialRules;
@@ -38,7 +38,7 @@ public record ChunkTerrainBuilder<S>(DensitySampler density, Aquifer aquifer, Pa
         return NoiseColumn.sample(density,aquifer,x,z,heights);
     }
 
-    public Result fillChunk(GenerationRegion<S> region, int cx, int cz, WorldCarver.Mask mask, Extension<S> extension) {
+    public Result fillChunk(GenerationRegion<S> region, int cx, int cz, CarvingMask mask, Extension<S> extension) {
         if (!region.canWriteChunk(cx,cz)) throw new IllegalArgumentException("Chunk outside write radius");
         var heights = region.heights();
         var updates = new ArrayList<FluidUpdate>();
@@ -58,6 +58,7 @@ public record ChunkTerrainBuilder<S>(DensitySampler density, Aquifer aquifer, Pa
             int u = i%16+1, v = i/16+1;
             int x = cx*16+u-1, z = cz*16+v-1;
             var column = columns.get(i);
+            var carving = mask == null ? null : mask.getColumn(u - 1, v - 1);
             int above = 0, bottom = heights.endY(), water = Integer.MIN_VALUE;
             int surfaceDepth = surface.surfaceDepth(x, z);
             double surfaceSecondary = surface.surfaceSecondary(x, z);
@@ -75,7 +76,7 @@ public record ChunkTerrainBuilder<S>(DensitySampler density, Aquifer aquifer, Pa
                             surfaceDepth, surfaceSecondary, preliminarySurface);
                     material = materials.apply(context);
                     if (material == null) material = palette.rock;
-                    if (mask != null && mask.get(x,y,z) && !palette.uncarvable.test(material))
+                    if (carving != null && carving.isCarved(y) && !palette.uncarvable.test(material))
                         cell = aquifer.computeSubstance(x,y,z,0);
                 }
                 S state = switch (cell.state()) {

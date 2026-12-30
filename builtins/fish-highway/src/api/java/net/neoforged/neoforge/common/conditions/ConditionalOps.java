@@ -19,8 +19,8 @@ import java.util.stream.Stream;
 
 /** Carries conditions through nested DFU codecs while retaining the caller's data format and registries. */
 public final class ConditionalOps<T> extends RegistryOps<T> implements RegistryOps.Context {
-    public static final String DEFAULT_CONDITIONS_KEY = "fish:conditions";
-    public static final String CONDITIONAL_VALUE_KEY = "fish:value";
+    public static final String DEFAULT_CONDITIONS_KEY = "neoforge:conditions";
+    public static final String CONDITIONAL_VALUE_KEY = "neoforge:value";
 
     private static final Codec<Optional<Dynamic<?>>> FILTER = createConditionalCodec(Codec.PASSTHROUGH);
 

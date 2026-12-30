@@ -77,7 +77,7 @@ class ConditionalTagsTest {
                 {"values":["test:ore"]}
                 """);
         write("extra", "ores", """
-                {"replace":true,"values":[],"fish:conditions":[{"type":"fish:never"}],"unknown":42}
+                {"replace":true,"values":[],"neoforge:conditions":[{"type":"neoforge:never"}],"unknown":42}
                 """);
         assertEquals(List.of(), members("ores"));
     }

@@ -101,6 +101,26 @@ public final class HighwaySectionProbe {
                 terrain.set(15, 79, 15, initial);
                 if (!initial.equals(terrain.get(15, 79, 15))) throw new AssertionError("Terrain lost color");
                 var changed = initial.setValue(color, 23);
+                var ops = com.mojang.serialization.JsonOps.INSTANCE;
+                var providerCodec = net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider.DIRECT_CODEC;
+                var provider = providerCodec.parse(ops, com.google.gson.JsonParser.parseString("""
+                        {"type":"minecraft:randomized_int","source":{"id":"probe:wide"},
+                         "property":"color","values":23}
+                        """)).getOrThrow();
+                var sampled = provider.getState(null, new net.minecraft.world.level.levelgen.LegacyRandomSource(3),
+                        new net.minecraft.core.BlockPos(0, 0, 0));
+                if (!sampled.equals(init.defaultBlockState().setValue(color, 23)))
+                    throw new AssertionError("Randomized provider lost extended state");
+                var encoded = BlockState.CODEC.encodeStart(ops, changed).getOrThrow().getAsJsonObject();
+                if (!encoded.get("id").getAsString().equals("probe:wide")
+                        || !encoded.getAsJsonObject("properties").get("color").getAsString().equals("23")
+                        || !BlockState.CODEC.parse(ops, encoded).getOrThrow().equals(changed))
+                    throw new AssertionError("Extended state codec " + encoded);
+                encoded.getAsJsonObject("properties").remove("color");
+                if (!BlockState.FULL_CODEC.parse(ops, encoded).getOrThrow().equals(changed.setValue(color, 7))
+                        || !BlockState.CODEC.encodeStart(ops, init.defaultBlockState()).getOrThrow().isJsonPrimitive()
+                        || !BlockState.FULL_CODEC.encodeStart(ops, BlockState.AIR).getOrThrow().isJsonObject())
+                    throw new AssertionError("Default block state codec");
                 java.util.function.BooleanSupplier apply = () -> chunk.setBlockIDWithMetadata(15, 79, 15,
                         wide.blockID, 1, wide.blockID);
                 var pos = new net.minecraft.core.BlockPos(47, 79, 63);

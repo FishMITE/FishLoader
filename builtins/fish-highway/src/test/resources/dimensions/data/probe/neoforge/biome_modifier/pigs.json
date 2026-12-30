@@ -1,0 +1,13 @@
+{
+  "type": "neoforge:add_spawns",
+  "biomes": "#probe:plains",
+  "spawners": {
+    "type": "minecraft:pig",
+    "weight": 15,
+    "count": {
+      "type": "minecraft:uniform",
+      "min_inclusive": 6,
+      "max_inclusive": 7
+    }
+  }
+}

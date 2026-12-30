@@ -6,19 +6,19 @@ import java.util.Objects;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.levelgen.LegacyRandomSource;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
-import net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate;
-import net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider;
+import net.minecraft.world.level.levelgen.blockpredicates.TerrainPredicate;
+import net.minecraft.world.level.levelgen.feature.stateproviders.TerrainStateSampler;
 import net.minecraft.world.level.levelgen.synth.Noise;
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.GenerationRegion;
 
-public record GeodeFeature<S>(BlockStateProvider<S> fillingProvider,
-                              BlockStateProvider<S> innerLayerProvider,
-                              BlockStateProvider<S> alternateInnerLayerProvider,
-                              BlockStateProvider<S> middleLayerProvider,
-                              BlockStateProvider<S> outerLayerProvider,
+public record GeodeFeature<S>(TerrainStateSampler<S> fillingProvider,
+                              TerrainStateSampler<S> innerLayerProvider,
+                              TerrainStateSampler<S> alternateInnerLayerProvider,
+                              TerrainStateSampler<S> middleLayerProvider,
+                              TerrainStateSampler<S> outerLayerProvider,
                               List<S> innerPlacements,
-                              BlockPredicate<S> cannotReplace,
+                              TerrainPredicate<S> cannotReplace,
                               double crackChance,
                               int outerWallDistance,
                               int distributionPoints,

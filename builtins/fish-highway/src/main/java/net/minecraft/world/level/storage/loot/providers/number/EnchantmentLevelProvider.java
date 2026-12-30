@@ -6,7 +6,7 @@ import java.util.Set;
 import net.minecraft.world.item.enchantment.LevelBasedValue;
 import net.minecraft.world.level.storage.loot.LootContext;
 import net.minecraft.world.level.storage.loot.LootRegistries;
-import net.minecraft.world.level.storage.loot.parameters.LootContextParam;
+import net.minecraft.util.context.ContextKey;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 
 public record EnchantmentLevelProvider(LevelBasedValue amount) implements NumberProvider {
@@ -25,6 +25,6 @@ public record EnchantmentLevelProvider(LevelBasedValue amount) implements Number
         return amount.calculate(level);
     }
 
-    @Override public Set<LootContextParam<?>> getReferencedContextParams() { return Set.of(LootContextParams.ENCHANTMENT_LEVEL); }
+    @Override public Set<ContextKey<?>> getReferencedContextParams() { return Set.of(LootContextParams.ENCHANTMENT_LEVEL); }
     @Override public LootNumberProviderType getType() { return LootRegistries.ENCHANTMENT_LEVEL; }
 }

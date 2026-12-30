@@ -48,9 +48,12 @@ public final class EnvironmentAttributeSystem implements EnvironmentAttributeRea
             return add(attribute, layer);
         }
 
-        @SuppressWarnings("unchecked")
+        private <T> void addConstantLayer(EnvironmentAttributeMap map, EnvironmentAttribute<T> key) {
+            addConstantLayer(key, map.get(key)::applyModifier);
+        }
+
         public Builder addConstantLayer(EnvironmentAttributeMap map) {
-            map.values.forEach((key, value) -> addConstantLayer((EnvironmentAttribute<Object>)key, ignored -> value));
+            for (var key : map.keySet()) addConstantLayer(map, key);
             return this;
         }
 

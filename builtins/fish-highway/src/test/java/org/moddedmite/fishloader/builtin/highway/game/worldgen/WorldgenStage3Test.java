@@ -75,6 +75,7 @@ class WorldgenStage3Test {
                 s -> !s.equals("air") && !s.equals("water") && !s.equals("lava"),
                 s -> s.equals("water") || s.equals("lava"),
                 s -> s.equals("air") || s.equals("water"),
+                "bedrock"::equals,
                 (tag, s) -> tag.equals(Identifier.parse("test:special")) && s.equals("tag_block"));
         var loader = new WorldgenPacks<String>(Identifier::getPath,
                 org.moddedmite.fishloader.builtin.highway.game.worldgen.density.DensityTypes::new)
@@ -93,14 +94,24 @@ class WorldgenStage3Test {
         f.put("test/worldgen/fish_template/hut", "{\"blocks\":[{\"x\":0,\"y\":0,\"z\":0,\"state\":\"gem\"}]}");
         f.put("test/worldgen/processor_list/empty", "{\"processors\":[{\"processor_type\":\"minecraft:nop\"}]}");
         f.put("test/worldgen/feature/leaf", "{\"type\":\"minecraft:simple_block\",\"state\":\"moss\"}");
+        f.put("test/worldgen/placed_feature/leaf", """
+                {"feature":"test:leaf","placement":[]}
+                """);
+        f.put("test/tags/worldgen/placed_feature/leaves", """
+                {"values":["test:leaf"]}
+                """);
         f.put("test/worldgen/feature/combo", """
                 {"type":"minecraft:sequence","features":[
-                  {"type":"minecraft:no_op"},
-                  "test:leaf",
-                  {"type":"minecraft:scattered_ore","target":{"type":"minecraft:solid"},"state":"ore","size":6,"discard_chance_on_air_exposure":0.0},
-                  {"type":"minecraft:disk","state_provider":{"type":"minecraft:simple_state_provider","state":"moss"},"target":{"type":"minecraft:solid"},"radius":2,"half_height":1},
-                  {"type":"minecraft:block_column","layers":[{"height":2,"provider":"stem"}],"direction":"up","allowed_placement":{"type":"minecraft:replaceable"}},
-                  {"type":"minecraft:template","template":"test:hut","processors":"test:empty","rotation":"none"}
+                  {"feature":{"type":"minecraft:no_op"},"placement":[]},
+                  {"feature":{"type":"minecraft:simple_random_selector","features":"#test:leaves"},"placement":[]},
+                  {"feature":{"type":"minecraft:disk","state_provider":{"type":"minecraft:simple_state_provider","state":"moss"},
+                    "target":{"type":"minecraft:solid"},"radius":2,"half_height":1},"placement":[]},
+                  {"feature":{"type":"minecraft:template","template":"test:hut","processors":"test:empty","rotation":"none"},"placement":[]},
+                  {"feature":{"type":"minecraft:scattered_ore","target":{"type":"minecraft:solid"},"state":"ore",
+                    "size":6,"discard_chance_on_air_exposure":0.0},
+                    "placement":[{"type":"minecraft:offset","x":8,"y":-2,"z":0}]},
+                  {"feature":{"type":"minecraft:block_column","layers":[{"height":2,"provider":"stem"}],
+                    "direction":"up","allowed_placement":{"type":"minecraft:replaceable"}},"placement":[]}
                 ]}
                 """);
         f.put("test/worldgen/placed_feature/combo", """
@@ -111,19 +122,61 @@ class WorldgenStage3Test {
                 ]}
                 """);
         f.put("test/worldgen/feature/tagged", "{\"type\":\"minecraft:simple_block\",\"state\":\"tag_block\"}");
+        f.put("test/worldgen/placed_feature/inline", """
+                {"feature":{"type":"minecraft:sequence","features":[
+                    {"feature":{"type":"minecraft:random_selector","features":[{"chance":0,"feature":"test:leaf"}],
+                        "default":{"feature":{"type":"minecraft:weighted_random_selector","features":[
+                            {"weight":1,"data":{"feature":"test:tagged","placement":[{"type":"minecraft:offset","x":1,"y":0,"z":0}]}}
+                        ]},"placement":[]}},"placement":[]},
+                    {"feature":{"type":"minecraft:weighted_random_selector","features":[]},"placement":[]},
+                    "test:leaf"
+                ]},"placement":[{"type":"minecraft:fixed_placement","positions":[[7,15,8]]}]}
+                """);
         f.put("test/worldgen/placed_feature/tagged", """
                 {"feature":"test:tagged","placement":[
                   {"type":"minecraft:fixed_placement","positions":[[1,10,1]]},
                   {"type":"minecraft:block_predicate_filter","predicate":{"type":"minecraft:matching_block_tag","tag":"#test:special"}}
                 ]}
                 """);
-        f.put("minecraft/worldgen/biome/the_end", "{\"features\":[[\"test:combo\"]]}");
+        f.put("test/tags/worldgen/placed_feature/decoration", """
+                {"values":["test:combo","test:inline"]}
+                """);
+        f.put("minecraft/worldgen/biome/the_end", "{\"carvers\":[],\"has_precipitation\":false,\"temperature\":0.5,\"downfall\":0.5,\"effects\":{\"water_color\":\"#3f76e4\"},\"features\":[\"#test:decoration\"]}");
         var saved = loader.capture(f.packs(), DIM);
         var snap = loader.restore(123, WorldgenRandom.Algorithm.LEGACY, saved);
         var gen = snap.createGenerator(DIM, states, palette, -64);
         var proto = ProtoChunk.generate(gen, 123, 0, 0, states, NO_TAGS);
+        var placements = snap.lookup().registryOrThrow(WorldgenRegistries.PLACED.key());
+        var combo = Identifier.parse("test:combo");
+        var settings = snap.lookup().registryOrThrow(WorldgenRegistries.BIOME.key())
+                .getValueOrThrow(Identifier.parse("the_end")).getGenerationSettings();
+        assertEquals(Identifier.parse("test:decoration"), settings.features().getFirst().unwrapKey().orElseThrow().location());
+        assertTrue(settings.hasFeature(placements.getValueOrThrow(combo)));
+        assertFalse(settings.hasFeature(placements.getValueOrThrow(Identifier.parse("test:leaf"))));
+        assertSame(snap.lookup().registryOrThrow(WorldgenRegistries.FEATURE.key()).get(combo).orElseThrow(),
+                placements.getValueOrThrow(combo).feature());
+        assertTrue(placements.getValueOrThrow(Identifier.parse("test:inline")).feature().unwrapKey().isEmpty());
+        assertEquals("tag_block", proto.getBlockState(8, 15, 8));
+        assertEquals("air", proto.getBlockState(7, 15, 8), "Sequence must stop after failed selection");
+        var nested = placements.getValueOrThrow(Identifier.parse("test:inline")).getFeatures().toList();
+        assertEquals(7, nested.size());
+        var leaf = placements.getValueOrThrow(Identifier.parse("test:leaf")).feature();
+        assertSame(leaf, nested.get(2));
+        assertSame(leaf, nested.get(6));
         assertEquals("gem", proto.getBlockState(4, 11, 4));
         assertEquals("moss", proto.getBlockState(3, 10, 4));
+
+        f.put("test/worldgen/feature/leaf", """
+                {"type":"minecraft:sequence","features":["test:combo"]}
+                """);
+        var cyclic = loader.capture(f.packs(), DIM);
+        assertTrue(assertThrows(IllegalArgumentException.class,
+                () -> loader.restore(123, WorldgenRandom.Algorithm.LEGACY, cyclic)).getMessage().contains("Feature cycle"));
+        f.put("test/worldgen/placed_feature/inline", """
+                {"feature":"test:missing","placement":[]}
+                """);
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> loader.capture(f.packs(), DIM))
+                .getMessage().contains("test:missing"));
     }
 
     @Test

@@ -2,11 +2,11 @@ package net.minecraft.world.level.levelgen.feature;
 
 import java.util.HashSet;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate;
+import net.minecraft.world.level.levelgen.blockpredicates.TerrainPredicate;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.GenerationRegion;
 
-public record OreFeature<S>(BlockPredicate<S> target, S ore, int size, float discardOnAirExposure,
-                            BlockPredicate<S> air) implements Feature<S> {
+public record OreFeature<S>(TerrainPredicate<S> target, S ore, int size, float discardOnAirExposure,
+                            TerrainPredicate<S> air) implements Feature<S> {
     public OreFeature {
         if (size < 1 || size > 64 || !(discardOnAirExposure >= 0 && discardOnAirExposure <= 1))
             throw new IllegalArgumentException("Invalid ore settings");

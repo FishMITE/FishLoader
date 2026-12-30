@@ -1,14 +1,12 @@
 package net.minecraft.data.loot;
 
 import java.util.*;
-import java.util.function.BiConsumer;
 import net.minecraft.Block;
 import net.minecraft.Item;
 import net.minecraft.advancements.criterion.DataComponentMatchers;
 import net.minecraft.advancements.criterion.EnchantmentPredicate;
 import net.minecraft.advancements.criterion.ItemPredicate;
 import net.minecraft.advancements.criterion.MinMaxBounds;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
@@ -20,42 +18,31 @@ import net.minecraft.world.level.storage.loot.functions.*;
 import net.minecraft.world.level.storage.loot.predicates.*;
 import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
 import net.minecraft.world.level.storage.loot.providers.number.NumberProvider;
-import net.neoforged.neoforge.common.conditions.ICondition;
 
-/** NeoForge 26.4 BlockLootSubProvider with headless-safe Object/Identifier/ResourceKey helpers. */
-public abstract class BlockLootSubProvider implements LootTableSubProvider, LootTableProvider.ConditionalAware {
+public abstract class BlockLootSubProvider implements LootTableSubProvider {
     protected static final Identifier SILK_TOUCH = Identifier.withDefaultNamespace("silk_touch");
     protected static final Identifier FORTUNE = Identifier.withDefaultNamespace("fortune");
 
     protected final Set<Identifier> explosionResistant;
-    protected final HolderLookup.Provider registries;
-    private final Map<ResourceKey<LootTable>, Entry> map = new LinkedHashMap<>();
+    protected final LootTableSubProvider.Context output;
+    private final Map<ResourceKey<LootTable>, LootTable.Builder> map = new LinkedHashMap<>();
 
-    private record Entry(LootTable.Builder builder, List<ICondition> conditions) {}
-
-    protected BlockLootSubProvider(HolderLookup.Provider registries) {
-        this(Set.of(), registries);
+    protected BlockLootSubProvider(LootTableSubProvider.Context output) {
+        this(Set.of(), output);
     }
 
-    protected BlockLootSubProvider(Set<Identifier> explosionResistant, HolderLookup.Provider registries) {
+    protected BlockLootSubProvider(Set<Identifier> explosionResistant, LootTableSubProvider.Context output) {
         this.explosionResistant = Set.copyOf(explosionResistant);
-        this.registries = Objects.requireNonNull(registries);
+        this.output = Objects.requireNonNull(output);
     }
 
     protected abstract void generate();
 
     @Override
-    public final void generate(BiConsumer<ResourceKey<LootTable>, LootTable.Builder> output) {
+    public void run() {
         map.clear();
         generate();
-        map.forEach((key, entry) -> output.accept(key, entry.builder));
-    }
-
-    @Override
-    public final void generateConditional(LootTableProvider.ConditionalConsumer output) {
-        map.clear();
-        generate();
-        map.forEach((key, entry) -> output.accept(key, entry.builder, entry.conditions));
+        map.forEach(output::accept);
     }
 
     protected static ResourceKey<LootTable> blockTableKey(Object block) {
@@ -80,12 +67,8 @@ public abstract class BlockLootSubProvider implements LootTableSubProvider, Loot
     }
 
     protected final void add(Object block, LootTable.Builder table) {
-        add(block, table, new ICondition[0]);
-    }
-
-    protected final void add(Object block, LootTable.Builder table, ICondition... conditions) {
         var key = blockTableKey(block);
-        if (map.putIfAbsent(key, new Entry(table, List.of(conditions))) != null) {
+        if (map.putIfAbsent(key, table) != null) {
             throw new IllegalArgumentException("Duplicate block loot table " + key);
         }
     }

@@ -43,8 +43,9 @@ final class LootChecks {
                 || !LootPacks.rollBlock(info, random).orElseThrow().isEmpty())
             throw new AssertionError("Unbound and empty drops confused");
         var bonus = LootPacks.rollBlock(new BlockBreakInfo(ore.blockID, 2), random).orElseThrow();
-        if (bonus.size() != 1 || bonus.getFirst().getItem() != nugget || bonus.getFirst().stackSize != 3)
-            throw new AssertionError("NeoForge GLM add_table on empty roll: " + bonus);
+        if (bonus.size() != 2 || bonus.getFirst().getItem() != nugget || bonus.getFirst().stackSize != 3
+                || bonus.getLast().getItem() != Item.stick || bonus.getLast().stackSize != 1)
+            throw new AssertionError("Expected one raw subtable roll followed by one lower-priority append: " + bonus);
         var customGlm = LootPacks.rollBlock(new BlockBreakInfo(ore.blockID, 3), random).orElseThrow();
         if (customGlm.size() != 1 || customGlm.getFirst().getItem() != Item.stick || customGlm.getFirst().stackSize != 4)
             throw new AssertionError("Custom DeferredRegister GLM append_item failed: " + customGlm);

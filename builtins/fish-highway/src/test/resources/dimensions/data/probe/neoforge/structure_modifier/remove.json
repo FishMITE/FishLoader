@@ -1,0 +1,10 @@
+{
+  "type": "neoforge:remove_spawns",
+  "structures": [
+    "probe:span"
+  ],
+  "entity_types": [
+    "minecraft:pig",
+    "minecraft:bat"
+  ]
+}

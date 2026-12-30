@@ -1,14 +1,94 @@
 package net.minecraft.world.attribute;
 
+import com.google.common.collect.ImmutableBiMap;
 import com.mojang.serialization.Codec;
+import java.util.Map;
+import java.util.function.ToIntFunction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.util.ExtraCodecs;
+import net.minecraft.util.ToFloatFunction;
 import net.minecraft.world.attribute.modifier.AttributeModifier;
 
-public record AttributeType<T>(Codec<T> valueCodec, LerpFunction<T> keyframeLerp) {
-    public static <T> AttributeType<T> ofNotInterpolated(Codec<T> codec) {
-        return new AttributeType<>(codec, LerpFunction.ofConstant());
+public record AttributeType<Value>(
+    Codec<Value> valueCodec,
+    Map<AttributeModifier.OperationId, AttributeModifier<Value, ?>> modifierLibrary,
+    Codec<AttributeModifier<Value, ?>> modifierCodec,
+    LerpFunction<Value> keyframeLerp,
+    LerpFunction<Value> stateChangeLerp,
+    LerpFunction<Value> spatialLerp,
+    LerpFunction<Value> partialTickLerp,
+    ToFloatFunction<Value> toFloat,
+    ToIntFunction<Value> toInt
+) {
+    public static <Value> AttributeType<Value> ofInterpolated(
+        Codec<Value> valueCodec, Map<AttributeModifier.OperationId, AttributeModifier<Value, ?>> modifierLibrary, LerpFunction<Value> lerp
+    ) {
+        return ofInterpolated(valueCodec, modifierLibrary, lerp, lerp, null, null);
     }
 
-    public void checkAllowedModifier(AttributeModifier<T, ?> modifier) {
-        if (modifier != AttributeModifier.OVERRIDE) throw new IllegalArgumentException("Only override tracks supported");
+    public static <Value> AttributeType<Value> ofInterpolated(
+        Codec<Value> valueCodec,
+        Map<AttributeModifier.OperationId, AttributeModifier<Value, ?>> modifierLibrary,
+        LerpFunction<Value> lerp,
+        LerpFunction<Value> partialTickLerp,
+        ToFloatFunction<Value> toFloat,
+        ToIntFunction<Value> toInt
+    ) {
+        return new AttributeType<>(valueCodec, modifierLibrary, createModifierCodec(modifierLibrary), lerp, lerp, lerp, partialTickLerp, toFloat, toInt);
+    }
+
+    public static <Value> AttributeType<Value> ofNotInterpolated(
+        Codec<Value> valueCodec, Map<AttributeModifier.OperationId, AttributeModifier<Value, ?>> modifierLibrary
+    ) {
+        return new AttributeType<>(
+            valueCodec,
+            modifierLibrary,
+            createModifierCodec(modifierLibrary),
+            LerpFunction.ofStep(1.0F),
+            LerpFunction.ofStep(0.0F),
+            LerpFunction.ofStep(0.5F),
+            LerpFunction.ofStep(0.0F),
+            null,
+            null
+        );
+    }
+
+    public static <Value> AttributeType<Value> ofNotInterpolated(Codec<Value> valueCodec) {
+        return ofNotInterpolated(valueCodec, Map.of());
+    }
+
+    private static <Value> Codec<AttributeModifier<Value, ?>> createModifierCodec(Map<AttributeModifier.OperationId, AttributeModifier<Value, ?>> modifiers) {
+        ImmutableBiMap<AttributeModifier.OperationId, AttributeModifier<Value, ?>> modifierLookup = ImmutableBiMap.<AttributeModifier.OperationId, AttributeModifier<Value, ?>>builder()
+            .put(AttributeModifier.OperationId.OVERRIDE, AttributeModifier.override())
+            .putAll(modifiers)
+            .buildOrThrow();
+        return ExtraCodecs.idResolverCodec(AttributeModifier.OperationId.CODEC, modifierLookup::get, modifierLookup.inverse()::get);
+    }
+
+    public void checkAllowedModifier(AttributeModifier<Value, ?> modifier) {
+        if (modifier != AttributeModifier.override() && !this.modifierLibrary.containsValue(modifier)) {
+            throw new IllegalArgumentException("Modifier " + modifier + " is not valid for " + this);
+        }
+    }
+
+    public float toFloat(Value value) {
+        if (this.toFloat == null) {
+            throw new IllegalStateException(value + " cannot be represented as a float");
+        } else {
+            return this.toFloat.applyAsFloat(value);
+        }
+    }
+
+    public int toInt(Value value) {
+        if (this.toInt == null) {
+            throw new IllegalStateException(value + " cannot be represented as an integer");
+        } else {
+            return this.toInt.applyAsInt(value);
+        }
+    }
+
+    @Override
+    public String toString() {
+        return String.valueOf(BuiltInRegistries.ATTRIBUTE_TYPE.getKey(this));
     }
 }

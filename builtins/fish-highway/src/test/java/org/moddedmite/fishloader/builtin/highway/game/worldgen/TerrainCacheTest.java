@@ -9,7 +9,7 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.world.level.biome.*;
 import net.minecraft.world.level.levelgen.*;
-import net.minecraft.world.level.levelgen.placement.PlacedFeature;
+import net.minecraft.world.level.levelgen.placement.BoundPlacement;
 import org.junit.jupiter.api.Test;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.HeightRange;
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.ChunkScheduler.Chunk;
@@ -30,7 +30,7 @@ class TerrainCacheTest {
                     samples.incrementAndGet();
                     return y == -1 ? water : y < -1 ? Aquifer.SOLID : air;
                 }, BiomeSourceBindingTest.PALETTE,(x,y,z) -> "plain", c -> null);
-        return new WorldgenPipeline<>(42,region,source,builder,(x,z)->List.of(),List.of(),new FeatureSorter<>(steps));
+        return new WorldgenPipeline<>(42,region,source,builder,(x,z)->List.of(),List.of(),new FeatureSorter<>(steps), 0);
     }
 
     WorldgenDigest generate(Chunk target, boolean replace) {
@@ -39,7 +39,7 @@ class TerrainCacheTest {
 
     WorldgenDigest generate(Chunk target, boolean replace, TerrainCache<String> cache) {
         var region = new MemoryRegion<>(HEIGHTS,target.x(),target.z(),2,2,BiomeSourceBindingTest.STATES);
-        var cover = new PlacedFeature<String>((window,random,p) -> {
+        var cover = new BoundPlacement<String>((window,random,p) -> {
             window.set(p.x(),-1,p.z(),"rock");
             return true;
         },List.of());

@@ -72,9 +72,6 @@ public sealed interface BlockPredicateData {
             offset = validateOffset(offset);
         }
     }
-    record HasSturdyFace(Optional<List<Integer>> offset) implements BlockPredicateData {
-        public HasSturdyFace { offset = validateOffset(offset); }
-    }
     record Not(BlockPredicateData predicate, Optional<List<Integer>> offset) implements BlockPredicateData {
         public Not {
             Objects.requireNonNull(predicate, "predicate");
@@ -106,7 +103,6 @@ public sealed interface BlockPredicateData {
             case Solid ignored -> new Solid(off);
             case Replaceable ignored -> new Replaceable(off);
             case BelowHeightmap b -> new BelowHeightmap(b.heightmap, off);
-            case HasSturdyFace ignored -> new HasSturdyFace(off);
             case Not n -> new Not(n.predicate, off);
             case AllOf a -> new AllOf(a.predicates, off);
             case AnyOf a -> new AnyOf(a.predicates, off);
@@ -150,7 +146,6 @@ public sealed interface BlockPredicateData {
                 case "minecraft:replaceable" -> new Replaceable(offset);
                 case "minecraft:below_heightmap" ->
                         new BelowHeightmap(Heightmap.Types.fromName(o.get("heightmap").getAsString()), offset);
-                case "minecraft:has_sturdy_face" -> new HasSturdyFace(offset);
                 case "minecraft:not" -> new Not(decode(o.get("predicate"), depth + 1).getOrThrow(IllegalArgumentException::new), offset);
                 case "minecraft:all_of" -> new AllOf(parseList(o.getAsJsonArray("predicates"), depth + 1), offset);
                 case "minecraft:any_of" -> new AnyOf(parseList(o.getAsJsonArray("predicates"), depth + 1), offset);
@@ -209,7 +204,6 @@ public sealed interface BlockPredicateData {
                     o.addProperty("type", "minecraft:below_heightmap");
                     o.addProperty("heightmap", b.heightmap.name());
                 }
-                case HasSturdyFace ignored -> o.addProperty("type", "minecraft:has_sturdy_face");
                 case Not n -> {
                     o.addProperty("type", "minecraft:not");
                     o.add("predicate", encode(n.predicate).getOrThrow());
@@ -269,7 +263,6 @@ public sealed interface BlockPredicateData {
     static Solid solid() { return new Solid(Optional.empty()); }
     static Replaceable replaceable() { return new Replaceable(Optional.empty()); }
     static BelowHeightmap belowHeightmap(Heightmap.Types heightmap) { return new BelowHeightmap(heightmap, Optional.empty()); }
-    static HasSturdyFace hasSturdyFace() { return new HasSturdyFace(Optional.empty()); }
     static Not not(BlockPredicateData predicate) { return new Not(predicate, Optional.empty()); }
     static AllOf allOf(BlockPredicateData... predicates) { return new AllOf(List.of(predicates), Optional.empty()); }
     static AnyOf anyOf(BlockPredicateData... predicates) { return new AnyOf(List.of(predicates), Optional.empty()); }

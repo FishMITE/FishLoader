@@ -6,8 +6,12 @@ import org.moddedmite.fishloader.builtin.highway.api.worldgen.RegionView;
 
 /** First free Y, captured before feature placement. */
 public final class Heightmap {
-    public enum Types {
+    public enum Types implements net.minecraft.util.StringRepresentable {
         WORLD_SURFACE_WG, OCEAN_FLOOR_WG, WORLD_SURFACE, OCEAN_FLOOR, MOTION_BLOCKING, MOTION_BLOCKING_NO_LEAVES;
+
+        public static final com.mojang.serialization.Codec<Types> CODEC =
+                net.minecraft.util.StringRepresentable.fromEnum(Types::values);
+        @Override public String getSerializedName() { return name(); }
 
         public static Types fromName(String name) {
             return valueOf(name.toUpperCase(Locale.ROOT));

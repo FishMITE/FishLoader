@@ -1,17 +1,19 @@
 package net.minecraft.data.advancements;
 
-import java.util.function.BiConsumer;
-import net.neoforged.neoforge.common.conditions.ICondition;
-import net.neoforged.neoforge.common.data.ConditionalOutput;
-import net.minecraft.resources.Identifier;
 import org.moddedmite.fishloader.builtin.highway.api.AdvancementDefinition;
+import net.minecraft.data.worldgen.BootstrapContext;
 
-@FunctionalInterface
-public interface AdvancementSubProvider {
-    void generate(BiConsumer<Identifier, AdvancementDefinition> output);
+public abstract class AdvancementSubProvider {
+    protected final BootstrapContext<AdvancementDefinition> output;
 
-    default AdvancementSubProvider withConditions(ICondition... conditions) {
-        var copy = conditions.clone();
-        return output -> generate(ConditionalOutput.withConditions(output, copy));
+    protected AdvancementSubProvider(BootstrapContext<AdvancementDefinition> output) {
+        this.output = output;
+    }
+
+    public abstract void generate();
+
+    @FunctionalInterface
+    public interface Factory {
+        AdvancementSubProvider create(BootstrapContext<AdvancementDefinition> output);
     }
 }

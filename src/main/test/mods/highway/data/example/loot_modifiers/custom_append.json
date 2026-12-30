@@ -1,15 +1,18 @@
 {
   "type": "example:append_item",
-  "conditions": [
-    {
-      "condition": "neoforge:loot_table_id",
-      "loot_table_id": "example:blocks/copper_ore"
-    },
-    {
-      "condition": "fish:block_metadata",
-      "value": 3
-    }
-  ],
   "item": "minecraft:stick",
-  "count": 4
+  "count": 4,
+  "condition": {
+    "condition": "minecraft:all_of",
+    "terms": [
+      {
+        "condition": "neoforge:loot_table_id",
+        "loot_table_id": "example:blocks/copper_ore"
+      },
+      {
+        "condition": "fish:block_metadata",
+        "value": 3
+      }
+    ]
+  }
 }

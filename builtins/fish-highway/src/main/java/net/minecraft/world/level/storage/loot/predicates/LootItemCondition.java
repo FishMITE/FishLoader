@@ -2,6 +2,9 @@ package net.minecraft.world.level.storage.loot.predicates;
 
 import com.mojang.serialization.Codec;
 import java.util.List;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.core.registries.codec.RegistryFileCodec;
 import java.util.function.Predicate;
 import net.minecraft.world.level.storage.loot.LootContext;
 import net.minecraft.world.level.storage.loot.LootContextUser;
@@ -11,7 +14,7 @@ public interface LootItemCondition extends LootContextUser, Predicate<LootContex
     Codec<LootItemCondition> DIRECT_CODEC = Codec.lazyInitialized(() ->
             LootRegistries.CONDITION_TYPE.byNameCodec().dispatch("condition", LootItemCondition::getType, LootItemConditionType::codec));
 
-    Codec<LootItemCondition> CODEC = DIRECT_CODEC;
+    Codec<Holder<LootItemCondition>> CODEC = RegistryFileCodec.create(Registries.PREDICATE, DIRECT_CODEC, true);
     Codec<List<LootItemCondition>> LIST_CODEC = DIRECT_CODEC.listOf();
 
     LootItemConditionType getType();

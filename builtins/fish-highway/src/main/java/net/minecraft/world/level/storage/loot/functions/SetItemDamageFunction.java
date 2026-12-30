@@ -6,7 +6,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
 import net.minecraft.ItemStack;
 import net.minecraft.world.level.storage.loot.*;
-import net.minecraft.world.level.storage.loot.parameters.LootContextParam;
+import net.minecraft.util.context.ContextKey;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 import net.minecraft.world.level.storage.loot.providers.number.*;
 
@@ -44,6 +44,6 @@ public final class SetItemDamageFunction extends LootItemConditionalFunction {
         return stack;
     }
 
-    @Override public Set<LootContextParam<?>> getReferencedContextParams() { return damage.getReferencedContextParams(); }
+    @Override public Set<ContextKey<?>> getReferencedContextParams() { return damage.getReferencedContextParams(); }
     @Override public LootItemFunctionType<SetItemDamageFunction> getType() { return LootRegistries.SET_DAMAGE; }
 }

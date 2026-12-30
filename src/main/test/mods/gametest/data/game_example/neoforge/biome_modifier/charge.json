@@ -1,0 +1,6 @@
+{
+  "type": "neoforge:add_spawn_costs",
+  "biomes": "#minecraft:is_overworld",
+  "entity_types": "#game_example:herd",
+  "spawn_cost": {"charge": 1, "energy_budget": 0.75}
+}

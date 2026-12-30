@@ -56,6 +56,7 @@ public class HashCache {
 
         for (String providerId : providerIds) {
             Path providerCachePath = this.getProviderCachePath(providerId);
+            if (Files.isSymbolicLink(providerCachePath)) throw new IOException("Symbolic link in cache " + providerCachePath);
             this.cachePaths.add(providerCachePath);
             HashCache.ProviderCache providerCache = readCache(rootDir, providerCachePath);
             loadedCaches.put(providerId, providerCache);
@@ -159,8 +160,10 @@ public class HashCache {
             this.newCache = new HashCache.ProviderCacheBuilder(newVersionId);
         }
 
-        private boolean shouldWrite(Path path, HashCode hash) {
-            return !Objects.equals(this.oldCache.get(path), hash) || !Files.exists(path);
+        private boolean shouldWrite(Path path, byte[] input, HashCode hash) throws IOException {
+            if (!Objects.equals(this.oldCache.get(path), hash) || !Files.exists(path)) return true;
+            // A failed or uncached worker can change files without committing new provider hashes.
+            return Files.size(path) != input.length || !java.util.Arrays.equals(Files.readAllBytes(path), input);
         }
 
         @Override
@@ -169,7 +172,7 @@ public class HashCache {
                 throw new IllegalStateException("Cannot write to cache as it has already been closed");
             }
 
-            if (this.shouldWrite(path, hash)) {
+            if (this.shouldWrite(path, input, hash)) {
                 this.writes.incrementAndGet();
                 Files.createDirectories(path.getParent());
                 Files.write(path, input);

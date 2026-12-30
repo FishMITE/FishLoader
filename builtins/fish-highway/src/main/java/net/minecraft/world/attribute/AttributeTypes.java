@@ -8,7 +8,9 @@ import java.util.Map;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.attribute.modifier.AttributeModifier;
 import net.minecraft.world.entity.schedule.Activity;
+import net.minecraft.world.level.biome.MobSpawnSettings;
 
 public interface AttributeTypes {
     final class Builtins {
@@ -31,10 +33,10 @@ public interface AttributeTypes {
             AttributeType.ofNotInterpolated(Codec.INT));
 
     AttributeType<Float> FLOAT = register("float",
-            new AttributeType<>(Codec.FLOAT, (t, a, b) -> a + (b - a) * t));
+            AttributeType.ofInterpolated(Codec.FLOAT, Map.of(), LerpFunction.ofFloat()));
 
     AttributeType<Float> ANGLE_DEGREES = register("angle_degrees",
-            new AttributeType<>(Codec.FLOAT, (t, a, b) -> a + (b - a) * t));
+            AttributeType.ofInterpolated(Codec.FLOAT, Map.of(), LerpFunction.ofFloat()));
 
     AttributeType<Integer> RGB_COLOR = register("rgb_color",
             AttributeType.ofNotInterpolated(Codec.either(Codec.STRING, Codec.INT).comapFlatMap(
@@ -52,6 +54,9 @@ public interface AttributeTypes {
 
     AttributeType<String> STRING = register("string",
             AttributeType.ofNotInterpolated(Codec.STRING));
+
+    AttributeType<MobSpawnSettings> MOB_SPAWN_SETTINGS = register("mob_spawn_settings",
+            AttributeType.ofNotInterpolated(MobSpawnSettings.CODEC, AttributeModifier.MOB_SPAWN_SETTINGS_LIBRARY));
 
     static void bootstrap() {
         Builtins.ALL.forEach((id, type) -> {

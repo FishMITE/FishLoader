@@ -1,0 +1,42 @@
+{
+  "type": "neoforge:add_spawns",
+  "structures": "#probe:bridges",
+  "spawners": [
+    {
+      "type": "minecraft:cow",
+      "weight": 3,
+      "count": {
+        "type": "minecraft:uniform",
+        "min_inclusive": 3,
+        "max_inclusive": 4
+      }
+    },
+    {
+      "type": "minecraft:pig",
+      "weight": 3,
+      "count": {
+        "type": "minecraft:uniform",
+        "min_inclusive": 3,
+        "max_inclusive": 4
+      }
+    },
+    {
+      "type": "minecraft:bat",
+      "weight": 3,
+      "count": {
+        "type": "minecraft:uniform",
+        "min_inclusive": 3,
+        "max_inclusive": 4
+      }
+    },
+    {
+      "type": "minecraft:zombie",
+      "weight": 3,
+      "count": {
+        "type": "minecraft:uniform",
+        "min_inclusive": 3,
+        "max_inclusive": 4
+      }
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 package net.minecraft.world.level.storage.loot.predicates;
 
+import net.minecraft.util.context.ContextKey;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -32,6 +33,6 @@ public record LootItemRandomChanceWithEnchantedBonusCondition(
         return context.getRandom().nextFloat() < chance;
     }
 
-    @Override public Set<LootContextParam<?>> getReferencedContextParams() { return Set.of(LootContextParams.ATTACKING_ENTITY); }
+    @Override public Set<ContextKey<?>> getReferencedContextParams() { return Set.of(LootContextParams.ATTACKING_ENTITY); }
     @Override public LootItemConditionType getType() { return LootRegistries.RANDOM_CHANCE_WITH_ENCHANTED_BONUS; }
 }

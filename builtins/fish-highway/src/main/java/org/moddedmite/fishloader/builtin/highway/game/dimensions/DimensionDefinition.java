@@ -111,6 +111,8 @@ public record DimensionDefinition(Identifier key, Settings settings, WorldgenPac
                     s -> !s.isAir() && s.getBlock().blockMaterial.isSolid(),
                     s -> !s.isAir() && !s.getFluidState().isEmpty(),
                     s -> s.isAir() || s.getBlock().blockMaterial.isReplaceable(),
+                    s -> !s.isAir() && net.minecraft.resources.Identifier.withDefaultNamespace("bedrock").equals(
+                            net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(s.getBlock())),
                     (tagId, s) -> !s.isAir() && s.is(net.minecraft.tags.TagKey.create(
                             net.minecraft.core.registries.Registries.BLOCK, tagId)));
 

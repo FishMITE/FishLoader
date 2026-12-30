@@ -1,17 +1,17 @@
 package net.minecraft.world.level.biome;
 
 import java.util.*;
-import net.minecraft.world.level.levelgen.placement.PlacedFeature;
+import net.minecraft.world.level.levelgen.placement.BoundPlacement;
 
 /** Input order breaks ties between unrelated features. Indices remain global after biome filtering. */
 public final class FeatureSorter<S,B> {
-    public record Step<S,B>(B biome, int step, List<PlacedFeature<S>> features) {
+    public record Step<S,B>(B biome, int step, List<BoundPlacement<S>> features) {
         public Step {
             if (step < 0) throw new IllegalArgumentException("Negative step");
             features = List.copyOf(features);
         }
     }
-    public record Indexed<S,B>(int index, PlacedFeature<S> feature, Set<B> biomes) {}
+    public record Indexed<S,B>(int index, BoundPlacement<S> feature, Set<B> biomes) {}
     private final Map<Integer,List<Indexed<S,B>>> steps = new TreeMap<>();
 
     public FeatureSorter(List<Step<S,B>> input) {
@@ -25,11 +25,11 @@ public final class FeatureSorter<S,B> {
                 .filter(i -> !Collections.disjoint(i.biomes,present)).toList();
     }
     private List<Indexed<S,B>> sort(List<Step<S,B>> group) {
-        var owners = new LinkedHashMap<PlacedFeature<S>,Set<B>>();
-        var edges = new HashMap<PlacedFeature<S>,Set<PlacedFeature<S>>>();
-        var degrees = new HashMap<PlacedFeature<S>,Integer>();
+        var owners = new LinkedHashMap<BoundPlacement<S>,Set<B>>();
+        var edges = new HashMap<BoundPlacement<S>,Set<BoundPlacement<S>>>();
+        var degrees = new HashMap<BoundPlacement<S>,Integer>();
         for (var step : group) {
-            PlacedFeature<S> previous = null;
+            BoundPlacement<S> previous = null;
             for (var feature : step.features) {
                 owners.computeIfAbsent(feature,k -> new HashSet<>()).add(step.biome);
                 degrees.putIfAbsent(feature,0);
@@ -39,7 +39,7 @@ public final class FeatureSorter<S,B> {
                 previous = feature;
             }
         }
-        var ready = new ArrayDeque<PlacedFeature<S>>();
+        var ready = new ArrayDeque<BoundPlacement<S>>();
         for (var f : owners.keySet()) if (degrees.get(f) == 0) ready.add(f);
         var ordered = new ArrayList<Indexed<S,B>>();
         while (!ready.isEmpty()) {

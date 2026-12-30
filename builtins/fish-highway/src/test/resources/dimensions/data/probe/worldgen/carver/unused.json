@@ -2,6 +2,9 @@
   "type": "cave",
   "probability": 1,
   "count": 2,
+  "thickness": 2,
+  "room_vertical_radius_multiplier": 1,
+  "horizontal_radius_multiplier": 1,
   "vertical_radius_multiplier": 1,
   "floor_level": -1,
   "y": {

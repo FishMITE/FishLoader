@@ -19,7 +19,7 @@ abstract class RecyclingMixin {
     @ModifyReturnValue(method = "getSmeltingResult", at = @At("RETURN"))
     private ItemStack highway$recycle(ItemStack original, ItemStack input, int heat) {
         var match = CraftingPacks.smelt(input);
-        if (match != null) return heat == -1 || heat >= MiteRules.minimumHeat(input,match.definition().heatLevel()) ? match.result() : null;
+        if (match != null) return heat == -1 || heat >= MiteRules.minimumHeat(input,match.heatLevel()) ? match.result() : null;
         if (input != null && CraftingPacks.suppressed(input.itemID)) original = null;
         if (original != null || input == null) return original;
         var rule = MiteDataMaps.recycling(input.itemID);

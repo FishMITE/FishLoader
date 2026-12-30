@@ -23,6 +23,8 @@ import net.minecraft.resources.ResourceKey;
 import net.neoforged.neoforge.common.conditions.ConditionalOps;
 import net.neoforged.neoforge.registries.DataMapLoader;
 import net.neoforged.neoforge.registries.NewDatapackRegistryEvent;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import net.neoforged.neoforge.common.world.StructureModifier;
 import org.moddedmite.fishloader.api.event.ModEvents;
 
 /** Declarations live for the game process. Loaded tables belong to one server snapshot. */
@@ -37,7 +39,7 @@ public final class DatapackRegistries {
 
     public void collect(List<Registry<?>> registries) {
         for (var path : List.of("tags", "data_maps", "recipe", "advancement", "loot_table", "predicate", "item_modifier",
-                "loot_modifiers", "worldgen", "dimension", "dimension_type", "fish/biome_modifier", "fish/structure_modifier"))
+                "loot_modifiers", "worldgen", "dimension", "dimension_type"))
             directories.put(path, "built-in loader");
         for (var registry : registries)
             directories.put(DataMapLoader.getFolderLocation(registry.key().identifier()), registry.key().toString());
@@ -60,8 +62,21 @@ public final class DatapackRegistries {
             // The dimension generator retains its saved generation plan. Server spawn rules use the live entries.
             var biome = net.minecraft.world.level.biome.Biome.DIRECT_CODEC;
             var structure = net.minecraft.world.level.levelgen.structure.Structure.DIRECT_CODEC;
-            add("fish-highway", Registries.BIOME, biome, biome, true, (r, errors) -> {}, builder -> {});
+            add("fish-highway", Registries.BLOCK_STATE_PROVIDER,
+                    net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider.DIRECT_CODEC,
+                    null, true, (r, errors) -> {}, builder -> {});
+            add("fish-highway", Registries.FEATURE, net.minecraft.world.level.levelgen.data.FeatureData.CODEC,
+                    null, true, (r, errors) -> {}, builder -> {});
+            add("fish-highway", Registries.PLACED_FEATURE, net.minecraft.world.level.levelgen.placement.PlacedFeature.DIRECT_CODEC,
+                    null, true, (r, errors) -> {}, builder -> {});
+            add("fish-highway", Registries.CARVER, net.minecraft.world.level.levelgen.carver.WorldCarver.DIRECT_CODEC,
+                    null, true, (r, errors) -> {}, builder -> {});
+            add("fish-highway", Registries.BIOME, biome, net.minecraft.world.level.biome.Biome.NETWORK_CODEC, true, (r, errors) -> {}, builder -> {});
             add("fish-highway", Registries.STRUCTURE, structure, null, true, (r, errors) -> {}, builder -> {});
+            new NewDatapackRegistryEvent(this, "fish-highway").reloadableRegistry(
+                    NeoForgeRegistries.Keys.BIOME_MODIFIERS, net.neoforged.neoforge.common.world.BiomeModifier.DIRECT_CODEC);
+            new NewDatapackRegistryEvent(this, "fish-highway").reloadableRegistry(
+                    NeoForgeRegistries.Keys.STRUCTURE_MODIFIERS, StructureModifier.DIRECT_CODEC);
             ModEvents.broadcastWithOwner(owner -> new NewDatapackRegistryEvent(this, owner));
         } finally {
             registering = null;
@@ -78,7 +93,7 @@ public final class DatapackRegistries {
             throw new IllegalArgumentException("Cannot sync " + key);
         var path = DataMapLoader.getFolderLocation(key.identifier());
         directories.forEach((other, source) -> {
-            if (other.equals("worldgen") && (key.equals(Registries.BIOME) || key.equals(Registries.STRUCTURE))) return;
+            if (other.equals("worldgen") && (key.equals(Registries.BLOCK_STATE_PROVIDER) || key.equals(Registries.FEATURE) || key.equals(Registries.PLACED_FEATURE) || key.equals(Registries.CARVER) || key.equals(Registries.BIOME) || key.equals(Registries.STRUCTURE))) return;
             if ((path + "/").startsWith(other + "/") || (other + "/").startsWith(path + "/"))
                 throw new IllegalArgumentException(owner + " " + key + " conflicts with " + source + " at " + other);
         });
@@ -88,15 +103,16 @@ public final class DatapackRegistries {
 
     HolderLookup.Provider startupWorldgen(HighwayResourceManager resources, HolderLookup.Provider base) throws IOException {
         var ops = DataFiles.conditions(base, true);
-        var loaded = new ArrayList<Registry<?>>();
-        for (var key : List.of(Registries.BIOME, Registries.STRUCTURE)) {
+        var pending = new ArrayList<Pending<?>>();
+        for (var key : List.of(Registries.BLOCK_STATE_PROVIDER, Registries.FEATURE, Registries.PLACED_FEATURE,
+                Registries.CARVER, Registries.BIOME, Registries.STRUCTURE, NeoForgeRegistries.Keys.BIOME_MODIFIERS,
+                NeoForgeRegistries.Keys.STRUCTURE_MODIFIERS)) {
             var path = DataMapLoader.getFolderLocation(key.identifier());
-            var plan = tables.get(path).select(path, resources, ops);
-            plan.decode(ops, false);
-            plan.bind(resources);
-            loaded.add(plan.registry);
+            pending.add(tables.get(path).select(path, resources, ops));
         }
-        return HolderLookup.Provider.create(loaded.toArray(Registry<?>[]::new)).withFallback(base);
+        var result = HolderLookup.Provider.create(pending.stream().map(Pending::registry)).withFallback(base);
+        decodeLayer(resources, ops, result, pending);
+        return result;
     }
 
     DatapackRegistryReport report(HighwayResourceManager resources, HolderLookup.Provider lookup, DatapackRegistryReport prior) {
@@ -110,6 +126,16 @@ public final class DatapackRegistries {
     public boolean contains(ResourceKey<?> key) {
         var table = tables.get(DataMapLoader.getFolderLocation(key.identifier()));
         return table != null && table.key.equals(key);
+    }
+
+    @SuppressWarnings("unchecked")
+    public <T> Optional<Codec<T>> codec(ResourceKey<? extends Registry<T>> key) {
+        var table = tables.get(DataMapLoader.getFolderLocation(key.identifier()));
+        return table != null && table.key.equals(key) ? Optional.of((Codec<T>) table.codec) : Optional.empty();
+    }
+
+    public boolean reloadable(ResourceKey<?> key) {
+        return contains(key) && tables.get(DataMapLoader.getFolderLocation(key.identifier())).reloadable;
     }
 
     public boolean synced(ResourceKey<?> key) {
@@ -206,6 +232,34 @@ public final class DatapackRegistries {
         return layers.compositeAccess();
     }
 
+    private static void decodeLayer(HighwayResourceManager resources, ConditionalOps<JsonElement> ops,
+                                    HolderLookup.Provider result, List<Pending<?>> pending) throws IOException {
+        if (pending.isEmpty()) return;
+        // Nested features can reference placement tags before the placements have been decoded.
+        var lookup = new HolderGetter.Provider() {
+            @Override public <T> Optional<? extends HolderGetter<T>> lookup(ResourceKey<? extends Registry<? extends T>> key) {
+                var registry = result.lookup(key);
+                if (key.equals(Registries.PLACED_FEATURE) || key.equals(Registries.CARVER))
+                    return registry.map(r -> ((WritableRegistry<T>) r).createRegistrationLookup());
+                return registry;
+            }
+        };
+        var decoding = new ConditionalOps<>(RegistryOps.create(com.mojang.serialization.JsonOps.INSTANCE, lookup), ops.conditionContext());
+        var modifiers = new ArrayList<Pending<?>>();
+        var entries = new ArrayList<Pending<?>>();
+        for (var plan : pending) {
+            var key = plan.table.key;
+            if (key.equals(NeoForgeRegistries.Keys.BIOME_MODIFIERS) || key.equals(NeoForgeRegistries.Keys.STRUCTURE_MODIFIERS))
+                modifiers.add(plan);
+            else entries.add(plan);
+        }
+        for (var plan : entries) plan.decode(decoding, false);
+        for (var plan : entries) plan.bind(resources);
+        var bound = new ConditionalOps<>(com.mojang.serialization.JsonOps.INSTANCE, result, ops.conditionContext());
+        for (var plan : modifiers) plan.decode(bound, false);
+        for (var plan : modifiers) plan.bind(resources);
+    }
+
     private RegistryAccess.Frozen layer(HighwayResourceManager resources, ConditionalOps<JsonElement> ops,
                                         boolean reloadable, HolderLookup.Provider previous, MappedRegistry.DataMaps<?> storage,
                                         List<Registry.PendingTags<?>> updates) throws IOException {
@@ -226,10 +280,7 @@ public final class DatapackRegistries {
         }
         if (loaded.isEmpty()) return RegistryAccess.EMPTY;
         var result = HolderLookup.Provider.create(loaded.toArray(Registry<?>[]::new)).withFallback(base);
-        // Conditions see only completed layers. Codecs can also resolve the pending layer's keys.
-        var decoding = new ConditionalOps<>(com.mojang.serialization.JsonOps.INSTANCE, result, ops.conditionContext());
-        for (var plan : pending) plan.decode(decoding, false);
-        for (var plan : pending) plan.bind(resources);
+        decodeLayer(resources, ops, result, pending);
         for (var registry : loaded) {
             var mapped = (MappedRegistry<?>) registry;
             if (previous == null) storage.attach(mapped);

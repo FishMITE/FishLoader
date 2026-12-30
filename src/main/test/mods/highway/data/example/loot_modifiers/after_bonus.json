@@ -1,0 +1,6 @@
+{
+  "type": "example:append_item",
+  "condition": "example:bonus_ore",
+  "priority": 500,
+  "item": "minecraft:stick"
+}

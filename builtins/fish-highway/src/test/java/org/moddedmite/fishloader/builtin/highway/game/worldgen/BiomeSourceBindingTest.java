@@ -5,7 +5,6 @@ import org.moddedmite.fishloader.builtin.highway.game.worldgen.density.DensityTy
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.terrain.MaterialConditionTypes;
 
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorTypes;
-import net.minecraft.world.level.levelgen.placement.PlacementModifierTypes;
 import net.minecraft.world.level.levelgen.feature.FeatureTypes;
 
 import java.io.IOException;
@@ -41,7 +40,7 @@ class BiomeSourceBindingTest {
     }
 
     void prepare(int min, int height, int noiseMin, int depth, boolean sky) throws IOException {
-        for (String key : END) put("minecraft/worldgen/biome/"+key,"{}");
+        for (String key : END) put("minecraft/worldgen/biome/"+key,"{\"carvers\":[],\"features\":[],\"has_precipitation\":false,\"temperature\":0.5,\"downfall\":0.5,\"effects\":{\"water_color\":\"#3f76e4\"}}");
         put("test/dimension_type/demo","""
                 {"min_y":%d,"height":%d,"logical_height":%d,"has_skylight":%b,"has_ceiling":false,
                  "coordinate_scale":1,"ambient_light":0}
@@ -74,7 +73,7 @@ class BiomeSourceBindingTest {
             assertFalse(gen.hasSkyLight());
             assertEquals(255,gen.getHeightAccessor().getMaxY());
             assertEquals(128,gen.getGenDepth());
-            assertEquals(127,VerticalAnchor.top().resolveY(gen.getHeightAccessorForGeneration()));
+            assertEquals(127,VerticalAnchor.top().resolveY(new VerticalAnchor.Context(gen.getHeightAccessorForGeneration().minY(), gen.getHeightAccessorForGeneration().height(), 0)));
             for (int pass=0;pass<2;pass++) {
                 var chunk = ProtoChunk.generate(gen,-1,-1,STATES);
                 assertEquals(1-pass,gen.lastGeneration().orElseThrow().computedChunks());
@@ -98,10 +97,17 @@ class BiomeSourceBindingTest {
                 {"type":"gradient","axis":"y","from_coordinate":{"below_top":1},
                  "to_coordinate":{"below_top":0},"from_value":1,"to_value":-1}
                 """);
+        put("test/worldgen/density_function/coast","""
+                {"type":"gradient","axis":"y","from_coordinate":{"relative_to_sea_level":0},
+                 "to_coordinate":{"relative_to_sea_level":1},"from_value":1,"to_value":-1}
+                """);
         var settings = "test/worldgen/noise_settings/";
         var json = Files.readString(data.resolve(settings+"demo.json"))
                 .replace("\"final_density\":1","\"final_density\":\"test:edge\"");
         put(settings+"demo",json);
+        var coast = json.replace("test:edge", "test:coast");
+        put(settings+"low", coast);
+        put(settings+"high", coast.replace("\"sea_level\":0", "\"sea_level\":40"));
         put(settings+"tall",json.replace("\"height\":128","\"height\":256"));
         try (var session = loader.session(42,WorldgenRandom.Algorithm.LEGACY)) {
             var snapshot = session.load(packs(),BiomeSourceBindingTest::bind).snapshot();
@@ -111,6 +117,11 @@ class BiomeSourceBindingTest {
             assertEquals(-1f,shortRange.sampleValue(0,127,0));
             assertEquals(1f,tallRange.sampleValue(0,127,0));
             assertEquals(-1f,tallRange.sampleValue(0,255,0));
+            var low = snapshot.settings(Identifier.parse("test:low")).router().finalDensity();
+            var high = snapshot.settings(Identifier.parse("test:high")).router().finalDensity();
+            assertEquals(-1f, low.sampleValue(0, 1, 0));
+            assertEquals(1f, high.sampleValue(0, 1, 0));
+            assertEquals(-1f, high.sampleValue(0, 41, 0));
         }
     }
 
@@ -128,7 +139,7 @@ class BiomeSourceBindingTest {
         types.register(DIM,TestSource.CODEC);
         assertThrows(IllegalArgumentException.class,() -> types.register(DIM,TestSource.CODEC));
         var custom = new WorldgenPacks<String>(Identifier::getPath,DensityTypes::new,Map.of(),
-                new MaterialConditionTypes(),new FeatureTypes<>(),new PlacementModifierTypes<>(),
+                new MaterialConditionTypes(),new FeatureTypes<>(),
                 new StructureProcessorTypes<>(),types);
         assertThrows(IllegalStateException.class,() -> types.register(DIM,TestSource.CODEC));
         try (var session = custom.session(42,WorldgenRandom.Algorithm.LEGACY)) {
@@ -199,7 +210,7 @@ class BiomeSourceBindingTest {
                 assertTrue(error.getMessage().contains("$.generator.biome_source"));
                 assertTrue(error.getMessage().contains("minecraft:"+name));
                 assertSame(old,session.current());
-                put(path,"{}");
+                put(path,"{\"carvers\":[],\"features\":[],\"has_precipitation\":false,\"temperature\":0.5,\"downfall\":0.5,\"effects\":{\"water_color\":\"#3f76e4\"}}");
             }
         }
     }

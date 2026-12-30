@@ -6,7 +6,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.LinkedHashSet;
 import java.util.Optional;
 import java.util.Set;
-import net.minecraft.world.level.storage.loot.parameters.LootContextParam;
+import net.minecraft.util.context.ContextKey;
 import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
 import net.minecraft.world.level.storage.loot.providers.number.NumberProvider;
 import net.minecraft.world.level.storage.loot.providers.number.NumberProviders;
@@ -34,8 +34,8 @@ public record IntRange(Optional<NumberProvider> min, Optional<NumberProvider> ma
     public static IntRange lowerBound(int min) { return new IntRange(Optional.of(ConstantValue.exactly(min)), Optional.empty()); }
     public static IntRange upperBound(int max) { return new IntRange(Optional.empty(), Optional.of(ConstantValue.exactly(max))); }
 
-    public Set<LootContextParam<?>> getReferencedContextParams() {
-        var set = new LinkedHashSet<LootContextParam<?>>();
+    public Set<ContextKey<?>> getReferencedContextParams() {
+        var set = new LinkedHashSet<ContextKey<?>>();
         min.ifPresent(p -> set.addAll(p.getReferencedContextParams()));
         max.ifPresent(p -> set.addAll(p.getReferencedContextParams()));
         return set;

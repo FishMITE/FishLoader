@@ -3,13 +3,13 @@ package net.minecraft.world.level.levelgen.feature;
 import java.util.List;
 import java.util.Objects;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate;
-import net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider;
+import net.minecraft.world.level.levelgen.blockpredicates.TerrainPredicate;
+import net.minecraft.world.level.levelgen.feature.stateproviders.TerrainStateSampler;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.GenerationRegion;
 
 public record BlockColumnFeature<S>(List<Layer<S>> layers, int directionY,
-                                    BlockPredicate<S> allowedPlacement, boolean prioritizeTip) implements Feature<S> {
-    public record Layer<S>(int height, BlockStateProvider<S> provider) {
+                                    TerrainPredicate<S> allowedPlacement, boolean prioritizeTip) implements Feature<S> {
+    public record Layer<S>(int height, TerrainStateSampler<S> provider) {
         public Layer {
             if (height < 0 || height > 256) throw new IllegalArgumentException("Invalid column layer height");
             Objects.requireNonNull(provider);
@@ -56,7 +56,7 @@ public record BlockColumnFeature<S>(List<Layer<S>> layers, int directionY,
         boolean placed = false;
         Pos cursor = origin;
         for (int i = 0; i < this.layers.size(); i++) {
-            BlockStateProvider<S> provider = this.layers.get(i).provider();
+            TerrainStateSampler<S> provider = this.layers.get(i).provider();
             for (int step = 0; step < heights[i]; step++) {
                 if (cursor.writable(region)) {
                     region.set(cursor.x(), cursor.y(), cursor.z(), provider.getState(region, random, cursor));

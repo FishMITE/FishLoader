@@ -1,19 +1,27 @@
 package org.moddedmite.fishloader.builtin.highway.game.worldgen.modifier;
 
 import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
-import org.moddedmite.fishloader.builtin.highway.game.reload.modifier.ModifierPacks;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.level.biome.MobSpawnSettings;
+import net.minecraft.util.random.WeightedList;
+import net.minecraft.world.level.levelgen.GenerationStep;
+import net.minecraft.world.level.levelgen.structure.StructureSpawnOverride;
+import net.minecraft.world.level.levelgen.structure.TerrainAdjustment;
+import net.neoforged.neoforge.common.world.ModifiableStructureInfo;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenRegistries;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.levelgen.structure.Structure;
 
-import java.io.IOException;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.*;
 import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.common.world.StructureModifier;
-import net.neoforged.neoforge.common.world.StructureModifiers.*;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.StructureIndex;
 
 /** A present but empty override suppresses spawning. A cleared override restores biome selection. */
@@ -24,112 +32,110 @@ public final class StructureRules {
         var game = HighwayResourceReload.game();
         return game == null ? null : game.structures();
     }
-    private final ModifierPacks.Snapshot snapshot;
     private final Registry<Structure> registry;
-    private final Map<Identifier,Map<String,Group>> compiled = new ConcurrentHashMap<>();
+    private final RegistryAccess access;
+    private final List<StructureModifier> modifiers;
+    private record Hut(WeightedList<MobSpawnSettings.SpawnerData> original, Group result) {}
+    private volatile Hut lastHut;
+    private final Map<Identifier,Map<String,Group>> compiled;
 
     public static boolean matchesTag(Identifier tag, Identifier target) {
         var rules = active();
         return rules != null && rules.registry.get(target).filter(holder -> holder.is(TagKey.create(Registries.STRUCTURE, tag))).isPresent();
     }
 
-    public StructureRules(ModifierPacks.Snapshot snapshot, Registry<Structure> registry) throws IOException {
-        this.snapshot = snapshot;
-        this.registry = registry;
-        // Validate declared targets before the first spawn tick, even in dimensions not loaded yet.
-        for (var entry : snapshot.structures()) {
-            var targets = switch (entry.value()) {
-                case AddSpawnsStructureModifier a -> a.structures();
-                case RemoveSpawnsStructureModifier r -> r.structures();
-                case ClearSpawnsStructureModifier c -> c.structures();
-                default -> List.<net.neoforged.neoforge.common.world.BiomeModifiers.Target>of();
-            };
-            for (var target : targets) {
-                if (!target.tag()) groups(target.id());
-                else registry.get(TagKey.create(Registries.STRUCTURE, target.id()))
-                        .orElseThrow(() -> new IllegalArgumentException(entry.origin() + " missing structure tag " + target.id()))
-                        .stream().map(holder -> holder.unwrapKey().orElseThrow().identifier()).forEach(this::groups);
-            }
+    public StructureRules(RegistryAccess access) {
+        this.access = access;
+        registry = access.lookupOrThrow(Registries.STRUCTURE);
+        modifiers = access.lookupOrThrow(NeoForgeRegistries.Keys.STRUCTURE_MODIFIERS).listElements()
+                .map(Holder::value).toList();
+        if (modifiers.isEmpty()) {
+            compiled = Map.of();
+            return;
         }
+        var groups = new HashMap<Identifier, Map<String,Group>>();
+        registry.listElements().forEach(holder -> {
+            var id = holder.key().identifier();
+            try {
+                groups.put(id, build(holder, MobSpawnSettings.EMPTY_MOB_LIST));
+            } catch (RuntimeException error) {
+                throw new IllegalArgumentException("Failed to apply structure modifiers to " + id, error);
+            }
+        });
+        compiled = Map.copyOf(groups);
     }
 
     private record Group(boolean whole, List<SpawnListEntry> entries) {}
-    private static String category(Class<?> type) {
-        if (EntityAmbientCreature.class.isAssignableFrom(type)) return "ambient";
-        if (EntityWaterMob.class.isAssignableFrom(type)) return "aquatic";
-        if (IMob.class.isAssignableFrom(type)) return "monster";
-        if (EntityAnimal.class.isAssignableFrom(type)) return "animal";
-        throw new IllegalArgumentException("No R196 spawn category for " + type);
+
+    private static Structure.StructureSettings original(Structure structure, WeightedList<MobSpawnSettings.SpawnerData> monsters) {
+        var settings = new Structure.StructureSettings.Builder(HolderSet.empty());
+        if (structure instanceof WorldgenRegistries.Structure data) {
+            var steps = GenerationStep.Decoration.values();
+            if (data.step() < 0 || data.step() >= steps.length)
+                throw new IllegalArgumentException("No 26.4 decoration step for R196 step " + data.step());
+            settings.generationStep(steps[data.step()]);
+            settings.terrainAdapation(TerrainAdjustment.fromName(data.terrainAdaptation()));
+        } else if (structure == Structure.Native.SWAMP_HUT) {
+            settings.spawnOverrides(Map.of(MobCategory.MONSTER, new StructureSpawnOverride(
+                    StructureSpawnOverride.BoundingBoxType.PIECE, monsters)));
+        }
+        return settings.build();
     }
 
-    private final class Builder implements StructureModifier.Builder {
-        final Identifier id;
-        final Map<String,Group> overrides = new HashMap<>();
-        Builder(Identifier id) { this.id = id; }
-        public boolean inTag(Identifier tag) {
-            var set = registry.get(TagKey.create(Registries.STRUCTURE, tag))
-                    .orElseThrow(() -> new IllegalArgumentException("Missing structure tag " + tag));
-            return registry.get(id).filter(set::contains).isPresent();
-        }
-        public void addSpawn(Identifier entity, int weight, int min, int max) {
-            addSpawn(entity, weight, min, max, false);
-        }
-        public void addSpawn(Identifier entity, int weight, int min, int max, boolean whole) {
-            if (weight < 1 || min < 1 || max < min || max > 128) throw new IllegalArgumentException("Invalid spawn " + entity);
-            var type = BiomeRules.entity(entity);
-            var group = overrides.computeIfAbsent(category(type), k -> new Group(whole, new ArrayList<>()));
-            if (group.whole != whole) throw new IllegalArgumentException("Conflicting bounding_box for " + id);
-            group.entries.add(new SpawnListEntry(type,weight,min,max));
-        }
-        public void removeSpawn(Identifier entity) {
-            var type = BiomeRules.entity(entity);
-            for (var group : overrides.values()) group.entries.removeIf(e -> e.entityClass == type);
-        }
-        public void clearSpawns() { overrides.clear(); }
-        public void clearSpawns(String category) {
-            overrides.remove(switch (category) {
-                case "creature" -> "animal";
-                case "water_creature" -> "aquatic";
-                default -> category;
-            });
-        }
-    }
-
-    private Map<String,Group> build(Identifier id, List<?> nativeMonsters) {
-        var builder = new Builder(id);
-        if (nativeMonsters != null) {
-            var entries = new ArrayList<SpawnListEntry>();
-            for (var value : nativeMonsters) entries.add((SpawnListEntry)value);
-            builder.overrides.put("monster",new Group(false,entries));
-        }
-        for (var phase : StructureModifier.Phase.values()) for (var entry : snapshot.structures()) {
-            try { entry.value().modify(id, phase, builder); }
-            catch (RuntimeException e) { throw new IllegalArgumentException(entry.origin() + " structure " + id, e); }
-        }
-        builder.overrides.replaceAll((key, group) -> new Group(group.whole,List.copyOf(group.entries)));
-        return Map.copyOf(builder.overrides);
-    }
-
-    private Map<String,Group> groups(Identifier id) {
-        return compiled.computeIfAbsent(id, key -> build(key,null));
+    private Map<String,Group> build(Holder<Structure> holder, WeightedList<MobSpawnSettings.SpawnerData> monsters) {
+        var original = original(holder.value(), monsters);
+        var info = new ModifiableStructureInfo(new ModifiableStructureInfo.StructureInfo(original));
+        info.applyStructureModifiers(access, holder, modifiers);
+        var settings = info.get().structureSettings();
+        if (settings.step() != original.step() || settings.terrainAdaptation() != original.terrainAdaptation()
+                || !settings.biomes().equals(original.biomes()))
+            throw new IllegalArgumentException("R196 cannot change structure placement or terrain through spawn overrides");
+        var result = new HashMap<String,Group>();
+        settings.spawnOverrides().forEach((category, override) -> {
+            var key = switch (category) {
+                case MONSTER -> "monster";
+                case AMBIENT -> "ambient";
+                case CREATURE -> "animal";
+                case WATER_CREATURE -> "aquatic";
+                default -> throw new IllegalArgumentException("No R196 spawn category for " + category);
+            };
+            var entries = BiomeRules.nativeEntries(override.spawns());
+            result.put(key, new Group(override.boundingBox() == StructureSpawnOverride.BoundingBoxType.STRUCTURE,
+                    List.copyOf(entries)));
+        });
+        return Map.copyOf(result);
     }
 
     public static List<?> spawns(StructureIndex index, int x, int y, int z, String category, List<?> fallback) {
         var rules = active();
         if (rules == null || index == null) return fallback;
         for (var ref : index.entries()) {
-            var group = rules.groups(ref.id()).get(category);
+            var group = rules.compiled.getOrDefault(ref.id(), Map.of()).get(category);
             if (group != null && ref.contains(x,y,z,group.whole)) return new ArrayList<>(group.entries);
         }
         return fallback;
     }
 
-    public static List<?> hut(BiomeGenBase biome, List<?> original) {
+    // Vanilla R196 supplies an empty list. A modded generator may supply its own entries at query time.
+    private Group hutOverride(List<?> original) {
+        if (original.isEmpty()) return compiled.get(HUT).get("monster");
+        var spawns = new MobSpawnSettings.Builder();
+        BiomeRules.addNativeEntries(spawns, MobCategory.MONSTER, original);
+        var monsters = spawns.build().getMobsToSpawn(MobCategory.MONSTER);
+        var cached = lastHut;
+        if (cached != null && cached.original.equals(monsters)) return cached.result;
+        var result = build(registry.get(HUT).orElseThrow(), monsters).get("monster");
+        lastHut = new Hut(monsters, result);
+        return result;
+    }
+
+    public static List<?> hut(List<?> original, java.util.function.Supplier<List<?>> fallback) {
         var rules = active();
         if (rules == null) return original;
-        var group = rules.build(HUT,original).get("monster");
+        if (!rules.compiled.containsKey(HUT)) return original;
+        var group = rules.hutOverride(original);
         if (group != null) return new ArrayList<>(group.entries);
-        return BiomeRules.nativeSpawns(biome, EnumCreatureType.monster, biome.getSpawnableList(EnumCreatureType.monster));
+        return fallback.get();
     }
 
     public static void write(Chunk chunk, NBTTagCompound tag) {

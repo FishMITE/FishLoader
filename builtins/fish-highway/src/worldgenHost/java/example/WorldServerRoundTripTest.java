@@ -12,7 +12,6 @@ import net.minecraft.advancements.criterion.DataComponentMatchers;
 import net.minecraft.advancements.criterion.MinMaxBounds;
 import net.minecraft.advancements.criterion.PredicateTargets;
 import net.minecraft.data.recipes.ComponentData;
-import net.minecraft.data.recipes.ShapelessRecipeBuilder;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.neoforged.neoforge.common.crafting.IntersectionIngredient;
 import net.neoforged.neoforge.fluids.crafting.CompoundFluidIngredient;
@@ -1310,11 +1309,8 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         var decoded = DataComponentMatchers.STREAM_CODEC.decode(new net.minecraft.network.RegistryFriendlyByteBuf(
                 new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes.toByteArray())), lookup));
         check(decoded.equals(mixed) && decoded.test(book), "presence and range wire dispatch");
-        var bookId = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(Item.writableBook);
-        var input = new ComponentData().ingredient(bookId, mixed);
-        var definition = ShapelessRecipeBuilder.shapeless(bookId).requires(input).build();
-        var direct = new net.minecraft.world.item.crafting.CraftingRecipe(definition);
-        var combined = IntersectionIngredient.of(direct.slots()[0], Ingredient.of(Item.writableBook));
+        var input = net.neoforged.neoforge.common.crafting.DataComponentIngredient.of(mixed, Item.writableBook);
+        var combined = IntersectionIngredient.of(input, Ingredient.of(Item.writableBook));
         bytes.reset();
         Ingredient.CONTENTS_STREAM_CODEC.encode(new net.minecraft.network.RegistryFriendlyByteBuf(
                 new java.io.DataOutputStream(bytes), lookup), combined);

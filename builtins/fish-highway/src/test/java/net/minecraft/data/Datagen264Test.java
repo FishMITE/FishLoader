@@ -35,7 +35,8 @@ import net.neoforged.neoforge.common.conditions.NeoForgeConditions;
 import net.neoforged.neoforge.common.data.DatapackBuiltinEntriesProvider;
 import net.neoforged.neoforge.common.data.JsonCodecProvider;
 import net.neoforged.neoforge.common.data.LanguageProvider;
-import net.neoforged.neoforge.common.data.ModifierData;
+import net.neoforged.neoforge.common.world.BiomeModifiers;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
 import net.neoforged.neoforge.common.data.SoundDefinitionsProvider;
 import net.neoforged.neoforge.data.event.GatherDataEvent;
 import net.neoforged.neoforge.data.event.GatherDataRegistryEntriesEvent;
@@ -49,23 +50,61 @@ import static org.junit.jupiter.api.Assertions.*;
 class Datagen264Test {
     @TempDir Path dir;
 
+    @org.junit.jupiter.api.BeforeAll static void initialize() {
+        org.moddedmite.fishloader.api.event.ModEvents.initialize(List.of("demo"));
+    }
+
     private record Ref(Holder<String> target) {}
 
+    @Test void rejectsUndeclaredRegistriesAndUnboundReferences() {
+        var state = new RegistryGathererState();
+        var entries = state.view("demo");
+        assertThrows(IllegalArgumentException.class, () -> entries.add(Registries.ITEM, ctx -> {}));
+        var unknown = ResourceKey.<String>createRegistryKey(Identifier.parse("demo:unknown"));
+        assertThrows(IllegalArgumentException.class, () -> entries.add(unknown, ctx -> {}));
+        var missing = ResourceKey.create(Registries.WORLD_CLOCK, Identifier.parse("demo:missing"));
+        entries.add(Registries.WORLD_CLOCK, ctx -> ctx.lookup(Registries.WORLD_CLOCK).getOrThrow(missing));
+        assertThrows(IllegalStateException.class, state::build);
+    }
+
+    @Test void gatherForDoesNotExpandTheDefaultNamespace() throws IOException {
+        var state = new RegistryGathererState();
+        var event = new GatherDataRegistryEntriesEvent(new net.neoforged.fml.ModContainer("demo"), state.view("demo"));
+        assertEquals("demo", event.getModContainer().getModId());
+        var key = Registries.WORLD_CLOCK;
+        var foreign = ResourceKey.create(key, Identifier.parse("other:foreign"));
+        var hidden = ResourceKey.create(key, Identifier.parse("other:hidden"));
+        var own = ResourceKey.create(key, Identifier.parse("demo:own"));
+        event.gatherFor("other").add(key, ctx -> ctx.register(foreign, new WorldClock(), NeoForgeConditions.always()));
+        event.add(key, ctx -> {
+            ctx.register(hidden, new WorldClock());
+            ctx.register(own, new WorldClock());
+        });
+        var lookup = state.build();
+        assertTrue(lookup.lookupOrThrow(key).get(hidden).isPresent());
+        var gen = new DataGenerator.Uncached(dir, "demo");
+        gen.getPackGenerator(true, "demo-global").addProvider(pack ->
+                state.createProvider("demo", pack, CompletableFuture.completedFuture(lookup)));
+        gen.run();
+        assertTrue(Files.readString(dir.resolve("data/other/world_clock/foreign.json")).contains("neoforge:conditions"));
+        assertFalse(Files.exists(dir.resolve("data/other/world_clock/hidden.json")));
+        assertTrue(Files.exists(dir.resolve("data/demo/world_clock/own.json")));
+    }
+
     @Test void gatherRegistryEntriesChainingBuiltinsAndHeadlessTimeline() throws IOException {
-        var customKey = ResourceKey.<String>createRegistryKey(Identifier.parse("demo:notes"));
-        var noteA = ResourceKey.create(customKey, Identifier.parse("demo:a"));
-        var noteB = ResourceKey.create(customKey, Identifier.parse("demo:b"));
+        var clockA = ResourceKey.create(Registries.WORLD_CLOCK, Identifier.parse("demo:a"));
+        var clockB = ResourceKey.create(Registries.WORLD_CLOCK, Identifier.parse("demo:b"));
         var clockKey = ResourceKey.create(Registries.WORLD_CLOCK, Identifier.parse("demo:day"));
         var timelineKey = ResourceKey.create(Registries.TIMELINE, Identifier.parse("demo:sun"));
         var dimTypeKey = ResourceKey.create(WorldgenRegistries.DIMENSION_TYPE.key(), Identifier.parse("demo:sky"));
         var dmgKey = ResourceKey.create(Registries.DAMAGE_TYPE, Identifier.parse("demo:frost"));
-        var modKey = ResourceKey.create(ModifierData.BIOME, Identifier.parse("demo:edit"));
+        if (NeoForgeRegistries.BIOME_MODIFIER_SERIALIZERS.size() == 0) BiomeModifiers.bootstrap();
+        var modKey = ResourceKey.create(NeoForgeRegistries.Keys.BIOME_MODIFIERS, Identifier.parse("demo:edit"));
 
         var state = new RegistryGathererState();
-        var event = new GatherDataRegistryEntriesEvent("demo", state.view("demo"));
-        event.add(customKey, Codec.STRING, ctx -> ctx.register(noteA, "alpha"));
-        // Chaining a second bootstrap on the same registry key must succeed.
-        event.add(customKey, ctx -> ctx.register(noteB, "beta"));
+        var event = new GatherDataRegistryEntriesEvent(new net.neoforged.fml.ModContainer("demo"), state.view("demo"));
+        event.add(Registries.WORLD_CLOCK, ctx -> ctx.register(clockA, new WorldClock()))
+                .add(Registries.WORLD_CLOCK, ctx -> ctx.register(clockB, new WorldClock()));
         event.add(Registries.WORLD_CLOCK, ctx -> ctx.register(clockKey, new WorldClock()));
         event.add(Registries.TIMELINE, ctx -> ctx.register(timelineKey,
                 Timeline.builder(ctx.lookup(Registries.WORLD_CLOCK).getOrThrow(clockKey))
@@ -77,10 +116,9 @@ class Datagen264Test {
                         .defaultClock(clockKey.identifier())
                         .timeline(timelineKey.identifier())
                         .build()));
-        event.add(Registries.DAMAGE_TYPE, ctx -> ctx.register(dmgKey, new DamageType("frost", 0.1f)));
-        event.add(ModifierData.BIOME, ctx -> ctx.register(modKey,
-                ModifierData.features("demo:plain", Identifier.parse("demo:ore"), "raw_generation", true)));
-        event.withConditions(dmgKey, NeoForgeConditions.always());
+        event.add(Registries.DAMAGE_TYPE, ctx -> ctx.register(dmgKey, new DamageType("frost", 0.1f), NeoForgeConditions.always()));
+        event.add(NeoForgeRegistries.Keys.BIOME_MODIFIERS, ctx -> ctx.register(modKey,
+                new BiomeModifiers.AddCarversBiomeModifier(net.minecraft.core.HolderSet.empty(), net.minecraft.core.HolderSet.empty())));
 
         var lookup = state.build();
         var out = new PackOutput(dir.resolve("out")).withModId("demo");
@@ -88,18 +126,18 @@ class Datagen264Test {
         gen.getPackGenerator(true, "demo/server").addProvider(pack -> state.createProvider("demo", out, CompletableFuture.completedFuture(lookup)));
         gen.run();
 
-        assertTrue(Files.exists(out.getOutputFolder().resolve("data/demo/demo/notes/a.json")));
-        assertTrue(Files.exists(out.getOutputFolder().resolve("data/demo/demo/notes/b.json")));
+        assertTrue(Files.exists(out.getOutputFolder().resolve("data/demo/world_clock/a.json")));
+        assertTrue(Files.exists(out.getOutputFolder().resolve("data/demo/world_clock/b.json")));
         assertTrue(Files.exists(out.getOutputFolder().resolve("data/demo/world_clock/day.json")));
         assertTrue(Files.exists(out.getOutputFolder().resolve("data/demo/timeline/sun.json")));
         assertTrue(Files.exists(out.getOutputFolder().resolve("data/demo/dimension_type/sky.json")));
         assertTrue(Files.exists(out.getOutputFolder().resolve("data/demo/damage_type/frost.json")));
-        assertTrue(Files.exists(out.getOutputFolder().resolve("data/demo/fish/biome_modifier/edit.json")));
+        assertTrue(Files.exists(out.getOutputFolder().resolve("data/demo/neoforge/biome_modifier/edit.json")));
         var timelineJson = JsonParser.parseString(Files.readString(out.getOutputFolder().resolve("data/demo/timeline/sun.json"))).getAsJsonObject();
         assertEquals("demo:day", timelineJson.get("clock").getAsString());
         assertTrue(timelineJson.getAsJsonObject("tracks").has("minecraft:visual/sun_angle"));
         var dmgJson = JsonParser.parseString(Files.readString(out.getOutputFolder().resolve("data/demo/damage_type/frost.json"))).getAsJsonObject();
-        assertTrue(dmgJson.has("fish:conditions"));
+        assertTrue(dmgJson.has("neoforge:conditions"));
     }
 
     @Test void dimensionTypeAndTimelineCrossReferenceValidation() {
@@ -108,7 +146,7 @@ class Datagen264Test {
         var dimTypeKey = ResourceKey.create(WorldgenRegistries.DIMENSION_TYPE.key(), Identifier.parse("demo:bad_dim"));
 
         var state = new RegistryGathererState();
-        var event = new GatherDataRegistryEntriesEvent("demo", state.view("demo"));
+        var event = new GatherDataRegistryEntriesEvent(new net.neoforged.fml.ModContainer("demo"), state.view("demo"));
         event.add(WorldgenRegistries.DIMENSION_TYPE.key(), ctx -> ctx.register(dimTypeKey,
                 DimensionType.builder(0, 256)
                         .defaultClock(clockKey.identifier())
@@ -116,10 +154,9 @@ class Datagen264Test {
                         .build()));
         var lookup = state.build();
         var out = new PackOutput(dir.resolve("bad-dim")).withModId("demo");
-        var gen = new org.moddedmite.fishloader.builtin.highway.game.datagen.DataMain(out.getOutputFolder(),
-                new net.neoforged.neoforge.common.data.ExistingFileHelper(List.of()), false);
+        var gen = new DataGenerator.Uncached(out.getOutputFolder(), "demo");
         gen.getPackGenerator(true, "demo/server").addProvider(pack -> state.createProvider("demo", out, CompletableFuture.completedFuture(lookup)));
-        var err = assertThrows(IllegalStateException.class, () -> gen.run());
+        var err = assertThrows(IllegalStateException.class, () -> org.moddedmite.fishloader.builtin.highway.game.datagen.WorkerOutput.runValidated(gen, new net.neoforged.neoforge.common.data.ExistingFileHelper(List.of())));
         assertTrue(err.getMessage().contains("$.default_clock"), err.getMessage());
         assertTrue(err.getMessage().contains("$.timelines[0]"), err.getMessage());
     }
@@ -137,11 +174,11 @@ class Datagen264Test {
         var gen = new DataGenerator.Uncached(rootOut.getOutputFolder(), "demo");
         gen.getPackGenerator(true, "demo/server").addProvider(pack -> mainState.createProvider("demo", rootOut, CompletableFuture.completedFuture(mainLookup)));
 
-        org.moddedmite.fishloader.api.event.ModEvents.initialize(List.of("demo"));
+
         try (var config = new net.neoforged.neoforge.data.event.DataGeneratorConfig(Set.of("demo"),
                 rootOut.getOutputFolder(), List.of(), CompletableFuture.completedFuture(mainLookup),
                 false, false, false, true, gen, List.of(), sink -> {})) {
-            var event = new GatherDataEvent.Server(new net.neoforged.fml.ModContainer("demo"), gen, "demo", rootOut, config);
+            var event = new GatherDataEvent.Server(new net.neoforged.fml.ModContainer("demo"), gen, "demo", gen.getPackGenerator(true, "demo-global"), config);
             var sub = event.subpack("data/demo/datapacks/extra", gatherer ->
                     gatherer.add(Registries.WORLD_CLOCK, ctx -> ctx.register(subClockKey, new WorldClock()))
                             .add(Registries.TIMELINE, ctx -> ctx.register(subTimelineKey,
@@ -179,9 +216,8 @@ class Datagen264Test {
         var refCodec = RecordCodecBuilder.<Ref>create(i -> i.group(
                 RegistryFixedCodec.create(namesKey).fieldOf("target").forGetter(Ref::target)).apply(i, Ref::new));
 
-        var state = new RegistryGathererState();
-        state.view("demo").add(namesKey, Codec.STRING, ctx -> ctx.register(targetKey, "One"));
-        var lookup = state.build();
+        var lookup = new net.minecraft.core.RegistrySetBuilder()
+                .add(namesKey, ctx -> ctx.register(targetKey, "One")).build(HolderLookup.Provider.EMPTY);
 
         var out = new PackOutput(dir.resolve("codec")).withModId("demo");
         var gen = new DataGenerator.Uncached(out.getOutputFolder(), "demo");
@@ -200,7 +236,7 @@ class Datagen264Test {
         var plain = JsonParser.parseString(Files.readString(out.getOutputFolder().resolve("data/demo/refs/plain.json"))).getAsJsonObject();
         assertEquals("demo:one", plain.get("target").getAsString());
         var guarded = JsonParser.parseString(Files.readString(out.getOutputFolder().resolve("data/demo/refs/guarded.json"))).getAsJsonObject();
-        assertTrue(guarded.has("fish:conditions"));
+        assertTrue(guarded.has("neoforge:conditions"));
         assertEquals("demo:one", guarded.get("target").getAsString());
 
         var dupGen = new DataGenerator.Uncached(dir.resolve("codec-dup"), "demo");
@@ -218,7 +254,7 @@ class Datagen264Test {
     @Test void dxHelpersForLanguageSoundAndBlockModels() throws IOException {
         var out = new PackOutput(dir.resolve("dx")).withModId("demo");
         var files = new net.neoforged.neoforge.common.data.ExistingFileHelper(List.of(out.getOutputFolder()));
-        var gen = new org.moddedmite.fishloader.builtin.highway.game.datagen.DataMain(out.getOutputFolder(), files, false);
+        var gen = new DataGenerator.Uncached(out.getOutputFolder(), "demo");
         files.useRegistration(ConditionalDataTest.itemAndBlockLookup(
                 Identifier.parse("demo:pillar"), Identifier.parse("demo:flower"), Identifier.parse("demo:furnace"),
                 Identifier.parse("demo:slab"), Identifier.parse("demo:stairs")), "demo"::equals);
@@ -273,7 +309,7 @@ class Datagen264Test {
                 blocks.createStairs(Identifier.parse("demo:stairs"), bottom, top, side);
             }
         });
-        gen.run();
+        org.moddedmite.fishloader.builtin.highway.game.datagen.WorkerOutput.runValidated(gen, files);
 
         var lang = JsonParser.parseString(Files.readString(out.getOutputFolder().resolve("assets/demo/lang/en_us.json"))).getAsJsonObject();
         assertEquals("Pillar", lang.get("block.demo.pillar").getAsString());

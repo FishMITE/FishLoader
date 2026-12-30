@@ -10,8 +10,9 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.attribute.EnvironmentAttribute;
 import net.minecraft.world.attribute.EnvironmentAttributeMap;
+import net.minecraft.world.attribute.EnvironmentAttributes;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.modifier.BiomeRules;
 import net.minecraft.world.level.levelgen.NoiseSettings;
 import org.moddedmite.fishloader.builtin.highway.api.dimensions.DimensionEnvironment;
 import org.moddedmite.fishloader.builtin.highway.game.registry.RegistryBootstrap;
@@ -135,8 +136,7 @@ public record DimensionType(int minY, int height, int logicalHeight, boolean has
         } else if (RegistryBootstrap.frozen()) {
             var attr = BuiltInRegistries.ENVIRONMENT_ATTRIBUTE.get(key);
             if (attr.isEmpty()) throw new IllegalArgumentException("Unsupported attributes." + key);
-            attr.get().value().valueCodec().parse(JsonOps.INSTANCE, value)
-                    .getOrThrow(err -> new IllegalArgumentException("Invalid attributes." + key + ": " + err));
+            decodeAttributes(Map.of(key, value));
         } else {
             throw new IllegalArgumentException("Unsupported attributes." + key);
         }
@@ -144,19 +144,17 @@ public record DimensionType(int minY, int height, int logicalHeight, boolean has
 
     public EnvironmentAttributeMap attributeMap() {
         if (attributes.isEmpty() || !RegistryBootstrap.frozen()) return EnvironmentAttributeMap.EMPTY;
-        var builder = EnvironmentAttributeMap.builder();
-        for (var entry : attributes.entrySet()) {
-            var attr = BuiltInRegistries.ENVIRONMENT_ATTRIBUTE.get(entry.getKey()).orElse(null);
-            if (attr != null) decodeAndSet(builder, attr.value(), entry.getValue(), entry.getKey());
-        }
-        return builder.build();
+        return decodeAttributes(attributes);
     }
 
-    private static <T> void decodeAndSet(EnvironmentAttributeMap.Builder builder, EnvironmentAttribute<T> attr,
-                                         JsonElement value, Identifier key) {
-        T decoded = attr.valueCodec().parse(JsonOps.INSTANCE, value)
-                .getOrThrow(err -> new IllegalArgumentException("Invalid attributes." + key + ": " + err));
-        builder.set(attr, decoded);
+    private static EnvironmentAttributeMap decodeAttributes(Map<Identifier, JsonElement> attributes) {
+        var json = new com.google.gson.JsonObject();
+        attributes.forEach((key, value) -> json.add(key.toString(), value));
+        var map = EnvironmentAttributeMap.CODEC.parse(JsonOps.INSTANCE, json)
+                .getOrThrow(err -> new IllegalArgumentException("Invalid attributes: " + err));
+        var key = EnvironmentAttributes.NATURAL_MOB_SPAWNS;
+        if (map.contains(key)) BiomeRules.validateSpawns(map.applyModifier(key, key.defaultValue()));
+        return map;
     }
 
     public DimensionEnvironment environment() {

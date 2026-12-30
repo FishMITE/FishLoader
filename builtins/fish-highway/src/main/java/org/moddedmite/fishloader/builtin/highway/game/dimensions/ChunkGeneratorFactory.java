@@ -8,7 +8,9 @@ import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import org.moddedmite.fishloader.builtin.highway.api.dimensions.DimensionManifest;
 import org.moddedmite.fishloader.builtin.highway.game.chunk.ExtendedChunk;
 import net.minecraft.resources.Identifier;
-import org.moddedmite.fishloader.builtin.highway.api.worldgen.BiomeEdits;
+import net.minecraft.core.registries.Registries;
+import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.modifier.BiomeRules;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.StructureIndex;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.biome.BiomeManager;
@@ -119,15 +121,20 @@ public final class ChunkGeneratorFactory {
     DimensionEnvironment environment() { return source.environment(); }
     double coordinateScale() { return source.coordinateScale(); }
 
+    Identifier biomeAt(World world, int x, int y, int z) {
+        return Dimensions.getBiome(world, x, y, z).orElseGet(() -> biomes.getBiome(x, y, z));
+    }
+
+    BiomeGenBase nativeBiome(Identifier id) { return mapping.get(id); }
+
     WorldChunkManager biomes(World world) {
         var manager = Objects.requireNonNull(biomes);
-        return new ProjectedBiomes((x,z) -> Objects.requireNonNull(mapping.get(manager.getBiome(x,layout.projectionY(),z))));
+        return new ProjectedBiomes((x,z) -> manager.getBiome(x,layout.projectionY(),z), mapping);
     }
 
     IChunkProvider chunks(World world) {
         if (worldSeed != world.getSeed()) throw new IllegalStateException("Different world seed");
         var generator = Objects.requireNonNull(source);
-        var manager = biomes;
         var owner = Thread.currentThread();
         return new IChunkProvider() {
             // ChunkProviderServer owns the loaded chunk map and Anvil storage.
@@ -141,12 +148,12 @@ public final class ChunkGeneratorFactory {
             @Override public boolean unloadQueuedChunks() { return false; }
             @Override public String makeString() { return "Fish dimension "+world.getDimensionId(); }
             @Override public List getPossibleCreatures(EnumCreatureType type,int x,int y,int z) {
-                var biome = Dimensions.getBiome(world,x,y,z).orElseGet(() -> manager.getBiome(x,y,z));
-                List<?> base = mapping.get(biome).getSpawnableList(type);
-                base = BiomeEdits.spawns(biome, type.getCreatureClass(), base);
                 var chunk = world.getChunkProvider().getChunkIfItExists(x >> 4, z >> 4);
-                return chunk == null ? base : ((StructureIndex.Holder)(Object)chunk)
-                        .highway$structureSpawns(x,y,z,type.name(),base);
+                if (chunk != null) {
+                    var override = ((StructureIndex.Holder)(Object)chunk).highway$structureSpawns(x,y,z,type.name(),null);
+                    if (override != null) return override;
+                }
+                return BiomeRules.nativeSpawns(world, type, x, y, z);
             }
             @Override public ChunkPosition findClosestStructure(World level,String name,int x,int y,int z) {
                 if (level != world || generator != source || Thread.currentThread() != owner)
@@ -169,12 +176,15 @@ public final class ChunkGeneratorFactory {
     }
 
     private static final class ProjectedBiomes extends WorldChunkManagerHell {
-        private final java.util.function.BiFunction<Integer,Integer,BiomeGenBase> sample;
-        ProjectedBiomes(java.util.function.BiFunction<Integer,Integer,BiomeGenBase> sample) {
-            super(sample.apply(0,0),0,0);
+        private final java.util.function.BiFunction<Integer,Integer,Identifier> sample;
+        private final Map<Identifier,BiomeGenBase> mapping;
+
+        ProjectedBiomes(java.util.function.BiFunction<Integer,Integer,Identifier> sample, Map<Identifier,BiomeGenBase> mapping) {
+            super(Objects.requireNonNull(mapping.get(sample.apply(0,0))),0,0);
             this.sample = sample;
+            this.mapping = mapping;
         }
-        @Override public BiomeGenBase getBiomeGenAt(int x,int z) { return sample.apply(x,z); }
+        @Override public BiomeGenBase getBiomeGenAt(int x,int z) { return Objects.requireNonNull(mapping.get(sample.apply(x,z))); }
         private BiomeGenBase[] fill(BiomeGenBase[] out,int x,int z,int w,int h,int scale) {
             if (out == null || out.length < w*h) out = new BiomeGenBase[w*h];
             for (int j=0;j<h;j++) for (int i=0;i<w;i++) out[j*w+i] = getBiomeGenAt((x+i)*scale,(z+j)*scale);
@@ -206,9 +216,17 @@ public final class ChunkGeneratorFactory {
         }
         private float[] climate(float[] out,int x,int z,int w,int h,boolean rain) {
             if (out == null || out.length < w*h) out = new float[w*h];
+            // Several data biomes can share one R196 projection. Resolve climate before losing the registry key.
+            var registry = HighwayResourceReload.currentRegistries().lookupRegistry(Registries.BIOME).orElse(null);
             for (int j=0;j<h;j++) for (int i=0;i<w;i++) {
-                var biome = getBiomeGenAt(x+i,z+j);
-                out[j*w+i] = rain ? biome.rainfall : biome.temperature;
+                var id = sample.apply(x+i,z+j);
+                var biome = registry == null ? null : registry.getValue(id);
+                if (biome != null) {
+                    out[j*w+i] = rain ? biome.climateSettings().downfall() : biome.getBaseTemperature();
+                } else {
+                    var nativeBiome = mapping.get(id);
+                    out[j*w+i] = rain ? nativeBiome.rainfall : nativeBiome.temperature;
+                }
             }
             return out;
         }

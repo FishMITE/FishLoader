@@ -1,7 +1,7 @@
 {
-  "fish:conditions": [
-    {"type":"fish:mod_loaded","modid":"dimension_live"},
-    {"type":"fish:registered","value":"dimension_live:token"}
+  "neoforge:conditions": [
+    {"type":"neoforge:mod_loaded","modid":"dimension_live"},
+    {"type":"neoforge:registered","value":"dimension_live:token"}
   ],
   "type": "probe:sky",
   "generator": {

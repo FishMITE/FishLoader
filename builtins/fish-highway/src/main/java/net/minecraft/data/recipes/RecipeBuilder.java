@@ -1,17 +1,59 @@
 package net.minecraft.data.recipes;
 
+import java.util.Objects;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
-import org.moddedmite.fishloader.builtin.highway.api.RecipeDefinition;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.item.ItemInstance;
+import net.minecraft.world.item.crafting.CraftingBookCategory;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.Recipe;
 
 public interface RecipeBuilder {
-    RecipeDefinition build();
-    default void save(RecipeOutput output, Identifier id) { output.accept(id, build()); }
-    default void save(RecipeOutput output, String name) {
-        var id = Identifier.parse(name);
-        save(output, name.contains(":") ? id : output.defaultId(id));
-    }
+    RecipeBuilder group(String group);
+
+    ResourceKey<Recipe<?>> defaultId();
+
+    void save(RecipeOutput output, ResourceKey<Recipe<?>> location);
+
     default void save(RecipeOutput output) {
-        var recipe = build();
-        output.accept(output.defaultId(recipe.result()), recipe);
+        ResourceKey<Recipe<?>> defaultKey = this.defaultId();
+        if (defaultKey == null) {
+            throw new IllegalStateException("Recipe has no name to derive an id from - save it with an explicit id");
+        }
+        defaultKey = net.neoforged.neoforge.common.data.RecipeOutputWrapper.modifyKey(output, defaultKey);
+
+        this.save(output, defaultKey);
+    }
+
+    default void save(RecipeOutput output, String id) {
+        ResourceKey<Recipe<?>> defaultKey = this.defaultId();
+        ResourceKey<Recipe<?>> overriddenKey = net.neoforged.neoforge.common.data.RecipeOutputWrapper.modifyKey(output, ResourceKey.create(Registries.RECIPE, Identifier.parse(id)));
+        if (overriddenKey == defaultKey) {
+            throw new IllegalStateException("Recipe " + id + " should remove its 'save' argument as it is equal to default one");
+        }
+
+        this.save(output, overriddenKey);
+    }
+
+    static CraftingBookCategory determineCraftingBookCategory(RecipeCategory category) {
+        return switch (category) {
+            case BUILDING_BLOCKS -> CraftingBookCategory.BUILDING;
+            case TOOLS, COMBAT -> CraftingBookCategory.EQUIPMENT;
+            case REDSTONE -> CraftingBookCategory.REDSTONE;
+            default -> CraftingBookCategory.MISC;
+        };
+    }
+
+    static Recipe.CommonInfo createCraftingCommonInfo(boolean showNotification) {
+        return new Recipe.CommonInfo(showNotification);
+    }
+
+    static CraftingRecipe.CraftingBookInfo createCraftingBookInfo(RecipeCategory category, String group) {
+        return new CraftingRecipe.CraftingBookInfo(determineCraftingBookCategory(category), Objects.requireNonNullElse(group, ""));
+    }
+
+    static ResourceKey<Recipe<?>> getDefaultRecipeId(ItemInstance result) {
+        return ResourceKey.create(Registries.RECIPE, result.typeHolder().unwrapKey().orElseThrow().identifier());
     }
 }

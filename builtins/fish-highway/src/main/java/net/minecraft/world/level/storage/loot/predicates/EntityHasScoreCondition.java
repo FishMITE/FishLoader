@@ -5,7 +5,7 @@ import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
 import net.minecraft.world.level.storage.loot.*;
-import net.minecraft.world.level.storage.loot.parameters.LootContextParam;
+import net.minecraft.util.context.ContextKey;
 
 public record EntityHasScoreCondition(Map<String, IntRange> scores, LootContext.EntityTarget entityTarget)
         implements LootItemCondition {
@@ -22,7 +22,7 @@ public record EntityHasScoreCondition(Map<String, IntRange> scores, LootContext.
         return Runtime.test(scores, entityTarget, context);
     }
 
-    @Override public Set<LootContextParam<?>> getReferencedContextParams() { return Set.of(entityTarget.getParam()); }
+    @Override public Set<ContextKey<?>> getReferencedContextParams() { return Set.of(entityTarget.getParam()); }
     @Override public LootItemConditionType getType() { return LootRegistries.ENTITY_SCORES; }
 
     private static final class Runtime {

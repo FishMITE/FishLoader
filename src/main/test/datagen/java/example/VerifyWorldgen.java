@@ -1,6 +1,10 @@
 package example;
 
 import java.nio.file.*;
+import com.mojang.serialization.JsonOps;
+import net.minecraft.world.level.levelgen.feature.stateproviders.CopyPropertiesProvider;
+import net.minecraft.world.level.levelgen.feature.stateproviders.SimpleStateProvider;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenPacks;
 import java.util.*;
 import org.moddedmite.fishloader.builtin.highway.api.dimensions.DimensionManifest;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.HeightRange;
@@ -60,11 +64,44 @@ public final class VerifyWorldgen {
         out.writeInt(extent);
     }
 
+    private static void checkMissingCodec(String category, String json) {
+        var node = new Node(com.google.gson.JsonParser.parseString(json));
+        var saved = new WorldgenPacks.SavedPack(Map.of(BLOCK_STATE_PROVIDER.key().identifier(),
+                Map.of(id("missing"), node)), Map.of(), Map.of());
+        var types = new org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenTypes<>();
+        if (!WorldgenPacks.findMissingCodec(saved, types).orElseThrow().equals(category + " example:missing"))
+            throw new AssertionError("Missing " + category + " not diagnosed");
+    }
+
+    private static void checkProviders(WorldgenPacks.Snapshot<String> snapshot, boolean air) {
+        var registry = snapshot.lookup().registryOrThrow(BLOCK_STATE_PROVIDER.key());
+        var source = registry.getValueOrThrow(id("stone"));
+        if (!(source instanceof SimpleStateProvider simple) || simple.state().isAir() != air
+                || !(registry.getValueOrThrow(id("copy_stone")) instanceof CopyPropertiesProvider copy)
+                || copy.source().value() != source)
+            throw new AssertionError("Provider was not bound to its terrain snapshot");
+    }
+
     public static void main(String[] args) throws Exception {
+        org.moddedmite.fishloader.builtin.highway.game.registry.RegistryBootstrap.beginDataGeneration(() ->
+                SymmetricPair.register(org.moddedmite.fishloader.api.event.ModEvents.get("highway_example")));
         Path root = Path.of(args[0]);
         var packs = PackCheck.packs();
         var algorithm = WorldgenRandom.Algorithm.XOROSHIRO;
         var original = packs.reload(123,algorithm,List.of(root));
+        checkProviders(original, false);
+        var captured = packs.capture(List.of(new WorldgenPacks.Pack("generated", root.resolve("data"), 0)), id("basin"));
+        var saved = WorldgenPacks.SavedPack.CODEC.encodeStart(JsonOps.INSTANCE, captured).getOrThrow();
+        if (!(captured.get(BLOCK_STATE_PROVIDER, id("copy_stone")) instanceof CopyPropertiesProvider copy)
+                || !(copy.source().value() instanceof SimpleStateProvider))
+            throw new AssertionError("Saved provider reference not bound");
+        checkMissingCodec("block state provider", """
+                {"type":"minecraft:rotated","state":{"type":"example:missing"}}
+                """);
+        checkMissingCodec("block predicate", """
+                {"type":"minecraft:rule_based","rules":[{"then":"example:stone",
+                 "if_true":{"type":"minecraft:not","predicate":{"type":"example:missing"}}}]}
+                """);
         Path save = Files.createTempDirectory("fish-dimension-check");
         try {
             var layouts = new HashMap<Identifier,DimensionManifest.Layout>();
@@ -90,24 +127,46 @@ public final class VerifyWorldgen {
         var stem = org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenRegistries.LEVEL_STEM;
         var provider = new net.neoforged.neoforge.common.data.DatapackBuiltinEntriesProvider(output,original.lookup(),Set.of("example"))
                 .add(stem.key(),stem.codec());
-        var incomplete = new org.moddedmite.fishloader.builtin.highway.game.datagen.DataMain(output.getOutputFolder(),
-                new net.neoforged.neoforge.common.data.ExistingFileHelper(List.of()), false);
+        var incomplete = new net.minecraft.data.DataGenerator.Uncached(output.getOutputFolder(), "example");
         incomplete.getPackGenerator(true, "example/server").addProvider(pack -> provider);
         try {
-            incomplete.run();
+            org.moddedmite.fishloader.builtin.highway.game.datagen.WorkerOutput.runValidated(incomplete, new net.neoforged.neoforge.common.data.ExistingFileHelper(List.of()));
             throw new AssertionError("Accepted missing dimension references");
         } catch (IllegalStateException expected) {
             for (var field : List.of("example/server/registry entries example:basin $.type",
                     "$.generator.settings","$.generator.biome_source.biome"))
                 if (!expected.getMessage().contains(field)) throw expected;
         }
-        var complete = new org.moddedmite.fishloader.builtin.highway.game.datagen.DataMain(output.getOutputFolder(),
-                new net.neoforged.neoforge.common.data.ExistingFileHelper(List.of(root)), false);
+        var complete = new net.minecraft.data.DataGenerator.Uncached(output.getOutputFolder(), "example");
         complete.getPackGenerator(true, "example/server").addProvider(pack -> provider);
-        complete.run();
+        org.moddedmite.fishloader.builtin.highway.game.datagen.WorkerOutput.runValidated(complete, new net.neoforged.neoforge.common.data.ExistingFileHelper(List.of(root)));
         PackCheck.verify(original);
         var terrain = original.settings(id("test"));
         Path override = Files.createTempDirectory("fish-override");
+        Path stone = override.resolve("data/example/worldgen/block_state_provider/stone.json");
+        Files.createDirectories(stone.getParent());
+        try {
+            Files.writeString(stone, """
+                    {"type":"minecraft:copy_properties","source":"example:missing"}
+                    """);
+            try {
+                packs.reload(123, algorithm, List.of(root, override));
+                throw new AssertionError("Accepted missing state provider");
+            } catch (IllegalArgumentException expected) {
+                if (!expected.getMessage().contains("stone.json") || packs.current() != original) throw expected;
+            }
+            Files.writeString(stone, """
+                    {"id":"minecraft:air"}
+                    """);
+            var changed = PackCheck.packs().reload(123, algorithm, List.of(root, override));
+            checkProviders(changed, true);
+            checkProviders(original, false);
+            checkProviders(packs.restore(123, algorithm,
+                    WorldgenPacks.SavedPack.CODEC.parse(JsonOps.INSTANCE, saved).getOrThrow()), false);
+        } finally {
+            Files.deleteIfExists(stone);
+            Files.deleteIfExists(stone.getParent());
+        }
         Path wet = override.resolve("data/example/worldgen/noise_settings/wet.json");
         Files.createDirectories(wet.getParent());
         try {
@@ -237,7 +296,7 @@ public final class VerifyWorldgen {
         Path biome = override.resolve("data/example/worldgen/biome/karst.json");
         Files.createDirectories(biome.getParent());
         try {
-            Files.writeString(biome,"{\"carvers\":[\"example:absent\"]}");
+            Files.writeString(biome,"{\"features\":[],\"has_precipitation\":true,\"temperature\":0.8,\"downfall\":0.4,\"effects\":{\"water_color\":\"#3f76e4\"},\"carvers\":[\"example:absent\"]}");
             packs.reload(123,algorithm,List.of(root,override));
             throw new AssertionError("Accepted missing carver");
         } catch (IllegalArgumentException expected) {

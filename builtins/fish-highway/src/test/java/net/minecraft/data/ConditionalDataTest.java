@@ -4,7 +4,6 @@ import com.google.gson.JsonParser;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.core.*;
-import net.minecraft.data.recipes.*;
 import net.minecraft.data.tags.BlockItemTagsProvider;
 import net.minecraft.tags.BlockItemTagId;
 import net.minecraft.references.BlockItemId;
@@ -32,8 +31,8 @@ class ConditionalDataTest {
 
     private List<ICondition> conditions(String path) throws IOException {
         var json = JsonParser.parseString(Files.readString(root.resolve("gen/data/" + path + ".json"))).getAsJsonObject();
-        if (!json.has("fish:conditions")) return List.of();
-        return ICondition.LIST_CODEC.parse(JsonOps.INSTANCE, json.get("fish:conditions")).getOrThrow();
+        if (!json.has("neoforge:conditions")) return List.of();
+        return ICondition.LIST_CODEC.parse(JsonOps.INSTANCE, json.get("neoforge:conditions")).getOrThrow();
     }
 
     private final net.neoforged.neoforge.common.data.ExistingFileHelper files =
@@ -50,63 +49,45 @@ class ConditionalDataTest {
         return builder.build(HolderLookup.Provider.EMPTY);
     }
 
-    private DataGenerator generator() {
-        files.useRegistration(itemAndBlockLookup(item), "test"::equals);
-        return new org.moddedmite.fishloader.builtin.highway.game.datagen.DataMain(root.resolve("gen"), files, false);
+    private void run(DataGenerator generator) throws IOException {
+        org.moddedmite.fishloader.builtin.highway.game.datagen.WorkerOutput.runValidated(generator, files);
     }
 
-    @Test void scopedRecipesRestoreParentAndKeepExplicitIds() throws IOException {
+    private DataGenerator generator() {
+        files.useRegistration(itemAndBlockLookup(item), "test"::equals);
+        return new DataGenerator.Uncached(root.resolve("gen"), "test");
+    }
+
+    private DataGenerator guardedItemReference(Identifier foreign, ICondition guard) {
         var gen = generator();
-        gen.getPackGenerator(true, "test/server").addProvider(pack -> new RecipeProvider(pack) {
-            @Override protected void buildRecipes(RecipeOutput output) {
-                var recipe = ShapelessRecipeBuilder.shapeless(item).requires(item);
-                try (var outer = output.withContext(b -> b.forMod("example").withConditions(always()))) {
-                    try (var inner = outer.withContext(b -> b.withConditions(modLoaded("optional")))) {
-                        recipe.save(output.withConditions(itemRegistered(item)), "nested");
-                        assertThrows(IllegalStateException.class, outer::close);
-                        recipe.save(inner, Identifier.parse("other:explicit"));
-                    }
-                    recipe.save(output);
-                }
-                recipe.save(output, "test:plain");
+        gen.getPackGenerator(true, "test/server").addProvider(pack -> new DataProvider() {
+            @Override public String getName() { return "Guarded item reference"; }
+            @Override public CompletableFuture<?> run(CachedOutput output) {
+                output.withConditions(List.of(guard)).item(item, "ingredient", foreign);
+                return CompletableFuture.completedFuture(null);
             }
         });
-        gen.run();
-        assertEquals(List.of(always(), modLoaded("optional"), itemRegistered(item)), conditions("example/recipe/nested"));
-        assertEquals(List.of(always(), modLoaded("optional")), conditions("other/recipe/explicit"));
-        assertEquals(List.of(always()), conditions("example/recipe/item"));
-        assertEquals(List.of(), conditions("test/recipe/plain"));
+        return gen;
     }
 
     @Test void optionalOnlyWhenGuaranteedByTheCondition() throws IOException {
         var foreign = Identifier.parse("peer:token");
         for (var guard : List.of(modLoaded("other"), not(modLoaded("peer")),
                 or(modLoaded("peer"), always()), itemRegistered("peer:other"))) {
-            var gen = generator();
-            gen.getPackGenerator(true, "test/server").addProvider(pack -> new RecipeProvider(pack) {
-                @Override protected void buildRecipes(RecipeOutput output) {
-                    ShapelessRecipeBuilder.shapeless(item).requires(foreign).save(output.withConditions(guard));
-                }
-            });
-            var error = assertThrows(IllegalStateException.class, () -> gen.run());
+            var gen = guardedItemReference(foreign, guard);
+            var error = assertThrows(IllegalStateException.class, () -> run(gen));
             assertTrue(error.getMessage().contains("peer:token"));
         }
-        var gen = generator();
-        gen.getPackGenerator(true, "test/server").addProvider(pack -> new RecipeProvider(pack) {
-            @Override protected void buildRecipes(RecipeOutput output) {
-                ShapelessRecipeBuilder.shapeless(item).requires(foreign).save(output.withConditions(modLoaded("peer")));
-            }
-        });
-        gen.run();
+        var gen = guardedItemReference(foreign, modLoaded("peer"));
+        run(gen);
         assertTrue(files.diagnostics().getFirst().contains("Optional missing"));
         files.useRegistration(itemAndBlockLookup(item), Set.of("test", "peer")::contains);
-        assertThrows(IllegalStateException.class, () -> gen.run());
+        assertThrows(IllegalStateException.class, () -> run(gen));
     }
 
     @Test void pairedTagsUsePlainTagFiles() throws IOException {
         var gen = generator();
-        var lookup = CompletableFuture.completedFuture(HolderLookup.Provider.create(
-                new MappedRegistry<>(Registries.BLOCK).freeze(), new MappedRegistry<>(Registries.ITEM).freeze()));
+        var lookup = CompletableFuture.completedFuture(itemAndBlockLookup(item));
         var pair = BlockItemTagId.create(item, item);
         class Shared extends BlockItemTagsProvider {
             Shared(java.util.function.Function<BlockItemTagId, CombinedAppender> tags) { super(tags); }
@@ -124,7 +105,7 @@ class ConditionalDataTest {
                 new Shared(id -> BlockItemTagsProvider.wrapForItems(tag(id.item()))).run();
             }
         });
-        gen.run();
+        run(gen);
         for (String type : List.of("item", "block"))
             assertEquals(List.of(), conditions("test/tags/" + type + "/item"));
     }
@@ -136,11 +117,11 @@ class ConditionalDataTest {
         var gen = generator();
         var entries = gen.getPackGenerator(true, "test/server").addProvider(pack -> new DatapackBuiltinEntriesProvider(pack, lookup, Set.of("test"))
                 .add(type, Codec.INT).withConditions(key, never()));
-        gen.run();
+        run(gen);
         assertEquals(List.of(never()), conditions("test/worldgen/test/item"));
         var json = Files.readString(root.resolve("gen/data/test/worldgen/test/item.json"));
-        assertEquals(3, JsonParser.parseString(json).getAsJsonObject().get("fish:value").getAsInt());
+        assertEquals(3, JsonParser.parseString(json).getAsJsonObject().get("neoforge:value").getAsInt());
         entries.withConditions(ResourceKey.create(type, Identifier.parse("test:unknown")), always());
-        assertInstanceOf(IllegalArgumentException.class, assertThrows(java.util.concurrent.CompletionException.class, gen::run).getCause());
+        assertInstanceOf(IllegalArgumentException.class, assertThrows(java.util.concurrent.CompletionException.class, () -> run(gen)).getCause());
     }
 }

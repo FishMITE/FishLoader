@@ -7,7 +7,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.Set;
 import net.minecraft.world.level.storage.loot.LootContext;
 import net.minecraft.world.level.storage.loot.LootRegistries;
-import net.minecraft.world.level.storage.loot.parameters.LootContextParam;
+import net.minecraft.util.context.ContextKey;
 
 public record ScoreboardValue(ScoreTarget target, String score, float scale) implements NumberProvider {
     public record ScoreTarget(String kind, String name) {
@@ -30,7 +30,7 @@ public record ScoreboardValue(ScoreTarget target, String score, float scale) imp
 
     @Override public float getFloat(LootContext context) { return Runtime.getFloat(target, score, scale, context); }
     @Override
-    public Set<LootContextParam<?>> getReferencedContextParams() {
+    public Set<ContextKey<?>> getReferencedContextParams() {
         if ("context".equals(target.kind)) {
             var parsed = LootContext.EntityTarget.fromName(target.name);
             if (parsed.result().isPresent()) return Set.of(parsed.result().get().getParam());

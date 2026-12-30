@@ -4,6 +4,8 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
+import net.minecraft.core.registries.MultiRegistryBootstrap;
+import java.util.Set;
 import net.minecraft.resources.Identifier;
 import net.minecraft.core.registries.codec.RegistryFixedCodec;
 import net.minecraft.resources.ResourceKey;
@@ -28,8 +30,30 @@ final class MarketData {
             Codec.intRange(1, 9999).fieldOf("price").forGetter(Offer::price)).apply(b, Offer::new));
 
     static void gatherRegistryEntries(GatherDataRegistryEntriesEvent event) {
-        event.add(MATERIAL, MATERIAL_CODEC, ctx -> ctx.register(COPPER, new Material(12088123, 8)));
-        event.add(OFFER, OFFER_CODEC, ctx -> ctx.register(BUY, new Offer(ctx.lookup(MATERIAL).getOrThrow(COPPER), 12)));
-        event.withConditions(BUY, NeoForgeConditions.always());
+        if (Boolean.getBoolean("probe.datagen")) {
+            try {
+                event.add(new MultiRegistryBootstrap() {
+                    public Set<ResourceKey<? extends Registry<?>>> requestedRegistries() {
+                        return Set.of(MATERIAL, net.minecraft.core.registries.Registries.WORLD_CLOCK);
+                    }
+
+                    public void run(BootstrapGetter registries) {}
+                });
+                throw new AssertionError("Accepted mixed R196 registry layers");
+            } catch (IllegalArgumentException expected) {
+                if (!expected.getMessage().contains("same layer")) throw expected;
+            }
+        }
+        event.add(new MultiRegistryBootstrap() {
+            public Set<ResourceKey<? extends Registry<?>>> requestedRegistries() {
+                return Set.of(MATERIAL, OFFER);
+            }
+
+            public void run(BootstrapGetter registries) {
+                var offers = registries.get(OFFER);
+                offers.register(BUY, new Offer(offers.lookup(MATERIAL).getOrThrow(COPPER), 12), NeoForgeConditions.always());
+                registries.get(MATERIAL).register(COPPER, new Material(12088123, 8));
+            }
+        });
     }
 }

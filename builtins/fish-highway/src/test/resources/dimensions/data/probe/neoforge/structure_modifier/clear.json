@@ -1,0 +1,5 @@
+{
+  "type": "neoforge:clear_spawns",
+  "structures": "probe:span",
+  "categories": "monster"
+}

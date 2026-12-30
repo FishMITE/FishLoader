@@ -1,26 +1,46 @@
+/*
+ * Copyright (c) NeoForged and contributors
+ * SPDX-License-Identifier: LGPL-2.1-only
+ */
+
 package net.neoforged.neoforge.common.data;
 
-import net.minecraft.resources.Identifier;
+import net.minecraft.data.recipes.RecipeBuilder;
+import net.minecraft.data.recipes.RecipeOutput;
+import net.minecraft.data.recipes.RecipeProvider;
 import net.neoforged.neoforge.common.conditions.ICondition;
 
-import java.util.ArrayList;
-import java.util.List;
-
+/// A builder for constructing the new context the recipe output should use.
 public final class RecipeContextBuilder {
-    String mod;
-    final List<ICondition> conditions = new ArrayList<>();
+    private String modId;
+    private ICondition[] conditions = RecipeOutputWrapper.EMPTY;
 
-    RecipeContextBuilder(String mod) { this.mod = mod; }
+    RecipeContextBuilder(String parentModId) {
+        this.modId = parentModId;
+    }
 
-    public RecipeContextBuilder forMod(String id) {
-        if (id != null && (id.isEmpty() || !Identifier.isValidNamespace(id)))
-            throw new IllegalArgumentException("Invalid recipe namespace " + id);
-        mod = id;
+    /// Sets the mod id that should be used as the namespace for generating recipes via
+    /// [RecipeBuilder#save(RecipeOutput)] or [RecipeBuilder#save(RecipeOutput, String)].
+    /// This is provided as a helper for existing [RecipeProvider] methods that do not
+    /// provide some way to set the recipe namespace.
+    ///
+    /// @param modId The mod id to use.
+    /// @return This builder.
+    public RecipeContextBuilder forMod(String modId) {
+        this.modId = modId;
         return this;
     }
 
-    public RecipeContextBuilder withConditions(ICondition... values) {
-        conditions.addAll(List.of(values));
+    /// Sets the conditions to apply to all received recipes.
+    ///
+    /// @param conditions The conditions to apply to the recipe output.
+    /// @return This builder.
+    public RecipeContextBuilder withConditions(ICondition... conditions) {
+        this.conditions = conditions;
         return this;
+    }
+
+    RecipeOutputWrapper.Context build(ICondition[] parentConditions) {
+        return new RecipeOutputWrapper.Context(this.modId, RecipeOutputWrapper.mergeConditions(parentConditions, this.conditions));
     }
 }

@@ -1,5 +1,6 @@
 package net.minecraft.world.level.storage.loot.predicates;
 
+import net.minecraft.util.context.ContextKey;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -18,6 +19,6 @@ public record EnchantmentActiveCheck(boolean active) implements LootItemConditio
         return flag != null && flag == active;
     }
 
-    @Override public Set<LootContextParam<?>> getReferencedContextParams() { return Set.of(LootContextParams.ENCHANTMENT_ACTIVE); }
+    @Override public Set<ContextKey<?>> getReferencedContextParams() { return Set.of(LootContextParams.ENCHANTMENT_ACTIVE); }
     @Override public LootItemConditionType getType() { return LootRegistries.ENCHANTMENT_ACTIVE_CHECK; }
 }

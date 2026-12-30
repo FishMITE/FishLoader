@@ -1,71 +1,85 @@
 package net.minecraft.data.recipes;
 
-import net.minecraft.core.component.DataComponentType;
-import net.minecraft.core.component.DataComponentPatch;
-
-import java.util.*;
-import net.minecraft.resources.Identifier;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.core.HolderGetter;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
-import org.moddedmite.fishloader.builtin.highway.api.CraftingDefinition;
-import org.moddedmite.fishloader.builtin.highway.api.CraftingDefinition.Ingredient;
+import net.minecraft.Item;
+import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.ShapelessRecipe;
+import net.minecraft.world.level.ItemLike;
 
-public final class ShapelessRecipeBuilder implements RecipeBuilder {
-    private final Identifier result;
-    private final ComponentData components = new ComponentData();
+public class ShapelessRecipeBuilder implements RecipeBuilder {
+    private final HolderGetter<Item> items;
+    private final RecipeCategory category;
+    private final ItemStackTemplate result;
+    private final List<Ingredient> ingredients = new ArrayList<>();
+    private String group;
 
-    public <T> ShapelessRecipeBuilder component(ComponentData.Key<T> key, T value) {
-        components.set(key, value);
+    private ShapelessRecipeBuilder(HolderGetter<Item> items, RecipeCategory category, ItemStackTemplate result) {
+        this.items = items;
+        this.category = category;
+        this.result = result;
+    }
+
+    public static ShapelessRecipeBuilder shapeless(HolderGetter<Item> items, RecipeCategory category, ItemStackTemplate result) {
+        return new ShapelessRecipeBuilder(items, category, result);
+    }
+
+    public static ShapelessRecipeBuilder shapeless(HolderGetter<Item> items, RecipeCategory category, ItemLike item) {
+        return shapeless(items, category, item, 1);
+    }
+
+    public static ShapelessRecipeBuilder shapeless(HolderGetter<Item> items, RecipeCategory category, ItemLike item, int count) {
+        return new ShapelessRecipeBuilder(items, category, new ItemStackTemplate(item.asItem(), count));
+    }
+
+    public ShapelessRecipeBuilder requires(TagKey<Item> tag) {
+        return this.requires(Ingredient.of(this.items.getOrThrow(tag)));
+    }
+
+    public ShapelessRecipeBuilder requires(ItemLike item) {
+        return this.requires(item, 1);
+    }
+
+    public ShapelessRecipeBuilder requires(ItemLike item, int count) {
+        for (int i = 0; i < count; i++) {
+            this.requires(Ingredient.of(item));
+        }
+
         return this;
     }
 
-    public <T> ShapelessRecipeBuilder component(DataComponentType<T> type, T value) {
-        components.set(type, value);
+    public ShapelessRecipeBuilder requires(Ingredient ingredient) {
+        return this.requires(ingredient, 1);
+    }
+
+    public ShapelessRecipeBuilder requires(Ingredient ingredient, int count) {
+        for (int i = 0; i < count; i++) {
+            this.ingredients.add(ingredient);
+        }
+
         return this;
     }
 
-    public ShapelessRecipeBuilder components(ComponentData data) {
-        components.apply(data);
+    public ShapelessRecipeBuilder group(String group) {
+        this.group = group;
         return this;
     }
 
-    public ShapelessRecipeBuilder removeComponent(ComponentData.Key<?> key) {
-        components.remove(key);
-        return this;
+    @Override
+    public ResourceKey<Recipe<?>> defaultId() {
+        return RecipeBuilder.getDefaultRecipeId(this.result);
     }
 
-    public ShapelessRecipeBuilder components(DataComponentPatch patch) {
-        components.apply(patch);
-        return this;
+    @Override
+    public void save(RecipeOutput output, ResourceKey<Recipe<?>> id) {
+        ShapelessRecipe recipe = new ShapelessRecipe(
+            RecipeBuilder.createCraftingCommonInfo(true), RecipeBuilder.createCraftingBookInfo(this.category, this.group), this.result, this.ingredients
+        );
+        output.accept(id, recipe);
     }
-
-    public ShapelessRecipeBuilder removeComponent(DataComponentType<?> type) {
-        components.remove(type);
-        return this;
-    }
-
-    public <T> ShapelessRecipeBuilder component(Identifier id, com.mojang.serialization.Codec<T> codec, T value) {
-        components.set(id, codec, value);
-        return this;
-    }
-
-    public ShapelessRecipeBuilder removeComponent(Identifier id) {
-        components.remove(id);
-        return this;
-    }
-
-    private final int count;
-    private final List<Ingredient> inputs = new ArrayList<>();
-
-    private ShapelessRecipeBuilder(Identifier result, int count) { this.result = result; this.count = count; }
-    public static ShapelessRecipeBuilder shapeless(Identifier result, int count) { return new ShapelessRecipeBuilder(result, count); }
-    public static ShapelessRecipeBuilder shapeless(Identifier result) { return shapeless(result, 1); }
-    public ShapelessRecipeBuilder requires(Identifier item) { return requires(Ingredient.of(item)); }
-    public ShapelessRecipeBuilder requires(TagKey<?> tag) { return requires(Ingredient.of(tag)); }
-    public ShapelessRecipeBuilder requires(Ingredient input) { inputs.add(input); return this; }
-    private Optional<Identifier> tier = Optional.empty();
-    public ShapelessRecipeBuilder workbenchTier(Identifier id) {
-        tier = Optional.of(id);
-        return this;
-    }
-    public CraftingDefinition build() { return new CraftingDefinition(List.of(), Map.of(), inputs, components.result(result, count), tier); }
 }

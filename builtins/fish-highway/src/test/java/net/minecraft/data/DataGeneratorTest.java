@@ -90,6 +90,18 @@ class DataGeneratorTest {
         }
     }
 
+    @Test void cachedRunRepairsFilesChangedByUncachedGeneration() throws Exception {
+        var cached = new DataGenerator.Cached(dir, VERSION, true, "demo");
+        cached.getPackGenerator(true, "demo-global").addProvider(file("a", (byte)1));
+        cached.run();
+        var uncached = new DataGenerator.Uncached(dir, "demo");
+        uncached.getPackGenerator(true, "demo-global").addProvider(file("a", (byte)2));
+        uncached.run();
+        assertArrayEquals(new byte[]{2}, Files.readAllBytes(dir.resolve("demo.bin")));
+        cached.run();
+        assertArrayEquals(new byte[]{1}, Files.readAllBytes(dir.resolve("demo.bin")));
+    }
+
     @Test void disabledProvidersReserveNamesAndUncachedLeavesOtherFilesAlone() throws Exception {
         var gen = new DataGenerator.Uncached(dir, "demo");
         gen.getVanillaPack(false).addProvider(file("skip", (byte)0));

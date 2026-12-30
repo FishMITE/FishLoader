@@ -3,7 +3,6 @@ package net.minecraft.data;
 import net.minecraft.advancements.criterion.DataComponentMatchers;
 import net.minecraft.advancements.criterion.MinMaxBounds.Ints;
 import net.minecraft.core.component.predicates.*;
-import net.minecraft.world.item.component.UseCooldown;
 
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
@@ -25,8 +24,6 @@ import net.neoforged.neoforge.common.conditions.ICondition;
 import net.neoforged.neoforge.common.conditions.NeoForgeConditions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.moddedmite.fishloader.builtin.highway.api.CraftingDefinition;
-import org.moddedmite.fishloader.builtin.highway.api.RecipeDefinition;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ContentProviderTest {
@@ -39,7 +36,7 @@ class ContentProviderTest {
         var conditions = List.of(NeoForgeConditions.modLoaded("absent"),
                 NeoForgeConditions.itemRegistered("absent:copper"));
         ICondition.writeConditions(new RegistrySetBuilder().build(HolderLookup.Provider.EMPTY), json, conditions);
-        assertEquals(conditions, ICondition.LIST_CODEC.parse(JsonOps.INSTANCE, json.get("fish:conditions")).getOrThrow());
+        assertEquals(conditions, ICondition.LIST_CODEC.parse(JsonOps.INSTANCE, json.get("neoforge:conditions")).getOrThrow());
         assertFalse(ICondition.conditionsMatched(JsonOps.INSTANCE, json));
     }
 
@@ -90,76 +87,6 @@ class ContentProviderTest {
         assertTrue(Files.readString(tags.resolve("block/a.json")).contains("\"replace\": true"));
     }
 
-    @Test void tierRoundTrip() {
-        for (var recipe : List.of(ShapedRecipeBuilder.shaped(b).pattern("A").define('A', a).workbenchTier(a).build(),
-                ShapelessRecipeBuilder.shapeless(b).requires(a).workbenchTier(a).build())) {
-            var json = RecipeDefinition.CODEC.encodeStart(JsonOps.INSTANCE, recipe).getOrThrow();
-            assertEquals(a.toString(), json.getAsJsonObject().get("fish:workbench_tier").getAsString());
-            assertEquals(recipe, RecipeDefinition.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow());
-        }
-        assertEquals(127, SimpleCookingRecipeBuilder.smelting(a, b).heatLevel(127).build().heatLevel());
-    }
-
-    @Test void smeltingRoundTripAndValidation() {
-        var builder = SimpleCookingRecipeBuilder.smelting(CraftingDefinition.Ingredient.of(a,b), b);
-        var basic = builder.build();
-        assertEquals(1, basic.count());
-        assertEquals(1, basic.heatLevel());
-        var recipe = builder.heatLevel(4).count(3).build();
-        var json = RecipeDefinition.CODEC.encodeStart(JsonOps.INSTANCE, recipe).getOrThrow().getAsJsonObject();
-        assertEquals("minecraft:smelting", json.get("type").getAsString());
-        assertEquals(4, json.get("fish:heat_level").getAsInt());
-        assertEquals(recipe, RecipeDefinition.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow());
-        assertFalse(CraftingDefinition.CODEC.parse(JsonOps.INSTANCE, json).isSuccess());
-        assertThrows(IllegalArgumentException.class, () -> builder.heatLevel(0).build());
-        assertThrows(IllegalArgumentException.class, () -> builder.heatLevel(128).build());
-        assertThrows(IllegalArgumentException.class, () -> builder.heatLevel(1).count(65).build());
-        var large = builder.component(Identifier.parse("minecraft:max_stack_size"), com.mojang.serialization.Codec.INT, 80)
-                .removeComponent(Identifier.parse("minecraft:lore")).build();
-        var encoded = RecipeDefinition.CODEC.encodeStart(JsonOps.INSTANCE, large).getOrThrow();
-        assertEquals(large, RecipeDefinition.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow());
-        var generator = new DataGenerator.Uncached(root.resolve("gen"), "test");
-        generator.getPackGenerator(true, "server").addProvider(pack -> new RecipeProvider(pack) {
-            protected void buildRecipes(RecipeOutput output) {
-                SimpleCookingRecipeBuilder.smelting(a,b).save(output, a);
-                ShapelessRecipeBuilder.shapeless(b).requires(a).save(output, a);
-            }
-        });
-        assertThrows(IllegalArgumentException.class, () -> generator.run());
-        assertFalse(Files.exists(root.resolve("gen/data/test/recipe/a.json")));
-    }
-
-    @Test void recipeRoundTripAndValidation() {
-        var recipe = ShapedRecipeBuilder.shaped(a).pattern("C C").define('C', CraftingDefinition.Ingredient.of(a,b)).build();
-        var json = CraftingDefinition.CODEC.encodeStart(JsonOps.INSTANCE, recipe).getOrThrow();
-        assertEquals(recipe, CraftingDefinition.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow());
-        assertThrows(IllegalArgumentException.class, () -> ShapedRecipeBuilder.shaped(a).pattern("X").build());
-        assertThrows(IllegalArgumentException.class, () -> ShapedRecipeBuilder.shaped(a).define('X', b).define('X', a));
-        assertThrows(IllegalArgumentException.class, () -> ShapelessRecipeBuilder.shapeless(b,0).requires(a).build());
-        var generator = new DataGenerator.Uncached(root.resolve("gen"), "test");
-        generator.getPackGenerator(true, "server").addProvider(pack -> new RecipeProvider(pack) {
-            protected void buildRecipes(RecipeOutput output) {
-                output.accept(a, recipe);
-                output.accept(a, recipe);
-            }
-        });
-        assertThrows(IllegalArgumentException.class, () -> generator.run());
-        assertFalse(Files.exists(root.resolve("gen/data/test/recipe/a.json")));
-    }
-
-    @Test void componentRecipeWithoutGameBootstrap() {
-        var key = new ComponentData.Key<>(Identifier.parse("minecraft:use_cooldown"), UseCooldown.CODEC);
-        var matcher = DataComponentMatchers.builder().partial(DataComponentPredicates.USE_COOLDOWN,
-                new UseCooldownPredicate(Ints.atLeast(10), java.util.Optional.of(b))).build();
-        var input = new ComponentData().remove(a).ingredient(b, matcher);
-        var recipe = ShapelessRecipeBuilder.shapeless(a).requires(input).component(key, new UseCooldown(25)).build();
-        var json = RecipeDefinition.CODEC.encodeStart(JsonOps.INSTANCE, recipe).getOrThrow().getAsJsonObject();
-        var ingredient = json.getAsJsonArray("ingredients").get(0).getAsJsonObject();
-        assertTrue(ingredient.getAsJsonObject("components").has("!" + a));
-        assertEquals(matcher, DataComponentMatchers.PREDICATES.parse(JsonOps.INSTANCE, ingredient.get("predicates")).getOrThrow());
-        assertEquals(recipe, RecipeDefinition.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow());
-    }
-
     @Test void componentConditionsWithoutGameBootstrap() {
         var rules = DataComponentMatchers.builder()
                 .matching(DataComponentPredicates.HARVEST_LEVEL, Ints.atLeast(2))
@@ -187,13 +114,13 @@ class ContentProviderTest {
                 JsonParser.parseString("{\"minecraft:use_remainder\":{\"coutn\":2}}")).error().isPresent());
     }
 
-    @Test void scopedComponentResultRetainsLookup() {
+    @Test void scopedComponentUsesLookup() {
         ResourceKey<Registry<String>> registry = ResourceKey.createRegistryKey(a);
         var lookup = new RegistrySetBuilder().add(registry, ctx -> ctx.register(ResourceKey.create(registry, b), "v")).build(HolderLookup.Provider.EMPTY);
         var codec = net.minecraft.core.registries.codec.RegistryFixedCodec.create(registry);
         var holder = lookup.lookupOrThrow(registry).getOrThrow(ResourceKey.create(registry, b));
         var data = new ComponentData(lookup).set(a, codec, holder);
-        var result = ShapelessRecipeBuilder.shapeless(b).requires(a).components(data).build().output();
-        assertSame(holder, result.components().get(a.toString()).read(codec).getOrThrow());
+        var ops = lookup.jsonOps();
+        assertSame(holder, codec.parse(ops, data.entries().get(a.toString())).getOrThrow());
     }
 }

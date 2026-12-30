@@ -1,5 +1,6 @@
 package net.minecraft.world.level.storage.loot.functions;
 
+import net.minecraft.util.context.ContextKey;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
@@ -34,6 +35,6 @@ public final class ApplyExplosionDecay extends LootItemConditionalFunction {
         return stack;
     }
 
-    @Override public Set<LootContextParam<?>> getReferencedContextParams() { return Set.of(LootContextParams.EXPLOSION_RADIUS); }
+    @Override public Set<ContextKey<?>> getReferencedContextParams() { return Set.of(LootContextParams.EXPLOSION_RADIUS); }
     @Override public LootItemFunctionType<ApplyExplosionDecay> getType() { return LootRegistries.EXPLOSION_DECAY; }
 }

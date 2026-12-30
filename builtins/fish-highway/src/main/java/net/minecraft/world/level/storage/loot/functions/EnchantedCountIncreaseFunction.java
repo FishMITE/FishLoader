@@ -1,5 +1,6 @@
 package net.minecraft.world.level.storage.loot.functions;
 
+import net.minecraft.util.context.ContextKey;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -66,7 +67,7 @@ public final class EnchantedCountIncreaseFunction extends LootItemConditionalFun
     }
 
     @Override
-    public Set<LootContextParam<?>> getReferencedContextParams() {
+    public Set<ContextKey<?>> getReferencedContextParams() {
         var set = new LinkedHashSet<>(value.getReferencedContextParams());
         set.add(LootContextParams.ATTACKING_ENTITY);
         return set;

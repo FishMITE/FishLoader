@@ -14,14 +14,7 @@ public final class BiomeEdits {
     public record Plan(List<Edit> features, List<Edit> carvers) {
         public Plan { features = List.copyOf(features); carvers = List.copyOf(carvers); }
     }
-    public interface Spawns {
-        List<?> apply(Identifier biome, Class<?> category, List<?> original);
-    }
-    private record Host(Function<Identifier, Plan> plans, Spawns spawns) {}
-    private static volatile Host host = new Host(id -> new Plan(List.of(), List.of()), (id, category, base) -> base);
-    public static void bind(Function<Identifier, Plan> plans, Spawns spawns) { host = new Host(plans, spawns); }
-    public static Plan plan(Identifier biome) { return host.plans.apply(biome); }
-    public static List<?> spawns(Identifier biome, Class<?> category, List<?> original) {
-        return host.spawns.apply(biome, category, original);
-    }
+    private static volatile Function<Identifier, Plan> plans = id -> new Plan(List.of(), List.of());
+    public static void bind(Function<Identifier, Plan> source) { plans = Objects.requireNonNull(source); }
+    public static Plan plan(Identifier biome) { return plans.apply(biome); }
 }

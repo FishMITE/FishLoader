@@ -6,7 +6,7 @@ import java.util.*;
 import java.util.function.BiFunction;
 import net.minecraft.ItemStack;
 import net.minecraft.world.level.storage.loot.*;
-import net.minecraft.world.level.storage.loot.parameters.LootContextParam;
+import net.minecraft.util.context.ContextKey;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 
 public final class SequenceFunction implements LootItemFunction {
@@ -27,8 +27,8 @@ public final class SequenceFunction implements LootItemFunction {
     @Override public ItemStack apply(ItemStack stack, LootContext context) { return composite.apply(stack, context); }
 
     @Override
-    public Set<LootContextParam<?>> getReferencedContextParams() {
-        var set = new LinkedHashSet<LootContextParam<?>>();
+    public Set<ContextKey<?>> getReferencedContextParams() {
+        var set = new LinkedHashSet<ContextKey<?>>();
         for (var fn : functions) set.addAll(fn.getReferencedContextParams());
         return set;
     }

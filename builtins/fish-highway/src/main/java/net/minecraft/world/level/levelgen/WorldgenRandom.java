@@ -47,10 +47,4 @@ public final class WorldgenRandom extends LegacyRandomSource {
     public void setLargeFeatureWithSalt(long seed, int chunkX, int chunkZ, int salt) {
         setSeed(chunkX * 341873128712L + chunkZ * 132897987541L + seed + salt);
     }
-
-    public static WorldgenRandom forCarver(long seed, int index, int chunkX, int chunkZ) {
-        var result = new WorldgenRandom(new LegacyRandomSource(0));
-        result.setLargeFeatureSeed(seed + index, chunkX, chunkZ);
-        return result;
-    }
 }

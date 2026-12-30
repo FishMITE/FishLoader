@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.world.level.biome.FeatureSorter;
 import net.minecraft.world.level.levelgen.*;
 import net.minecraft.world.level.levelgen.feature.Feature.Pos;
-import net.minecraft.world.level.levelgen.placement.PlacedFeature;
+import net.minecraft.world.level.levelgen.placement.*;
 import net.minecraft.world.level.levelgen.structure.*;
 import net.minecraft.world.level.levelgen.structure.placement.StructurePlacement;
 import net.minecraft.world.level.levelgen.structure.pools.JigsawPlacement;
@@ -32,16 +32,29 @@ class WorldgenPipelineTest {
             List.of("air","rock","brick","plant"));
     private final AtomicInteger writes = new AtomicInteger();
 
-    private WorldgenPipeline<String,String> session(List<PlacedFeature<String>> features) {
+    @Test void biomeFilterRequiresTopFeature() {
+        var context = new PlacementContext<String>(PlacementContext.BlockInfo.fallback(), (x,y,z) -> "plain", null);
+        var placer = new FeaturePlacer<>(PlacementContext.wrap(region, context));
+        var feature = new BoundPlacement<String>((level, random, pos) -> true, List.of(BiomeFilter.biome()));
+        var origin = new net.minecraft.core.BlockPos(0, 4, 0);
+        var random = new LegacyRandomSource(1);
+        context.setFeatureBiomes(Set.of("plain"));
+        assertThrows(IllegalStateException.class, () -> placer.place(feature, random, origin));
+        assertTrue(placer.placeWithBiomeCheck(feature, random, origin));
+        context.setFeatureBiomes(Set.of("desert"));
+        assertFalse(placer.placeWithBiomeCheck(feature, random, origin));
+    }
+
+    private WorldgenPipeline<String,String> session(List<BoundPlacement<String>> features) {
         return session(features,(x,y,z) -> "plain");
     }
 
-    private WorldgenPipeline<String,String> session(List<PlacedFeature<String>> features,
+    private WorldgenPipeline<String,String> session(List<BoundPlacement<String>> features,
             net.minecraft.world.level.biome.NoiseBiomeResolver<String> source) {
         return session(region,features,source);
     }
 
-    private WorldgenPipeline<String,String> session(MemoryRegion<String> region,List<PlacedFeature<String>> features,
+    private WorldgenPipeline<String,String> session(MemoryRegion<String> region,List<BoundPlacement<String>> features,
             net.minecraft.world.level.biome.NoiseBiomeResolver<String> source) {
         var template = new StructureTemplate<>(List.of(new Block<>(new Pos(0,0,0),"brick"),
                 new Block<>(new Pos(1,0,0),"brick"),new Block<>(new Pos(0,0,1),"brick"),
@@ -55,7 +68,7 @@ class WorldgenPipelineTest {
                 (x,y,z) -> "unused",ctx -> null);
         return new WorldgenPipeline<>(31,region,source,base,(x,z) -> List.of(),
                 List.of(new StructureSet<>(StructurePlacement.origin(),List.of(entry))),
-                new FeatureSorter<>(features.isEmpty() ? List.of() : List.of(new FeatureSorter.Step<>("plain",0,features))));
+                new FeatureSorter<>(features.isEmpty() ? List.of() : List.of(new FeatureSorter.Step<>("plain",0,features))), 0);
     }
 
     static class Recorder implements ChunkAccess<String,Void> {
@@ -121,7 +134,7 @@ class WorldgenPipelineTest {
         var shuffled = new ArrayList<>(targets);
         Collections.shuffle(shuffled,new Random(42));
         var expected = new HashMap<Chunk,String>();
-        var cross = new PlacedFeature<String>((window,random,pos) -> {
+        var cross = new BoundPlacement<String>((window,random,pos) -> {
             window.set(pos.x()+16,12,pos.z(),"plant");
             return true;
         },List.of());
@@ -141,7 +154,7 @@ class WorldgenPipelineTest {
             }
         }
         var cache = new TerrainCache<String>();
-        var abort = new PlacedFeature<String>((window,random,pos) -> {
+        var abort = new BoundPlacement<String>((window,random,pos) -> {
             window.set(pos.x()+16,12,pos.z(),"plant");
             if (pos.x()==0 && pos.z()==0) throw new IllegalStateException("abort");
             return true;
@@ -158,7 +171,7 @@ class WorldgenPipelineTest {
     }
 
     @Test void isolatedOriginsOnlyCommitTarget() {
-        var cross = new PlacedFeature<String>((window,random,pos) -> {
+        var cross = new BoundPlacement<String>((window,random,pos) -> {
             window.set(pos.x()+16,12,pos.z(),"plant");
             assertEquals("plant",window.get(pos.x()+16,12,pos.z()));
             assertEquals("air",window.get(pos.x(),12,pos.z()));
@@ -173,7 +186,7 @@ class WorldgenPipelineTest {
     }
 
     @Test void rejectsUnboundedDecoration() {
-        var invalid = new PlacedFeature<String>((window,random,pos) -> {
+        var invalid = new BoundPlacement<String>((window,random,pos) -> {
             window.set(pos.x(),12,pos.z(),"plant");
             window.set(pos.x()+32,12,pos.z(),"plant");
             return true;
@@ -218,7 +231,7 @@ class WorldgenPipelineTest {
 
     @Test void independentCrossBorderWritesSurviveEitherTraversal() {
         var chunks = List.of(new Chunk(-1,0),CENTER,new Chunk(1,0));
-        var feature = new PlacedFeature<String>((window,random,pos) -> {
+        var feature = new BoundPlacement<String>((window,random,pos) -> {
             window.set(pos.x()-1,12,0,"plant");
             window.set(pos.x()+16,12,0,"plant");
             return true;
@@ -240,7 +253,7 @@ class WorldgenPipelineTest {
 
     @Test void retryAndRadius() {
         var attempts = new ArrayList<Integer>();
-        var pipeline = session(List.of(new PlacedFeature<>((window,random,pos) -> {
+        var pipeline = session(List.of(new BoundPlacement<>((window,random,pos) -> {
             assertEquals("brick",window.get(15,8,15));
             attempts.add(random.nextInt());
             window.set(-1,8,0,"plant");
@@ -299,8 +312,8 @@ class WorldgenPipelineTest {
     }
 
     @Test void featureOrder() {
-        var a = new PlacedFeature<String>((r,g,p) -> true,List.of());
-        var b = new PlacedFeature<String>((r,g,p) -> false,List.of());
+        var a = new BoundPlacement<String>((r,g,p) -> true,List.of());
+        var b = new BoundPlacement<String>((r,g,p) -> false,List.of());
         var first = new FeatureSorter.Step<>("a",0,List.of(a,b));
         var second = new FeatureSorter.Step<>("b",0,List.of(b));
         var sorted = new FeatureSorter<>(List.of(second,first));

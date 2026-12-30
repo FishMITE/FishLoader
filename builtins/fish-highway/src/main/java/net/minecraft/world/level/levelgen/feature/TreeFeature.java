@@ -4,18 +4,18 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate;
-import net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider;
+import net.minecraft.world.level.levelgen.blockpredicates.TerrainPredicate;
+import net.minecraft.world.level.levelgen.feature.stateproviders.TerrainStateSampler;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.GenerationRegion;
 
 /** Small straight-trunk tree. Validate the entire footprint before committing any blocks. */
-public record TreeFeature<S>(int minHeight, int extraHeight, int radius, BlockPredicate<S> ground,
-                             BlockPredicate<S> replaceable, BlockStateProvider<S> trunk,
-                             BlockStateProvider<S> foliage, BlockStateProvider<S> roots,
+public record TreeFeature<S>(int minHeight, int extraHeight, int radius, TerrainPredicate<S> ground,
+                             TerrainPredicate<S> replaceable, TerrainStateSampler<S> trunk,
+                             TerrainStateSampler<S> foliage, TerrainStateSampler<S> roots,
                              List<Feature<S>> decorators, int secondHeight, int crownHeight) implements Feature<S> {
-    public TreeFeature(int minHeight, int extraHeight, int radius, BlockPredicate<S> ground,
-                       BlockPredicate<S> replaceable, BlockStateProvider<S> trunk,
-                       BlockStateProvider<S> foliage, BlockStateProvider<S> roots, List<Feature<S>> decorators) {
+    public TreeFeature(int minHeight, int extraHeight, int radius, TerrainPredicate<S> ground,
+                       TerrainPredicate<S> replaceable, TerrainStateSampler<S> trunk,
+                       TerrainStateSampler<S> foliage, TerrainStateSampler<S> roots, List<Feature<S>> decorators) {
         this(minHeight,extraHeight,radius,ground,replaceable,trunk,foliage,roots,decorators,0,2);
     }
 
@@ -31,7 +31,7 @@ public record TreeFeature<S>(int minHeight, int extraHeight, int radius, BlockPr
         int height = minHeight + (extraHeight == 0 ? 0 : r.nextInt(extraHeight+1));
         if (secondHeight > 0) height += r.nextInt(secondHeight+1);
         if ((long)origin.y()+height >= region.heights().endY()) return false;
-        Map<Pos,BlockStateProvider<S>> plan = new LinkedHashMap<>();
+        Map<Pos,TerrainStateSampler<S>> plan = new LinkedHashMap<>();
         if (roots != null) plan.put(base,roots);
         for (int i = 0; i < height; i++) plan.put(origin.offset(0,i,0),trunk);
         for (int layer = 0; layer <= crownHeight; layer++) {

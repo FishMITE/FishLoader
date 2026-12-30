@@ -6,7 +6,7 @@ import java.util.*;
 import net.minecraft.ItemStack;
 import net.minecraft.advancements.criterion.ItemPredicate;
 import net.minecraft.world.level.storage.loot.*;
-import net.minecraft.world.level.storage.loot.parameters.LootContextParam;
+import net.minecraft.util.context.ContextKey;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 
 public final class FilteredFunction extends LootItemConditionalFunction {
@@ -29,7 +29,7 @@ public final class FilteredFunction extends LootItemConditionalFunction {
         return filter.test(stack, context.getResolver()) ? modifier.apply(stack, context) : stack;
     }
 
-    @Override public Set<LootContextParam<?>> getReferencedContextParams() { return modifier.getReferencedContextParams(); }
+    @Override public Set<ContextKey<?>> getReferencedContextParams() { return modifier.getReferencedContextParams(); }
     @Override public void validate(ValidationContext context) {
         super.validate(context);
         modifier.validate(context.forChild(".modifier"));

@@ -35,7 +35,7 @@ public final class RecipeManager {
     public RecipePriorityManager getRecipePriorityManager() { return priorities; }
 
     public RecipeManager(Map<Identifier,Recipe<?>> entries) {
-        this(entries, new RecipePriorityManager(Map.of()),
+        this(entries, RecipePriorityManager.empty(),
                 net.neoforged.neoforge.common.crafting.RecipePropertySetManager.collect(entries.values(), Set.of(), Ingredient::items));
     }
 

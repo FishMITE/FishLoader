@@ -14,7 +14,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.levelgen.LegacyRandomSource;
 import net.minecraft.world.level.storage.loot.functions.LootItemFunction;
-import net.minecraft.world.level.storage.loot.parameters.LootContextParam;
+import net.minecraft.util.context.ContextKey;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 
@@ -35,7 +35,7 @@ public final class LootContext {
         }
 
         public String getSerializedName() { return name; }
-        public LootContextParam<? extends Entity> getParam() {
+        public ContextKey<? extends Entity> getParam() {
             return switch (this) {
                 case THIS -> LootContextParams.THIS_ENTITY;
                 case ATTACKER -> LootContextParams.ATTACKING_ENTITY;
@@ -72,9 +72,9 @@ public final class LootContext {
         this.registries = registries == null ? HolderLookup.Provider.EMPTY : registries;
     }
 
-    public boolean hasParameter(LootContextParam<?> param) { return params.hasParameter(param); }
-    public <T> T getParameter(LootContextParam<T> param) { return params.getParameter(param); }
-    public <T> T getOptionalParameter(LootContextParam<T> param) { return params.getOptionalParameter(param); }
+    public boolean hasParameter(ContextKey<?> param) { return params.hasParameter(param); }
+    public <T> T getParameter(ContextKey<T> param) { return params.getParameter(param); }
+    public <T> T getOptionalParameter(ContextKey<T> param) { return params.getOptionalParameter(param); }
     public void addDynamicDrops(Identifier id, Consumer<ItemStack> output) { params.addDynamicDrops(id, output); }
 
     public World getLevel() { return params.getLevel(); }
@@ -145,7 +145,7 @@ public final class LootContext {
                     : level != null ? new LegacyRandomSource(level.rand.nextLong())
                     : new LegacyRandomSource(System.nanoTime());
             var lookup = registries != null ? registries
-                    : org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload.currentRegistries();
+                    : org.moddedmite.fishloader.builtin.highway.game.loot.LootPacks.reloadableRegistries().lookup();
             var ctx = new LootContext(params, src, lookup);
             if (queriedLootTableId != null) ctx.setQueriedLootTableId(queriedLootTableId);
             return ctx;

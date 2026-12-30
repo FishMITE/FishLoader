@@ -1,14 +1,18 @@
 {
   "type": "neoforge:add_table",
-  "conditions": [
-    {
-      "condition": "neoforge:loot_table_id",
-      "loot_table_id": "example:blocks/copper_ore"
-    },
-    {
-      "condition": "fish:block_metadata",
-      "value": 2
-    }
-  ],
-  "table": "example:copper_bonus"
+  "table": "example:copper_bonus",
+  "condition": {
+    "condition": "minecraft:all_of",
+    "terms": [
+      {
+        "condition": "neoforge:loot_table_id",
+        "loot_table_id": "example:blocks/copper_ore"
+      },
+      {
+        "condition": "fish:block_metadata",
+        "value": 2
+      }
+    ]
+  },
+  "priority": 1500
 }

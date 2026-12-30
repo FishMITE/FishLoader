@@ -4,7 +4,7 @@ import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
 import net.minecraft.world.level.storage.loot.*;
-import net.minecraft.world.level.storage.loot.parameters.LootContextParam;
+import net.minecraft.util.context.ContextKey;
 import net.minecraft.world.level.storage.loot.providers.number.*;
 
 public record ValueCheckCondition(NumberProvider provider, IntRange range) implements LootItemCondition {
@@ -19,7 +19,7 @@ public record ValueCheckCondition(NumberProvider provider, IntRange range) imple
     }
 
     @Override
-    public Set<LootContextParam<?>> getReferencedContextParams() {
+    public Set<ContextKey<?>> getReferencedContextParams() {
         var set = new LinkedHashSet<>(provider.getReferencedContextParams());
         set.addAll(range.getReferencedContextParams());
         return set;

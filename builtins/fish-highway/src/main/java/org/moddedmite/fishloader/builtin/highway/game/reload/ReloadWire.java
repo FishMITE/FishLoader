@@ -115,7 +115,7 @@ final class ReloadWire {
         for (int i = 0; i < names.size(); i += 2) recipes.add(names.get(i), JsonParser.parseString(names.get(i+1)));
         json.add("recipe", recipes);
         var priorities = new JsonObject();
-        game.recipes().priorities().getRecipePriorities().forEach((id, value) -> priorities.addProperty(id.toString(), value));
+        game.recipes().priorities().getRecipePriorities().forEach((id, value) -> priorities.addProperty(id.identifier().toString(), value));
         json.add("recipe_priorities", priorities);
         var properties = new JsonObject();
         game.recipes().properties().forEach((key, set) -> {

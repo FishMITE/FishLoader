@@ -1,6 +1,5 @@
 package org.moddedmite.fishloader.builtin.highway.game.datagen;
 
-import net.minecraft.data.CachedOutput;
 import net.minecraft.data.PackOutput;
 
 import java.io.IOException;
@@ -9,7 +8,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
 
-/** Buffer all providers before changing disk. Each manifest line records owner, SHA-256 and relative path. */
+/** Merge validated worker manifests before changing published resources. Each manifest line records owner, SHA-256 and relative path. */
 final class SharedOutput {
     private final Path root, manifest;
     private final Map<Path,byte[]> writes = new TreeMap<>();
@@ -20,7 +19,7 @@ final class SharedOutput {
         manifest = root.resolveSibling("."+root.getFileName()+".datagen-cache");
     }
 
-    private Path checked(Path path) {
+    Path checked(Path path) {
         path = path.toAbsolutePath().normalize();
         if (!path.startsWith(root) || path.equals(root) || path.toString().matches("(?s).*[\\r\\n\\t].*"))
             throw new IllegalArgumentException("Unsafe output " + path);
@@ -29,26 +28,25 @@ final class SharedOutput {
         return path;
     }
 
-    CachedOutput forProvider(String owner) {
-        if (owner.isBlank() || owner.matches("(?s).*[\\r\\n\\t].*")) throw new IllegalArgumentException(owner);
-        return (path, bytes, hash) -> {
-            synchronized (this) {
-                Path key = checked(path);
-                var old = owners.putIfAbsent(key, new TreeSet<>(Set.of(owner)));
-                if (old != null) throw new IllegalStateException("Duplicate output " + key + " by " + old + " and " + owner);
-                writes.put(key,bytes.clone());
-            }
-        };
+    void invalidate() throws IOException {
+        if (Files.isSymbolicLink(manifest)) throw new IOException("Unsafe manifest " + manifest);
+        Files.deleteIfExists(manifest);
     }
 
-    private static String hash(byte[] bytes) {
+    void writeManifest(Collection<Entry> entries) throws IOException {
+        var lines = new TreeSet<String>();
+        for (Entry entry : entries) {
+            lines.add(entry.owner + "\t" + entry.digest + "\t" + root.relativize(checked(entry.path)));
+        }
+        replace(manifest, String.join("\n", lines).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    static String hash(byte[] bytes) {
         try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)); }
         catch (NoSuchAlgorithmException e) { throw new AssertionError(e); }
     }
 
-    synchronized Set<Path> generated() { return Set.copyOf(writes.keySet()); }
-
-    private record Entry(String owner, String digest, Path path) {}
+    record Entry(String owner, String digest, Path path) {}
 
     private List<Entry> entries() throws IOException {
         if (Files.isSymbolicLink(manifest)) throw new IOException("Unsafe manifest " + manifest);
@@ -69,13 +67,13 @@ final class SharedOutput {
         return result;
     }
 
-    private void include(SharedOutput source, String side, String mod) throws IOException {
+    private void include(SharedOutput source, String side, Set<String> mods) throws IOException {
         if (root.startsWith(source.root) || source.root.startsWith(root))
             throw new IOException("Overlapping generation and publication directories: " + source.root + " and " + root);
         if (!Files.isRegularFile(source.manifest)) throw new IOException("Missing generated manifest " + source.manifest);
         for (Entry entry : source.entries()) {
             String[] parts = entry.owner.split("/", 3);
-            if (parts.length != 3 || !parts[1].equals(side) || mod != null && !mod.equals(parts[0]))
+            if (parts.length != 3 || !parts[1].equals(side) || !mods.isEmpty() && !mods.contains(parts[0]))
                 throw new IOException("Unexpected provider in " + source.root + ": " + entry.owner);
             Path path = checked(root.resolve(source.root.relativize(entry.path)));
             byte[] bytes = Files.readAllBytes(entry.path);
@@ -88,19 +86,26 @@ final class SharedOutput {
         }
     }
 
+    static void addMods(Set<String> mods, String value) {
+        for (String id : value.split(",", -1)) {
+            if (!id.matches("[a-z0-9_-]+")) throw new IllegalArgumentException("Invalid datagen mod " + id);
+            mods.add(id);
+        }
+    }
+
     // Each worker finishes first. A failed side or a conflict must leave the published tree untouched.
     public static void main(String[] args) throws IOException {
         var options = new ArrayDeque<>(List.of(args));
         var inputs = new LinkedHashMap<String,Path>();
         Path output = null;
-        String mod = null;
+        var mods = new LinkedHashSet<String>();
         boolean validate = false;
         while (!options.isEmpty()) {
             String option = options.remove();
             switch (option) {
                 case "--server", "--client" -> inputs.put(option.substring(2), Path.of(options.remove()));
                 case "--output" -> output = Path.of(options.remove());
-                case "--mod" -> mod = options.remove();
+                case "--mod" -> addMods(mods, options.remove());
                 case "--validate" -> validate = true;
                 default -> throw new IllegalArgumentException("Unknown option " + option);
             }
@@ -108,16 +113,11 @@ final class SharedOutput {
         if (inputs.isEmpty()) throw new IllegalArgumentException("Missing generation inputs");
         var batch = new SharedOutput(new PackOutput(Objects.requireNonNull(output, "--output")));
         for (var input : inputs.entrySet())
-            batch.include(new SharedOutput(new PackOutput(input.getValue())), input.getKey(), mod);
-        String target = mod;
+            batch.include(new SharedOutput(new PackOutput(input.getValue())), input.getKey(), mods);
         batch.publish(owner -> {
             String[] parts = owner.split("/", 3);
-            return parts.length == 3 && inputs.containsKey(parts[1]) && (target == null || target.equals(parts[0]));
+            return parts.length == 3 && inputs.containsKey(parts[1]) && (mods.isEmpty() || mods.contains(parts[0]));
         }, validate);
-    }
-
-    synchronized void finish(Set<String> active, Set<String> complete, boolean check) throws IOException {
-        publish(owner -> active.contains(owner) || complete.stream().anyMatch(owner::startsWith), check);
     }
 
     private void publish(java.util.function.Predicate<String> selected, boolean check) throws IOException {

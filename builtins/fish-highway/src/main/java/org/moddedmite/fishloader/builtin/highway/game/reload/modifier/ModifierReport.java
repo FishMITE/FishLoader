@@ -9,6 +9,10 @@ import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;
 import net.minecraft.Packet;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import org.moddedmite.fishloader.builtin.highway.game.resources.HighwayResourceManager;
 import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.common.loot.IGlobalLootModifier;
 import net.neoforged.neoforge.common.world.*;
@@ -41,43 +45,80 @@ public final class ModifierReport {
 
     private final List<Row> rows;
     private final List<BiomeRules.Pending> pending;
-    ModifierReport(ModifierPacks.Snapshot snapshot) { this(snapshot, List.of()); }
+    ModifierReport(ModifierPacks.Snapshot snapshot) {
+        this(snapshot, List.of(), snapshot.sources(), new HashMap<>());
+    }
 
-    public ModifierReport(ModifierPacks.Snapshot snapshot, List<BiomeRules.Pending> pending) {
+    public static ModifierReport create(ModifierPacks.Snapshot snapshot, List<BiomeRules.Pending> pending,
+                                        HighwayResourceManager resources, net.minecraft.core.HolderLookup.Provider lookup) throws IOException {
+        var sources = new ArrayList<>(snapshot.sources());
+        var active = new HashMap<String, Active>();
+        collect(resources, sources, lookup.registryOrThrow(NeoForgeRegistries.Keys.BIOME_MODIFIERS), active);
+        collect(resources, sources, lookup.registryOrThrow(NeoForgeRegistries.Keys.STRUCTURE_MODIFIERS), active);
+        return new ModifierReport(snapshot, pending, sources, active);
+    }
+
+    private record Active(Object value, int order) {}
+
+    private static void collect(HighwayResourceManager resources, List<ModifierPacks.Source> sources,
+                                Registry<?> registry, Map<String, Active> active) throws IOException {
+        var path = Registries.elementsDirPath(registry.key());
+        var origins = new HashMap<Identifier, String>();
+        for (var file : resources.list(path)) {
+            var id = file.id(path);
+            origins.put(id, file.origin());
+            var body = switch (file.decision()) {
+                case "active" -> file.readJson();
+                case "condition_false" -> null;
+                default -> new com.google.gson.JsonObject();
+            };
+            sources.add(ModifierPacks.Source.of(path, id, file.origin(), body));
+        }
+        int order = 0;
+        for (var holder : registry.listElements().toList()) {
+            active.put(origins.get(holder.key().identifier()), new Active(holder.value(), order++));
+        }
+    }
+
+    private ModifierReport(ModifierPacks.Snapshot snapshot, List<BiomeRules.Pending> pending,
+                           List<ModifierPacks.Source> sources, Map<String, Active> active) {
         this.pending = pending;
         var latest = new HashMap<Key,ModifierPacks.Source>();
-        for (var source : snapshot.sources()) latest.put(new Key(source.directory(),source.id()),source);
-        var active = new HashMap<String,ModifierPacks.Entry<?>>();
-        var order = new HashMap<String,Integer>();
-        for (var entries : List.of(snapshot.loot(),snapshot.biomes(),snapshot.structures())) {
-            int index = 0;
-            for (var e : entries) {
-                active.put(e.origin(),e);
-                order.put(e.origin(),index++);
-            }
+        for (var source : sources) latest.put(new Key(source.directory(),source.id()),source);
+        int lootIndex = 0;
+        for (var modifier : snapshot.loot().getSortedModifiers()) {
+            var id = snapshot.loot().getId(modifier);
+            var source = latest.get(new Key("loot_modifiers", id));
+            active.put(source.origin(), new Active(modifier, lootIndex++));
         }
         var result = new ArrayList<Row>();
-        for (var source : snapshot.sources()) {
+        for (var source : sources) {
             var kind = switch (source.directory()) {
                 case "loot_modifiers" -> "loot";
-                case "fish/biome_modifier" -> "biome";
+                case "neoforge/biome_modifier" -> "biome";
                 default -> "structure";
             };
             var entry = active.get(source.origin());
-            boolean manifest = kind.equals("loot") && ModifierPacks.GLM_INDEX.equals(source.id());
-            String status = source.filtered() ? "condition_false" : manifest ? "manifest"
+            String status = source.filtered() ? "condition_false"
                     : latest.get(new Key(source.directory(),source.id())) != source ? "overridden"
-                    : entry != null ? "active" : source.type().equals("fish:none") ? "disabled" : "unlisted";
+                    : entry != null ? "active" : "unlisted";
             String phase = entry == null ? "" : switch (entry.value()) {
                 case IGlobalLootModifier loot -> "glm";
-                case BiomeModifiers.Rule rule -> rule.when().name();
+                case BiomeModifiers.AddFeaturesBiomeModifier rule -> "ADD";
+                case BiomeModifiers.AddSpawnsBiomeModifier rule -> "ADD";
+                case BiomeModifiers.AddCarversBiomeModifier rule -> "ADD";
+                case BiomeModifiers.AddSpawnCostsBiomeModifier rule -> "ADD";
+                case BiomeModifiers.RemoveFeaturesBiomeModifier rule -> "REMOVE";
+                case BiomeModifiers.RemoveSpawnsBiomeModifier rule -> "REMOVE";
+                case BiomeModifiers.RemoveCarversBiomeModifier rule -> "REMOVE";
+                case BiomeModifiers.RemoveSpawnCostsBiomeModifier rule -> "REMOVE";
                 case StructureModifiers.AddSpawnsStructureModifier add -> "ADD";
                 case StructureModifiers.RemoveSpawnsStructureModifier remove -> "REMOVE";
                 case StructureModifiers.ClearSpawnsStructureModifier clear -> "REMOVE";
                 default -> "custom";
             };
             result.add(new Row(kind,source.id().toString(),source.type(),source.origin(),status,phase,
-                    order.getOrDefault(source.origin(),-1),source.selectors()));
+                    entry == null ? -1 : entry.order(),source.selectors()));
         }
         rows = List.copyOf(result);
     }

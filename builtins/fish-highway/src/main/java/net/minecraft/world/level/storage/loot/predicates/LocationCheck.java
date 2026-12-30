@@ -1,5 +1,6 @@
 package net.minecraft.world.level.storage.loot.predicates;
 
+import net.minecraft.util.context.ContextKey;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -33,6 +34,6 @@ public record LocationCheck(Optional<LocationPredicate> predicate, int offsetX, 
                 origin.xCoord + offsetX, origin.yCoord + offsetY, origin.zCoord + offsetZ, context.getResolver());
     }
 
-    @Override public Set<LootContextParam<?>> getReferencedContextParams() { return Set.of(LootContextParams.ORIGIN); }
+    @Override public Set<ContextKey<?>> getReferencedContextParams() { return Set.of(LootContextParams.ORIGIN); }
     @Override public LootItemConditionType getType() { return LootRegistries.LOCATION_CHECK; }
 }

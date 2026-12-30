@@ -1,5 +1,9 @@
 package org.moddedmite.fishloader.builtin.highway.game.worldgen;
 
+import net.minecraft.util.valueproviders.ConstantFloat;
+import net.minecraft.util.valueproviders.ConstantInt;
+import net.minecraft.world.level.levelgen.carver.*;
+import net.minecraft.world.level.levelgen.placement.*;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.JsonOps;
 import java.util.List;
@@ -8,9 +12,10 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.VerticalAnchor;
+import net.minecraft.world.level.levelgen.heightproviders.*;
 import net.minecraft.world.level.levelgen.data.*;
 import net.minecraft.world.level.levelgen.densityfunction.DensityFunctions;
-import net.minecraft.world.level.levelgen.feature.Feature;
+import net.minecraft.world.level.levelgen.feature.SequenceFeature;
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -23,19 +28,60 @@ class WorldgenDataCodecTest {
     private static <T> void roundTrip(Codec<T> codec, T value) {
         var encoded = codec.encodeStart(JsonOps.INSTANCE, value).getOrThrow();
         var decoded = codec.parse(JsonOps.INSTANCE, encoded).getOrThrow();
-        assertEquals(value, decoded);
+        if (value instanceof HeightProvider || value instanceof WorldCarver) {
+            assertEquals(encoded, codec.encodeStart(JsonOps.INSTANCE, decoded).getOrThrow());
+        } else assertEquals(value, decoded);
+    }
+
+    @Test
+    void placementDispatchAndDomain() {
+        var selected = new RandomlySelectedPlacement(
+                OffsetPlacement.horizontal(net.minecraft.util.valueproviders.UniformInt.of(-3, 4)),
+                new net.minecraft.world.level.levelgen.feature.CuboidPlacement(ConstantInt.of(7), ConstantInt.of(1), true, true));
+        roundTrip(PlacementModifier.CODEC, selected);
+        assertEquals(new net.minecraft.util.InclusiveRange<>(-5, 7),
+                selected.modifyXzDomain(new net.minecraft.util.InclusiveRange<>(-2, 1)));
+        assertTrue(PlacementModifier.CODEC.encodeStart(JsonOps.INSTANCE, OffsetPlacement.of(17, 0, 0)).isError());
+        assertTrue(PlacementModifier.CODEC.encodeStart(JsonOps.INSTANCE, CountPlacement.of(4097)).isError());
+        assertTrue(PlacementModifier.CODEC.encodeStart(JsonOps.INSTANCE, new RandomlySelectedPlacement()).isError());
+    }
+
+    @Test
+    void sampleRegisteredHeightProviders() {
+        var anchors = new VerticalAnchor.Context(-64, 384, 62);
+        var random = new net.minecraft.world.level.levelgen.LegacyRandomSource(42);
+        var min = VerticalAnchor.relativeToSeaLevel(-2);
+        var max = VerticalAnchor.relativeToSeaLevel(3);
+        assertEquals(60, ConstantHeight.of(min).sample(random, anchors));
+        for (var provider : List.of(UniformHeight.of(min, max), BiasedToBottomHeight.of(min, max, 1),
+                VeryBiasedToBottomHeight.of(min, max, 1), TrapezoidHeight.of(min, max, 2))) {
+            var json = HeightProvider.CODEC.encodeStart(JsonOps.INSTANCE, provider).getOrThrow();
+            var decoded = HeightProvider.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+            assertSame(provider.getType(), decoded.getType());
+            for (int i = 0; i < 16; ++i) {
+                int y = decoded.sample(random, anchors);
+                assertTrue(y >= 60 && y <= 65);
+            }
+        }
     }
 
     @Test
     void roundTripsAllTypedWorldgenDataCodecs() {
         roundTrip(BlockStateData.CODEC, STONE);
         roundTrip(BlockStateData.CODEC, PILLAR);
+        var pillar = PILLAR.toJson().getAsJsonObject();
+        assertEquals("test:pillar", pillar.get("id").getAsString());
+        assertEquals("y", pillar.getAsJsonObject("properties").get("axis").getAsString());
+        var oldState = com.google.gson.JsonParser.parseString("""
+                {"Name":"test:pillar","Properties":{"axis":"y"}}
+                """);
+        assertTrue(BlockStateData.CODEC.parse(JsonOps.INSTANCE, oldState).error().isPresent());
 
-        roundTrip(HeightProviderData.CODEC, HeightProviderData.constant(VerticalAnchor.absolute(10)));
-        roundTrip(HeightProviderData.CODEC, HeightProviderData.uniform(VerticalAnchor.aboveBottom(0), VerticalAnchor.belowTop(5)));
-        roundTrip(HeightProviderData.CODEC, HeightProviderData.trapezoid(VerticalAnchor.absolute(0), VerticalAnchor.absolute(64), 8));
-        roundTrip(HeightProviderData.CODEC, HeightProviderData.weightedList(List.of(
-                new HeightProviderData.Entry(2, HeightProviderData.constant(VerticalAnchor.absolute(4))))));
+        roundTrip(HeightProvider.CODEC, ConstantHeight.of(VerticalAnchor.absolute(10)));
+        roundTrip(HeightProvider.CODEC, UniformHeight.of(VerticalAnchor.aboveBottom(0), VerticalAnchor.belowTop(5)));
+        roundTrip(HeightProvider.CODEC, TrapezoidHeight.of(VerticalAnchor.absolute(0), VerticalAnchor.absolute(64), 8));
+        roundTrip(HeightProvider.CODEC, new WeightedListHeight(net.minecraft.util.random.WeightedList.<HeightProvider>builder()
+                .add(ConstantHeight.of(VerticalAnchor.absolute(4)), 2).build()));
 
         roundTrip(BlockPredicateData.CODEC, BlockPredicateData.allOf(
                 BlockPredicateData.solid(),
@@ -81,22 +127,28 @@ class WorldgenDataCodecTest {
         roundTrip(BiomeSourceData.CODEC, BiomeSourceData.checkerboard(List.of(ID), 3));
         roundTrip(BiomeSourceData.CODEC, BiomeSourceData.theEnd());
 
-        roundTrip(FeatureData.CODEC, FeatureData.sequence(
+        var children = List.<FeatureData>of(
                 FeatureData.noOp(),
                 FeatureData.scatteredOre(BlockPredicateData.solid(), PILLAR, 6, 0.25f),
                 FeatureData.disk(BlockStateProviderData.simple(STONE), BlockPredicateData.solid(), 1, 3, 1),
                 FeatureData.blockColumn(List.of(new FeatureData.ColumnLayer(2, BlockStateProviderData.simple(PILLAR))),
                         "up", BlockPredicateData.replaceable(), true),
-                FeatureData.template(ID, ID, "none"),
-                FeatureData.ref(ID)));
+                FeatureData.template(ID, ID, "none"));
+        var placed = net.minecraft.core.HolderSet.direct(child -> net.minecraft.core.Holder.direct(
+                new PlacedFeature(net.minecraft.core.Holder.direct(child), List.of())), children);
+        roundTrip(FeatureData.CODEC, new SequenceFeature(placed));
 
-        roundTrip(PlacementModifierData.CODEC, PlacementModifierData.biome());
-        roundTrip(PlacementModifierData.CODEC, PlacementModifierData.surfaceRelativeThresholdFilter(
+        roundTrip(PlacementModifier.CODEC, BiomeFilter.biome());
+        roundTrip(PlacementModifier.CODEC, SurfaceRelativeThresholdFilter.of(
                 Heightmap.Types.OCEAN_FLOOR_WG, -2, 2));
-        roundTrip(PlacementModifierData.CODEC, PlacementModifierData.fixedPlacement(new Feature.Pos(1, 2, 3)));
+        roundTrip(PlacementModifier.CODEC, FixedPlacement.of(new net.minecraft.core.BlockPos(1, 2, 3)));
 
-        roundTrip(CarverData.CODEC, CarverData.cave(0.5f, HeightProviderData.constant(VerticalAnchor.absolute(2)), 3, 1f, -0.7f));
-        roundTrip(CarverData.CODEC, CarverData.canyon(0.2f, HeightProviderData.constant(VerticalAnchor.absolute(4)), 3f, 2f, 0.6f, 3));
+        roundTrip(WorldCarver.DIRECT_CODEC, new CaveWorldCarver(0.5f, ConstantHeight.of(VerticalAnchor.absolute(2)), ConstantInt.of(3),
+                            ConstantFloat.of(2f), false, ConstantFloat.of(1f), ConstantFloat.of(1f),
+                            ConstantFloat.of(1f), ConstantFloat.of(1f), ConstantFloat.of(-0.7f)));
+        roundTrip(WorldCarver.DIRECT_CODEC, new CanyonWorldCarver(0.2f, ConstantHeight.of(VerticalAnchor.absolute(4)), ConstantFloat.of(0f),
+                            new CanyonWorldCarver.Shape(ConstantFloat.of(0.6f), ConstantFloat.of(3f), 3,
+                                    ConstantFloat.of(1f), 1f, 0f, ConstantFloat.of(2f))));
 
         roundTrip(FishTemplateData.CODEC, FishTemplateData.builder()
                 .block(0, 0, 0, PILLAR)
@@ -126,6 +178,11 @@ class WorldgenDataCodecTest {
 
     @Test
     void rejectsInvalidInputs() {
+        var unsupported = com.google.gson.JsonParser.parseString("""
+                {"type":"minecraft:has_sturdy_face","direction":"up"}
+                """);
+        assertTrue(BlockPredicateData.CODEC.parse(JsonOps.INSTANCE, unsupported).error().orElseThrow()
+                .message().contains("Unsupported block predicate minecraft:has_sturdy_face"));
         assertThrows(IllegalArgumentException.class, () -> BlockPredicateData.solid().withOffset(17, 0, 0));
         assertThrows(IllegalArgumentException.class, () -> new MaterialConditionData.StoneDepth(0, false, 0, "side"));
         assertThrows(IllegalArgumentException.class, () -> ClimateParameterListData.Span.of(1f, -1f));

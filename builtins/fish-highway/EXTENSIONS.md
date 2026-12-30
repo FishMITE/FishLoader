@@ -172,7 +172,7 @@ public BlockState getToolModifiedState(BlockState state, ToolUseContext context,
 
 ### 资源条件和外部几何
 
-`neoforge:conditional` 读取 `fish:conditions` 或 `neoforge:conditions` 数组，使用 Highway 已注册的条件类型，例如 `fish:mod_loaded`。重载时只解析选中的 `model` 或 `fallback`，两者支持引用或内联对象。
+`neoforge:conditional` 读取 `neoforge:conditions` 数组，使用 Highway 已注册的条件类型，例如 `neoforge:mod_loaded`。重载时只解析选中的 `model` 或 `fallback`，两者支持引用或内联对象。
 
 ```json
 {
@@ -220,18 +220,20 @@ var spec = builder.pop(2).build();
 
 ## 群系刷怪成本
 
-在 `data/demo/fish/biome_modifier/herd.json` 写入以下规则。
+在 `data/demo/neoforge/biome_modifier/herd.json` 写入以下规则。
 
 ```json
 {
-  "type": "fish:add_spawn_costs",
+  "type": "neoforge:add_spawn_costs",
   "biomes": "#minecraft:is_overworld",
   "entity_types": ["minecraft:cow", "minecraft:pig"],
   "spawn_cost": {"charge": 1.0, "energy_budget": 0.75}
 }
 ```
 
-选择器支持单个 ID、标签及列表。对应的数据生成接口为 `ModifierData.addSpawnCosts("#minecraft:is_overworld", 1.0, 0.75, "minecraft:cow", "minecraft:pig")`。移除规则使用 `fish:remove_spawn_costs`，省略 `spawn_cost`，在 ADD 阶段结束后执行。两种规则也接受 `neoforge` 命名空间。费用和预算都必须是有限非负数。
+数据生成时向 `NeoForgeRegistries.Keys.BIOME_MODIFIERS` 注册 `BiomeModifiers.AddSpawnCostsBiomeModifier`，传入群系和实体的 HolderSet 以及 MobSpawnSettings.MobSpawnCost。移除规则使用 `neoforge:remove_spawn_costs`，省略 `spawn_cost`，在 REMOVE 阶段执行。
+
+注意，26.4 的两种成本修改器都会读取 `biomes`，但执行时只检查阶段。示例中的成本也会应用到主世界以外允许修改刷怪设置的群系。
 
 敌对和和平生物自然刷怪通过原版位置检查后，按每个已加载非持久生物所在群系取其 charge，除以方块坐标间的三维距离后求和，再乘以候选生物的 charge。结果超过候选位置的预算则拒绝生成。有正费用的两个生物不能占用同一格。修改器随数据重载生效。该判断不拦截刷怪笼、命令、世界初次生成或直接插入实体。可用 `BiomeModifiers.checkSpawnCosts(mob)` 查询。
 

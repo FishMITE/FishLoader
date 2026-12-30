@@ -268,11 +268,16 @@ public final class RegistryBootstrap {
 
     /** Called in Knot after discovery, before any mod entrypoint or generator runs. */
     public static void beginDataGeneration() {
+        beginDataGeneration(() -> {});
+    }
+
+    public static void beginDataGeneration(Runnable registerListeners) {
         if (runningDataGen || Loader.getInstance().getLifecyclePhase() != LifecyclePhase.READY)
             throw new IllegalStateException("Data generation requires a fresh loader");
         runningDataGen = true;
         BuiltInRegistries.bootStrap();
         net.xiaoyu233.fml.relaunch.ModEntrypoints.initializeData();
+        registerListeners.run();
         begin();
     }
 
@@ -371,6 +376,10 @@ public final class RegistryBootstrap {
         net.minecraft.server.permissions.PermissionTypes.bootstrap();
         addRegistry(BuiltInRegistries.PERMISSION_CHECK_TYPE);
         net.minecraft.server.permissions.PermissionCheckTypes.bootstrap();
+        addRegistry(NeoForgeRegistries.BIOME_MODIFIER_SERIALIZERS);
+        addRegistry(NeoForgeRegistries.STRUCTURE_MODIFIER_SERIALIZERS);
+        net.neoforged.neoforge.common.world.BiomeModifiers.bootstrap();
+        net.neoforged.neoforge.common.world.StructureModifiers.bootstrap();
         addRegistry(NeoForgeRegistries.GLOBAL_LOOT_MODIFIER_SERIALIZERS);
         net.neoforged.neoforge.common.loot.NeoForgeLootModifiers.bootstrap();
         addRegistry(NeoForgeRegistries.HOLDER_SET_TYPES);
@@ -381,8 +390,15 @@ public final class RegistryBootstrap {
         addRegistry(BuiltInRegistries.DENSITY_FUNCTION_TYPE);
         addRegistry(BuiltInRegistries.BIOME_SOURCE);
         addRegistry(BuiltInRegistries.MATERIAL_CONDITION_TYPE);
+        addRegistry(BuiltInRegistries.FLOAT_PROVIDER_TYPE);
+        addRegistry(BuiltInRegistries.HEIGHT_PROVIDER_TYPE);
+        addRegistry(BuiltInRegistries.INT_PROVIDER_TYPE);
         addRegistry(BuiltInRegistries.CARVER_TYPE);
         addRegistry(BuiltInRegistries.FEATURE_TYPE);
+        // Trigger the static registrations before dispatching RegisterEvent.
+        java.util.Objects.requireNonNull(net.minecraft.world.level.levelgen.blockpredicates.BlockPredicateType.NOT);
+        addRegistry(BuiltInRegistries.BLOCK_PREDICATE_TYPE);
+        addRegistry(BuiltInRegistries.BLOCK_STATE_PROVIDER_TYPE);
         addRegistry(BuiltInRegistries.PLACEMENT_MODIFIER_TYPE);
         addRegistry(BuiltInRegistries.STRUCTURE_PROCESSOR);
         addRegistry(BuiltInRegistries.STRUCTURE_PLACEMENT);

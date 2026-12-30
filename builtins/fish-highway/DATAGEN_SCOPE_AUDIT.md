@@ -29,6 +29,7 @@
 
 ### 生成与发布
 
-- [DataMain.run](src/main/java/org/moddedmite/fishloader/builtin/highway/game/datagen/DataMain.java) 复用 DataGenerator.Uncached 调度 Provider，包装 CachedOutput 收集条件和子包引用。DataGeneratorConfig.makeGenerator 和 runAll 尚未接管。注册时记录每个 Provider 的 PackOutput，合并时一并转交。已验证两个同前缀的不同子包互不干扰。缓存命中也必须能复验引用。
-- HashCache 清理目录内未登记文件。接入时限定在单端独占工作目录。SharedOutput 继续负责双端归属、内容冲突、手写文件保护及失败回滚。不能直接对发布目录执行缓存清理。
-- 下一步接入 Cached 和 runAll 时需保留批次校验与失败隔离，验证缓存命中后删除依赖文件仍会导致生成失败。
+- [DataMain](src/main/java/org/moddedmite/fishloader/builtin/highway/game/datagen/DataMain.java) 负责一端的启动、目标选择和事件派发。生成器统一交给 DataGeneratorConfig.makeGenerator 和 runAll。Cached 与 Uncached 都把实际 PackOutput 交给 WorkerOutput，保留条件、子包引用和文件归属。已删除独立的 runProviders 调度。
+- HashCache 只清理单端工作目录。每次执行 Provider 都收集本批引用，即使没有写入。合并两个 Mod 的缓存测试在第二次运行前移除依赖，验证引用检查仍会失败。缓存命中时核对磁盘内容，用于恢复无缓存运行或生成中断后的旧哈希。
+- SharedOutput 不再缓冲每个 Provider 的生成内容，只按已校验的清单读取双端产物。保留冲突检测、手写文件保护及失败回滚。检查任务不写发布目录。
+- 注册项按 R196 已声明的层进行多表检查。完整分层依赖实际的世界与可重载 bootstrap，差异见[迁移进度](DATAGEN_MIGRATION.md)。

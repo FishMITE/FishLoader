@@ -9,6 +9,7 @@ import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.JsonOps;
 import java.util.*;
 import net.minecraft.resources.Identifier;
+import static org.moddedmite.fishloader.builtin.highway.game.worldgen.JsonFields.*;
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
 
 /** Strongly-typed bidirectional Codec data model for block state providers. */
@@ -76,7 +77,7 @@ public sealed interface BlockStateProviderData {
                 return DataResult.success(new Simple(parseState(json)));
             }
             var o = json.getAsJsonObject();
-            String type = Identifier.parse(o.get("type").getAsString()).toString();
+            String type = Identifier.parse(string(o.get("type"), "type")).toString();
             return DataResult.success(switch (type) {
                 case "minecraft:simple", "minecraft:simple_state_provider" -> new Simple(parseState(o.get("state")));
                 case "minecraft:weighted", "minecraft:weighted_state_provider" ->
@@ -98,14 +99,14 @@ public sealed interface BlockStateProviderData {
                 case "minecraft:noise_provider" -> new Noise(
                         o.get("seed").getAsLong(),
                         NormalNoise.CODEC.parse(JsonOps.INSTANCE, o.get("noise")).getOrThrow(IllegalArgumentException::new),
-                        o.get("scale").getAsFloat(),
+                        value(o, "scale"),
                         parseStates(o.getAsJsonArray("states")));
                 case "minecraft:noise_threshold_provider" -> new NoiseThreshold(
                         o.get("seed").getAsLong(),
                         NormalNoise.CODEC.parse(JsonOps.INSTANCE, o.get("noise")).getOrThrow(IllegalArgumentException::new),
-                        o.get("scale").getAsFloat(),
-                        o.get("threshold").getAsFloat(),
-                        o.get("high_chance").getAsFloat(),
+                        value(o, "scale"),
+                        value(o, "threshold"),
+                        value(o, "high_chance"),
                         parseState(o.get("default_state")),
                         parseStates(o.getAsJsonArray("low_states")),
                         parseStates(o.getAsJsonArray("high_states")));
@@ -130,7 +131,7 @@ public sealed interface BlockStateProviderData {
         var entries = new ArrayList<Entry>(arr.size());
         for (var el : arr) {
             var eo = el.getAsJsonObject();
-            entries.add(new Entry(parseState(eo.get(key)), eo.get("weight").getAsInt()));
+            entries.add(new Entry(parseState(eo.get(key)), integer(eo, "weight")));
         }
         return new Weighted(entries);
     }

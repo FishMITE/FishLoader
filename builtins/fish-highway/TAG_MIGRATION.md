@@ -90,7 +90,7 @@
 ### 3.2 必须保留的算法
 
 1. 保留 `TagLoader<T>(ElementLookup<T>, String)` 的泛型能力。`load` 产生按 Identifier 分组的 `EntryWithSource` 序列，`build` 产生 `Map<Identifier,List<T>>`。注册表入口再包装为 `TagKey<T>` 与 `Holder<T>`。函数标签按 MC `server/ServerFunctionLibrary` 直接解析函数对象，验证加载器不依赖 Registry 实例。
-2. 每层按 `StrictJsonParser` → `TagFile.CODEC` 和 `JsonOps` 解码。要求 `values`，缺省 `replace=false`、`remove=[]`。允许字符串或带 `id/required` 的条目。额外字段和类型转换遵循上游 Codec。标签文件不进入 `ConditionalOps.filter`，不解释 `fish:conditions` 或 `neoforge:conditions`。其他资源通过条件读取标签的能力保留。
+2. 每层按 `StrictJsonParser` → `TagFile.CODEC` 和 `JsonOps` 解码。要求 `values`，缺省 `replace=false`、`remove=[]`。允许字符串或带 `id/required` 的条目。额外字段和类型转换遵循上游 Codec。标签文件不进入 `ConditionalOps.filter`，不解释 `neoforge:conditions`。其他资源通过条件读取标签的能力保留。
 3. 解码成功后，`replace` 清空此前的增加和移除操作。随后追加本层 `values`，再追加本层 `remove`。运行时移除项统一 `withRequired(false)`，记录移除标志和来源。这样缺失移除目标不会创建占位 Holder。后续包可重新添加已移除成员。
 4. `TagEntry` 分别访问必需和可选依赖。移植 `DependencySorter` 两轮建边、环检测和遍历顺序。先建必需边，再建可选边。跳过会形成环的边，仍由条目构建阶段判定实际缺失。禁止遇环统一抛错或对所有循环强行求闭包。
 5. 按操作序列对有序集合逐项增加或移除。嵌套引用展开已解析成员，按成员去重。移除某个标签会删除它展开的全部对应成员，即使其中一些由其他条目引入。再次加入时排在末尾。

@@ -1,9 +1,27 @@
 package net.minecraft.world.item.crafting;
 
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.util.function.BiFunction;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.core.registries.codec.RegistryCodecs;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.ItemStack;
 import net.minecraft.World;
 
 public interface Recipe<I extends RecipeInput> {
+    Codec<Recipe<?>> DIRECT_CODEC = BuiltInRegistries.RECIPE_SERIALIZER.byNameCodec().dispatch(Recipe::getSerializer, RecipeSerializer::codec);
+    Codec<ResourceKey<Recipe<?>>> KEY_CODEC = ResourceKey.codec(Registries.RECIPE);
+    Codec<Holder<Recipe<?>>> CODEC = RegistryCodecs.holder(Registries.RECIPE, DIRECT_CODEC);
+    Codec<HolderSet<Recipe<?>>> LIST_CODEC = RegistryCodecs.holderSet(Registries.RECIPE, DIRECT_CODEC);
+
     default boolean uses(ItemStack stack) { return false; }
     default ItemStack displayResult() { return null; }
     default java.util.List<ItemStack> displayResults() {
@@ -28,13 +46,40 @@ public interface Recipe<I extends RecipeInput> {
     RecipeType<? extends Recipe<I>> getType();
     RecipeSerializer<? extends Recipe<I>> getSerializer();
 
-    static ItemStack createResult(org.moddedmite.fishloader.builtin.highway.api.RecipeDefinition.Result output) {
-        var item = net.minecraft.core.registries.BuiltInRegistries.ITEM.getValueOrThrow(output.id());
-        var stack = new ItemStack(item, output.count());
-        if (!output.components().isEmpty())
-            stack.applyComponents(net.neoforged.neoforge.common.crafting.IngredientComponents.decode(output.components()));
-        if (output.count() > stack.getMaxStackSize())
-            throw new IllegalArgumentException("Result exceeds stack limit for " + output.id());
-        return stack;
+    interface BookInfo<CategoryType> {
+        CategoryType category();
+
+        String group();
+
+        static <CategoryType, SelfType extends Recipe.BookInfo<CategoryType>> MapCodec<SelfType> mapCodec(
+            Codec<CategoryType> categoryCodec, CategoryType defaultCategory, Recipe.BookInfo.Constructor<CategoryType, SelfType> constructor
+        ) {
+            return RecordCodecBuilder.mapCodec(
+                i -> i.group(
+                        categoryCodec.optionalFieldOf("category", defaultCategory).forGetter(Recipe.BookInfo::category),
+                        Codec.STRING.optionalFieldOf("group", "").forGetter(Recipe.BookInfo::group)
+                    )
+                    .apply(i, constructor)
+            );
+        }
+
+        static <CategoryType, SelfType extends Recipe.BookInfo<CategoryType>> StreamCodec<RegistryFriendlyByteBuf, SelfType> streamCodec(
+            StreamCodec<? super RegistryFriendlyByteBuf, CategoryType> categoryCodec, Recipe.BookInfo.Constructor<CategoryType, SelfType> constructor
+        ) {
+            return StreamCodec.composite(categoryCodec, Recipe.BookInfo::category, ByteBufCodecs.STRING_UTF8, Recipe.BookInfo::group, constructor);
+        }
+
+        @FunctionalInterface
+        interface Constructor<CategoryType, SelfType extends Recipe.BookInfo<CategoryType>> extends BiFunction<CategoryType, String, SelfType> {
+        }
+    }
+
+    record CommonInfo(boolean showNotification) {
+        public static final MapCodec<Recipe.CommonInfo> MAP_CODEC = RecordCodecBuilder.mapCodec(
+            i -> i.group(Codec.BOOL.optionalFieldOf("show_notification", true).forGetter(Recipe.CommonInfo::showNotification)).apply(i, Recipe.CommonInfo::new)
+        );
+        public static final StreamCodec<RegistryFriendlyByteBuf, Recipe.CommonInfo> STREAM_CODEC = StreamCodec.composite(
+            ByteBufCodecs.BOOL, Recipe.CommonInfo::showNotification, Recipe.CommonInfo::new
+        );
     }
 }

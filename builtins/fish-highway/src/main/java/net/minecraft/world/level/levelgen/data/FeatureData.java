@@ -3,19 +3,32 @@ package net.minecraft.world.level.levelgen.data;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonPrimitive;
+import com.google.common.collect.ImmutableBiMap;
+import com.mojang.datafixers.util.Either;
+import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.util.stream.Stream;
+import net.minecraft.core.Holder;
+import net.minecraft.world.level.levelgen.feature.*;
+import net.minecraft.world.level.levelgen.placement.PlacedFeature;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.JsonOps;
 import java.util.*;
 import net.minecraft.resources.Identifier;
+import static org.moddedmite.fishloader.builtin.highway.game.worldgen.JsonFields.*;
 
 /** Strongly-typed bidirectional Codec data model for configured features. */
 public sealed interface FeatureData {
-    record Ref(Identifier id) implements FeatureData {
-        public Ref { Objects.requireNonNull(id, "id"); }
+    default Stream<Holder<FeatureData>> getSubFeatures() {
+        return Stream.empty();
     }
+
+    non-sealed interface Composite extends FeatureData {
+        MapCodec<? extends Composite> codec();
+    }
+
     record NoOp() implements FeatureData {}
     record SimpleBlock(BlockStateProviderData state) implements FeatureData {
         public SimpleBlock { Objects.requireNonNull(state, "state"); }
@@ -96,9 +109,25 @@ public sealed interface FeatureData {
         }
     }
     record VegetationPatch(String surface, BlockPredicateData replaceable, BlockStateProviderData groundState,
-                           FeatureData vegetationFeature, int depth, float extraBottomBlockChance,
+                           Holder<PlacedFeature> vegetationFeature, int depth, float extraBottomBlockChance,
                            int verticalRange, float vegetationChance, int xzRadius,
-                           float extraEdgeColumnChance) implements FeatureData {
+                           float extraEdgeColumnChance) implements Composite {
+        public static final MapCodec<VegetationPatch> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
+                Codec.STRING.fieldOf("surface").forGetter(VegetationPatch::surface),
+                BlockPredicateData.CODEC.fieldOf("replaceable").forGetter(VegetationPatch::replaceable),
+                BlockStateProviderData.CODEC.fieldOf("ground_state").forGetter(VegetationPatch::groundState),
+                PlacedFeature.CODEC.fieldOf("vegetation_feature").forGetter(VegetationPatch::vegetationFeature),
+                Codec.INT.fieldOf("depth").forGetter(VegetationPatch::depth),
+                Codec.FLOAT.optionalFieldOf("extra_bottom_block_chance", 0f).forGetter(VegetationPatch::extraBottomBlockChance),
+                Codec.INT.fieldOf("vertical_range").forGetter(VegetationPatch::verticalRange),
+                Codec.FLOAT.optionalFieldOf("vegetation_chance", 0.5f).forGetter(VegetationPatch::vegetationChance),
+                Codec.INT.fieldOf("xz_radius").forGetter(VegetationPatch::xzRadius),
+                Codec.FLOAT.optionalFieldOf("extra_edge_column_chance", 0.3f).forGetter(VegetationPatch::extraEdgeColumnChance)
+        ).apply(i, VegetationPatch::new));
+
+        @Override public MapCodec<VegetationPatch> codec() { return CODEC; }
+        @Override public Stream<Holder<FeatureData>> getSubFeatures() { return vegetationFeature.value().getFeatures(); }
+
         public VegetationPatch {
             if (!surface.equals("floor") && !surface.equals("ceiling"))
                 throw new IllegalArgumentException("Invalid vegetation_patch surface " + surface);
@@ -171,33 +200,6 @@ public sealed interface FeatureData {
                     ground, replaceable, trunk, foliage, roots, decorators);
         }
     }
-    record Sequence(List<FeatureData> features) implements FeatureData {
-        public Sequence { features = List.copyOf(features); }
-    }
-    record SimpleRandomSelector(List<FeatureData> features) implements FeatureData {
-        public SimpleRandomSelector { features = List.copyOf(features); }
-    }
-    record WeightedChance(float chance, FeatureData feature) {
-        public WeightedChance { Objects.requireNonNull(feature, "feature"); }
-    }
-    record RandomSelector(List<WeightedChance> features, FeatureData defaultFeature) implements FeatureData {
-        public RandomSelector {
-            features = List.copyOf(features);
-            Objects.requireNonNull(defaultFeature, "defaultFeature");
-        }
-    }
-    record WeightedEntry(int weight, FeatureData data) {
-        public WeightedEntry {
-            if (weight < 1) throw new IllegalArgumentException("weight must be >= 1");
-            Objects.requireNonNull(data, "data");
-        }
-    }
-    record WeightedRandomSelector(List<WeightedEntry> entries) implements FeatureData {
-        public WeightedRandomSelector {
-            entries = List.copyOf(entries);
-            if (entries.isEmpty()) throw new IllegalArgumentException("Empty weighted_random_selector");
-        }
-    }
     record Custom(Identifier type, JsonObject raw) implements FeatureData {
         public Custom {
             Objects.requireNonNull(type, "type");
@@ -207,48 +209,61 @@ public sealed interface FeatureData {
         @Override public JsonObject raw() { return raw.deepCopy(); }
     }
 
-    Codec<FeatureData> CODEC = Codec.lazyInitialized(() -> Codec.PASSTHROUGH.flatXmap(
-            dynamic -> decode(dynamic.convert(JsonOps.INSTANCE).getValue(), 0),
-            value -> encode(value).map(json -> new Dynamic<>(JsonOps.INSTANCE, json))));
+    Codec<FeatureData> CODEC = Codec.lazyInitialized(() -> {
+        // Keep RegistryOps intact for placed-feature holders, including nested inline definitions.
+        var types = ImmutableBiMap.<Identifier, MapCodec<? extends Composite>>builder()
+                .put(Identifier.withDefaultNamespace("sequence"), SequenceFeature.CODEC)
+                .put(Identifier.withDefaultNamespace("simple_random_selector"), SimpleRandomSelectorFeature.CODEC)
+                .put(Identifier.withDefaultNamespace("random_selector"), RandomSelectorFeature.CODEC)
+                .put(Identifier.withDefaultNamespace("weighted_random_selector"), WeightedRandomSelectorFeature.CODEC)
+                .put(Identifier.withDefaultNamespace("vegetation_patch"), VegetationPatch.CODEC)
+                .build();
+        Codec<Composite> composite = Identifier.CODEC.partialDispatch("type",
+                value -> DataResult.success(types.inverse().get(value.codec())),
+                id -> Optional.ofNullable(types.get(id)).map(DataResult::success)
+                        .orElseGet(() -> DataResult.error(() -> "Unknown composite feature " + id)));
+        Codec<FeatureData> leaf = Codec.PASSTHROUGH.flatXmap(
+                dynamic -> decode(dynamic.convert(JsonOps.INSTANCE).getValue(), types.keySet()),
+                value -> encode(value).map(json -> new Dynamic<>(JsonOps.INSTANCE, json)));
+        return Codec.either(leaf, composite).xmap(e -> e.map(v -> v, v -> v),
+                value -> value instanceof Composite c ? Either.right(c) : Either.left(value));
+    });
 
-    private static DataResult<FeatureData> decode(JsonElement json, int depth) {
-        if (depth > 64) return DataResult.error(() -> "Feature nesting exceeds 64");
+    private static DataResult<FeatureData> decode(JsonElement json, Set<Identifier> composites) {
         try {
-            if (json.isJsonPrimitive() && json.getAsJsonPrimitive().isString()) {
-                return DataResult.success(new Ref(Identifier.parse(json.getAsString())));
-            }
             var o = json.getAsJsonObject();
-            var id = Identifier.parse(o.get("type").getAsString());
+            var id = Identifier.parse(string(o.get("type"), "type"));
+            if (composites.contains(id)) return DataResult.error(() -> "Expected placed features for " + id);
             return DataResult.success(switch (id.toString()) {
                 case "minecraft:no_op" -> new NoOp();
                 case "minecraft:simple_block" -> new SimpleBlock(provider(o.get("state")));
                 case "minecraft:replace_single_block" -> new ReplaceSingleBlock(pred(o.get("target")), provider(o.get("state")));
-                case "minecraft:ore" -> new Ore(pred(o.get("target")), state(o.get("state")), o.get("size").getAsInt(),
-                        o.has("discard_chance_on_air_exposure") ? o.get("discard_chance_on_air_exposure").getAsFloat() : 0f,
+                case "minecraft:ore" -> new Ore(pred(o.get("target")), state(o.get("state")), integer(o, "size"),
+                        o.has("discard_chance_on_air_exposure") ? value(o, "discard_chance_on_air_exposure") : 0f,
                         pred(o.get("air")));
-                case "minecraft:scattered_ore" -> new ScatteredOre(pred(o.get("target")), state(o.get("state")), o.get("size").getAsInt(),
-                        o.has("discard_chance_on_air_exposure") ? o.get("discard_chance_on_air_exposure").getAsFloat() : 0f,
+                case "minecraft:scattered_ore" -> new ScatteredOre(pred(o.get("target")), state(o.get("state")), integer(o, "size"),
+                        o.has("discard_chance_on_air_exposure") ? value(o, "discard_chance_on_air_exposure") : 0f,
                         o.has("air") ? Optional.of(pred(o.get("air"))) : Optional.empty());
                 case "minecraft:disk" -> {
                     var rad = o.get("radius");
                     int minR, maxR;
-                    if (rad.isJsonPrimitive()) minR = maxR = rad.getAsInt();
+                    if (rad.isJsonPrimitive()) minR = maxR = integer(rad, "radius");
                     else if (rad.isJsonArray()) {
                         var arr = rad.getAsJsonArray();
-                        minR = arr.get(0).getAsInt(); maxR = arr.get(1).getAsInt();
+                        minR = integer(arr.get(0), "radius[0]"); maxR = integer(arr.get(1), "radius[1]");
                     } else {
                         var ro = rad.getAsJsonObject();
-                        minR = ro.get("min_inclusive").getAsInt(); maxR = ro.get("max_inclusive").getAsInt();
+                        minR = integer(ro, "min_inclusive"); maxR = integer(ro, "max_inclusive");
                     }
-                    yield new Disk(provider(o.get("state_provider")), pred(o.get("target")), minR, maxR, o.get("half_height").getAsInt());
+                    yield new Disk(provider(o.get("state_provider")), pred(o.get("target")), minR, maxR, integer(o, "half_height"));
                 }
                 case "minecraft:block_column" -> {
                     var layers = new ArrayList<ColumnLayer>();
                     for (var el : o.getAsJsonArray("layers")) {
                         var lo = el.getAsJsonObject();
-                        layers.add(new ColumnLayer(lo.get("height").getAsInt(), provider(lo.get("provider"))));
+                        layers.add(new ColumnLayer(integer(lo, "height"), provider(lo.get("provider"))));
                     }
-                    yield new BlockColumn(layers, o.get("direction").getAsString(), pred(o.get("allowed_placement")),
+                    yield new BlockColumn(layers, string(o.get("direction"), "direction"), pred(o.get("allowed_placement")),
                             o.has("prioritize_tip") && o.get("prioritize_tip").getAsBoolean());
                 }
                 case "minecraft:block_blob" -> new BlockBlob(state(o.get("state")),
@@ -260,52 +275,23 @@ public sealed interface FeatureData {
                             provider(o.get("alternate_inner_layer_provider")), provider(o.get("middle_layer_provider")),
                             provider(o.get("outer_layer_provider")), inner,
                             o.has("cannot_replace") ? Optional.of(pred(o.get("cannot_replace"))) : Optional.empty(),
-                            o.has("crack_chance") ? o.get("crack_chance").getAsDouble() : 0.95,
-                            o.has("outer_wall_distance") ? o.get("outer_wall_distance").getAsInt() : 5,
-                            o.has("distribution_points") ? o.get("distribution_points").getAsInt() : 4,
-                            o.has("point_offset") ? o.get("point_offset").getAsInt() : 1);
+                            o.has("crack_chance") ? number(o, "crack_chance") : 0.95,
+                            o.has("outer_wall_distance") ? integer(o, "outer_wall_distance") : 5,
+                            o.has("distribution_points") ? integer(o, "distribution_points") : 4,
+                            o.has("point_offset") ? integer(o, "point_offset") : 1);
                 }
                 case "minecraft:spring_feature" -> new Spring(state(o.get("state")),
                         !o.has("requires_block_below") || o.get("requires_block_below").getAsBoolean(),
-                        o.has("rock_count") ? o.get("rock_count").getAsInt() : 4,
-                        o.has("hole_count") ? o.get("hole_count").getAsInt() : 1,
+                        o.has("rock_count") ? integer(o, "rock_count") : 4,
+                        o.has("hole_count") ? integer(o, "hole_count") : 1,
                         pred(o.get("valid_blocks")));
                 case "minecraft:lake" -> new Lake(provider(o.get("fluid")),
                         o.has("barrier") ? Optional.of(provider(o.get("barrier"))) : Optional.empty());
-                case "minecraft:vegetation_patch" -> new VegetationPatch(
-                        o.get("surface").getAsString(), pred(o.get("replaceable")), provider(o.get("ground_state")),
-                        decode(o.get("vegetation_feature"), depth + 1).getOrThrow(IllegalArgumentException::new),
-                        o.get("depth").getAsInt(),
-                        o.has("extra_bottom_block_chance") ? o.get("extra_bottom_block_chance").getAsFloat() : 0f,
-                        o.get("vertical_range").getAsInt(),
-                        o.has("vegetation_chance") ? o.get("vegetation_chance").getAsFloat() : 0.5f,
-                        o.get("xz_radius").getAsInt(),
-                        o.has("extra_edge_column_chance") ? o.get("extra_edge_column_chance").getAsFloat() : 0.3f);
                 case "minecraft:template" -> new Template(
-                        Identifier.parse(o.get("template").getAsString()),
-                        o.has("processors") ? Optional.of(Identifier.parse(o.get("processors").getAsString())) : Optional.empty(),
-                        o.has("rotation") ? o.get("rotation").getAsString() : "random");
+                        Identifier.parse(string(o.get("template"), "template")),
+                        o.has("processors") ? Optional.of(Identifier.parse(string(o.get("processors"), "processors"))) : Optional.empty(),
+                        o.has("rotation") ? string(o.get("rotation"), "rotation") : "random");
                 case "minecraft:tree" -> decodeTree(o);
-                case "minecraft:sequence" -> new Sequence(decodeList(o.getAsJsonArray("features"), depth + 1));
-                case "minecraft:simple_random_selector" -> new SimpleRandomSelector(decodeList(o.getAsJsonArray("features"), depth + 1));
-                case "minecraft:random_selector" -> {
-                    var list = new ArrayList<WeightedChance>();
-                    for (var el : o.getAsJsonArray("features")) {
-                        var eo = el.getAsJsonObject();
-                        list.add(new WeightedChance(eo.get("chance").getAsFloat(),
-                                decode(eo.get("feature"), depth + 1).getOrThrow(IllegalArgumentException::new)));
-                    }
-                    yield new RandomSelector(list, decode(o.get("default"), depth + 1).getOrThrow(IllegalArgumentException::new));
-                }
-                case "minecraft:weighted_random_selector" -> {
-                    var list = new ArrayList<WeightedEntry>();
-                    for (var el : o.getAsJsonArray("entries")) {
-                        var eo = el.getAsJsonObject();
-                        list.add(new WeightedEntry(eo.get("weight").getAsInt(),
-                                decode(eo.get("data"), depth + 1).getOrThrow(IllegalArgumentException::new)));
-                    }
-                    yield new WeightedRandomSelector(list);
-                }
                 default -> new Custom(id, o);
             });
         } catch (RuntimeException e) {
@@ -313,29 +299,37 @@ public sealed interface FeatureData {
         }
     }
 
+    private static void checkType(JsonObject object, String expected) {
+        var type = Identifier.parse(string(object.get("type"), "type"));
+        if (!type.equals(Identifier.parse(expected))) throw new IllegalArgumentException("Unsupported tree component " + type);
+    }
+
     private static Tree decodeTree(JsonObject o) {
         int base, randA, randB = 0, radius, height = 2;
         if (o.has("trunk_placer")) {
             var tp = o.getAsJsonObject("trunk_placer");
-            base = tp.get("base_height").getAsInt();
-            randA = tp.get("height_rand_a").getAsInt();
-            randB = tp.get("height_rand_b").getAsInt();
+            checkType(tp, "minecraft:straight_trunk_placer");
+            base = integer(tp, "base_height");
+            randA = integer(tp, "height_rand_a");
+            randB = integer(tp, "height_rand_b");
         } else {
-            base = o.get("min_height").getAsInt();
-            randA = o.get("extra_height").getAsInt();
+            base = integer(o, "min_height");
+            randA = integer(o, "extra_height");
         }
         if (o.has("foliage_placer")) {
             var fp = o.getAsJsonObject("foliage_placer");
-            radius = fp.get("radius").getAsInt();
-            height = fp.get("height").getAsInt();
+            checkType(fp, "fish:rounded");
+            radius = integer(fp, "radius");
+            height = integer(fp, "height");
         } else {
-            radius = o.get("radius").getAsInt();
+            radius = integer(o, "radius");
         }
         var decorators = new ArrayList<TreeDecorator>();
         if (o.has("decorators")) {
             for (var el : o.getAsJsonArray("decorators")) {
                 var d = el.getAsJsonObject();
-                decorators.add(new TreeDecorator(d.get("x").getAsInt(), d.get("y").getAsInt(), d.get("z").getAsInt(),
+                checkType(d, "fish:offset_block");
+                decorators.add(new TreeDecorator(integer(d, "x"), integer(d, "y"), integer(d, "z"),
                         pred(d.get("predicate")), provider(d.get("state"))));
             }
         }
@@ -344,12 +338,6 @@ public sealed interface FeatureData {
                 provider(o.get(o.has("foliage_provider") ? "foliage_provider" : "foliage")),
                 o.has("roots") ? Optional.of(provider(o.get("roots"))) : Optional.empty(),
                 decorators);
-    }
-
-    private static List<FeatureData> decodeList(JsonArray arr, int depth) {
-        var list = new ArrayList<FeatureData>(arr.size());
-        for (var el : arr) list.add(decode(el, depth).getOrThrow(IllegalArgumentException::new));
-        return list;
     }
 
     private static BlockStateData state(JsonElement el) {
@@ -367,7 +355,7 @@ public sealed interface FeatureData {
     private static DataResult<JsonElement> encode(FeatureData value) {
         try {
             return DataResult.success(switch (value) {
-                case Ref r -> new JsonPrimitive(r.id.toString());
+                case Composite ignored -> throw new IllegalArgumentException("Expected a leaf feature");
                 case Custom c -> c.raw();
                 case NoOp ignored -> typed("minecraft:no_op");
                 case SimpleBlock sb -> {
@@ -467,20 +455,6 @@ public sealed interface FeatureData {
                     l.barrier.ifPresent(b -> o.add("barrier", b.toJson()));
                     yield o;
                 }
-                case VegetationPatch v -> {
-                    var o = typed("minecraft:vegetation_patch");
-                    o.addProperty("surface", v.surface);
-                    o.add("replaceable", v.replaceable.toJson());
-                    o.add("ground_state", v.groundState.toJson());
-                    o.add("vegetation_feature", v.vegetationFeature.toJson());
-                    o.addProperty("depth", v.depth);
-                    o.addProperty("extra_bottom_block_chance", v.extraBottomBlockChance);
-                    o.addProperty("vertical_range", v.verticalRange);
-                    o.addProperty("vegetation_chance", v.vegetationChance);
-                    o.addProperty("xz_radius", v.xzRadius);
-                    o.addProperty("extra_edge_column_chance", v.extraEdgeColumnChance);
-                    yield o;
-                }
                 case Template t -> {
                     var o = typed("minecraft:template");
                     o.addProperty("template", t.template.toString());
@@ -519,51 +493,10 @@ public sealed interface FeatureData {
                     }
                     yield o;
                 }
-                case Sequence s -> {
-                    var o = typed("minecraft:sequence");
-                    o.add("features", encodeList(s.features));
-                    yield o;
-                }
-                case SimpleRandomSelector s -> {
-                    var o = typed("minecraft:simple_random_selector");
-                    o.add("features", encodeList(s.features));
-                    yield o;
-                }
-                case RandomSelector rs -> {
-                    var o = typed("minecraft:random_selector");
-                    var arr = new JsonArray();
-                    for (var e : rs.features) {
-                        var eo = new JsonObject();
-                        eo.addProperty("chance", e.chance);
-                        eo.add("feature", e.feature.toJson());
-                        arr.add(eo);
-                    }
-                    o.add("features", arr);
-                    o.add("default", rs.defaultFeature.toJson());
-                    yield o;
-                }
-                case WeightedRandomSelector wrs -> {
-                    var o = typed("minecraft:weighted_random_selector");
-                    var arr = new JsonArray();
-                    for (var e : wrs.entries) {
-                        var eo = new JsonObject();
-                        eo.addProperty("weight", e.weight);
-                        eo.add("data", e.data.toJson());
-                        arr.add(eo);
-                    }
-                    o.add("entries", arr);
-                    yield o;
-                }
             });
         } catch (RuntimeException e) {
             return DataResult.error(e::getMessage);
         }
-    }
-
-    private static JsonArray encodeList(List<FeatureData> list) {
-        var arr = new JsonArray();
-        for (var f : list) arr.add(f.toJson());
-        return arr;
     }
 
     private static JsonObject typed(String type) {
@@ -576,7 +509,6 @@ public sealed interface FeatureData {
         return CODEC.encodeStart(JsonOps.INSTANCE, this).getOrThrow(IllegalArgumentException::new);
     }
 
-    static Ref ref(Identifier id) { return new Ref(id); }
     static NoOp noOp() { return new NoOp(); }
     static SimpleBlock simpleBlock(BlockStateProviderData state) { return new SimpleBlock(state); }
     static SimpleBlock simpleBlock(BlockStateData state) { return new SimpleBlock(BlockStateProviderData.simple(state)); }
@@ -612,14 +544,6 @@ public sealed interface FeatureData {
     }
     static Template template(Identifier template, Identifier processors, String rotation) {
         return new Template(template, Optional.ofNullable(processors), rotation);
-    }
-    static Sequence sequence(FeatureData... features) { return new Sequence(List.of(features)); }
-    static SimpleRandomSelector simpleRandomSelector(FeatureData... features) { return new SimpleRandomSelector(List.of(features)); }
-    static RandomSelector randomSelector(List<WeightedChance> features, FeatureData defaultFeature) {
-        return new RandomSelector(features, defaultFeature);
-    }
-    static WeightedRandomSelector weightedRandomSelector(List<WeightedEntry> entries) {
-        return new WeightedRandomSelector(entries);
     }
     static <T> Custom custom(Identifier type, Codec<T> codec, T value) {
         var json = codec.encodeStart(JsonOps.INSTANCE, value).getOrThrow(IllegalArgumentException::new).getAsJsonObject();

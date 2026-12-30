@@ -1,6 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.worldgen;
 
-import com.mojang.datafixers.util.Either;
+import net.minecraft.world.level.levelgen.data.BlockStateData;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
@@ -18,17 +18,6 @@ import org.moddedmite.fishloader.builtin.highway.api.worldgen.HeightRange;
 public final class FlatLevelSource<S> implements ChunkGenerator<S, Identifier, NBTTagCompound> {
     public static final Identifier TYPE = Identifier.parse("minecraft:flat");
 
-    private record BlockRef(Identifier id, Map<String, String> properties) {
-        private static final Codec<BlockRef> OBJECT_CODEC = RecordCodecBuilder.create(i -> i.group(
-                Identifier.CODEC.fieldOf("Name").forGetter(BlockRef::id),
-                Codec.unboundedMap(Codec.STRING, Codec.STRING)
-                        .optionalFieldOf("Properties", Map.of()).forGetter(BlockRef::properties)
-        ).apply(i, BlockRef::new));
-        private static final Codec<BlockRef> CODEC = Codec.either(Identifier.CODEC, OBJECT_CODEC)
-                .xmap(e -> e.map(id -> new BlockRef(id, Map.of()), Function.identity()),
-                        ref -> ref.properties.isEmpty() ? Either.left(ref.id) : Either.right(ref));
-    }
-
     public record Layer(Identifier block, Map<String, String> properties, int height) {
         public Layer {
             Objects.requireNonNull(block);
@@ -40,9 +29,9 @@ public final class FlatLevelSource<S> implements ChunkGenerator<S, Identifier, N
         }
 
         private static final Codec<Layer> CODEC = RecordCodecBuilder.create(i -> i.group(
-                BlockRef.CODEC.fieldOf("block").forGetter(l -> new BlockRef(l.block, l.properties)),
+                BlockStateData.CODEC.fieldOf("block").forGetter(l -> new BlockStateData(l.block, l.properties)),
                 Codec.intRange(1, 512).fieldOf("height").forGetter(Layer::height)
-        ).apply(i, (ref, height) -> new Layer(ref.id, ref.properties, height)));
+        ).apply(i, (ref, height) -> new Layer(ref.name(), ref.properties(), height)));
     }
 
     public static final Codec<List<Layer>> LAYERS = Layer.CODEC.listOf().fieldOf("layers").codec();

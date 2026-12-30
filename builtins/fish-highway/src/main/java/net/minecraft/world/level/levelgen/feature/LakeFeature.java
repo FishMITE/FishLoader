@@ -2,12 +2,12 @@ package net.minecraft.world.level.levelgen.feature;
 
 import java.util.Objects;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider;
+import net.minecraft.world.level.levelgen.feature.stateproviders.TerrainStateSampler;
 import net.minecraft.world.level.levelgen.placement.PlacementContext;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.GenerationRegion;
 
-public record LakeFeature<S>(BlockStateProvider<S> fluid, BlockStateProvider<S> barrier, S air) implements Feature<S> {
-    public LakeFeature(BlockStateProvider<S> fluid, BlockStateProvider<S> barrier) {
+public record LakeFeature<S>(TerrainStateSampler<S> fluid, TerrainStateSampler<S> barrier, S air) implements Feature<S> {
+    public LakeFeature(TerrainStateSampler<S> fluid, TerrainStateSampler<S> barrier) {
         this(fluid, barrier, null);
     }
 

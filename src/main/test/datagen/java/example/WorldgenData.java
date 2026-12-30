@@ -1,16 +1,44 @@
 package example;
 
+import net.minecraft.world.level.levelgen.feature.SequenceFeature;
+import net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider;
+import net.minecraft.world.level.levelgen.feature.stateproviders.CopyPropertiesProvider;
+import net.minecraft.world.level.levelgen.feature.stateproviders.RuleBasedStateProvider;
+import net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate;
+import net.minecraft.core.Vec3i;
+
+import net.minecraft.util.valueproviders.ConstantFloat;
+import net.minecraft.util.valueproviders.ConstantInt;
+import net.minecraft.world.level.levelgen.carver.*;
+import net.minecraft.world.level.levelgen.placement.*;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.registries.Registries;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import net.neoforged.neoforge.common.world.StructureModifiers;
+
 import java.util.*;
 import net.minecraft.resources.*;
 import net.minecraft.world.level.dimension.*;
+import net.minecraft.world.level.biome.BiomeGenerationSettings;
+import net.minecraft.world.level.levelgen.GenerationStep.Decoration;
 import net.minecraft.world.level.levelgen.NoiseSettings;
 import net.minecraft.world.level.levelgen.VerticalAnchor;
+import net.minecraft.world.level.levelgen.heightproviders.*;
 import net.minecraft.world.level.levelgen.data.*;
 import net.minecraft.world.level.levelgen.densityfunction.DensityFunctions;
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
 import net.neoforged.neoforge.common.conditions.NeoForgeConditions;
+import net.minecraft.world.level.biome.MobSpawnSettings.SpawnerData;
+import net.minecraft.world.level.biome.MobSpawnSettings;
+import net.minecraft.world.attribute.EnvironmentAttributeMap;
+import net.minecraft.world.level.biome.Biome.TemperatureModifier;
+import net.neoforged.neoforge.common.world.ClimateSettingsBuilder;
+import net.neoforged.neoforge.common.world.BiomeSpecialEffectsBuilder;
+import net.minecraft.world.attribute.EnvironmentAttributes;
+import net.minecraft.world.attribute.modifier.MobSpawnSettingsModifier;
+import net.minecraft.util.valueproviders.UniformInt;
 import net.neoforged.neoforge.common.data.GlobalLootModifierProvider;
-import net.neoforged.neoforge.common.data.ModifierData;
+import net.neoforged.neoforge.common.world.BiomeModifiers;
 import net.neoforged.neoforge.data.event.GatherDataEvent;
 import net.neoforged.neoforge.data.event.GatherDataRegistryEntriesEvent;
 import static org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenRegistries.*;
@@ -24,10 +52,22 @@ final class WorldgenData {
     }
 
     static void gatherRegistryEntries(GatherDataRegistryEntriesEvent event) {
-        event.add(ModifierData.BIOME, ctx -> ctx.register(ResourceKey.create(ModifierData.BIOME, id("plain_ore")),
-                ModifierData.features("example:plain", id("ore"), "raw_generation", true)));
-        event.add(ModifierData.STRUCTURE, ctx -> ctx.register(ResourceKey.create(ModifierData.STRUCTURE, id("post_pigs")),
-                ModifierData.addSpawn(ModifierData.STRUCTURE, "example:post", Identifier.parse("pig"), 5, 1, 2)));
+        event.add(NeoForgeRegistries.Keys.BIOME_MODIFIERS, ctx -> {
+            var biomes = ctx.lookup(Registries.BIOME);
+            var placed = ctx.lookup(Registries.PLACED_FEATURE);
+            ctx.register(ResourceKey.create(NeoForgeRegistries.Keys.BIOME_MODIFIERS, id("plain_ore")),
+                    new BiomeModifiers.AddFeaturesBiomeModifier(
+                            HolderSet.direct(biomes.getOrThrow(ResourceKey.create(Registries.BIOME, id("plain")))),
+                            HolderSet.direct(placed.getOrThrow(ResourceKey.create(Registries.PLACED_FEATURE, id("ore")))),
+                            Decoration.RAW_GENERATION));
+        });
+        event.add(NeoForgeRegistries.Keys.STRUCTURE_MODIFIERS, ctx -> {
+            var post = ctx.lookup(Registries.STRUCTURE).getOrThrow(ResourceKey.create(Registries.STRUCTURE, id("post")));
+            var pig = ctx.lookup(Registries.ENTITY_TYPE).getOrThrow(ResourceKey.create(Registries.ENTITY_TYPE, Identifier.parse("pig")));
+            ctx.register(ResourceKey.create(NeoForgeRegistries.Keys.STRUCTURE_MODIFIERS, id("post_pigs")),
+                    StructureModifiers.AddSpawnsStructureModifier.singleSpawn(HolderSet.direct(post),
+                            new net.minecraft.util.random.Weighted<>(new SpawnerData(pig.value(), UniformInt.of(1, 2)), 5)));
+        });
 
         event.add(TEMPLATE.key(), ctx -> {
             ctx.register(ResourceKey.create(TEMPLATE.key(), id("post")), FishTemplateData.builder()
@@ -89,7 +129,7 @@ final class WorldgenData {
             var generator = LevelStem.Generator.noise(id("ridge"), BiomeSourceData.fixed(id("plain")));
             ctx.register(ResourceKey.create(LEVEL_STEM.key(), id("basin")), new LevelStem(id("midnight"), generator));
             ctx.register(ResourceKey.create(LEVEL_STEM.key(), id("ridge")),
-                    new LevelStem(id("sky"), generator, List.of(id("posts"))));
+                    new LevelStem(id("sky"), generator, List.of(id("posts"))), NeoForgeConditions.always());
         });
 
         event.add(SETTINGS.key(), ctx -> {
@@ -124,6 +164,9 @@ final class WorldgenData {
         });
 
         event.add(FEATURE.key(), ctx -> {
+            var marker = ctx.lookup(PLACED.key()).getOrThrow(ResourceKey.create(PLACED.key(), id("marker")));
+            ctx.register(ResourceKey.create(FEATURE.key(), id("marker_sequence")),
+                    new SequenceFeature(HolderSet.direct(marker)));
             ctx.register(ResourceKey.create(FEATURE.key(), id("pillar")),
                     FeatureData.custom(id("pillar"), Pillar.types().freeze(), new Pillar(id("log"), 3)));
 
@@ -166,56 +209,94 @@ final class WorldgenData {
         });
 
         event.add(PLACED.key(), ctx -> {
-            ctx.register(ResourceKey.create(PLACED.key(), id("pillar")), new Placement(id("pillar"), List.of(
-                    PlacementModifierData.offset(5, 12, 6),
-                    PlacementModifierData.custom(id("symmetric_pair"), SymmetricPair.types().freeze(), new SymmetricPair(2)),
-                    PlacementModifierData.blockPredicateFilter(BlockPredicateData.allOf(
+            var features = ctx.lookup(FEATURE.key());
+            ctx.register(ResourceKey.create(PLACED.key(), id("pillar")), new PlacedFeature(features.getOrThrow(ResourceKey.create(FEATURE.key(), id("pillar"))), List.of(
+                    OffsetPlacement.of(5, 12, 6),
+                    new SymmetricPair(2),
+                    BlockPredicateFilter.forPredicate(BlockPredicateData.allOf(
                             BlockPredicateData.matchingBlocks(block("air")),
                             BlockPredicateData.not(BlockPredicateData.matchingBlocks(block("rock"))),
                             BlockPredicateData.heightRange(VerticalAnchor.absolute(12), VerticalAnchor.absolute(14)))))));
 
-            ctx.register(ResourceKey.create(PLACED.key(), id("marker")), new Placement(id("marker"), List.of(
-                    PlacementModifierData.offset(2, 5, 2))));
+            ctx.register(ResourceKey.create(PLACED.key(), id("marker")), new PlacedFeature(features.getOrThrow(ResourceKey.create(FEATURE.key(), id("marker"))), List.of(
+                    OffsetPlacement.of(2, 5, 2))));
 
-            ctx.register(ResourceKey.create(PLACED.key(), id("tree")), new Placement(id("tree"), List.of(
-                    PlacementModifierData.offset(12, 0, 12),
-                    PlacementModifierData.heightRange(HeightProviderData.constant(VerticalAnchor.aboveBottom(4))),
-                    PlacementModifierData.blockPredicateFilter(BlockPredicateData.matchingBlocks(block("air"))))));
+            ctx.register(ResourceKey.create(PLACED.key(), id("tree")), new PlacedFeature(features.getOrThrow(ResourceKey.create(FEATURE.key(), id("tree"))), List.of(
+                    OffsetPlacement.of(12, 0, 12),
+                    HeightRangePlacement.of(ConstantHeight.of(VerticalAnchor.aboveBottom(4))),
+                    BlockPredicateFilter.forPredicate(BlockPredicateData.matchingBlocks(block("air"))))));
 
-            ctx.register(ResourceKey.create(PLACED.key(), id("ore")), new Placement(id("ore"), List.of(
-                    PlacementModifierData.offset(5, 0, 11),
-                    PlacementModifierData.heightRange(HeightProviderData.uniform(
+            ctx.register(ResourceKey.create(PLACED.key(), id("ore")), new PlacedFeature(features.getOrThrow(ResourceKey.create(FEATURE.key(), id("ore"))), List.of(
+                    OffsetPlacement.of(5, 0, 11),
+                    HeightRangePlacement.of(UniformHeight.of(
                             VerticalAnchor.absolute(2), VerticalAnchor.absolute(3))))));
         });
 
-        event.add(CARVER.key(), ctx -> {
-            ctx.register(ResourceKey.create(CARVER.key(), id("cave")),
-                    CarverData.cave(1f, HeightProviderData.constant(VerticalAnchor.absolute(2)), 2, 1f, -1f));
-            ctx.register(ResourceKey.create(CARVER.key(), id("canyon")),
-                    CarverData.canyon(1f, HeightProviderData.constant(VerticalAnchor.absolute(2)), 3f, 2f, 0.6f, 3));
+        event.add(Registries.BLOCK_STATE_PROVIDER, ctx -> {
+            var stone = ResourceKey.create(Registries.BLOCK_STATE_PROVIDER, id("stone"));
+            ctx.register(stone, BlockStateProvider.of(net.minecraft.core.registries.BuiltInRegistries.BLOCK
+                    .getValueOrThrow(Identifier.parse("minecraft:stone"))));
+            ctx.register(ResourceKey.create(Registries.BLOCK_STATE_PROVIDER, id("copy_stone")),
+                    new CopyPropertiesProvider(ctx.lookup(Registries.BLOCK_STATE_PROVIDER).getOrThrow(stone)));
+            var air = BlockPredicate.matchesBlocks(net.minecraft.Blocks.AIR);
+            var clear = BlockPredicate.volumeMatch(Vec3i.ZERO, new Vec3i(0, 1, 0),
+                    BlockPredicate.allOf(air, BlockPredicate.not(BlockPredicate.solid())));
+            ctx.register(ResourceKey.create(Registries.BLOCK_STATE_PROVIDER, id("clear_column")),
+                    new RuleBasedStateProvider(null, List.of(new RuleBasedStateProvider.Rule(clear,
+                            ctx.lookup(Registries.BLOCK_STATE_PROVIDER).getOrThrow(stone)))));
+        });
+        event.add(Registries.CARVER, ctx -> {
+            ctx.register(ResourceKey.create(Registries.CARVER, id("cave")),
+                    new CaveWorldCarver(1f, ConstantHeight.of(VerticalAnchor.absolute(2)), ConstantInt.of(2),
+                            ConstantFloat.of(2f), false, ConstantFloat.of(1f), ConstantFloat.of(1f),
+                            ConstantFloat.of(1f), ConstantFloat.of(1f), ConstantFloat.of(-1f)));
+            ctx.register(ResourceKey.create(Registries.CARVER, id("canyon")),
+                    new CanyonWorldCarver(1f, ConstantHeight.of(VerticalAnchor.absolute(2)), ConstantFloat.of(0f),
+                            new CanyonWorldCarver.Shape(ConstantFloat.of(0.6f), ConstantFloat.of(3f), 3,
+                                    ConstantFloat.of(1f), 1f, 0f, ConstantFloat.of(2f))));
         });
 
         event.add(BIOME.key(), ctx -> {
+            var placements = ctx.lookup(PLACED.key());
+            var carvers = ctx.lookup(CARVER.key());
             ctx.register(ResourceKey.create(BIOME.key(), id("plain")),
-                    new Biome(List.of(List.of(id("marker"), id("tree"), id("ore")))));
+                    new Biome(
+                            ClimateSettingsBuilder.create(true, 0.8F, TemperatureModifier.NONE, 0.4F).build(),
+                            EnvironmentAttributeMap.EMPTY, BiomeSpecialEffectsBuilder.create(0xff3f76e4).build(),
+                            new BiomeGenerationSettings.Builder(placements, carvers)
+                                    .addFeature(Decoration.RAW_GENERATION, ResourceKey.create(PLACED.key(), id("marker")))
+                                    .addFeature(Decoration.RAW_GENERATION, ResourceKey.create(PLACED.key(), id("tree")))
+                                    .addFeature(Decoration.RAW_GENERATION, ResourceKey.create(PLACED.key(), id("ore")))
+                                    .build()));
+            var pig = ctx.lookup(Registries.ENTITY_TYPE).getOrThrow(ResourceKey.create(Registries.ENTITY_TYPE, Identifier.parse("pig")));
+            var attributes = EnvironmentAttributeMap.builder()
+                    .set(EnvironmentAttributes.FOG_COLOR, 0x92a6ac)
+                    .modify(EnvironmentAttributes.NATURAL_MOB_SPAWNS, MobSpawnSettingsModifier.overlay(),
+                            new MobSpawnSettings.Builder().addSpawn(pig.value(), 5, 1, 2).build())
+                    .build();
             ctx.register(ResourceKey.create(BIOME.key(), id("karst")),
-                    new Biome(List.of(List.of(), List.of(id("pillar"))), List.of(id("cave"), id("canyon"))));
+                    new Biome(
+                            ClimateSettingsBuilder.create(true, 0.1F, TemperatureModifier.FROZEN, 0.6F).build(),
+                            attributes, BiomeSpecialEffectsBuilder.create(0xff356c89).grassColorOverride(0xff76a66a).build(),
+                            new BiomeGenerationSettings.Builder(placements, carvers)
+                                    .addFeature(Decoration.LAKES, ResourceKey.create(PLACED.key(), id("pillar")))
+                                    .addCarver(ResourceKey.create(CARVER.key(), id("cave")))
+                                    .addCarver(ResourceKey.create(CARVER.key(), id("canyon")))
+                                    .build()));
         });
 
         add(event, PARAMETERS, "test", ClimateParameterListData.of(
                 new ClimateParameterListData.Entry(id("plain"), ClimateParameterListData.ParameterPointData.zero())));
-        event.withConditions(ResourceKey.create(LEVEL_STEM.key(), id("ridge")),
-                NeoForgeConditions.always());
     }
 
     static void gather(GatherDataEvent.Server event) {
-        event.addProvider((out, lookup) -> new GlobalLootModifierProvider(out, lookup, "example") {
+        event.addProvider((out, lookup) -> new GlobalLootModifierProvider(out, lookup) {
             protected void start() {
                 add("zombie_bonus", new net.neoforged.neoforge.common.loot.AddTableLootModifier(
-                        new net.minecraft.world.level.storage.loot.predicates.LootItemCondition[]{
+                        java.util.Optional.of(net.minecraft.core.Holder.direct(
                                 net.neoforged.neoforge.common.loot.LootTableIdCondition.builder(
-                                        Identifier.parse("example:entities/zombie")).build()
-                        },
+                                        Identifier.parse("example:entities/zombie")).build())),
+                        net.neoforged.neoforge.common.loot.IGlobalLootModifier.DEFAULT_PRIORITY,
                         ResourceKey.create(net.minecraft.core.registries.Registries.LOOT_TABLE, Identifier.parse("example:copper"))),
                         NeoForgeConditions.always());
             }

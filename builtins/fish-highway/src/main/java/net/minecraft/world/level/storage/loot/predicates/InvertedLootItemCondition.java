@@ -4,7 +4,7 @@ import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.Set;
 import net.minecraft.world.level.storage.loot.*;
-import net.minecraft.world.level.storage.loot.parameters.LootContextParam;
+import net.minecraft.util.context.ContextKey;
 
 public record InvertedLootItemCondition(LootItemCondition term) implements LootItemCondition {
     public static final MapCodec<InvertedLootItemCondition> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
@@ -16,7 +16,7 @@ public record InvertedLootItemCondition(LootItemCondition term) implements LootI
     }
 
     @Override public boolean test(LootContext context) { return !term.test(context); }
-    @Override public Set<LootContextParam<?>> getReferencedContextParams() { return term.getReferencedContextParams(); }
+    @Override public Set<ContextKey<?>> getReferencedContextParams() { return term.getReferencedContextParams(); }
     @Override public void validate(ValidationContext context) {
         LootItemCondition.super.validate(context);
         term.validate(context.forChild(".term"));

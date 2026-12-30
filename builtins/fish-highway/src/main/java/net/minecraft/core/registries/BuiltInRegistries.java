@@ -1,5 +1,10 @@
 package net.minecraft.core.registries;
 
+import net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProvider;
+import net.minecraft.world.level.levelgen.blockpredicates.BlockPredicateType;
+
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenTypeRegistries;
+
 import net.minecraft.core.component.predicates.DataComponentPredicate;
 
 import com.mojang.serialization.MapCodec;
@@ -278,12 +283,27 @@ public final class BuiltInRegistries {
             new GameRegistry<>(Registries.BIOME_SOURCE) {};
     public static final Registry<MapCodec<? extends net.minecraft.world.level.levelgen.material.condition.MaterialCondition>> MATERIAL_CONDITION_TYPE =
             new GameRegistry<>(Registries.MATERIAL_CONDITION_TYPE) {};
-    public static final Registry<MapCodec<? extends org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenTypes.Carver>> CARVER_TYPE =
-            new GameRegistry<>(Registries.CARVER_TYPE) {};
+    public static final Registry<MapCodec<? extends net.minecraft.util.valueproviders.FloatProvider>> FLOAT_PROVIDER_TYPE =
+            WorldgenTypeRegistries.FLOAT_PROVIDER_TYPE;
+    public static final Registry<net.minecraft.world.level.levelgen.heightproviders.HeightProviderType<?>> HEIGHT_PROVIDER_TYPE =
+            net.minecraft.world.level.levelgen.heightproviders.HeightProviderType.REGISTRY;
+    public static final Registry<MapCodec<? extends net.minecraft.util.valueproviders.IntProvider>> INT_PROVIDER_TYPE =
+            WorldgenTypeRegistries.INT_PROVIDER_TYPE;
+    public static final Registry<MapCodec<? extends net.minecraft.world.level.levelgen.carver.WorldCarver>> CARVER_TYPE =
+            WorldgenTypeRegistries.CARVER_TYPE;
     public static final Registry<MapCodec<? extends net.minecraft.world.level.levelgen.feature.FeatureTypes.Definition<net.minecraft.world.level.block.state.BlockState>>> FEATURE_TYPE =
             new GameRegistry<>(Registries.FEATURE_TYPE) {};
-    public static final Registry<MapCodec<? extends net.minecraft.world.level.levelgen.placement.PlacementModifierTypes.Definition<net.minecraft.world.level.block.state.BlockState>>> PLACEMENT_MODIFIER_TYPE =
-            new GameRegistry<>(Registries.PLACEMENT_MODIFIER_TYPE) {};
+    public static final Registry<BlockPredicateType<?>> BLOCK_PREDICATE_TYPE = new MappedRegistry<>(Registries.BLOCK_PREDICATE_TYPE);
+    public static final Registry<MapCodec<? extends BlockStateProvider>> BLOCK_STATE_PROVIDER_TYPE = blockStateProviders();
+
+    private static Registry<MapCodec<? extends BlockStateProvider>> blockStateProviders() {
+        var registry = new MappedRegistry<>(Registries.BLOCK_STATE_PROVIDER_TYPE);
+        net.minecraft.world.level.levelgen.feature.stateproviders.BlockStateProviderTypes.bootstrap(registry);
+        return registry;
+    }
+
+    public static final Registry<MapCodec<? extends net.minecraft.world.level.levelgen.placement.PlacementModifier>> PLACEMENT_MODIFIER_TYPE =
+            WorldgenTypeRegistries.PLACEMENT_MODIFIER_TYPE;
     public static final Registry<MapCodec<? extends net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorTypes.Definition<net.minecraft.world.level.block.state.BlockState>>> STRUCTURE_PROCESSOR =
             new GameRegistry<>(Registries.STRUCTURE_PROCESSOR) {};
     public static final Registry<MapCodec<? extends org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenTypes.Placement>> STRUCTURE_PLACEMENT =

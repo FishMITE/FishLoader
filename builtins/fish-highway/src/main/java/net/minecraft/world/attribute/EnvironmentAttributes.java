@@ -10,6 +10,7 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.schedule.Activity;
+import net.minecraft.world.level.biome.MobSpawnSettings;
 import org.moddedmite.fishloader.builtin.highway.game.registry.RegistryBootstrap;
 
 public interface EnvironmentAttributes {
@@ -62,6 +63,8 @@ public interface EnvironmentAttributes {
     // Gameplay attributes
     EnvironmentAttribute<Float> SKY_LIGHT_LEVEL = register("gameplay/sky_light_level",
             EnvironmentAttribute.builder(AttributeTypes.FLOAT).defaultValue(15.0f).notPositional().syncable());
+    EnvironmentAttribute<MobSpawnSettings> NATURAL_MOB_SPAWNS = register("gameplay/natural_mob_spawns",
+            EnvironmentAttribute.builder(AttributeTypes.MOB_SPAWN_SETTINGS).defaultValue(MobSpawnSettings.EMPTY));
     EnvironmentAttribute<Boolean> CAN_START_RAID = register("gameplay/can_start_raid",
             EnvironmentAttribute.builder(AttributeTypes.BOOLEAN).defaultValue(true));
     EnvironmentAttribute<Boolean> WATER_EVAPORATES = register("gameplay/water_evaporates",

@@ -1,141 +1,405 @@
+/*
+ * Copyright (c) Forge Development LLC and contributors
+ * SPDX-License-Identifier: LGPL-2.1-only
+ */
+
 package net.neoforged.neoforge.common.world;
 
-import com.mojang.datafixers.util.Either;
+import com.mojang.serialization.MapCodec;
+import java.util.EnumSet;
+import java.util.Set;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.util.random.Weighted;
+import net.minecraft.util.random.WeightedList;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.MobSpawnSettings;
+import net.minecraft.world.level.biome.MobSpawnSettings.SpawnerData;
+import net.minecraft.world.level.levelgen.GenerationStep.Decoration;
+import net.minecraft.world.level.levelgen.carver.WorldCarver;
+import net.minecraft.world.level.levelgen.placement.PlacedFeature;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import java.util.*;
+import com.mojang.datafixers.util.Either;
+import java.util.List;
 import java.util.function.Function;
-import net.minecraft.resources.Identifier;
-import net.neoforged.neoforge.common.RegisterModifierTypesEvent;
-import org.moddedmite.fishloader.builtin.highway.api.worldgen.BiomeEdits;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.core.registries.codec.RegistryCodecs;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
 
 public final class BiomeModifiers {
-    private BiomeModifiers() {}
+    static final Codec<WeightedList<SpawnerData>> SPAWNERS =
+            Codec.either(WeightedList.codec(SpawnerData.CODEC), Weighted.codec(SpawnerData.CODEC)).xmap(
+                    either -> either.map(Function.identity(), WeightedList::<SpawnerData>of),
+                    list -> list.unwrap().size() == 1 ? Either.right(list.unwrap().getFirst()) : Either.left(list));
 
-    static <T> Codec<List<T>> many(Codec<T> codec) {
-        return Codec.either(codec.listOf(), codec).xmap(e -> e.map(List::copyOf, List::of), Either::left);
+    private static final MapCodec<AddFeaturesBiomeModifier> ADD_FEATURES = RecordCodecBuilder.mapCodec(
+            builder -> builder
+                    .group(
+                            Biome.LIST_CODEC.fieldOf("biomes").forGetter(AddFeaturesBiomeModifier::biomes),
+                            PlacedFeature.LIST_CODEC.fieldOf("features").forGetter(AddFeaturesBiomeModifier::features),
+                            Decoration.CODEC.fieldOf("step").forGetter(AddFeaturesBiomeModifier::step))
+                    .apply(builder, AddFeaturesBiomeModifier::new));
+    private static final MapCodec<RemoveFeaturesBiomeModifier> REMOVE_FEATURES = RecordCodecBuilder.mapCodec(
+            builder -> builder
+                    .group(
+                            Biome.LIST_CODEC.fieldOf("biomes").forGetter(RemoveFeaturesBiomeModifier::biomes),
+                            PlacedFeature.LIST_CODEC.fieldOf("features").forGetter(RemoveFeaturesBiomeModifier::features),
+                            Codec.<List<Decoration>, Decoration>either(Decoration.CODEC.listOf(), Decoration.CODEC).<Set<Decoration>>xmap(
+                                    either -> either.map(Set::copyOf, Set::of), // convert list/singleton to set when decoding
+                                    set -> set.size() == 1 ? Either.right(set.toArray(Decoration[]::new)[0]) : Either.left(List.copyOf(set))).optionalFieldOf("steps", EnumSet.allOf(Decoration.class)).forGetter(RemoveFeaturesBiomeModifier::steps))
+                    .apply(builder, RemoveFeaturesBiomeModifier::new));
+    private static final MapCodec<AddSpawnsBiomeModifier> ADD_SPAWNS = RecordCodecBuilder.mapCodec(
+            builder -> builder
+                    .group(
+                            Biome.LIST_CODEC.fieldOf("biomes").forGetter(AddSpawnsBiomeModifier::biomes),
+                            SPAWNERS.fieldOf("spawners").forGetter(AddSpawnsBiomeModifier::spawners))
+                    .apply(builder, AddSpawnsBiomeModifier::new));
+    private static final MapCodec<RemoveSpawnsBiomeModifier> REMOVE_SPAWNS = RecordCodecBuilder.mapCodec(
+            builder -> builder
+                    .group(
+                            Biome.LIST_CODEC.fieldOf("biomes").forGetter(RemoveSpawnsBiomeModifier::biomes),
+                            RegistryCodecs.holderSet(Registries.ENTITY_TYPE).fieldOf("entity_types").forGetter(RemoveSpawnsBiomeModifier::entityTypes))
+                    .apply(builder, RemoveSpawnsBiomeModifier::new));
+    private static final MapCodec<AddCarversBiomeModifier> ADD_CARVERS = RecordCodecBuilder.mapCodec(builder -> builder.group(
+            Biome.LIST_CODEC.fieldOf("biomes").forGetter(AddCarversBiomeModifier::biomes),
+            WorldCarver.LIST_CODEC.fieldOf("carvers").forGetter(AddCarversBiomeModifier::carvers)).apply(builder, AddCarversBiomeModifier::new));
+    private static final MapCodec<RemoveCarversBiomeModifier> REMOVE_CARVERS = RecordCodecBuilder.mapCodec(builder -> builder.group(
+            Biome.LIST_CODEC.fieldOf("biomes").forGetter(RemoveCarversBiomeModifier::biomes),
+            WorldCarver.LIST_CODEC.fieldOf("carvers").forGetter(RemoveCarversBiomeModifier::carvers))
+            .apply(builder, RemoveCarversBiomeModifier::new));
+    private static final MapCodec<AddSpawnCostsBiomeModifier> ADD_SPAWN_COSTS = RecordCodecBuilder.mapCodec(builder -> builder.group(
+            Biome.LIST_CODEC.fieldOf("biomes").forGetter(AddSpawnCostsBiomeModifier::biomes),
+            RegistryCodecs.holderSet(Registries.ENTITY_TYPE).fieldOf("entity_types").forGetter(AddSpawnCostsBiomeModifier::entityTypes),
+            MobSpawnSettings.MobSpawnCost.CODEC.fieldOf("spawn_cost").forGetter(AddSpawnCostsBiomeModifier::spawnCost)).apply(builder, AddSpawnCostsBiomeModifier::new));
+    private static final MapCodec<RemoveSpawnCostsBiomeModifier> REMOVE_SPAWN_COSTS = RecordCodecBuilder.mapCodec(builder -> builder.group(
+            Biome.LIST_CODEC.fieldOf("biomes").forGetter(RemoveSpawnCostsBiomeModifier::biomes),
+            RegistryCodecs.holderSet(Registries.ENTITY_TYPE).fieldOf("entity_types").forGetter(RemoveSpawnCostsBiomeModifier::entityTypes)).apply(builder, RemoveSpawnCostsBiomeModifier::new));
+
+    public static void bootstrap() {
+        var serializers = NeoForgeRegistries.BIOME_MODIFIER_SERIALIZERS;
+        Registry.register(serializers, "neoforge:add_features", ADD_FEATURES);
+        Registry.register(serializers, "neoforge:remove_features", REMOVE_FEATURES);
+        Registry.register(serializers, "neoforge:add_spawns", ADD_SPAWNS);
+        Registry.register(serializers, "neoforge:remove_spawns", REMOVE_SPAWNS);
+        Registry.register(serializers, "neoforge:add_carvers", ADD_CARVERS);
+        Registry.register(serializers, "neoforge:remove_carvers", REMOVE_CARVERS);
+        Registry.register(serializers, "neoforge:add_spawn_costs", ADD_SPAWN_COSTS);
+        Registry.register(serializers, "neoforge:remove_spawn_costs", REMOVE_SPAWN_COSTS);
     }
 
-    public record Target(Identifier id, boolean tag) {
-        static final Codec<Target> CODEC = Codec.STRING.xmap(s -> new Target(
-                Identifier.parse(s.startsWith("#") ? s.substring(1) : s), s.startsWith("#")),
-                t -> (t.tag ? "#" : "") + t.id);
-    }
+    private BiomeModifiers() {} // Utility class.
 
-    public record Spawn(Identifier type, int weight, int min, int max) {
-        public Spawn {
-            if (weight <= 0 || min < 1 || max < min || max > 128) throw new IllegalArgumentException("Invalid spawn " + type);
-        }
-        static final Codec<Spawn> CODEC = RecordCodecBuilder.create(i -> i.group(
-                Identifier.CODEC.fieldOf("type").forGetter(Spawn::type),
-                Codec.intRange(1, 1000000).fieldOf("weight").forGetter(Spawn::weight),
-                Codec.INT.fieldOf("minCount").forGetter(Spawn::min),
-                Codec.INT.fieldOf("maxCount").forGetter(Spawn::max)).apply(i, Spawn::new));
-    }
-
-    private static final Codec<Identifier> STEP = Identifier.CODEC.xmap(id -> {
-        if (!id.getNamespace().equals("minecraft") || !BiomeEdits.STEPS.contains(id.getPath()))
-            throw new IllegalArgumentException("Unknown decoration step " + id);
-        return id;
-    }, Function.identity());
-
-    public record Rule(List<Target> biomes, Phase when, String field, List<Identifier> values,
-                       List<Identifier> steps, List<Spawn> spawns) implements BiomeModifier {
-        public Rule {
-            biomes = List.copyOf(biomes);
-            values = List.copyOf(values);
-            steps = List.copyOf(steps);
-            spawns = List.copyOf(spawns);
-        }
-        public void modify(Identifier id, Phase phase, Builder out) {
-            if (phase != when || biomes.stream().noneMatch(t -> t.tag ? out.inTag(t.id) : id.equals(t.id))) return;
-            for (var s : spawns) out.addSpawn(s.type, s.weight, s.min, s.max);
-            for (var value : values) switch (field) {
-                case "entity_types" -> out.removeSpawn(value);
-                case "carvers" -> {
-                    if (phase == Phase.ADD) out.addCarver(value);
-                    else out.removeCarver(value);
-                }
-                case "features" -> {
-                    for (var step : steps) {
-                        if (phase == Phase.ADD) out.addFeature(step, value);
-                        else out.removeFeature(step, value);
-                    }
-                }
-                default -> throw new IllegalArgumentException(field);
+    /**
+     * <p>Stock biome modifier that adds features to biomes. Has the following json format:</p>
+     *
+     * <pre>
+     * {
+     *   "type": "neoforge:add_features", // required
+     *   "biomes": "#namespace:your_biome_tag" // accepts a biome id, [list of biome ids], or #namespace:biome_tag
+     *   "features": "namespace:your_feature", // accepts a placed feature id, [list of placed feature ids], or #namespace:feature_tag
+     *   "step": "underground_ores" // accepts a Decoration enum name
+     * }
+     * </pre>
+     *
+     * <p>Be wary of using this to add vanilla PlacedFeatures to biomes, as doing so may cause a feature cycle violation.</p>
+     *
+     * @param biomes   Biomes to add features to.
+     * @param features PlacedFeatures to add to biomes.
+     * @param step     Decoration step to run features in.
+     */
+    public record AddFeaturesBiomeModifier(HolderSet<Biome> biomes, HolderSet<PlacedFeature> features,
+            Decoration step) implements BiomeModifier {
+        @Override
+        public void modify(RegistryAccess registries, Holder<Biome> biome, Phase phase, ModifiableBiomeInfo.BiomeInfo.Builder builder) {
+            if (phase == Phase.ADD && this.biomes.contains(biome)) {
+                BiomeGenerationSettingsBuilder generationSettings = builder.getGenerationSettings();
+                this.features.forEach(holder -> generationSettings.addFeature(this.step, holder));
             }
         }
+
+        @Override
+        public MapCodec<? extends BiomeModifier> codec() {
+            return ADD_FEATURES;
+        }
     }
 
-    public record SpawnCost(double charge, double energyBudget) {
-        public SpawnCost {
-            if (!Double.isFinite(charge) || charge < 0 || !Double.isFinite(energyBudget) || energyBudget < 0)
-                throw new IllegalArgumentException("Invalid spawn cost");
+    /**
+     * <p>Stock biome modifier that removes features from biomes. Has the following json format:</p>
+     *
+     * <pre>
+     * {
+     *   "type": "neoforge:remove_features", // required
+     *   "biomes": "#namespace:your_biome_tag", // accepts a biome id, [list of biome ids], or #namespace:biome_tag
+     *   "features": "namespace:your_feature", // accepts a placed feature id, [list of placed feature ids], or #namespace:feature_tag
+     *   "steps": "underground_ores" OR ["underground_ores", "vegetal_decoration"] // one or more decoration steps; optional field, defaults to all steps if not specified
+     * }
+     * </pre>
+     *
+     * @param biomes   Biomes to remove features from.
+     * @param features PlacedFeatures to remove from biomes.
+     * @param steps    Decoration steps to remove features from.
+     */
+    public record RemoveFeaturesBiomeModifier(HolderSet<Biome> biomes, HolderSet<PlacedFeature> features,
+            Set<Decoration> steps) implements BiomeModifier {
+        /**
+         * Creates a modifier that removes the given features from all decoration steps in the given biomes.
+         *
+         * @param biomes   Biomes to remove features from.
+         * @param features PlacedFeatures to remove from biomes.
+         */
+        public static RemoveFeaturesBiomeModifier allSteps(HolderSet<Biome> biomes, HolderSet<PlacedFeature> features) {
+            return new RemoveFeaturesBiomeModifier(biomes, features, EnumSet.allOf(Decoration.class));
         }
-        public static final Codec<SpawnCost> CODEC = RecordCodecBuilder.create(i -> i.group(
-                Codec.DOUBLE.fieldOf("charge").forGetter(SpawnCost::charge),
-                Codec.DOUBLE.fieldOf("energy_budget").forGetter(SpawnCost::energyBudget)).apply(i, SpawnCost::new));
-    }
 
-    public record SpawnCosts(List<Target> biomes, List<Target> entityTypes, Optional<SpawnCost> cost) implements BiomeModifier {
-        public SpawnCosts {
-            biomes = List.copyOf(biomes);
-            entityTypes = List.copyOf(entityTypes);
-            Objects.requireNonNull(cost);
-        }
-        public void modify(Identifier id, Phase phase, Builder out) {
-            if (phase != (cost.isPresent() ? Phase.ADD : Phase.REMOVE)
-                    || biomes.stream().noneMatch(t -> t.tag ? out.inTag(t.id) : id.equals(t.id))) return;
-            for (var target : entityTypes) {
-                if (!target.tag) apply(out, target.id);
-                else {
-                    var registry = net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE;
-                    var tag = net.minecraft.tags.TagKey.create(registry.key(), target.id);
-                    for (var holder : registry.get(tag).orElseThrow(() ->
-                            new IllegalArgumentException("Missing entity type tag " + target.id)))
-                        apply(out, holder.unwrapKey().orElseThrow().identifier());
+        @Override
+        public void modify(RegistryAccess registries, Holder<Biome> biome, Phase phase, ModifiableBiomeInfo.BiomeInfo.Builder builder) {
+            if (phase == Phase.REMOVE && this.biomes.contains(biome)) {
+                BiomeGenerationSettingsBuilder generationSettings = builder.getGenerationSettings();
+                for (Decoration step : this.steps) {
+                    generationSettings.getFeatures(step).removeIf(this.features::contains);
                 }
             }
         }
-        private void apply(Builder out, Identifier id) {
-            cost.ifPresentOrElse(c -> out.addSpawnCost(id, c.charge, c.energyBudget), () -> out.removeSpawnCost(id));
+
+        @Override
+        public MapCodec<? extends BiomeModifier> codec() {
+            return REMOVE_FEATURES;
         }
     }
 
-    public static void register(RegisterModifierTypesEvent event) {
-        var biomes = many(Target.CODEC).fieldOf("biomes").forGetter(SpawnCosts::biomes);
-        var entities = many(Target.CODEC).fieldOf("entity_types").forGetter(SpawnCosts::entityTypes);
-        var addCosts = RecordCodecBuilder.<SpawnCosts>mapCodec(i -> i.group(biomes, entities,
-                SpawnCost.CODEC.fieldOf("spawn_cost").forGetter(r -> r.cost.orElseThrow()))
-                .apply(i, (b, e, c) -> new SpawnCosts(b, e, Optional.of(c))));
-        var removeCosts = RecordCodecBuilder.<SpawnCosts>mapCodec(i -> i.group(biomes, entities)
-                .apply(i, (b, e) -> new SpawnCosts(b, e, Optional.empty())));
-        for (String namespace : List.of("fish", "neoforge")) {
-            event.registerBiome(Identifier.parse(namespace + ":add_spawn_costs"), addCosts);
-            event.registerBiome(Identifier.parse(namespace + ":remove_spawn_costs"), removeCosts);
+    /**
+     * <p>Stock biome modifier that adds a mob spawn to a biome. Has the following json format:</p>
+     *
+     * <pre>
+     * {
+     *   "type": "neoforge:add_spawns", // Required
+     *   "biomes": "#namespace:biome_tag", // Accepts a biome id, [list of biome ids], or #namespace:biome_tag
+     *   "spawners":
+     *   {
+     *     "type": "namespace:entity_type", // Type of mob to spawn
+     *     "weight": 100, // int, spawn weighting
+     *     "minCount": 1, // int, minimum pack size
+     *     "maxCount": 4, // int, maximum pack size
+     *   }
+     * }
+     * </pre>
+     *
+     * <p>Optionally accepts a list of spawner objects instead of a single spawner:</p>
+     *
+     * <pre>
+     * {
+     *   "type": "neoforge:add_spawns", // Required
+     *   "biomes": "#namespace:biome_tag", // Accepts a biome id, [list of biome ids], or #namespace:biome_tag
+     *   "spawners":
+     *   [
+     *     {
+     *       "type": "namespace:entity_type", // Type of mob to spawn
+     *       "weight": 100, // int, spawn weighting
+     *       "minCount": 1, // int, minimum pack size
+     *       "maxCount": 4, // int, maximum pack size
+     *     },
+     *     {
+     *       // additional spawner object
+     *     }
+     *   ]
+     * }
+     * </pre>
+     *
+     * @param biomes   Biomes to add mob spawns to.
+     * @param spawners List of Weighted SpawnerDatas specifying EntityType, weight, and pack size.
+     */
+    public record AddSpawnsBiomeModifier(HolderSet<Biome> biomes, WeightedList<SpawnerData> spawners) implements BiomeModifier {
+        /**
+         * Convenience method for using a single {@linkplain SpawnerData}s.
+         *
+         * @param biomes  Biomes to add mob spawns to.
+         * @param spawner Weighted SpawnerData specifying EntityTYpe, weight, and pack size.
+         * @return AddSpawnsBiomeModifier that adds a single spawn entry to the specified biomes.
+         */
+        public static AddSpawnsBiomeModifier singleSpawn(HolderSet<Biome> biomes, Weighted<SpawnerData> spawner) {
+            return new AddSpawnsBiomeModifier(biomes, WeightedList.<SpawnerData>of(spawner));
         }
-        var targets = many(Target.CODEC).fieldOf("biomes").forGetter(Rule::biomes);
-        var all = BiomeEdits.STEPS.stream().map(Identifier::parse).toList();
-        for (boolean add : List.of(true, false)) {
-            var phase = add ? BiomeModifier.Phase.ADD : BiomeModifier.Phase.REMOVE;
-            var prefix = add ? "fish:add_" : "fish:remove_";
-            var steps = add ? STEP.fieldOf("step").xmap(List::of, List<Identifier>::getFirst)
-                    : many(STEP).optionalFieldOf("steps", all);
-            event.registerBiome(Identifier.parse(prefix + "features"), RecordCodecBuilder.<Rule>mapCodec(i -> i.group(
-                    targets, many(Identifier.CODEC).fieldOf("features").forGetter(Rule::values),
-                    steps.forGetter(Rule::steps)).apply(i, (b, v, s) -> new Rule(b, phase, "features", v, s, List.of()))));
-            event.registerBiome(Identifier.parse(prefix + "carvers"), RecordCodecBuilder.<Rule>mapCodec(i -> i.group(
-                    targets, many(Identifier.CODEC).fieldOf("carvers").forGetter(Rule::values))
-                    .apply(i, (b, v) -> new Rule(b, phase, "carvers", v, List.of(), List.of()))));
+
+        @Override
+        public void modify(RegistryAccess registries, Holder<Biome> biome, Phase phase, ModifiableBiomeInfo.BiomeInfo.Builder builder) {
+            if (phase == Phase.ADD && this.biomes.contains(biome)) {
+                MobSpawnSettingsBuilder spawns = builder.getMobSpawnSettings();
+                for (Weighted<SpawnerData> spawner : this.spawners.unwrap()) {
+                    EntityType<?> type = spawner.value().type();
+                    spawns.addSpawn(type, spawner.weight(), spawner.value().count());
+                }
+            }
         }
-        event.registerBiome(Identifier.parse("fish:add_spawns"), RecordCodecBuilder.<Rule>mapCodec(i -> i.group(
-                targets, many(Spawn.CODEC).fieldOf("spawners").forGetter(Rule::spawns))
-                .apply(i, (b, v) -> new Rule(b, BiomeModifier.Phase.ADD, "spawners", List.of(), List.of(), v))));
-        event.registerBiome(Identifier.parse("fish:remove_spawns"), RecordCodecBuilder.<Rule>mapCodec(i -> i.group(
-                targets, many(Identifier.CODEC).fieldOf("entity_types").forGetter(Rule::values))
-                .apply(i, (b, v) -> new Rule(b, BiomeModifier.Phase.REMOVE, "entity_types", v, List.of(), List.of()))));
+
+        @Override
+        public MapCodec<? extends BiomeModifier> codec() {
+            return ADD_SPAWNS;
+        }
     }
 
+    /**
+     * <p>Stock biome modifier that removes mob spawns from a biome. Has the following json format:</p>
+     *
+     * <pre>
+     * {
+     *   "type": "neoforge:remove_spawns", // Required
+     *   "biomes": "#namespace:biome_tag", // Accepts a biome id, [list of biome ids], or #namespace:biome_tag
+     *   "entity_types": #namespace:entitytype_tag // Accepts an entity type, [list of entity types], or #namespace:entitytype_tag
+     * }
+     * </pre>
+     *
+     * @param biomes      Biomes to remove mob spawns from.
+     * @param entityTypes EntityTypes to remove from spawn lists.
+     */
+    public record RemoveSpawnsBiomeModifier(HolderSet<Biome> biomes,
+            HolderSet<EntityType<?>> entityTypes) implements BiomeModifier {
+        @Override
+        public void modify(RegistryAccess registries, Holder<Biome> biome, Phase phase, ModifiableBiomeInfo.BiomeInfo.Builder builder) {
+            if (phase == Phase.REMOVE && this.biomes.contains(biome)) {
+                MobSpawnSettingsBuilder spawnBuilder = builder.getMobSpawnSettings();
+                spawnBuilder.removeSpawns(data -> this.entityTypes.contains(BuiltInRegistries.ENTITY_TYPE.wrapAsHolder(data.value().type())));
+            }
+        }
+
+        @Override
+        public MapCodec<? extends BiomeModifier> codec() {
+            return REMOVE_SPAWNS;
+        }
+    }
+
+    /**
+     * <p>Stock biome modifier that adds carvers to biomes (from the configured_carver json registry). Has the following json format:</p>
+     *
+     * <pre>
+     * {
+     *   "type": "neoforge:add_carvers", // required
+     *   "biomes": "#namespace:your_biome_tag" // accepts a biome id, [list of biome ids], or #namespace:biome_tag
+     *   "carvers": "namespace:your_carver", // accepts a configured carver id, [list of configured carver ids], or #namespace:carver_tag
+     *   "step": "air" // Carving step, can be "air" or "liquid"
+     * }
+     * </pre>
+     *
+     * @param biomes  Biomes to add features to.
+     * @param carvers ConfiguredWorldCarvers to add to biomes.
+     */
+    public record AddCarversBiomeModifier(HolderSet<Biome> biomes, HolderSet<WorldCarver> carvers) implements BiomeModifier {
+        @Override
+        public void modify(RegistryAccess registries, Holder<Biome> biome, Phase phase, ModifiableBiomeInfo.BiomeInfo.Builder builder) {
+            if (phase == Phase.ADD && this.biomes.contains(biome)) {
+                BiomeGenerationSettingsBuilder generationSettings = builder.getGenerationSettings();
+                this.carvers.forEach(generationSettings::addCarver);
+            }
+        }
+
+        @Override
+        public MapCodec<? extends BiomeModifier> codec() {
+            return ADD_CARVERS;
+        }
+    }
+
+    /**
+     * <p>Stock biome modifier that removes carvers from biomes. Has the following json format:</p>
+     *
+     * <pre>
+     * {
+     *   "type": "neoforge:remove_carvers", // required
+     *   "biomes": "#namespace:your_biome_tag", // accepts a biome id, [list of biome ids], or #namespace:biome_tag
+     *   "carvers": "namespace:your_carver", // accepts a configured carver id, [list of configured carver ids], or #namespace:carver_tag
+     *   "steps": "air" OR "liquid" OR ["air", "liquid"] // one or more carving steps; optional field, defaults to all steps if not specified
+     * }
+     * </pre>
+     *
+     * @param biomes  Biomes to remove carvers from.
+     * @param carvers ConfiguredWorldCarvers to remove from biomes.
+     */
+    public record RemoveCarversBiomeModifier(HolderSet<Biome> biomes, HolderSet<WorldCarver> carvers) implements BiomeModifier {
+        @Override
+        public void modify(RegistryAccess registries, Holder<Biome> biome, Phase phase, ModifiableBiomeInfo.BiomeInfo.Builder builder) {
+            if (phase == Phase.REMOVE && this.biomes.contains(biome)) {
+                BiomeGenerationSettingsBuilder generationSettings = builder.getGenerationSettings();
+                generationSettings.getCarvers().removeIf(this.carvers::contains);
+            }
+        }
+
+        @Override
+        public MapCodec<? extends BiomeModifier> codec() {
+            return REMOVE_CARVERS;
+        }
+    }
+
+    /**
+     * <p>Stock biome modifier at adds spawn costs to a biome. Has the following json format:</p>
+     *
+     * <pre>
+     * {
+     *   "type": "neoforge:add_spawn_costs", // Required
+     *   "biomes": "#namespace:biome_tag", // Accepts a biome id, [list of biome ids], or #namespace:biome_tag
+     *   "entity_types": #namespace:entitytype_tag, // Accepts an entity type, [list of entity types], or #namespace:entitytype_tag
+     *   "spawn_cost": {
+     *     "energy_budget": 1.0, // double
+     *     "charge": 1.0 // double
+     *   }
+     * }
+     * </pre>
+     *
+     * @param biomes      Biomes to add spawn costs to.
+     * @param entityTypes EntityTypes to add spawn costs for.
+     * @param spawnCost   MobSpawnCost to add for those entity types.
+     */
+    public record AddSpawnCostsBiomeModifier(HolderSet<Biome> biomes, HolderSet<EntityType<?>> entityTypes,
+            MobSpawnSettings.MobSpawnCost spawnCost) implements BiomeModifier {
+        @Override
+        public void modify(RegistryAccess registries, Holder<Biome> biome, Phase phase, ModifiableBiomeInfo.BiomeInfo.Builder builder) {
+            if (phase == Phase.ADD) {
+                MobSpawnSettingsBuilder spawnBuilder = builder.getMobSpawnSettings();
+                for (var entityType : entityTypes) {
+                    spawnBuilder.addMobSpawnCost(entityType.value(), spawnCost.charge(), spawnCost.energyBudget());
+                }
+            }
+        }
+
+        @Override
+        public MapCodec<? extends BiomeModifier> codec() {
+            return ADD_SPAWN_COSTS;
+        }
+    }
+
+    /**
+     * <p>Stock biome modifier that removes mob spawn costs from a biome. Has the following json format:</p>
+     *
+     * <pre>
+     * {
+     *   "type": "neoforge:remove_spawn_costs", // Required
+     *   "biomes": "#namespace:biome_tag", // Accepts a biome id, [list of biome ids], or #namespace:biome_tag
+     *   "entity_types": #namespace:entitytype_tag // Accepts an entity type, [list of entity types], or #namespace:entitytype_tag
+     * }
+     * </pre>
+     *
+     * @param biomes      Biomes to remove mob spawns from.
+     * @param entityTypes EntityTypes to remove from spawn lists.
+     */
+    public record RemoveSpawnCostsBiomeModifier(HolderSet<Biome> biomes,
+            HolderSet<EntityType<?>> entityTypes) implements BiomeModifier {
+        @Override
+        public void modify(RegistryAccess registries, Holder<Biome> biome, Phase phase, ModifiableBiomeInfo.BiomeInfo.Builder builder) {
+            if (phase == Phase.REMOVE) {
+                MobSpawnSettingsBuilder spawnBuilder = builder.getMobSpawnSettings();
+                for (var entityType : entityTypes) {
+                    spawnBuilder.removeSpawnCost(entityType.value());
+                }
+            }
+        }
+
+        @Override
+        public MapCodec<? extends BiomeModifier> codec() {
+            return REMOVE_SPAWN_COSTS;
+        }
+    }
     /** Check the active biome budget without inserting the candidate into its world. */
     public static boolean checkSpawnCosts(net.minecraft.EntityLiving candidate) {
         return org.moddedmite.fishloader.builtin.highway.game.worldgen.modifier.BiomeRules.allowsSpawn(candidate);

@@ -1,0 +1,6 @@
+{
+  "type": "neoforge:remove_features",
+  "biomes": "#probe:plains",
+  "features": "probe:marker",
+  "steps": "vegetal_decoration"
+}

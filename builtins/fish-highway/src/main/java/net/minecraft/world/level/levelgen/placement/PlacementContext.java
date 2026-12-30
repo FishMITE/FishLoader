@@ -1,6 +1,11 @@
 package net.minecraft.world.level.levelgen.placement;
 
 import java.util.Objects;
+import java.util.Map;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.levelgen.data.BlockPredicateData;
+import net.minecraft.world.level.levelgen.blockpredicates.TerrainPredicate;
+import net.minecraft.world.level.levelgen.VerticalAnchor;
 import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
@@ -19,7 +24,7 @@ public final class PlacementContext<S> {
     }
 
     public record BlockInfo<S>(Predicate<S> isAir, Predicate<S> isSolid, Predicate<S> isFluid,
-                               Predicate<S> isReplaceable, BiPredicate<Identifier, S> matchesTag) {
+                               Predicate<S> isReplaceable, Predicate<S> isBedrock, BiPredicate<Identifier, S> matchesTag) {
         public static <S> BlockInfo<S> fallback() {
             return new BlockInfo<>(
                     s -> s == null || s.toString().equals("air") || s.toString().equals("minecraft:air"),
@@ -28,6 +33,7 @@ public final class PlacementContext<S> {
                     s -> s != null && (s.toString().contains("water") || s.toString().contains("lava")),
                     s -> s == null || s.toString().equals("air") || s.toString().equals("minecraft:air")
                             || s.toString().contains("water") || s.toString().contains("lava"),
+                    s -> "bedrock".equals(String.valueOf(s)) || "minecraft:bedrock".equals(String.valueOf(s)),
                     (tag, s) -> false);
         }
 
@@ -37,6 +43,7 @@ public final class PlacementContext<S> {
                     solid,
                     s -> water.equals(s) || lava.equals(s),
                     s -> air.equals(s) || water.equals(s) || lava.equals(s),
+                    s -> "bedrock".equals(String.valueOf(s)) || "minecraft:bedrock".equals(String.valueOf(s)),
                     (tag, s) -> false);
         }
     }
@@ -45,11 +52,54 @@ public final class PlacementContext<S> {
         PlacementContext<S> placementContext();
     }
 
+    private final RegionView<S> level;
+    private final Map<BlockPredicateData, TerrainPredicate<S>> predicates;
+
+    PlacementContext(RegionView<S> level, BoundPlacement<S> feature, boolean biomeCheck) {
+        var parent = of(level);
+        this.info = parent.info;
+        this.biomes = parent.biomes;
+        this.featureBiomes = biomeCheck ? parent.featureBiomes : null;
+        this.anchors = parent.anchors;
+        this.level = level;
+        this.predicates = feature.predicates();
+    }
+
+    public RegionView<S> level() { return level; }
+    public int getMinY() { return level.heights().minY(); }
+    public int getHeight(Heightmap.Types type, int x, int z) { return height(level, type, x, z); }
+    public S getBlockState(BlockPos pos) { return level.get(pos.getX(), pos.getY(), pos.getZ()); }
+
+    boolean test(BlockPredicateData predicate, BlockPos pos) {
+        var bound = predicates.get(predicate);
+        if (bound == null) throw new IllegalStateException("Unbound placement predicate " + predicate);
+        return bound.test(level, new Pos(pos.getX(), pos.getY(), pos.getZ()));
+    }
+
+    boolean isEmptyForLayer(int x, int y, int z) {
+        if (!level.heights().contains(y)) return true;
+        S state = level.get(x, y, z);
+        return isAir(state) || isFluid(state);
+    }
+
+    boolean isBedrock(int x, int y, int z) {
+        return info.isBedrock().test(level.get(x, y, z));
+    }
+
     private final BlockInfo<S> info;
     private final BiomeSampler biomes;
     private Set<?> featureBiomes;
+    private final VerticalAnchor.Context anchors;
 
-    public PlacementContext(BlockInfo<S> info, BiomeSampler biomes) {
+    public VerticalAnchor.Context verticalAnchorContext() {
+        if (anchors == null) throw new IllegalStateException("Height sampling requires a generator context");
+        return anchors;
+    }
+
+    public PlacementContext(BlockInfo<S> info, BiomeSampler biomes, VerticalAnchor.Context anchors) {
+        this.level = null;
+        this.predicates = Map.of();
+        this.anchors = anchors;
         this.info = Objects.requireNonNull(info);
         this.biomes = Objects.requireNonNull(biomes);
     }
@@ -67,7 +117,9 @@ public final class PlacementContext<S> {
     }
 
     public boolean matchesFeatureBiome(int x, int y, int z) {
-        if (this.featureBiomes == null || this.featureBiomes.isEmpty()) return true;
+        if (this.featureBiomes == null) {
+            throw new IllegalStateException("Tried to biome check an unregistered feature, or a feature that should not restrict the biome");
+        }
         return this.featureBiomes.contains(this.biomes.at(x, y, z));
     }
 
@@ -75,7 +127,8 @@ public final class PlacementContext<S> {
         HeightRange range = region.heights();
         Predicate<S> occupied = switch (type) {
             case WORLD_SURFACE, WORLD_SURFACE_WG -> s -> !isAir(s);
-            case OCEAN_FLOOR, OCEAN_FLOOR_WG, MOTION_BLOCKING, MOTION_BLOCKING_NO_LEAVES -> this.info.isSolid();
+            case OCEAN_FLOOR, OCEAN_FLOOR_WG -> this.info.isSolid();
+            case MOTION_BLOCKING, MOTION_BLOCKING_NO_LEAVES -> s -> isSolid(s) || isFluid(s);
         };
         for (int y = range.endY() - 1; y >= range.minY(); y--) {
             if (occupied.test(region.get(x, y, z))) {
@@ -94,7 +147,7 @@ public final class PlacementContext<S> {
         if (region instanceof Holder<?> holder) {
             return (PlacementContext<S>) holder.placementContext();
         }
-        return new PlacementContext<>(BlockInfo.fallback(), (x, y, z) -> null);
+        return new PlacementContext<>(BlockInfo.fallback(), (x, y, z) -> null, null);
     }
 
     public static <S> GenerationRegion<S> wrap(GenerationRegion<S> backing, PlacementContext<S> context) {

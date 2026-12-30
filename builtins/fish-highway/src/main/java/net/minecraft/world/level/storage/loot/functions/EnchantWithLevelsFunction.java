@@ -13,7 +13,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.enchantment.EnchantmentDefinition;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.storage.loot.*;
-import net.minecraft.world.level.storage.loot.parameters.LootContextParam;
+import net.minecraft.util.context.ContextKey;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 import net.minecraft.world.level.storage.loot.providers.number.*;
 import net.neoforged.neoforge.common.extensions.IEnchantmentExtension;
@@ -48,7 +48,7 @@ public final class EnchantWithLevelsFunction extends LootItemConditionalFunction
         return Runtime.run(stack, context, levels, options);
     }
 
-    @Override public Set<LootContextParam<?>> getReferencedContextParams() { return levels.getReferencedContextParams(); }
+    @Override public Set<ContextKey<?>> getReferencedContextParams() { return levels.getReferencedContextParams(); }
     @Override public LootItemFunctionType<EnchantWithLevelsFunction> getType() { return LootRegistries.ENCHANT_WITH_LEVELS; }
 
     private static final class Runtime {

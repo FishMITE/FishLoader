@@ -1,0 +1,18 @@
+{
+  "clock": "game_example:spawns",
+  "tracks": {
+    "minecraft:gameplay/natural_mob_spawns": {
+      "modifier": "overlay",
+      "keyframes": [{
+        "ticks": 0,
+        "value": {
+          "spawns_by_category": {
+            "monster": [],
+            "creature": [{"type": "minecraft:pig", "weight": 3, "count": 2}]
+          },
+          "spawn_costs": {}
+        }
+      }]
+    }
+  }
+}

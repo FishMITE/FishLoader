@@ -115,7 +115,7 @@ final class ModelChecks {
                     "fallback":{"type":"minecraft:model","model":"example:item/copper_ingot"}}}
                   """,
                 "models/item/test.json", """
-                  {"loader":"neoforge:conditional","fish:conditions":[{"type":"fish:never"}],
+                  {"loader":"neoforge:conditional","neoforge:conditions":[{"type":"neoforge:never"}],
                    "model":"example:item/no_such_file","fallback":"example:item/mesh"}
                   """,
                 "models/item/mesh.json", """

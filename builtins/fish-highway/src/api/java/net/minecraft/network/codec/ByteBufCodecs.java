@@ -7,7 +7,7 @@ import com.mojang.serialization.JsonOps;
 import net.minecraft.core.Holder;
 import net.minecraft.core.IdMap;
 import net.minecraft.tags.TagKey;
-import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import org.moddedmite.fishloader.builtin.highway.api.SharedRegistries;
 import net.neoforged.neoforge.registries.holdersets.*;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.Registry;
@@ -373,7 +373,7 @@ public final class ByteBufCodecs {
             public HolderSet<T> decode(RegistryFriendlyByteBuf buf) throws IOException {
                 int header = buf.readVarInt();
                 if (header < 0) {
-                    var type = NeoForgeRegistries.HOLDER_SET_TYPES.byId(-1 - header);
+                    var type = SharedRegistries.HOLDER_SET_TYPES.byId(-1 - header);
                     if (type == null) throw new IOException("Unknown holder set type: " + header);
                     return customCodec(type).decode(buf);
                 }
@@ -395,7 +395,7 @@ public final class ByteBufCodecs {
                 var registry = buf.registryAccess().registryOrThrow(key);
                 if (!set.canSerializeIn(registry)) throw new IOException("Foreign holder set in " + key);
                 if (buf.getConnectionType().isNeoForge() && set instanceof ICustomHolderSet<T> custom) {
-                    int id = NeoForgeRegistries.HOLDER_SET_TYPES.getId(custom.type());
+                    int id = SharedRegistries.HOLDER_SET_TYPES.getId(custom.type());
                     if (id < 0) throw new IOException("Unregistered holder set type");
                     buf.writeVarInt(-1 - id);
                     customCodec(custom.type()).encode(buf, custom);

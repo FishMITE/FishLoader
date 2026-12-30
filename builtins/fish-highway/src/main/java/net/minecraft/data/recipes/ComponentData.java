@@ -3,13 +3,10 @@ package net.minecraft.data.recipes;
 import com.google.gson.*;
 import com.mojang.serialization.*;
 import java.util.*;
-import net.minecraft.advancements.criterion.*;
 import net.minecraft.core.component.*;
 import net.minecraft.resources.Identifier;
-import net.minecraft.tags.TagKey;
+import net.minecraft.advancements.criterion.*;
 import net.neoforged.neoforge.common.crafting.IngredientComponents;
-import org.moddedmite.fishloader.builtin.highway.api.CraftingDefinition.Ingredient;
-import org.moddedmite.fishloader.builtin.highway.api.RecipeDefinition;
 
 /** Named keys and codecs allow generation without loading the game or a registry. */
 public final class ComponentData {
@@ -83,25 +80,6 @@ public final class ComponentData {
         var snapshot = new TreeMap<String, JsonElement>();
         entries.forEach((key, value) -> snapshot.put(key, value.getValue().deepCopy()));
         return Collections.unmodifiableMap(snapshot);
-    }
-
-    public RecipeDefinition.Result result(Identifier id, int count) {
-        var components = new TreeMap<String, Dynamic<?>>();
-        entries.forEach((key, value) -> components.put(key, new Dynamic<>(value.getOps(), value.getValue().deepCopy())));
-        return new RecipeDefinition.Result(id, count, components);
-    }
-
-    public Ingredient ingredient(Identifier id, DataComponentMatchers matchers) {
-        return ingredient(PredicateTargets.ofId(id), matchers, false);
-    }
-
-    public Ingredient ingredient(TagKey<?> tag, DataComponentMatchers matchers) {
-        if (!tag.registry().identifier().equals(Identifier.parse("item"))) throw new IllegalArgumentException("Expected item tag");
-        return ingredient(PredicateTargets.ofTag(tag), matchers, false);
-    }
-
-    public Ingredient ingredient(PredicateTargets items, DataComponentMatchers matchers, boolean strict) {
-        return Ingredient.of(new Dynamic<>(ops, ingredientFields("items", items, matchers, strict)));
     }
 
     public JsonObject fluidIngredient(PredicateTargets fluids, DataComponentMatchers matchers, boolean strict) {

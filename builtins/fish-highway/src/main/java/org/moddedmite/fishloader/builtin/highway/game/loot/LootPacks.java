@@ -22,7 +22,7 @@ import net.minecraft.world.level.storage.loot.parameters.*;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.extensions.IBlockExtension;
-import net.neoforged.neoforge.common.loot.IGlobalLootModifier;
+import net.neoforged.neoforge.common.loot.LootModifierManager;
 import net.neoforged.neoforge.event.LootTableLoadEvent;
 import org.moddedmite.fishloader.builtin.highway.api.diagnostics.ConditionDiagnostics;
 import org.moddedmite.fishloader.builtin.highway.game.Highway;
@@ -44,7 +44,10 @@ public final class LootPacks {
                         Map<Identifier, LootItemFunction> itemModifiers,
                         Registry<LootItemFunction> itemModifierRegistry,
                         ReloadableRegistries.Holder holder,
-                        List<ModifierPacks.Entry<IGlobalLootModifier>> modifiers) {
+                        LootModifierManager modifiers) {
+        boolean hasModifiers() {
+            return modifiers.getSortedModifiers().iterator().hasNext();
+        }
         public LootTable get(Identifier id) {
             return id == null ? null : tables.get(id);
         }
@@ -65,7 +68,7 @@ public final class LootPacks {
         var modReg = new MappedRegistry<LootItemFunction>(Registries.ITEM_MODIFIER);
         modReg.freeze();
         var holder = new ReloadableRegistries.Holder(HolderLookup.Provider.create(reg, predReg, modReg));
-        return new State(Map.of(), reg, Map.of(), predReg, Map.of(), modReg, holder, List.of());
+        return new State(Map.of(), reg, Map.of(), predReg, Map.of(), modReg, holder, new LootModifierManager());
     }
 
     private static State state() {
@@ -107,7 +110,9 @@ public final class LootPacks {
         return state().holder();
     }
 
-    public static State prepare(HighwayResourceManager resources, ModifierPacks.Snapshot modifiers,
+    public record Prepared(State loot, ModifierPacks.Snapshot modifiers) {}
+
+    public static Prepared prepare(HighwayResourceManager resources,
                                 ConditionDiagnostics report, HolderLookup.Provider lookup, net.neoforged.neoforge.common.conditions.ConditionalOps<com.google.gson.JsonElement> condOps) throws IOException {
         LootRegistries.bootstrap();
         var ops = condOps;
@@ -224,27 +229,32 @@ public final class LootPacks {
 
         var holder = new ReloadableRegistries.Holder(
                 HolderLookup.Provider.create(registry, predicateRegistry, itemModifierRegistry).withFallback(lookup));
-        return new State(Collections.unmodifiableMap(finalTables), registry,
+        var modifierOps = new net.neoforged.neoforge.common.conditions.ConditionalOps<>(
+                com.mojang.serialization.JsonOps.INSTANCE, holder.lookup(), condOps.conditionContext());
+        var modifiers = ModifierPacks.prepare(resources, report, modifierOps);
+        var state = new State(Collections.unmodifiableMap(finalTables), registry,
                 Collections.unmodifiableMap(predicates), predicateRegistry,
                 Collections.unmodifiableMap(itemModifiers), itemModifierRegistry,
                 holder, modifiers.loot());
+        return new Prepared(state, modifiers);
     }
 
     private static final ScopedValue<Boolean> IN_MODIFIERS = ScopedValue.newInstance();
 
-    /** Runs all active Global Loot Modifiers on generatedLoot in manifest order. */
+    /** Runs all active Global Loot Modifiers on generatedLoot in descending priority order. */
     public static ObjectArrayList<ItemStack> applyModifiers(ObjectArrayList<ItemStack> generatedLoot, LootContext context) {
-        var mods = state().modifiers;
-        if (mods.isEmpty()) return generatedLoot;
+        var snapshot = state();
+        if (!snapshot.hasModifiers()) return generatedLoot;
+        var mods = snapshot.modifiers;
         if (IN_MODIFIERS.isBound()) throw new IllegalStateException("Recursive global loot modifier execution");
         return ScopedValue.where(IN_MODIFIERS, Boolean.TRUE).call(() -> {
             var current = generatedLoot;
-            for (var entry : mods) {
+            for (var modifier : mods.getSortedModifiers()) {
                 try {
-                    current = entry.value().apply(current, context);
+                    current = modifier.apply(current, context);
                     if (current.size() > 65536) throw new IllegalArgumentException("Excessive loot size");
                 } catch (RuntimeException e) {
-                    throw new IllegalStateException(entry.origin() + " [" + entry.id() + "]", e);
+                    throw new IllegalStateException("Failed loot modifier " + mods.getId(modifier), e);
                 }
             }
             return current;
@@ -259,34 +269,12 @@ public final class LootPacks {
     public static boolean needsBlockState(Block block) {
         if (block == null) return false;
         var st = state();
-        if (!st.modifiers.isEmpty()) return true;
+        if (st.hasModifiers()) return true;
         var key = ((IBlockExtension) block).getLootTable();
         return key.isPresent() && st.get(key.get().identifier()) != null;
     }
 
-    public static boolean bound(Block block) {
-        if (block == null) return false;
-        var key = ((IBlockExtension) block).getLootTable();
-        return key.isPresent() && state().get(key.get().identifier()) != null;
-    }
-
-    private static LootParams blockParams(BlockBreakInfo info, BlockState state, Identifier tableId) {
-        var origin = Vec3.createVectorHelper(info.x + 0.5, info.y + 0.5, info.z + 0.5);
-        var builder = new LootParams.Builder(info.world)
-                .withParameter(LootContextParams.ORIGIN, origin)
-                .withParameter(LootContextParams.BLOCK_STATE, state)
-                .withParameter(LootContextParams.TOOL, info.responsible_item_stack)
-                .withOptionalParameter(LootContextParams.BLOCK_ENTITY, info.tile_entity)
-                .withOptionalParameter(LootContextParams.THIS_ENTITY, info.responsible_entity)
-                .withOptionalParameter(LootContextParams.BLOCK_BREAK_INFO, info);
-        if (info.wasExploded()) {
-            builder.withParameter(LootContextParams.EXPLOSION_RADIUS,
-                    info.explosion != null ? info.explosion.explosion_size_vs_blocks : 1.0F);
-        }
-        return builder.create(LootContextParamSets.BLOCK);
-    }
-
-    private static LootParams blockParamsWithNullTool(BlockBreakInfo info, BlockState state) {
+    private static LootParams blockParams(BlockBreakInfo info, BlockState state) {
         var origin = Vec3.createVectorHelper(info.x + 0.5, info.y + 0.5, info.z + 0.5);
         var builder = new LootParams.Builder(info.world)
                 .withParameter(LootContextParams.ORIGIN, origin)
@@ -321,7 +309,7 @@ public final class LootPacks {
         if (key.isEmpty()) return Optional.of(List.of());
         var table = state().get(key.get().identifier());
         if (table == null) return Optional.empty();
-        var params = blockParamsWithNullTool(info, resolveState(info.block, info));
+        var params = blockParams(info, resolveState(info.block, info));
         var ctx = new LootContext.Builder(params)
                 .withRandom(new LegacyRandomSource(random.nextLong()))
                 .withQueriedLootTableId(key.get().identifier())
@@ -336,7 +324,7 @@ public final class LootPacks {
         var table = state().get(key.get().identifier());
         if (table == null) return null; // fallback to native MITE drop
         if (info.world == null || info.world.isRemote || !((BreakAccess) info).highway$claimLoot()) return 0;
-        var params = blockParamsWithNullTool(info, resolveState(block, info));
+        var params = blockParams(info, resolveState(block, info));
         var ctx = new LootContext.Builder(params)
                 .withQueriedLootTableId(key.get().identifier())
                 .create(table.getRandomSequence());
@@ -408,13 +396,13 @@ public final class LootPacks {
 
     public static int nativeBlock(Block block, BlockBreakInfo info, java.util.function.IntSupplier original) {
         var st = state();
-        if (st.modifiers.isEmpty() || info == null || info.world == null || info.world.isRemote || info.block != block
+        if (!st.hasModifiers() || info == null || info.world == null || info.world.isRemote || info.block != block
                 || (CAPTURE.isBound() && CAPTURE.get().owner == info)) {
             return original.getAsInt();
         }
         var key = ((IBlockExtension) block).getLootTable();
         var tableId = key.map(ResourceKey::identifier).orElse(null);
-        var params = blockParamsWithNullTool(info, resolveState(block, info));
+        var params = blockParams(info, resolveState(block, info));
         return collect(info.world, info, tableId, params, original,
                 stack -> block.dropBlockAsEntityItem(info, stack));
     }
@@ -468,7 +456,7 @@ public final class LootPacks {
 
     public static void nativeEntity(EntityLivingBase victim, boolean playerKill, DamageSource damage, Runnable original) {
         var st = state();
-        if (st.modifiers.isEmpty() || victim.worldObj.isRemote
+        if (!st.hasModifiers() || victim.worldObj.isRemote
                 || (CAPTURE.isBound() && CAPTURE.get().owner == victim)) {
             original.run();
             return;

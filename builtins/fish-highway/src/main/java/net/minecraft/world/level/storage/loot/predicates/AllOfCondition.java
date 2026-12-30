@@ -4,7 +4,7 @@ import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
 import net.minecraft.world.level.storage.loot.*;
-import net.minecraft.world.level.storage.loot.parameters.LootContextParam;
+import net.minecraft.util.context.ContextKey;
 
 public record AllOfCondition(List<LootItemCondition> terms) implements LootItemCondition {
     public static final MapCodec<AllOfCondition> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
@@ -20,8 +20,8 @@ public record AllOfCondition(List<LootItemCondition> terms) implements LootItemC
     }
 
     @Override
-    public Set<LootContextParam<?>> getReferencedContextParams() {
-        var set = new LinkedHashSet<LootContextParam<?>>();
+    public Set<ContextKey<?>> getReferencedContextParams() {
+        var set = new LinkedHashSet<ContextKey<?>>();
         for (var t : terms) set.addAll(t.getReferencedContextParams());
         return set;
     }

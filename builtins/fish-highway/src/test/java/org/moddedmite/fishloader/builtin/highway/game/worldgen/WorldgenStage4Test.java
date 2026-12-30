@@ -102,14 +102,14 @@ class WorldgenStage4Test {
         f.put("test/worldgen/feature/v", """
                 {"type":"minecraft:scattered_ore","target":{"type":"minecraft:matching_blocks","blocks":["rock"]},"state":"ore","size":6,"discard_chance_on_air_exposure":0.0}
                 """);
-        f.put("test/worldgen/placed_feature/v", """
-                {"feature":"test:v","placement":[
-                  {"type":"minecraft:count","count":4},
-                  {"type":"minecraft:in_square"},
-                  {"type":"minecraft:height_range","height":{"type":"uniform","min_inclusive":{"absolute":1},"max_inclusive":{"absolute":10}}}
-                ]}
+        f.put("minecraft/worldgen/biome/the_end", """
+                {"carvers":[],"has_precipitation":false,"temperature":0.5,"downfall":0.5,"effects":{"water_color":"#3f76e4"},
+                 "features":[[{"feature":"test:v","placement":[
+                   {"type":"minecraft:count","count":4},
+                   {"type":"minecraft:in_square"},
+                   {"type":"minecraft:height_range","height":{"type":"uniform","min_inclusive":{"absolute":1},"max_inclusive":{"absolute":10}}}
+                 ]}]]}
                 """);
-        f.put("minecraft/worldgen/biome/the_end", "{\"features\":[[\"test:v\"]]}");
 
         var saved = loader.capture(f.packs(), DIM);
         var stem = saved.get(WorldgenRegistries.LEVEL_STEM, DIM);
@@ -166,7 +166,7 @@ class WorldgenStage4Test {
         f.put("test/worldgen/placed_feature/m2", """
                 {"feature":"test:m2","placement":[{"type":"minecraft:fixed_placement","positions":[[3,13,3]]}]}
                 """);
-        f.put("minecraft/worldgen/biome/the_end", "{\"features\":[]}");
+        f.put("minecraft/worldgen/biome/the_end", "{\"carvers\":[],\"has_precipitation\":false,\"temperature\":0.5,\"downfall\":0.5,\"effects\":{\"water_color\":\"#3f76e4\"},\"features\":[]}");
 
         var m1Id = Identifier.parse("test:m1");
         var m2Id = Identifier.parse("test:m2");
@@ -176,7 +176,7 @@ class WorldgenStage4Test {
         try {
             // Capture snapshot with live modifier M1
             var planM1 = new BiomeEdits.Plan(List.of(new BiomeEdits.Edit(0, m1Id, true, "pack1:m1")), List.of());
-            BiomeEdits.bind(id -> id.equals(endId) ? planM1 : emptyPlan, (id, c, b) -> b);
+            BiomeEdits.bind(id -> id.equals(endId) ? planM1 : emptyPlan);
             var savedV1 = loader.capture(f.packs(), DIM);
             assertEquals(1, savedV1.biomeModifiers().size());
 
@@ -186,7 +186,7 @@ class WorldgenStage4Test {
 
             // Mutate live BiomeEdits to point to a missing feature — KEEP_EXISTING restore must stay isolated
             var brokenPlan = new BiomeEdits.Plan(List.of(new BiomeEdits.Edit(0, Identifier.parse("test:gone"), true, "packX:gone")), List.of());
-            BiomeEdits.bind(id -> id.equals(endId) ? brokenPlan : emptyPlan, (id, c, b) -> b);
+            BiomeEdits.bind(id -> id.equals(endId) ? brokenPlan : emptyPlan);
 
             var snapV1 = loader.restore(42L, WorldgenRandom.Algorithm.LEGACY, decodedV1);
             var protoV1 = ProtoChunk.generate(snapV1.createGenerator(DIM, states, palette, -64), 42L, 0, 0, states, NO_TAGS);
@@ -195,7 +195,7 @@ class WorldgenStage4Test {
 
             // NEW_CHUNKS_ONLY re-capture with M2 produces a distinct snapshot with M2 only
             var planM2 = new BiomeEdits.Plan(List.of(new BiomeEdits.Edit(0, m2Id, true, "pack2:m2")), List.of());
-            BiomeEdits.bind(id -> id.equals(endId) ? planM2 : emptyPlan, (id, c, b) -> b);
+            BiomeEdits.bind(id -> id.equals(endId) ? planM2 : emptyPlan);
             var savedV2 = loader.capture(f.packs(), DIM);
             var encodedV2 = WorldgenPacks.SavedPack.CODEC.encodeStart(JsonOps.INSTANCE, savedV2).getOrThrow();
             assertNotEquals(encodedV1, encodedV2);
@@ -210,7 +210,7 @@ class WorldgenStage4Test {
             var legacyDecoded = WorldgenPacks.SavedPack.CODEC.parse(JsonOps.INSTANCE, legacyJson).getOrThrow();
             assertTrue(legacyDecoded.biomeModifiers().isEmpty());
         } finally {
-            BiomeEdits.bind(id -> emptyPlan, (id, c, b) -> b);
+            BiomeEdits.bind(id -> emptyPlan);
         }
     }
 }

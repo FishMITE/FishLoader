@@ -1,8 +1,20 @@
 # Fish Highway 数据生成对齐 NeoForge 26.4
 
-阶段 2 正在实施。基准取工作区 `NeoForge-26.4.x`，其 `gradle.properties` 标注 Minecraft 26.4.1、NeoForm 1、Java 25。以下路径以各自仓库根目录为起点。对照时使用已打补丁的 `projects/neoforge` 和 `src`，不要拿 `projects/base` 或旧快照的文档推断行为。
+阶段 3 已按 R196 现有能力收尾。配方、独立进度和战利品表已通过注册表生成，运行时已验证合成、进度、掉落和配方优先级。第 4.4 节记录验收范围和差异。阶段 2 的 Mod 生成、校验和发布流程已接入。完整 26.4 分层与原版资源入口仍受宿主限制，未通过全量对齐验收。基准取工作区 `NeoForge-26.4.x`，其 `gradle.properties` 标注 Minecraft 26.4.1、NeoForm 1、Java 25。以下路径以各自仓库根目录为起点。对照时使用已打补丁的 `projects/neoforge` 和 `src`，不要拿 `projects/base` 或旧快照的文档推断行为。
 
 ### 实施进度
+
+- 阶段 4 已接入全局战利品修改器的逐文件生成、加载和按优先级执行。第 5.3 节记录 R196 的重载边界和世界修改器缺口。结构修改器的注册、生成和刷怪执行已接通，第 5.5 节记录宿主差异。群系刷怪列表和成本已接入环境属性，群系数据生成和网络同步使用不同的属性 Codec，详情见第 5.6 节。第 5.7 节记录气候和特殊效果字段的迁移，第 5.8 节记录高度和浮点提供器，第 5.9 节记录雕刻器，第 5.10 节记录放置修改器，第 5.11 节记录方块状态编解码，第 5.12 节记录方块状态提供器，第 5.13 节记录方块谓词，第 5.14 节记录地形计划的注册表绑定，第 5.15 节记录特征引用和执行绑定，第 5.16 节记录嵌套放置和选择器，第 5.17 节记录群系生成设置，第 5.18 节记录群系修改器注册与执行。第 5.19 节记录阶段 4 收尾审计。
+
+- 阶段 3 已移植 [RecipePrioritiesProvider](src/main/java/net/neoforged/neoforge/common/data/RecipePrioritiesProvider.java)。[RecipePriorityManager](src/main/java/net/neoforged/neoforge/common/crafting/RecipePriorityManager.java) 按包栈读取，用不可修改的 Object2IntMap 保存 ResourceKey<Recipe<?>> 对应的优先级。R196 仍把优先级与配方索引一起发布，未引入独立重载监听器。分层测试覆盖 replace、覆盖同键和负数。双端 WorldgenProbe 用生成物验证两件铜锭的匹配顺序，加载后从 example:cut_copper 切到 example:trim_copper，移除后恢复。
+- [Recipe](src/main/java/net/minecraft/world/item/crafting/Recipe.java) 已接入 DIRECT_CODEC、KEY_CODEC、CODEC、LIST_CODEC。CraftingPacks 用注册表分派标准与机器配方，合成和熔炼的规范化校验及公开同步清单也使用 DIRECT_CODEC。生成侧可通过 `event.add(Registries.RECIPE, ctx -> ...)` 注册，运行时仍由 CraftingPacks 构建索引。网络使用 R196 的公开清单，缺少各序列化器的 STREAM_CODEC。
+- [ExampleData](../../src/main/test/datagen/java/example/ExampleData.java) 通过 `event.gatherFor("example", "workshop").recipe(ExampleRecipes::new)` 注册。RecipeProvider.asBootstrap 使用单个配方注册表。RecipeOutput 委托查询和带条件的 register，RecipeOutputWrapper 保留作用域栈、独立条件包装和默认命名空间。ShapedRecipeBuilder、ShapelessRecipeBuilder 使用 HolderGetter、ItemLike、Ingredient 和 ItemStackTemplate。已删除 RecipeDefinition、CraftingDefinition、SmeltingDefinition、acceptEncoded 和临时传入 MapCodec 的接口。
+- [WorkshopRecipes](../../src/main/test/datagen/java/example/WorkshopRecipes.java) 在生成和运行时共用机器配方、两套序列化器和批量原料注册。WorldgenProbe 把生成的 cut_copper 和 trim_copper 放到 example 命名空间，以匹配优先级文件。价格和报价也取自生成包。RegistryGathererState 用 EmptyTagLookupWrapper 处理克隆时尚未绑定的标签，服务端校验标签文件。
+- [ShapedRecipe](src/main/java/net/minecraft/world/item/crafting/ShapedRecipe.java)、ShapelessRecipe 与 SmeltingRecipe 直接使用 Ingredient 和 ItemStackTemplate，运行时已移除 RecipeDefinition 依赖。数据包在加载索引时检查结果栈。ShapedRecipePattern 保留 26.4 符号解析、裁边和镜像匹配。R196 的输入保留完整网格以维持修理和余料槽位，匹配时枚举偏移。宿主保留 CraftingRecipe 原生包装、工作台等级、熔炼热量及原生子类型，未实现烹饪时间和经验。
+- R196 不使用配方解锁。已删除进度中的配方奖励、引用校验和玩家解锁记录接口。普通进度仍支持获得物品和完成合成两类触发器。
+- [LootTableProvider](src/main/java/net/minecraft/data/loot/LootTableProvider.java) 通过 SingleRegistryBootstrap 注册。LootTableSubProvider.Factory 创建子生成器，Context.accept 返回 Holder.Reference。Builder 和 Context 的条件一同写入注册表补丁。生成和运行统一使用 ContextKey 与 ContextKeySet。必需表通过前向引用校验，整组表完成绑定后检查递归、参数使用和资源引用。每张表生成 random_sequence，使用与 26.4 相同的 UTF-8 MD5 全部 128 位检查种子冲突。R196 的 LootContext 仍从世界随机源或调用方取随机数，缺少按世界持久化的 RandomSequence。子表引用仍使用键或内联表，未支持 26.4 的表集合。方块和实体子生成器缺少 FeatureFlagSet 和完整原版辅助方法。
+- [AdvancementProvider](src/main/java/net/minecraft/data/advancements/AdvancementProvider.java) 通过 event.advancement 注册，使用现有 AdvancementDefinition。父子关系在注册表收齐后检查，图标、背景、合成目标等引用沿用输出条件。已删除旧 ConditionalOutput 接口。R196 缺少 26.4 完整 Advancement、DisplayInfo、触发器注册表、伤害类型谓词等模型，无法直接编译依赖这些类型的上游源码。
+- 阶段 3 的宿主限制。旧 SimpleCookingRecipeBuilder 和 BrewingRecipeBuilder 已删除。当前直接注册 SmeltingRecipe、BrewingRecipe，R196 缺少 26.4 的烹饪时间、经验、药水注册表和容器转换体系。未实现这些 Builder、锻造、切石、方块族等依赖宿主的入口。ComponentData 暂用于战利品、流体谓词和组件注册，配方不再依赖它。第 4.2 节保留上游 Builder 清单用于后续对照。
 
 本轮范围及重构决策见[迁移范围审计](DATAGEN_SCOPE_AUDIT.md)。
 
@@ -30,8 +42,12 @@
 - 阶段 2.4 的 [DataGenerator](src/main/java/net/minecraft/data/DataGenerator.java) 与 [HashCache](src/main/java/net/minecraft/data/HashCache.java) 已移植。Cached、Uncached、PackGenerator 共用 Provider ID、顺序、重复检测和 merge。Cached 使用传入的 WorldVersion 与每个 Provider 的 SHA-1 缓存。没有调用上游静态 Bootstrap.bootStrap()，R196 的游戏注册由 Loader 负责。日志使用 System.Logger。
 - Loader 与 FishLoom 的构建协议已升到 3，包含 mainClass、registrationMain、publicationMain。生成、检查和世界夹具各有自己的工作目录。两个端通过独立 JVM 在 build/datagen-workers 下生成，runData 在两端都成功后才发布。每端有独立的 SHA-256 文件归属清单。合并规则见第 2.3 节。
 - 协议 3 的 FishLoom 生成与注册检查共用 named 游戏、运行依赖和 main 编译目录。生成额外加载 datagen 源集。临时外部 Mod 使用 R196 intermediary 映射，注册 sample:token、sample:ore 和异名物品 sample:other_ore。两端对照注册实例通过，runData、processResources、checkDataRegistration 和 checkGeneratedResources 通过。缺失的 sample:missing 使服务端任务失败，已发布产物仍通过复验。
-- DataMain 复用 DataGenerator.Uncached 的调度。R196 增加受保护的 runProviders 输出回调，按完整 Provider ID 保存并合并所属 PackOutput，引用校验不再从名称猜测子包路径。
-- 2.3、2.5、2.6 仍未完成。当前生成进程仍使用 ServiceLoader、DataMain 和既有引用检查，未执行 Cached.run()。DataGeneratorConfig 的 makeGenerator 和 runAll 尚未接管 SharedOutput 发布。仍缺完整 VanillaRegistries 分层、ServerPacksSource、客户端外置资产索引与 Pack.ResourcesSupplier。PackResources 仍缺少上游 PackLocationInfo。不要对含手写资源或另一端产物的目录执行 HashCache.purgeStaleAndWrite，它会删除所有未登记的文件。
+- 阶段 2.3 的 Mod 事件按 Loader 顺序在真实总线上派发。独立 datagen 源集仍通过 ServiceLoader 把监听器挂到所属总线。所有容器收到 GatherDataRegistryEntriesEvent，只有目标收到 GatherDataEvent.Server 或 Client。两端都注册数据包条目 Provider。主包使用 `<mod>-global`，子包使用 `<mod>-pack[n]`。
+- [RegistryGathererState](src/main/java/org/moddedmite/fishloader/builtin/highway/game/datagen/RegistryGathererState.java) 使用 SingleRegistryBootstrap 和 MultiRegistryBootstrap。自定义表从 NewDatapackRegistryEvent 的声明取 Codec。已删除事件的 `add(key, codec, bootstrap)` 和 `withConditions`，条件随 `ctx.register` 进入 `patchesWithConditions()`。gatherFor 的命名空间只对返回的收集器生效。多表请求按 R196 声明拒绝跨层组合。世界生成类型仍使用现有的生成 Codec 目录，不能直接拿 R196 运行时的群系 Codec 编码生成模型。
+- 阶段 2.5 的正式入口使用 DataGeneratorConfig.makeGenerator 和 runAll。同目录合并后执行 Cached，`--uncached` 使用 Uncached。仓库任务默认传入 `--mod example`，支持 `-PdataMod=a,b`、`-PdataFlat`、`-PdataUncached`。未指定 Mod 或请求 minecraft 时明确失败，R196 没有对应的原版生成器。FishLoom 仍使用协议 3，外部项目需指定 modId 或 dataMod。
+- [WorkerOutput](src/main/java/org/moddedmite/fishloader/builtin/highway/game/datagen/WorkerOutput.java) 按真实 PackOutput 记录归属和引用。HashCache 只清理独占的 worker 目录。R196 在哈希命中时还核对磁盘内容，避免失败或无缓存运行留下的文件与旧哈希不符。资源管理器关闭成功后才写入本端发布清单。SharedOutput 校验清单，处理双端冲突、发布和回滚。
+- 阶段 2.6 已验证仓库内 runData、checkGeneratedResources、checkWorldgenPacks。双端缓存命中时客户端 44 个文件、服务端 56 个文件，均无重写。选择 example 和 fish-highway 分目录执行 Uncached，example 的 65 个发布文件与默认合并产物逐字节一致。单测覆盖缓存命中后丢失依赖、子包、命名空间隔离、未绑定引用和发布回滚。
+- 未完成项包括上文 2.2 的 VanillaRegistries 分层、两个原版 Main、ServerPacksSource、客户端外置资产索引与 Pack.ResourcesSupplier。PackResources 仍缺少上游 PackLocationInfo。RegistryGathererState 的合并查询不能替代 DatapackRegistrySets 的两个查询，未创建空的原版层。后续章节中对应条目仍是目标。
 
 - 已接入真实游戏注册链。DeferredRegister 按 BLOCK 和 ITEM 两个事件发布，六种 `registerSimpleBlockItem` 重载使用现有 `ItemBlock`。编译包与运行时共用构造器变换。物品加入回调填充 `Item.BY_BLOCK`，允许异名物品及一个物品对应多个方块。DeferredHolder 按表和键查找真实引用，客户端表与公共表分开查询。
 - 已拆分游戏加载和注册。独立 JVM 在 Knot 内调用 `RegistryBootstrap.beginDataGeneration()`，经 `ModEntrypoints.initializeData()` 运行真实主入口和分端入口。生成分支跳过 Loader 本地配置加载、游戏资源重载、网络初始化和 setup。游戏和生成共用 `RegistryManager.postNewRegistryEvent()`、`validateRegistries()` 和 `postRegisterEvents()`。数据包表声明在公共表修改前完成。
@@ -296,8 +312,8 @@ R196 在公共冻结前确认 legacy 物品与方块事件完成，校验数组�
 
 | 生成内容 | 监听事件和方法 |
 | --- | --- |
-| 配方、解锁进度 | `GatherDataRegistryEntriesEvent.recipe(...)` |
-| 独立进度、战利品表 | 同一事件的 `advancement(...)`、`lootTable(...)` |
+| 配方 | `GatherDataRegistryEntriesEvent.recipe(...)` |
+| 独立进度、战利品表 | 同一事件的 `advancement(...)`、`lootTable(...)`。需要指定必需表时用 `add(Registries.LOOT_TABLE, new LootTableProvider(...))` |
 | 世界生成、群系修改器、结构修改器 | 同一事件的 `add(...)`，使用实际注册键 |
 | 全局战利品修改器、配方优先级、标签和数据映射 | `GatherDataEvent.Server.addProvider(...)` |
 | 模型、粒子描述、图集来源、语言和声音定义 | `GatherDataEvent.Client.addProvider(...)` |
@@ -337,23 +353,25 @@ static void client(GatherDataEvent.Client event) {
 | `RecipePrioritiesProvider` | `Recipe Priorities` |
 | `GlobalLootModifierProvider` | `Global Loot Modifiers : <modid>` |
 
-## 4. 配方、解锁进度和优先级
+## 4. 配方、独立进度和优先级
 
 ### 4.1 配方必须进入注册表
 
-当前 [RecipeProvider](src/main/java/net/minecraft/data/recipes/RecipeProvider.java) 直接写文件，`RecipeOutput` 接收 Fish 的 `RecipeDefinition` 或已编码的 JSON。这样其他 bootstrap 无法按注册键查到配方，解锁进度也没有统一的生成入口。整体替换这条路径。
+[RecipeProvider](src/main/java/net/minecraft/data/recipes/RecipeProvider.java) 通过注册表生成。其他 bootstrap 可以按注册键查到配方，统一由 DatapackBuiltinEntriesProvider 写盘。
 
-- `net.minecraft.data.recipes.RecipeProvider` 为抽象类。两个受保护构造器都接收 `BootstrapContext<Recipe<?>>` 和 `BootstrapContext<Advancement>`，第二个还接收可空的 `String defaultModId` 与 `ICondition... conditions`。保留受保护字段 `output`、`advancementOutput` 和无参 `buildRecipes()`。补齐基准辅助方法、方块族、配方书分类和所需查询，包括 `Registries.TRIM_PATTERN`。
-- `DatapackRegistryGatherer.recipe(BiFunction<BootstrapContext<Recipe<?>>, BootstrapContext<Advancement>, ? extends RecipeProvider>)` 调用 `RecipeProvider.asBootstrap`。一次 `MultiRegistryBootstrap` 同时请求 `Registries.RECIPE` 和 `Registries.ADVANCEMENT`。先让两个上下文互相可见，再执行构建，最后统一解析引用。
-- `RecipeOutput` 继承 `BootstrapContextAccess` 和 `net.neoforged.neoforge.common.extensions.IRecipeOutputExtension`。保留三参数 `accept`、带条件的四参数形式和 `advancement()`。核心参数为 `ResourceKey<Recipe<?>>`、`Recipe<?>`、可空 `AdvancementHolder` 和 `ICondition...`。配方和非空进度都注册到各自上下文，携带同一组条件。
+R196 与 26.4 的明确差异是配方不需要解锁。生成配方只用 `Registries.RECIPE`。独立进度可以用 `minecraft:recipe_crafted` 记录合成行为，完成进度不会改变可用配方。旧数据包中的 `rewards.recipes` 需要移除。
+
+- `RecipeProvider` 构造器接收 `BootstrapContext<Recipe<?>>`，另一个重载增加可空的 `String defaultModId` 与 `ICondition... conditions`。保留受保护字段 `output` 和无参 `buildRecipes()`。
+- `DatapackRegistryGatherer.recipe(...)` 通过 `RecipeProvider.asBootstrap` 注册单个配方注册表的 bootstrap。
+- `RecipeOutput` 通过 `accept(ResourceKey<Recipe<?>>, Recipe<?>, ICondition...)` 将配方和条件一起注册，保留上下文查询和作用域包装。
+
 - 标准及自定义配方通过 `BuiltInRegistries.RECIPE_SERIALIZER` 与 `Recipe.DIRECT_CODEC` 分派。区分 `Recipe.CODEC` 的 Holder 引用、`KEY_CODEC`、`LIST_CODEC` 和网络 `STREAM_CODEC`。删除 `acceptEncoded`、临时传入 MapCodec 的输出重载、`ComponentData` 与基于 `RecipeDefinition` 的生成路径。同步改造游戏侧 RecipeManager、同步数据及配方显示，不能再按旧 DTO 读回。
 - `net.minecraft.data.advancements.AdvancementProvider` 和 `net.minecraft.data.loot.LootTableProvider` 分别实现 `SingleRegistryBootstrap<Advancement>` 和 `SingleRegistryBootstrap<LootTable>`。对齐 `AdvancementSubProvider.Factory`、`LootTableSubProvider.Factory`、`LootTableProvider.SubProviderEntry`、`ContextKeySet` 和条件下发。原来的直接写盘示例一起删除。
 
 ```java
 final class ExampleRecipes extends RecipeProvider {
-    ExampleRecipes(BootstrapContext<Recipe<?>> recipes,
-                   BootstrapContext<Advancement> advancements) {
-        super(recipes, advancements, "example");
+    ExampleRecipes(BootstrapContext<Recipe<?>> recipes) {
+        super(recipes, "example");
     }
 
     @Override
@@ -361,42 +379,51 @@ final class ExampleRecipes extends RecipeProvider {
         var ingot = ModItems.COPPER_INGOT.get();
         shapeless(RecipeCategory.MISC, ModItems.COPPER_NUGGET.get(), 9)
                 .requires(ingot)
-                .unlockedBy("has_copper_ingot", has(ingot))
                 .save(output, "nuggets_from_ingot");
     }
 }
 ```
 
-验收时应同时得到 `data/example/recipe/nuggets_from_ingot.json` 和 `data/example/advancement/recipes/misc/nuggets_from_ingot.json`。检查奖励指向同一配方，父进度为 `minecraft:recipes/root`。在实际服务器触发条件，验证解锁结果。
+验收时应得到 `data/example/recipe/nuggets_from_ingot.json`，不生成附带进度。验证新玩家可以直接合成。
 
 ### 4.2 Builder 与上下文
 
 | 基准类型，均在 `net.minecraft.data.recipes` | 迁移要求 |
 | --- | --- |
-| `RecipeBuilder`、`RecipeCategory`、`RecipeUnlockAdvancementBuilder` | 对齐 `defaultId()`、三种 `save`、`group`、`unlockedBy`、分类目录、配方书信息和通知。需要解锁条件但未提供时失败。进度加入 `has_the_recipe`、配方奖励和 OR 要求。 |
+| `RecipeBuilder`、`RecipeCategory` | 对齐 `defaultId()`、三种 `save`、`group`、配方书分类和通知。 |
 | `ShapedRecipeBuilder`、`ShapelessRecipeBuilder` | 对齐 `HolderGetter<Item>`、`ItemLike`、`ItemStackTemplate`、`Ingredient`、标签和计数重载。校验形状、符号与原料。组件变更通过结果模板保存。 |
 | `SimpleCookingRecipeBuilder`、`SingleItemRecipeBuilder` | 覆盖 generic、smelting、blasting、smoking、campfireCooking、stonecutting。保留经验、时间、分类与结果重载。不得将不同类型统一降级成熔炼。 |
 | `BrewingProvider`、`BrewingRecipeBuilder` | 覆盖容器登记、药水 Holder、`brewingMix`、`brewingContainerTransform` 和容器转换展开。 |
 | `SmithingTransformRecipeBuilder`、`SmithingTrimRecipeBuilder`、`TransmuteRecipeBuilder` | 同步实现模板、纹饰引用、转换配方及对应序列化器和运行时行为。 |
-| `SpecialRecipeBuilder`、`CustomCraftingRecipeBuilder` | 按各自工厂和保存签名实现，包含可不生成进度的路径。不能给全部 Builder 套用同一套校验。 |
+| `SpecialRecipeBuilder`、`CustomCraftingRecipeBuilder` | 按各自工厂和保存签名实现。不能给全部 Builder 套用同一套校验。 |
 
 `net.neoforged.neoforge.common.data` 中的 `RecipeContextBuilder`、`RecipeOutputWrapper`、`ScopedRecipeOutput` 必须复现以下语义。
 
 - `output.withContext(...)` 对已有 wrapper 压栈，作用域内继续向原 `output` 写入也生效。`close()` 恢复上一层，异常退出同样恢复。`withConditions(...)` 返回独立包装，不污染后续配方。
-- 外层、内层和本次 `accept` 的条件依次合并。条件字段统一使用 `ConditionalOps.DEFAULT_CONDITIONS_KEY` 的 `neoforge:conditions`。生成器、Codec、资源加载、同步、测试资源全部移除 `fish:conditions`。
+- 外层、内层和本次 `accept` 的条件依次合并。条件字段统一使用 `ConditionalOps.DEFAULT_CONDITIONS_KEY` 的 `neoforge:conditions`。非对象值使用 `neoforge:value` 包装。
 - `RecipeBuilder.save(output)` 和 `save(output, String)` 通过 `RecipeOutputWrapper.modifyKey` 应用当前命名空间，仅保留路径。显式 `ResourceKey` 路径按基准传递。覆盖无法推导默认键、冗余默认名、嵌套 `forMod` 和 `forMod(null)`。
 
 ### 4.3 配方优先级
 
-补齐 `net.neoforged.neoforge.common.data.RecipePrioritiesProvider(PackOutput, CompletableFuture<HolderLookup.Provider>)`。从输出获取 Mod ID。覆写 `start()`，支持 `replacing()` 和 `add(Identifier|ResourceKey<Recipe>|String, int)`。这里的 `ResourceKey<Recipe>` 按本地基准原签名保留。字符串参数是当前 Mod 下的路径。
+已接入 `net.neoforged.neoforge.common.data.RecipePrioritiesProvider(PackOutput, CompletableFuture<HolderLookup.Provider>)`。从输出获取 Mod ID。覆写 `start()`，支持 `replacing()` 和 `add(Identifier|ResourceKey<Recipe>|String, int)`。这里的 `ResourceKey<Recipe>` 按本地基准原签名保留。字符串参数是当前 Mod 下的路径。
 
 输出 `data/neoforge/recipe_priorities.json`，包含 `entries` 对象，只有请求替换时写入 `replace: true`。运行时 `net.neoforged.neoforge.common.crafting.RecipePriorityManager` 遍历资源栈，遇到替换先清空，再应用当前层，交给 RecipeManager。验证同一输入的实际匹配结果。这个文件和全局战利品修改器的优先级无关。
+
+### 4.4 阶段 3 验收范围
+
+| 路径 | 结果与边界 |
+| --- | --- |
+| RecipeProvider | 已支持有序、无序合成以及转换、压缩、储存、木材和部分建筑方块辅助方法。SpecialRecipeBuilder 使用 Supplier，CustomCraftingRecipeBuilder 的工厂接收 CommonInfo 和 CraftingBookInfo。两者保存字符串 ID 时直接解析完整标识符。 |
+| 条件 | 注册键为 `neoforge:condition_codecs`。内置的 always、never、mod_loaded、registered、tag_empty、and、or、not 统一使用 neoforge 命名空间。第三方类型保留注册名。旧资源包需重新生成或更新条件字段和内置类型 ID。R196 有 FeatureFlagSet，但缺少 FeatureFlags 注册表、Codec 和世界启用状态，未注册 feature_flags_enabled。 |
+| 生成结果 | `runData` 和 `checkGeneratedResources` 通过。检查 60 份数据 JSON，其中有 4 条 example 配方、2 条 workshop 配方、6 张战利品表和 3 个独立进度。条件字段排在对应对象首位。战利品表的 random_sequence 与表 ID 相同，进度没有配方奖励。 |
+| 运行时 | 68 个定向单元测试和 9 个启动用例通过，覆盖双端注册、条件、重载、组件模板、实际合成、优先级切换、进度同步和战利品表。没有进行跨仓库同源码全量编译。 |
+| 未通过完整 26.4 验收的部分 | 烹饪、酿造、切石、锻造、转换配方和完整方块族仍依赖缺失的游戏类型或行为。配方网络同步沿用 R196 公开清单，独立进度使用 AdvancementDefinition，战利品子表和世界随机序列仍有上文列出的差异。配方解锁已明确排除。 |
 
 ## 5. 三类修改器
 
 ### 5.1 群系和结构
 
-删除 [ModifierData](src/main/java/net/neoforged/neoforge/common/data/ModifierData.java) 的 JSON 包装及 `fish:biome_modifier`、`fish:structure_modifier` 注册键。替换 [ModifierPacks](src/main/java/org/moddedmite/fishloader/builtin/highway/game/reload/modifier/ModifierPacks.java) 中私有类型表、特殊注册事件、旧路径扫描和手工分派。世界生成的类型依赖也要迁移，不能让 `HolderSet<Biome>` 实际包着字符串或另一种数据对象。
+已删除 ModifierData、RegisterModifierTypesEvent、私有类型表和旧路径扫描。群系和结构修改器通过各自的注册表分派，数据生成和运行时共用相同的 MapCodec。
 
 | 职责 | 群系 | 结构 |
 | --- | --- | --- |
@@ -431,6 +458,160 @@ final class ExampleRecipes extends RecipeProvider {
 - `net.neoforged.neoforge.common.loot` 下对齐 `IGlobalLootModifier`、`LootModifier.codecStart`、`LootModifier.apply`、`doApply`、`priority()`、`AddTableLootModifier` 和 `LootModifierManager`。使用 `NeoForgeRegistries.GLOBAL_LOOT_MODIFIER_SERIALIZERS` 的有界 MapCodec 表。优先级默认 `1000`，数值高的先运行，同分顺序未定义。支持 `getSortedModifiers()`、`getId(...)`、`getModifier(...)`。
 - `neoforge:add_table` 通过当前 LootContext 查找子表，使用原始掉落路径和堆叠拆分逻辑。子表不能再次触发全局链，追加结果需要能被后续修改器处理。
 - 一并删除 `GLM_INDEX`、索引合并、旧资源、Gradle 打包匹配、诊断及测试中的清单假设。验证只提供单个条目即可生效，覆盖包可以覆盖同 ID 条目。
+
+### 5.3 阶段 4 的实现边界
+
+[GlobalLootModifierProvider](src/main/java/net/neoforged/neoforge/common/data/GlobalLootModifierProvider.java) 使用输出所属模组和条件 Codec。同名键由后一次 add 覆盖。已移除索引、replace 入口和条件数组。旧包需要移除索引文件，多条件使用 `condition` 下的 `minecraft:all_of`。序列化器表与键都限定为 `MapCodec<? extends IGlobalLootModifier>`。NeoForgeRegistries 的包名不变，声明移到能引用游戏类型的 main 源集。API 源集提前使用的条件、附件和 HolderSet 注册表由 SharedRegistries 持有，两侧使用相同实例。
+
+[LootPacks](src/main/java/org/moddedmite/fishloader/builtin/highway/game/loot/LootPacks.java) 先建立本轮战利品表、谓词和物品修改器注册表，再用合并后的 lookup 解码全局修改器。ModifierPacks 收集同路径的最终文件及来源，最高层条件为假时屏蔽下层。[LootModifierManager](src/main/java/net/neoforged/neoforge/common/loot/LootModifierManager.java) 保存双向映射与降序列表，随整轮 GameData 发布。解码失败保留上一轮数据。R196 仍缺少上游 SimpleJsonResourceReloadListener 和独立的 LOOT_MODIFIERS_KEY 监听器接入，堆叠拆分使用宿主版本。
+
+[LootChecks](../../src/main/test/probes/java/smoke/LootChecks.java) 对铜矿元数据 2 验证优先级 1500 的 add_table 先产出一组 3 个铜粒，引用独立谓词的第三方修改器以优先级 500 追加 1 根木棍。元数据 3 单独验证默认优先级的第三方修改器。打包检查要求存在逐项文件且不存在旧索引。
+
+[WorldgenRegistries](src/main/java/org/moddedmite/fishloader/builtin/highway/game/worldgen/WorldgenRegistries.java) 的 CARVER 已保存 WorldCarver。PLACED 已保存 PlacedFeature，编译结果由 BoundPlacement 持有。Biome.CODEC、Biome.LIST_CODEC 和 Structure.CODEC 已接入现有宿主类型。群系生成设置已接入放置特征的 HolderSet，修改器通过 ModifiableBiomeInfo 构建当轮结果。
+
+### 5.4 已接入的刷怪模型
+
+[MobSpawnSettings](src/main/java/net/minecraft/world/level/biome/MobSpawnSettings.java) 和 [MobSpawnSettingsBuilder](src/main/java/net/neoforged/neoforge/common/world/MobSpawnSettingsBuilder.java) 使用 26.4 的类别、带权列表、数量提供器和费用模型。未定义类别与已定义的空列表意义不同。MobSpawnCost 构造器的参数顺序是 energyBudget、charge。MISC 对应的猪从已注册的 minecraft:pig 取得。Weighted 的网络编解码使用 R196 的 StreamCodec.IO。MobCategory 未接入 FML 枚举扩展。
+
+内置注册表 minecraft:int_provider_type 注册 constant、uniform、biased_to_bottom、very_biased_to_bottom、clamped、weighted_list、clamped_normal、trapezoid。群系和结构的 add_spawns 使用 WeightedList<SpawnerData>，单项可直接编码为对象。count 使用 IntProviders.CODEC，固定值写整数。刷怪、清除类别和刷怪成本类型 ID 统一使用 neoforge 命名空间。结构的 add_spawns 不再接收 bounding_box。
+
+R196 的 SpawnListEntry 只能表达固定数量和均匀区间，沿用宿主的 1 至 128 数量限制。其他分布可以由 IntProviders 编解码，转换到原生刷怪表时明确拒绝，不能取上下界替代其采样语义。[ReloadChecks](../../src/main/test/probes/java/smoke/ReloadChecks.java) 检查原生刷怪表、费用字段、构建器副本和不支持的分布导致的重载回滚。
+
+### 5.5 结构修改器的运行边界
+
+[WorldgenData](../../src/main/test/datagen/java/example/WorldgenData.java) 从 BootstrapContext 查询结构和实体 Holder，通过 NeoForgeRegistries.Keys.STRUCTURE_MODIFIERS 注册 AddSpawnsStructureModifier。生成路径为 `data/example/neoforge/structure_modifier/post_pigs.json`。已删除 ModifierData.STRUCTURE、registerStructure 和旧目录的扫描逻辑。第三方序列化器通过 DeferredRegister 注册到 STRUCTURE_MODIFIER_SERIALIZERS。
+
+[DatapackRegistries](src/main/java/org/moddedmite/fishloader/builtin/highway/game/reload/DatapackRegistries.java) 在结构和结构标签绑定后解码修改器。26.4 用 worldRegistry。R196 的结构本身随重载重建，因此使用 reloadableRegistry 让修改器与结构的 Holder 在同一轮更新。修改器和结构都不向客户端同步。失败时上一轮继续生效。
+
+[StructureRules](src/main/java/org/moddedmite/fishloader/builtin/highway/game/worldgen/modifier/StructureRules.java) 按注册顺序对每个结构调用 ModifiableStructureInfo.applyStructureModifiers，在五个阶段完成后将刷怪覆盖转换为原生 SpawnListEntry。移除最后一个生物会留下空覆盖，清除类别会恢复群系刷怪。默认使用结构片段范围，第三方可以修改为整个结构范围。原版沼泽小屋使用空怪物列表，模组提供非空列表时根据实际列表重新构建，并缓存最近一次结果。
+
+宿主结构由 WorldgenRegistries.Structure 和原生沼泽小屋表示。修改后的信息由当轮 StructureRules 消费。R196 的结构定义没有 26.4 的群系集合，初始设置传入空集。已保存的地形生成计划不能从刷怪重载中改写。修改器改变群系、生成阶段、地形适配或指定不支持的刷怪类别时会报错。只支持可映射到 GenerationStep.Decoration 的结构阶段。
+
+### 5.6 群系刷怪与环境属性
+
+[EnvironmentAttributeMap](src/main/java/net/minecraft/world/attribute/EnvironmentAttributeMap.java) 保存 Entry 的参数和修改器。直接填写属性值等同于 override。gameplay/natural_mob_spawns 使用 mob_spawn_settings 类型，支持 [MobSpawnSettingsModifier.overlay()](src/main/java/net/minecraft/world/attribute/modifier/MobSpawnSettingsModifier.java)。上层只替换明确列出的类别，空列表清除该类别，未列出的类别沿用下层。成本按实体类型合并。该属性不向客户端同步。
+
+[TimelineReload](src/main/java/org/moddedmite/fishloader/builtin/highway/game/reload/TimelineReload.java) 按维度、群系位置、时间轴的顺序构建服务端属性。位置层通过当前重载快照查询群系，避免持有上一轮的修改器。群系成本先由 MobSpawnSettingsBuilder 按阶段增删，再作为 overlay 应用。移除群系费用会露出下层同类费用。候选生物和附近生物分别读取所在位置的成本。R196 仍遍历已加载的生物计算刷怪预算。DFU 8 缺少 MapCodec.dispatch，AttributeTrack 在同一张表中读取可选的 modifier 和对应类型的关键帧。
+
+[BiomeRules](src/main/java/org/moddedmite/fishloader/builtin/highway/game/worldgen/modifier/BiomeRules.java) 把 R196 的 monster、animal、ambient 和 aquatic 四组原生条目转换为带权 SpawnerData，保留原列表的类别、权重和数量区间。原生空组不定义类别。移除最后一个已有条目会留下显式空组。按群系 ID 和原生群系对象缓存本轮属性。首次查询后直接改动原生列表要等下次资源重载才会生效。无法绑定实体类型或只绑定为 MISC 的原生条目会报错，以免被 SpawnerData 替换成猪。
+
+[BiomeSpawnsMixin](src/main/java/org/moddedmite/fishloader/builtin/highway/game/mixin/runtime/BiomeSpawnsMixin.java) 在主世界生成器取得查询坐标。自定义维度通过 ChunkGeneratorFactory 和 Dimensions.Provider 按三维坐标读取区块群系，区块不可用时查询生成器的 BiomeManager。结构覆盖优先，显式空覆盖阻止刷怪，清除覆盖后查询该位置的 NATURAL_MOB_SPAWNS。BiomeEdits 只保留地形计划。R196 其他原生生成器和直接调用 BiomeGenBase.getSpawnableList 的路径不在本次接入范围内。
+
+[GameTests.costs](../../src/main/test/mods/gametest/GameTests.java) 绑定时间轴后检查主世界生成器返回的猪群数量、空怪物列表、继承的费用和解除绑定后的恢复。维度属性在解码时检查宿主可表示的刷怪配置，时间轴在注册表校验时逐帧检查，避免发布不可执行的数量分布。
+
+[WorldgenRegistries.Biome](src/main/java/org/moddedmite/fishloader/builtin/highway/game/worldgen/WorldgenRegistries.java) 的 attributes 使用 EnvironmentAttributeMap.CODEC_ONLY_POSITIONAL。不能按位置取值的属性会导致数据包加载失败。[WorldgenData](../../src/main/test/datagen/java/example/WorldgenData.java) 生成的 example:karst 包含雾色和带权猪群。[WorldgenMod](../../src/main/test/mods/worldgen/WorldgenMod.java) 在 FMLCommonSetupEvent 读取示例包，此时环境属性、实体类型和数量提供器已注册。地形修改保留原始属性。[Biome.NETWORK_CODEC](src/main/java/net/minecraft/world/level/biome/Biome.java) 同步气候、特殊效果和允许同步的环境属性，省略刷怪表、特征与雕刻器。
+
+服务端按注册表中声明的属性创建位置层，重载成功后重新收集属性键。原生群系投影从 R196 的刷怪列表构建初值。数据包群系没有声明 natural_mob_spawns 时从空设置开始。声明 overlay 时，按 26.4 的 ModifiableBiomeInfo.Builder 使用参数中的刷怪设置作为初值，未定义的类别继承维度层。直接赋值为 override 时保留整份设置，群系刷怪和成本修改器不会将它改写为 overlay。运行时计算与注册表原始值分开，保存和生成不会把修改器效果写回原始定义。位置层按单点采样，未实现空间插值。
+
+### 5.7 群系气候和特殊效果
+
+数据包的 worldgen/biome 条目必须提供 has_precipitation、temperature、downfall、effects.water_color、features 和 carvers。temperature_modifier 默认是 none。缺少必填字段的旧条目需要重新生成，读取旧存档内嵌的同类定义也受此限制。R196 的原生群系仍使用宿主投影，降水取 hasRainfall() 或 getEnableSnow()，基础温度、降水量和水色分别取 temperature、rainfall 和 waterColorMultiplier。原生水色乘数与现代水色的渲染含义有差异。
+
+[Biome](src/main/java/net/minecraft/world/level/biome/Biome.java) 使用 26.4 的 ClimateSettings、TemperatureModifier 和 Precipitation。冻结区域和雪线计算复用宿主的 SimplexNoise、NoiseStack 和 WorldgenRandom，按查询位置与海平面计算，不缓存温度。[BiomeSpecialEffects](src/main/java/net/minecraft/world/level/biome/BiomeSpecialEffects.java) 读取水色、草色、树叶和干树叶颜色覆盖，以及 none、dark_forest、swamp 三种草色修改器。STRING_RGB_COLOR 接受六位十六进制、整数和三个浮点分量，输出 #rrggbb。宿主没有接入 FML 枚举扩展。
+
+[WorldgenData](../../src/main/test/datagen/java/example/WorldgenData.java) 使用 ClimateSettingsBuilder 和 BiomeSpecialEffectsBuilder 构建示例群系。example:karst 使用 frozen 温度修改器并覆盖草色。[ChunkGeneratorFactory](src/main/java/org/moddedmite/fishloader/builtin/highway/game/dimensions/ChunkGeneratorFactory.java) 在自定义维度投影高度按数据群系 ID 查询基础温度和降水量。缺少注册表条目时沿用原生投影数据。原生天气、结冰积雪和客户端着色路径尚未替换。
+
+BiomeGenerationSettings 和 PlacedFeature 已接入，群系各部分的修改由 ModifiableBiomeInfo 统一构建。
+
+### 5.8 高度和浮点提供器
+
+[HeightProvider](src/main/java/net/minecraft/world/level/levelgen/heightproviders/HeightProvider.java) 与 HeightProviderType 使用 minecraft:height_provider_type 分派 constant、uniform、biased_to_bottom、very_biased_to_bottom、trapezoid 和 weighted_list。常量直接编码成垂直锚点。独立地形编译与游戏启动共用同一个注册表实例。已删除 HeightProviderData 和 WorldgenPacks.height 手写分派。洞穴、峡谷和 HeightRangePlacement 持有 HeightProvider，运行时直接使用解码后的实例。
+
+[VerticalAnchor.Context](src/main/java/net/minecraft/world/level/levelgen/VerticalAnchor.java) 包含 minY、height 和 seaLevel，支持 absolute、above_bottom、below_top 和 relative_to_sea_level。密度梯度、地表规则、放置高度、方块谓词及雕刻器都按生成设置解析锚点。密度图按三个字段共同缓存。R196 的生成器接口没有统一的 getSeaLevel，构建管线时从噪声设置传入海平面。独立放置含高度采样的特征时需通过 PlacementContext.wrap 提供上下文。
+
+[FloatProviders](src/main/java/net/minecraft/util/valueproviders/FloatProviders.java) 使用 minecraft:float_provider_type 分派 constant、uniform、clamped_normal、trapezoid，支持按允许范围校验。
+
+### 5.9 雕刻器和区块掩码
+
+[WorldCarver](src/main/java/net/minecraft/world/level/levelgen/carver/WorldCarver.java) 使用 DIRECT_CODEC 分派类型，CODEC 和 LIST_CODEC 分别读取 Holder 和 HolderSet。WorldCarverTypes 注册 cave 和 canyon。独立地形编译与游戏共用雕刻器、浮点和整数提供器的类型注册表。自定义雕刻器直接向 BuiltInRegistries.CARVER_TYPE 注册 MapCodec。数据生成、存档地形计划和服务端重载均使用 Registries.CARVER。已删除 CarverData、WorldgenTypes.Carver 和 Dimensions.registerCarver。旧配置缺少 26.4 必填字段时需要重新生成，存档内嵌配置也受影响。
+
+CaveWorldCarver 和 CanyonWorldCarver 使用 26.4 的参数、随机采样和隧道算法。ChunkPos 提供雕刻所需的区块和方块坐标换算。[WorldgenPipeline](src/main/java/org/moddedmite/fishloader/builtin/highway/game/worldgen/scheduler/WorldgenPipeline.java) 按 X、Z 顺序遍历以目标区块为中心的 17×17 个来源区块，在每个来源区块中按雕刻器索引重设种子。CarvingMask 用区块内 X、Z 和世界 Y 寻址。掩码下界取生成范围与物理范围交集的最低 Y 加一，上界取最高 Y 减七。内置椭球雕刻排除下界，包含上界。
+
+R196 没有区块升级与 Blender 过滤流程，沿用新生成区块的顶部保护范围。最终方块写入和不可雕刻方块保护仍由 ChunkTerrainBuilder 负责。已保存的生成计划继续独立于服务端重载。群系条目中的 carvers 已通过 WorldCarver.LIST_CODEC 接入 HolderSet。
+
+### 5.10 放置修改器
+
+[PlacementModifierTypes](src/main/java/net/minecraft/world/level/levelgen/placement/PlacementModifierTypes.java) 按 26.4 的顺序注册全部 18 个内置类型。PlacementModifier.CODEC 通过 minecraft:worldgen/placement_modifier_type 分派。数据生成、地形加载和自定义类型注册共用同一组 MapCodec。自定义类型通过 RegisterEvent 或 DeferredRegister 注册，直接实现 modify、modifyXzDomain 和 codec。删除 PlacementModifierData、PlacementModifierTypes.Definition、Dimensions.registerPlacementModifier 以及 WorldgenPacks 的 JSON 分派。旧 fish:offset 和 xz_spread、y_spread 配置需重新生成。minecraft:offset 分别从 x、y、z 三个 IntProvider 采样。
+
+[FeaturePlacer](src/main/java/net/minecraft/world/level/levelgen/placement/FeaturePlacer.java) 使用 BlockPos，按 26.4 的位置栈和修改器索引栈遍历。地形装饰调用 placeWithBiomeCheck，独立调用 place 遇到 BiomeFilter 会报错。随机分支中的谓词随地形计划绑定，存档缺失类型检查也遍历这些分支。水平范围使用 fish-resource 的 InclusiveRange。
+
+宿主差异仍集中在执行上下文。R196 用 GenerationRegion、BlockInfo 和群系集合提供方块、流体、高度图和群系查询。环境扫描及方块谓词过滤仍依赖 BlockPredicateData 和宿主状态解析器。逐层放置使用宿主的流体判定，MOTION_BLOCKING_NO_LEAVES 暂时和 MOTION_BLOCKING 共用判定。直接创建含谓词的 PlacedFeature 需提供已绑定的谓词，数据包加载时由 WorldgenPacks 完成绑定。
+
+26.4 的 PlacedFeature.feature 是 Holder<Feature>。R196 使用 Holder<FeatureData>，执行前还要解析方块状态、模板、处理器和子特征。PlacedFeature 的四种 Codec 已接入，群系生成设置已使用 LIST_OF_LISTS_CODEC，详见第 5.16 和 5.17 节。
+
+26.4 的 FeatureTypes 注册 59 个类型，R196 当前声明其中 18 个。即使标识符一致，字段也有差异。以 simple_block 为例，26.4 使用 BlockStateProvider.CODEC 读取 to_place，现有实现读取 state。矿石另需 RuleTest、BulkSectionAccess 等能力，树木另需 TrunkPlacer、FoliagePlacer 和 FeatureSize。
+
+### 5.11 方块状态编解码
+
+[BlockState](src/main/java/net/minecraft/world/level/block/state/BlockState.java) 的 FULL_CODEC 按方块注册表的 id 分派。StateDefinition.propertiesCodec 按属性名排序，用 Property.valueCodec 逐项构建状态，缺失或无效的值回退到方块注册的默认值。CODEC 还允许用方块标识符表示默认状态。R196 的状态是值对象，编码时按值比较。没有状态定义的原生方块仅能表示 metadata 0，编码其他 metadata 会报错，避免丢失状态。
+
+独立地形编译时尚未绑定游戏方块，BlockStateData 保留标识符和属性名值。超平坦层、地形材料和特征共用这个引用格式。完整 JSON 改为 `{"id":"test:pillar","properties":{"axis":"y"}}`。旧 JSON 和含旧格式的地形计划需要重新生成。结构 NBT 调色板仍读取 Name 和 Properties。宿主地形加载时仍会严格拒绝未知属性和值，和游戏 BlockState.FULL_CODEC 的默认值回退有差异。
+
+### 5.12 方块状态提供器
+
+[BlockStateProvider](src/main/java/net/minecraft/world/level/levelgen/feature/stateproviders/BlockStateProvider.java) 通过 BLOCK_STATE_PROVIDER_TYPE 注册表按 type 分派 MapCodec。DIRECT_CODEC 用 xor 区分完整方块状态和带 type 的提供器，简单提供器写成完整方块状态。CODEC 使用 RegistryCodecs.holder，字符串引用 BLOCK_STATE_PROVIDER 注册表条目。例子中 example:stone 生成 {"id":"minecraft:stone"}，example:copy_stone 生成 {"type":"minecraft:copy_properties","source":"example:stone"}。启动加载先把待绑定的注册表加入查询上下文，同一注册表内可以前向引用。重载后引用应指向新一批条目。
+
+[BlockStateProviderTypes](src/main/java/net/minecraft/world/level/levelgen/feature/stateproviders/BlockStateProviderTypes.java) 按 26.4 顺序接入 copy_properties、dual_noise、noise、noise_threshold、random_block、randomized_int、rotated、rule_based、simple 和 weighted。randomized_int 利用 R196 IntegerProperty 连续取值的约束检查两个端点。rotated 使用 AXIS、FACING 和 HORIZONTAL_FACING。提供器从 RegionView<BlockState> 读取现有方块，宿主没有 LevelAccessor。rule_based 使用第 5.13 节的 BlockPredicate。
+
+数据生成和服务端动态注册表已经使用新提供器。独立地形计划还在使用 BlockStateProviderData、TerrainStateSampler 和 RuleBasedSampler，旧特征字段里的字符串仍代表方块。第 5.14 节已解决计划保存和恢复时的提供器引用。特征执行仍需随 Feature 字段一起切换。
+
+### 5.13 方块谓词
+
+[BlockPredicateType](src/main/java/net/minecraft/world/level/levelgen/blockpredicates/BlockPredicateType.java) 在 minecraft:block_predicate_type 注册 14 个类型。BlockPredicate.CODEC 按 type 分派。matching_blocks 和 matching_fluids 使用 HolderSet，matching_block_tag 使用 TagKey。matching_biomes 将区域返回的群系标识符与 Holder 键比较。流体的 source 和 level 来自 R196 FluidState。solid 和 replaceable 取宿主材质属性，高度与群系查询依赖 PlacementContext。volume_match 校验每轴偏移和上下界，按 X、Z、Y 顺序遍历闭区间。
+
+[RuleBasedStateProvider](src/main/java/net/minecraft/world/level/levelgen/feature/stateproviders/RuleBasedStateProvider.java) 按声明顺序检查规则。命中后若 then 没有返回状态则继续，所有规则都未提供状态时采样 fallback。无结果时 getOptionalState 返回 null，getState 返回原处方块。示例 example:clear_column 检查当前位置和上方是否均为空气，命中后引用 example:stone。
+
+缺少按面支撑、方块存活和实体碰撞查询，新注册表未接入 has_sturdy_face、would_survive 和 unobstructed。独立地形计划仍用 TerrainPredicate 和 BlockPredicateData。旧包使用 has_sturdy_face 时会在解码阶段报错。放置修改器的临时绑定表需等地形计划能解析游戏方块及标签后删除。单独编译时使用的 example:air 等地形标识符不一定存在于 BLOCK 注册表。
+
+### 5.14 地形计划的注册表绑定
+
+[WorldgenPacks](src/main/java/org/moddedmite/fishloader/builtin/highway/game/worldgen/WorldgenPacks.java) 将 worldgen/block_state_provider 纳入地形计划。完成包优先级和条件过滤后，RegistryBuilder 按入选的键预先创建所有地形注册表。解码时共用 RegistryOps，先查本次计划的注册表，再查内置注册表。所有条目注册完成后绑定标签并冻结。前向引用可以直接取得 Holder，缺失引用在发布前报错。保存的仍是入选文件和标签，恢复时重新绑定。读取维度布局所需的 LEVEL_STEM、DIMENSION_TYPE 和 SETTINGS 保留独立读取路径，以便在模组缺失时判断维度是否应离线。
+
+[VerifyWorldgen](../../src/main/test/datagen/java/example/VerifyWorldgen.java) 验证 copy_stone 引用稍后注册的 stone、覆盖 stone 后原计划仍指向石头、存档经过 JSON 往返后恢复原引用、缺失引用不替换已发布计划。启动前另检查内联提供器和组合谓词中缺失的类型。自定义类型的私有字段由其自身 Codec 校验。
+
+这里保存了提供器注册表，旧 FeatureData 的执行路径仍需接入该注册表。26.4 的 SimpleBlockFeature 还依赖 canSurvive、双格植物、苔藓地毯和 scheduleTick。DiskFeature 需要可选状态采样和 markAboveForPostProcessing。R196 的 GenerationRegion 只有方块读写和范围查询，缺少这些行为时不能宣称相关特征完整对齐。
+
+### 5.15 特征引用和执行绑定
+
+[PlacedFeature](src/main/java/net/minecraft/world/level/levelgen/placement/PlacedFeature.java) 通过 RegistryCodecs.holder 读取 feature。引用形式解析为当前快照的 Holder.Reference，内联对象解析为 Holder.Direct。数据生成用 ctx.lookup 获取特征引用。保存计划时仍写入原始入选文档，恢复时重新绑定。缺失的放置引用在解码时失败。
+
+[WorldgenPacks.FeatureBinding](src/main/java/org/moddedmite/fishloader/builtin/highway/game/worldgen/WorldgenPacks.java) 直接编译注册表返回的对象，按对象身份复用结果并检测循环。18 种内置特征和旧方块状态提供器不再从原始文档二次解析。树木组件类型、数值类型和范围检查保留在解码或绑定阶段。自定义特征仍由原有 Definition 编译，解析其自定义字段时可访问当前快照的 RegistryOps。
+
+### 5.16 嵌套放置和选择器
+
+PLACED 注册表使用 PlacedFeature.DIRECT_CODEC。CODEC 读取单个放置特征，LIST_CODEC 读取集合或标签，LIST_OF_LISTS_CODEC 保留分步列表。加载时允许前向引用，在注册表冻结前绑定放置特征标签。生成示例 example:marker_sequence 引用 example:marker 对应的放置特征。getFeatures() 按声明顺序递归列出所有分支，保留重复引用。
+
+SequenceFeature、SimpleRandomSelectorFeature、RandomSelectorFeature 和 WeightedRandomSelectorFeature 的子项及植被斑块的 vegetation_feature 都引用 PlacedFeature。每个子项从传入的原点执行自己的修改器。序列遇到失败立即停止，已写入的方块保留。普通随机选择器逐项检验 chance，全部未命中才执行 default。加权列表为空时返回失败。嵌套放置不继承顶层群系检查。
+
+R196 在 FeatureBinding 中把 PlacedFeature 编译为 BoundPlacement，复用同一快照内的绑定结果，拒绝循环引用。组合特征的 MapCodec 仍由 FeatureData 分派，叶子特征和自定义类型仍依赖宿主的编译路径。26.4 的 Feature 类型注册和 WorldGenLevel 执行接口尚未整体接入。
+
+### 5.17 群系生成设置
+
+[BiomeGenerationSettings](src/main/java/net/minecraft/world/level/biome/BiomeGenerationSettings.java) 使用 WorldCarver.LIST_CODEC 读取 carvers，使用 PlacedFeature.LIST_OF_LISTS_CODEC 读取 features。两项都必须提供，无内容时写空数组。每个生成步骤可以引用标签或使用列表，空步骤保留原有序号。网络 Codec 不传输生成设置，接收端使用 EMPTY，R196 原生群系投影以 EMPTY 为初值。
+
+datagen 使用 Builder 从当前注册表解析键，PlainBuilder 可直接添加 Holder。加载时先绑定标签，执行时从 Holder 取得雕刻器和放置特征。hasFeature 只查询顶层放置特征。存档恢复前的类型检查也扫描内联雕刻器、特征和放置修改器。
+
+[BiomeGenerationSettingsBuilder](src/main/java/net/neoforged/neoforge/common/world/BiomeGenerationSettingsBuilder.java) 从原始设置复制可修改的列表，每轮按阶段应用修改。独立维度通过 BiomeEdits.Plan 保存已命名条目的增删。R196 未接入 26.4 的骨粉催生执行链路，本阶段省略 getBoneMealFeatures 和对应的标签缓存。
+
+### 5.18 群系修改器注册与执行
+
+[BiomeModifier](src/main/java/net/neoforged/neoforge/common/world/BiomeModifier.java) 提供 DIRECT_CODEC、REFERENCE_CODEC 和 LIST_CODEC。[BiomeModifiers](src/main/java/net/neoforged/neoforge/common/world/BiomeModifiers.java) 提供第 5.1 节列出的八种内置实现。第三方通过 DeferredRegister 向 NeoForgeRegistries.Keys.BIOME_MODIFIER_SERIALIZERS 注册 MapCodec。[WorldgenData](../../src/main/test/datagen/java/example/WorldgenData.java) 使用 NeoForgeRegistries.Keys.BIOME_MODIFIERS 注册 AddFeaturesBiomeModifier，输出 data/example/neoforge/biome_modifier/plain_ore.json。旧路径和旧类型 ID 不再读取。
+
+[DatapackRegistries](src/main/java/org/moddedmite/fishloader/builtin/highway/game/reload/DatapackRegistries.java) 在启动和重载时先预留特征、放置特征、雕刻器、群系和结构的键，绑定条目及标签后解码修改器。R196 每轮重载重建这些注册表。修改器与目标使用同一轮的 Holder。缺失目标会导致本轮加载失败。
+
+[ModifiableBiomeInfo](src/main/java/net/neoforged/neoforge/common/world/ModifiableBiomeInfo.java) 缓存原始信息和执行五个阶段后的结果。同一个群系实例只执行一次。数据包编码读取原始值，运行时和网络编码读取修改结果。网络仍排除生成设置和服务端刷怪属性。测试模组 example:cool_biome 通过自定义序列化器修改气温，重载后从原始温度重新计算。
+
+本地 26.4 源码中的 AddSpawnCostsBiomeModifier 和 RemoveSpawnCostsBiomeModifier 只判断阶段，没有调用 biomes.contains。这里保留该行为。两者要求提供 biomes，但会对所有可修改刷怪设置的群系执行。
+
+R196 的独立维度仍冻结创建时的生成计划。BiomeRules 比较修改前后的结果，将具名特征和雕刻器的增删写入计划，原生矿物沿用 NativeOre。计划无法表达新增或移除内联对象，遇到这类修改会报错。单纯重排与重复次数不在计划支持范围内。原生渲染和天气仍受 R196 自身实现限制。
+
+### 5.19 阶段 4 收尾审计
+
+对照 26.4 源码和仓库内调用点，保留供模组调用的公开接口。例如 BiomeGenerationSettings.hasFeature、RemoveFeaturesBiomeModifier.allSteps 和 ModifiableStructureInfo.getModifiedStructureInfo。MobSpawnSettingsBuilder.disablePlayerSpawn 与本地 26.4 一致，只返回构建器本身，没有禁用刷怪的效果。
+
+清理宿主中没有调用方的辅助方法，合并方块掉落参数构建逻辑。ModifierPacks 只负责准备当轮战利品修改器，测试与服务端共用 prepare。生效版本由 GameData 持有。ModifierReport 直接按注册表顺序记录生效条目和来源，类型从资源文件读取。
+
+阶段 4 按 R196 可支持的范围收尾。第 5.13 至 5.18 节中的宿主限制仍然存在，尤其是按面支撑判断、独立维度的生成计划和原生群系行为。
 
 ## 6. 客户端资源
 
@@ -534,7 +715,7 @@ public void registerSounds() {
 | --- | --- | --- |
 | 1 | 保留游戏包名，落实真实游戏对象、Loader 与 Loom 分端启动、注册阶段拆分、真实 Mod 夹具 | 两端独立启动。原版、MITE、目标 Mod 和依赖 Mod 对象身份正确。组件绑定时点符合第 1.4 节。无 setup、窗口和重复注册。正常游戏启动回归通过。 |
 | 2 | RegistrySetBuilder、世界与可重载层、条件、资源管理器、生成器及子包 | 多 Mod 查询、输出过滤、跨层拒绝、前向引用、未绑定失败、子包隔离、缓存清理与两端合并通过。 |
-| 3 | 配方、进度、战利品表、配方优先级及运行时读取 | 按第 1.1 节处理 import 后同一份源码在两侧编译。对照全部 Builder 的文件、条件和失败行为，实际合成、解锁、优先级覆盖生效。 |
+| 3 | 配方、进度、战利品表、配方优先级及运行时读取 | 配方按第 4.1 节排除解锁接口，其余按第 1.1 节处理 import 后在两侧编译。对照 Builder 的文件、条件和失败行为，验证实际合成、独立进度和优先级覆盖。 |
 | 4 | 世界修改器、战利品修改器及执行路径 | 覆盖全部内置类型和各一个第三方 Codec。无索引加载、修改顺序、子表只执行一次、重建无叠加。 |
 | 5 | 模型、粒子、图集、语言、音效及客户端加载 | 使用生成的包启动实际客户端资源加载。检查引用、复合翻译、帧序、音频参数及覆盖包。 |
 | 6 | 外部 Mod、发布物、示例与旧代码清理 | 在无旧生成目录、无依赖清单的环境重复运行，比较输出、发布 API 和实际消费结果。 |

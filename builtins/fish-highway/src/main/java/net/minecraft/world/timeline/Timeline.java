@@ -26,6 +26,8 @@ import net.minecraft.world.attribute.modifier.AttributeModifier;
 import net.minecraft.world.clock.ClockManager;
 import net.minecraft.world.clock.ClockTimeMarker;
 import net.minecraft.world.clock.WorldClock;
+import net.minecraft.world.level.biome.MobSpawnSettings;
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.modifier.BiomeRules;
 
 public class Timeline {
     public static final Codec<Holder<Timeline>> CODEC = RegistryFixedCodec.create(Registries.TIMELINE);
@@ -72,6 +74,16 @@ public class Timeline {
         timelines.keySet().forEach(id -> {
             var timeline = timelines.get(id).orElseThrow();
             Holder<WorldClock> clock = timeline.value().clock();
+            var spawns = timeline.value().tracks.get(EnvironmentAttributes.NATURAL_MOB_SPAWNS);
+            if (spawns != null) {
+                try {
+                    for (var frame : spawns.argumentTrack().keyframes()) {
+                        if (frame.value() instanceof MobSpawnSettings settings) BiomeRules.validateSpawns(settings);
+                    }
+                } catch (IllegalArgumentException ex) {
+                    loadingErrors.put(timeline.unwrapKey().orElseThrow(), ex);
+                }
+            }
 
             for (ResourceKey<ClockTimeMarker> timeMarker : timeline.value().timeMarkers.keySet()) {
                 if (!timeMarkersByClock.put(clock, timeMarker)) {

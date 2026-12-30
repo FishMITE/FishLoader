@@ -1,6 +1,6 @@
 {
-  "fish:conditions": [
-    {"type":"fish:not","value":{"type":"fish:mod_loaded","modid":"highway_example"}}
+  "neoforge:conditions": [
+    {"type":"neoforge:not","value":{"type":"neoforge:mod_loaded","modid":"highway_example"}}
   ],
   "type": "absent:unsupported",
   "result": {"id":"absent:item"}

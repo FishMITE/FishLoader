@@ -1,9 +1,0 @@
-{
-  "type": "fish:remove_carvers",
-  "biomes": [
-    "probe:plain"
-  ],
-  "carvers": [
-    "probe:unused"
-  ]
-}

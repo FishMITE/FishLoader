@@ -9,12 +9,12 @@ import java.util.*;
 import java.util.function.Function;
 import net.minecraft.resources.Identifier;
 
-/** Strongly-typed block state reference supporting {@code "ns:block"} and {@code {"Name":..., "Properties":{...}}}. */
+/** Strongly-typed block state reference supporting {@code "ns:block"} and {@code {"id":..., "properties":{...}}}. */
 public record BlockStateData(Identifier name, Map<String, String> properties) {
     private static final Codec<BlockStateData> STRICT_OBJECT_CODEC = RecordCodecBuilder.create(i -> i.group(
-            Identifier.CODEC.fieldOf("Name").forGetter(BlockStateData::name),
+            Identifier.CODEC.fieldOf("id").forGetter(BlockStateData::name),
             Codec.unboundedMap(Codec.STRING, Codec.STRING)
-                    .optionalFieldOf("Properties", Map.of()).forGetter(BlockStateData::properties)
+                    .optionalFieldOf("properties", Map.of()).forGetter(BlockStateData::properties)
     ).apply(i, BlockStateData::new));
 
     private static final Codec<BlockStateData> OBJECT_CODEC = Codec.PASSTHROUGH.flatXmap(
@@ -23,7 +23,7 @@ public record BlockStateData(Identifier name, Map<String, String> properties) {
                 if (!el.isJsonObject()) return com.mojang.serialization.DataResult.error(() -> "Expected block state object");
                 var o = el.getAsJsonObject();
                 for (String key : o.keySet()) {
-                    if (!key.equals("Name") && !key.equals("Properties"))
+                    if (!key.equals("id") && !key.equals("properties"))
                         return com.mojang.serialization.DataResult.error(() -> "Unexpected field " + key + " in block state");
                 }
                 return STRICT_OBJECT_CODEC.parse(JsonOps.INSTANCE, o);

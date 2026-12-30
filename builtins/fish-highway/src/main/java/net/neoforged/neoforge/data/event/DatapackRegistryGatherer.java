@@ -1,18 +1,43 @@
 package net.neoforged.neoforge.data.event;
 
-import com.mojang.serialization.Codec;
-import java.util.function.Consumer;
-import net.minecraft.core.Registry;
+import java.util.function.Function;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Stream;
+import net.minecraft.data.loot.LootTableProvider;
+import net.minecraft.data.advancements.AdvancementProvider;
+import net.minecraft.data.advancements.AdvancementSubProvider;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.data.recipes.RecipeProvider;
 import net.minecraft.data.worldgen.BootstrapContext;
+import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.core.registries.MultiRegistryBootstrap;
+import net.minecraft.core.registries.SingleRegistryBootstrap;
+import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
-import net.neoforged.neoforge.common.conditions.ICondition;
 
 public interface DatapackRegistryGatherer {
-    <T> DatapackRegistryGatherer add(ResourceKey<? extends Registry<T>> key, Consumer<BootstrapContext<T>> bootstrap);
+    <T> DatapackRegistryGatherer add(ResourceKey<? extends Registry<T>> key, SingleRegistryBootstrap<T> bootstrap);
 
-    <T> DatapackRegistryGatherer add(ResourceKey<? extends Registry<T>> key, Codec<T> codec, Consumer<BootstrapContext<T>> bootstrap);
+    DatapackRegistryGatherer add(MultiRegistryBootstrap bootstrap);
 
-    DatapackRegistryGatherer withConditions(ResourceKey<?> entryKey, ICondition... conditions);
+    default DatapackRegistryGatherer recipe(Function<BootstrapContext<Recipe<?>>, ? extends RecipeProvider> factory) {
+        return add(Registries.RECIPE, RecipeProvider.asBootstrap(factory));
+    }
 
-    DatapackRegistryGatherer gatherFor(String modId, String... moreModIds);
+    default DatapackRegistryGatherer lootTable(LootTableProvider.SubProviderEntry subProvider, LootTableProvider.SubProviderEntry... subProviders) {
+        this.add(Registries.LOOT_TABLE, new LootTableProvider(Set.of(), createList(subProvider, subProviders)));
+        return this;
+    }
+
+    default DatapackRegistryGatherer advancement(AdvancementSubProvider.Factory subProvider, AdvancementSubProvider.Factory... subProviders) {
+        this.add(Registries.ADVANCEMENT, new AdvancementProvider(createList(subProvider, subProviders)));
+        return this;
+    }
+
+    @SafeVarargs
+    private static <T> List<T> createList(T first, T... elements) {
+        return Stream.concat(Stream.of(first), Arrays.stream(elements)).toList();
+    }
 }

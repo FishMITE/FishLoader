@@ -4,25 +4,25 @@ import java.util.*;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.world.level.storage.loot.parameters.LootContextParamSet;
+import net.minecraft.util.context.ContextKeySet;
 
 public final class ValidationContext {
     private final List<String> problems;
-    private final LootContextParamSet params;
+    private final ContextKeySet params;
     private final HolderLookup.Provider resolver;
     private final Set<ResourceKey<?>> visitedElements;
     private final String context;
     private final Map<Identifier, LootTable> inlineTables;
 
-    public ValidationContext(LootContextParamSet params, HolderLookup.Provider resolver) {
+    public ValidationContext(ContextKeySet params, HolderLookup.Provider resolver) {
         this(new ArrayList<>(), params, resolver, new LinkedHashSet<>(), "", Map.of());
     }
 
-    public ValidationContext(LootContextParamSet params, HolderLookup.Provider resolver, Map<Identifier, LootTable> knownTables) {
+    public ValidationContext(ContextKeySet params, HolderLookup.Provider resolver, Map<Identifier, LootTable> knownTables) {
         this(new ArrayList<>(), params, resolver, new LinkedHashSet<>(), "", knownTables == null ? Map.of() : knownTables);
     }
 
-    private ValidationContext(List<String> problems, LootContextParamSet params, HolderLookup.Provider resolver,
+    private ValidationContext(List<String> problems, ContextKeySet params, HolderLookup.Provider resolver,
                               Set<ResourceKey<?>> visitedElements, String context, Map<Identifier, LootTable> inlineTables) {
         this.problems = problems;
         this.params = params;
@@ -42,7 +42,7 @@ public final class ValidationContext {
         return new ValidationContext(problems, params, resolver, next, context + suffix, inlineTables);
     }
 
-    public ValidationContext setContextKeySet(LootContextParamSet nextParams) {
+    public ValidationContext setContextKeySet(ContextKeySet nextParams) {
         return new ValidationContext(problems, nextParams, resolver, visitedElements, context, inlineTables);
     }
 
@@ -60,7 +60,7 @@ public final class ValidationContext {
 
     public void validateContextUsage(LootContextUser user) {
         var missing = new LinkedHashSet<>(user.getReferencedContextParams());
-        missing.removeAll(params.getAllowed());
+        missing.removeAll(params.allowed());
         if (!missing.isEmpty()) {
             reportProblem("Parameters " + missing + " are not provided in this context (" + params + ")");
         }

@@ -2,13 +2,13 @@ package net.minecraft.world.level.levelgen.feature;
 
 import java.util.Objects;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate;
+import net.minecraft.world.level.levelgen.blockpredicates.TerrainPredicate;
 import net.minecraft.world.level.levelgen.placement.PlacementContext;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.GenerationRegion;
 
 /** Places isolated ore blocks with 26.4 air-exposure discard (no fallback rule cascade). */
-public record ScatteredOreFeature<S>(BlockPredicate<S> target, S ore, int size,
-                                     float discardOnAirExposure, BlockPredicate<S> air) implements Feature<S> {
+public record ScatteredOreFeature<S>(TerrainPredicate<S> target, S ore, int size,
+                                     float discardOnAirExposure, TerrainPredicate<S> air) implements Feature<S> {
     public ScatteredOreFeature {
         Objects.requireNonNull(target);
         Objects.requireNonNull(ore);

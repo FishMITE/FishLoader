@@ -27,6 +27,7 @@ public record SectionPos(int x,int y,int z) {
 
     public static int blockToSectionCoord(int coord) { return coord >> SECTION_BITS; }
     public static int sectionToBlockCoord(int coord) { return coord << SECTION_BITS; }
+    public static int sectionToBlockCoord(int coord, int offset) { return sectionToBlockCoord(coord) + offset; }
     public static int sectionRelative(int coord) { return coord & SECTION_MASK; }
     public static short sectionRelativePos(BlockPos pos) {
         return (short)(sectionRelative(pos.getX())<<8 | sectionRelative(pos.getZ())<<4 | sectionRelative(pos.getY()));

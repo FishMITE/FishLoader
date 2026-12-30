@@ -86,7 +86,7 @@ final class CutterMenu extends AbstractContainerMenu {
             if (getAmountAsInt(0) < cost || getAmountAsInt(2) != 0) return false;
             var input = new SingleRecipeInput(getResource(0).toStack(cost));
             var match = ReloadableServerResources.current().getRecipeManager()
-                    .getRecipeFor(WorldgenMod.CUTTING, input, tile.getWorldObj());
+                    .getRecipeFor(WorkshopRecipes.CUTTING, input, tile.getWorldObj());
             if (match.isEmpty()) return false;
             var output = match.get().value().assemble(input);
             try (var tx = Transaction.openRoot()) {

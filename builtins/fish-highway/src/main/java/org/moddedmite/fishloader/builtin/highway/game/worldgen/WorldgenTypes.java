@@ -6,9 +6,7 @@ import java.util.function.Function;
 import net.minecraft.NBTTagCompound;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.chunk.ChunkGenerator;
-import net.minecraft.world.level.levelgen.carver.WorldCarver;
 import net.minecraft.world.level.levelgen.feature.FeatureTypes;
-import net.minecraft.world.level.levelgen.placement.PlacementModifierTypes;
 import net.minecraft.world.level.levelgen.structure.placement.StructurePlacement;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorTypes;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.HeightRange;
@@ -33,10 +31,6 @@ public final class WorldgenTypes<S> {
         public Identifier id() { return id; }
     }
 
-    public interface Carver {
-        MapCodec<? extends Carver> codec();
-        WorldCarver compile();
-    }
     public interface Placement {
         MapCodec<? extends Placement> codec();
         StructurePlacement compile(long seed);
@@ -52,10 +46,7 @@ public final class WorldgenTypes<S> {
     public final BiomeLibrary.Types biomes;
     public final MaterialConditionTypes conditions;
     public final FeatureTypes<S> features;
-    public final PlacementModifierTypes<S> modifiers;
     public final StructureProcessorTypes<S> processors;
-    public final InlineTypes<Carver> carvers = new InlineTypes<>("carver",
-            Set.of("minecraft:cave","minecraft:canyon"),Carver::codec);
     public final InlineTypes<Placement> placements = new InlineTypes<>("structure placement",
             Set.of("minecraft:origin","minecraft:dimension_origin","minecraft:random_spread","minecraft:concentric_rings"),Placement::codec);
     public final InlineTypes<Generator<S>> generators = new InlineTypes<>("chunk generator",
@@ -63,16 +54,15 @@ public final class WorldgenTypes<S> {
 
     public WorldgenTypes() {
         this(new DensityTypes(),new BiomeLibrary.Types(),new MaterialConditionTypes(),
-                new FeatureTypes<>(),new PlacementModifierTypes<>(),new StructureProcessorTypes<>());
+                new FeatureTypes<>(),new StructureProcessorTypes<>());
     }
 
     WorldgenTypes(DensityTypes densities,BiomeLibrary.Types biomes,MaterialConditionTypes conditions,
-                  FeatureTypes<S> features,PlacementModifierTypes<S> modifiers,StructureProcessorTypes<S> processors) {
+                  FeatureTypes<S> features,StructureProcessorTypes<S> processors) {
         this.densities = densities;
         this.biomes = biomes;
         this.conditions = conditions;
         this.features = features;
-        this.modifiers = modifiers;
         this.processors = processors;
     }
 }

@@ -1,5 +1,10 @@
 package net.minecraft.world.level.block.state;
 
+import com.mojang.datafixers.util.Either;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.MapCodec;
+import java.util.Optional;
 import net.minecraft.Block;
 import net.minecraft.resources.Identifier;
 
@@ -41,6 +46,30 @@ public record BlockState(Block block, int metadata, int extension) implements ne
     public static final BlockState AIR = new BlockState(net.minecraft.Blocks.AIR, 0);
     private static final Identifier AIR_ID = Identifier.withDefaultNamespace("air");
 
+    public static BlockState defaultState(Block block) {
+        if (block == net.minecraft.Blocks.AIR) return AIR;
+        return StateDefinition.forBlock(block) == null ? of(block, 0) : ((BlockStateAccess) block).defaultBlockState();
+    }
+
+    private static MapCodec<BlockState> stateCodec(Block block) {
+        var definition = StateDefinition.forBlock(block);
+        var state = defaultState(block);
+        if (definition == null || definition.isSingletonState()) return MapCodec.unit(state);
+        return definition.propertiesCodec().codec().lenientOptionalFieldOf("properties")
+                .xmap(properties -> properties.orElse(state), Optional::of);
+    }
+
+    public static final Codec<BlockState> FULL_CODEC = Codec.lazyInitialized(() ->
+            BLOCK.byNameCodec().dispatch("id", BlockState::getBlock, BlockState::stateCodec)
+                    .validate(state -> StateDefinition.forBlock(state.block) == null && state.metadata != 0
+                            ? DataResult.error(() -> "Cannot encode unmapped metadata for " + state.identifier())
+                            : DataResult.success(state)).stable());
+    private static final Codec<Either<Block, BlockState>> CONSTANT_OR_DISPATCH_CODEC =
+            Codec.lazyInitialized(() -> Codec.either(BLOCK.byNameCodec(), FULL_CODEC));
+    public static final Codec<BlockState> CODEC = CONSTANT_OR_DISPATCH_CODEC.xmap(
+            either -> either.map(BlockState::defaultState, state -> state),
+            state -> state.equals(defaultState(state.block)) ? Either.left(state.block) : Either.right(state));
+
     public static final StreamCodec<StreamCodec.IO, BlockState> STREAM_CODEC = StreamCodec.of((buf, state) -> {
         if (state.isAir()) {
             Identifier.STREAM_CODEC.encode(buf, AIR_ID);
@@ -79,6 +108,31 @@ public record BlockState(Block block, int metadata, int extension) implements ne
 
     public static BlockState of(Block block, int metadata) {
         return new BlockState(Objects.requireNonNull(block), metadata);
+    }
+
+    public java.util.Collection<Property<?>> getProperties() {
+        var definition = StateDefinition.forBlock(block);
+        return definition == null ? java.util.List.of() : definition.getProperties();
+    }
+
+    public boolean hasProperty(Property<?> property) {
+        return getProperties().contains(property);
+    }
+
+    public <T extends Comparable<T>> BlockState trySetValue(Property<T> property, T value) {
+        return hasProperty(property) ? setValue(property, value) : this;
+    }
+
+    public BlockState withPropertiesOf(BlockState source) {
+        BlockState result = this;
+        for (var property : source.getProperties()) {
+            if (result.hasProperty(property)) result = result.copyProperty(source, property);
+        }
+        return result;
+    }
+
+    private <T extends Comparable<T>> BlockState copyProperty(BlockState source, Property<T> property) {
+        return setValue(property, source.getValue(property));
     }
 
     public boolean isAir() { return block == net.minecraft.Blocks.AIR; }

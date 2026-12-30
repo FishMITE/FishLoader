@@ -2,7 +2,7 @@ package net.neoforged.neoforge.common;
 
 import net.minecraft.core.Holder;
 import net.minecraft.resources.Identifier;
-import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import org.moddedmite.fishloader.builtin.highway.api.SharedRegistries;
 import net.neoforged.neoforge.registries.holdersets.HolderSetType;
 
 /** Built-in holder-set registrations shared by the game and standalone data generation. */
@@ -15,6 +15,6 @@ public final class NeoForgeMod {
     public static final Holder<HolderSetType> NOT_HOLDER_SET = holderSet("not");
 
     private static Holder<HolderSetType> holderSet(String name) {
-        return NeoForgeRegistries.HOLDER_SET_TYPES.get(Identifier.fromNamespaceAndPath("neoforge", name)).orElseThrow();
+        return SharedRegistries.HOLDER_SET_TYPES.get(Identifier.fromNamespaceAndPath("neoforge", name)).orElseThrow();
     }
 }

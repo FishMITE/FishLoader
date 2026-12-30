@@ -81,7 +81,7 @@ class ServerDataReloadTest {
                 {"values":["test:hoe"]}
                 """);
         var data = write("datapacks/b/data/" + MAP, """
-                {"fish:conditions":[{"type":"fish:not","value":{"type":"fish:tag_empty","tag":"test:tools"}}],
+                {"neoforge:conditions":[{"type":"neoforge:not","value":{"type":"neoforge:tag_empty","tag":"test:tools"}}],
                  "values":{"#test:tools":4}}
                 """);
         reload(maps, true, () -> {
@@ -111,7 +111,7 @@ class ServerDataReloadTest {
         assertTrue(hoe.is(tools));
 
         Files.writeString(data, """
-                {"fish:conditions":[{"type":"fish:tag_empty","tag":"test:tools"}],"values":{"test:axe":8}}
+                {"neoforge:conditions":[{"type":"neoforge:tag_empty","tag":"test:tools"}],"values":{"test:axe":8}}
                 """);
         assertThrows(IllegalStateException.class, () -> reload(maps, true, () -> { throw new IllegalStateException("closed"); }));
         assertEquals(2, maps.version());
@@ -144,7 +144,7 @@ class ServerDataReloadTest {
         write("datapacks/a/data/" + TAG, "{\"values\":[\"test:axe\"]}");
         var custom = write("datapacks/a/data/test/tags/test/magic/basic.json", "{\"values\":[\"test:fire\"]}");
         write("datapacks/a/data/" + MAP, """
-                {"fish:conditions":[{"type":"fish:not","value":{"type":"fish:tag_empty",
+                {"neoforge:conditions":[{"type":"neoforge:not","value":{"type":"neoforge:tag_empty",
                  "registry":"test:magic","tag":"test:basic"}}],"values":{"#test:tools":7}}
                 """);
         var before = new ConditionalOps<>(JsonOps.INSTANCE, provider, ReloadConditions.beforeTags(provider, id -> false));

@@ -4,7 +4,7 @@ import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.Set;
 import net.minecraft.world.level.storage.loot.*;
-import net.minecraft.world.level.storage.loot.parameters.LootContextParam;
+import net.minecraft.util.context.ContextKey;
 import net.minecraft.world.level.storage.loot.providers.number.*;
 
 public record LootItemRandomChanceCondition(NumberProvider chance) implements LootItemCondition {
@@ -26,6 +26,6 @@ public record LootItemRandomChanceCondition(NumberProvider chance) implements Lo
         return context.getRandom().nextFloat() < p;
     }
 
-    @Override public Set<LootContextParam<?>> getReferencedContextParams() { return chance.getReferencedContextParams(); }
+    @Override public Set<ContextKey<?>> getReferencedContextParams() { return chance.getReferencedContextParams(); }
     @Override public LootItemConditionType getType() { return LootRegistries.RANDOM_CHANCE; }
 }

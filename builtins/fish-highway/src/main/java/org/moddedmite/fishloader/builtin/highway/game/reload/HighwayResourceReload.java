@@ -6,7 +6,6 @@ import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementPa
 import org.moddedmite.fishloader.builtin.highway.game.crafting.CraftingPacks;
 import org.moddedmite.fishloader.builtin.highway.game.crafting.NativeRecipes;
 import org.moddedmite.fishloader.builtin.highway.game.registry.RegistryBootstrap;
-import org.moddedmite.fishloader.builtin.highway.game.reload.modifier.ModifierPacks;
 import org.moddedmite.fishloader.builtin.highway.game.reload.modifier.ModifierReport;
 import org.moddedmite.fishloader.builtin.highway.game.resources.DataFiles;
 import org.moddedmite.fishloader.builtin.highway.game.resources.HighwayResourceManager;
@@ -68,7 +67,6 @@ public final class HighwayResourceReload {
     }
 
     public static void installGame(HighwayResourceManager resources) {
-        ModifierPacks.registerTypes();
         try {
             var maps = active;
             var game = GameData.prepare(resources, DataFiles.REPORT, null, maps.lookup, null);
@@ -239,7 +237,7 @@ public final class HighwayResourceReload {
     private final List<MappedRegistry<?>> tagged;
     private final Map<Registry<?>, TagLoader.LoadResult<?>> initial = new LinkedHashMap<>();
 
-    private static RegistryAccess.Frozen access(HolderLookup.Provider lookup) {
+    static RegistryAccess.Frozen access(HolderLookup.Provider lookup) {
         if (lookup instanceof RegistryAccess.Frozen frozen) return frozen;
         return new RegistryAccess.ImmutableRegistryAccess(lookup.listRegistries()
                 .map(r -> (Registry<?>) r).toList()).freeze();

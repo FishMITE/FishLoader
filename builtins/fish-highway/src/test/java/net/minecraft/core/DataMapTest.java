@@ -28,7 +28,7 @@ class DataMapTest {
                 {"replace":true,"values":{
                   "#example:base":3,
                   "example:fire":{"value":9,"replace":true},
-                  "example:ice":{"fish:conditions":[{"type":"fish:always"}],"fish:value":4}
+                  "example:ice":{"neoforge:conditions":[{"type":"neoforge:always"}],"neoforge:value":4}
                 },"remove":["example:air","#example:bad"]}
                 """);
         var file = FILE.parse(JsonOps.INSTANCE, json).getOrThrow();
@@ -44,7 +44,7 @@ class DataMapTest {
     @Test
     void skipBeforeDecodeAndRejectInvalidTargets() {
         var file = FILE.parse(JsonOps.INSTANCE, JsonParser.parseString("""
-                {"values":{"example:fire":{"fish:conditions":[{"type":"fish:never"}],"value":"bad"}}}
+                {"values":{"example:fire":{"neoforge:conditions":[{"type":"neoforge:never"}],"value":"bad"}}}
                 """)).getOrThrow();
         assertTrue(file.values().get(Either.right(FIRE)).isEmpty());
         for (String key : new String[]{"#bad ID", "bad ID", "example:A"})

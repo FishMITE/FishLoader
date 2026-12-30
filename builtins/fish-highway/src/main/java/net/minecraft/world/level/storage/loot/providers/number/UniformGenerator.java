@@ -6,7 +6,7 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 import net.minecraft.world.level.storage.loot.LootContext;
 import net.minecraft.world.level.storage.loot.LootRegistries;
-import net.minecraft.world.level.storage.loot.parameters.LootContextParam;
+import net.minecraft.util.context.ContextKey;
 
 public record UniformGenerator(NumberProvider min, NumberProvider max) implements NumberProvider {
     public static final MapCodec<UniformGenerator> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
@@ -35,7 +35,7 @@ public record UniformGenerator(NumberProvider min, NumberProvider max) implement
     }
 
     @Override
-    public Set<LootContextParam<?>> getReferencedContextParams() {
+    public Set<ContextKey<?>> getReferencedContextParams() {
         var set = new LinkedHashSet<>(min.getReferencedContextParams());
         set.addAll(max.getReferencedContextParams());
         return set;

@@ -1,68 +1,49 @@
 package net.minecraft.world.level.levelgen.feature.stateproviders;
 
-import java.util.List;
+import com.mojang.datafixers.util.Either;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.MapCodec;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.core.registries.codec.RegistryCodecs;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.levelgen.densityfunction.DensitySampler;
-import net.minecraft.world.level.levelgen.feature.Feature.Pos;
-import net.minecraft.world.level.levelgen.synth.Noise;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.RegionView;
+import net.minecraft.Block;
+import net.minecraft.world.level.block.state.BlockState;
 
-@FunctionalInterface
-public interface BlockStateProvider<S> {
-    S getState(RandomSource random, Pos pos);
+public interface BlockStateProvider {
+    Codec<BlockStateProvider> TYPED_CODEC = Codec.lazyInitialized(() ->
+        BuiltInRegistries.BLOCK_STATE_PROVIDER_TYPE.byNameCodec().dispatch(BlockStateProvider::codec, c -> c));
+    Codec<Either<BlockState, BlockStateProvider>> STATE_OR_PROVIDER_CODEC = Codec.xor(BlockState.FULL_CODEC, TYPED_CODEC);
+    Codec<BlockStateProvider> DIRECT_CODEC = STATE_OR_PROVIDER_CODEC.xmap(
+        e -> e.map(SimpleStateProvider::new, s -> (BlockStateProvider)s),
+        provider -> provider instanceof SimpleStateProvider(BlockState state) ? Either.left(state) : Either.right(provider)
+    );
+    Codec<Holder<BlockStateProvider>> CODEC = RegistryCodecs.holder(Registries.BLOCK_STATE_PROVIDER, DIRECT_CODEC);
 
-    default S getOptionalState(RegionView<S> region, RandomSource random, Pos pos) {
-        return getState(random, pos);
+    static SimpleStateProvider of(BlockState state) {
+        return new SimpleStateProvider(state);
     }
 
-    default S getState(RegionView<S> region, RandomSource random, Pos pos) {
-        S result = getOptionalState(region, random, pos);
-        return result == null ? region.get(pos.x(), pos.y(), pos.z()) : result;
+    static SimpleStateProvider of(Block block) {
+        return new SimpleStateProvider(BlockState.defaultState(block));
     }
 
-    static <S> BlockStateProvider<S> simple(S state) { return (r, p) -> state; }
-
-    static <S> BlockStateProvider<S> noiseThreshold(DensitySampler noise, float threshold, S low, S high) {
-        return (r, p) -> noise.sampleValue(p.x(), p.y(), p.z()) < threshold ? low : high;
+    static Holder<BlockStateProvider> holderOf(BlockState state) {
+        return Holder.direct(of(state));
     }
 
-    static <S> BlockStateProvider<S> noiseProvider(Noise noise, float scale, List<S> states) {
-        var list = List.copyOf(states);
-        if (list.isEmpty()) throw new IllegalArgumentException("Empty noise_provider states");
-        return (r, p) -> {
-            double v = noise.get(p.x() * scale, p.y() * scale, p.z() * scale);
-            double clamped = Math.max(0.0, Math.min(0.9999, (1.0 + v) / 2.0));
-            return list.get((int) (clamped * list.size()));
-        };
+    static Holder<BlockStateProvider> holderOf(Block block) {
+        return Holder.direct(of(block));
     }
 
-    static <S> BlockStateProvider<S> noiseThresholdProvider(Noise noise, float scale, float threshold,
-                                                            float highChance, S defaultState,
-                                                            List<S> lowStates, List<S> highStates) {
-        var lows = List.copyOf(lowStates);
-        var highs = List.copyOf(highStates);
-        if (highChance < 0 || highChance > 1) throw new IllegalArgumentException("Invalid high_chance");
-        return (r, p) -> {
-            double v = noise.get(p.x() * scale, p.y() * scale, p.z() * scale);
-            if (v < threshold) {
-                return lows.isEmpty() ? defaultState : lows.get(r.nextInt(lows.size()));
-            }
-            return r.nextFloat() < highChance && !highs.isEmpty()
-                    ? highs.get(r.nextInt(highs.size())) : defaultState;
-        };
-    }
+    MapCodec<? extends BlockStateProvider> codec();
 
-    record Entry<S>(S state, int weight) {
-        public Entry { if (weight <= 0) throw new IllegalArgumentException("Invalid weight"); }
-    }
+    BlockState getState(final RegionView<BlockState> level, final RandomSource random, final BlockPos pos);
 
-    static <S> BlockStateProvider<S> weighted(List<Entry<S>> entries) {
-        var list = List.copyOf(entries);
-        int total = list.stream().mapToInt(Entry::weight).reduce(Math::addExact).orElseThrow();
-        return (r, p) -> {
-            int pick = r.nextInt(total);
-            for (var e : list) if ((pick -= e.weight) < 0) return e.state;
-            throw new AssertionError();
-        };
+    default BlockState getOptionalState(RegionView<BlockState> level, RandomSource random, BlockPos pos) {
+        return this.getState(level, random, pos);
     }
 }

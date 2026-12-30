@@ -3,9 +3,9 @@
     "example:fire": 3,
     "#example:basic": 2,
     "missing:ice": {
-      "fish:conditions": [
+      "neoforge:conditions": [
         {
-          "type": "fish:never"
+          "type": "neoforge:never"
         }
       ],
       "value": "invalid"

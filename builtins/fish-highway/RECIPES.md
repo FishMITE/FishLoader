@@ -58,8 +58,8 @@ Mod 在注册阶段调用 `CraftingPacks.enable(modId)` 加载自带配方。世
 - `minecraft:container` 的 `items` 以及 `minecraft:custom_model_data` 的 `floats`、`flags`、`strings`、`colors` 可使用 `size`、`contains` 和 `count`。例如 `{"items":{"count":[{"test":{"count":{"min":3}},"count":1}]}}` 要求恰好一格至少有三件物品。空格不计入数量。
 - `predicates` 按谓词注册名解码。范围字段支持数值或含 min、max 的对象。书页、烟花爆炸、药水自定义效果、装备属性、地图标记、消耗效果及格挡减免使用集合条件。要比较完整列表，请在 `components` 里写完整组件值。
 - 仅检查组件存在时可以写 `"minecraft:custom_name": {}`。有同名专用谓词时用 `"?minecraft:enchantments": {}` 明确要求组件存在。生成器的 `any(type)` 统一写出带问号的存在条件，避免后续注册的同名谓词改变含义。实体、方块和物品条件的 `components` 与 `predicates` 位于同一层。
-- 产物从物品默认组件开始，一次应用全部改动。删除键的值须为 `{}`。同一组件不能同时设置与删除。配方数量一般为 1 至 64，显式指定 `minecraft:max_stack_size` 时可提高到 127。加载时还会检查成品实际堆叠上限。
-- 数据生成器的三种配方构建器都支持 `.component(Identifier.parse("minecraft:lore"), Codec.STRING.listOf(), List.of("精制"))` 和 `.removeComponent(Identifier.parse("minecraft:custom_name"))`。生成时无需启动游戏注册表。
+- 产物从物品默认组件开始，一次应用全部改动。删除键的值须为 `{}`。同一组件不能同时设置与删除。数据合成和熔炼采用 `ItemStackTemplate`，JSON 数量范围为 1 至 99，默认值为 1。加载时还会检查成品实际堆叠上限。
+- 在注册表生成阶段使用 `DataComponentPatch.builder().set(type, value).remove(otherType).build()` 构造组件变更，再把补丁传入产物模板。构建配方时不创建运行时物品栈。
 
 ### 类型化条件与数据生成
 
@@ -78,23 +78,28 @@ Mod 在注册阶段调用 `CraftingPacks.enable(modId)` 加载自带配方。世
 }
 ```
 
-下例在无游戏注册表时使用注册名和 Codec 生成配方。输入需要至少 10 刻的指定组冷却，产物设置为同组 25 刻。生成后的原料也能传给有序合成的 define 和熔炼的 smelting。
+在 `GatherDataRegistryEntriesEvent` 中调用 `event.recipe(ExampleRecipes::new)`。构造器接收 `BootstrapContext<Recipe<?>>`，调用 `super(context, "example")` 设置默认命名空间。下例放在 `buildRecipes()` 内，输入需要至少 10 刻的指定组冷却，产物设置为同组 25 刻。
 
 ```java
 var group = Identifier.parse("example:drink");
-var key = new ComponentData.Key<>(Identifier.parse("minecraft:use_cooldown"), UseCooldown.CODEC);
 var rules = DataComponentMatchers.builder()
         .partial(DataComponentPredicates.USE_COOLDOWN,
                 new UseCooldownPredicate(MinMaxBounds.Ints.atLeast(10), Optional.of(group)))
         .build();
-var input = new ComponentData().ingredient(Identifier.parse("example:small_drink"), rules);
-ShapelessRecipeBuilder.shapeless(Identifier.parse("example:large_drink"))
-        .requires(input)
-        .component(key, new UseCooldown(25, Optional.of(group)))
+var small = items.getOrThrow(ResourceKey.create(Registries.ITEM, Identifier.parse("example:small_drink")));
+var large = items.getOrThrow(ResourceKey.create(Registries.ITEM, Identifier.parse("example:large_drink")));
+var patch = DataComponentPatch.builder()
+        .set(DataComponents.USE_COOLDOWN, new UseCooldown(25, Optional.of(group))).build();
+shapeless(RecipeCategory.MISC, new ItemStackTemplate(large, 1, patch))
+        .requires(DataComponentIngredient.of(rules, small.value()))
         .save(output);
 ```
 
-`ComponentData` 在 net.minecraft.data.recipes 下。运行期可直接使用 `DataComponentType<T>`、`DataComponentPatch` 和 `DataComponentExactPredicate`。精确条件与原料补丁不能重复指定同一个组件。生成物品与标签引用时沿用当前配方的加载条件。战利品的 `SetComponentsFunction.setComponents` 接受同样的 ComponentData 或补丁。
+有序、无序配方的 `save(output)` 从产物取得默认键。字符串形式的 `save` 会应用作用域命名空间，需要保留指定命名空间时传入 `ResourceKey<Recipe<?>>`。配方不附带解锁进度。熔炼、酿造和机器配方可通过 `output.accept(key, recipe, conditions)` 直接注册，使用注册过的序列化器。
+
+`SpecialRecipeBuilder.special(factory)` 通过无参工厂创建配方。`CustomCraftingRecipeBuilder.customCrafting(category, factory)` 向工厂传入通知设置和配方书信息。两者的字符串 ID 均按原文解析，例如 `save(output, "workshop:cut_copper")` 会保留 workshop 命名空间。
+
+旧数据包需要重新生成或更新条件。使用 `neoforge:conditions` 数组和完整类型名，例如 `{"type":"neoforge:mod_loaded","modid":"event_peer"}`。自定义条件仍使用 Mod 注册的 ID。没有旧命名空间别名。
 
 下例在启动游戏前生成两种条件。运行时读取流体原料时传入 `RegistryOps.forLookup(lookup)`，让目标 ID 和标签绑定到对应的流体注册表。
 
@@ -107,7 +112,7 @@ var fluid = data.fluidIngredient(PredicateTargets.parse("#example:hot_fluids"), 
 var item = data.itemPredicate(PredicateTargets.EMPTY, MinMaxBounds.Ints.atLeast(1), rules);
 ```
 
-`itemPredicate` 只接受精确值和部分谓词。带移除项的补丁可用于物品或流体原料及配方产物。三种配方构建器的 `components(data)` 在调用时复制数据，后续可用 `removeComponent(key)` 覆盖单个键。
+`itemPredicate` 只接受精确值和部分谓词。带移除项的补丁可用于物品或流体原料及配方产物。配方产物的组件改动保存在 `ItemStackTemplate` 中。战利品的 `SetComponentsFunction.setComponents` 接受 ComponentData 或补丁。
 
 在游戏启动前生成组件条件时，可把类型声明放在独立的数据定义类中。下例的 `heat` 同时用于生成、匹配和注册。实际注册时对同一个实例调用 `registerComponentType(heat)`。
 
@@ -118,11 +123,25 @@ var present = DataComponentMatchers.builder().any(heat).build();
 var exact = DataComponentMatchers.builder().exact(heat, 3).build();
 ```
 
-组件值或谓词需要查询动态注册表时使用 `new ComponentData(lookup)`，其中 lookup 为 `HolderLookup.Provider`。配方构建器合并产物组件时保留每个值的查询上下文。Java 直接构造制作或熔炼配方时，原料和产物优先使用已有上下文，普通 JSON 则在绑定时使用当前注册表。数据包重载保留本轮的注册表快照。
+组件值或谓词需要查询动态注册表时使用 `new ComponentData(lookup)`，其中 lookup 为 `HolderLookup.Provider`。配方模板由注册表输出阶段的 RegistryOps 编码。数据包重载保留本轮的注册表快照。
 
 `DataComponentIngredient.of(rules, items)` 和 `DataComponentFluidIngredient.of(rules, fluids)` 从匹配器构造运行期原料。部分条件不会自动合成符合要求的示例栈，需要精确控制显示时使用自定义展示。
 
 ## 配方优先级
+
+在 `GatherDataEvent.Server` 中注册 `RecipePrioritiesProvider`。字符串路径使用输出所属 Mod 的命名空间。跨 Mod 时传入完整的 Identifier。
+
+```java
+event.addProvider((output, lookup) -> new RecipePrioritiesProvider(output, lookup) {
+    @Override
+    protected void start() {
+        add("trim_copper", 5);
+        add(Identifier.parse("other:cut_copper"), -1);
+    }
+});
+```
+
+调用 `replacing()` 会清空所有低层包的覆盖。运行时读取某一层失败时记录错误并继续处理后面的包，该层出错前已应用的条目仍会保留。
 
 在 `data/neoforge/recipe_priorities.json` 中声明覆盖。各数据包从低到高依次合并，`replace` 为 true 时清空低层条目。移除覆盖并重载即可恢复。
 

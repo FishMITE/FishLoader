@@ -840,6 +840,14 @@ public final class HighwayMod implements ModInitializer {
                 net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.GLOBAL_LOOT_MODIFIER_SERIALIZERS, "example");
         glmSerializers.register("append_item", () -> AppendItemLootModifier.CODEC);
         glmSerializers.register(bus);
+        var biomeSerializers = DeferredRegister.create(
+                net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.BIOME_MODIFIER_SERIALIZERS, "example");
+        biomeSerializers.register("cool_biome", () -> CoolBiome.CODEC);
+        biomeSerializers.register(bus);
+        var structureSerializers = DeferredRegister.create(
+                net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.STRUCTURE_MODIFIER_SERIALIZERS, "example");
+        structureSerializers.register("whole_structure", () -> WholeStructure.CODEC);
+        structureSerializers.register(bus);
         var potion = potions.registerPotion("new_potion", SamplePotion::new);
         var treasure = enchants.registerEnchantment("treasure", Treasure::new);
         var salt = items.registerSimpleItem("salt_crystal", p -> p.texture(Identifier.parse("example:shared")));
@@ -1364,6 +1372,53 @@ public final class HighwayMod implements ModInitializer {
         Zinc() { super(new Material[]{Material.stone}, "zinc"); }
     }
 
+    record CoolBiome(net.minecraft.core.HolderSet<net.minecraft.world.level.biome.Biome> biomes)
+            implements net.neoforged.neoforge.common.world.BiomeModifier {
+        static final com.mojang.serialization.MapCodec<CoolBiome> CODEC =
+                net.minecraft.world.level.biome.Biome.LIST_CODEC.fieldOf("biomes").xmap(CoolBiome::new, CoolBiome::biomes);
+
+        @Override public com.mojang.serialization.MapCodec<CoolBiome> codec() { return CODEC; }
+
+        @Override public void modify(net.minecraft.core.RegistryAccess access,
+                                     net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> biome,
+                                     Phase phase, net.neoforged.neoforge.common.world.ModifiableBiomeInfo.BiomeInfo.Builder builder) {
+            if (phase == Phase.MODIFY && biomes.contains(biome)) {
+                var climate = builder.getClimateSettings();
+                climate.setTemperature(climate.getTemperature() - 0.25F);
+            }
+        }
+    }
+
+    record WholeStructure(net.minecraft.core.HolderSet<net.minecraft.world.level.levelgen.structure.Structure> structures)
+            implements net.neoforged.neoforge.common.world.StructureModifier {
+        static final com.mojang.serialization.MapCodec<WholeStructure> CODEC =
+                net.minecraft.core.registries.codec.RegistryCodecs.holderSet(net.minecraft.core.registries.Registries.STRUCTURE)
+                        .fieldOf("structures").xmap(WholeStructure::new, WholeStructure::structures);
+
+        public com.mojang.serialization.MapCodec<WholeStructure> codec() { return CODEC; }
+
+        public void modify(net.minecraft.core.RegistryAccess access,
+                           net.minecraft.core.Holder<net.minecraft.world.level.levelgen.structure.Structure> structure,
+                           Phase phase, net.neoforged.neoforge.common.world.ModifiableStructureInfo.StructureInfo.Builder builder) {
+            if (!structures.contains(structure)) return;
+            var overrides = builder.getStructureSettings().getSpawnOverrides(MobCategory.CREATURE);
+            switch (phase) {
+                case BEFORE_EVERYTHING, ADD -> {
+                    if (overrides != null) throw new AssertionError("Unexpected initial spawn override");
+                }
+                case REMOVE -> {
+                    if (overrides == null || overrides.getSpawns().size() != 1) throw new AssertionError("Missing ADD");
+                }
+                case MODIFY -> overrides.setBoundingBox(
+                        net.minecraft.world.level.levelgen.structure.StructureSpawnOverride.BoundingBoxType.STRUCTURE);
+                case AFTER_EVERYTHING -> {
+                    if (overrides.getBoundingBox() != net.minecraft.world.level.levelgen.structure.StructureSpawnOverride.BoundingBoxType.STRUCTURE)
+                        throw new AssertionError("Missing MODIFY");
+                }
+            }
+        }
+    }
+
     static final class AppendItemLootModifier extends net.neoforged.neoforge.common.loot.LootModifier {
         static final com.mojang.serialization.MapCodec<AppendItemLootModifier> CODEC =
                 com.mojang.serialization.codecs.RecordCodecBuilder.mapCodec(i -> codecStart(i).and(i.group(
@@ -1374,9 +1429,9 @@ public final class HighwayMod implements ModInitializer {
         private final Identifier item;
         private final int count;
 
-        AppendItemLootModifier(net.minecraft.world.level.storage.loot.predicates.LootItemCondition[] conditions,
+        AppendItemLootModifier(java.util.Optional<net.minecraft.core.Holder<net.minecraft.world.level.storage.loot.predicates.LootItemCondition>> condition, int priority,
                                Identifier item, int count) {
-            super(conditions);
+            super(condition, priority);
             this.item = item;
             this.count = count;
         }

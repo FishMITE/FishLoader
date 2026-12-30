@@ -1,39 +1,33 @@
 package net.neoforged.neoforge.data.event;
 
-import com.mojang.serialization.Codec;
-import java.util.function.Consumer;
+import net.neoforged.fml.ModContainer;
+import net.minecraft.core.registries.MultiRegistryBootstrap;
+import net.minecraft.core.registries.SingleRegistryBootstrap;
 import net.minecraft.core.Registry;
-import net.minecraft.data.worldgen.BootstrapContext;
 import net.minecraft.resources.ResourceKey;
-import net.neoforged.neoforge.common.conditions.ICondition;
 
 public final class GatherDataRegistryEntriesEvent extends net.neoforged.bus.api.Event
-        implements net.neoforged.fml.event.IModBusEvent, DatapackRegistryGatherer {
-    private final String modId;
-    private final DatapackRegistryGatherer delegate;
+        implements net.neoforged.fml.event.IModBusEvent, GlobalDatapackRegistryGatherer {
+    private final ModContainer modContainer;
+    private final GlobalDatapackRegistryGatherer delegate;
 
-    public GatherDataRegistryEntriesEvent(String modId, DatapackRegistryGatherer delegate) {
-        this.modId = modId;
+    public GatherDataRegistryEntriesEvent(ModContainer modContainer, GlobalDatapackRegistryGatherer delegate) {
+        this.modContainer = modContainer;
         this.delegate = delegate;
     }
 
-    public String getModId() {
-        return modId;
+    public ModContainer getModContainer() {
+        return modContainer;
     }
 
     @Override
-    public <T> DatapackRegistryGatherer add(ResourceKey<? extends Registry<T>> key, Consumer<BootstrapContext<T>> bootstrap) {
+    public <T> DatapackRegistryGatherer add(ResourceKey<? extends Registry<T>> key, SingleRegistryBootstrap<T> bootstrap) {
         return delegate.add(key, bootstrap);
     }
 
     @Override
-    public <T> DatapackRegistryGatherer add(ResourceKey<? extends Registry<T>> key, Codec<T> codec, Consumer<BootstrapContext<T>> bootstrap) {
-        return delegate.add(key, codec, bootstrap);
-    }
-
-    @Override
-    public DatapackRegistryGatherer withConditions(ResourceKey<?> entryKey, ICondition... conditions) {
-        return delegate.withConditions(entryKey, conditions);
+    public DatapackRegistryGatherer add(MultiRegistryBootstrap bootstrap) {
+        return delegate.add(bootstrap);
     }
 
     @Override

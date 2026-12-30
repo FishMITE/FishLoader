@@ -1,0 +1,13 @@
+{
+  "condition": "minecraft:all_of",
+  "terms": [
+    {
+      "condition": "neoforge:loot_table_id",
+      "loot_table_id": "example:blocks/copper_ore"
+    },
+    {
+      "condition": "fish:block_metadata",
+      "value": 2
+    }
+  ]
+}

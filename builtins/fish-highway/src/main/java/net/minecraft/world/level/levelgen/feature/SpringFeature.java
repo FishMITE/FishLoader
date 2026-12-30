@@ -2,12 +2,12 @@ package net.minecraft.world.level.levelgen.feature;
 
 import java.util.Objects;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.levelgen.blockpredicates.BlockPredicate;
+import net.minecraft.world.level.levelgen.blockpredicates.TerrainPredicate;
 import net.minecraft.world.level.levelgen.placement.PlacementContext;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.GenerationRegion;
 
 public record SpringFeature<S>(S state, boolean requiresBlockBelow, int rockCount, int holeCount,
-                               BlockPredicate<S> validBlocks) implements Feature<S> {
+                               TerrainPredicate<S> validBlocks) implements Feature<S> {
     public SpringFeature {
         Objects.requireNonNull(state);
         Objects.requireNonNull(validBlocks);

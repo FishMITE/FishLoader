@@ -2,7 +2,7 @@ package net.neoforged.neoforge.attachment;
 
 import java.util.IdentityHashMap;
 import java.util.Objects;
-import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import org.moddedmite.fishloader.builtin.highway.api.SharedRegistries;
 
 /** Confined to the thread owning the game object. */
 @SuppressWarnings("unchecked")
@@ -11,7 +11,7 @@ public abstract class AttachmentHolder implements IAttachmentHolder {
     private IdentityHashMap<AttachmentType<?>, Object> values;
 
     private static void validate(AttachmentType<?> type) {
-        if (NeoForgeRegistries.ATTACHMENT_TYPES.getKey(Objects.requireNonNull(type)) == null)
+        if (SharedRegistries.ATTACHMENT_TYPES.getKey(Objects.requireNonNull(type)) == null)
             throw new IllegalArgumentException("Unregistered attachment type");
     }
 

@@ -13,13 +13,17 @@ import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
 import net.minecraft.world.level.levelgen.carver.WorldCarver;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.chunk.CarverOutput;
+import net.minecraft.world.level.levelgen.VerticalAnchor;
+import net.minecraft.util.RandomSource;
+import net.minecraft.core.Registry;
 import net.minecraft.world.level.levelgen.densityfunction.DensitySampler;
 import net.minecraft.world.level.levelgen.feature.Feature;
 import net.minecraft.world.level.levelgen.feature.FeatureTypes;
 import net.minecraft.world.level.levelgen.material.MaterialRules;
 import net.minecraft.world.level.levelgen.material.condition.MaterialCondition;
 import net.minecraft.world.level.levelgen.placement.PlacementModifier;
-import net.minecraft.world.level.levelgen.placement.PlacementModifierTypes;
 import net.minecraft.world.level.levelgen.structure.placement.StructurePlacement;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorTypes;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
@@ -46,10 +50,16 @@ class WorldgenStage2Test {
         @Override public java.util.function.Predicate<MaterialRules.Context> compile() { return c -> true; }
     }
 
-    record DummyCarver() implements WorldgenTypes.Carver {
+    record DummyCarver() implements WorldCarver {
         static final MapCodec<DummyCarver> CODEC = MapCodec.unit(new DummyCarver());
         @Override public MapCodec<DummyCarver> codec() { return CODEC; }
-        @Override public WorldCarver compile() { return (r, x, z, out) -> {}; }
+        @Override public boolean isStartChunk(RandomSource random) { return true; }
+        @Override public boolean carve(VerticalAnchor.Context context, RandomSource random,
+                ChunkPos target, ChunkPos source, CarverOutput out) {
+            if (!source.equals(target)) return false;
+            out.carve(8, 8, 8);
+            return true;
+        }
     }
 
     record DummyFeature() implements FeatureTypes.Definition<String> {
@@ -58,10 +68,10 @@ class WorldgenStage2Test {
         @Override public Feature<String> compile(Function<Identifier, String> states) { return (w, r, p) -> false; }
     }
 
-    record DummyModifier() implements PlacementModifierTypes.Definition<String> {
+    record DummyModifier() implements net.minecraft.world.level.levelgen.placement.RepeatingPlacement {
         static final MapCodec<DummyModifier> CODEC = MapCodec.unit(new DummyModifier());
         @Override public MapCodec<DummyModifier> codec() { return CODEC; }
-        @Override public PlacementModifier<String> compile(Function<Identifier, String> states) { return PlacementModifier.count(1); }
+        @Override public int count(RandomSource random, net.minecraft.core.BlockPos origin) { return 1; }
     }
 
     record DummyProcessor() implements StructureProcessorTypes.Definition<String> {
@@ -94,7 +104,7 @@ class WorldgenStage2Test {
     void densityTypesTwoArgRegistrationSurvivesForRangeAndLibrary() {
         var types = new DensityTypes();
         types.register(Identifier.parse("test:const_v"), TwoArgDensity.CODEC);
-        var scoped = types.forRange(new HeightRange(0, 64));
+        var scoped = types.forRange(new net.minecraft.world.level.levelgen.VerticalAnchor.Context(0, 64, 30));
         assertTrue(scoped.supports(Identifier.parse("test:const_v")));
         assertFalse(scoped.supports(Identifier.parse("test:unknown")));
         var lib = new DensityLibrary(scoped);
@@ -121,24 +131,42 @@ class WorldgenStage2Test {
                 """);
         f.put("test/worldgen/carver/demo", "{\"type\":\"test:carver\"}");
         f.put("test/worldgen/feature/demo", "{\"type\":\"test:feat\"}");
-        f.put("test/worldgen/placed_feature/demo", "{\"feature\":\"test:demo\",\"placement\":[{\"type\":\"test:mod\"}]}");
+        String customPlacement = """
+                {"feature":"test:demo","placement":[{"type":"minecraft:randomly_selected","placements":[{"type":"test:mod"}]}]}
+                """;
+        f.put("test/worldgen/placed_feature/demo", "{\"feature\":\"test:demo\",\"placement\":[]}");
         f.put("test/worldgen/processor_list/demo", "{\"processors\":[{\"processor_type\":\"test:proc\"}]}");
         f.put("test/worldgen/fish_template/demo", "{\"blocks\":[{\"x\":0,\"y\":0,\"z\":0,\"state\":\"rock\"}]}");
         f.put("test/worldgen/template_pool/demo", "{\"templates\":[\"test:demo\"]}");
         f.put("test/worldgen/structure/demo", "{\"start_pool\":\"test:demo\",\"processors\":\"test:demo\",\"size\":0,\"step\":0}");
         f.put("test/worldgen/structure_set/demo", "{\"structures\":[{\"structure\":\"test:demo\",\"weight\":1}],\"placement\":{\"type\":\"test:place\"}}");
-        f.put("minecraft/worldgen/biome/the_end", "{\"features\":[[\"test:demo\"]],\"carvers\":[\"test:demo\"]}");
+        f.put("minecraft/worldgen/biome/the_end", "{\"has_precipitation\":false,\"temperature\":0.5,\"downfall\":0.5,\"effects\":{\"water_color\":\"#3f76e4\"},\"features\":[[\"test:demo\"]],\"carvers\":[\"test:demo\"]}");
 
-        var saved = f.loader.capture(f.packs(), DIM);
+        var invalid = assertThrows(IllegalArgumentException.class, () -> f.loader.capture(f.packs(), DIM));
+        assertTrue(invalid.getMessage().contains("test:carver"));
+        // Simulate reopening a pack saved while the custom type was still installed.
+        f.put("test/worldgen/carver/demo", """
+                {"type":"minecraft:cave","probability":1,"y":{"absolute":8},"count":1,"thickness":2,
+                 "room_vertical_radius_multiplier":1,"horizontal_radius_multiplier":1,
+                 "vertical_radius_multiplier":1,"floor_level":-1}
+                """);
+        var baseline = f.loader.capture(f.packs(), DIM);
+        var tables = new TreeMap<>(baseline.registries());
+        tables.put(WorldgenRegistries.CARVER.key().identifier(), Map.of(DIM,
+                new WorldgenRegistries.Node(JsonParser.parseString("{\"type\":\"test:carver\"}"))));
+        tables.put(WorldgenRegistries.PLACED.key().identifier(), Map.of(DIM,
+                new WorldgenRegistries.Node(JsonParser.parseString(customPlacement))));
+        var saved = new WorldgenPacks.SavedPack(tables, baseline.templates(), baseline.maps(),
+                baseline.biomeModifiers(), baseline.tags());
         var steps = new ArrayList<Runnable>();
         var t = new WorldgenTypes<String>();
         steps.add(() -> t.generators.register(Identifier.parse("test:gen"), DummyGen.CODEC));
         steps.add(() -> t.biomes.register(Identifier.parse("test:bs"), TestSource.CODEC));
         steps.add(() -> t.densities.register(Identifier.parse("test:df"), TwoArgDensity.CODEC));
         steps.add(() -> t.conditions.register(Identifier.parse("test:cond"), DummyCondition.CODEC));
-        steps.add(() -> t.carvers.register(Identifier.parse("test:carver"), DummyCarver.CODEC));
+        steps.add(() -> Registry.register(WorldgenTypeRegistries.CARVER_TYPE, Identifier.parse("test:carver"), DummyCarver.CODEC));
         steps.add(() -> t.features.register(Identifier.parse("test:feat"), DummyFeature.CODEC));
-        steps.add(() -> t.modifiers.register(Identifier.parse("test:mod"), DummyModifier.CODEC));
+        steps.add(() -> Registry.register(WorldgenTypeRegistries.PLACEMENT_MODIFIER_TYPE, Identifier.parse("test:mod"), DummyModifier.CODEC));
         steps.add(() -> t.processors.register(Identifier.parse("test:proc"), DummyProcessor.CODEC));
         steps.add(() -> t.placements.register(Identifier.parse("test:place"), DummyPlacement.CODEC));
 
@@ -151,6 +179,17 @@ class WorldgenStage2Test {
         }
         assertEquals(9, seen.size());
         assertTrue(WorldgenPacks.findMissingCodec(saved, t).isEmpty());
+        var inline = JsonParser.parseString("""
+                {"carvers":{"type":"test:missing_cave"},"features":[[{"feature":"test:demo",
+                  "placement":[{"type":"test:missing_offset"}]}]]}
+                """).getAsJsonObject();
+        for (var expected : List.of("carver test:missing_cave", "placement modifier test:missing_offset")) {
+            tables.put(WorldgenRegistries.BIOME.key().identifier(), Map.of(DIM, new WorldgenRegistries.Node(inline)));
+            var nested = new WorldgenPacks.SavedPack(tables, baseline.templates(), baseline.maps(),
+                    baseline.biomeModifiers(), baseline.tags());
+            assertEquals(expected, WorldgenPacks.findMissingCodec(nested, t).orElseThrow());
+            inline.addProperty("carvers", "#test:caves");
+        }
     }
 
     @Test
@@ -172,25 +211,25 @@ class WorldgenStage2Test {
         f.put("test/dimension/demo", """
                 {"type":"test:demo","generator":{"type":"minecraft:flat","settings":"test:demo",
                  "config":{"layers":[
-                   {"block":{"Name":"rock","Properties":{"axis":"x"}},"height":2},
+                   {"block":{"id":"rock","properties":{"axis":"x"}},"height":2},
                    {"block":"water","height":1},
-                   {"block":{"Name":"log","Properties":{"axis":"z"}},"height":1}
+                   {"block":{"id":"log","properties":{"axis":"z"}},"height":1}
                  ]},
                  "biome_source":{"type":"fixed","biome":"the_end"}}}
                 """);
         f.put("test/worldgen/noise_settings/demo", """
                 {"noise":{"min_y":0,"height":32},"sea_level":0,
-                 "default_fluid":{"Name":"water","Properties":{"level":"2"}},
-                 "material_rule":{"type":"block","result_state":{"Name":"rock","Properties":{"axis":"x"}}},
+                 "default_fluid":{"id":"water","properties":{"level":"2"}},
+                 "material_rule":{"type":"block","result_state":{"id":"rock","properties":{"axis":"x"}}},
                  "noise_router":{"chunk_surface_level":0,"continents":0,"depth":0,"erosion":0,
                  "final_density":1,"ridges":0,"temperature":0,"vegetation":0}}
                 """);
         f.put("test/worldgen/feature/ore_prop", """
-                {"type":"minecraft:ore","target":{"type":"minecraft:true"},"state":{"Name":"ore","Properties":{"facing":"north"}},
+                {"type":"minecraft:ore","target":{"type":"minecraft:true"},"state":{"id":"ore","properties":{"facing":"north"}},
                  "size":3,"air":{"type":"minecraft:matching_blocks","blocks":"air"}}
                 """);
         f.put("test/worldgen/fish_template/tpl_prop", """
-                {"blocks":[{"x":0,"y":0,"z":0,"state":{"Name":"log","Properties":{"axis":"z"}}}]}
+                {"blocks":[{"x":0,"y":0,"z":0,"state":{"id":"log","properties":{"axis":"z"}}}]}
                 """);
         f.put("test/tags/worldgen/feature/ores", """
                 {"values":["test:ore_prop",{"id":"test:absent","required":false}]}
@@ -217,7 +256,7 @@ class WorldgenStage2Test {
         // Reject invalid keys and non-string property values
         f.put("test/worldgen/noise_settings/demo", """
                 {"noise":{"min_y":0,"height":32},"sea_level":0,
-                 "material_rule":{"type":"block","result_state":{"Name":"rock","Properties":{"axis":123}}},
+                 "material_rule":{"type":"block","result_state":{"id":"rock","properties":{"axis":123}}},
                  "noise_router":{"chunk_surface_level":0,"continents":0,"depth":0,"erosion":0,
                  "final_density":1,"ridges":0,"temperature":0,"vegetation":0}}
                 """);
@@ -225,7 +264,7 @@ class WorldgenStage2Test {
 
         f.put("test/worldgen/noise_settings/demo", """
                 {"noise":{"min_y":0,"height":32},"sea_level":0,
-                 "material_rule":{"type":"block","result_state":{"Name":"rock","Extra":true}},
+                 "material_rule":{"type":"block","result_state":{"id":"rock","Extra":true}},
                  "noise_router":{"chunk_surface_level":0,"continents":0,"depth":0,"erosion":0,
                  "final_density":1,"ridges":0,"temperature":0,"vegetation":0}}
                 """);
