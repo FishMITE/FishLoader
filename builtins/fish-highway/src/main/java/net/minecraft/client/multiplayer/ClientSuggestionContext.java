@@ -27,6 +27,7 @@ import net.minecraft.server.MinecraftServer;
 import org.moddedmite.fishloader.builtin.highway.game.dimensions.DimensionLogin;
 import net.minecraft.server.permissions.PermissionSet;
 import org.moddedmite.fishloader.builtin.highway.game.commands.network.ClientCommandState;
+import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
 
 public class ClientSuggestionContext implements SuggestionContext {
     private final NetClientHandler connection;
@@ -35,7 +36,18 @@ public class ClientSuggestionContext implements SuggestionContext {
     private final PermissionSet permissions;
 
     public ClientSuggestionContext(NetClientHandler connection, Minecraft minecraft) {
-        this(connection, minecraft, CommandBuildContext.builtin().registries(), SuggestionBox.ALLOW_RESTRICTED_COMMANDS);
+        this(connection, minecraft, resolveClientRegistries(), SuggestionBox.ALLOW_RESTRICTED_COMMANDS);
+    }
+
+    private static HolderLookup.Provider resolveClientRegistries() {
+        try {
+            HolderLookup.Provider registries = HighwayResourceReload.clientRegistries();
+            if (registries != null) {
+                return registries;
+            }
+        } catch (RuntimeException ignored) {
+        }
+        return CommandBuildContext.builtin().registries();
     }
 
     public ClientSuggestionContext(

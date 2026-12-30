@@ -9,7 +9,7 @@ import net.minecraft.server.permissions.Permissions;
 
 public interface ParseContext extends PermissionSetSupplier {
     default boolean allowsSelectors() {
-        return this.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
+        return this.permissions().hasPermission(Permissions.COMMANDS_ENTITY_SELECTORS);
     }
 
     HolderLookup.Provider registries();

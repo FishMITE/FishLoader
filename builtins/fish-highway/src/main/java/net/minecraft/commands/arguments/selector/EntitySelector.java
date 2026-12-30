@@ -1,6 +1,6 @@
 package net.minecraft.commands.arguments.selector;
 
-import com.mojang.brigadier.LiteralMessage;
+import org.moddedmite.fishloader.builtin.highway.game.commands.TranslatableMessage;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import java.util.ArrayList;
@@ -20,15 +20,24 @@ import net.minecraft.server.MinecraftServer;
 
 public final class EntitySelector {
     public static final SimpleCommandExceptionType NO_ENTITIES_FOUND =
-            new SimpleCommandExceptionType(new LiteralMessage("No entity was found"));
+            new SimpleCommandExceptionType(TranslatableMessage.of("argument.entity.notfound.entity", "No entity was found"));
     public static final SimpleCommandExceptionType NO_PLAYERS_FOUND =
-            new SimpleCommandExceptionType(new LiteralMessage("No player was found"));
+            new SimpleCommandExceptionType(TranslatableMessage.of("argument.entity.notfound.player", "No player was found"));
     public static final SimpleCommandExceptionType ERROR_NOT_SINGLE_ENTITY =
-            new SimpleCommandExceptionType(new LiteralMessage("Only one entity is allowed, but the provided selector allows more than one"));
+            new SimpleCommandExceptionType(TranslatableMessage.of(
+                    "argument.entity.toomany",
+                    "Only one entity is allowed, but the provided selector allows more than one"
+            ));
     public static final SimpleCommandExceptionType ERROR_NOT_SINGLE_PLAYER =
-            new SimpleCommandExceptionType(new LiteralMessage("Only one player is allowed, but the provided selector allows more than one"));
+            new SimpleCommandExceptionType(TranslatableMessage.of(
+                    "argument.player.toomany",
+                    "Only one player is allowed, but the provided selector allows more than one"
+            ));
     public static final SimpleCommandExceptionType ERROR_ONLY_PLAYERS_ALLOWED =
-            new SimpleCommandExceptionType(new LiteralMessage("Only players may be affected by this command, but the provided selector includes entities"));
+            new SimpleCommandExceptionType(TranslatableMessage.of(
+                    "argument.player.entities",
+                    "Only players may be affected by this command, but the provided selector includes entities"
+            ));
 
     public enum SortOrder {
         ARBITRARY, NEAREST, FURTHEST, RANDOM

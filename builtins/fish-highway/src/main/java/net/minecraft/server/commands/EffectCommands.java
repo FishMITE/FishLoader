@@ -1,40 +1,51 @@
 package net.minecraft.server.commands;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.LiteralMessage;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import java.util.Collection;
 import java.util.Collections;
+import net.minecraft.ChatMessageComponent;
 import net.minecraft.Entity;
 import net.minecraft.EntityLivingBase;
 import net.minecraft.Potion;
 import net.minecraft.PotionEffect;
-import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.BooleanArgument;
 import net.minecraft.commands.arguments.EntityArgument;
-import net.minecraft.commands.arguments.PrimitiveArguments;
+import net.minecraft.commands.arguments.IntegerArgument;
 import net.minecraft.commands.arguments.ResourceArgument;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import org.moddedmite.fishloader.builtin.highway.game.commands.TranslatableMessage;
 
 public final class EffectCommands {
     public static final ResourceKey<Registry<Potion>> POTION_REGISTRY =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("potion"));
     private static final SimpleCommandExceptionType ERROR_GIVE_FAILED =
-            new SimpleCommandExceptionType(new LiteralMessage("Unable to apply this effect (the target is either immune to effects, or has something stronger)"));
+            new SimpleCommandExceptionType(TranslatableMessage.of(
+                    "commands.effect.give.failed",
+                    "Unable to apply this effect (the target is either immune to effects, or has something stronger)"
+            ));
     private static final SimpleCommandExceptionType ERROR_CLEAR_EVERYTHING_FAILED =
-            new SimpleCommandExceptionType(new LiteralMessage("Target has no effects to remove"));
+            new SimpleCommandExceptionType(TranslatableMessage.of(
+                    "commands.effect.clear.everything.failed",
+                    "Target has no effects to remove"
+            ));
+    private static final SimpleCommandExceptionType ERROR_CLEAR_SPECIFIC_FAILED =
+            new SimpleCommandExceptionType(TranslatableMessage.of(
+                    "commands.effect.clear.specific.failed",
+                    "Target doesn't have the requested effect"
+            ));
 
     private EffectCommands() {}
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("effect")
-                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
+                .requires(Commands.hasPermission(Commands.LEVEL_DEV))
                 .then(Commands.literal("clear")
                         .executes(ctx -> clearEffects(ctx.getSource(), Collections.singleton(ctx.getSource().getEntityOrException())))
                         .then(Commands.argument("targets", EntityArgument.entities())
@@ -56,22 +67,22 @@ public final class EffectCommands {
                                                 0,
                                                 false
                                         ))
-                                        .then(Commands.argument("seconds", PrimitiveArguments.integer(1, 1000000))
+                                        .then(Commands.argument("seconds", IntegerArgument.integer(1, 1000000))
                                                 .executes(ctx -> giveEffect(
                                                         ctx.getSource(),
                                                         EntityArgument.getEntities(ctx, "targets"),
                                                         ResourceArgument.getResource(ctx, "effect", POTION_REGISTRY),
-                                                        PrimitiveArguments.getInteger(ctx, "seconds"),
+                                                        IntegerArgument.getInteger(ctx, "seconds"),
                                                         0,
                                                         false
                                                 ))
-                                                .then(Commands.argument("amplifier", PrimitiveArguments.integer(0, 255))
+                                                .then(Commands.argument("amplifier", IntegerArgument.integer(0, 255))
                                                         .executes(ctx -> giveEffect(
                                                                 ctx.getSource(),
                                                                 EntityArgument.getEntities(ctx, "targets"),
                                                                 ResourceArgument.getResource(ctx, "effect", POTION_REGISTRY),
-                                                                PrimitiveArguments.getInteger(ctx, "seconds"),
-                                                                PrimitiveArguments.getInteger(ctx, "amplifier"),
+                                                                IntegerArgument.getInteger(ctx, "seconds"),
+                                                                IntegerArgument.getInteger(ctx, "amplifier"),
                                                                 false
                                                         ))
                                                         .then(Commands.argument("hideParticles", BooleanArgument.bool())
@@ -79,8 +90,8 @@ public final class EffectCommands {
                                                                         ctx.getSource(),
                                                                         EntityArgument.getEntities(ctx, "targets"),
                                                                         ResourceArgument.getResource(ctx, "effect", POTION_REGISTRY),
-                                                                        PrimitiveArguments.getInteger(ctx, "seconds"),
-                                                                        PrimitiveArguments.getInteger(ctx, "amplifier"),
+                                                                        IntegerArgument.getInteger(ctx, "seconds"),
+                                                                        IntegerArgument.getInteger(ctx, "amplifier"),
                                                                         BooleanArgument.getBool(ctx, "hideParticles")
                                                                 )))))))));
     }
@@ -96,31 +107,76 @@ public final class EffectCommands {
         Potion potion = effect.value();
         int durationTicks = seconds * 20;
         int applied = 0;
+        EntityLivingBase lastApplied = null;
         for (Entity entity : targets) {
             if (entity instanceof EntityLivingBase living) {
                 living.addPotionEffect(new PotionEffect(potion.getId(), durationTicks, amplifier, ambient));
+                lastApplied = living;
                 applied++;
             }
         }
         if (applied == 0) {
             throw ERROR_GIVE_FAILED.create();
         }
-        source.sendSuccess("Applied effect " + effect.key().identifier() + " to " + applied + " target(s)", true);
+        if (applied == 1 && lastApplied != null) {
+            EntityLivingBase target = lastApplied;
+            source.sendSuccess(
+                    () -> ChatMessageComponent.createFromTranslationWithSubstitutions(
+                            "commands.effect.success",
+                            ChatMessageComponent.createFromTranslationKey(potion.getName()),
+                            potion.getId(),
+                            amplifier,
+                            target.getEntityName(),
+                            seconds
+                    ),
+                    true
+            );
+        } else {
+            int count = applied;
+            source.sendSuccess(
+                    () -> ChatMessageComponent.createFromTranslationWithSubstitutions(
+                            "commands.effect.give.success.multiple",
+                            ChatMessageComponent.createFromTranslationKey(potion.getName()),
+                            count
+                    ),
+                    true
+            );
+        }
         return applied;
     }
 
     private static int clearEffects(CommandSourceStack source, Collection<? extends Entity> targets) throws CommandSyntaxException {
         int cleared = 0;
+        EntityLivingBase lastCleared = null;
         for (Entity entity : targets) {
             if (entity instanceof EntityLivingBase living) {
                 living.clearActivePotions();
+                lastCleared = living;
                 cleared++;
             }
         }
         if (cleared == 0) {
             throw ERROR_CLEAR_EVERYTHING_FAILED.create();
         }
-        source.sendSuccess("Removed every effect from " + cleared + " target(s)", true);
+        if (cleared == 1 && lastCleared != null) {
+            EntityLivingBase target = lastCleared;
+            source.sendSuccess(
+                    () -> ChatMessageComponent.createFromTranslationWithSubstitutions(
+                            "commands.effect.success.removed.all",
+                            target.getEntityName()
+                    ),
+                    true
+            );
+        } else {
+            int count = cleared;
+            source.sendSuccess(
+                    () -> ChatMessageComponent.createFromTranslationWithSubstitutions(
+                            "commands.effect.clear.everything.success.multiple",
+                            count
+                    ),
+                    true
+            );
+        }
         return cleared;
     }
 
@@ -131,16 +187,38 @@ public final class EffectCommands {
     ) throws CommandSyntaxException {
         int id = effect.value().getId();
         int cleared = 0;
+        EntityLivingBase lastCleared = null;
         for (Entity entity : targets) {
             if (entity instanceof EntityLivingBase living && living.getActivePotionEffect(id) != null) {
                 living.removePotionEffect(id);
+                lastCleared = living;
                 cleared++;
             }
         }
         if (cleared == 0) {
-            throw ERROR_CLEAR_EVERYTHING_FAILED.create();
+            throw ERROR_CLEAR_SPECIFIC_FAILED.create();
         }
-        source.sendSuccess("Removed effect " + effect.key().identifier() + " from " + cleared + " target(s)", true);
+        if (cleared == 1 && lastCleared != null) {
+            EntityLivingBase target = lastCleared;
+            source.sendSuccess(
+                    () -> ChatMessageComponent.createFromTranslationWithSubstitutions(
+                            "commands.effect.success.removed",
+                            ChatMessageComponent.createFromTranslationKey(effect.value().getName()),
+                            target.getEntityName()
+                    ),
+                    true
+            );
+        } else {
+            int count = cleared;
+            source.sendSuccess(
+                    () -> ChatMessageComponent.createFromTranslationWithSubstitutions(
+                            "commands.effect.clear.specific.success.multiple",
+                            ChatMessageComponent.createFromTranslationKey(effect.value().getName()),
+                            count
+                    ),
+                    true
+            );
+        }
         return cleared;
     }
 }

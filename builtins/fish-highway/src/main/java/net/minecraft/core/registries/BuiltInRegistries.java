@@ -74,6 +74,14 @@ public final class BuiltInRegistries {
             net.minecraft.world.level.storage.loot.LootRegistries.FUNCTION_TYPE;
     public static final Registry<net.minecraft.world.level.storage.loot.providers.number.LootNumberProviderType> LOOT_NUMBER_PROVIDER_TYPE =
             net.minecraft.world.level.storage.loot.LootRegistries.NUMBER_PROVIDER_TYPE;
+    public static final Registry<net.minecraft.commands.arguments.SerializableArgument.Type<?>> COMMAND_ARGUMENT_TYPE =
+            net.minecraft.commands.arguments.SerializableArgumentTypes.REGISTRY;
+    public static final Registry<net.minecraft.commands.suggestions.SerializableCustomSuggestion.Type<?>> COMMAND_SUGGESTION_TYPE =
+            net.minecraft.commands.suggestions.SerializableSuggestionTypes.REGISTRY;
+    public static final Registry<com.mojang.serialization.MapCodec<? extends net.minecraft.server.permissions.Permission>> PERMISSION_TYPE =
+            net.minecraft.server.permissions.PermissionTypes.REGISTRY;
+    public static final Registry<com.mojang.serialization.MapCodec<? extends net.minecraft.server.permissions.PermissionCheck>> PERMISSION_CHECK_TYPE =
+            net.minecraft.server.permissions.PermissionCheckTypes.REGISTRY;
 
     private static class GameRegistry<T> extends MappedRegistry<T> {
         GameRegistry(ResourceKey<? extends Registry<T>> key) {

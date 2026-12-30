@@ -37,6 +37,7 @@
     "commands.CommandHandlerMixin",
     "commands.NetServerHandlerMixin",
     "commands.ServerConfigurationManagerMixin",
+    "commands.ServerPlayerPermissionsMixin",
     "dimensions.WorldMixin",
     "dimensions.TimeMixin",
     "dimensions.ServerMixin",

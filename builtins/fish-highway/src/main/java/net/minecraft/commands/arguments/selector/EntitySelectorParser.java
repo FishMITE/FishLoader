@@ -1,6 +1,6 @@
 package net.minecraft.commands.arguments.selector;
 
-import com.mojang.brigadier.LiteralMessage;
+import org.moddedmite.fishloader.builtin.highway.game.commands.TranslatableMessage;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
@@ -16,19 +16,23 @@ import net.minecraft.commands.suggestions.SuggestionContext;
 
 public final class EntitySelectorParser {
     public static final SimpleCommandExceptionType ERROR_INVALID_NAME_OR_UUID =
-            new SimpleCommandExceptionType(new LiteralMessage("Invalid name or UUID"));
+            new SimpleCommandExceptionType(TranslatableMessage.of("argument.entity.invalid", "Invalid name or UUID"));
     public static final DynamicCommandExceptionType ERROR_UNKNOWN_SELECTOR_TYPE =
-            new DynamicCommandExceptionType(type -> new LiteralMessage("Unknown selector type '" + type + "'"));
+            new DynamicCommandExceptionType(type -> TranslatableMessage.of(
+                    "argument.entity.selector.unknown",
+                    "Unknown selector type '" + type + "'",
+                    type
+            ));
     public static final SimpleCommandExceptionType ERROR_SELECTORS_NOT_ALLOWED =
-            new SimpleCommandExceptionType(new LiteralMessage("Selector not allowed"));
+            new SimpleCommandExceptionType(TranslatableMessage.of("argument.entity.selector.not_allowed", "Selector not allowed"));
     public static final SimpleCommandExceptionType ERROR_MISSING_SELECTOR_TYPE =
-            new SimpleCommandExceptionType(new LiteralMessage("Missing selector type"));
+            new SimpleCommandExceptionType(TranslatableMessage.of("argument.entity.selector.missing", "Missing selector type"));
     public static final SimpleCommandExceptionType ERROR_EXPECTED_END_OF_OPTIONS =
-            new SimpleCommandExceptionType(new LiteralMessage("Expected end of options"));
+            new SimpleCommandExceptionType(TranslatableMessage.of("argument.entity.options.unterminated", "Expected end of options"));
     public static final DynamicCommandExceptionType ERROR_UNKNOWN_OPTION =
-            new DynamicCommandExceptionType(opt -> new LiteralMessage("Unknown option '" + opt + "'"));
+            new DynamicCommandExceptionType(opt -> TranslatableMessage.of("argument.entity.options.unknown", "Unknown option '" + opt + "'", opt));
     public static final SimpleCommandExceptionType ERROR_LIMIT_TOO_SMALL =
-            new SimpleCommandExceptionType(new LiteralMessage("Limit must be at least 1"));
+            new SimpleCommandExceptionType(TranslatableMessage.of("argument.entity.options.limit.toosmall", "Limit must be at least 1"));
 
     private static final List<String> SELECTOR_OPTIONS = List.of("type=", "limit=", "distance=", "name=", "sort=", "x=", "y=", "z=");
 
@@ -279,10 +283,10 @@ public final class EntitySelectorParser {
     }
 
     private static void fillSelectorSuggestions(SuggestionsBuilder builder) {
-        builder.suggest("@p", new LiteralMessage("Nearest player"));
-        builder.suggest("@a", new LiteralMessage("All players"));
-        builder.suggest("@r", new LiteralMessage("Random player"));
-        builder.suggest("@s", new LiteralMessage("Current entity"));
-        builder.suggest("@e", new LiteralMessage("All entities"));
+        builder.suggest("@p", TranslatableMessage.of("argument.entity.selector.nearestPlayer", "Nearest player"));
+        builder.suggest("@a", TranslatableMessage.of("argument.entity.selector.allPlayers", "All players"));
+        builder.suggest("@r", TranslatableMessage.of("argument.entity.selector.randomPlayer", "Random player"));
+        builder.suggest("@s", TranslatableMessage.of("argument.entity.selector.self", "Current entity"));
+        builder.suggest("@e", TranslatableMessage.of("argument.entity.selector.allEntities", "All entities"));
     }
 }

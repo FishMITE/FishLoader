@@ -279,6 +279,14 @@ public final class RegistryBootstrap {
             addRegistry(BuiltInRegistries.LOOT_FUNCTION_TYPE);
             addRegistry(BuiltInRegistries.LOOT_NUMBER_PROVIDER_TYPE);
             net.minecraft.world.level.storage.loot.LootRegistries.bootstrap();
+            addRegistry(BuiltInRegistries.COMMAND_ARGUMENT_TYPE);
+            net.minecraft.commands.arguments.SerializableArgumentTypes.bootstrap();
+            addRegistry(BuiltInRegistries.COMMAND_SUGGESTION_TYPE);
+            net.minecraft.commands.suggestions.SerializableSuggestionTypes.bootstrap();
+            addRegistry(BuiltInRegistries.PERMISSION_TYPE);
+            net.minecraft.server.permissions.PermissionTypes.bootstrap();
+            addRegistry(BuiltInRegistries.PERMISSION_CHECK_TYPE);
+            net.minecraft.server.permissions.PermissionCheckTypes.bootstrap();
             addRegistry(NeoForgeRegistries.GLOBAL_LOOT_MODIFIER_SERIALIZERS);
             net.neoforged.neoforge.common.loot.NeoForgeLootModifiers.bootstrap();
             addRegistry(NeoForgeRegistries.HOLDER_SET_TYPES);

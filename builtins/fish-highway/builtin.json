@@ -25,7 +25,8 @@
   ],
   "entrypoints": {
     "languageReload": [
-      "org.moddedmite.fishloader.builtin.highway.game.client.advancements.AdvancementTranslations"
+      "org.moddedmite.fishloader.builtin.highway.game.client.advancements.AdvancementTranslations",
+      "org.moddedmite.fishloader.builtin.highway.game.commands.CommandTranslations"
     ],
     "fishloader:events": [
       "org.moddedmite.fishloader.builtin.highway.game.events.EventBootstrap"

@@ -1,8 +1,8 @@
 package net.minecraft.commands;
 
-import com.mojang.brigadier.LiteralMessage;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
+import org.moddedmite.fishloader.builtin.highway.game.commands.TranslatableMessage;
 import java.util.Objects;
 import java.util.function.Supplier;
 import javax.annotation.Nullable;
@@ -17,15 +17,17 @@ import net.minecraft.World;
 import net.minecraft.WorldServer;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.permissions.Permission;
+import net.minecraft.server.permissions.PermissionLevel;
+import net.minecraft.server.permissions.PermissionResolver;
 import net.minecraft.server.permissions.PermissionSet;
 import net.minecraft.server.permissions.PermissionSetSupplier;
 import net.minecraft.server.permissions.Permissions;
 
 public class CommandSourceStack implements PermissionSetSupplier {
     public static final SimpleCommandExceptionType ERROR_NOT_PLAYER =
-            new SimpleCommandExceptionType(new LiteralMessage("This command requires a player"));
+            new SimpleCommandExceptionType(TranslatableMessage.of("permissions.requires.player", "This command requires a player"));
     public static final SimpleCommandExceptionType ERROR_NOT_ENTITY =
-            new SimpleCommandExceptionType(new LiteralMessage("This command requires an entity"));
+            new SimpleCommandExceptionType(TranslatableMessage.of("permissions.requires.entity", "This command requires an entity"));
 
     private final CommandSource source;
     @Nullable private final ICommandSender sender;
@@ -90,7 +92,7 @@ public class CommandSourceStack implements PermissionSetSupplier {
         } else {
             position = Vec3.createVectorHelper(0.0D, 0.0D, 0.0D);
         }
-        PermissionSet permissions = resolvePermissions(sender, permissionOverride);
+        PermissionSet permissions = PermissionResolver.resolve(server, sender, permissionOverride);
         String name = sender != null ? sender.getCommandSenderName() : "Server";
         return new CommandSourceStack(
                 CommandSource.fromSender(sender),
@@ -109,18 +111,12 @@ public class CommandSourceStack implements PermissionSetSupplier {
     }
 
     public static PermissionSet resolvePermissions(@Nullable ICommandSender sender, boolean permissionOverride) {
-        if (permissionOverride || sender instanceof MinecraftServer) {
-            return PermissionSet.ALL_PERMISSIONS;
+        MinecraftServer server = null;
+        try {
+            server = MinecraftServer.getServer();
+        } catch (Throwable ignored) {
         }
-        if (sender == null) {
-            return PermissionSet.NO_PERMISSIONS;
-        }
-        for (int level = 4; level >= 1; level--) {
-            if (sender.canCommandSenderUseCommand(level, "")) {
-                return PermissionSet.ofLevel(level);
-            }
-        }
-        return PermissionSet.NO_PERMISSIONS;
+        return PermissionResolver.resolve(server, sender, permissionOverride);
     }
 
     public CommandSourceStack withSource(CommandSource source) {
@@ -162,9 +158,12 @@ public class CommandSourceStack implements PermissionSetSupplier {
                 this.permissions, this.textName, this.server, this.entity, true, this.permissionOverride);
     }
 
+    public boolean hasPermission(PermissionLevel level) {
+        return this.permissions.hasPermission(Permissions.forLevel(level));
+    }
+
     public boolean hasPermission(int level) {
-        if (level <= 0) return true;
-        return this.permissions.hasPermission(Permissions.forLevel(Math.min(level, 4)));
+        return this.hasPermission(PermissionLevel.fromVanillaLevel(level));
     }
 
     public boolean hasPermission(Permission permission) {

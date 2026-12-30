@@ -33,6 +33,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.SuggestionBox;
 import net.minecraft.commands.suggestions.SuggestionContext;
 import org.lwjgl.input.Keyboard;
+import org.moddedmite.fishloader.builtin.highway.game.commands.TranslatableMessage;
 import org.moddedmite.fishloader.builtin.highway.game.commands.client.TextFieldHooks;
 import org.moddedmite.fishloader.builtin.highway.game.commands.network.ClientCommandState;
 
@@ -273,9 +274,19 @@ public class CommandSuggestions {
     }
 
     private static String getExceptionMessage(CommandSyntaxException e) {
-        String msg = e.getRawMessage().getString();
+        String msg = TranslatableMessage.formatClient(e.getRawMessage());
         String context = e.getContext();
-        return EnumChatFormatting.RED + (context == null ? msg : msg + " at position " + e.getCursor() + ": " + context);
+        if (context == null) {
+            return EnumChatFormatting.RED + msg;
+        }
+        String formatted = TranslatableMessage.of(
+                "command.context.parse_error",
+                msg + " at position " + e.getCursor() + ": " + context,
+                msg,
+                e.getCursor(),
+                context
+        ).translateClient();
+        return EnumChatFormatting.RED + formatted;
     }
 
     private void updateUsageInfo(
@@ -511,7 +522,7 @@ public class CommandSuggestions {
             if (hovered) {
                 Message tooltip = this.suggestionList.get(this.current).getTooltip();
                 if (tooltip != null) {
-                    String tip = tooltip.getString();
+                    String tip = TranslatableMessage.formatClient(tooltip);
                     int tipWidth = CommandSuggestions.this.font.getStringWidth(tip);
                     int tipX = Math.min(mouseX + 8, Math.max(0, CommandSuggestions.this.screen.width - tipWidth - 4));
                     int tipY = Math.max(2, mouseY - 14);

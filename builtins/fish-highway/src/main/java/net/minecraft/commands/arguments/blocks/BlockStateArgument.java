@@ -1,6 +1,6 @@
 package net.minecraft.commands.arguments.blocks;
 
-import com.mojang.brigadier.LiteralMessage;
+import org.moddedmite.fishloader.builtin.highway.game.commands.TranslatableMessage;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.arguments.ArgumentType;
 import com.mojang.brigadier.context.CommandContext;
@@ -26,7 +26,7 @@ public final class BlockStateArgument implements SerializableArgument<BlockInput
     public static final BlockStateArgument INSTANCE = new BlockStateArgument();
     public static final SerializableArgument.Type<BlockStateArgument> TYPE = SerializableArgument.singletonType(INSTANCE);
     private static final DynamicCommandExceptionType ERROR_UNKNOWN_BLOCK =
-            new DynamicCommandExceptionType(id -> new LiteralMessage("Unknown block '" + id + "'"));
+            new DynamicCommandExceptionType(id -> TranslatableMessage.of("argument.block.id.invalid", "Unknown block '" + id + "'", id));
     private static final List<String> EXAMPLES = List.of("stone", "minecraft:stone", "minecraft:planks[1]");
 
     private BlockStateArgument() {}

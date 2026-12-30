@@ -100,7 +100,8 @@ public final class StackPayloads {
         if (data != null) {
             var merged = new NBTTagCompound();
             tile.writeToNBT(merged);
-            boolean privileged = placer instanceof ServerPlayer player && player.canCommandSenderUseCommand(2, "give");
+            boolean privileged = placer instanceof ServerPlayer player
+                    && net.minecraft.server.permissions.PermissionResolver.hasDev(player);
             for (Object field : data.copyTag().getTags()) {
                 var tag = (NBTBase) field;
                 String key = tag.getName();

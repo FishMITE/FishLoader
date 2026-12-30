@@ -18,6 +18,17 @@ public sealed interface CustomSuggestion permits SerializableCustomSuggestion, S
     }
 
     @SuppressWarnings("unchecked")
+    static <T> BrigadierWrapper<T> castOrThrow(SuggestionProvider<T> original) {
+        if (original instanceof BrigadierWrapper<T> wrapper) {
+            return wrapper;
+        }
+        throw new UnsupportedOperationException(
+                "Unsupported suggestion provider: " + original
+                        + ", use SuggestionProviders.serverOnly or SerializableCustomSuggestion"
+        );
+    }
+
+    @SuppressWarnings("unchecked")
     static <T> BrigadierWrapper<T> wrapOrCast(SuggestionProvider<T> original) {
         if (original instanceof BrigadierWrapper<T> wrapper) {
             return wrapper;

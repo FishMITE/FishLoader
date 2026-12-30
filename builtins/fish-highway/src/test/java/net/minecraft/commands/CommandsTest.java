@@ -28,15 +28,25 @@ import net.minecraft.Entity;
 import net.minecraft.Vec3;
 import net.minecraft.World;
 import net.minecraft.commands.arguments.BooleanArgument;
+import net.minecraft.commands.arguments.DoubleArgument;
+import net.minecraft.commands.arguments.FloatArgument;
 import net.minecraft.commands.arguments.IdentifierArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
+import net.minecraft.commands.arguments.LongArgument;
 import net.minecraft.commands.arguments.PrimitiveArguments;
 import net.minecraft.commands.arguments.SerializableArgument;
 import net.minecraft.commands.arguments.SerializableArgumentTypes;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.commands.suggestions.AskServer;
+import net.minecraft.commands.suggestions.AvailableSounds;
 import net.minecraft.commands.suggestions.CustomSuggestion;
+import net.minecraft.commands.suggestions.PostEffects;
 import net.minecraft.commands.suggestions.SerializableCustomSuggestion;
 import net.minecraft.commands.suggestions.SerializableSuggestionTypes;
+import net.minecraft.commands.suggestions.SuggestLiteralString;
 import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.suggestions.SuggestionProviders;
+import net.minecraft.commands.suggestions.SummonableEntities;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.MappedRegistry;
 import net.minecraft.core.Registry;
@@ -69,7 +79,7 @@ class CommandsTest {
         CommandSource sink = new CommandSource() {
             @Override
             public void sendSystemMessage(ChatMessageComponent message) {
-                messages.add(message.toString());
+                messages.add(message.toJson());
             }
 
             @Override
@@ -180,8 +190,17 @@ class CommandsTest {
         assertEquals(OptionalInt.of(5), commands.tryPerformPrefixedCommand(player, "hi Alex 5 false"));
         assertEquals("Alex:5:false", captured.get());
 
-        // Permission check blocks non-op (root is invisible -> empty OptionalInt, falls through / rejected)
-        assertEquals(OptionalInt.empty(), commands.tryPerformPrefixedCommand(player, "/secret mite:mithril_ingot"));
+        // Permission check blocks non-op directly (never falls through to legacy)
+        messages.clear();
+        assertEquals(OptionalInt.of(0), commands.tryPerformPrefixedCommand(
+                player,
+                "/secret mite:mithril_ingot",
+                input -> {
+                    fail("Permission-denied Brigadier command must not fall through to legacy: " + input);
+                    return OptionalInt.of(99);
+                }
+        ));
+        assertTrue(messages.stream().anyMatch(m -> m.toLowerCase(java.util.Locale.ROOT).contains("permission")));
         // Op succeeds
         assertEquals(OptionalInt.of(42), commands.tryPerformPrefixedCommand(op, "/secret mite:mithril_ingot"));
         assertEquals("mite:mithril_ingot", captured.get());
@@ -280,16 +299,17 @@ class CommandsTest {
     }
 
     @Test
+    @SuppressWarnings("deprecation")
     void serializableArgumentAndSuggestionStreamCodecsRoundTrip() throws IOException {
         List<SerializableArgument<?>> args = List.of(
                 BooleanArgument.INSTANCE,
-                new PrimitiveArguments.IntArg(-5, 100),
-                new PrimitiveArguments.LongArg(0L, Long.MAX_VALUE),
-                new PrimitiveArguments.FloatArg(-1.5F, 2.5F),
-                new PrimitiveArguments.DoubleArg(-Double.MAX_VALUE, 42.25D),
-                PrimitiveArguments.WordArg.INSTANCE,
-                PrimitiveArguments.QuotedArg.INSTANCE,
-                PrimitiveArguments.GreedyArg.INSTANCE,
+                new IntegerArgument(-5, 100),
+                new LongArgument(0L, Long.MAX_VALUE),
+                new FloatArgument(-1.5F, 2.5F),
+                new DoubleArgument(-Double.MAX_VALUE, 42.25D),
+                StringArgument.WORD,
+                StringArgument.QUOTABLE_PHRASE,
+                StringArgument.GREEDY_PHRASE,
                 IdentifierArgument.INSTANCE
         );
 
@@ -301,14 +321,42 @@ class CommandsTest {
             assertEquals(arg, decoded);
         }
 
-        ByteArrayOutputStream sugBytes = new ByteArrayOutputStream();
-        SerializableSuggestionTypes.STREAM_CODEC.encode(StreamCodec.IO.writing(new DataOutputStream(sugBytes)), AskServer.INSTANCE);
-        SerializableCustomSuggestion decodedSug = SerializableSuggestionTypes.STREAM_CODEC.decode(
-                StreamCodec.IO.reading(new DataInputStream(new ByteArrayInputStream(sugBytes.toByteArray()))));
-        assertSame(AskServer.INSTANCE, decodedSug);
+        List<SerializableCustomSuggestion> suggestions = List.of(
+                AskServer.INSTANCE,
+                AvailableSounds.INSTANCE,
+                SummonableEntities.INSTANCE,
+                PostEffects.INSTANCE,
+                new SuggestLiteralString(List.of("alpha", "beta"))
+        );
+        for (SerializableCustomSuggestion sug : suggestions) {
+            ByteArrayOutputStream sugBytes = new ByteArrayOutputStream();
+            SerializableSuggestionTypes.STREAM_CODEC.encode(StreamCodec.IO.writing(new DataOutputStream(sugBytes)), sug);
+            SerializableCustomSuggestion decodedSug = SerializableSuggestionTypes.STREAM_CODEC.decode(
+                    StreamCodec.IO.reading(new DataInputStream(new ByteArrayInputStream(sugBytes.toByteArray()))));
+            assertEquals(sug, decodedSug);
+        }
 
         CustomSuggestion wrapped = CustomSuggestion.unwrapOrThrow((ctx, builder) -> Suggestions.empty());
         assertSame(AskServer.INSTANCE, wrapped.serializable());
+
+        // Strict 26.4 cast checks reject raw Brigadier types/lambdas
+        assertThrows(UnsupportedOperationException.class, () -> SerializableArgument.castOrThrow(StringArgumentType.word()));
+        assertThrows(UnsupportedOperationException.class, () -> CustomSuggestion.castOrThrow((ctx, builder) -> Suggestions.empty()));
+        assertNotNull(SerializableArgument.castOrThrow(StringArgument.word()));
+        assertNotNull(CustomSuggestion.castOrThrow(SuggestionProviders.serverOnly((server, ctx, builder) -> Suggestions.empty())));
+
+        // Commands.LEVEL_* constants match CommandPermissionLevels
+        assertSame(CommandPermissionLevels.LEVEL_ALL, Commands.LEVEL_ALL);
+        assertSame(CommandPermissionLevels.LEVEL_MODERATORS, Commands.LEVEL_MODERATORS);
+        assertSame(CommandPermissionLevels.LEVEL_GAMEMASTERS, Commands.LEVEL_GAMEMASTERS);
+        assertSame(CommandPermissionLevels.LEVEL_ADMINS, Commands.LEVEL_ADMINS);
+        assertSame(CommandPermissionLevels.LEVEL_OWNERS, Commands.LEVEL_OWNERS);
+
+        // Deprecated PrimitiveArguments delegates cleanly to standard classes
+        assertEquals(SerializableArgument.unwrapOrThrow(IntegerArgument.integer(1, 5)),
+                SerializableArgument.unwrapOrThrow(PrimitiveArguments.integer(1, 5)));
+        assertEquals(SerializableArgument.unwrapOrThrow(StringArgument.greedyString()),
+                SerializableArgument.unwrapOrThrow(PrimitiveArguments.greedyString()));
     }
 
     @Test

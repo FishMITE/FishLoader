@@ -1,6 +1,6 @@
 package net.minecraft.commands.arguments;
 
-import com.mojang.brigadier.LiteralMessage;
+import org.moddedmite.fishloader.builtin.highway.game.commands.TranslatableMessage;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.arguments.ArgumentType;
 import com.mojang.brigadier.context.CommandContext;
@@ -12,9 +12,9 @@ import javax.annotation.Nullable;
 
 public final class RangeArgument {
     public static final SimpleCommandExceptionType ERROR_EMPTY =
-            new SimpleCommandExceptionType(new LiteralMessage("Expected value or range of values"));
+            new SimpleCommandExceptionType(TranslatableMessage.of("argument.range.empty", "Expected value or range of values"));
     public static final SimpleCommandExceptionType ERROR_SWAPPED =
-            new SimpleCommandExceptionType(new LiteralMessage("Min cannot be bigger than max"));
+            new SimpleCommandExceptionType(TranslatableMessage.of("argument.range.swapped", "Min cannot be bigger than max"));
 
     private RangeArgument() {}
 

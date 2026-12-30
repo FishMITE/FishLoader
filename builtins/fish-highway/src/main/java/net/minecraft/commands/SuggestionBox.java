@@ -13,7 +13,7 @@ import com.mojang.brigadier.suggestion.SuggestionProvider;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.tree.CommandNode;
 import com.mojang.brigadier.tree.RootCommandNode;
-import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
@@ -102,7 +102,7 @@ public class SuggestionBox extends CommandBox<SuggestionContext> {
     }
 
     public RootCommandNode<SuggestionContext> filteredRoot(SuggestionContext context) {
-        Map<CommandNode<SuggestionContext>, CommandNode<SuggestionContext>> copied = new HashMap<>();
+        Map<CommandNode<SuggestionContext>, CommandNode<SuggestionContext>> copied = new IdentityHashMap<>();
         RootCommandNode<SuggestionContext> root = new RootCommandNode<>();
         CommandHelper.mergeCommandNode(this.dispatcher.getRoot(), root, copied, context, ctx -> 0, suggest -> suggest);
         return root;

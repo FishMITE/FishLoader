@@ -5,13 +5,13 @@ import java.io.IOException;
 import net.minecraft.core.MappedRegistry;
 import net.minecraft.core.Registry;
 import net.minecraft.core.WritableRegistry;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 
 public final class SerializableSuggestionTypes {
     public static final ResourceKey<Registry<SerializableCustomSuggestion.Type<?>>> REGISTRY_KEY =
-            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("command_suggestion_type"));
+            Registries.COMMAND_SUGGESTION_TYPE;
 
     public static final WritableRegistry<SerializableCustomSuggestion.Type<?>> REGISTRY = new MappedRegistry<>(REGISTRY_KEY);
 
@@ -38,8 +38,13 @@ public final class SerializableSuggestionTypes {
 
     static {
         Registry.register(REGISTRY, "ask_server", AskServer.TYPE);
+        Registry.register(REGISTRY, "available_sounds", AvailableSounds.TYPE);
+        Registry.register(REGISTRY, "summonable_entities", SummonableEntities.TYPE);
+        Registry.register(REGISTRY, "post_effects", PostEffects.TYPE);
         Registry.register(REGISTRY, "literal", SuggestLiteralString.TYPE);
     }
+
+    public static void bootstrap() {}
 
     private SerializableSuggestionTypes() {}
 }

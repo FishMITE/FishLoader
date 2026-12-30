@@ -35,7 +35,7 @@ public final class ConsoleCommandCompleter {
         SuggestionBox box = manager instanceof CommandHandler handler
                 ? CommandBridge.buildCombinedSuggestionBox(commands, handler)
                 : commands.suggestionBox();
-        CommandSourceStack source = CommandSourceStack.from(this.server, this.server, true);
+        CommandSourceStack source = CommandSourceStack.from(this.server, this.server, false);
         ServerPlayerSuggestionContext ctx = new ServerPlayerSuggestionContext(source, commands.buildContext().registries());
         return complete(box, ctx, line);
     }

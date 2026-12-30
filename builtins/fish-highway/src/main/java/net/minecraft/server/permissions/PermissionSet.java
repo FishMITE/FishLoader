@@ -7,12 +7,24 @@ public interface PermissionSet {
 
     boolean hasPermission(Permission permission);
 
+    default PermissionSet union(PermissionSet other) {
+        if (this == ALL_PERMISSIONS || other == ALL_PERMISSIONS) {
+            return ALL_PERMISSIONS;
+        }
+        if (this == NO_PERMISSIONS) {
+            return other;
+        }
+        if (other == NO_PERMISSIONS) {
+            return this;
+        }
+        return permission -> this.hasPermission(permission) || other.hasPermission(permission);
+    }
+
+    static PermissionSet of(PermissionLevel level) {
+        return LevelBasedPermissionSet.forLevel(level);
+    }
+
     static PermissionSet ofLevel(int level) {
-        if (level <= 0) return NO_PERMISSIONS;
-        if (level >= 4) return ALL_PERMISSIONS;
-        return permission -> {
-            int required = Permissions.requiredLevel(permission);
-            return required >= 0 && level >= required;
-        };
+        return LevelBasedPermissionSet.forLevel(PermissionLevel.fromVanillaLevel(level));
     }
 }

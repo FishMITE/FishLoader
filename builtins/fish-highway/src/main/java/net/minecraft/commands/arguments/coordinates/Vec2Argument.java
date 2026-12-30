@@ -1,6 +1,6 @@
 package net.minecraft.commands.arguments.coordinates;
 
-import com.mojang.brigadier.LiteralMessage;
+import org.moddedmite.fishloader.builtin.highway.game.commands.TranslatableMessage;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.arguments.ArgumentType;
 import com.mojang.brigadier.context.CommandContext;
@@ -21,7 +21,7 @@ import net.minecraft.network.codec.StreamCodec;
 
 public record Vec2Argument(boolean centerCorrect) implements SerializableArgument.ContextFree<Coordinates> {
     public static final SimpleCommandExceptionType ERROR_NOT_COMPLETE =
-            new SimpleCommandExceptionType(new LiteralMessage("Incomplete (expected 2 coordinates)"));
+            new SimpleCommandExceptionType(TranslatableMessage.of("argument.pos2d.incomplete", "Incomplete (expected 2 coordinates)"));
     private static final List<String> EXAMPLES = List.of("0 0", "~ ~", "0.1 -0.5", "~1 ~-2");
 
     public static final SerializableArgument.Type<Vec2Argument> TYPE = new SerializableArgument.Type<>(

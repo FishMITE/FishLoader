@@ -1,33 +1,46 @@
 package net.minecraft.server.permissions;
 
-import java.util.Map;
-
 public final class Permissions {
-    public static final Permission COMMANDS_MODERATOR = Permission.Atom.create("commands/moderator");
-    public static final Permission COMMANDS_GAMEMASTER = Permission.Atom.create("commands/gamemaster");
-    public static final Permission COMMANDS_ADMIN = Permission.Atom.create("commands/admin");
-    public static final Permission COMMANDS_OWNER = Permission.Atom.create("commands/owner");
+    // MITE 3-tier command permissions
+    public static final Permission EVERYONE = new Permission.HasCommandLevel(PermissionLevel.EVERYONE);
+    public static final Permission SERVER = new Permission.HasCommandLevel(PermissionLevel.SERVER);
+    public static final Permission DEV = new Permission.HasCommandLevel(PermissionLevel.DEV);
 
-    private static final Map<Permission, Integer> COMMAND_LEVELS = Map.of(
-            COMMANDS_MODERATOR, 1,
-            COMMANDS_GAMEMASTER, 2,
-            COMMANDS_ADMIN, 3,
-            COMMANDS_OWNER, 4
-    );
+    // Fine-grained atomic permissions
+    public static final Permission COMMANDS_ENTITY_SELECTORS = Permission.Atom.create("commands/entity_selectors");
+
+    // Minecraft 26.4 compatibility aliases mapped onto MITE tiers
+    public static final Permission COMMANDS_MODERATOR = SERVER;
+    public static final Permission COMMANDS_GAMEMASTER = DEV;
+    public static final Permission COMMANDS_ADMIN = SERVER;
+    public static final Permission COMMANDS_OWNER = SERVER;
 
     private Permissions() {}
 
     public static int requiredLevel(Permission permission) {
-        return COMMAND_LEVELS.getOrDefault(permission, -1);
+        if (permission instanceof Permission.HasCommandLevel(PermissionLevel level)) {
+            return level.id();
+        }
+        return -1;
+    }
+
+    public static Permission forLevel(PermissionLevel level) {
+        return switch (level) {
+            case EVERYONE -> EVERYONE;
+            case SERVER -> SERVER;
+            case DEV -> DEV;
+        };
     }
 
     public static Permission forLevel(int level) {
-        return switch (level) {
-            case 1 -> COMMANDS_MODERATOR;
-            case 2 -> COMMANDS_GAMEMASTER;
-            case 3 -> COMMANDS_ADMIN;
-            case 4 -> COMMANDS_OWNER;
-            default -> throw new IllegalArgumentException("Unsupported command permission level: " + level);
-        };
+        return forLevel(PermissionLevel.fromVanillaLevel(level));
+    }
+
+    public static boolean has(PermissionSetSupplier supplier, Permission permission) {
+        return supplier != null && supplier.permissions().hasPermission(permission);
+    }
+
+    public static boolean has(PermissionSetSupplier supplier, PermissionLevel level) {
+        return supplier != null && supplier.permissions().hasPermission(forLevel(level));
     }
 }

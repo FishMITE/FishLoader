@@ -1,24 +1,33 @@
 package net.minecraft.commands;
 
 import net.minecraft.server.permissions.PermissionCheck;
+import net.minecraft.server.permissions.PermissionLevel;
 import net.minecraft.server.permissions.Permissions;
 
 public final class CommandPermissionLevels {
-    public static final PermissionCheck LEVEL_ALL = PermissionCheck.AlwaysPass.INSTANCE;
-    public static final PermissionCheck LEVEL_MODERATORS = new PermissionCheck.Require(Permissions.COMMANDS_MODERATOR);
-    public static final PermissionCheck LEVEL_GAMEMASTERS = new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER);
-    public static final PermissionCheck LEVEL_ADMINS = new PermissionCheck.Require(Permissions.COMMANDS_ADMIN);
-    public static final PermissionCheck LEVEL_OWNERS = new PermissionCheck.Require(Permissions.COMMANDS_OWNER);
+    // MITE 3-tier permission checks
+    public static final PermissionCheck LEVEL_EVERYONE = PermissionCheck.AlwaysPass.INSTANCE;
+    public static final PermissionCheck LEVEL_SERVER = new PermissionCheck.Require(Permissions.SERVER);
+    public static final PermissionCheck LEVEL_DEV = new PermissionCheck.Require(Permissions.DEV);
+
+    // Minecraft 26.4 compatibility aliases mapped onto MITE tiers
+    public static final PermissionCheck LEVEL_ALL = LEVEL_EVERYONE;
+    public static final PermissionCheck LEVEL_MODERATORS = LEVEL_SERVER;
+    public static final PermissionCheck LEVEL_GAMEMASTERS = LEVEL_DEV;
+    public static final PermissionCheck LEVEL_ADMINS = LEVEL_SERVER;
+    public static final PermissionCheck LEVEL_OWNERS = LEVEL_SERVER;
 
     private CommandPermissionLevels() {}
 
-    public static PermissionCheck forLevel(int level) {
+    public static PermissionCheck forLevel(PermissionLevel level) {
         return switch (level) {
-            case 0 -> LEVEL_ALL;
-            case 1 -> LEVEL_MODERATORS;
-            case 2 -> LEVEL_GAMEMASTERS;
-            case 3 -> LEVEL_ADMINS;
-            default -> level > 3 ? LEVEL_OWNERS : LEVEL_ALL;
+            case EVERYONE -> LEVEL_EVERYONE;
+            case SERVER -> LEVEL_SERVER;
+            case DEV -> LEVEL_DEV;
         };
+    }
+
+    public static PermissionCheck forLevel(int level) {
+        return forLevel(PermissionLevel.fromVanillaLevel(level));
     }
 }

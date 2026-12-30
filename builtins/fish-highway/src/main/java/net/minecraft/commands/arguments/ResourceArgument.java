@@ -1,11 +1,11 @@
 package net.minecraft.commands.arguments;
 
-import com.mojang.brigadier.LiteralMessage;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.arguments.ArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.Dynamic2CommandExceptionType;
+import org.moddedmite.fishloader.builtin.highway.game.commands.TranslatableMessage;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -22,7 +22,12 @@ import net.minecraft.resources.ResourceKey;
 
 public record ResourceArgument<T>(ResourceKey<? extends Registry<T>> registryKey) implements SerializableArgument<Holder.Reference<T>> {
     private static final Dynamic2CommandExceptionType ERROR_UNKNOWN_RESOURCE =
-            new Dynamic2CommandExceptionType((id, registry) -> new LiteralMessage("Unknown element '" + id + "' for registry '" + registry + "'"));
+            new Dynamic2CommandExceptionType((id, registry) -> TranslatableMessage.of(
+                    "argument.resource.not_found",
+                    "Unknown element '" + id + "' for registry '" + registry + "'",
+                    id,
+                    registry
+            ));
     private static final List<String> EXAMPLES = List.of("foo", "foo:bar", "012");
 
     @SuppressWarnings({"rawtypes", "unchecked"})

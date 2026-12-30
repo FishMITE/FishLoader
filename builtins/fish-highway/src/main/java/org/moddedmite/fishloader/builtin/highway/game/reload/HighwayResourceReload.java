@@ -308,6 +308,9 @@ public final class HighwayResourceReload {
             if (!RegistryBootstrap.frozen()) throw new IllegalStateException("Registries not ready");
             active.reloadSession(false);
             active.broadcast();
+            if (active.session != null && active.session.server instanceof net.minecraft.server.MinecraftServer server) {
+                org.moddedmite.fishloader.builtin.highway.game.commands.CommandBridge.reloadServerCommands(server);
+            }
         }
     }
 
@@ -373,7 +376,10 @@ public final class HighwayResourceReload {
     static synchronized void reloadAll(Object owner) throws IOException {
         if (active.session == null || active.session.server != owner) throw new IllegalStateException("Wrong server");
         active.reloadSession(true);
-        if (owner instanceof net.minecraft.server.MinecraftServer) active.broadcast();
+        if (owner instanceof net.minecraft.server.MinecraftServer server) {
+            active.broadcast();
+            org.moddedmite.fishloader.builtin.highway.game.commands.CommandBridge.reloadServerCommands(server);
+        }
     }
 
     private void broadcast() {

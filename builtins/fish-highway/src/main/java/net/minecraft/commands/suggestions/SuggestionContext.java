@@ -18,6 +18,7 @@ import net.minecraft.Vec3;
 import net.minecraft.World;
 import net.minecraft.commands.ParseContext;
 import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
@@ -34,6 +35,22 @@ public interface SuggestionContext extends ParseContext {
     }
 
     default Collection<String> objectiveNames() {
+        return Collections.emptyList();
+    }
+
+    default Collection<Identifier> availableSoundEvents() {
+        return this.registries().lookupRegistry(Registries.SOUND_EVENT)
+                .map(Registry::keySet)
+                .orElse(Collections.emptySet());
+    }
+
+    default Collection<Identifier> summonableEntities() {
+        return this.registries().lookupRegistry(Registries.ENTITY_TYPE)
+                .map(Registry::keySet)
+                .orElse(Collections.emptySet());
+    }
+
+    default Collection<Identifier> postEffects() {
         return Collections.emptyList();
     }
 

@@ -16,6 +16,7 @@ import javax.annotation.Nullable;
 import net.minecraft.ChatMessageComponent;
 import net.minecraft.EnumChatFormatting;
 import net.minecraft.ServerPlayer;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.server.commands.EffectCommands;
 import net.minecraft.server.commands.EnchantCommand;
 import net.minecraft.server.commands.GameModeCommand;
@@ -27,15 +28,25 @@ import net.minecraft.server.commands.SummonCommand;
 import net.minecraft.server.commands.TeleportCommand;
 import net.minecraft.server.commands.TimeCommand;
 import net.minecraft.server.permissions.PermissionCheck;
+import net.minecraft.server.permissions.PermissionLevel;
 import net.minecraft.server.permissions.PermissionProviderCheck;
 import net.minecraft.server.permissions.PermissionSetSupplier;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.CommandEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import org.moddedmite.fishloader.builtin.highway.game.commands.TranslatableMessage;
 import org.moddedmite.fishloader.builtin.highway.game.commands.network.ServerCommandNetwork;
 
 public class Commands {
     public static final String COMMAND_PREFIX = "/";
+    public static final PermissionCheck LEVEL_EVERYONE = CommandPermissionLevels.LEVEL_EVERYONE;
+    public static final PermissionCheck LEVEL_SERVER = CommandPermissionLevels.LEVEL_SERVER;
+    public static final PermissionCheck LEVEL_DEV = CommandPermissionLevels.LEVEL_DEV;
+    public static final PermissionCheck LEVEL_ALL = CommandPermissionLevels.LEVEL_ALL;
+    public static final PermissionCheck LEVEL_MODERATORS = CommandPermissionLevels.LEVEL_MODERATORS;
+    public static final PermissionCheck LEVEL_GAMEMASTERS = CommandPermissionLevels.LEVEL_GAMEMASTERS;
+    public static final PermissionCheck LEVEL_ADMINS = CommandPermissionLevels.LEVEL_ADMINS;
+    public static final PermissionCheck LEVEL_OWNERS = CommandPermissionLevels.LEVEL_OWNERS;
     private final CommandBuildContext buildContext;
     private final CommandDispatcher<CommandSourceStack> dispatcher;
     private final SuggestionBox suggestionBox;
@@ -72,26 +83,26 @@ public class Commands {
             var node = literal(action);
             if (action.equals("list") || action.equals("dump"))
                 node.executes(ctx -> dataMaps(ctx.getSource(), action, ""));
-            else node.then(argument("query", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
-                    .executes(ctx -> dataMaps(ctx.getSource(), action, ctx.getArgument("query", String.class))));
+            else node.then(argument("query", StringArgument.greedyString())
+                    .executes(ctx -> dataMaps(ctx.getSource(), action, StringArgument.getString(ctx, "query"))));
             maps.then(node);
         }
         var modifier = literal("modifier");
         for (String action : java.util.List.of("list", "dump"))
             modifier.then(literal(action).executes(ctx -> modifier(ctx.getSource(), action, "")));
         for (String action : java.util.List.of("inspect", "explain"))
-            modifier.then(literal(action).then(argument("target", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
-                    .executes(ctx -> modifier(ctx.getSource(), action, ctx.getArgument("target", String.class)))));
+            modifier.then(literal(action).then(argument("target", StringArgument.greedyString())
+                    .executes(ctx -> modifier(ctx.getSource(), action, StringArgument.getString(ctx, "target")))));
         var config = literal("config");
         config.then(literal("list").executes(ctx -> configs(ctx.getSource(), "")));
-        config.then(literal("inspect").then(argument("file", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
-                .executes(ctx -> configs(ctx.getSource(), ctx.getArgument("file", String.class)))));
+        config.then(literal("inspect").then(argument("file", StringArgument.greedyString())
+                .executes(ctx -> configs(ctx.getSource(), StringArgument.getString(ctx, "file")))));
         config.then(literal("reload").executes(ctx -> {
             var source = ctx.getSource();
             if (source.getSender() != source.getServer() && (source.getServer().isDedicatedServer()
                     || !(source.getSender() instanceof net.minecraft.ServerPlayer player)
                     || !player.getEntityName().equals(source.getServer().getServerOwner()))) {
-                source.sendFailure("Only the console or local host may reload configs");
+                source.sendFailure(ChatMessageComponent.createFromTranslationKey("commands.fish.config.reload.denied"));
                 return 0;
             }
             org.moddedmite.fishloader.config.ConfigAccess.reloadAll(line -> source.sendSuccess(line, false));
@@ -101,31 +112,31 @@ public class Commands {
         for (String action : java.util.List.of("list", "dump"))
             payload.then(literal(action).executes(ctx -> payload(ctx.getSource(), action, "")));
         for (String action : java.util.List.of("inspect", "connection"))
-            payload.then(literal(action).then(argument("target", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
-                    .executes(ctx -> payload(ctx.getSource(), action, ctx.getArgument("target", String.class)))));
+            payload.then(literal(action).then(argument("target", StringArgument.greedyString())
+                    .executes(ctx -> payload(ctx.getSource(), action, StringArgument.getString(ctx, "target")))));
         var transfer = literal("transfer");
         transfer.then(literal("dump").executes(ctx -> capabilities(ctx.getSource(), "transfer_dump", "")));
-        transfer.then(literal("inspect").then(argument("target", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
-                .executes(ctx -> capabilities(ctx.getSource(), "transfer_inspect", ctx.getArgument("target", String.class)))));
+        transfer.then(literal("inspect").then(argument("target", StringArgument.greedyString())
+                .executes(ctx -> capabilities(ctx.getSource(), "transfer_inspect", StringArgument.getString(ctx, "target")))));
         var caps = literal("capabilities");
         for (String action : java.util.List.of("list", "dump"))
             caps.then(literal(action).executes(ctx -> capabilities(ctx.getSource(), action, "")));
         for (String action : java.util.List.of("inspect", "providers"))
-            caps.then(literal(action).then(argument("target", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
-                    .executes(ctx -> capabilities(ctx.getSource(), action, ctx.getArgument("target", String.class)))));
+            caps.then(literal(action).then(argument("target", StringArgument.greedyString())
+                    .executes(ctx -> capabilities(ctx.getSource(), action, StringArgument.getString(ctx, "target")))));
         var attachments = literal("attachments");
         for (String action : java.util.List.of("list", "dump"))
             attachments.then(literal(action).executes(ctx -> attachments(ctx.getSource(), action, "")));
-        attachments.then(literal("inspect").then(argument("target", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
-                .executes(ctx -> attachments(ctx.getSource(), "inspect", ctx.getArgument("target", String.class)))));
-        var reload = literal("reload").requires(hasPermission(CommandPermissionLevels.LEVEL_ADMINS))
+        attachments.then(literal("inspect").then(argument("target", StringArgument.greedyString())
+                .executes(ctx -> attachments(ctx.getSource(), "inspect", StringArgument.getString(ctx, "target")))));
+        var reload = literal("reload").requires(hasPermission(LEVEL_SERVER))
                 .executes(ctx -> reload(ctx.getSource(), "run", ""));
         for (String action : java.util.List.of("packs","listeners","registries","dump"))
             reload.then(literal(action).executes(ctx -> reload(ctx.getSource(), action, "")));
-        reload.then(literal("explain").then(argument("resource", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
-                .executes(ctx -> reload(ctx.getSource(), "explain", ctx.getArgument("resource", String.class)))));
+        reload.then(literal("explain").then(argument("resource", StringArgument.greedyString())
+                .executes(ctx -> reload(ctx.getSource(), "explain", StringArgument.getString(ctx, "resource")))));
         dispatcher.register(reload);
-        dispatcher.register(literal("fish").requires(hasPermission(CommandPermissionLevels.LEVEL_ADMINS))
+        dispatcher.register(literal("fish").requires(hasPermission(LEVEL_SERVER))
                 .then(reload).then(maps).then(attachments).then(caps).then(transfer).then(payload).then(config).then(modifier));
         EffectCommands.register(dispatcher);
         EnchantCommand.register(dispatcher);
@@ -166,7 +177,7 @@ public class Commands {
     private static int configs(CommandSourceStack source, String target) {
         var lines = net.neoforged.fml.config.ModConfig.describe(target);
         for (var line : lines) source.sendSuccess(line, false);
-        if (lines.isEmpty()) source.sendFailure("No matching config");
+        if (lines.isEmpty()) source.sendFailure(ChatMessageComponent.createFromTranslationKey("commands.fish.config.none"));
         return lines.size();
     }
 
@@ -280,6 +291,15 @@ public class Commands {
         return tryPerformPrefixedCommand(sender, command, ignored -> OptionalInt.empty());
     }
 
+    private static String extractRootLiteral(String command) {
+        String trimmed = trimOptionalPrefix(command);
+        int end = 0;
+        while (end < trimmed.length() && !Character.isWhitespace(trimmed.charAt(end))) {
+            end++;
+        }
+        return trimmed.substring(0, end);
+    }
+
     public OptionalInt tryPerformPrefixedCommand(CommandSourceStack sender, String command,
                                                  Function<String, OptionalInt> legacy) {
         String clean = trimOptionalPrefix(command);
@@ -288,6 +308,11 @@ public class Commands {
         var selected = selectCommand(sender, parsed, clean);
         if (selected == null) return OptionalInt.of(0);
         if (selected.isEmpty()) {
+            String rootName = extractRootLiteral(selected.commandString());
+            if (!rootName.isEmpty() && this.parseBox.dispatcher().getRoot().getChild(rootName) != null) {
+                sender.sendFailure(ChatMessageComponent.createFromTranslationKey("commands.generic.permission"));
+                return OptionalInt.of(0);
+            }
             // Preserve the original slash and spacing unless a listener replaced the parse.
             return legacy.apply(selected == parsed ? command : selected.commandString());
         }
@@ -323,7 +348,7 @@ public class Commands {
             return 0;
         } catch (Exception e) {
             String detail = e.getMessage() == null ? e.getClass().getName() : e.getMessage();
-            sender.sendFailure("Command failed: " + detail);
+            sender.sendFailure(ChatMessageComponent.createFromTranslationWithSubstitutions("command.failed", detail));
             return 0;
         }
     }
@@ -339,7 +364,7 @@ public class Commands {
     }
 
     private static void reportSyntaxException(CommandSourceStack sender, CommandSyntaxException e) {
-        sender.sendFailure(e.getRawMessage().getString());
+        sender.sendFailure(TranslatableMessage.toComponent(e.getRawMessage()));
         if (e.getInput() != null && e.getCursor() >= 0) {
             int cursor = Math.min(e.getInput().length(), e.getCursor());
             StringBuilder snippet = new StringBuilder();
@@ -354,7 +379,7 @@ public class Commands {
                         .setColor(EnumChatFormatting.RED)
                         .setUnderline(true));
             }
-            context.appendComponent(ChatMessageComponent.createFromText("<--[HERE]")
+            context.appendComponent(ChatMessageComponent.createFromTranslationKey("command.context.here")
                     .setColor(EnumChatFormatting.RED)
                     .setItalic(true));
             sender.sendSystemMessage(context);
@@ -371,6 +396,10 @@ public class Commands {
 
     public static <T extends PermissionSetSupplier> PermissionProviderCheck<T> hasPermission(PermissionCheck permission) {
         return new PermissionProviderCheck<>(permission);
+    }
+
+    public static <T extends PermissionSetSupplier> PermissionProviderCheck<T> hasPermission(PermissionLevel level) {
+        return hasPermission(CommandPermissionLevels.forLevel(level));
     }
 
     public static <T extends PermissionSetSupplier> PermissionProviderCheck<T> hasPermission(int level) {

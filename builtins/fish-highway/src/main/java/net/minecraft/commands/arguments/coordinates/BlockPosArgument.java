@@ -1,6 +1,6 @@
 package net.minecraft.commands.arguments.coordinates;
 
-import com.mojang.brigadier.LiteralMessage;
+import org.moddedmite.fishloader.builtin.highway.game.commands.TranslatableMessage;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.arguments.ArgumentType;
 import com.mojang.brigadier.context.CommandContext;
@@ -20,7 +20,7 @@ public final class BlockPosArgument implements SerializableArgument.ContextFree<
     public static final BlockPosArgument INSTANCE = new BlockPosArgument();
     public static final SerializableArgument.Type<BlockPosArgument> TYPE = SerializableArgument.singletonType(INSTANCE);
     public static final SimpleCommandExceptionType ERROR_NOT_LOADED =
-            new SimpleCommandExceptionType(new LiteralMessage("That position is not loaded"));
+            new SimpleCommandExceptionType(TranslatableMessage.of("argument.pos.unloaded", "That position is not loaded"));
     private static final List<String> EXAMPLES = List.of("0 0 0", "~ ~ ~", "^ ^ ^", "^1 ^ ^-5", "~0.5 ~1 ~-5");
 
     private BlockPosArgument() {}

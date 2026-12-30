@@ -40,6 +40,14 @@ public interface SerializableArgument<T> {
     }
 
     @SuppressWarnings("unchecked")
+    static <T> BrigadierWrapper<T> castOrThrow(ArgumentType<T> original) {
+        if (original instanceof BrigadierWrapper<T> wrapper) {
+            return wrapper;
+        }
+        throw new UnsupportedOperationException("Invalid argument type: " + original);
+    }
+
+    @SuppressWarnings("unchecked")
     static <T> BrigadierWrapper<T> wrapOrCast(ArgumentType<T> original) {
         if (original instanceof BrigadierWrapper<T> wrapper) {
             return wrapper;
@@ -48,24 +56,19 @@ public interface SerializableArgument<T> {
             return (BrigadierWrapper<T>) BooleanArgument.INSTANCE.toBrigadier();
         }
         if (original instanceof IntegerArgumentType i) {
-            return (BrigadierWrapper<T>) new PrimitiveArguments.IntArg(i.getMinimum(), i.getMaximum()).toBrigadier();
+            return (BrigadierWrapper<T>) new IntegerArgument(i.getMinimum(), i.getMaximum()).toBrigadier();
         }
         if (original instanceof LongArgumentType l) {
-            return (BrigadierWrapper<T>) new PrimitiveArguments.LongArg(l.getMinimum(), l.getMaximum()).toBrigadier();
+            return (BrigadierWrapper<T>) new LongArgument(l.getMinimum(), l.getMaximum()).toBrigadier();
         }
         if (original instanceof FloatArgumentType f) {
-            return (BrigadierWrapper<T>) new PrimitiveArguments.FloatArg(f.getMinimum(), f.getMaximum()).toBrigadier();
+            return (BrigadierWrapper<T>) new FloatArgument(f.getMinimum(), f.getMaximum()).toBrigadier();
         }
         if (original instanceof DoubleArgumentType d) {
-            return (BrigadierWrapper<T>) new PrimitiveArguments.DoubleArg(d.getMinimum(), d.getMaximum()).toBrigadier();
+            return (BrigadierWrapper<T>) new DoubleArgument(d.getMinimum(), d.getMaximum()).toBrigadier();
         }
         if (original instanceof StringArgumentType s) {
-            SerializableArgument<String> arg = switch (s.getType()) {
-                case SINGLE_WORD -> PrimitiveArguments.WordArg.INSTANCE;
-                case QUOTABLE_PHRASE -> PrimitiveArguments.QuotedArg.INSTANCE;
-                case GREEDY_PHRASE -> PrimitiveArguments.GreedyArg.INSTANCE;
-            };
-            return (BrigadierWrapper<T>) arg.toBrigadier();
+            return (BrigadierWrapper<T>) StringArgument.of(s.getType()).toBrigadier();
         }
         throw new UnsupportedOperationException("ArgumentType is not serializable: " + original.getClass().getName());
     }

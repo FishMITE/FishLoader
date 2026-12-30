@@ -1,11 +1,11 @@
 package net.minecraft.server.commands;
 
 import com.mojang.brigadier.CommandDispatcher;
+import net.minecraft.ChatMessageComponent;
 import net.minecraft.WorldServer;
-import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.arguments.PrimitiveArguments;
+import net.minecraft.commands.arguments.LongArgument;
 import net.minecraft.server.MinecraftServer;
 
 public final class TimeCommand {
@@ -13,17 +13,17 @@ public final class TimeCommand {
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("time")
-                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
+                .requires(Commands.hasPermission(Commands.LEVEL_DEV))
                 .then(Commands.literal("set")
                         .then(Commands.literal("day").executes(ctx -> setTime(ctx.getSource(), 1000L)))
                         .then(Commands.literal("noon").executes(ctx -> setTime(ctx.getSource(), 6000L)))
                         .then(Commands.literal("night").executes(ctx -> setTime(ctx.getSource(), 13000L)))
                         .then(Commands.literal("midnight").executes(ctx -> setTime(ctx.getSource(), 18000L)))
-                        .then(Commands.argument("time", PrimitiveArguments.longArg(0L))
-                                .executes(ctx -> setTime(ctx.getSource(), PrimitiveArguments.getLong(ctx, "time")))))
+                        .then(Commands.argument("time", LongArgument.longArg(0L))
+                                .executes(ctx -> setTime(ctx.getSource(), LongArgument.getLong(ctx, "time")))))
                 .then(Commands.literal("add")
-                        .then(Commands.argument("time", PrimitiveArguments.longArg(0L))
-                                .executes(ctx -> addTime(ctx.getSource(), PrimitiveArguments.getLong(ctx, "time")))))
+                        .then(Commands.argument("time", LongArgument.longArg(0L))
+                                .executes(ctx -> addTime(ctx.getSource(), LongArgument.getLong(ctx, "time")))))
                 .then(Commands.literal("query")
                         .then(Commands.literal("daytime").executes(ctx -> queryTime(ctx.getSource(), QueryType.DAYTIME)))
                         .then(Commands.literal("gametime").executes(ctx -> queryTime(ctx.getSource(), QueryType.GAMETIME)))
@@ -45,7 +45,7 @@ public final class TimeCommand {
         } else if (source.getLevel() != null) {
             source.getLevel().setTotalWorldTime(time, true);
         }
-        source.sendSuccess("Set the time to " + time, true);
+        source.sendSuccess(() -> ChatMessageComponent.createFromTranslationWithSubstitutions("commands.time.set", time), true);
         return (int) (time % 24000L);
     }
 
@@ -64,14 +64,14 @@ public final class TimeCommand {
             resulting = source.getLevel().getTotalWorldTime() + delta;
             source.getLevel().setTotalWorldTime(resulting, true);
         }
-        source.sendSuccess("Added " + delta + " to time (now " + resulting + ")", true);
+        source.sendSuccess(() -> ChatMessageComponent.createFromTranslationWithSubstitutions("commands.time.added", delta), true);
         return (int) (resulting % 24000L);
     }
 
     private static int queryTime(CommandSourceStack source, QueryType type) {
         WorldServer level = source.getLevel();
         if (level == null) {
-            source.sendFailure("No world available");
+            source.sendFailure(ChatMessageComponent.createFromTranslationKey("commands.time.no_world"));
             return 0;
         }
         int result = switch (type) {
@@ -79,7 +79,7 @@ public final class TimeCommand {
             case GAMETIME -> (int) (level.getTotalWorldTime() % Integer.MAX_VALUE);
             case DAY -> level.getDayOfWorld();
         };
-        source.sendSuccess("The time is " + result, false);
+        source.sendSuccess(() -> ChatMessageComponent.createFromTranslationWithSubstitutions("commands.time.query", result), false);
         return result;
     }
 }

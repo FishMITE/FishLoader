@@ -1,6 +1,6 @@
 package net.minecraft.commands.arguments.coordinates;
 
-import com.mojang.brigadier.LiteralMessage;
+import org.moddedmite.fishloader.builtin.highway.game.commands.TranslatableMessage;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
@@ -8,9 +8,9 @@ import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 public record WorldCoordinate(boolean relative, double value) {
     private static final char PREFIX_RELATIVE = '~';
     public static final SimpleCommandExceptionType ERROR_EXPECTED_DOUBLE =
-            new SimpleCommandExceptionType(new LiteralMessage("Expected double coordinate"));
+            new SimpleCommandExceptionType(TranslatableMessage.of("argument.pos.missing.double", "Expected double coordinate"));
     public static final SimpleCommandExceptionType ERROR_EXPECTED_INT =
-            new SimpleCommandExceptionType(new LiteralMessage("Expected integer coordinate"));
+            new SimpleCommandExceptionType(TranslatableMessage.of("argument.pos.missing.int", "Expected integer coordinate"));
 
     public double get(double base) {
         return this.relative ? this.value + base : this.value;

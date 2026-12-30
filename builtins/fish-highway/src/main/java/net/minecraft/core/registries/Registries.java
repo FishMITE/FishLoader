@@ -121,6 +121,14 @@ public final class Registries {
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("loot_function_type"));
     public static final ResourceKey<Registry<net.minecraft.world.level.storage.loot.providers.number.LootNumberProviderType>> LOOT_NUMBER_PROVIDER_TYPE =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("loot_number_provider_type"));
+    public static final ResourceKey<Registry<net.minecraft.commands.arguments.SerializableArgument.Type<?>>> COMMAND_ARGUMENT_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("command_argument_type"));
+    public static final ResourceKey<Registry<net.minecraft.commands.suggestions.SerializableCustomSuggestion.Type<?>>> COMMAND_SUGGESTION_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("command_suggestion_type"));
+    public static final ResourceKey<Registry<com.mojang.serialization.MapCodec<? extends net.minecraft.server.permissions.Permission>>> PERMISSION_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("permission_type"));
+    public static final ResourceKey<Registry<com.mojang.serialization.MapCodec<? extends net.minecraft.server.permissions.PermissionCheck>>> PERMISSION_CHECK_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("permission_check_type"));
 
     private Registries() {}
     public static final ResourceKey<Registry<ParticleType<?>>> PARTICLE_TYPE = ResourceKey.createRegistryKey(Identifier.parse("minecraft:particle_type"));

@@ -1,6 +1,6 @@
 package net.minecraft.commands.arguments.coordinates;
 
-import com.mojang.brigadier.LiteralMessage;
+import org.moddedmite.fishloader.builtin.highway.game.commands.TranslatableMessage;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.arguments.ArgumentType;
 import com.mojang.brigadier.context.CommandContext;
@@ -15,7 +15,7 @@ public final class RotationArgument implements SerializableArgument.ContextFree<
     public static final RotationArgument INSTANCE = new RotationArgument();
     public static final SerializableArgument.Type<RotationArgument> TYPE = SerializableArgument.singletonType(INSTANCE);
     public static final SimpleCommandExceptionType ERROR_NOT_COMPLETE =
-            new SimpleCommandExceptionType(new LiteralMessage("Incomplete (expected 2 rotation angles)"));
+            new SimpleCommandExceptionType(TranslatableMessage.of("argument.rotation.incomplete", "Incomplete (expected 2 rotation angles)"));
     private static final List<String> EXAMPLES = List.of("0 0", "~ ~", "~-5 ~5");
 
     private RotationArgument() {}

@@ -4,13 +4,14 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Locale;
 import javax.annotation.Nullable;
+import net.minecraft.ChatMessageComponent;
 import net.minecraft.Entity;
 import net.minecraft.EntityLivingBase;
 import net.minecraft.ServerPlayer;
 import net.minecraft.Vec3;
 import net.minecraft.WorldServer;
-import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.DimensionArgument;
@@ -26,7 +27,7 @@ public final class TeleportCommand {
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         var node = dispatcher.register(Commands.literal("teleport")
-                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
+                .requires(Commands.hasPermission(Commands.LEVEL_DEV))
                 .then(Commands.argument("location", Vec3Argument.vec3())
                         .executes(ctx -> teleportToPos(
                                 ctx.getSource(),
@@ -82,7 +83,7 @@ public final class TeleportCommand {
                                         EntityArgument.getEntity(ctx, "destination")
                                 )))));
         dispatcher.register(Commands.literal("tp")
-                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
+                .requires(Commands.hasPermission(Commands.LEVEL_DEV))
                 .redirect(node));
     }
 
@@ -95,9 +96,23 @@ public final class TeleportCommand {
         }
         if (moved == 0) return 0;
         if (targets.size() == 1) {
-            source.sendSuccess("Teleported " + targets.iterator().next().getEntityName() + " to " + destination.getEntityName(), true);
+            String targetName = targets.iterator().next().getEntityName();
+            String destinationName = destination.getEntityName();
+            source.sendSuccess(
+                    () -> ChatMessageComponent.createFromTranslationWithSubstitutions("commands.tp.success", targetName, destinationName),
+                    true
+            );
         } else {
-            source.sendSuccess("Teleported " + moved + " entities to " + destination.getEntityName(), true);
+            int count = moved;
+            String destinationName = destination.getEntityName();
+            source.sendSuccess(
+                    () -> ChatMessageComponent.createFromTranslationWithSubstitutions(
+                            "commands.teleport.success.entity.multiple",
+                            count,
+                            destinationName
+                    ),
+                    true
+            );
         }
         return moved;
     }
@@ -118,11 +133,32 @@ public final class TeleportCommand {
             if (performTeleport(source, entity, targetLevel, pos.xCoord, pos.yCoord, pos.zCoord, yaw, pitch)) moved++;
         }
         if (moved == 0) return 0;
-        String coordsText = String.format(java.util.Locale.ROOT, "%.2f, %.2f, %.2f", pos.xCoord, pos.yCoord, pos.zCoord);
         if (targets.size() == 1) {
-            source.sendSuccess("Teleported " + targets.iterator().next().getEntityName() + " to " + coordsText, true);
+            String targetName = targets.iterator().next().getEntityName();
+            String xText = String.format(Locale.ROOT, "%.2f", pos.xCoord);
+            String yText = String.format(Locale.ROOT, "%.2f", pos.yCoord);
+            String zText = String.format(Locale.ROOT, "%.2f", pos.zCoord);
+            source.sendSuccess(
+                    () -> ChatMessageComponent.createFromTranslationWithSubstitutions(
+                            "commands.tp.success.coordinates",
+                            targetName,
+                            xText,
+                            yText,
+                            zText
+                    ),
+                    true
+            );
         } else {
-            source.sendSuccess("Teleported " + moved + " entities to " + coordsText, true);
+            int count = moved;
+            String coordsText = String.format(Locale.ROOT, "%.2f, %.2f, %.2f", pos.xCoord, pos.yCoord, pos.zCoord);
+            source.sendSuccess(
+                    () -> ChatMessageComponent.createFromTranslationWithSubstitutions(
+                            "commands.teleport.success.location.multiple",
+                            count,
+                            coordsText
+                    ),
+                    true
+            );
         }
         return moved;
     }
@@ -142,14 +178,34 @@ public final class TeleportCommand {
             if (entity instanceof ServerPlayer player) {
                 if (targetLevel.provider instanceof Dimensions.Provider || player.worldObj.provider instanceof Dimensions.Provider) {
                     var task = PlayerTravel.teleportCommand(player,targetLevel,new PlayerTravel.Position(x,y,z),
-                            () -> Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS).test(source));
-                    if (task.result().isEmpty()) source.sendSuccess("Preparing transfer for "+player.getEntityName(),false);
+                            () -> Commands.hasPermission(Commands.LEVEL_DEV).test(source));
+                    if (task.result().isEmpty()) {
+                        source.sendSuccess(
+                                () -> ChatMessageComponent.createFromTranslationWithSubstitutions(
+                                        "commands.teleport.transfer.preparing",
+                                        player.getEntityName()
+                                ),
+                                false
+                        );
+                    }
                     task.completion().thenAccept(result -> {
-                        if (result==PlayerTravel.Result.MOVED) {
-                            player.playerNetServerHandler.setPlayerLocation(x,y,z,yaw,pitch);
-                            source.sendSuccess("Teleported "+player.getEntityName()+" to "
-                                    +DimensionArgument.fromNumericDimensionId(targetDim),true);
-                        } else source.sendFailure("Could not transfer "+player.getEntityName()+" ("+result+")");
+                        if (result == PlayerTravel.Result.MOVED) {
+                            player.playerNetServerHandler.setPlayerLocation(x, y, z, yaw, pitch);
+                            source.sendSuccess(
+                                    () -> ChatMessageComponent.createFromTranslationWithSubstitutions(
+                                            "commands.teleport.transfer.success",
+                                            player.getEntityName(),
+                                            DimensionArgument.fromNumericDimensionId(targetDim)
+                                    ),
+                                    true
+                            );
+                        } else {
+                            source.sendFailure(ChatMessageComponent.createFromTranslationWithSubstitutions(
+                                    "commands.teleport.transfer.failed.reason",
+                                    player.getEntityName(),
+                                    result
+                            ));
+                        }
                     });
                     return false; // No completed move in this command tick.
                 } else if (source.getServer() != null && source.getServer().getConfigurationManager() != null) {
@@ -157,8 +213,11 @@ public final class TeleportCommand {
                 }
                 // A travel listener may have vetoed the transfer. Never reposition in the source world.
                 if (player.worldObj != targetLevel || player.dimension != targetDim) {
-                    source.sendFailure("Could not transfer " + player.getEntityName() + " to "
-                            + DimensionArgument.fromNumericDimensionId(targetDim));
+                    source.sendFailure(ChatMessageComponent.createFromTranslationWithSubstitutions(
+                            "commands.teleport.transfer.failed",
+                            player.getEntityName(),
+                            DimensionArgument.fromNumericDimensionId(targetDim)
+                    ));
                     return false;
                 }
             } else {

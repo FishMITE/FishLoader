@@ -119,7 +119,8 @@ public interface IBlockExtension {
         if (!includeData || player == null || !player.inCreativeMode()) return copy;
         return org.moddedmite.fishloader.builtin.highway.game.item.WorldComponents.pick(
                 level.getBlockTileEntity(pos.getX(), pos.getY(), pos.getZ()), copy,
-                player instanceof net.minecraft.ServerPlayer server && server.canCommandSenderUseCommand(2, "give"));
+                player instanceof net.minecraft.ServerPlayer server
+                        && net.minecraft.server.permissions.PermissionResolver.hasDev(server));
     }
 
     /** Opt in only if the block entity can be recreated from persistent NBT at a new position. */

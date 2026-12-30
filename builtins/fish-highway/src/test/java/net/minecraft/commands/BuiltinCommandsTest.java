@@ -36,7 +36,7 @@ class BuiltinCommandsTest {
 
     private static CommandSourceStack testSource(int opLevel, List<String> messages) {
         CommandSource sink = new CommandSource() {
-            @Override public void sendSystemMessage(ChatMessageComponent message) { messages.add(message.toString()); }
+            @Override public void sendSystemMessage(ChatMessageComponent message) { messages.add(message.toJson()); }
             @Override public boolean acceptsSuccess() { return true; }
             @Override public boolean acceptsFailure() { return true; }
             @Override public boolean shouldInformAdmins() { return false; }
@@ -62,7 +62,7 @@ class BuiltinCommandsTest {
         Commands commands = new Commands(Commands.CommandSelection.ALL, CommandBuildContext.simple(HolderLookup.Provider.EMPTY));
 
         List<String> expectedRoots = List.of(
-                "effect", "enchant", "gamemode", "give", "help", "kill", "setblock", "summon", "teleport", "time", "tp"
+                "?", "effect", "enchant", "gamemode", "give", "help", "kill", "setblock", "summon", "teleport", "time", "tp"
         );
         for (String name : expectedRoots) {
             assertNotNull(commands.getDispatcher().getRoot().getChild(name), "Missing builtin command: " + name);
@@ -85,6 +85,10 @@ class BuiltinCommandsTest {
         assertSame(
                 clientBox.dispatcher().getRoot().getChild("teleport"),
                 clientBox.dispatcher().getRoot().getChild("tp").getRedirect()
+        );
+        assertSame(
+                clientBox.dispatcher().getRoot().getChild("help"),
+                clientBox.dispatcher().getRoot().getChild("?").getRedirect()
         );
 
         // Non-OP player only receives /help
@@ -132,6 +136,17 @@ class BuiltinCommandsTest {
         OptionalInt timeHelp = commands.tryPerformPrefixedCommand(testSource(2, timeHelpOut), "/help time");
         assertEquals(OptionalInt.of(3), timeHelp);
         assertTrue(timeHelpOut.stream().anyMatch(s -> s.contains("/time set")));
+
+        // /? routes through Brigadier for both bare and subcommand queries
+        List<String> aliasRootHelpOut = new ArrayList<>();
+        OptionalInt aliasRootHelp = commands.tryPerformPrefixedCommand(testSource(2, aliasRootHelpOut), "/?");
+        assertEquals(rootHelp, aliasRootHelp);
+        assertFalse(aliasRootHelpOut.isEmpty());
+
+        List<String> aliasTimeHelpOut = new ArrayList<>();
+        OptionalInt aliasTimeHelp = commands.tryPerformPrefixedCommand(testSource(2, aliasTimeHelpOut), "/? time");
+        assertEquals(OptionalInt.of(3), aliasTimeHelp);
+        assertTrue(aliasTimeHelpOut.stream().anyMatch(s -> s.contains("/time set")));
 
         // ConsoleCommandCompleter works with and without leading slash
         List<String> consoleWithoutSlash = ConsoleCommandCompleter.complete(commands.suggestionBox(), opCtx, "time ");

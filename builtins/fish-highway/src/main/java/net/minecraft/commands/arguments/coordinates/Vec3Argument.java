@@ -1,6 +1,6 @@
 package net.minecraft.commands.arguments.coordinates;
 
-import com.mojang.brigadier.LiteralMessage;
+import org.moddedmite.fishloader.builtin.highway.game.commands.TranslatableMessage;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.arguments.ArgumentType;
 import com.mojang.brigadier.context.CommandContext;
@@ -21,9 +21,9 @@ import net.minecraft.network.codec.StreamCodec;
 
 public record Vec3Argument(boolean centerCorrect) implements SerializableArgument.ContextFree<Coordinates> {
     public static final SimpleCommandExceptionType ERROR_NOT_COMPLETE =
-            new SimpleCommandExceptionType(new LiteralMessage("Incomplete (expected 3 coordinates)"));
+            new SimpleCommandExceptionType(TranslatableMessage.of("argument.pos.incomplete", "Incomplete (expected 3 coordinates)"));
     public static final SimpleCommandExceptionType ERROR_MIXED_TYPE =
-            new SimpleCommandExceptionType(new LiteralMessage("Cannot mix world & local coordinates"));
+            new SimpleCommandExceptionType(TranslatableMessage.of("argument.pos.mixed", "Cannot mix world & local coordinates"));
     private static final List<String> EXAMPLES = List.of("0 0 0", "~ ~ ~", "^ ^ ^", "^1 ^ ^-5", "0.1 -0.5 .9");
 
     public static final SerializableArgument.Type<Vec3Argument> TYPE = new SerializableArgument.Type<>(
