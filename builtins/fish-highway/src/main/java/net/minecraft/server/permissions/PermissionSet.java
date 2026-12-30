@@ -23,8 +23,4 @@ public interface PermissionSet {
     static PermissionSet of(PermissionLevel level) {
         return LevelBasedPermissionSet.forLevel(level);
     }
-
-    static PermissionSet ofLevel(int level) {
-        return LevelBasedPermissionSet.forLevel(PermissionLevel.fromVanillaLevel(level));
-    }
 }

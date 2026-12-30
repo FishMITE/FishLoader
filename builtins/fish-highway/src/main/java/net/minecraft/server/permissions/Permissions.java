@@ -17,23 +17,12 @@ public final class Permissions {
 
     private Permissions() {}
 
-    public static int requiredLevel(Permission permission) {
-        if (permission instanceof Permission.HasCommandLevel(PermissionLevel level)) {
-            return level.id();
-        }
-        return -1;
-    }
-
     public static Permission forLevel(PermissionLevel level) {
         return switch (level) {
             case EVERYONE -> EVERYONE;
             case SERVER -> SERVER;
             case DEV -> DEV;
         };
-    }
-
-    public static Permission forLevel(int level) {
-        return forLevel(PermissionLevel.fromVanillaLevel(level));
     }
 
     public static boolean has(PermissionSetSupplier supplier, Permission permission) {

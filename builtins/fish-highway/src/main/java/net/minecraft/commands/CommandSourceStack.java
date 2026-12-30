@@ -162,10 +162,6 @@ public class CommandSourceStack implements PermissionSetSupplier {
         return this.permissions.hasPermission(Permissions.forLevel(level));
     }
 
-    public boolean hasPermission(int level) {
-        return this.hasPermission(PermissionLevel.fromVanillaLevel(level));
-    }
-
     public boolean hasPermission(Permission permission) {
         return this.permissions.hasPermission(permission);
     }

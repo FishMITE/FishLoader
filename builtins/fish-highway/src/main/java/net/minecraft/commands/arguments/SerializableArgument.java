@@ -2,12 +2,6 @@ package net.minecraft.commands.arguments;
 
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.arguments.ArgumentType;
-import com.mojang.brigadier.arguments.BoolArgumentType;
-import com.mojang.brigadier.arguments.DoubleArgumentType;
-import com.mojang.brigadier.arguments.FloatArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.LongArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.suggestion.Suggestions;
@@ -47,34 +41,8 @@ public interface SerializableArgument<T> {
         throw new UnsupportedOperationException("Invalid argument type: " + original);
     }
 
-    @SuppressWarnings("unchecked")
-    static <T> BrigadierWrapper<T> wrapOrCast(ArgumentType<T> original) {
-        if (original instanceof BrigadierWrapper<T> wrapper) {
-            return wrapper;
-        }
-        if (original instanceof BoolArgumentType) {
-            return (BrigadierWrapper<T>) BooleanArgument.INSTANCE.toBrigadier();
-        }
-        if (original instanceof IntegerArgumentType i) {
-            return (BrigadierWrapper<T>) new IntegerArgument(i.getMinimum(), i.getMaximum()).toBrigadier();
-        }
-        if (original instanceof LongArgumentType l) {
-            return (BrigadierWrapper<T>) new LongArgument(l.getMinimum(), l.getMaximum()).toBrigadier();
-        }
-        if (original instanceof FloatArgumentType f) {
-            return (BrigadierWrapper<T>) new FloatArgument(f.getMinimum(), f.getMaximum()).toBrigadier();
-        }
-        if (original instanceof DoubleArgumentType d) {
-            return (BrigadierWrapper<T>) new DoubleArgument(d.getMinimum(), d.getMaximum()).toBrigadier();
-        }
-        if (original instanceof StringArgumentType s) {
-            return (BrigadierWrapper<T>) StringArgument.of(s.getType()).toBrigadier();
-        }
-        throw new UnsupportedOperationException("ArgumentType is not serializable: " + original.getClass().getName());
-    }
-
     static <T> SerializableArgument<T> unwrapOrThrow(ArgumentType<T> original) {
-        return wrapOrCast(original).argument();
+        return castOrThrow(original).argument();
     }
 
     static <A extends SerializableArgument<?>> Type<A> singletonType(A instance) {

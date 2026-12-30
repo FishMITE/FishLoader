@@ -43,6 +43,7 @@ import net.minecraft.commands.arguments.coordinates.Vec3Argument;
 import net.minecraft.commands.arguments.item.ItemArgument;
 import net.minecraft.commands.arguments.selector.EntitySelector;
 import net.minecraft.commands.suggestions.AskServer;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.commands.suggestions.SuggestLiteralString;
 import net.minecraft.commands.suggestions.SuggestionContext;
 import net.minecraft.core.HolderLookup;
@@ -55,6 +56,7 @@ import net.minecraft.network.protocol.game.ServerboundCommandSuggestionPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.permissions.PermissionLevel;
 import net.minecraft.server.permissions.PermissionSet;
 import net.minecraft.tags.TagKey;
 import org.junit.jupiter.api.Test;
@@ -94,7 +96,7 @@ class ArgumentsAndProtocolTest {
                 yaw,
                 pitch,
                 null,
-                PermissionSet.ofLevel(opLevel),
+                PermissionSet.of(PermissionLevel.fromVanillaLevel(opLevel)),
                 "Tester",
                 null,
                 null,
@@ -307,7 +309,7 @@ class ArgumentsAndProtocolTest {
         assertEquals("mite:mithril_ore", capturedTagOrRes.get().asPrintable());
 
         // Suggestions for #tag
-        SuggestionContext sugCtx = suggestionContext(PermissionSet.ofLevel(2), registries, null);
+        SuggestionContext sugCtx = suggestionContext(PermissionSet.of(PermissionLevel.DEV), registries, null);
         Suggestions tagSuggestions = commands.suggestionBox().parse("ore #", sugCtx).computeSuggestions().join();
         assertEquals(List.of("#mite:metals"), tagSuggestions.getList().stream().map(Suggestion::getText).toList());
 
@@ -324,7 +326,7 @@ class ArgumentsAndProtocolTest {
         HolderLookup.Provider registries = testRegistries();
         Commands serverCommands = new Commands(CommandBuildContext.simple(registries), d -> {
             var give = d.register(Commands.literal("give")
-                    .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
+                    .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                     .then(Commands.argument("target", EntityArgument.players())
                             .then(Commands.argument("item", ItemArgument.item())
                                     .executes(ctx -> 1))));
@@ -335,7 +337,8 @@ class ArgumentsAndProtocolTest {
                             .executes(ctx -> 1)));
             d.register(Commands.literal("dynamic")
                     .then(Commands.argument("arg", ResourceArgument.resource(ORES_KEY))
-                            .suggests((ctx, builder) -> SuggestionContext.suggest(List.of("server_only"), builder))
+                            .suggests(SuggestionProviders.serverOnly((server, ctx, builder) ->
+                                    SuggestionContext.suggest(List.of("server_only"), builder)))
                             .executes(ctx -> 1)));
             d.register(Commands.literal("place")
                     .then(Commands.argument("pos", BlockPosArgument.blockPos())
@@ -344,7 +347,7 @@ class ArgumentsAndProtocolTest {
         });
 
         // 1. Serialize filtered command tree for an OP player and transfer via chunked Packet250CustomPayload
-        SuggestionContext opServerCtx = suggestionContext(PermissionSet.ofLevel(2), registries, null);
+        SuggestionContext opServerCtx = suggestionContext(PermissionSet.of(PermissionLevel.DEV), registries, null);
         ClientboundCommandsPacket treePacket = serverCommands.suggestionBox().toPacket(opServerCtx);
         List<Packet250CustomPayload> frames = CommandPayloadCodec.encodeCommandTree(treePacket);
         assertFalse(frames.isEmpty());

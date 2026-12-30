@@ -1,7 +1,6 @@
 package net.minecraft.commands;
 
 import com.mojang.brigadier.StringReader;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -33,7 +32,6 @@ import net.minecraft.commands.arguments.FloatArgument;
 import net.minecraft.commands.arguments.IdentifierArgument;
 import net.minecraft.commands.arguments.IntegerArgument;
 import net.minecraft.commands.arguments.LongArgument;
-import net.minecraft.commands.arguments.PrimitiveArguments;
 import net.minecraft.commands.arguments.SerializableArgument;
 import net.minecraft.commands.arguments.SerializableArgumentTypes;
 import net.minecraft.commands.arguments.StringArgument;
@@ -54,6 +52,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.permissions.PermissionLevel;
 import net.minecraft.server.permissions.PermissionSet;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.CommandEvent;
@@ -75,7 +74,7 @@ class CommandsTest {
         return HolderLookup.Provider.create(items);
     }
 
-    private static CommandSourceStack testSource(int opLevel, List<String> messages) {
+    private static CommandSourceStack testSource(PermissionLevel level, List<String> messages) {
         CommandSource sink = new CommandSource() {
             @Override
             public void sendSystemMessage(ChatMessageComponent message) {
@@ -104,7 +103,7 @@ class CommandsTest {
                 0.0F,
                 0.0F,
                 null,
-                PermissionSet.ofLevel(opLevel),
+                PermissionSet.of(level),
                 "Tester",
                 null,
                 null,
@@ -113,7 +112,7 @@ class CommandsTest {
         );
     }
 
-    private static SuggestionContext testSuggestionContext(int opLevel, HolderLookup.Provider registries) {
+    private static SuggestionContext testSuggestionContext(PermissionLevel level, HolderLookup.Provider registries) {
         return new SuggestionContext() {
             @Override
             public Collection<String> onlinePlayerNames() {
@@ -145,7 +144,7 @@ class CommandsTest {
 
             @Override
             public PermissionSet permissions() {
-                return PermissionSet.ofLevel(opLevel);
+                return PermissionSet.of(level);
             }
         };
     }
@@ -157,19 +156,19 @@ class CommandsTest {
 
         Commands commands = new Commands(CommandBuildContext.simple(registries), dispatcher -> {
             var greet = dispatcher.register(Commands.literal("greet")
-                    .then(Commands.argument("target", StringArgumentType.word())
-                            .then(Commands.argument("count", IntegerArgumentType.integer(1, 10))
+                    .then(Commands.argument("target", StringArgument.word())
+                            .then(Commands.argument("count", IntegerArgument.integer(1, 10))
                                     .then(Commands.argument("loud", BooleanArgument.bool())
                                             .executes(ctx -> {
-                                                String target = PrimitiveArguments.getString(ctx, "target");
-                                                int count = PrimitiveArguments.getInteger(ctx, "count");
+                                                String target = StringArgument.getString(ctx, "target");
+                                                int count = IntegerArgument.getInteger(ctx, "count");
                                                 boolean loud = BooleanArgument.getBool(ctx, "loud");
                                                 captured.set(target + ":" + count + ":" + loud);
                                                 return count;
                                             })))));
             dispatcher.register(Commands.literal("hi").redirect(greet));
             dispatcher.register(Commands.literal("secret")
-                    .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
+                    .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                     .then(Commands.argument("id", IdentifierArgument.id())
                             .executes(ctx -> {
                                 Identifier id = IdentifierArgument.getId(ctx, "id");
@@ -179,8 +178,8 @@ class CommandsTest {
         });
 
         List<String> messages = new ArrayList<>();
-        CommandSourceStack player = testSource(0, messages);
-        CommandSourceStack op = testSource(2, messages);
+        CommandSourceStack player = testSource(PermissionLevel.EVERYONE, messages);
+        CommandSourceStack op = testSource(PermissionLevel.DEV, messages);
 
         // Execute direct command with leading slash
         assertEquals(OptionalInt.of(3), commands.tryPerformPrefixedCommand(player, "/greet Steve 3 true"));
@@ -250,12 +249,12 @@ class CommandsTest {
                                     return 1;
                                 }))));
 
-        CommandSourceStack source = testSource(0, new ArrayList<>());
+        CommandSourceStack source = testSource(PermissionLevel.EVERYONE, new ArrayList<>());
         assertEquals(OptionalInt.of(1), commands.tryPerformPrefixedCommand(source, "/lookup mite:mithril_ingot"));
         assertEquals("mithril", resolved.get());
 
         // Suggestions work via SuggestionBox with namespace-aware matching
-        SuggestionContext sugCtx = testSuggestionContext(0, registries);
+        SuggestionContext sugCtx = testSuggestionContext(PermissionLevel.EVERYONE, registries);
         Suggestions suggestions = commands.suggestionBox().parse("lookup iron", sugCtx).computeSuggestions().join();
         assertEquals(List.of("minecraft:iron_ingot"),
                 suggestions.getList().stream().map(Suggestion::getText).toList());
@@ -269,30 +268,31 @@ class CommandsTest {
                     .then(Commands.argument("flag", BooleanArgument.bool())
                             .executes(ctx -> 1)));
             dispatcher.register(Commands.literal("admin_cmd")
-                    .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ADMINS))
-                    .then(Commands.argument("who", PrimitiveArguments.word())
-                            .suggests((ctx, builder) -> SuggestionContext.suggest(List.of("Alpha", "Beta"), builder))
+                    .requires(Commands.hasPermission(Commands.LEVEL_ADMINS))
+                    .then(Commands.argument("who", StringArgument.word())
+                            .suggests(SuggestionProviders.serverOnly((server, ctx, builder) ->
+                                    SuggestionContext.suggest(List.of("Alpha", "Beta"), builder)))
                             .executes(ctx -> 1)));
         });
 
-        RootCommandNode<SuggestionContext> playerTree = commands.suggestionBox().filteredRoot(testSuggestionContext(0, registries));
+        RootCommandNode<SuggestionContext> playerTree = commands.suggestionBox().filteredRoot(testSuggestionContext(PermissionLevel.EVERYONE, registries));
         assertNotNull(playerTree.getChild("public_cmd"));
         assertNull(playerTree.getChild("admin_cmd"));
 
-        RootCommandNode<SuggestionContext> adminTree = commands.suggestionBox().filteredRoot(testSuggestionContext(3, registries));
+        RootCommandNode<SuggestionContext> adminTree = commands.suggestionBox().filteredRoot(testSuggestionContext(PermissionLevel.SERVER, registries));
         assertNotNull(adminTree.getChild("public_cmd"));
         assertNotNull(adminTree.getChild("admin_cmd"));
 
         // Boolean suggestions
         Suggestions boolSuggestions = commands.suggestionBox()
-                .parse("public_cmd ", testSuggestionContext(0, registries))
+                .parse("public_cmd ", testSuggestionContext(PermissionLevel.EVERYONE, registries))
                 .computeSuggestions().join();
         assertEquals(List.of("false", "true"),
                 boolSuggestions.getList().stream().map(Suggestion::getText).toList());
 
-        // Custom suggestion provider wrapped automatically
+        // Custom suggestion provider wrapped explicitly via SuggestionProviders.serverOnly
         Suggestions customSuggestions = commands.suggestionBox()
-                .parse("admin_cmd ", testSuggestionContext(3, registries))
+                .parse("admin_cmd ", testSuggestionContext(PermissionLevel.SERVER, registries))
                 .computeSuggestions().join();
         assertEquals(List.of("Alpha", "Beta"),
                 customSuggestions.getList().stream().map(Suggestion::getText).toList());
@@ -336,34 +336,38 @@ class CommandsTest {
             assertEquals(sug, decodedSug);
         }
 
-        CustomSuggestion wrapped = CustomSuggestion.unwrapOrThrow((ctx, builder) -> Suggestions.empty());
+        CustomSuggestion wrapped = CustomSuggestion.unwrapOrThrow(
+                SuggestionProviders.serverOnly((server, ctx, builder) -> Suggestions.empty()));
         assertSame(AskServer.INSTANCE, wrapped.serializable());
 
-        // Strict 26.4 cast checks reject raw Brigadier types/lambdas
+        // Strict 26.4 cast checks reject raw Brigadier types/lambdas everywhere
         assertThrows(UnsupportedOperationException.class, () -> SerializableArgument.castOrThrow(StringArgumentType.word()));
+        assertThrows(UnsupportedOperationException.class, () -> SerializableArgument.unwrapOrThrow(StringArgumentType.word()));
         assertThrows(UnsupportedOperationException.class, () -> CustomSuggestion.castOrThrow((ctx, builder) -> Suggestions.empty()));
+        assertThrows(UnsupportedOperationException.class, () -> CustomSuggestion.unwrapOrThrow((ctx, builder) -> Suggestions.empty()));
+        assertThrows(UnsupportedOperationException.class, () ->
+                new Commands(CommandBuildContext.simple(testRegistries()), d ->
+                        d.register(Commands.literal("raw_arg").then(Commands.argument("x", StringArgumentType.word())))));
+        assertThrows(UnsupportedOperationException.class, () ->
+                new Commands(CommandBuildContext.simple(testRegistries()), d ->
+                        d.register(Commands.literal("raw_sug").then(Commands.argument("x", StringArgument.word())
+                                .suggests((ctx, builder) -> Suggestions.empty())))));
         assertNotNull(SerializableArgument.castOrThrow(StringArgument.word()));
         assertNotNull(CustomSuggestion.castOrThrow(SuggestionProviders.serverOnly((server, ctx, builder) -> Suggestions.empty())));
 
-        // Commands.LEVEL_* constants match CommandPermissionLevels
-        assertSame(CommandPermissionLevels.LEVEL_ALL, Commands.LEVEL_ALL);
-        assertSame(CommandPermissionLevels.LEVEL_MODERATORS, Commands.LEVEL_MODERATORS);
-        assertSame(CommandPermissionLevels.LEVEL_GAMEMASTERS, Commands.LEVEL_GAMEMASTERS);
-        assertSame(CommandPermissionLevels.LEVEL_ADMINS, Commands.LEVEL_ADMINS);
-        assertSame(CommandPermissionLevels.LEVEL_OWNERS, Commands.LEVEL_OWNERS);
-
-        // Deprecated PrimitiveArguments delegates cleanly to standard classes
-        assertEquals(SerializableArgument.unwrapOrThrow(IntegerArgument.integer(1, 5)),
-                SerializableArgument.unwrapOrThrow(PrimitiveArguments.integer(1, 5)));
-        assertEquals(SerializableArgument.unwrapOrThrow(StringArgument.greedyString()),
-                SerializableArgument.unwrapOrThrow(PrimitiveArguments.greedyString()));
+        // Commands.LEVEL_* 26.4 aliases map cleanly onto MITE 3-tier checks
+        assertSame(Commands.LEVEL_EVERYONE, Commands.LEVEL_ALL);
+        assertSame(Commands.LEVEL_SERVER, Commands.LEVEL_MODERATORS);
+        assertSame(Commands.LEVEL_DEV, Commands.LEVEL_GAMEMASTERS);
+        assertSame(Commands.LEVEL_SERVER, Commands.LEVEL_ADMINS);
+        assertSame(Commands.LEVEL_SERVER, Commands.LEVEL_OWNERS);
     }
 
     @Test
     void commandEventSelectsParsedOrLegacyExecutionExactlyOnce() {
         var registries = testRegistries();
         var messages = new ArrayList<String>();
-        var source = testSource(2, messages);
+        var source = testSource(PermissionLevel.DEV, messages);
         var commands = new Commands(CommandBuildContext.simple(registries), dispatcher -> {
             dispatcher.register(Commands.literal("go").executes(ctx -> 42));
             dispatcher.register(Commands.literal("old").executes(ctx -> fail("Ignored replacement")));
@@ -413,7 +417,7 @@ class CommandsTest {
         try {
             Commands commands = new Commands(Commands.CommandSelection.INTEGRATED, CommandBuildContext.simple(registries));
             assertEquals(Commands.CommandSelection.INTEGRATED, seenSelection.get());
-            assertEquals(OptionalInt.of(7), commands.tryPerformPrefixedCommand(testSource(0, new ArrayList<>()), "/event_ping"));
+            assertEquals(OptionalInt.of(7), commands.tryPerformPrefixedCommand(testSource(PermissionLevel.EVERYONE, new ArrayList<>()), "/event_ping"));
         } finally {
             NeoForge.EVENT_BUS.unregister(listener);
         }

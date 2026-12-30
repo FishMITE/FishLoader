@@ -161,12 +161,12 @@ public class SuggestionBox extends CommandBox<SuggestionContext> {
 
         @Override
         protected SuggestionProvider<SuggestionContext> convert(SuggestionProvider<CommandSourceStack> customSuggestions) {
-            return CustomSuggestion.wrapOrCast(customSuggestions).cast();
+            return CustomSuggestion.castOrThrow(customSuggestions).cast();
         }
 
         @Override
         protected ArgumentType<?> convert(ArgumentType<?> type) {
-            return SerializableArgument.wrapOrCast(type);
+            return SerializableArgument.castOrThrow(type);
         }
     }
 }

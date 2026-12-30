@@ -13,6 +13,7 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.ParseContext;
 import net.minecraft.commands.arguments.selector.EntitySelector;
 import net.minecraft.commands.arguments.selector.EntitySelectorParser;
+import net.minecraft.server.permissions.Permissions;
 
 public final class MessageArgument implements SerializableArgument<MessageArgument.Message> {
     public static final MessageArgument INSTANCE = new MessageArgument();
@@ -82,7 +83,7 @@ public final class MessageArgument implements SerializableArgument<MessageArgume
 
     public record Message(String text, List<Part> parts) {
         public ChatMessageComponent toComponent(CommandSourceStack source) throws CommandSyntaxException {
-            if (this.parts.isEmpty() || !source.hasPermission(2)) {
+            if (this.parts.isEmpty() || !source.hasPermission(Permissions.COMMANDS_ENTITY_SELECTORS)) {
                 return ChatMessageComponent.createFromText(this.text);
             }
             StringBuilder sb = new StringBuilder();

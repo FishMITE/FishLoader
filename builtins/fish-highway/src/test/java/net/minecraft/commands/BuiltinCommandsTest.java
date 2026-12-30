@@ -15,6 +15,7 @@ import net.minecraft.commands.suggestions.SuggestionContext;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.network.protocol.game.ClientboundCommandsPacket;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.permissions.PermissionLevel;
 import net.minecraft.server.permissions.PermissionSet;
 import net.neoforged.neoforge.server.console.ConsoleCommandCompleter;
 import org.junit.jupiter.api.Test;
@@ -23,18 +24,18 @@ import org.moddedmite.fishloader.builtin.highway.game.commands.network.CommandPa
 import static org.junit.jupiter.api.Assertions.*;
 
 class BuiltinCommandsTest {
-    private static SuggestionContext suggestionContext(int opLevel) {
+    private static SuggestionContext suggestionContext(PermissionLevel level) {
         return new SuggestionContext() {
             @Override public Collection<String> onlinePlayerNames() { return List.of("Steve", "Alex"); }
             @Override @Nullable public MinecraftServer server() { return null; }
             @Override @Nullable public World level() { return null; }
             @Override @Nullable public Entity entity() { return null; }
             @Override public HolderLookup.Provider registries() { return HolderLookup.Provider.EMPTY; }
-            @Override public PermissionSet permissions() { return PermissionSet.ofLevel(opLevel); }
+            @Override public PermissionSet permissions() { return PermissionSet.of(level); }
         };
     }
 
-    private static CommandSourceStack testSource(int opLevel, List<String> messages) {
+    private static CommandSourceStack testSource(PermissionLevel level, List<String> messages) {
         CommandSource sink = new CommandSource() {
             @Override public void sendSystemMessage(ChatMessageComponent message) { messages.add(message.toJson()); }
             @Override public boolean acceptsSuccess() { return true; }
@@ -48,7 +49,7 @@ class BuiltinCommandsTest {
                 0.0F,
                 0.0F,
                 null,
-                PermissionSet.ofLevel(opLevel),
+                PermissionSet.of(level),
                 "Console",
                 null,
                 null,
@@ -69,7 +70,7 @@ class BuiltinCommandsTest {
         }
 
         // Full builtin tree serializes and round-trips through gzip+chunked Packet250CustomPayload
-        ClientboundCommandsPacket opPacket = commands.suggestionBox().toPacket(suggestionContext(2));
+        ClientboundCommandsPacket opPacket = commands.suggestionBox().toPacket(suggestionContext(PermissionLevel.DEV));
         var frames = CommandPayloadCodec.encodeCommandTree(opPacket);
         var assembler = new CommandPayloadCodec.TreeAssembler();
         ClientboundCommandsPacket decoded = null;
@@ -92,7 +93,7 @@ class BuiltinCommandsTest {
         );
 
         // Non-OP player only receives /help
-        SuggestionBox playerBox = SuggestionBox.fromPacket(commands.suggestionBox().toPacket(suggestionContext(0)));
+        SuggestionBox playerBox = SuggestionBox.fromPacket(commands.suggestionBox().toPacket(suggestionContext(PermissionLevel.EVERYONE)));
         assertNotNull(playerBox.dispatcher().getRoot().getChild("help"));
         assertNull(playerBox.dispatcher().getRoot().getChild("give"));
         assertNull(playerBox.dispatcher().getRoot().getChild("tp"));
@@ -102,7 +103,7 @@ class BuiltinCommandsTest {
     @Test
     void builtinCommandsProvideModernSuggestionsAndHelpExecution() {
         Commands commands = new Commands(Commands.CommandSelection.ALL, CommandBuildContext.simple(HolderLookup.Provider.EMPTY));
-        SuggestionContext opCtx = suggestionContext(2);
+        SuggestionContext opCtx = suggestionContext(PermissionLevel.DEV);
 
         Suggestions timeSet = commands.suggestionBox().parse("time set ", opCtx).computeSuggestions().join();
         assertEquals(List.of("day", "midnight", "night", "noon"),
@@ -127,24 +128,24 @@ class BuiltinCommandsTest {
 
         // /help works for both root and specific subcommand
         List<String> helpOut = new ArrayList<>();
-        OptionalInt rootHelp = commands.tryPerformPrefixedCommand(testSource(2, helpOut), "/help");
+        OptionalInt rootHelp = commands.tryPerformPrefixedCommand(testSource(PermissionLevel.DEV, helpOut), "/help");
         assertTrue(rootHelp.isPresent());
         assertTrue(rootHelp.getAsInt() >= 10);
         assertFalse(helpOut.isEmpty());
 
         List<String> timeHelpOut = new ArrayList<>();
-        OptionalInt timeHelp = commands.tryPerformPrefixedCommand(testSource(2, timeHelpOut), "/help time");
+        OptionalInt timeHelp = commands.tryPerformPrefixedCommand(testSource(PermissionLevel.DEV, timeHelpOut), "/help time");
         assertEquals(OptionalInt.of(3), timeHelp);
         assertTrue(timeHelpOut.stream().anyMatch(s -> s.contains("/time set")));
 
         // /? routes through Brigadier for both bare and subcommand queries
         List<String> aliasRootHelpOut = new ArrayList<>();
-        OptionalInt aliasRootHelp = commands.tryPerformPrefixedCommand(testSource(2, aliasRootHelpOut), "/?");
+        OptionalInt aliasRootHelp = commands.tryPerformPrefixedCommand(testSource(PermissionLevel.DEV, aliasRootHelpOut), "/?");
         assertEquals(rootHelp, aliasRootHelp);
         assertFalse(aliasRootHelpOut.isEmpty());
 
         List<String> aliasTimeHelpOut = new ArrayList<>();
-        OptionalInt aliasTimeHelp = commands.tryPerformPrefixedCommand(testSource(2, aliasTimeHelpOut), "/? time");
+        OptionalInt aliasTimeHelp = commands.tryPerformPrefixedCommand(testSource(PermissionLevel.DEV, aliasTimeHelpOut), "/? time");
         assertEquals(OptionalInt.of(3), aliasTimeHelp);
         assertTrue(aliasTimeHelpOut.stream().anyMatch(s -> s.contains("/time set")));
 

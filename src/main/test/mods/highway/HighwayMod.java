@@ -22,7 +22,6 @@ import net.neoforged.neoforge.registries.DeferredHolder;
 import net.minecraft.tags.TagKey;
 import net.neoforged.neoforge.common.NeoForge;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.CommandPermissionLevels;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
@@ -513,7 +512,7 @@ public final class HighwayMod implements ModInitializer {
         });
         NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.RegisterCommandsEvent.class, event ->
                 event.getDispatcher().register(Commands.literal("testcorrosion")
-                        .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                         .executes(ctx -> {
                             var player = ctx.getSource().getPlayerOrException();
                             var source = DamageSources.forWorld(player.worldObj).source(CORROSION);

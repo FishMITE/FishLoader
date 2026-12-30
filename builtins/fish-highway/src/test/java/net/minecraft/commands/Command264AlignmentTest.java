@@ -65,6 +65,7 @@ import net.minecraft.network.protocol.game.ClientboundCommandsPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.permissions.PermissionLevel;
 import net.minecraft.server.permissions.PermissionSet;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.tags.TagKey;
@@ -127,7 +128,7 @@ class Command264AlignmentTest {
         }
     }
 
-    private static CommandSourceStack testSource(int opLevel, List<String> messages) {
+    private static CommandSourceStack testSource(PermissionLevel level, List<String> messages) {
         CommandSource sink = new CommandSource() {
             @Override public void sendSystemMessage(ChatMessageComponent message) { messages.add(message.toJson()); }
             @Override public boolean acceptsSuccess() { return true; }
@@ -136,7 +137,7 @@ class Command264AlignmentTest {
         };
         return new CommandSourceStack(
                 sink, null, Vec3.createVectorHelper(0, 64, 0), 0.0F, 0.0F, null,
-                PermissionSet.ofLevel(opLevel), "Tester", null, null, false, false
+                PermissionSet.of(level), "Tester", null, null, false, false
         );
     }
 
@@ -409,7 +410,7 @@ class Command264AlignmentTest {
                             })));
         });
 
-        CommandSourceStack src = testSource(2, new ArrayList<>());
+        CommandSourceStack src = testSource(PermissionLevel.DEV, new ArrayList<>());
         assertEquals(OptionalInt.of(1), commands.tryPerformPrefixedCommand(src, "/mode safe_mode"));
         assertEquals(SampleMode.SAFE, capturedEnum.get());
         assertEquals(OptionalInt.of(1), commands.tryPerformPrefixedCommand(src, "/mode FAST"));
@@ -509,7 +510,7 @@ class Command264AlignmentTest {
                                     return 1;
                                 }))));
 
-        CommandSourceStack src = testSource(2, new ArrayList<>());
+        CommandSourceStack src = testSource(PermissionLevel.DEV, new ArrayList<>());
 
         // Plain item
         assertEquals(OptionalInt.of(1), commands.tryPerformPrefixedCommand(src, "/give_test minecraft:stick"));

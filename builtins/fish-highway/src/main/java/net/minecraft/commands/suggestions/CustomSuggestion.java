@@ -28,22 +28,8 @@ public sealed interface CustomSuggestion permits SerializableCustomSuggestion, S
         );
     }
 
-    @SuppressWarnings("unchecked")
-    static <T> BrigadierWrapper<T> wrapOrCast(SuggestionProvider<T> original) {
-        if (original instanceof BrigadierWrapper<T> wrapper) {
-            return wrapper;
-        }
-        ServerOnlyCustomSuggestion fallback = (context, builder) -> {
-            if (context.getSource() instanceof SuggestionContext) {
-                return original.getSuggestions((CommandContext<T>) context, builder);
-            }
-            return Suggestions.empty();
-        };
-        return new BrigadierWrapper<>(fallback);
-    }
-
     static CustomSuggestion unwrapOrThrow(SuggestionProvider<?> original) {
-        return wrapOrCast(original).suggestion();
+        return castOrThrow(original).suggestion();
     }
 
     record BrigadierWrapper<T>(CustomSuggestion suggestion) implements SuggestionProvider<T> {

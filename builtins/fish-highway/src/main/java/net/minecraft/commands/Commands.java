@@ -31,6 +31,7 @@ import net.minecraft.server.permissions.PermissionCheck;
 import net.minecraft.server.permissions.PermissionLevel;
 import net.minecraft.server.permissions.PermissionProviderCheck;
 import net.minecraft.server.permissions.PermissionSetSupplier;
+import net.minecraft.server.permissions.Permissions;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.CommandEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
@@ -39,14 +40,14 @@ import org.moddedmite.fishloader.builtin.highway.game.commands.network.ServerCom
 
 public class Commands {
     public static final String COMMAND_PREFIX = "/";
-    public static final PermissionCheck LEVEL_EVERYONE = CommandPermissionLevels.LEVEL_EVERYONE;
-    public static final PermissionCheck LEVEL_SERVER = CommandPermissionLevels.LEVEL_SERVER;
-    public static final PermissionCheck LEVEL_DEV = CommandPermissionLevels.LEVEL_DEV;
-    public static final PermissionCheck LEVEL_ALL = CommandPermissionLevels.LEVEL_ALL;
-    public static final PermissionCheck LEVEL_MODERATORS = CommandPermissionLevels.LEVEL_MODERATORS;
-    public static final PermissionCheck LEVEL_GAMEMASTERS = CommandPermissionLevels.LEVEL_GAMEMASTERS;
-    public static final PermissionCheck LEVEL_ADMINS = CommandPermissionLevels.LEVEL_ADMINS;
-    public static final PermissionCheck LEVEL_OWNERS = CommandPermissionLevels.LEVEL_OWNERS;
+    public static final PermissionCheck LEVEL_EVERYONE = PermissionCheck.AlwaysPass.INSTANCE;
+    public static final PermissionCheck LEVEL_SERVER = new PermissionCheck.Require(Permissions.SERVER);
+    public static final PermissionCheck LEVEL_DEV = new PermissionCheck.Require(Permissions.DEV);
+    public static final PermissionCheck LEVEL_ALL = LEVEL_EVERYONE;
+    public static final PermissionCheck LEVEL_MODERATORS = LEVEL_SERVER;
+    public static final PermissionCheck LEVEL_GAMEMASTERS = LEVEL_DEV;
+    public static final PermissionCheck LEVEL_ADMINS = LEVEL_SERVER;
+    public static final PermissionCheck LEVEL_OWNERS = LEVEL_SERVER;
     private final CommandBuildContext buildContext;
     private final CommandDispatcher<CommandSourceStack> dispatcher;
     private final SuggestionBox suggestionBox;
@@ -399,11 +400,11 @@ public class Commands {
     }
 
     public static <T extends PermissionSetSupplier> PermissionProviderCheck<T> hasPermission(PermissionLevel level) {
-        return hasPermission(CommandPermissionLevels.forLevel(level));
-    }
-
-    public static <T extends PermissionSetSupplier> PermissionProviderCheck<T> hasPermission(int level) {
-        return hasPermission(CommandPermissionLevels.forLevel(level));
+        return hasPermission(switch (level) {
+            case EVERYONE -> LEVEL_EVERYONE;
+            case SERVER -> LEVEL_SERVER;
+            case DEV -> LEVEL_DEV;
+        });
     }
 
     public static Predicate<String> createValidator(ParseFunction parser) {

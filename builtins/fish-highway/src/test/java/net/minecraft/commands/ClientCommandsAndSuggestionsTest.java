@@ -17,8 +17,10 @@ import net.minecraft.Vec3;
 import net.minecraft.World;
 import net.minecraft.client.gui.components.CommandSuggestions;
 import net.minecraft.commands.arguments.BooleanArgument;
-import net.minecraft.commands.arguments.PrimitiveArguments;
+import net.minecraft.commands.arguments.IntegerArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.permissions.PermissionSet;
@@ -71,10 +73,11 @@ class ClientCommandsAndSuggestionsTest {
         AtomicReference<String> executed = new AtomicReference<>();
         Consumer<RegisterClientCommandsEvent> listener = event -> {
             event.getDispatcher().register(Commands.literal("cinfo")
-                    .then(Commands.argument("topic", PrimitiveArguments.word())
-                            .suggests((ctx, builder) -> SuggestionContext.suggest(List.of("fps", "coords"), builder))
+                    .then(Commands.argument("topic", StringArgument.word())
+                            .suggests(SuggestionProviders.serverOnly((server, ctx, builder) ->
+                                    SuggestionContext.suggest(List.of("fps", "coords"), builder)))
                             .executes(ctx -> {
-                                executed.set(PrimitiveArguments.getString(ctx, "topic"));
+                                executed.set(StringArgument.getString(ctx, "topic"));
                                 return 1;
                             })));
         };
@@ -115,8 +118,8 @@ class ClientCommandsAndSuggestionsTest {
     void syntaxHighlighterColorsLiteralsArgumentsAndErrors() {
         Commands commands = new Commands(CommandBuildContext.simple(HolderLookup.Provider.EMPTY), d ->
                 d.register(Commands.literal("test")
-                        .then(Commands.argument("a", PrimitiveArguments.word())
-                                .then(Commands.argument("b", PrimitiveArguments.integer(0, 100))
+                        .then(Commands.argument("a", StringArgument.word())
+                                .then(Commands.argument("b", IntegerArgument.integer(0, 100))
                                         .then(Commands.argument("c", BooleanArgument.bool())
                                                 .executes(ctx -> 1))))));
 
