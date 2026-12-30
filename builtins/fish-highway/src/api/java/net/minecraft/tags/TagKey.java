@@ -3,7 +3,9 @@ package net.minecraft.tags;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.JavaOps;
+import java.io.IOException;
 import net.minecraft.core.Registry;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 
@@ -34,6 +36,20 @@ public record TagKey<T>(ResourceKey<? extends Registry<T>> registry, Identifier 
                         : DataResult.error(() -> "Expected #tag, got " + value),
                 key -> key.isFor(registry) ? DataResult.success("#" + key.identifier())
                         : DataResult.error(() -> "Foreign tag " + key));
+    }
+
+    public static <T> StreamCodec<StreamCodec.IO, TagKey<T>> streamCodec(ResourceKey<? extends Registry<T>> registry) {
+        return StreamCodec.of((io, key) -> {
+            if (!key.isFor(registry)) throw new IOException("Foreign tag " + key);
+            Identifier.STREAM_CODEC.encode(io, key.identifier());
+        }, io -> {
+            Identifier id = Identifier.STREAM_CODEC.decode(io);
+            try {
+                return create(registry, id);
+            } catch (IllegalArgumentException ex) {
+                throw new IOException("Invalid tag " + id, ex);
+            }
+        });
     }
 
     public static <T> TagKey<T> create(ResourceKey<? extends Registry<T>> registry, Identifier id) {

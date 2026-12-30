@@ -4,21 +4,35 @@ import java.io.DataInput;
 import java.io.DataOutput;
 import java.util.Objects;
 import net.minecraft.core.HolderLookup;
+import net.neoforged.neoforge.network.connection.ConnectionType;
 
 public final class RegistryFriendlyByteBuf extends FriendlyByteBuf {
     private final HolderLookup.Provider registries;
+    private final ConnectionType connectionType;
 
     public RegistryFriendlyByteBuf(DataInput input, HolderLookup.Provider registries) {
-        super(input);
-        this.registries = Objects.requireNonNull(registries);
+        this(input, registries, ConnectionType.NEOFORGE);
     }
 
     public RegistryFriendlyByteBuf(DataOutput output, HolderLookup.Provider registries) {
+        this(output, registries, ConnectionType.NEOFORGE);
+    }
+
+    public RegistryFriendlyByteBuf(DataInput input, HolderLookup.Provider registries, ConnectionType connectionType) {
+        super(input);
+        this.registries = Objects.requireNonNull(registries);
+        this.connectionType = Objects.requireNonNull(connectionType);
+    }
+
+    public RegistryFriendlyByteBuf(DataOutput output, HolderLookup.Provider registries, ConnectionType connectionType) {
         super(output);
         this.registries = Objects.requireNonNull(registries);
+        this.connectionType = Objects.requireNonNull(connectionType);
     }
 
     public HolderLookup.Provider registryAccess() { return registries; }
+
+    public ConnectionType getConnectionType() { return connectionType; }
 
     private int nesting;
 

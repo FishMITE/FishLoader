@@ -2,9 +2,13 @@ package net.minecraft.core;
 
 import java.util.Objects;
 import net.minecraft.EnumDirection;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
 
 /** Immutable block coordinates with the packed layout used by modern Minecraft. */
 public final class BlockPos {
+    public static final StreamCodec<StreamCodec.IO, BlockPos> STREAM_CODEC =
+            ByteBufCodecs.LONG.map(BlockPos::of, BlockPos::asLong);
     private static final long X_MASK = (1L << 26) - 1;
     private static final long Z_MASK = (1L << 26) - 1;
     private static final long Y_MASK = (1L << 12) - 1;

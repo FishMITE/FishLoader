@@ -3,6 +3,7 @@ package net.minecraft.core;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.World;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.Identifier;
 import org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions;
 
@@ -11,6 +12,11 @@ public record GlobalPos(Identifier dimension, BlockPos pos) {
             Identifier.CODEC.fieldOf("dimension").forGetter(GlobalPos::dimension),
             Codec.LONG.xmap(BlockPos::of, BlockPos::asLong).fieldOf("pos").forGetter(GlobalPos::pos)
     ).apply(i, GlobalPos::new));
+
+    public static final StreamCodec<StreamCodec.IO, GlobalPos> STREAM_CODEC = StreamCodec.composite(
+            Identifier.STREAM_CODEC, GlobalPos::dimension,
+            BlockPos.STREAM_CODEC, GlobalPos::pos,
+            GlobalPos::new);
 
     public static Identifier dimensionOf(World world) {
         int id = world.getDimensionId();

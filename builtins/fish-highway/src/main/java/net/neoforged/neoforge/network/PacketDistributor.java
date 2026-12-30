@@ -22,13 +22,23 @@ public final class PacketDistributor {
 
     private static void broadcast(List<?> players, Predicate<ServerPlayer> filter,
                                   CustomPacketPayload first, CustomPacketPayload[] more) {
+        PayloadSession.Prepared preparedFirst = null;
+        PayloadSession.Prepared[] preparedMore = more.length == 0 ? null : new PayloadSession.Prepared[more.length];
+        var firstId = first.type().id();
         for (Object candidate : players.toArray()) {
             if (!(candidate instanceof ServerPlayer player) || player.playerNetServerHandler == null
                     || player.playerNetServerHandler.connectionClosed || !filter.test(player)) continue;
             var session = PayloadSession.of(player.playerNetServerHandler.getNetManager());
-            if (session.hasChannel(first.type().id())) session.send(PacketFlow.CLIENTBOUND, first);
-            for (var next : more)
-                if (session.hasChannel(next.type().id())) session.send(PacketFlow.CLIENTBOUND, next);
+            if (session.hasChannel(firstId)) {
+                if (preparedFirst == null) preparedFirst = PayloadSession.prepare(PacketFlow.CLIENTBOUND, first);
+                session.sendPrepared(preparedFirst);
+            }
+            for (int i = 0; i < more.length; i++) {
+                var next = more[i];
+                if (!session.hasChannel(next.type().id())) continue;
+                if (preparedMore[i] == null) preparedMore[i] = PayloadSession.prepare(PacketFlow.CLIENTBOUND, next);
+                session.sendPrepared(preparedMore[i]);
+            }
         }
     }
 

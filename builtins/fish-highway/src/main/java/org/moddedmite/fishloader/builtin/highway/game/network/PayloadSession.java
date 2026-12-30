@@ -12,6 +12,7 @@ import org.moddedmite.fishloader.api.event.ModEvents;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
+import net.neoforged.neoforge.network.connection.ConnectionType;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.NetworkRegistry;
 
@@ -26,9 +27,18 @@ public final class PayloadSession {
 
     private enum Phase { NEW, WAITING, AGREED, PLAY, CLOSING, CLOSED }
     private volatile Phase phase = Phase.NEW;
+    private volatile ConnectionType connectionType = ConnectionType.VANILLA;
     private Set<Identifier> enabled = Set.of();
     private final INetworkManager network;
     private final PayloadReport.Traffic traffic = new PayloadReport.Traffic();
+
+    public ConnectionType connectionType() { return connectionType; }
+
+    synchronized void installTestPlay(Set<Identifier> channels, ConnectionType type) {
+        enabled = Set.copyOf(channels);
+        connectionType = Objects.requireNonNull(type);
+        phase = Phase.PLAY;
+    }
 
     synchronized PayloadReport.Connection snapshot() {
         var channels = new TreeSet<String>();
@@ -143,12 +153,14 @@ public final class PayloadSession {
     public synchronized boolean begin(boolean supported) throws IOException {
         if (phase == Phase.WAITING || phase == Phase.CLOSING || phase == Phase.CLOSED) return false;
         if (phase == Phase.NEW && supported) {
+            connectionType = ConnectionType.NEOFORGE;
             byte[] offer = hello(OFFER, channels());
             phase = Phase.WAITING;
             transmit(offer);
             return false;
         }
         if (phase == Phase.NEW) {
+            connectionType = ConnectionType.VANILLA;
             agree(Map.of());
             phase = Phase.AGREED;
         }
@@ -182,6 +194,7 @@ public final class PayloadSession {
             if (network instanceof MemoryConnection && !org.moddedmite.fishloader.builtin.highway.game.dimensions.WorldgenLayout
                     .snapshot().dimensions().isEmpty())
                 throw new IllegalStateException("Integrated worldgen layout was not negotiated");
+            connectionType = (network instanceof MemoryConnection) ? ConnectionType.NEOFORGE : ConnectionType.VANILLA;
             agree(network instanceof MemoryConnection ? channels() : Map.of());
         } else if (phase != Phase.AGREED) throw new IllegalStateException("Unexpected payload login " + phase);
         phase = Phase.PLAY;
@@ -191,6 +204,7 @@ public final class PayloadSession {
         if (phase != (server ? Phase.WAITING : Phase.NEW)) throw new IOException("Unexpected payload handshake");
         var remote = decode(bytes, server ? ACCEPT : OFFER, null, Set.of(), Map.of());
         agree(remote.manifest());
+        connectionType = ConnectionType.NEOFORGE;
         phase = Phase.AGREED;
         if (!server) transmit(hello(ACCEPT, channels()));
     }
@@ -317,10 +331,49 @@ public final class PayloadSession {
         var entry = NetworkRegistry.configuration().get(id);
         check(entry, flow);
         try {
-            transmit(encode(entry, payload, flow, CONFIG));
+            transmit(encode(entry, payload, flow, CONFIG, connectionType));
             traffic.count("CONFIGURATION " + id + " sent", 1);
         }
         catch (IOException ex) { throw new UncheckedIOException("Configuration payload " + id, ex); }
+    }
+
+    public record Prepared(Identifier id, String owner, byte[] bytes, boolean immediate, boolean snapshot) {}
+
+    public static Prepared prepare(PacketFlow flow, CustomPacketPayload payload) {
+        var entry = NetworkRegistry.play().get(payload.type().id());
+        return prepare(entry, flow, payload);
+    }
+
+    static Prepared prepare(NetworkRegistry.Registration<?> entry, PacketFlow flow, CustomPacketPayload payload) {
+        var id = payload.type().id();
+        check(entry, flow);
+        byte[] encoded;
+        try {
+            encoded = encode(entry, payload, flow, DATA, ConnectionType.NEOFORGE);
+        } catch (IOException ex) {
+            PayloadReport.failures.count("encode", 1);
+            throw new UncheckedIOException("Encoding " + id + " from " + entry.owner(), ex);
+        } catch (RuntimeException ex) {
+            PayloadReport.failures.count("send", 1);
+            throw new IllegalStateException("Sending " + id + " from " + entry.owner(), ex);
+        }
+        boolean immediate = payload instanceof MenuSync.Open || payload instanceof WorldgenSync.Switch;
+        boolean snapshot = payload instanceof BuiltinPayload && id.toString().equals("fish:datamaps");
+        return new Prepared(id, entry.owner(), encoded, immediate, snapshot);
+    }
+
+    public void sendPrepared(Prepared prepared) {
+        var id = prepared.id();
+        if (phase != Phase.PLAY || !enabled.contains(id))
+            throw new IllegalStateException("Payload unavailable " + id + " in " + phase);
+        try {
+            if (prepared.immediate()) transmit(prepared.bytes());
+            else submit(prepared.bytes(), prepared.snapshot());
+            traffic.count("PLAY " + id + " sent", 1);
+        } catch (RuntimeException ex) {
+            PayloadReport.failures.count("send", 1);
+            throw new IllegalStateException("Sending " + id + " from " + prepared.owner(), ex);
+        }
     }
 
     public void send(PacketFlow flow, CustomPacketPayload payload) {
@@ -330,8 +383,9 @@ public final class PayloadSession {
         var entry = NetworkRegistry.play().get(id);
         check(entry, flow);
         try {
-            if (payload instanceof MenuSync.Open || payload instanceof WorldgenSync.Switch) transmit(encode(entry, payload, flow));
-            else submit(encode(entry, payload, flow), payload instanceof BuiltinPayload && id.toString().equals("fish:datamaps"));
+            byte[] encoded = encode(entry, payload, flow, DATA, connectionType);
+            if (payload instanceof MenuSync.Open || payload instanceof WorldgenSync.Switch) transmit(encoded);
+            else submit(encoded, payload instanceof BuiltinPayload && id.toString().equals("fish:datamaps"));
             traffic.count("PLAY " + id + " sent", 1);
         } catch (IOException ex) {
             PayloadReport.failures.count("encode", 1);
@@ -359,7 +413,7 @@ public final class PayloadSession {
             var data = parts.accept(bytes, flow, System.nanoTime());
             if (data == null) return;
             var table = config ? NetworkRegistry.configuration() : NetworkRegistry.play();
-            var payload = decode(data, config ? CONFIG : DATA, flow, config ? configuration : enabled, table).payload();
+            var payload = decode(data, config ? CONFIG : DATA, flow, config ? configuration : enabled, table, connectionType).payload();
             var entry = table.get(payload.type().id());
             traffic.count((config ? "CONFIGURATION " : "PLAY ") + entry.type().id() + " received", 1);
             var context = new Context(player, flow, disconnect, Thread.currentThread(), listener);
@@ -389,6 +443,8 @@ public final class PayloadSession {
     private static <T extends CustomPacketPayload> void dispatch(T payload, IPayloadContext context, NetworkRegistry.Registration<?> registration) {
         var entry = (NetworkRegistry.Registration<T>) registration;
         var handler = context.flow().isClientbound() ? entry.client() : entry.server();
+        if (handler == null)
+            throw new IllegalStateException("No " + context.flow() + " handler for " + entry.type().id());
         handler.handle(payload, context);
     }
 
@@ -403,6 +459,23 @@ public final class PayloadSession {
 
         private final NetHandler listener;
         public NetHandler listener() { return Objects.requireNonNull(listener, "No packet listener"); }
+        public INetworkManager connection() { return network; }
+        public ConnectionType connectionType() { return PayloadSession.this.connectionType; }
+        public boolean hasChannel(Identifier id) { return PayloadSession.this.hasChannel(id); }
+
+        public void handle(CustomPacketPayload payload) {
+            handle(payload, stage == Phase.PLAY ? NetworkRegistry.play() : NetworkRegistry.configuration());
+        }
+
+        void handle(CustomPacketPayload payload, Map<Identifier, NetworkRegistry.Registration<?>> table) {
+            Objects.requireNonNull(payload, "payload");
+            if (phase != stage) throw new IllegalStateException("Inactive payload context");
+            var entry = table.get(payload.type().id());
+            check(entry, flow);
+            if (!entry.type().equals(payload.type()))
+                throw new IllegalArgumentException("Payload type mismatch " + payload.type().id());
+            dispatch(payload, this, entry);
+        }
 
         Context(EntityPlayer player, PacketFlow flow, Consumer<String> disconnect, Thread owner, NetHandler listener) {
             this.listener = listener;

@@ -1,7 +1,12 @@
 package net.minecraft.core;
 
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+
 /** Absolute section coordinates. Network-local positions use X/Z/Y nibble order. */
 public record SectionPos(int x,int y,int z) {
+    public static final StreamCodec<StreamCodec.IO, SectionPos> STREAM_CODEC =
+            ByteBufCodecs.LONG.map(SectionPos::of, SectionPos::asLong);
     public static final int SECTION_BITS = 4;
     public static final int SECTION_SIZE = 16;
     public static final int SECTION_MASK = 15;

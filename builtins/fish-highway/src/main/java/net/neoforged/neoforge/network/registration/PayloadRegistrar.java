@@ -48,6 +48,8 @@ public final class PayloadRegistrar {
         return this;
     }
 
+    /** @deprecated Register client handlers via {@code RegisterClientPayloadHandlersEvent#register} for side safety. */
+    @Deprecated
     public <T extends CustomPacketPayload> PayloadRegistrar playToClient(CustomPacketPayload.Type<T> type,
             StreamCodec<? super RegistryFriendlyByteBuf, T> codec, IPayloadHandler<T> client) {
         scope.add(type, codec, version, optional, thread, large, NetworkRegistry.Direction.CLIENTBOUND,
@@ -62,6 +64,8 @@ public final class PayloadRegistrar {
         return this;
     }
 
+    /** @deprecated Register client handlers via {@code RegisterClientPayloadHandlersEvent#register} for side safety. */
+    @Deprecated
     public <T extends CustomPacketPayload> PayloadRegistrar playBidirectional(CustomPacketPayload.Type<T> type,
             StreamCodec<? super RegistryFriendlyByteBuf, T> codec, IPayloadHandler<T> server, IPayloadHandler<T> client) {
         scope.add(type, codec, version, optional, thread, large, NetworkRegistry.Direction.BOTH,
@@ -83,6 +87,8 @@ public final class PayloadRegistrar {
         return this;
     }
 
+    /** @deprecated Register client handlers via {@code RegisterClientPayloadHandlersEvent#register} for side safety. */
+    @Deprecated
     public <T extends CustomPacketPayload> PayloadRegistrar configurationToClient(CustomPacketPayload.Type<T> type,
             StreamCodec<? super FriendlyByteBuf, T> codec, IPayloadHandler<T> client) {
         scope.addConfiguration(false, type, codec, version, optional, thread, large, NetworkRegistry.Direction.CLIENTBOUND,
@@ -97,6 +103,8 @@ public final class PayloadRegistrar {
         return this;
     }
 
+    /** @deprecated Register client handlers via {@code RegisterClientPayloadHandlersEvent#register} for side safety. */
+    @Deprecated
     public <T extends CustomPacketPayload> PayloadRegistrar configurationBidirectional(CustomPacketPayload.Type<T> type,
             StreamCodec<? super FriendlyByteBuf, T> codec, IPayloadHandler<T> server, IPayloadHandler<T> client) {
         scope.addConfiguration(false, type, codec, version, optional, thread, large, NetworkRegistry.Direction.BOTH,
@@ -118,6 +126,8 @@ public final class PayloadRegistrar {
         return this;
     }
 
+    /** @deprecated Register client handlers via {@code RegisterClientPayloadHandlersEvent#register} for side safety. */
+    @Deprecated
     public <T extends CustomPacketPayload> PayloadRegistrar commonToClient(CustomPacketPayload.Type<T> type,
             StreamCodec<? super FriendlyByteBuf, T> codec, IPayloadHandler<T> client) {
         scope.addConfiguration(true, type, codec, version, optional, thread, large, NetworkRegistry.Direction.CLIENTBOUND,
@@ -132,6 +142,8 @@ public final class PayloadRegistrar {
         return this;
     }
 
+    /** @deprecated Register client handlers via {@code RegisterClientPayloadHandlersEvent#register} for side safety. */
+    @Deprecated
     public <T extends CustomPacketPayload> PayloadRegistrar commonBidirectional(CustomPacketPayload.Type<T> type,
             StreamCodec<? super FriendlyByteBuf, T> codec, IPayloadHandler<T> server, IPayloadHandler<T> client) {
         scope.addConfiguration(true, type, codec, version, optional, thread, large, NetworkRegistry.Direction.BOTH,

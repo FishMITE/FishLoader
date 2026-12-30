@@ -1,3 +1,9 @@
 package net.minecraft.util;
 
-public enum Unit { INSTANCE }
+import net.minecraft.network.codec.StreamCodec;
+
+public enum Unit {
+    INSTANCE;
+
+    public static final StreamCodec<StreamCodec.IO, Unit> STREAM_CODEC = StreamCodec.unit(INSTANCE);
+}

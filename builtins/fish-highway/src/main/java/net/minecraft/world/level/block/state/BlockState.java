@@ -3,7 +3,10 @@ package net.minecraft.world.level.block.state;
 import net.minecraft.Block;
 import net.minecraft.resources.Identifier;
 
+import java.io.IOException;
 import java.util.Objects;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.level.block.state.properties.Property;
 
 import static net.minecraft.core.registries.BuiltInRegistries.BLOCK;
@@ -36,6 +39,26 @@ public record BlockState(Block block, int metadata, int extension) implements ne
     }
 
     public static final BlockState AIR = new BlockState(null, 0);
+    private static final Identifier AIR_ID = Identifier.withDefaultNamespace("air");
+
+    public static final StreamCodec<StreamCodec.IO, BlockState> STREAM_CODEC = StreamCodec.of((buf, state) -> {
+        if (state.isAir()) {
+            Identifier.STREAM_CODEC.encode(buf, AIR_ID);
+            return;
+        }
+        Identifier.STREAM_CODEC.encode(buf, state.identifier());
+        ByteBufCodecs.VAR_INT.encode(buf, state.getStateIndex());
+    }, buf -> {
+        Identifier id = Identifier.STREAM_CODEC.decode(buf);
+        if (AIR_ID.equals(id)) return AIR;
+        Block block = BLOCK.getOptional(id).orElseThrow(() -> new IOException("Unknown block: " + id));
+        int index = ByteBufCodecs.VAR_INT.decode(buf);
+        try {
+            return fromIndex(block, index);
+        } catch (IllegalArgumentException ex) {
+            throw new IOException("Invalid block state index " + index + " for " + id, ex);
+        }
+    });
 
     public BlockState {
         if ((metadata & ~15) != 0 || (block == null && metadata != 0)) {

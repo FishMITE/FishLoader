@@ -2,7 +2,9 @@ package net.minecraft.resources;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
+import java.io.IOException;
 import net.minecraft.core.Registry;
+import net.minecraft.network.codec.StreamCodec;
 
 import java.lang.ref.WeakReference;
 import java.util.Objects;
@@ -25,6 +27,13 @@ public final class ResourceKey<T> {
     public static <T> Codec<ResourceKey<T>> codec(ResourceKey<? extends Registry<T>> registry) {
         return Identifier.CODEC.flatComapMap(id -> create(registry, id), key -> key.isFor(registry)
                 ? DataResult.success(key.identifier()) : DataResult.error(() -> "Foreign resource key " + key));
+    }
+
+    public static <T> StreamCodec<StreamCodec.IO, ResourceKey<T>> streamCodec(ResourceKey<? extends Registry<T>> registry) {
+        return StreamCodec.of((io, key) -> {
+            if (!key.isFor(registry)) throw new IOException("Foreign resource key " + key);
+            Identifier.STREAM_CODEC.encode(io, key.identifier());
+        }, io -> create(registry, Identifier.STREAM_CODEC.decode(io)));
     }
 
     public static <T> ResourceKey<Registry<T>> createRegistryKey(Identifier id) {

@@ -1,6 +1,8 @@
 package net.minecraft.core;
 
 import net.minecraft.EnumDirection;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
 
 /** Modern 3D order differs from the R196 enum declaration order. */
 public enum Direction {
@@ -9,6 +11,8 @@ public enum Direction {
     WEST(EnumDirection.WEST), EAST(EnumDirection.EAST);
 
     private static final Direction[] ORDER = values();
+    public static final StreamCodec<StreamCodec.IO, Direction> STREAM_CODEC =
+            ByteBufCodecs.idMapper(id -> id >= 0 && id < ORDER.length ? ORDER[id] : null, Direction::get3DDataValue);
     private final EnumDirection legacy;
 
     Direction(EnumDirection legacy) { this.legacy = legacy; }

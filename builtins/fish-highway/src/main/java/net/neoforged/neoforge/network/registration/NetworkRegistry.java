@@ -9,8 +9,10 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.TreeMap;
 import net.minecraft.resources.Identifier;
+import net.neoforged.neoforge.network.connection.ConnectionType;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import org.moddedmite.fishloader.api.event.ModEvents;
+import org.moddedmite.fishloader.builtin.highway.game.network.PayloadSession;
 
 /** PLAY registrations are published only after both registration passes succeed. */
 public final class NetworkRegistry {
@@ -38,7 +40,44 @@ public final class NetworkRegistry {
     }
 
     public static boolean hasChannel(net.minecraft.INetworkManager network, Identifier id) {
-        return org.moddedmite.fishloader.builtin.highway.game.network.PayloadSession.of(network).hasChannel(id);
+        return network instanceof PayloadSession.Access access && access.highway$payloads().hasChannel(id);
+    }
+
+    public static boolean hasChannel(net.minecraft.INetworkManager network, CustomPacketPayload.Type<?> type) {
+        return hasChannel(network, type.id());
+    }
+
+    public static boolean hasChannel(net.minecraft.NetHandler listener, Identifier id) {
+        return listener != null && hasChannel(listener.getNetManager(), id);
+    }
+
+    public static boolean hasChannel(net.minecraft.NetHandler listener, CustomPacketPayload.Type<?> type) {
+        return hasChannel(listener, type.id());
+    }
+
+    public static boolean hasChannel(net.minecraft.ServerPlayer player, Identifier id) {
+        return player != null && player.playerNetServerHandler != null
+                && hasChannel(player.playerNetServerHandler.getNetManager(), id);
+    }
+
+    public static boolean hasChannel(net.minecraft.ServerPlayer player, CustomPacketPayload.Type<?> type) {
+        return hasChannel(player, type.id());
+    }
+
+    public static ConnectionType connectionType(net.minecraft.INetworkManager network) {
+        return network instanceof PayloadSession.Access access
+                ? access.highway$payloads().connectionType()
+                : ConnectionType.VANILLA;
+    }
+
+    public static ConnectionType connectionType(net.minecraft.NetHandler listener) {
+        return listener != null ? connectionType(listener.getNetManager()) : ConnectionType.VANILLA;
+    }
+
+    public static ConnectionType connectionType(net.minecraft.ServerPlayer player) {
+        return player != null && player.playerNetServerHandler != null
+                ? connectionType(player.playerNetServerHandler.getNetManager())
+                : ConnectionType.VANILLA;
     }
 
     public static synchronized void init(boolean client) {

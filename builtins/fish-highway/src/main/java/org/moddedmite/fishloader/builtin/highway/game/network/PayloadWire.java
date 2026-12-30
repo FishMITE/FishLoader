@@ -8,6 +8,7 @@ import net.minecraft.network.codec.*;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
+import net.neoforged.neoforge.network.connection.ConnectionType;
 import net.neoforged.neoforge.network.registration.NetworkRegistry.*;
 
 /** Logical messages include the protocol header and identifier in their size budget. */
@@ -79,23 +80,34 @@ final class PayloadWire {
     @SuppressWarnings("unchecked")
     static <T extends CustomPacketPayload> byte[] encode(Registration<T> entry, CustomPacketPayload message, PacketFlow flow)
             throws IOException {
-        return encode(entry, message, flow, DATA);
+        return encode(entry, message, flow, DATA, ConnectionType.NEOFORGE);
+    }
+
+    static <T extends CustomPacketPayload> byte[] encode(Registration<T> entry, CustomPacketPayload message,
+                                                       PacketFlow flow, int kind) throws IOException {
+        return encode(entry, message, flow, kind, ConnectionType.NEOFORGE);
     }
 
     @SuppressWarnings("unchecked")
     static <T extends CustomPacketPayload> byte[] encode(Registration<T> entry, CustomPacketPayload message,
-                                                       PacketFlow flow, int kind) throws IOException {
+                                                       PacketFlow flow, int kind, ConnectionType connectionType)
+            throws IOException {
         var bytes = new Limited(entry.largeClientbound() && flow.isClientbound() ? PayloadParts.LIMIT : MAX);
         var out = new DataOutputStream(bytes);
         out.writeByte(VERSION);
         out.writeByte(kind);
         TEXT.encode(StreamCodec.IO.writing(out), entry.type().id().toString());
-        entry.codec().encode(new RegistryFriendlyByteBuf(out, HolderLookup.Provider.builtins()), (T) message);
+        entry.codec().encode(new RegistryFriendlyByteBuf(out, HolderLookup.Provider.builtins(), connectionType), (T) message);
         return bytes.toByteArray();
     }
 
     static Frame decode(byte[] bytes, int expected, PacketFlow flow, Set<Identifier> enabled,
                         Map<Identifier,Registration<?>> entries) throws IOException {
+        return decode(bytes, expected, flow, enabled, entries, ConnectionType.NEOFORGE);
+    }
+
+    static Frame decode(byte[] bytes, int expected, PacketFlow flow, Set<Identifier> enabled,
+                        Map<Identifier,Registration<?>> entries, ConnectionType connectionType) throws IOException {
         int limit = expected == DATA && flow == PacketFlow.CLIENTBOUND ? PayloadParts.LIMIT : MAX;
         if (bytes == null || bytes.length > limit) throw new IOException("Invalid payload size");
         var in = new DataInputStream(new ByteArrayInputStream(bytes));
@@ -111,7 +123,8 @@ final class PayloadWire {
             if (bytes.length > MAX && !entry.largeClientbound()) throw new IOException("Large payload disabled " + id);
             CustomPacketPayload payload;
             try {
-                payload = Objects.requireNonNull(entry.codec().decode(new RegistryFriendlyByteBuf(in, HolderLookup.Provider.builtins())));
+                payload = Objects.requireNonNull(entry.codec().decode(
+                        new RegistryFriendlyByteBuf(in, HolderLookup.Provider.builtins(), connectionType)));
             } catch (IOException | RuntimeException ex) {
                 throw new IOException("Decoding " + id + " from " + entry.owner(), ex);
             }
