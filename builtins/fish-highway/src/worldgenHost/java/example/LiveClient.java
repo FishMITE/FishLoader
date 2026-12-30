@@ -14,7 +14,11 @@ import org.moddedmite.fishloader.builtin.highway.game.network.PayloadSession;
 final class LiveClient {
     private LiveStage stage = Boolean.getBoolean("probe.reconnect") ? REJOIN : JOIN;
     private int ticks, actions;
-    private int tagRevision;
+    private volatile int tagRevision;
+    private int sent;
+    private boolean started;
+    private Thread clientThread, closingServer;
+    private static final boolean INTEGRATED = Boolean.getBoolean("probe.integrated");
 
     private void tags(net.neoforged.neoforge.event.TagsUpdatedEvent.ClientPacketReceived event) {
         var type = net.minecraft.core.registries.Registries.DAMAGE_TYPE;
@@ -25,7 +29,7 @@ final class LiveClient {
         var set = registry.getOrThrow(key);
         boolean rejoin = Boolean.getBoolean("probe.reconnect");
         boolean burning = rejoin || tagRevision != 1;
-        if (!event.shouldUpdateStaticData() || set.size() != 1 || set.get(0) != (burning ? fire : drown)
+        if (event.shouldUpdateStaticData() == INTEGRATED || (INTEGRATED && clientThread != Thread.currentThread()) || set.size() != 1 || set.get(0) != (burning ? fire : drown)
                 || fire.is(key) != burning || drown.is(key) == burning) throw new AssertionError("Bad tag revision " + tagRevision);
         try { Files.writeString(Path.of("tags-" + (rejoin ? "rejoin" : tagRevision)), set.get(0).unwrapKey().orElseThrow().identifier().toString()); }
         catch (IOException error) { throw new UncheckedIOException(error); }
@@ -92,14 +96,54 @@ final class LiveClient {
     static void install() {
         var test = new LiveClient();
         NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.TagsUpdatedEvent.ClientPacketReceived.class, test::tags);
+        if (INTEGRATED) {
+            NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.server.ServerStartedEvent.class, event -> reloadTag(0));
+            NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.tick.ServerTickEvent.Post.class, event -> {
+                if (test.tagRevision == test.sent + 1 && test.sent < 2) {
+                    reloadTag(++test.sent);
+                }
+            });
+        }
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class,e -> {
             try { test.tick(); }
             catch (IOException ex) { throw new UncheckedIOException(ex); }
         });
     }
 
+    private static void reloadTag(int revision) {
+        try {
+            writeTag(revision);
+            org.moddedmite.fishloader.builtin.highway.api.diagnostics.ReloadDiagnostics.of(Packet.class).execute("run", "");
+        } catch (IOException ex) { throw new UncheckedIOException(ex); }
+    }
+
+    private static void writeTag(int revision) throws IOException {
+        var file = Path.of("MITE/saves/1.6.4/TagTest/datapacks/live_tags/data/test/tags/damage_type/live.json");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, "{\"values\":[\"minecraft:" + (revision == 1 ? "drown" : "in_fire") + "\"]}");
+    }
+
     private void tick() throws IOException {
         var mc = Minecraft.getMinecraft();
+        if (INTEGRATED) {
+            if (!started && mc.currentScreen != null) {
+                started = true;
+                clientThread = Thread.currentThread();
+                mc.launchIntegratedServer("TagTest", "TagTest",
+                        new WorldSettings(196L, EnumGameType.SURVIVAL, true, false, WorldType.DEFAULT, false));
+            } else if (closingServer != null) {
+                if (!closingServer.isAlive()) {
+                    Files.writeString(Path.of("tags-passed"), "login and two integrated updates");
+                    mc.shutdown();
+                }
+            } else if (tagRevision == 3 && mc.theWorld != null && mc.thePlayer != null) {
+                closingServer = mc.getIntegratedServer().thread;
+                mc.theWorld.sendQuittingDisconnectingPacket();
+                mc.loadWorld(null);
+                mc.displayGuiScreen(new GuiMainMenu());
+            }
+            return;
+        }
         var world = mc.theWorld;
         if (world==null || mc.thePlayer==null) return;
         if (stage==DONE) {

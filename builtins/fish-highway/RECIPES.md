@@ -21,6 +21,8 @@ Mod 在注册阶段调用 `CraftingPacks.enable(modId)` 加载自带配方。世
 }
 ```
 
+- `Ingredient` 使用 `HolderSet<Item>`。标签原料写作 `"#example:ores"`。直接集合创建时排除空气和空列表，尚未绑定的命名集合延后解析。重载时重新创建原料，不能复用上次的方块物品投影。方块标签通过 R196 注册的物品形态映射，跳过没有物品形态的成员。
+- 协议 20 的 `Ingredient.CONTENTS_STREAM_CODEC` 区分普通集合与自定义原料。注册自定义类型时同时检查配方 JSON 和网络往返。熔炉、酿造和自定义属性索引在准备期读取本次待应用的成员。
 - 有序合成的 `key`、无序合成的 `ingredients` 和熔炼的 `ingredient` 共用 `Ingredient.CODEC`。支持物品 ID、ID 数组、标签和自定义对象。
 - `strict` 默认为 false。设为 true 时会同时检查原型默认组件，拒绝额外组件。用 `"!example:maintenance": {}` 要求组件不存在。
 - `neoforge:compound` 和 `neoforge:intersection` 用 `children` 表示并集和交集。`neoforge:difference` 从 `base` 排除 `subtracted`。`neoforge:block_tag` 的 `tag` 使用不带井号的方块标签 ID。

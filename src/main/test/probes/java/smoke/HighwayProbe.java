@@ -227,11 +227,18 @@ public final class HighwayProbe {
                 """);
         var server = new Object();
         HighwayResourceReload.open(server, save);
+        var localEvents = new java.util.ArrayList<net.neoforged.neoforge.event.TagsUpdatedEvent.ClientPacketReceived>();
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                net.neoforged.neoforge.event.TagsUpdatedEvent.ClientPacketReceived.class, localEvents::add);
+        HighwayResourceReload.integratedTags();
+        if (localEvents.size() != 1 || localEvents.getFirst().shouldUpdateStaticData()
+                || localEvents.getFirst().getRegistries().lookupOrThrow(Registries.ITEM).getOrThrow(key) != items.getOrThrow(key)
+                || !zinc.is(key)) throw new AssertionError("Integrated tag notification");
         var first = ReloadableServerResources.current();
         var id = Identifier.parse("probe:sample");
         var definition = first.registries().registryOrThrow(Registries.ENCHANTMENT_DEFINITION)
                 .getValueOrThrow(id);
-        if (!definition.supportedItems().contains(items, Identifier.parse("example:zinc"))
+        if (!definition.supportedItems().contains(zinc)
                 || definition.effects().size() != 1) throw new AssertionError("World enchantment");
         if (!HighwayResourceReload.requiresTagSync() || !handle.contains(zinc) || handle.contains(tin)
                 || zinc.getData(MiteDataMaps.FUEL).burnTime() != 432) throw new AssertionError("Missing save overlay");
@@ -284,12 +291,17 @@ public final class HighwayProbe {
             SmeltingChecks.marked(true);
             var client = HighwayResourceReload.clientRegistries();
             var fixed = client.registryOrThrow(Registries.DAMAGE_TYPE);
-            if (client.registryOrThrow(Registries.ENCHANTMENT_DEFINITION).getValueOrThrow(id).maxLevel() != 3)
+            if (!localEvents.getLast().shouldUpdateStaticData()
+                    || !client.registryOrThrow(Registries.ENCHANTMENT_DEFINITION).getValueOrThrow(id).supportedItems().contains(zinc)
+                    || client.registryOrThrow(Registries.ENCHANTMENT_DEFINITION).getValueOrThrow(id).maxLevel() != 3)
                 throw new AssertionError("Initial sync");
             receive.invoke(null, connection, updated);
             SmeltingChecks.marked(false);
             client = HighwayResourceReload.clientRegistries();
-            if (client.registryOrThrow(Registries.DAMAGE_TYPE) != fixed
+            // The empty overlay has no replace flag, so the lower mod pack contributes tin.
+            var supported = client.registryOrThrow(Registries.ENCHANTMENT_DEFINITION).getValueOrThrow(id).supportedItems();
+            if (supported.size() != 1 || supported.get(0) != tin || !tin.is(key) || zinc.is(key)
+                    || client.registryOrThrow(Registries.DAMAGE_TYPE) != fixed
                     || client.registryOrThrow(Registries.ENCHANTMENT_DEFINITION).getValueOrThrow(id).maxLevel() != 2)
                 throw new AssertionError("Client registry replacement");
             receive.invoke(null, connection, removed);

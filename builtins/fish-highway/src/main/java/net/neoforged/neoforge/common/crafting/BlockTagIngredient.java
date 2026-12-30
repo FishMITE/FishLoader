@@ -43,8 +43,8 @@ public class BlockTagIngredient implements ICustomIngredient {
     protected HolderSet<Item> dissolve() {
         if (items == null) {
             List<Holder<Item>> list = new ArrayList<>();
-            for (Holder<Block> block : BuiltInRegistries.BLOCK.get(tag).stream().flatMap(HolderSet::stream).toList()) {
-                var item = Item.itemsList[block.value().blockID];
+            for (Holder<Block> block : BuiltInRegistries.BLOCK.getTagOrEmpty(tag)) {
+                var item = Item.itemsList[org.moddedmite.fishloader.builtin.highway.game.registry.ConstructionContext.formId(block.value())];
                 if (item != null && item.itemID != 0) {
                     list.add(BuiltInRegistries.ITEM.wrapAsHolder(item));
                 }

@@ -146,7 +146,7 @@ public final class DatapackRegistries {
 
     record Remote(HolderLookup.Provider lookup, byte[] digest) {}
 
-    Remote receive(JsonObject entries, Map<ResourceKey<? extends Registry<?>>, net.minecraft.tags.TagNetworkSerialization.NetworkPayload> tags, HolderLookup.Provider base, Remote previous,
+    Remote receive(JsonObject entries, Map<ResourceKey<? extends Registry<?>>, net.minecraft.tags.TagNetworkSerialization.NetworkPayload> tags, HolderLookup.Provider base, HolderLookup.Provider pendingBase, Remote previous,
                    MappedRegistry.DataMaps<?> storage, List<Registry.PendingTags<?>> updates) throws IOException {
         // Only the world-lifetime tables must remain byte-stable across reloads.
         var fixed = new JsonObject();
@@ -174,7 +174,7 @@ public final class DatapackRegistries {
             }
         }
         var lookup = HolderLookup.Provider.create(loaded.toArray(Registry<?>[]::new)).withFallback(base);
-        var ops = RegistryOps.forLookup(lookup);
+        var ops = RegistryOps.forLookup(HolderLookup.Provider.create(loaded.toArray(Registry<?>[]::new)).withFallback(pendingBase));
         for (var plan : pending) plan.decode(ops, true);
         for (var plan : pending) {
             plan.bind(null);

@@ -1,6 +1,6 @@
 # Fish Highway 标签系统迁移至 NeoForge 26.4.1
 
-**状态**　分支 `feat/neoforge-26.4-tags` 已实现阶段 0 至 4 的标签加载、服务端重载与数据生成主链路。§8.3 记录双端对照、宿主验证及仍需补齐的依赖。完整 NeoForge 运行时对齐尚未验收。
+**状态**　分支 `feat/neoforge-26.4-tags` 已推进至阶段 6，§8.6 记录消费端、联机及发布验证。完整 NeoForge 运行时对齐尚未验收。
 
 **目标**　以 NeoForge 26.4.1 补丁生效后的实现为唯一规范。迁移公开 API、资源解析、注册表绑定、重载、网络、数据生成和游戏调用链。同一段标签代码、同一份数据包在两个环境中应产生相同的可观察结果。
 
@@ -264,7 +264,7 @@ sh gradlew --offline checkWorldgenPacks runData checkGeneratedResources -PdataOu
 sh gradlew --offline launchTest --tests '*LaunchTest.registryServerData' --tests '*LaunchTest.highwayAutomaticFreeze' --tests '*LaunchTest.highwayNetworkRoundTrip' --tests '*LaunchTest.registryOrder' --tests '*LaunchTest.worldgenExternalMod' --tests '*LaunchTest.worldgenDistribution'
 ```
 
-**对照结果**　脚本列出的 37 个类型的 public 和 protected 声明一致，双端样例输出一致。缺失必需成员和必需环会产生预期的加载错误日志。比较范围包括标签类及其嵌套类型、部分注册表契约、资源接口、注册表 Codec、HolderSet、TagsProvider、TagLookup、TagAppender、BlockItemTagAppender、CombinedAppender 和相关扩展。完整的 `HolderLookup.Provider`、`Registry` 和 `MappedRegistry` 声明、注解与全部二进制属性尚未逐项验收。
+**对照结果**　脚本列出的 38 个类型的 public 和 protected 声明一致，双端样例输出一致。缺失必需成员和必需环会产生预期的加载错误日志。比较范围包括标签类及其嵌套类型、部分注册表契约、资源接口、注册表 Codec、HolderSet、TagsProvider、TagLookup、TagAppender、BlockItemTagAppender、CombinedAppender、TagPredicate 和相关扩展。完整的 `HolderLookup.Provider`、`Registry` 和 `MappedRegistry` 声明、注解与全部二进制属性尚未逐项验收。
 
 **宿主验证**　服务端用例覆盖 100 次重载、失败恢复和存档切换。启动资源应用后记录初始标签，关闭会话时恢复。准备阶段的配方和条件显式读取 `PendingTags.contents()`，`Holder.is` 到应用时才切换。另测自动冻结、注册顺序与网络往返。
 
@@ -274,7 +274,7 @@ sh gradlew --offline launchTest --tests '*LaunchTest.registryServerData' --tests
 - 阶段 2 的双端测试未启动完整 NeoForge 服务端。需在打过补丁的完整注册表运行时再次验证快照恢复、数据映射及组件关联。
 - 阶段 3 的完整 NeoForge 事件总线与实机联机轨迹尚未对跑。R196 在独立维度存档中维护世界生成表，通用注册表分层中的 DIMENSIONS 层仍为空。特性开关沿用宿主空集合。命令、函数等现代服务端子系统没有全量移植。
 - 阶段 4 的方块与物品使用宿主类型 `net.minecraft.Block` 和 `net.minecraft.Item`。双侧测试比较相同声明的投影结果，含这两个游戏类型的完整二进制描述符仍有差异。独立生成器从依赖清单预留物品和方块的键，不实例化游戏对象。自定义注册表命名空间分流在 Highway 侧验证。
-- 阶段 5 至 6 继续迁移消费端、实际网络包和发布验证。R196 修饰器仍需要标识符投影，宿主同步仍使用 JSON。
+- 阶段 5 至 6 的宿主差异见 §8.6。
 
 ### 8.4 服务端观察点
 
@@ -288,3 +288,44 @@ sh gradlew --offline launchTest --tests '*LaunchTest.registryServerData' --tests
 `PackOutput.withModId` 确定校验域。用 `TagKey` 选择目标，元素使用 `ResourceKey`。`getPath` 返回 null 时仍参与父子查询与校验。`BlockItemTagsProvider` 负责共享声明，分别用 `wrapForBlocks` 和 `wrapForItems` 绑定具体 Provider。示例见 [ContentProviderTest](src/test/java/net/minecraft/data/ContentProviderTest.java)。
 
 [ProviderParity](src/tagParity/java/ProviderParity.java) 将同一份源码分别编译和运行，比较相对路径、JSON 字段与数组顺序、缺失引用错误以及不同 ID 的方块和物品投影。随后交换生成目录中的文件，分别由另一端的 `TagLoader` 加载。比较忽略 JSON 对象字段顺序及空白。
+
+### 8.6 消费端、网络与验收范围
+
+| 入口 | 当前实现 |
+| --- | --- |
+| 原生对象与战利品 | 栈、方块状态、实体和流体通过 TypedInstance 查询。战利品条目用 `{"type":"minecraft:tag","items":"#example:ores","expand":true}`。校验、展开和直接发放都读取物品集合 |
+| 配方、组件与附魔 | 见 [配方](RECIPES.md) 与 [组件](COMPONENT_MIGRATION.md)。附魔的 supported_items 和 primary_items 使用物品 HolderSet。原生附魔与数据定义仍分属 minecraft:enchantment 和 fish:enchantment，exclusive_set 保留跨表判定 |
+| 世界生成与谓词 | 移除 WorldgenTags。BIOME 和 STRUCTURE 的实际值进入可重载表，群系同步至客户端，结构留在服务端。修饰器和位置谓词使用注册表解析。伤害谓词使用 advancements.predicates.TagPredicate |
+| 命令和界面 | [注册说明](REGISTRIES.md#标签重载和数据生成) 列出命令与搜索。R196 聊天仅显示分页文本，未实现现代悬浮和点击复制 |
+
+**协议 20**　[ReloadWire](src/main/java/org/moddedmite/fishloader/builtin/highway/game/reload/ReloadWire.java) 保留宿主的分段、版本和确认。正文依次为大端 int32 元数据字节数、UTF-8 JSON 元数据和 ClientboundUpdateTagsPacket.STREAM_CODEC 的二进制输出。标签成员不进入 JSON 或握手布局摘要。以注册表键分组，每个标签的成员按顺序编码为 VarInt ID。完整快照中缺席的表清除旧绑定，具有名称的空标签保留。客户端先应用静态 ID 布局和原生槽位映射，再解析动态表和待应用标签，完成发布后发送客户端事件。内存连接通过本地消息通知客户端，跳过重复应用。
+
+**差异测试**　两个 JVM 交换生成文件和标签更新包，检查编码字节与反向解码。参照端和宿主端没有互相登录。R196 使用自己的登录、传输和监听器，未移植现代 Packet 类型分发和整套配置协议。公开签名比对范围以 §8.3 为准。
+
+**复验**　在根目录依次运行，避免两次构建同时写入 shadow jar。
+
+```sh
+sh gradlew --offline test jar shadowJar compileHighwayMod compileWorldgenMod checkWorldgenPacks runData checkGeneratedResources -PdataOutput=build/generated/tag-migration -PdataDependencies=src/main/test/datagen/dependencies.txt --continue gameTest :builtins:fish-highway:worldgenRoundTrip launchTest
+python3 builtins/fish-highway/src/tagParity/compare.py ../../NeoForge-26.4.x build/libs/fishloader-4.2.2.1-all.jar
+sh gradlew --offline worldgenMultiplayer --args=integrated
+sh gradlew --offline worldgenMultiplayer
+```
+
+单人测试启动图形客户端，创建隔离世界 TagTest，在 ServerStartedEvent 写入数据包并触发首次重载。收到登录通知后再执行两次重载。校验客户端线程、`shouldUpdateStaticData() == false`、正反查以及三轮顺序。等服务端完成存档并退出后才写入 `LocalTags/tags-passed`。单人连接复用已应用的表，没有再次准备标签包。
+
+专服测试通过 [LiveServer](src/worldgenHost/java/example/LiveServer.java) 切换 test:live，每次执行 list、get、query 并断言返回值。两个 [LiveClient](src/worldgenHost/java/example/LiveClient.java) 检查事件标志、集合和反向成员。预期轨迹为 in_fire → drown → in_fire，GridOne 重连后仍为 in_fire。结果写入 `build/smoke/worldgen-multiplayer/run-*/` 各客户端的 `tags-*` 文件。
+
+**回归覆盖**　`LaunchTest.registryServerData` 用同一条附魔定义检查服务端与远程快照。上层包以 replace 将锡换为锌，随后仅写入空 values 且省略 replace，恢复下层锡成员。命名集合按当前表查找，反向索引也必须一致。`highwayNetworkRoundTrip` 接受仅启动标签不同的客户端，继续拒绝组件或方块状态布局不一致的客户端。`highwaySectionRoundTrip` 检查物品携带的方块状态在迁移后能够从组件恢复。
+
+**尚未覆盖**　创造物品栏的标签筛选、命令补全、错误文案和分页边界未做图形交互验收。宿主测试没有覆盖非 Fish 客户端、完整 NeoForge 服务器及所有可重载表的描述符。公共标签库按范围排除。
+
+**本次 R196 验收记录**
+
+| 检查 | 结果 |
+| --- | --- |
+| Highway 单测 | 245 通过，未提供 R195 映射包，跳过 mapped195 |
+| launchTest | 46 通过，未提供可选的 RustedIronCore 包，跳过 legacyRic |
+| GameTest | 7 通过 |
+| 单人图形客户端 | 在主线程收到三次通知，依次为 minecraft:in_fire、minecraft:drown、minecraft:in_fire，退出前完成存档 |
+| 本机专服与两个图形客户端 | OpenGL 与 Vulkan 客户端同序收到三个版本，GridOne 重连后仍为 minecraft:in_fire。三个版本均通过服务端命令断言 |
+| 外部 Mod 与数据生成 | 编译 Highway、Worldgen 示例，通过 runData、checkGeneratedResources 和 checkWorldgenPacks |

@@ -65,6 +65,7 @@ abstract class ToolStatsMixin {
 
     @Inject(method="getToolDecayFromAttackingEntity", at=@At("HEAD"), cancellable=true)
     private void highway$weapon(ItemStack stack, EntityLivingBase target, CallbackInfoReturnable<Integer> ci) {
+        if (stack == null) return; // ReferenceFileWriter queries the base item without a stack.
         var weapon = stack.get(net.minecraft.core.component.DataComponents.WEAPON);
         var base = nativeValues(stack.getItem()).get(net.minecraft.core.component.DataComponents.WEAPON);
         if (!java.util.Objects.equals(weapon, base)) ci.setReturnValue(weapon == null ? 0 : weapon.itemDamagePerAttack());

@@ -228,8 +228,16 @@ public final class CraftingPacks {
     private static java.util.stream.Stream<net.minecraft.core.Holder<Item>> inputs(
             net.minecraft.world.item.crafting.Ingredient ingredient,
             net.neoforged.neoforge.common.conditions.ICondition.IContext context) {
-        if (context != null && !ingredient.isCustom() && ingredient.getValues().unwrapKey().isPresent())
-            return context.getTag(ingredient.getValues().unwrapKey().orElseThrow()).stream();
+        if (context == null) return ingredient.items();
+        if (ingredient.getCustomIngredient() instanceof net.neoforged.neoforge.common.crafting.BlockTagIngredient blocks)
+            return context.getTag(blocks.getTag()).stream()
+                    .map(h -> Item.itemsList[org.moddedmite.fishloader.builtin.highway.game.registry.ConstructionContext.formId(h.value())])
+                    .filter(item -> item != null && item.itemID != 0)
+                    .map(item -> net.minecraft.core.registries.BuiltInRegistries.ITEM.wrapAsHolder(item));
+        var set = ingredient.getCustomIngredient() instanceof net.neoforged.neoforge.common.crafting.DataComponentIngredient data
+                ? data.itemSet() : ingredient.isCustom() ? null : ingredient.getValues();
+        if (set != null && set.unwrapKey().isPresent())
+            return context.getTag(set.unwrapKey().orElseThrow()).stream();
         return ingredient.items();
     }
 
@@ -239,7 +247,7 @@ public final class CraftingPacks {
         var entries = new TreeMap<Identifier,Recipe<?>>();
         var details = new TreeMap<String,String>();
         var ops = conditions == null ? DataFiles.conditions(lookup, true)
-                : new net.neoforged.neoforge.common.conditions.ConditionalOps<>(com.mojang.serialization.JsonOps.INSTANCE, lookup, conditions);
+                : new net.neoforged.neoforge.common.conditions.ConditionalOps<>(com.mojang.serialization.JsonOps.INSTANCE, conditions.registries() instanceof HolderLookup.Provider p ? p : lookup, conditions);
         var disabled = new TreeSet<Identifier>();
         var priorities = RecipePriorityManager.load(resources);
         var recipes = new TreeMap<Identifier, Source>(priorities.order());
@@ -334,7 +342,7 @@ public final class CraftingPacks {
             if (all.get(id) instanceof SmeltingRecipe recipe)
                 inputs(recipe.input(), conditions).forEach(h -> smelting.computeIfAbsent(h.value().itemID, k -> new ArrayList<>()).add(new RecipeHolder<>(id,recipe)));
         });
-        var properties = remote ? synced : RecipePropertySetManager.collect(all.values(), smelting.keySet());
+        var properties = remote ? synced : RecipePropertySetManager.collect(all.values(), smelting.keySet(), i -> inputs(i, conditions));
         var manager = new RecipeManager(all, priorities, properties);
         if (session != null) session.installRecipes(manager, details);
         smelting.replaceAll((key, list) -> List.copyOf(list));

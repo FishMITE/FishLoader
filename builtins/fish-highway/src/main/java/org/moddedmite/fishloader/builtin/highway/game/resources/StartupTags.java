@@ -48,6 +48,7 @@ public final class StartupTags {
         if (report != null) {
             var tags = new TreeMap<String, Object>();
             built.forEach((id, members) -> tags.put(id.toString(), Map.of(
+                    "file", net.minecraft.resources.FileToIdConverter.json(Registries.tagsDirPath(registry.key())).idToFile(id).toString(),
                     "sources", definitions.get(id).stream().map(TagLoader.EntryWithSource::source).distinct().toList(),
                     "members", members.stream().map(h -> h.key().identifier().toString()).toList())));
             report.put(registry.key().identifier().toString(), tags);

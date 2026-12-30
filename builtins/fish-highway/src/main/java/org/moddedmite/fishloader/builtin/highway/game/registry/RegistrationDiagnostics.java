@@ -14,7 +14,7 @@ import net.neoforged.neoforge.registries.DeferredHolder;
 public final class RegistrationDiagnostics {
     private record Declaration(String registry, String id, String mod, String source) {}
     private record Read(String from, String target, boolean bound) {}
-    private static final Map<DeferredHolder<?, ?>, Declaration> declarations = new LinkedHashMap<>();
+    private static final Map<DeferredHolder<?, ?>, Declaration> declarations = new IdentityHashMap<>();
     private static final Set<Read> reads = new LinkedHashSet<>();
     private static final ScopedValue<ResourceKey<?>> CURRENT = ScopedValue.newInstance();
     private static List<Registry<?>> tables = List.of();

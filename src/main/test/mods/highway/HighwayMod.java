@@ -389,9 +389,10 @@ public final class HighwayMod implements ModInitializer {
                  "effects":{"example:sample":[{"effect":{"type":"fish:linear","base":1,"per_level_above_first":2}}]}}
                 """);
         var codec = EnchantmentDefinition.CODEC;
-        var def = codec.parse(JsonOps.INSTANCE, json).getOrThrow();
-        var encoded = codec.encodeStart(JsonOps.INSTANCE, def).getOrThrow();
-        if (codec.parse(JsonOps.INSTANCE, encoded).getOrThrow().effects().get(SAMPLE).getFirst().effect().calculate(3) != 5)
+        var ops = HolderLookup.Provider.create(net.minecraft.core.registries.BuiltInRegistries.ITEM).jsonOps();
+        var def = codec.parse(ops, json).getOrThrow();
+        var encoded = codec.encodeStart(ops, def).getOrThrow();
+        if (codec.parse(ops, encoded).getOrThrow().effects().get(SAMPLE).getFirst().effect().calculate(3) != 5)
             throw new AssertionError("Effect codec");
         var registry = new net.minecraft.core.MappedRegistry<>(Registries.ENCHANTMENT_DEFINITION);
         var id = Identifier.parse("example:test");

@@ -26,12 +26,13 @@ public final class RecipePropertySetManager {
     }
 
     public static Map<ResourceKey<RecipePropertySet>, RecipePropertySet> collect(Collection<Recipe<?>> recipes,
-                                                                               Set<Integer> furnaceSlots) {
+                                                                               Set<Integer> furnaceSlots,
+            java.util.function.Function<Ingredient, java.util.stream.Stream<net.minecraft.core.Holder<net.minecraft.Item>>> items) {
         var sets = new HashMap<ResourceKey<RecipePropertySet>, RecipePropertySet>();
         extractors.forEach((key, extractor) -> {
             var ids = new HashSet<Identifier>();
             for (var recipe : recipes) extractor.extract(recipe).ifPresent(i ->
-                    i.items().forEach(holder -> ids.add(ITEM.getKey(holder.value()))));
+                    items.apply(i).forEach(holder -> ids.add(ITEM.getKey(holder.value()))));
             sets.put(key, new RecipePropertySet(ids));
         });
         var inputs = new HashSet<Identifier>();

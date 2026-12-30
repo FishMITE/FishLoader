@@ -5,6 +5,10 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.EnumRarity;
+import net.minecraft.Item;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.core.registries.codec.RegistryCodecs;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -14,7 +18,7 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EquipmentSlot;
 import java.util.*;
 
-public record EnchantmentDefinition(String description, Targets supportedItems, Optional<Targets> primaryItems,
+public record EnchantmentDefinition(String description, HolderSet<Item> supportedItems, Optional<HolderSet<Item>> primaryItems,
                                     Targets exclusiveSet, EnumRarity rarity, Optional<Integer> weight,
                                     int difficulty, int maxLevel, List<EquipmentSlot> slots, DataComponentMap effects) {
     private static final Codec<Integer> POSITIVE = Codec.intRange(1, Short.MAX_VALUE);
@@ -23,8 +27,8 @@ public record EnchantmentDefinition(String description, Targets supportedItems, 
     public static final Codec<EnchantmentDefinition> CODEC = RecordCodecBuilder.create(i -> i.group(
             DESCRIPTION.validate(s -> s.isBlank() ? DataResult.error(() -> "Empty translation key") : DataResult.success(s))
                     .fieldOf("description").forGetter(EnchantmentDefinition::description),
-            Targets.CODEC.fieldOf("supported_items").forGetter(EnchantmentDefinition::supportedItems),
-            Targets.CODEC.optionalFieldOf("primary_items").forGetter(EnchantmentDefinition::primaryItems),
+            RegistryCodecs.holderSet(Registries.ITEM).fieldOf("supported_items").forGetter(EnchantmentDefinition::supportedItems),
+            RegistryCodecs.holderSet(Registries.ITEM).optionalFieldOf("primary_items").forGetter(EnchantmentDefinition::primaryItems),
             Targets.CODEC.optionalFieldOf("exclusive_set", Targets.EMPTY).forGetter(EnchantmentDefinition::exclusiveSet),
             names(EnumRarity.values()).fieldOf("rarity").forGetter(EnchantmentDefinition::rarity),
             POSITIVE.optionalFieldOf("weight").forGetter(EnchantmentDefinition::weight),
@@ -98,15 +102,6 @@ public record EnchantmentDefinition(String description, Targets supportedItems, 
             var def = registry.getValueOrThrow(id);
             if (BuiltInRegistries.ENCHANTMENT.containsKey(id))
                 errors.put(key, new IllegalArgumentException("Legacy enchantment already exists: " + id));
-            for (var targets : List.of(def.supportedItems, def.primaryItems.orElse(Targets.EMPTY)))
-                for (var item : targets.ids)
-                    if (!BuiltInRegistries.ITEM.containsKey(item))
-                        errors.put(key, new IllegalArgumentException("Unknown item " + item));
-            for (var targets : List.of(def.supportedItems, def.primaryItems.orElse(Targets.EMPTY)))
-                targets.tag.ifPresent(tag -> {
-                    if (BuiltInRegistries.ITEM.get(TagKey.create(BuiltInRegistries.ITEM.key(), tag)).isEmpty())
-                        errors.put(key, new IllegalArgumentException("Unknown item tag #" + tag));
-                });
             def.exclusiveSet.tag.ifPresent(tag -> {
                 var legacy = BuiltInRegistries.ENCHANTMENT;
                 if (registry.get(TagKey.create(registry.key(), tag)).isEmpty()

@@ -58,6 +58,12 @@ public abstract class ClientMappingMixin implements AdvancementSync.Connection, 
 
     @Inject(method = "handleCustomPayload", at = @At("HEAD"), cancellable = true)
     private void highway$progress(Packet250CustomPayload packet, CallbackInfo ci) {
+        if ("fish:local_tags".equals(packet.channel)) {
+            if (((NetClientHandler)(Object)this).getNetManager() instanceof MemoryConnection)
+                org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload.integratedTags();
+            ci.cancel();
+            return;
+        }
         if (PayloadSession.CHANNEL.equals(packet.channel)) {
             var network = ((NetClientHandler)(Object)this).getNetManager();
             PayloadSession.of(network).receive(packet.data, PacketFlow.CLIENTBOUND, Minecraft.getMinecraft().thePlayer,

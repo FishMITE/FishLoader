@@ -25,6 +25,14 @@ final class LiveServer {
         Files.createDirectories(file.getParent());
         Files.writeString(file, "{\"values\":[\"minecraft:" + (revision == 1 ? "drown" : "in_fire") + "\"]}");
         org.moddedmite.fishloader.builtin.highway.api.diagnostics.ReloadDiagnostics.of(Packet.class).execute("run", "");
+        var server = net.minecraft.server.MinecraftServer.getServer();
+        var commands = server.getCommandManager();
+        String prefix = "neoforge tags minecraft:damage_type ";
+        String member = revision == 1 ? "minecraft:drown" : "minecraft:in_fire";
+        if (commands.executeCommand(server, prefix + "list", true) < 1
+                || commands.executeCommand(server, prefix + "get test:live", true) != 1
+                || commands.executeCommand(server, prefix + "query " + member, true) < 1)
+            throw new AssertionError("Tag command failed at revision " + revision);
     }
     private final Map<String,PlayerTravel.Position> home = new HashMap<>();
 

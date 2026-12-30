@@ -37,10 +37,7 @@ import net.minecraft.tags.TagKey;
  * The {@code /neoforge tags} command for listing a registry's tags, getting the elements of tags, and querying the tags of a
  * registry object.
  *
- * <p>Each command is paginated, showing {@value PAGE_SIZE} entries at a time. When there are more than 0 entries,
- * the text indicating the amount of entries is highlighted and can be clicked to copy the list of all entries (across
- * all pages) to the clipboard. (This is reflected by the use of green text in brackets, mimicking the clickable
- * coordinates in the {@code /locate} command's message)</p>
+ * <p>Each command is paginated, showing {@value PAGE_SIZE} entries at a time. R196 chat displays plain text.</p>
  *
  * <p>The command has three subcommands:</p>
  * <ul>
@@ -51,9 +48,6 @@ import net.minecraft.tags.TagKey;
  * </ul>
  */
 public class TagsCommand {
-    // The limit of how long the clipboard text can be; no more elements are added to the text if they would push it over this limit
-    // This is roughly below 32767, the default limit for UTF-8 strings in FriendlyByteBuf. When adjusting this, make sure to leave
-    // ample room for the explanatory text (see #createMessage() below).
     private static final long PAGE_SIZE = 8;
 
     private static final DynamicCommandExceptionType UNKNOWN_REGISTRY = new DynamicCommandExceptionType(key -> new LiteralMessage(translate("commands.neoforge.tags.error.unknown_registry", key.toString())));

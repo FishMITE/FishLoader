@@ -358,8 +358,8 @@ public final class HighwayNetworkProbe {
                     return;
                 }
                 if (Boolean.getBoolean("probe.otherTags")) {
-                    check(!hello.accepts(signatures), "Incompatible tags accepted");
-                    System.out.println("Highway rejected incompatible tags");
+                    check(hello.accepts(signatures), "Bootstrap tags must not affect layout negotiation");
+                    System.out.println("Highway accepted different bootstrap tags");
                     return;
                 }
                 if (Boolean.getBoolean("probe.otherColors")) {

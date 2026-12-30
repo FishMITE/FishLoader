@@ -153,7 +153,8 @@ public final class HighwayResourceReload {
             for (var registry : maps.tagged) ReloadWire.stage(registry, tags, updates);
             var bytes = Base64.getDecoder().decode(json.get("maps").getAsString());
             var entries = json.has("registries") ? json.getAsJsonObject("registries") : new com.google.gson.JsonObject();
-            var remote = DatapackRegistries.INSTANCE.receive(entries, tags, maps.lookup,
+            var pending = new ReloadConditions(updates, maps.lookup, id -> false);
+            var remote = DatapackRegistries.INSTANCE.receive(entries, tags, maps.lookup, pending.registries(),
                     maps.local().remote, maps.storage, updates);
             if (!tags.isEmpty()) throw new IOException("Unexpected tag registries " + tags.keySet());
             var decoded = DataMapSync.decode(remote.lookup(), maps.networkTypes(remote.lookup()), batch, bytes);
@@ -161,7 +162,7 @@ public final class HighwayResourceReload {
                     updates, remote.lookup(), DataFiles.conditions(remote.lookup(), true).conditionContext()::isModLoaded);
             var recipes = CraftingPacks.receive(resources, remote.lookup(), json.getAsJsonObject("recipe_properties"), conditions);
             var advancements = AdvancementPacks.prepare(resources, null, recipes,
-                    new ConditionalOps<>(com.mojang.serialization.JsonOps.INSTANCE, remote.lookup(), conditions));
+                    new ConditionalOps<>(com.mojang.serialization.JsonOps.INSTANCE, conditions.registries(), conditions));
             var existing = maps.local().game.advancements();
             if (existing.definitions().equals(advancements.definitions())) advancements = existing;
             var g = base.game;
@@ -179,7 +180,7 @@ public final class HighwayResourceReload {
         maps.clientEvents(DataMapsUpdatedEvent.UpdateCause.CLIENT_SYNC);
     }
 
-    static void integratedTags() {
+    public static void integratedTags() {
         post(NeoForge.EVENT_BUS::post, new TagsUpdatedEvent.ClientPacketReceived(access(clientRegistries()), true));
     }
 
