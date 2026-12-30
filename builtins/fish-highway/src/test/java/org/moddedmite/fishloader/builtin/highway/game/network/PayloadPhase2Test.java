@@ -10,6 +10,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.INetworkManager;
@@ -194,6 +196,49 @@ class PayloadPhase2Test {
 
         session.close();
         assertThrows(IllegalStateException.class, () -> internalCtx.handle(new Ping("after_close"), table));
+    }
+
+    @Test void contextHandleRespectsHandlerThread() throws Exception {
+        var sent = new ArrayList<Packet250CustomPayload>();
+        var session = new PayloadSession(proxyNetwork(sent));
+        session.installTestPlay(Set.of(Ping.TYPE.id()), ConnectionType.NEOFORGE);
+        Thread owner = Thread.currentThread();
+
+        var mainThread = new AtomicReference<Thread>();
+        var mainEntry = new Registration<>("phase2", Ping.TYPE,
+                ByteBufCodecs.STRING_UTF8.map(Ping::new, Ping::text), "1", true, Direction.CLIENTBOUND,
+                HandlerThread.MAIN, null, HandlerThread.MAIN, (msg, ctx) -> mainThread.set(Thread.currentThread()), false);
+        var mainCtx = session.new Context(null, PacketFlow.CLIENTBOUND, s -> {}, owner, null);
+        var callerDone = new CountDownLatch(1);
+        var callerError = new AtomicReference<Throwable>();
+        Thread.ofVirtual().name("phase2-caller").start(() -> {
+            try {
+                mainCtx.handle(new Ping("to-main"), Map.of(Ping.TYPE.id(), mainEntry));
+            } catch (Throwable ex) {
+                callerError.set(ex);
+            } finally {
+                callerDone.countDown();
+            }
+        });
+        assertTrue(callerDone.await(5, TimeUnit.SECONDS));
+        assertNull(callerError.get());
+        assertNull(mainThread.get(), "MAIN handler must not run on non-owner thread");
+        session.tick();
+        assertSame(owner, mainThread.get(), "MAIN handler must run on owner during tick()");
+
+        var netThread = new AtomicReference<Thread>();
+        var netDone = new CountDownLatch(1);
+        var netEntry = new Registration<>("phase2", Ping.TYPE,
+                ByteBufCodecs.STRING_UTF8.map(Ping::new, Ping::text), "1", true, Direction.CLIENTBOUND,
+                HandlerThread.NETWORK, null, HandlerThread.NETWORK, (msg, ctx) -> {
+                    netThread.set(Thread.currentThread());
+                    netDone.countDown();
+                }, false);
+        mainCtx.handle(new Ping("to-net"), Map.of(Ping.TYPE.id(), netEntry));
+        assertTrue(netDone.await(5, TimeUnit.SECONDS));
+        assertNotSame(owner, netThread.get(), "NETWORK handler must not run on owner thread");
+
+        session.close();
     }
 
     @Test void networkRegistryNullSafeHelpers() {

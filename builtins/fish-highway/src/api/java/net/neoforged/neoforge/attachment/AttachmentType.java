@@ -4,6 +4,7 @@ import com.mojang.serialization.MapCodec;
 import java.util.Objects;
 import net.neoforged.neoforge.common.util.ValueIOSerializable;
 import java.io.IOException;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import java.util.function.*;
 import net.minecraft.world.level.storage.ValueInput;
@@ -69,22 +70,22 @@ public final class AttachmentType<T> {
             return this;
         }
 
-        public Builder<T> sync(StreamCodec<StreamCodec.IO, T> codec) {
+        public Builder<T> sync(StreamCodec<? super RegistryFriendlyByteBuf, T> codec) {
             return sync((holder, player) -> true, codec);
         }
 
         public Builder<T> sync(BiPredicate<IAttachmentHolder, IAttachmentHolder> filter,
-                               StreamCodec<StreamCodec.IO, T> codec) {
+                               StreamCodec<? super RegistryFriendlyByteBuf, T> codec) {
             Objects.requireNonNull(filter);
             Objects.requireNonNull(codec);
             return sync(new AttachmentSyncHandler<T>() {
                 public boolean sendToPlayer(IAttachmentHolder holder, IAttachmentHolder player) {
                     return filter.test(holder, player);
                 }
-                public void write(StreamCodec.IO buffer, T value, boolean initial) throws IOException {
+                public void write(RegistryFriendlyByteBuf buffer, T value, boolean initial) throws IOException {
                     codec.encode(buffer, value);
                 }
-                public T read(IAttachmentHolder holder, StreamCodec.IO buffer, T previous) throws IOException {
+                public T read(IAttachmentHolder holder, RegistryFriendlyByteBuf buffer, T previous) throws IOException {
                     return codec.decode(buffer);
                 }
             });

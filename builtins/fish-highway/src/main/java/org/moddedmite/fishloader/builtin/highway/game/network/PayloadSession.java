@@ -6,9 +6,11 @@ import java.util.concurrent.*;
 import net.neoforged.neoforge.network.registration.HandlerThread;
 import java.util.function.*;
 import net.minecraft.*;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.network.ConnectionProtocol;
 import net.neoforged.neoforge.network.event.RegisterConfigurationTasksEvent;
 import org.moddedmite.fishloader.api.event.ModEvents;
+import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
@@ -28,11 +30,34 @@ public final class PayloadSession {
     private enum Phase { NEW, WAITING, AGREED, PLAY, CLOSING, CLOSED }
     private volatile Phase phase = Phase.NEW;
     private volatile ConnectionType connectionType = ConnectionType.VANILLA;
+    private volatile HolderLookup.Provider registryOverride;
     private Set<Identifier> enabled = Set.of();
     private final INetworkManager network;
     private final PayloadReport.Traffic traffic = new PayloadReport.Traffic();
 
     public ConnectionType connectionType() { return connectionType; }
+
+    static HolderLookup.Provider registriesFor(PacketFlow flow, boolean sending) {
+        boolean serverSide = (sending && flow.isClientbound()) || (!sending && flow.isServerbound());
+        return serverSide ? HighwayResourceReload.currentRegistries() : HighwayResourceReload.clientRegistries();
+    }
+
+    private HolderLookup.Provider registries(PacketFlow flow, boolean sending) {
+        var override = registryOverride;
+        return override != null ? override : registriesFor(flow, sending);
+    }
+
+    void installTestRegistries(HolderLookup.Provider provider) {
+        this.registryOverride = provider;
+    }
+
+    synchronized void installTestConfig(Set<Identifier> channels, ConnectionType type) {
+        configuration = Set.copyOf(channels);
+        connectionType = Objects.requireNonNull(type);
+        phase = Phase.AGREED;
+    }
+
+    synchronized boolean hasPendingOutbound() { return !outbound.isEmpty(); }
 
     synchronized void installTestPlay(Set<Identifier> channels, ConnectionType type) {
         enabled = Set.copyOf(channels);
@@ -183,6 +208,7 @@ public final class PayloadSession {
             tasks.add(settings.login());
             return false;
         }
+        if (!outbound.isEmpty()) return false;
         activate();
         return true;
     }
@@ -307,7 +333,7 @@ public final class PayloadSession {
     }
 
     private synchronized void submit(byte[] data, boolean snapshot) {
-        if (phase != Phase.PLAY) throw new IllegalStateException("Closed payload session");
+        if (phase != Phase.PLAY && phase != Phase.AGREED) throw new IllegalStateException("Closed payload session");
         if (data.length <= MAX && outbound.isEmpty()) transmit(data);
         else {
             // Data map snapshots retain their existing 8 MiB bound across all segments.
@@ -328,10 +354,16 @@ public final class PayloadSession {
         var id = payload.type().id();
         if (phase != Phase.AGREED || !configuration.contains(id))
             throw new IllegalStateException("Unavailable configuration payload " + id);
-        var entry = NetworkRegistry.configuration().get(id);
+        sendConfigEntry(NetworkRegistry.configuration().get(id), flow, payload);
+    }
+
+    synchronized void sendConfigEntry(NetworkRegistry.Registration<?> entry, PacketFlow flow, CustomPacketPayload payload) {
+        var id = payload.type().id();
+        if (phase != Phase.AGREED || !configuration.contains(id))
+            throw new IllegalStateException("Unavailable configuration payload " + id);
         check(entry, flow);
         try {
-            transmit(encode(entry, payload, flow, CONFIG, connectionType));
+            submit(encode(entry, payload, flow, CONFIG, connectionType, registries(flow, true)), false);
             traffic.count("CONFIGURATION " + id + " sent", 1);
         }
         catch (IOException ex) { throw new UncheckedIOException("Configuration payload " + id, ex); }
@@ -345,11 +377,16 @@ public final class PayloadSession {
     }
 
     static Prepared prepare(NetworkRegistry.Registration<?> entry, PacketFlow flow, CustomPacketPayload payload) {
+        return prepare(entry, flow, payload, registriesFor(flow, true));
+    }
+
+    static Prepared prepare(NetworkRegistry.Registration<?> entry, PacketFlow flow, CustomPacketPayload payload,
+                            HolderLookup.Provider registries) {
         var id = payload.type().id();
         check(entry, flow);
         byte[] encoded;
         try {
-            encoded = encode(entry, payload, flow, DATA, ConnectionType.NEOFORGE);
+            encoded = encode(entry, payload, flow, DATA, ConnectionType.NEOFORGE, registries);
         } catch (IOException ex) {
             PayloadReport.failures.count("encode", 1);
             throw new UncheckedIOException("Encoding " + id + " from " + entry.owner(), ex);
@@ -383,7 +420,7 @@ public final class PayloadSession {
         var entry = NetworkRegistry.play().get(id);
         check(entry, flow);
         try {
-            byte[] encoded = encode(entry, payload, flow, DATA, connectionType);
+            byte[] encoded = encode(entry, payload, flow, DATA, connectionType, registries(flow, true));
             if (payload instanceof MenuSync.Open || payload instanceof WorldgenSync.Switch) transmit(encoded);
             else submit(encoded, payload instanceof BuiltinPayload && id.toString().equals("fish:datamaps"));
             traffic.count("PLAY " + id + " sent", 1);
@@ -413,7 +450,8 @@ public final class PayloadSession {
             var data = parts.accept(bytes, flow, System.nanoTime());
             if (data == null) return;
             var table = config ? NetworkRegistry.configuration() : NetworkRegistry.play();
-            var payload = decode(data, config ? CONFIG : DATA, flow, config ? configuration : enabled, table, connectionType).payload();
+            var payload = decode(data, config ? CONFIG : DATA, flow, config ? configuration : enabled, table,
+                    connectionType, registries(flow, false)).payload();
             var entry = table.get(payload.type().id());
             traffic.count((config ? "CONFIGURATION " : "PLAY ") + entry.type().id() + " received", 1);
             var context = new Context(player, flow, disconnect, Thread.currentThread(), listener);
@@ -474,7 +512,28 @@ public final class PayloadSession {
             check(entry, flow);
             if (!entry.type().equals(payload.type()))
                 throw new IllegalArgumentException("Payload type mismatch " + payload.type().id());
-            dispatch(payload, this, entry);
+            var handler = flow.isClientbound() ? entry.client() : entry.server();
+            if (handler == null)
+                throw new IllegalStateException("No " + flow + " handler for " + entry.type().id());
+            var policy = flow.isClientbound() ? entry.clientThread() : entry.serverThread();
+            Runnable invoke = () -> {
+                if (phase != stage) return;
+                try {
+                    dispatch(payload, this, entry);
+                } catch (RuntimeException ex) {
+                    PayloadReport.failures.count("handler", 1);
+                    String reason = "Payload " + entry.type().id() + " from " + entry.owner() + " failed";
+                    System.getLogger("FishPayload").log(System.Logger.Level.ERROR, reason, ex);
+                    disconnect(reason);
+                }
+            };
+            if (policy == HandlerThread.MAIN) {
+                if (Thread.currentThread() == owner) dispatch(payload, this, entry);
+                else enqueueWork(invoke);
+            } else {
+                if (Thread.currentThread() == owner) worker.execute(invoke);
+                else dispatch(payload, this, entry);
+            }
         }
 
         Context(EntityPlayer player, PacketFlow flow, Consumer<String> disconnect, Thread owner, NetHandler listener) {

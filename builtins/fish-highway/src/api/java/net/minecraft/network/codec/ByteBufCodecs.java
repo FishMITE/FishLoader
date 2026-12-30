@@ -223,11 +223,15 @@ public final class ByteBufCodecs {
         return idMapper(map::byId, map::getId);
     }
 
+    private static final class Overflow extends RuntimeException {
+        Overflow(String message) { super(message); }
+    }
+
     private static final class BoundedOutput extends ByteArrayOutputStream {
         private final int max;
         BoundedOutput(int max) { this.max = max; }
         private void check(int add) {
-            if (add > max - count) throw new IllegalArgumentException("Encoded value exceeds " + max + " bytes");
+            if (add > max - count) throw new Overflow("Encoded value exceeds " + max + " bytes");
         }
         @Override public void write(int b) { check(1); super.write(b); }
         @Override public void write(byte[] b, int off, int len) { check(len); super.write(b, off, len); }
@@ -263,7 +267,7 @@ public final class ByteBufCodecs {
             var bytes = new BoundedOutput(maxLength);
             try {
                 codec.encode(wrapOutput(buf, new DataOutputStream(bytes)), value);
-            } catch (IllegalArgumentException ex) {
+            } catch (Overflow ex) {
                 throw new IOException(ex.getMessage(), ex);
             }
             VAR_INT.encode(buf, bytes.size());

@@ -15,7 +15,7 @@ import net.neoforged.neoforge.network.registration.NetworkRegistry.*;
 final class PayloadWire {
     static final int OFFER = 1, ACCEPT = 2, DATA = 3, CONFIG = 5;
     static final int MAX = 30000;
-    static final int VERSION = 1;
+    static final int VERSION = 2;
     private static final StreamCodec<StreamCodec.IO,String> TEXT = ByteBufCodecs.stringUtf8(512);
 
     record Channel(String version, Direction direction, boolean optional, boolean large) {}
@@ -88,27 +88,40 @@ final class PayloadWire {
         return encode(entry, message, flow, kind, ConnectionType.NEOFORGE);
     }
 
-    @SuppressWarnings("unchecked")
     static <T extends CustomPacketPayload> byte[] encode(Registration<T> entry, CustomPacketPayload message,
                                                        PacketFlow flow, int kind, ConnectionType connectionType)
             throws IOException {
-        var bytes = new Limited(entry.largeClientbound() && flow.isClientbound() ? PayloadParts.LIMIT : MAX);
+        return encode(entry, message, flow, kind, connectionType, HolderLookup.Provider.builtins());
+    }
+
+    @SuppressWarnings("unchecked")
+    static <T extends CustomPacketPayload> byte[] encode(Registration<T> entry, CustomPacketPayload message,
+                                                       PacketFlow flow, int kind, ConnectionType connectionType,
+                                                       HolderLookup.Provider registries)
+            throws IOException {
+        var bytes = new Limited(flow.isClientbound() ? PayloadParts.LIMIT : MAX);
         var out = new DataOutputStream(bytes);
         out.writeByte(VERSION);
         out.writeByte(kind);
         TEXT.encode(StreamCodec.IO.writing(out), entry.type().id().toString());
-        entry.codec().encode(new RegistryFriendlyByteBuf(out, HolderLookup.Provider.builtins(), connectionType), (T) message);
+        entry.codec().encode(new RegistryFriendlyByteBuf(out, Objects.requireNonNull(registries), connectionType), (T) message);
         return bytes.toByteArray();
     }
 
     static Frame decode(byte[] bytes, int expected, PacketFlow flow, Set<Identifier> enabled,
                         Map<Identifier,Registration<?>> entries) throws IOException {
-        return decode(bytes, expected, flow, enabled, entries, ConnectionType.NEOFORGE);
+        return decode(bytes, expected, flow, enabled, entries, ConnectionType.NEOFORGE, HolderLookup.Provider.builtins());
     }
 
     static Frame decode(byte[] bytes, int expected, PacketFlow flow, Set<Identifier> enabled,
                         Map<Identifier,Registration<?>> entries, ConnectionType connectionType) throws IOException {
-        int limit = expected == DATA && flow == PacketFlow.CLIENTBOUND ? PayloadParts.LIMIT : MAX;
+        return decode(bytes, expected, flow, enabled, entries, connectionType, HolderLookup.Provider.builtins());
+    }
+
+    static Frame decode(byte[] bytes, int expected, PacketFlow flow, Set<Identifier> enabled,
+                        Map<Identifier,Registration<?>> entries, ConnectionType connectionType,
+                        HolderLookup.Provider registries) throws IOException {
+        int limit = (expected == DATA || expected == CONFIG) && flow == PacketFlow.CLIENTBOUND ? PayloadParts.LIMIT : MAX;
         if (bytes == null || bytes.length > limit) throw new IOException("Invalid payload size");
         var in = new DataInputStream(new ByteArrayInputStream(bytes));
         if (in.readUnsignedByte() != VERSION || in.readUnsignedByte() != expected)
@@ -120,11 +133,10 @@ final class PayloadWire {
             if (!enabled.contains(id)) throw new IOException("Unnegotiated payload " + id);
             var entry = entries.get(id);
             check(entry, flow);
-            if (bytes.length > MAX && !entry.largeClientbound()) throw new IOException("Large payload disabled " + id);
             CustomPacketPayload payload;
             try {
                 payload = Objects.requireNonNull(entry.codec().decode(
-                        new RegistryFriendlyByteBuf(in, HolderLookup.Provider.builtins(), connectionType)));
+                        new RegistryFriendlyByteBuf(in, Objects.requireNonNull(registries), connectionType)));
             } catch (IOException | RuntimeException ex) {
                 throw new IOException("Decoding " + id + " from " + entry.owner(), ex);
             }

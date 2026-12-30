@@ -128,10 +128,39 @@ public final class HighwayNetworkProbe {
         Guard(EntityType<Guard> type, World world) { super(world); }
     }
 
+    private static final class DummyMob extends EntityEnderman {
+        DummyMob(EntityType<DummyMob> type, World world) { super(world); }
+    }
+
+    private static final class Warden extends EntityEnderman
+            implements net.neoforged.neoforge.entity.IEntityWithComplexSpawn {
+        int badge;
+        String label = "";
+
+        Warden(EntityType<Warden> type, World world) { super(world); }
+
+        @Override
+        public void writeSpawnData(net.minecraft.network.RegistryFriendlyByteBuf buffer) throws IOException {
+            buffer.writeVarInt(badge);
+            buffer.writeUtf(label);
+        }
+
+        @Override
+        public void readSpawnData(net.minecraft.network.RegistryFriendlyByteBuf buffer) throws IOException {
+            badge = buffer.readVarInt();
+            label = buffer.readUtf();
+        }
+    }
+
     public static final class Target {
         private static void registerGuard() {
             Highway.registerEntityType(Identifier.parse("probe:guard"), Guard.class,
                     EntityType.Builder.of(Guard::new, MobCategory.MONSTER));
+        }
+
+        private static EntityType<Warden> registerWarden() {
+            return Highway.registerEntityType(Identifier.parse("probe:warden"), Warden.class,
+                    EntityType.Builder.of(Warden::new, MobCategory.MONSTER));
         }
 
         public static void main(String[] args) throws Exception {
@@ -185,6 +214,12 @@ public final class HighwayNetworkProbe {
                     EntityType.Builder.of(Bolt::new, MobCategory.MISC));
             if (server) registerGuard();
             int scoutId = BuiltInRegistries.ENTITY_TYPE.getId(scout);
+            EntityType<Warden> warden = null;
+            if (!server) warden = registerWarden();
+            Highway.registerEntityType(Identifier.parse("probe:dummy_mob"), DummyMob.class,
+                    EntityType.Builder.of(DummyMob::new, MobCategory.MONSTER));
+            if (server) warden = registerWarden();
+            int wardenId = BuiltInRegistries.ENTITY_TYPE.getId(warden);
             var color = IntegerProperty.create("color", 0, Boolean.getBoolean("probe.otherColors") ? 30 : 31);
             var init = (BlockInitialization) (Object) wide;
             init.highway$stateDefinition(new Property<?>[]{IntegerProperty.create("variant", 0, 15)}, new Property<?>[]{color});
@@ -240,6 +275,16 @@ public final class HighwayNetworkProbe {
                     var mob = new Packet24MobSpawn(scout.create(null));
                     mob.entity_id = 78901;
                     Packet.writePacket(mob, out);
+                    var wardenEntity = warden.create(null);
+                    wardenEntity.entityId = 78903;
+                    wardenEntity.badge = 4242;
+                    wardenEntity.label = "复杂生物";
+                    var complexMob = new Packet24MobSpawn(wardenEntity);
+                    wardenEntity.badge = 0;
+                    wardenEntity.label = "";
+                    int complexStart = out.size();
+                    Packet.writePacket(complexMob, out);
+                    check(out.size() - complexStart == complexMob.getPacketSize() + 1, "Complex mob spawn packet size");
                     var shot = bolt.create(null);
                     shot.entityId = 78902;
                     shot.charge = 123456;
@@ -409,6 +454,13 @@ public final class HighwayNetworkProbe {
                     var mob = (Packet24MobSpawn) connection.read(null, in, socket);
                     check(mob.type == scoutId && mob.entity_id == 78901
                             && EntityList.createEntityByID(mob.type, null).getType() == scout, "Mob spawn type");
+                    var complexMob = (Packet24MobSpawn) connection.read(null, in, socket);
+                    check(complexMob.type == wardenId && complexMob.entity_id == 78903, "Complex mob spawn type");
+                    var spawnedWarden = (Warden) EntityList.createEntityByID(complexMob.type, null);
+                    org.moddedmite.fishloader.builtin.highway.game.network.SpawnPayload
+                            .applyMobComplexSpawn(spawnedWarden, complexMob);
+                    check(spawnedWarden.badge == 4242 && "复杂生物".equals(spawnedWarden.label),
+                            "Complex mob spawn data");
                     var custom = (Packet23VehicleSpawn) connection.read(null, in, socket);
                     var owner = scout.create(null);
                     owner.entityId = mob.entity_id;

@@ -64,6 +64,7 @@ fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.serialization.
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.serialization.ArrowMixin	net.minecraft.EntityArrow	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.serialization.ArrowSpawnMixin	net.minecraft.Packet23VehicleSpawn	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.serialization.SpawnPayloadMixin	net.minecraft.Packet23VehicleSpawn	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.serialization.MobSpawnPayloadMixin	net.minecraft.Packet24MobSpawn	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.BlockFireMixin	net.minecraft.BlockFire	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.DungeonMobMixin	net.minecraft.WorldGenDungeons	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.WorkbenchSlotMixin	net.minecraft.SlotCrafting	applied

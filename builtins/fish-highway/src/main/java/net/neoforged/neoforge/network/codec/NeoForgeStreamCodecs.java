@@ -48,11 +48,15 @@ public final class NeoForgeStreamCodecs {
 
     private NeoForgeStreamCodecs() {}
 
+    private static final class Overflow extends RuntimeException {
+        Overflow(String message) { super(message); }
+    }
+
     private static final class BoundedOutput extends ByteArrayOutputStream {
         private final int max;
         BoundedOutput(int max) { this.max = max; }
         private void check(int add) {
-            if (add > max - count) throw new IllegalArgumentException("Compound tag exceeds " + max + " bytes");
+            if (add > max - count) throw new Overflow("Compound tag exceeds " + max + " bytes");
         }
         @Override public void write(int b) { check(1); super.write(b); }
         @Override public void write(byte[] b, int off, int len) { check(len); super.write(b, off, len); }
@@ -65,7 +69,7 @@ public final class NeoForgeStreamCodecs {
             var buffer = new BoundedOutput(maxBytes);
             try {
                 CompressedStreamTools.write(tag, new DataOutputStream(buffer));
-            } catch (IllegalArgumentException ex) {
+            } catch (Overflow ex) {
                 throw new IOException(ex.getMessage(), ex);
             }
             ByteBufCodecs.writeVarInt(out, buffer.size());

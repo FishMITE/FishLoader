@@ -229,6 +229,7 @@
     "serialization.ArrowMixin",
     "serialization.ArrowSpawnMixin",
     "serialization.SpawnPayloadMixin",
+    "serialization.MobSpawnPayloadMixin",
     "serialization.WorldInfoMixin",
     "serialization.StatisticMixin",
     "serialization.PlayerStatsMixin",

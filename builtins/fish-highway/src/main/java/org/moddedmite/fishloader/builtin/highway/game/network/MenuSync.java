@@ -7,14 +7,15 @@ import java.io.IOException;
 import java.io.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.Identifier;
 import net.minecraft.network.codec.*;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.world.MenuProvider;
+import net.neoforged.neoforge.network.connection.ConnectionType;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.moddedmite.fishloader.builtin.highway.game.mixin.MenuPlayer;
+import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
 import static net.minecraft.core.registries.BuiltInRegistries.MENU;
 
 public final class MenuSync {
@@ -60,7 +61,7 @@ public final class MenuSync {
             if (id == 0) throw new IOException("Inventory window");
             return new Open(id, serial, key, title, slots, count, bytes);
         });
-        registrar.playToClient(Open.ID, open, (msg, ctx) -> Client.install(msg, MENU.getValue(msg.key)));
+        registrar.playToClient(Open.ID, open, (msg, ctx) -> Client.install(msg, MENU.getValue(msg.key), ctx.connectionType()));
         StreamCodec<StreamCodec.IO, Data> data = StreamCodec.ofIO((out, msg) -> {
             out.writeInt(msg.id);
             out.writeLong(msg.serial);
@@ -108,10 +109,10 @@ public final class MenuSync {
 
     public static OptionalInt open(ServerPlayer viewer, MenuProvider provider) {
         org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload.requireServerThread();
-        if (provider == null || !PayloadSession.of(viewer.playerNetServerHandler.getNetManager()).hasChannel(Open.ID.id()))
+        var session = PayloadSession.of(viewer.playerNetServerHandler.getNetManager());
+        if (provider == null || !session.hasChannel(Open.ID.id()))
             return OptionalInt.empty();
         if (viewer.worldObj.provider instanceof org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions.Provider) {
-            var session = PayloadSession.of(viewer.playerNetServerHandler.getNetManager());
             if (!session.hasAppliedColumn(viewer.dimension,viewer.getBlockPosX()>>4,viewer.getBlockPosZ()>>4))
                 return OptionalInt.empty();
             if (provider instanceof TileEntity tile && (tile.getWorldObj()!=viewer.worldObj
@@ -126,7 +127,8 @@ public final class MenuSync {
         var key = MENU.getResourceKeyOrThrow(menu.getType()).identifier();
         var bytes = new ByteArrayOutputStream();
         try {
-            provider.writeClientSideData(viewer, menu, new RegistryFriendlyByteBuf(new DataOutputStream(bytes), HolderLookup.Provider.builtins()));
+            provider.writeClientSideData(viewer, menu, new RegistryFriendlyByteBuf(
+                    new DataOutputStream(bytes), HighwayResourceReload.currentRegistries(), session.connectionType()));
         } catch (IOException e) { throw new UncheckedIOException(e); }
         String title = provider.getDisplayName();
         if (menu.windowId != id || menu.containerId != id || menu.inventorySlots.size() > 256
@@ -146,13 +148,14 @@ public final class MenuSync {
     }
 
     private static final class Client {
-        static <M extends AbstractContainerMenu> void install(Open msg, MenuType<M> type) {
+        static <M extends AbstractContainerMenu> void install(Open msg, MenuType<M> type, ConnectionType connectionType) {
             var mc = Minecraft.getMinecraft();
             var viewer = mc.thePlayer;
             var input = new ByteArrayInputStream(msg.extra);
             M menu;
             try {
-                menu = type.create(msg.id, viewer.inventory, new RegistryFriendlyByteBuf(new DataInputStream(input), HolderLookup.Provider.builtins()));
+                menu = type.create(msg.id, viewer.inventory, new RegistryFriendlyByteBuf(
+                        new DataInputStream(input), HighwayResourceReload.clientRegistries(), connectionType));
             } catch (IOException e) { throw new UncheckedIOException(e); }
             if (menu.containerId != msg.id || menu.player != viewer || menu.windowId != msg.id || menu.getType() != type || input.available() != 0
                     || menu.inventorySlots.size() != msg.slots || menu.dataCount() != msg.count)

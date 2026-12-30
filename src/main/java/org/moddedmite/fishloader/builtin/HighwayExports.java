@@ -488,6 +488,7 @@ public final class HighwayExports {
             "net.neoforged.neoforge.network.handling.IPayloadHandler",
             "net.neoforged.neoforge.network.registration.HandlerThread",
             "net.neoforged.neoforge.network.codec.NeoForgeStreamCodecs",
+            "net.neoforged.neoforge.entity.IEntityWithComplexSpawn",
             "net.neoforged.neoforge.transfer.item.ResourceHandlerSlot",
             "net.minecraft.world.level.material.Fluid",
             "net.minecraft.world.item.crafting.BrewingRecipe",

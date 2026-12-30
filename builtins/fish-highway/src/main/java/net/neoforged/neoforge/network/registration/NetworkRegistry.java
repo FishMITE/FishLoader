@@ -131,7 +131,7 @@ public final class NetworkRegistry {
 
         <T extends CustomPacketPayload> void addConfiguration(boolean common, CustomPacketPayload.Type<T> type,
                 StreamCodec<? super net.minecraft.network.FriendlyByteBuf, T> codec, String version, boolean optional,
-                HandlerThread policy, boolean large, Direction direction, IPayloadHandler<T> server, IPayloadHandler<T> receiver) {
+                HandlerThread policy, Direction direction, IPayloadHandler<T> server, IPayloadHandler<T> receiver) {
             check(false);
             var id = type.id();
             validate(config, id);
@@ -141,9 +141,9 @@ public final class NetworkRegistry {
             StreamCodec<RegistryFriendlyByteBuf, T> plain = StreamCodec.of(
                     (buf, value) -> codec.encode(new net.minecraft.network.FriendlyByteBuf(buf.output()), value),
                     buf -> codec.decode(new net.minecraft.network.FriendlyByteBuf(buf.input())));
-            if (common) add(type, codec, version, optional, policy, large, direction, server, receiver);
+            if (common) add(type, codec, version, optional, policy, direction, server, receiver);
             config.put(id, new Registration<>(owner, type, plain, version, optional, direction, policy, server,
-                    policy, receiver, false));
+                    policy, receiver, direction != Direction.SERVERBOUND));
         }
 
         private void validate(Map<Identifier, Registration<?>> table, Identifier id) {
@@ -156,12 +156,12 @@ public final class NetworkRegistry {
 
         <T extends CustomPacketPayload> void add(CustomPacketPayload.Type<T> type,
                 StreamCodec<? super RegistryFriendlyByteBuf, T> codec, String version, boolean optional,
-                HandlerThread policy, boolean large, Direction direction, IPayloadHandler<T> server, IPayloadHandler<T> receiver) {
+                HandlerThread policy, Direction direction, IPayloadHandler<T> server, IPayloadHandler<T> receiver) {
             check(false);
             var id = type.id();
             validate(entries, id);
             entries.put(id, new Registration<>(owner, type, Objects.requireNonNull(codec),
-                    version, optional, direction, policy, server, policy, receiver, large && direction != Direction.SERVERBOUND));
+                    version, optional, direction, policy, server, policy, receiver, direction != Direction.SERVERBOUND));
         }
 
         @SuppressWarnings("unchecked")

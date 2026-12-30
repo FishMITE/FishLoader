@@ -9,7 +9,6 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -196,6 +195,14 @@ class StreamCodecAndBufTest {
         var prefixed = ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.lengthPrefixed(16));
         assertEquals("hello", roundTrip(prefixed, "hello"));
         assertThrows(IOException.class, () -> roundTrip(prefixed, "12345678901234567"));
+
+        // Inner IllegalArgumentException must propagate instead of being swallowed as IOException.
+        StreamCodec<StreamCodec.IO, String> throwing = StreamCodec.of(
+                (buf, s) -> { throw new IllegalArgumentException("inner bug"); },
+                buf -> "");
+        var wrappedThrowing = throwing.apply(ByteBufCodecs.lengthPrefixed(16));
+        var thrown = assertThrows(IllegalArgumentException.class, () -> roundTrip(wrappedThrowing, "x"));
+        assertEquals("inner bug", thrown.getMessage());
 
         // Trailing bytes inside length-prefixed frame must fail.
         var trailing = new ByteArrayOutputStream();

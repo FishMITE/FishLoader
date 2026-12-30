@@ -12,14 +12,12 @@ public final class PayloadRegistrar {
     private final String version;
     private final boolean optional;
     private final HandlerThread thread;
-    private final boolean large;
 
     public PayloadRegistrar(NetworkRegistry.Scope scope, String version) {
-        this(scope, version, false, HandlerThread.MAIN, false);
+        this(scope, version, false, HandlerThread.MAIN);
     }
 
-    private PayloadRegistrar(NetworkRegistry.Scope scope, String version, boolean optional, HandlerThread thread, boolean large) {
-        this.large = large;
+    private PayloadRegistrar(NetworkRegistry.Scope scope, String version, boolean optional, HandlerThread thread) {
         this.scope = Objects.requireNonNull(scope);
         this.version = version.strip();
         if (this.version.isEmpty()) throw new IllegalArgumentException("Blank payload version");
@@ -27,23 +25,26 @@ public final class PayloadRegistrar {
         this.thread = Objects.requireNonNull(thread);
     }
 
-    /** Allow fragmented clientbound messages up to 1 MiB for subsequent registrations. */
-    public PayloadRegistrar largeClientbound() { return new PayloadRegistrar(scope, version, optional, thread, true); }
+    /**
+     * All clientbound payloads (PLAY and CONFIGURATION) now transparently support
+     * fragmented delivery up to 1 MiB like NeoForge 26.4. Kept as a no-op for compatibility.
+     */
+    public PayloadRegistrar largeClientbound() { return this; }
 
-    public PayloadRegistrar optional() { return new PayloadRegistrar(scope, version, true, thread, large); }
-    public PayloadRegistrar versioned(String value) { return new PayloadRegistrar(scope, value, optional, thread, large); }
-    public PayloadRegistrar executesOn(HandlerThread value) { return new PayloadRegistrar(scope, version, optional, value, large); }
+    public PayloadRegistrar optional() { return new PayloadRegistrar(scope, version, true, thread); }
+    public PayloadRegistrar versioned(String value) { return new PayloadRegistrar(scope, value, optional, thread); }
+    public PayloadRegistrar executesOn(HandlerThread value) { return new PayloadRegistrar(scope, version, optional, value); }
 
     public <T extends CustomPacketPayload> PayloadRegistrar playToServer(CustomPacketPayload.Type<T> type,
             StreamCodec<? super RegistryFriendlyByteBuf, T> codec, IPayloadHandler<T> server) {
-        scope.add(type, codec, version, optional, thread, large, NetworkRegistry.Direction.SERVERBOUND,
+        scope.add(type, codec, version, optional, thread, NetworkRegistry.Direction.SERVERBOUND,
                 Objects.requireNonNull(server), null);
         return this;
     }
 
     public <T extends CustomPacketPayload> PayloadRegistrar playToClient(CustomPacketPayload.Type<T> type,
             StreamCodec<? super RegistryFriendlyByteBuf, T> codec) {
-        scope.add(type, codec, version, optional, thread, large, NetworkRegistry.Direction.CLIENTBOUND,
+        scope.add(type, codec, version, optional, thread, NetworkRegistry.Direction.CLIENTBOUND,
                 null, null);
         return this;
     }
@@ -52,14 +53,14 @@ public final class PayloadRegistrar {
     @Deprecated
     public <T extends CustomPacketPayload> PayloadRegistrar playToClient(CustomPacketPayload.Type<T> type,
             StreamCodec<? super RegistryFriendlyByteBuf, T> codec, IPayloadHandler<T> client) {
-        scope.add(type, codec, version, optional, thread, large, NetworkRegistry.Direction.CLIENTBOUND,
+        scope.add(type, codec, version, optional, thread, NetworkRegistry.Direction.CLIENTBOUND,
                 null, Objects.requireNonNull(client));
         return this;
     }
 
     public <T extends CustomPacketPayload> PayloadRegistrar playBidirectional(CustomPacketPayload.Type<T> type,
             StreamCodec<? super RegistryFriendlyByteBuf, T> codec, IPayloadHandler<T> server) {
-        scope.add(type, codec, version, optional, thread, large, NetworkRegistry.Direction.BOTH,
+        scope.add(type, codec, version, optional, thread, NetworkRegistry.Direction.BOTH,
                 Objects.requireNonNull(server), null);
         return this;
     }
@@ -68,21 +69,21 @@ public final class PayloadRegistrar {
     @Deprecated
     public <T extends CustomPacketPayload> PayloadRegistrar playBidirectional(CustomPacketPayload.Type<T> type,
             StreamCodec<? super RegistryFriendlyByteBuf, T> codec, IPayloadHandler<T> server, IPayloadHandler<T> client) {
-        scope.add(type, codec, version, optional, thread, large, NetworkRegistry.Direction.BOTH,
+        scope.add(type, codec, version, optional, thread, NetworkRegistry.Direction.BOTH,
                 Objects.requireNonNull(server), client);
         return this;
     }
 
     public <T extends CustomPacketPayload> PayloadRegistrar configurationToServer(CustomPacketPayload.Type<T> type,
             StreamCodec<? super FriendlyByteBuf, T> codec, IPayloadHandler<T> server) {
-        scope.addConfiguration(false, type, codec, version, optional, thread, large, NetworkRegistry.Direction.SERVERBOUND,
+        scope.addConfiguration(false, type, codec, version, optional, thread, NetworkRegistry.Direction.SERVERBOUND,
                 Objects.requireNonNull(server), null);
         return this;
     }
 
     public <T extends CustomPacketPayload> PayloadRegistrar configurationToClient(CustomPacketPayload.Type<T> type,
             StreamCodec<? super FriendlyByteBuf, T> codec) {
-        scope.addConfiguration(false, type, codec, version, optional, thread, large, NetworkRegistry.Direction.CLIENTBOUND,
+        scope.addConfiguration(false, type, codec, version, optional, thread, NetworkRegistry.Direction.CLIENTBOUND,
                 null, null);
         return this;
     }
@@ -91,14 +92,14 @@ public final class PayloadRegistrar {
     @Deprecated
     public <T extends CustomPacketPayload> PayloadRegistrar configurationToClient(CustomPacketPayload.Type<T> type,
             StreamCodec<? super FriendlyByteBuf, T> codec, IPayloadHandler<T> client) {
-        scope.addConfiguration(false, type, codec, version, optional, thread, large, NetworkRegistry.Direction.CLIENTBOUND,
+        scope.addConfiguration(false, type, codec, version, optional, thread, NetworkRegistry.Direction.CLIENTBOUND,
                 null, Objects.requireNonNull(client));
         return this;
     }
 
     public <T extends CustomPacketPayload> PayloadRegistrar configurationBidirectional(CustomPacketPayload.Type<T> type,
             StreamCodec<? super FriendlyByteBuf, T> codec, IPayloadHandler<T> server) {
-        scope.addConfiguration(false, type, codec, version, optional, thread, large, NetworkRegistry.Direction.BOTH,
+        scope.addConfiguration(false, type, codec, version, optional, thread, NetworkRegistry.Direction.BOTH,
                 Objects.requireNonNull(server), null);
         return this;
     }
@@ -107,21 +108,21 @@ public final class PayloadRegistrar {
     @Deprecated
     public <T extends CustomPacketPayload> PayloadRegistrar configurationBidirectional(CustomPacketPayload.Type<T> type,
             StreamCodec<? super FriendlyByteBuf, T> codec, IPayloadHandler<T> server, IPayloadHandler<T> client) {
-        scope.addConfiguration(false, type, codec, version, optional, thread, large, NetworkRegistry.Direction.BOTH,
+        scope.addConfiguration(false, type, codec, version, optional, thread, NetworkRegistry.Direction.BOTH,
                 Objects.requireNonNull(server), client);
         return this;
     }
 
     public <T extends CustomPacketPayload> PayloadRegistrar commonToServer(CustomPacketPayload.Type<T> type,
             StreamCodec<? super FriendlyByteBuf, T> codec, IPayloadHandler<T> server) {
-        scope.addConfiguration(true, type, codec, version, optional, thread, large, NetworkRegistry.Direction.SERVERBOUND,
+        scope.addConfiguration(true, type, codec, version, optional, thread, NetworkRegistry.Direction.SERVERBOUND,
                 Objects.requireNonNull(server), null);
         return this;
     }
 
     public <T extends CustomPacketPayload> PayloadRegistrar commonToClient(CustomPacketPayload.Type<T> type,
             StreamCodec<? super FriendlyByteBuf, T> codec) {
-        scope.addConfiguration(true, type, codec, version, optional, thread, large, NetworkRegistry.Direction.CLIENTBOUND,
+        scope.addConfiguration(true, type, codec, version, optional, thread, NetworkRegistry.Direction.CLIENTBOUND,
                 null, null);
         return this;
     }
@@ -130,14 +131,14 @@ public final class PayloadRegistrar {
     @Deprecated
     public <T extends CustomPacketPayload> PayloadRegistrar commonToClient(CustomPacketPayload.Type<T> type,
             StreamCodec<? super FriendlyByteBuf, T> codec, IPayloadHandler<T> client) {
-        scope.addConfiguration(true, type, codec, version, optional, thread, large, NetworkRegistry.Direction.CLIENTBOUND,
+        scope.addConfiguration(true, type, codec, version, optional, thread, NetworkRegistry.Direction.CLIENTBOUND,
                 null, Objects.requireNonNull(client));
         return this;
     }
 
     public <T extends CustomPacketPayload> PayloadRegistrar commonBidirectional(CustomPacketPayload.Type<T> type,
             StreamCodec<? super FriendlyByteBuf, T> codec, IPayloadHandler<T> server) {
-        scope.addConfiguration(true, type, codec, version, optional, thread, large, NetworkRegistry.Direction.BOTH,
+        scope.addConfiguration(true, type, codec, version, optional, thread, NetworkRegistry.Direction.BOTH,
                 Objects.requireNonNull(server), null);
         return this;
     }
@@ -146,7 +147,7 @@ public final class PayloadRegistrar {
     @Deprecated
     public <T extends CustomPacketPayload> PayloadRegistrar commonBidirectional(CustomPacketPayload.Type<T> type,
             StreamCodec<? super FriendlyByteBuf, T> codec, IPayloadHandler<T> server, IPayloadHandler<T> client) {
-        scope.addConfiguration(true, type, codec, version, optional, thread, large, NetworkRegistry.Direction.BOTH,
+        scope.addConfiguration(true, type, codec, version, optional, thread, NetworkRegistry.Direction.BOTH,
                 Objects.requireNonNull(server), client);
         return this;
     }

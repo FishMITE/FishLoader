@@ -2,14 +2,18 @@ package org.moddedmite.fishloader.builtin.highway.game.attachment;
 
 import java.io.*;
 import net.minecraft.*;
-import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.attachment.*;
+import net.neoforged.neoforge.network.connection.ConnectionType;
+import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
 import static net.neoforged.neoforge.registries.NeoForgeRegistries.ATTACHMENT_TYPES;
 
 /** One bounded, server-authored update per payload. */
 public final class AttachmentNetwork {
     public static final String CHANNEL = "fish:attachments";
+    private static final int MAX_BYTES = 1048400;
+    private static final int LEGACY_MAX_BYTES = 30000;
     private static final int SESSION = 0, LEVEL = 1, SELF = 2, ENTITY = 3, CHUNK = 4, TILE = 5;
     private AttachmentNetwork() {}
 
@@ -79,7 +83,10 @@ public final class AttachmentNetwork {
                     var output = new DataOutputStream(buffer);
                     T value = owner.getExistingDataOrNull(type);
                     output.writeBoolean(value != null);
-                    if (value != null) handler.write(StreamCodec.IO.writing(output), value, initial);
+                    if (value != null) {
+                        handler.write(new RegistryFriendlyByteBuf(output, HighwayResourceReload.currentRegistries(),
+                                ConnectionType.NEOFORGE), value, initial);
+                    }
                     payload = value != null && buffer.size() == 1 ? new byte[0] : buffer.toByteArray();
                 }
                 if (payload.length != 0) transmit(player, owner, type, payload);
@@ -112,15 +119,17 @@ public final class AttachmentNetwork {
         } else return;
         out.writeUTF(type == null ? "" : ATTACHMENT_TYPES.getKey(type).toString());
         out.write(payload);
-        if (bytes.size() > 30000) throw new IOException("Attachment exceeds 30000 bytes");
+        if (bytes.size() > MAX_BYTES) throw new IOException("Attachment exceeds " + MAX_BYTES + " bytes");
         var data = bytes.toByteArray();
         var sender = (org.moddedmite.fishloader.builtin.highway.api.BuiltinPayloadSender) player.playerNetServerHandler.netManager;
-        if (!sender.highway$sendBuiltin(CHANNEL, data))
+        if (!sender.highway$sendBuiltin(CHANNEL, data)) {
+            if (data.length > LEGACY_MAX_BYTES) throw new IOException("Attachment exceeds legacy " + LEGACY_MAX_BYTES + " bytes");
             player.playerNetServerHandler.sendPacketToPlayer(new Packet250CustomPayload(CHANNEL, data));
+        }
     }
 
     public static void receive(World world, Entity self, byte[] bytes) {
-        if (world == null || bytes == null || bytes.length > 30000) return;
+        if (world == null || bytes == null || bytes.length > MAX_BYTES) return;
         try {
             var in = new DataInputStream(new ByteArrayInputStream(bytes));
             int dimension = in.readInt();
@@ -160,7 +169,8 @@ public final class AttachmentNetwork {
     }
 
     private static <T> void apply(IAttachmentHolder target, AttachmentType<T> type, DataInputStream in) throws IOException {
-        T value = in.readBoolean() ? type.syncHandler().read(target, StreamCodec.IO.reading(in),
+        T value = in.readBoolean() ? type.syncHandler().read(target,
+                new RegistryFriendlyByteBuf(in, HighwayResourceReload.clientRegistries(), ConnectionType.NEOFORGE),
                 target.getExistingDataOrNull(type)) : null;
         if (in.available() != 0) throw new IOException("Trailing attachment bytes");
         if (value == null) target.removeData(type);

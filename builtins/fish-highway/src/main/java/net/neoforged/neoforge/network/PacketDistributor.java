@@ -31,13 +31,24 @@ public final class PacketDistributor {
             var session = PayloadSession.of(player.playerNetServerHandler.getNetManager());
             if (session.hasChannel(firstId)) {
                 if (preparedFirst == null) preparedFirst = PayloadSession.prepare(PacketFlow.CLIENTBOUND, first);
-                session.sendPrepared(preparedFirst);
+                try {
+                    session.sendPrepared(preparedFirst);
+                } catch (RuntimeException ex) {
+                    System.getLogger("FishPayload").log(System.Logger.Level.WARNING,
+                            "Failed to send " + firstId + " to player", ex);
+                }
             }
             for (int i = 0; i < more.length; i++) {
                 var next = more[i];
-                if (!session.hasChannel(next.type().id())) continue;
+                var nextId = next.type().id();
+                if (!session.hasChannel(nextId)) continue;
                 if (preparedMore[i] == null) preparedMore[i] = PayloadSession.prepare(PacketFlow.CLIENTBOUND, next);
-                session.sendPrepared(preparedMore[i]);
+                try {
+                    session.sendPrepared(preparedMore[i]);
+                } catch (RuntimeException ex) {
+                    System.getLogger("FishPayload").log(System.Logger.Level.WARNING,
+                            "Failed to send " + nextId + " to player", ex);
+                }
             }
         }
     }

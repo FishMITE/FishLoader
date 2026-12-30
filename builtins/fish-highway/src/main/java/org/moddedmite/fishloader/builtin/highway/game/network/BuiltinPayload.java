@@ -14,7 +14,7 @@ import org.moddedmite.fishloader.builtin.highway.api.BuiltinPayloadSender;
 public record BuiltinPayload(Type<BuiltinPayload> type, byte[] bytes) implements CustomPacketPayload {
     private static final String REQUEST = "fish:cmd_sug_req";
     private static final Map<String, Integer> LIMITS = Map.of(
-            "fish:advancements", 32000, "fish:attachments", 30000,
+            "fish:advancements", 32000, "fish:attachments", 1048400,
             "fish:reload", 28064, "fish:reload_ack", 56, "fish:progress", 32056,
             REQUEST, 29000, "fish:cmd_sug_res", 32766, BuiltinPayloadSender.TREE, 1048400);
 

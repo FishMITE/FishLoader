@@ -3,16 +3,29 @@ package org.moddedmite.fishloader.builtin.highway.game.network;
 import net.minecraft.Entity;
 import net.minecraft.EntityArrow;
 import net.minecraft.EntityFireball;
+import net.minecraft.EntityList;
 import net.minecraft.EntityLivingBase;
 import net.minecraft.EntityThrowable;
+import net.minecraft.Packet24MobSpawn;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.neoforged.neoforge.entity.IEntityWithComplexSpawn;
+import net.neoforged.neoforge.network.connection.ConnectionType;
 import org.moddedmite.fishloader.builtin.highway.api.network.SpawnData;
 import org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.ThrowableAccessor;
+import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.DataInput;
+import java.io.DataInputStream;
 import java.io.DataOutput;
+import java.io.DataOutputStream;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
+import java.util.Objects;
 import java.util.function.IntFunction;
 
 /** Snapshot once on the tracking thread. Packet I/O never calls mod code. */
@@ -33,7 +46,90 @@ public final class SpawnPayload {
         void highway$payload(SpawnPayload payload);
     }
 
+    public interface MobCarrier {
+        byte[] highway$complexSpawn();
+        void highway$complexSpawn(byte[] data);
+    }
+
     public static final SpawnPayload EMPTY = new SpawnPayload(-1, new int[0], new byte[0]);
+
+    private static final class BoundedOutput extends ByteArrayOutputStream {
+        private final int max;
+        BoundedOutput(int max) { this.max = max; }
+        private void check(int add) {
+            if (add > max - count) throw new IllegalArgumentException("Spawn data exceeds " + max + " bytes");
+        }
+        @Override public void write(int b) { check(1); super.write(b); }
+        @Override public void write(byte[] b, int off, int len) { check(len); super.write(b, off, len); }
+    }
+
+    public static byte[] captureComplex(IEntityWithComplexSpawn entity) {
+        return captureComplex(entity, HighwayResourceReload.currentRegistries(), ConnectionType.NEOFORGE);
+    }
+
+    static byte[] captureComplex(IEntityWithComplexSpawn entity, HolderLookup.Provider registries,
+                                 ConnectionType connectionType) {
+        var bounded = new BoundedOutput(IEntityWithComplexSpawn.MAX_BYTES);
+        try {
+            entity.writeSpawnData(new RegistryFriendlyByteBuf(
+                    new DataOutputStream(bounded), Objects.requireNonNull(registries), Objects.requireNonNull(connectionType)));
+        } catch (IOException ex) {
+            throw new UncheckedIOException("Writing spawn data for " + entity.getClass().getName(), ex);
+        }
+        return bounded.toByteArray();
+    }
+
+    public static void applyComplex(IEntityWithComplexSpawn entity, byte[] bytes) {
+        applyComplex(entity, bytes, HighwayResourceReload.clientRegistries(), ConnectionType.NEOFORGE);
+    }
+
+    static void applyComplex(IEntityWithComplexSpawn entity, byte[] bytes, HolderLookup.Provider registries,
+                             ConnectionType connectionType) {
+        var stream = new ByteArrayInputStream(bytes);
+        try {
+            entity.readSpawnData(new RegistryFriendlyByteBuf(
+                    new DataInputStream(stream), Objects.requireNonNull(registries), Objects.requireNonNull(connectionType)));
+        } catch (IOException ex) {
+            throw new UncheckedIOException("Reading spawn data for " + entity.getClass().getName(), ex);
+        }
+        if (stream.available() != 0) {
+            throw new IllegalArgumentException("Unread spawn data for " + entity.getClass().getName());
+        }
+    }
+
+    public static byte[] readMobComplex(int rawType, DataInput input) throws IOException {
+        int localType = RegistryConnection.ids().entityType(rawType);
+        Class<?> clazz = EntityList.getClassFromID(localType);
+        if (clazz == null || !IEntityWithComplexSpawn.class.isAssignableFrom(clazz)) return null;
+        return readComplexBytes(input);
+    }
+
+    static byte[] readComplexBytes(DataInput input) throws IOException {
+        int length = input.readUnsignedShort();
+        if (length > IEntityWithComplexSpawn.MAX_BYTES) {
+            throw new IOException("Oversized spawn data: " + length);
+        }
+        byte[] bytes = new byte[length];
+        input.readFully(bytes);
+        return bytes;
+    }
+
+    public static void writeComplexBytes(byte[] bytes, DataOutput output) throws IOException {
+        if (bytes.length > IEntityWithComplexSpawn.MAX_BYTES) {
+            throw new IOException("Oversized spawn data: " + bytes.length);
+        }
+        output.writeShort(bytes.length);
+        output.write(bytes);
+    }
+
+    public static void applyMobComplexSpawn(Entity entity, Packet24MobSpawn packet) {
+        if (!(entity instanceof IEntityWithComplexSpawn complex)) return;
+        byte[] data = ((MobCarrier) packet).highway$complexSpawn();
+        if (data == null) {
+            throw new IllegalStateException("Missing complex spawn data for " + entity.getClass().getName());
+        }
+        applyComplex(complex, data);
+    }
 
     static SpawnPayload capture(Entity entity) {
         Entity owner = entity instanceof EntityThrowable projectile ? projectile.getThrower()
@@ -51,6 +147,9 @@ public final class SpawnPayload {
                 throw new IllegalArgumentException("Invalid entity part " + i);
             ids[i] = parts[i].entityId;
         }
+        if (entity instanceof IEntityWithComplexSpawn complex) {
+            return new SpawnPayload(id, ids, captureComplex(complex));
+        }
         if (!(entity instanceof SpawnData data)) return owner == null && count == 0 ? EMPTY : new SpawnPayload(id, ids, EMPTY.bytes);
         var buffer = ByteBuffer.allocate(SpawnData.MAX_BYTES);
         data.writeSpawnData(buffer);
@@ -65,6 +164,10 @@ public final class SpawnPayload {
                 if (entity instanceof EntityThrowable projectile) ((ThrowableAccessor) projectile).highway$setThrower(living);
                 else if (entity instanceof EntityFireball fireball) fireball.shootingEntity = living;
             }
+        }
+        if (entity instanceof IEntityWithComplexSpawn complex) {
+            applyComplex(complex, bytes);
+            return;
         }
         var buffer = ByteBuffer.wrap(bytes).asReadOnlyBuffer();
         if (entity instanceof SpawnData data) data.readSpawnData(buffer);
