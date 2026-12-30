@@ -192,8 +192,17 @@ class WorldgenStage2Test {
         f.put("test/worldgen/fish_template/tpl_prop", """
                 {"blocks":[{"x":0,"y":0,"z":0,"state":{"Name":"log","Properties":{"axis":"z"}}}]}
                 """);
+        f.put("test/tags/worldgen/feature/ores", """
+                {"values":["test:ore_prop",{"id":"test:absent","required":false}]}
+                """);
         var saved = loader.capture(f.packs(), DIM);
+        saved = WorldgenPacks.SavedPack.CODEC.parse(com.mojang.serialization.JsonOps.INSTANCE,
+                WorldgenPacks.SavedPack.CODEC.encodeStart(com.mojang.serialization.JsonOps.INSTANCE, saved).getOrThrow()).getOrThrow();
         var snap = loader.restore(42, WorldgenRandom.Algorithm.LEGACY, saved);
+        var features = snap.lookup().registryOrThrow(WorldgenRegistries.FEATURE.key());
+        var ores = net.minecraft.tags.TagKey.create(features.key(), Identifier.parse("test:ores"));
+        assertEquals(1, features.getOrThrow(ores).size());
+        assertTrue(features.get(Identifier.parse("test:ore_prop")).orElseThrow().is(ores));
         assertEquals(Optional.of("water[level=2]"), snap.settings(DIM).fluid());
         var flat = snap.createGenerator(DIM, states, palette, -64);
         var proto = ProtoChunk.generate(flat, 42, 0, 0, states, new ProtoChunk.Tags<NBTTagCompound>() {

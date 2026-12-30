@@ -61,7 +61,7 @@ public record ResourceArgument<T>(ResourceKey<? extends Registry<T>> registryKey
         Identifier id = IdentifierArgument.INSTANCE.parse(reader);
         var registryOpt = context.registries().lookupRegistry(this.registryKey);
         if (registryOpt.isPresent()) {
-            var holder = registryOpt.get().getHolder(id);
+            var holder = registryOpt.get().get(id);
             if (holder.isPresent()) {
                 return holder.get();
             }

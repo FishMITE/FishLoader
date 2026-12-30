@@ -35,6 +35,27 @@ public final class ConnectionIds {
         this.outgoingEntities = outgoingEntities;
     }
 
+    /** Native slots remain local in R196 even when the connection has a different layout. */
+    public net.minecraft.tags.TagNetworkSerialization.NetworkPayload localTags(
+            net.minecraft.resources.ResourceKey<?> key, net.minecraft.tags.TagNetworkSerialization.NetworkPayload packet) {
+        if (this == IDENTITY) return packet;
+        Map<Integer, Integer> slots;
+        if (key == net.minecraft.core.registries.Registries.BLOCK) slots = blocks;
+        else if (key == net.minecraft.core.registries.Registries.ITEM) slots = items;
+        else if (key == net.minecraft.core.registries.Registries.ENTITY_TYPE) slots = entities;
+        else return packet;
+        var local = new java.util.HashMap<net.minecraft.resources.Identifier, it.unimi.dsi.fastutil.ints.IntList>();
+        packet.tags().forEach((tag, ids) -> {
+            var mapped = new it.unimi.dsi.fastutil.ints.IntArrayList(ids.size());
+            for (int id : ids) {
+                Integer value = slots.get(id);
+                if (value != null) mapped.add(value.intValue());
+            }
+            local.put(tag, mapped);
+        });
+        return new net.minecraft.tags.TagNetworkSerialization.NetworkPayload(local);
+    }
+
     public int block(int wire) { return lookup(blocks, wire, "server block"); }
     public int item(int wire) { return lookup(items, wire, "server item"); }
 

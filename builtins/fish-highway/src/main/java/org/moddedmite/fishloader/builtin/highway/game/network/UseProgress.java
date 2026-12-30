@@ -15,11 +15,11 @@ public record UseProgress(int slot, Identifier item, int remaining) implements C
     @Override public Type<UseProgress> type() { return ID; }
 
     static void register(PayloadRegistrar registrar) {
-        StreamCodec<StreamCodec.IO, UseProgress> codec = StreamCodec.of((io, value) -> {
+        StreamCodec<StreamCodec.IO, UseProgress> codec = StreamCodec.ofChecked((io, value) -> {
             io.output().writeByte(value.slot);
-            Identifier.STREAM_CODEC.encode(io, value.item);
+            Identifier.IO_CODEC.encode(io, value.item);
             io.output().writeInt(value.remaining);
-        }, io -> new UseProgress(io.input().readUnsignedByte(), Identifier.STREAM_CODEC.decode(io), io.input().readInt()));
+        }, io -> new UseProgress(io.input().readUnsignedByte(), Identifier.IO_CODEC.decode(io), io.input().readInt()));
         registrar.playToClient(ID, codec, (msg, ctx) -> {
             var player = ctx.player();
             var stack = player.getHeldItemStack();

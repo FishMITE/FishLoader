@@ -45,7 +45,7 @@ abstract class BeaconScreenMixin {
     private void highway$paymentIcon(RenderItem renderer, FontRenderer font, TextureManager textures, ItemStack icon,
                                      int x, int y, Operation<Void> draw) {
         var rules = ITEM.getDataMap(MiteDataMaps.BEACON_PAYMENT);
-        var tagged = ITEM.getTag(ItemTags.BEACON_PAYMENT_ITEMS).map(tag -> tag.contents()).orElse(List.of());
+        var tagged = ITEM.get(ItemTags.BEACON_PAYMENT_ITEMS).map(tag -> tag.contents()).orElse(List.of());
         if (rules.isEmpty() && tagged.isEmpty()) {
             draw.call(renderer, font, textures, icon, x, y);
             return;

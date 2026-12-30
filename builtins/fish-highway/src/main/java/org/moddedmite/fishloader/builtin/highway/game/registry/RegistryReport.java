@@ -4,7 +4,7 @@ import org.moddedmite.fishloader.builtin.highway.game.Highway;
 import org.moddedmite.fishloader.builtin.highway.game.entity.EntityBindings;
 import org.moddedmite.fishloader.builtin.highway.game.entity.LegacyEntityBindings;
 import org.moddedmite.fishloader.builtin.highway.game.entity.VanillaEntityBindings;
-import org.moddedmite.fishloader.builtin.highway.game.resources.HighwayTags;
+import org.moddedmite.fishloader.builtin.highway.game.resources.StartupTags;
 
 import org.moddedmite.fishloader.builtin.highway.api.diagnostics.HighwayDebug;
 import com.google.gson.GsonBuilder;
@@ -200,7 +200,7 @@ final class RegistryReport {
         return result;
     }
 
-    void publish(HighwayTags.Startup tags) {
+    void publish(StartupTags tags) {
         if (!unresolved.isEmpty()) {
             LOGGER.log(System.Logger.Level.WARNING, "Keeping " + unresolved.size()
                     + " numeric-only slots without registry keys: " + unresolved.keySet().stream().limit(10).toList()

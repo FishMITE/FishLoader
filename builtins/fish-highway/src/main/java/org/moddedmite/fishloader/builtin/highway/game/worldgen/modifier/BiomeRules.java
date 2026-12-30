@@ -3,7 +3,10 @@ package org.moddedmite.fishloader.builtin.highway.game.worldgen.modifier;
 import org.moddedmite.fishloader.builtin.highway.game.entity.EntityBindings;
 import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
 import org.moddedmite.fishloader.builtin.highway.game.reload.modifier.ModifierPacks;
-import org.moddedmite.fishloader.builtin.highway.game.resources.HighwayResourceManager;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.level.biome.Biome;
 
 import java.io.*;
 import java.util.*;
@@ -12,7 +15,6 @@ import net.minecraft.*;
 import net.neoforged.neoforge.common.world.BiomeModifiers.SpawnCost;
 import org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions;
 import net.minecraft.resources.Identifier;
-import net.minecraft.tags.TagFile;
 import net.neoforged.neoforge.common.world.BiomeModifier;
 import net.neoforged.neoforge.common.world.BiomeModifiers;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.BiomeEdits;
@@ -21,7 +23,7 @@ import static net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE;
 /** Compile once per biome identity. Never mutate the R196 biome singleton. */
 public final class BiomeRules {
     private final ModifierPacks.Snapshot snapshot;
-    private final Map<Identifier, Set<Identifier>> tags = new HashMap<>();
+    private final Registry<Biome> registry;
     private final Map<Identifier, Changes> compiled = new ConcurrentHashMap<>();
     private final Map<BiomeGenBase,Identifier> legacy = new IdentityHashMap<>();
     private final Map<BiomeGenBase,List<NativeOre>> ores = new IdentityHashMap<>();
@@ -47,7 +49,7 @@ public final class BiomeRules {
 
     public static boolean matchesTag(Identifier tag, Identifier target) {
         var rules = active();
-        return rules != null && rules.tags.getOrDefault(tag,Set.of()).contains(target);
+        return rules != null && rules.registry.get(target).filter(holder -> holder.is(TagKey.create(Registries.BIOME, tag))).isPresent();
     }
 
     public static void bind() {
@@ -63,24 +65,16 @@ public final class BiomeRules {
                 BiomeGenBase.beach, BiomeGenBase.desertHills, BiomeGenBase.forestHills, BiomeGenBase.taigaHills,
                 BiomeGenBase.extremeHillsEdge, BiomeGenBase.jungle, BiomeGenBase.jungleHills,
                 BiomeGenBase.desertRiver, BiomeGenBase.jungleRiver, BiomeGenBase.swampRiver);
-        var names = ("ocean plains desert windswept_hills forest taiga swamp river frozen_ocean frozen_river " +
-                "snowy_plains ice_mountains beach desert_hills forest_hills taiga_hills extreme_hills_edge " +
-                "jungle jungle_hills mite:desert_river mite:jungle_river mite:swamp_river").split(" ");
+        var names = org.moddedmite.fishloader.builtin.highway.game.resources.HighwayResourceManager.OVERWORLD_BIOMES;
         var result = new LinkedHashMap<Identifier,BiomeGenBase>();
-        for (int i=0;i<bases.size();i++) result.put(Identifier.parse(names[i]),bases.get(i));
+        for (int i=0;i<bases.size();i++) result.put(Identifier.parse(names.get(i)),bases.get(i));
         return Collections.unmodifiableMap(result);
     }
 
-    public BiomeRules(ModifierPacks.Snapshot snapshot, HighwayResourceManager resources) throws IOException {
+    public BiomeRules(ModifierPacks.Snapshot snapshot, org.moddedmite.fishloader.builtin.highway.game.resources.HighwayResourceManager resources, Registry<Biome> registry) throws IOException {
         this.snapshot = snapshot;
-        var files = new HashMap<Identifier,List<TagFile.TagEntry>>();
-        var overworld = new ArrayList<TagFile.TagEntry>();
-        legacyBiomes().forEach((id,biome) -> {
-            legacy.put(biome,id);
-            overworld.add(new TagFile.TagEntry(id,false,true));
-        });
-        files.put(Identifier.parse("is_overworld"), overworld);
-        tags.putAll(WorldgenTags.load(resources, "biome", files));
+        legacy.putAll(LEGACY_IDS);
+        this.registry = registry;
         // Validate non-native selectors too, before a dimension asks for its first spawn list.
         for (var entry : snapshot.biomes()) {
             var selectors = switch (entry.value()) {
@@ -90,8 +84,9 @@ public final class BiomeRules {
             };
             for (var target : selectors) {
                 if (!target.tag()) changes(target.id());
-                else if (tags.containsKey(target.id())) tags.get(target.id()).forEach(this::changes);
-                else throw new IllegalArgumentException(entry.origin() + " missing biome tag " + target.id());
+                else registry.get(TagKey.create(Registries.BIOME, target.id()))
+                        .orElseThrow(() -> new IllegalArgumentException(entry.origin() + " missing biome tag " + target.id()))
+                        .stream().map(holder -> holder.unwrapKey().orElseThrow().identifier()).forEach(this::changes);
             }
         }
         var requests = new IdentityHashMap<BiomeGenBase,Set<Identifier>>();
@@ -170,8 +165,9 @@ public final class BiomeRules {
         String origin;
         Builder(Identifier biome) { this.biome = biome; }
         public boolean inTag(Identifier tag) {
-            if (!tags.containsKey(tag)) throw new IllegalArgumentException("Missing biome tag " + tag);
-            return tags.get(tag).contains(biome);
+            var set = registry.get(TagKey.create(Registries.BIOME, tag))
+                    .orElseThrow(() -> new IllegalArgumentException("Missing biome tag " + tag));
+            return registry.get(biome).filter(set::contains).isPresent();
         }
         public void addFeature(Identifier step, Identifier feature) { feature(step, feature, true); }
         public void removeFeature(Identifier step, Identifier feature) { feature(step, feature, false); }

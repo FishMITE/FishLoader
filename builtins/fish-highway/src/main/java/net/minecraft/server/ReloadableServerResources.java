@@ -31,10 +31,12 @@ public final class ReloadableServerResources {
         return reloadableRegistries;
     }
 
+    public net.minecraft.core.RegistryAccess registries() { return registries; }
+
     public net.minecraft.core.HolderLookup.Provider fullRegistries() {
         return reloadableRegistries != ReloadableRegistries.Holder.EMPTY
                 ? reloadableRegistries.lookup()
-                : conditions.registries();
+                : registries;
     }
 
     public net.minecraft.core.Registry<net.minecraft.world.level.storage.loot.LootTable> lootTables() {
@@ -62,6 +64,29 @@ public final class ReloadableServerResources {
     private final List<String> trace = new ArrayList<>();
     public List<String> listenerOrder() { return List.copyOf(trace); }
     private final ICondition.IContext conditions;
+    private List<net.minecraft.core.Registry.PendingTags<?>> postponedTags;
+    private List<net.minecraft.core.component.DataComponentInitializers.PendingComponents<?>> components;
+    private Runnable bindDefaults;
+    private net.minecraft.core.RegistryAccess registries;
+    private Consumer<net.neoforged.bus.api.Event> events;
+
+    public void updateComponentsAndStaticRegistryTags() {
+        if (events == null) throw new IllegalStateException("Already applied");
+        var post = events;
+        events = null;
+        var tags = postponedTags;
+        var pending = components;
+        var bind = bindDefaults;
+        bindDefaults = null;
+        postponedTags = null;
+        components = null;
+        tags.forEach(net.minecraft.core.Registry.PendingTags::apply);
+        post.accept(new net.neoforged.neoforge.event.TagsUpdatedEvent.ServerDataLoad(this, registries));
+        pending.forEach(net.minecraft.core.component.DataComponentInitializers.PendingComponents::apply);
+        bind.run();
+        post.accept(new net.neoforged.neoforge.event.DefaultDataComponentsBoundEvent(false, false));
+    }
+
     private final Map<Identifier, PreparableReloadListener> completed = new HashMap<>();
 
     private ReloadableServerResources(ICondition.IContext conditions) { this.conditions = conditions; }
@@ -77,11 +102,18 @@ public final class ReloadableServerResources {
     }
 
     public static ReloadableServerResources prepare(ResourceManager manager, ICondition.IContext conditions,
-            PreparableReloadListener maps, Consumer<AddServerReloadListenersEvent> post,
+            net.neoforged.neoforge.registries.DataMapLoader maps, Consumer<net.neoforged.bus.api.Event> post,
+            List<net.minecraft.core.Registry.PendingTags<?>> tags, net.minecraft.core.RegistryAccess registries,
+            List<net.minecraft.core.component.DataComponentInitializers.PendingComponents<?>> components, Runnable bindDefaults,
             ReloadableServerResources previous) throws IOException {
         var next = new ReloadableServerResources(conditions);
+        next.postponedTags = List.copyOf(tags);
+        next.registries = registries;
+        next.components = components;
+        next.bindDefaults = bindDefaults;
+        next.events = post;
         var retained = new HashSet<Identifier>();
-        var order = AddServerReloadListenersEvent.collect(next, retained, maps, post, next.trace);
+        var order = AddServerReloadListenersEvent.collect(next, retained, maps, post::accept, next.trace);
         if (previous != null) {
             var live = Collections.newSetFromMap(new IdentityHashMap<PreparableReloadListener, Boolean>());
             live.addAll(previous.completed.values());

@@ -1,5 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.reload;
 
+import org.moddedmite.fishloader.builtin.highway.game.resources.ReloadConditions;
+
 import org.moddedmite.fishloader.builtin.highway.game.resources.HighwayResourceManager;
 
 import com.mojang.serialization.Codec;
@@ -35,6 +37,8 @@ class ServerDataReloadTest {
     private final List<Event> events = new ArrayList<>();
 
     private void onUpdate(Event event) {
+        if (event instanceof TagsUpdatedEvent.ServerDataLoad tags)
+            new net.neoforged.neoforge.common.NeoForgeEventHandler().tagsUpdated(tags);
         if (!(event instanceof AddServerReloadListenersEvent)) events.add(event);
     }
 
@@ -56,20 +60,20 @@ class ServerDataReloadTest {
     private HighwayResourceManager read() throws IOException { return HighwayResourceManager.read(Map.of(), List.of(), save); }
 
     private void reload(HighwayResourceReload maps, boolean tags, Runnable validate) throws IOException {
-        var context = new ConditionContext(lookup, id -> false);
-        var before = ConditionContext.beforeTags(lookup, id -> false);
+        var context = new ReloadConditions(lookup, id -> false);
+        var before = ReloadConditions.beforeTags(lookup, id -> false);
         maps.apply(read(), tags ? new ConditionalOps<>(JsonOps.INSTANCE, lookup, before) : null,
                 new ConditionalOps<>(JsonOps.INSTANCE, lookup, context), null, validate, this::onUpdate);
     }
 
-    @Test void tagsAndMapsCommitTogetherAndRestoreAcrossSaves() throws IOException {
+    @Test void mapsApplyInsideTagEventAndRestoreAcrossSaves() throws IOException {
         Registry.register(items, "test:axe", "axe");
         Registry.register(items, "test:hoe", "hoe");
+        var axe = items.get(Identifier.parse("test:axe")).orElseThrow();
+        var hoe = items.get(Identifier.parse("test:hoe")).orElseThrow();
+        items.bindTags(Map.of(tools, List.of(axe)));
         items.freeze();
-        var axe = items.getHolder(Identifier.parse("test:axe")).orElseThrow();
-        var hoe = items.getHolder(Identifier.parse("test:hoe")).orElseThrow();
-        items.bindStartupTags(Map.of(tools, List.of(axe)));
-        var retained = items.getTag(tools).orElseThrow();
+        var retained = items.get(tools).orElseThrow();
         var maps = new HighwayResourceReload(lookup, List.of(cost), List.of(items));
         reload(maps, false, () -> {});
         events.clear();
@@ -81,18 +85,20 @@ class ServerDataReloadTest {
                  "values":{"#test:tools":4}}
                 """);
         reload(maps, true, () -> {
-            assertTrue(hoe.is(tools));
+            assertFalse(hoe.is(tools));
             assertTrue(CompletableFuture.supplyAsync(() -> axe.is(tools) && !hoe.is(tools) && hoe.getData(cost) == null).join());
         });
         assertEquals(1, maps.version());
-        assertInstanceOf(TagsUpdatedEvent.ServerDataLoad.class, events.getFirst());
-        assertInstanceOf(DataMapsUpdatedEvent.class, events.getLast());
+        assertInstanceOf(TagsUpdatedEvent.ServerDataLoad.class, events.get(1));
+        assertInstanceOf(DataMapsUpdatedEvent.class, events.getFirst());
+        assertInstanceOf(net.neoforged.neoforge.event.DefaultDataComponentsBoundEvent.class, events.getLast());
         assertEquals(List.of(hoe), retained.contents());
         assertTrue(retained.contains(hoe));
         assertFalse(axe.is(tools));
         assertEquals(4, hoe.getData(cost));
 
         Files.delete(file);
+        write("datapacks/a/data/test/tags/item/other.json", "{\"values\":[]}");
         reload(maps, false, () -> {});
         assertTrue(hoe.is(tools), "maps-only reload keeps the last committed tags");
         assertEquals(4, hoe.getData(cost));
@@ -112,25 +118,26 @@ class ServerDataReloadTest {
         reload(maps, true, () -> {});
         assertEquals(8, axe.getData(cost));
         assertNull(hoe.getData(cost));
-        assertTrue(items.getTag(tools).isEmpty());
+        assertTrue(items.get(tools).isEmpty());
         assertFalse(hoe.is(tools));
-        assertTrue(retained.contents().isEmpty());
+        assertEquals(List.of(hoe), retained.contents());
+        assertFalse(retained.contains(hoe));
+        events.clear();
         maps.restore(events::add);
+        assertTrue(events.stream().noneMatch(TagsUpdatedEvent.class::isInstance));
         assertEquals(0, maps.version());
         assertEquals(List.of(axe), retained.contents());
         assertTrue(axe.is(tools));
         assertNull(axe.getData(cost));
     }
 
-    @Test void customTagOnlyRegistrySharesTheCommitAndSurvivesFailedResolution() throws IOException {
+    @Test void emptyBuildKeepsBoundTagsWhileExplicitEmptyReplacesMembers() throws IOException {
         Registry.register(items, "test:axe", "axe");
         items.freeze();
-        items.bindStartupTags(Map.of());
         var spells = new MappedRegistry<String>(ResourceKey.createRegistryKey(Identifier.parse("test:magic")));
         Registry.register(spells, "test:fire", "fire");
         spells.freeze();
-        spells.bindStartupTags(Map.of());
-        var fire = spells.getHolder(Identifier.parse("test:fire")).orElseThrow();
+        var fire = spells.get(Identifier.parse("test:fire")).orElseThrow();
         var key = TagKey.create(spells.key(), Identifier.parse("test:basic"));
         var provider = HolderLookup.Provider.create(items, spells);
         var maps = new HighwayResourceReload(provider, List.of(cost), List.of(items, spells));
@@ -140,23 +147,30 @@ class ServerDataReloadTest {
                 {"fish:conditions":[{"type":"fish:not","value":{"type":"fish:tag_empty",
                  "registry":"test:magic","tag":"test:basic"}}],"values":{"#test:tools":7}}
                 """);
-        var before = new ConditionalOps<>(JsonOps.INSTANCE, provider, ConditionContext.beforeTags(provider, id -> false));
-        var after = new ConditionalOps<>(JsonOps.INSTANCE, provider, new ConditionContext(provider, id -> false));
-        maps.apply(read(), before, after, null, () -> {}, event -> {
-            if (event instanceof TagsUpdatedEvent) throw new IllegalArgumentException("Post-commit notification");
+        var before = new ConditionalOps<>(JsonOps.INSTANCE, provider, ReloadConditions.beforeTags(provider, id -> false));
+        var after = new ConditionalOps<>(JsonOps.INSTANCE, provider, new ReloadConditions(provider, id -> false));
+        assertThrows(IllegalArgumentException.class, () -> maps.apply(read(), before, after, null, () -> {}, event -> {
             onUpdate(event);
-        });
-        var axe = items.getHolder(Identifier.parse("test:axe")).orElseThrow();
+            if (event instanceof TagsUpdatedEvent) throw new IllegalArgumentException("Post-commit notification");
+        }));
+        var axe = items.get(Identifier.parse("test:axe")).orElseThrow();
         assertTrue(fire.is(key));
         assertEquals(7, axe.getData(cost));
-        assertEquals(1, events.size());
+        assertEquals(2, events.size());
         Files.writeString(custom, "{\"values\":[\"#test:basic\"]}");
         Files.delete(save.resolve("datapacks/a/data/" + TAG));
-        assertThrows(IllegalArgumentException.class, () -> maps.apply(read(), before, after, null, () -> {}, events::add));
+        events.clear();
+        maps.apply(read(), before, after, null, () -> {}, this::onUpdate);
         assertTrue(fire.is(key));
         assertTrue(axe.is(tools));
         assertEquals(7, axe.getData(cost));
-        assertEquals(1, events.size());
+        assertInstanceOf(TagsUpdatedEvent.ServerDataLoad.class, events.get(1));
+
+        Files.writeString(custom, "{\"values\":[]}");
+        maps.apply(read(), before, after, null, () -> {}, this::onUpdate);
+        assertTrue(spells.get(key).orElseThrow().contents().isEmpty());
+        assertFalse(fire.is(key));
+        assertNull(axe.getData(cost));
     }
 
     @Test void priorityAndSelection() throws IOException {

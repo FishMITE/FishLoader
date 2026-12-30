@@ -11,7 +11,13 @@ import net.neoforged.neoforge.registries.RegistryManager;
 import net.neoforged.neoforge.registries.RegistrySnapshot;
 import java.io.*;
 import net.minecraft.resources.Identifier;
-import net.minecraft.tags.TagKey;
+import io.netty.buffer.Unpooled;
+import io.netty.buffer.ByteBufUtil;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.ints.IntList;
+import net.minecraft.network.protocol.common.ClientboundUpdateTagsPacket;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.tags.TagNetworkSerialization.NetworkPayload;
 
 final class ReloadWire {
     static final int PART = 28000, LIMIT = 24 << 20;
@@ -28,31 +34,72 @@ final class ReloadWire {
                     .put(body, offset, size).array();
         }
     }
-    static <T> JsonObject tags(MappedRegistry<T> registry) {
-        var json = new JsonObject();
-        for (var key : registry.getTagNames()) {
-            var ids = new JsonArray();
-            registry.getTag(key).orElseThrow().stream().forEach(h -> ids.add(registry.getKey(h.value()).toString()));
-            json.add(key.identifier().toString(), ids);
+    // The snapshot must be validated before apply. Pending Named instances still expose the old members.
+    static <T> void collect(Map<ResourceKey<? extends Registry<?>>, NetworkPayload> packet, Registry<T> registry,
+                            List<Registry.PendingTags<?>> updates) {
+        var tags = new HashMap<Identifier, IntList>();
+        var pending = updates.stream().filter(update -> update.key() == registry.key()).findFirst();
+        if (pending.isPresent()) {
+            pending.get().contents().forEach((key, holders) -> tags.put(key.location(), ids(registry, holders)));
+        } else {
+            registry.getTags().forEach(set -> tags.put(set.key().location(), ids(registry, set)));
         }
-        return json;
+        if (!tags.isEmpty()) packet.put(registry.key(), new NetworkPayload(tags));
     }
 
-    static <T> void stage(MappedRegistry<T> registry, JsonObject json, MappedRegistry.DataMaps.Batch batch) {
-        var tags = new LinkedHashMap<TagKey<T>,List<Holder.Reference<T>>>();
-        for (var entry : json.entrySet()) {
-            var members = new ArrayList<Holder.Reference<T>>();
-            for (var id : entry.getValue().getAsJsonArray())
-                members.add(registry.getHolder(Identifier.parse(id.getAsString())).orElseThrow());
-            tags.put(TagKey.create(registry.key(), Identifier.parse(entry.getKey())), members);
+    private static <T> IntList ids(Registry<T> registry, Iterable<? extends Holder<?>> holders) {
+        var result = new IntArrayList();
+        for (var holder : holders) {
+            if (!(holder instanceof Holder.Reference<?> reference))
+                throw new IllegalStateException("Can't serialize unregistered value " + holder);
+            var local = registry.get(reference.key().identifier()).orElseThrow();
+            if (local != reference) throw new IllegalStateException("Foreign holder " + holder);
+            result.add(registry.getId(local.value()));
         }
-        batch.tags(registry, tags);
+        return result;
     }
 
-    static Snapshot encode(UUID session, long version, List<MappedRegistry<?>> registries, byte[] maps, GameData game, HolderLookup.Provider projection) throws IOException {
+    static <T> void stage(Registry<T> registry, Map<ResourceKey<? extends Registry<?>>, NetworkPayload> tags,
+                          List<Registry.PendingTags<?>> updates) {
+        var payload = tags.remove(registry.key());
+        // A complete Fish snapshot also replaces tables whose last tag was removed.
+        updates.add(registry.prepareTagReload((payload == null ? NetworkPayload.EMPTY : payload).resolve(registry)));
+    }
+
+    record Decoded(JsonObject metadata, ClientboundUpdateTagsPacket packet) {}
+
+    static Decoded decode(byte[] bytes) throws IOException {
+        var input = Unpooled.wrappedBuffer(bytes);
+        try {
+            int length = input.readInt();
+            if (length <= 0 || length >= input.readableBytes()) throw new IOException("Invalid reload metadata length");
+            var json = JsonParser.parseString(input.readCharSequence(length, StandardCharsets.UTF_8).toString()).getAsJsonObject();
+            var packet = ClientboundUpdateTagsPacket.STREAM_CODEC.decode(input);
+            if (input.isReadable()) throw new IOException("Trailing tag packet bytes");
+            return new Decoded(json, packet);
+        } catch (RuntimeException error) {
+            throw new IOException("Malformed server data", error);
+        } finally {
+            input.release();
+        }
+    }
+
+    static byte[] encodeBody(JsonObject json, ClientboundUpdateTagsPacket packet) {
+        var metadata = json.toString().getBytes(StandardCharsets.UTF_8);
+        var output = Unpooled.buffer(256, LIMIT);
+        try {
+            output.writeInt(metadata.length).writeBytes(metadata);
+            ClientboundUpdateTagsPacket.STREAM_CODEC.encode(output, packet);
+            return ByteBufUtil.getBytes(output);
+        } finally {
+            output.release();
+        }
+    }
+
+    static Snapshot encode(UUID session, long version, List<MappedRegistry<?>> registries, byte[] maps, GameData game, HolderLookup.Provider projection, List<Registry.PendingTags<?>> updates) throws IOException {
         var json = new JsonObject();
-        var tags = new JsonObject();
-        for (var registry : registries) tags.add(registry.key().identifier().toString(), tags(registry));
+        var tags = new IdentityHashMap<ResourceKey<? extends Registry<?>>, NetworkPayload>();
+        for (var registry : registries) collect(tags, registry, updates);
         var orders = new JsonObject();
         for (var entry : RegistryManager.getFrozenSnapshot().entrySet()) {
             var out = new ByteArrayOutputStream();
@@ -60,9 +107,8 @@ final class ReloadWire {
             orders.addProperty(entry.getKey().toString(), Base64.getEncoder().encodeToString(out.toByteArray()));
         }
         json.add("static_ids", orders);
-        var entries = DatapackRegistries.INSTANCE.encode(projection, tags);
+        var entries = DatapackRegistries.INSTANCE.encode(projection, tags, updates);
         if (entries.size() > 0) json.add("registries", entries);
-        json.add("tags", tags);
         json.addProperty("maps", Base64.getEncoder().encodeToString(maps));
         var recipes = new JsonObject();
         var names = game.recipes().manifest();
@@ -83,7 +129,7 @@ final class ReloadWire {
                 org.moddedmite.fishloader.builtin.highway.api.AdvancementDefinition.CODEC
                         .encodeStart(com.mojang.serialization.JsonOps.INSTANCE, def).getOrThrow()));
         json.add("advancement", advancements);
-        var bytes = json.toString().getBytes(StandardCharsets.UTF_8);
+        var bytes = encodeBody(json, new ClientboundUpdateTagsPacket(tags));
         if (bytes.length > LIMIT) throw new IllegalArgumentException("Server data exceeds 24 MiB");
         return new Snapshot(new Version(session, version, digest(bytes)), bytes);
     }

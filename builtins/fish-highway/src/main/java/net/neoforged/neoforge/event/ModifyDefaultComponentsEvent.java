@@ -49,6 +49,13 @@ public final class ModifyDefaultComponentsEvent extends Event implements IModBus
     }
 
     private static volatile Map<Item, DataComponentMap> bound;
+    private static Rules modifiers;
+    private static Map<Item, DataComponentMap> baseValues;
+    private static Map<Item, Set<DataComponentType<?>>> declaredTypes;
+    private static final Set<Item> fireResistant = Collections.newSetFromMap(new IdentityHashMap<>());
+    public static void fireResistant(Item item) { fireResistant.add(item); }
+    private static Runnable restore;
+
     private static volatile Map<Item, DataComponentMap> nativeValues = Map.of();
 
     private static volatile Map<Item, Set<DataComponentType<?>>> declarations = Map.of();
@@ -99,11 +106,32 @@ public final class ModifyDefaultComponentsEvent extends Event implements IModBus
         } finally {
             rules.closed = true;
         }
+        modifiers = rules;
+        baseValues = defaults;
+        declaredTypes = declared;
+        restore = prepare(lookup, null);
+        restore.run();
+    }
+
+    public static void restoreDefaults() {
+        if (restore != null) restore.run();
+    }
+
+    /** Re-evaluate the registered rules against this reload's registry view, starting from the original declarations. */
+    public static Runnable prepare(HolderLookup.Provider lookup, net.minecraft.core.component.DataComponentInitializers pending) {
+        if (modifiers == null) return () -> {};
+        var rules = modifiers;
         var result = new IdentityHashMap<Item, DataComponentMap>();
         var overrides = new IdentityHashMap<Item, Set<DataComponentType<?>>>();
         for (Item item : ITEM) {
-            var current = defaults.get(item);
-            var writes = new HashSet<>(declared.get(item));
+            var current = baseValues.get(item);
+            var writes = new HashSet<>(declaredTypes.get(item));
+            if (fireResistant.contains(item) && lookup.lookup(net.minecraft.core.registries.Registries.DAMAGE_TYPE).isPresent()) {
+                var types = lookup.getOrThrow(net.minecraft.tags.DamageTypeTags.IS_FIRE);
+                current = DataComponentMap.builder().addAll(current).set(DataComponents.DAMAGE_RESISTANT,
+                        new net.minecraft.world.item.component.DamageResistant(types)).build();
+                writes.add(DataComponents.DAMAGE_RESISTANT);
+            }
             for (var group : List.of(rules.direct.getOrDefault(item, List.of()), rules.matching)) {
                 for (Rule rule : group) {
                     try {
@@ -128,7 +156,12 @@ public final class ModifyDefaultComponentsEvent extends Event implements IModBus
             overrides.put(item, Set.copyOf(writes));
             result.put(item, current);
         }
-        declarations = overrides;
-        bound = result;
+        if (pending != null) ITEM.listElements().forEach(holder -> pending.add(holder.key(),
+                (builder, context, key) -> builder.addAll(result.get(holder.value()))));
+        return () -> {
+            declarations = overrides;
+            bound = result;
+            if (pending == null) ITEM.listElements().forEach(holder -> holder.bindComponents(result.get(holder.value())));
+        };
     }
 }

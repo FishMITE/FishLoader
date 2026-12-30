@@ -9,7 +9,7 @@ public final class ExampleContent {
     public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems("example");
     public static final Identifier ORE = BLOCKS.registerSimpleBlock("copper_ore").getId();
     public static final Identifier INGOT = ITEMS.registerSimpleItem("copper_ingot").key().identifier();
-    public static final Identifier COPPER = ITEMS.createTagKey("copper").identifier();
+    public static final Identifier COPPER = ITEMS.createTagKey("copper").location();
 
     private ExampleContent() {}
 }

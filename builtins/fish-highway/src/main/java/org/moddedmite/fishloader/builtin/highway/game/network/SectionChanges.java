@@ -38,12 +38,12 @@ public final class SectionChanges {
         var bytes = new ByteArrayOutputStream();
         var out = new DataOutputStream(bytes);
         var io = StreamCodec.IO.writing(out);
-        ByteBufCodecs.VAR_INT.encode(io,sections.size());
+        ByteBufCodecs.IO_VAR_INT.encode(io,sections.size());
         for (var entry : sections.entrySet()) {
             var section = SectionPos.of(x,entry.getKey(),z);
             out.writeInt(section.y());
             var bits = entry.getValue();
-            ByteBufCodecs.VAR_INT.encode(io,bits.cardinality());
+            ByteBufCodecs.IO_VAR_INT.encode(io,bits.cardinality());
             for (int i=bits.nextSetBit(0);i>=0;i=bits.nextSetBit(i+1)) {
                 out.writeShort(i);
                 int id = state.applyAsInt(section.relativeToBlockPos((short)i));
@@ -58,13 +58,13 @@ public final class SectionChanges {
         if (bytes.length>PayloadParts.LIMIT) throw new IOException("Oversized change batch");
         var in = new DataInputStream(new ByteArrayInputStream(bytes));
         var io = StreamCodec.IO.reading(in);
-        int count = ByteBufCodecs.VAR_INT.decode(io);
+        int count = ByteBufCodecs.IO_VAR_INT.decode(io);
         if (count<0 || count>heights.sectionCount()) throw new IOException("Invalid section count");
         int previous = heights.getMinSectionY()-1;
         var changes = new LinkedHashMap<BlockPos,S>();
         for (int i=0;i<count;i++) {
             var section = SectionPos.of(x,in.readInt(),z);
-            int size = ByteBufCodecs.VAR_INT.decode(io);
+            int size = ByteBufCodecs.IO_VAR_INT.decode(io);
             if (section.y()<=previous || section.y()>heights.getMaxSectionY() || size<1 || size>4096)
                 throw new IOException("Invalid change section");
             previous = section.y();

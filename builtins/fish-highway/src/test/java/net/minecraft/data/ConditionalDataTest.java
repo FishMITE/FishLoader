@@ -6,6 +6,11 @@ import com.mojang.serialization.JsonOps;
 import net.minecraft.core.*;
 import net.minecraft.data.recipes.*;
 import net.minecraft.data.tags.BlockItemTagsProvider;
+import net.minecraft.tags.BlockItemTagId;
+import net.minecraft.references.BlockItemId;
+import net.minecraft.core.registries.Registries;
+import net.neoforged.neoforge.common.data.BlockTagsProvider;
+import net.neoforged.neoforge.common.data.ItemTagsProvider;
 import net.minecraft.resources.*;
 import net.neoforged.neoforge.common.conditions.ICondition;
 import net.neoforged.neoforge.common.data.DatapackBuiltinEntriesProvider;
@@ -86,19 +91,30 @@ class ConditionalDataTest {
         assertThrows(IllegalStateException.class, () -> gen.run(true));
     }
 
-    @Test void copiedTagsKeepConditionsAndForbidEarlyTagLookups() throws IOException {
+    @Test void pairedTagsUsePlainTagFiles() throws IOException {
         var gen = generator("item test:item\nblock test:item\n");
-        gen.addProvider("test/server", new BlockItemTagsProvider<Object,Object>(gen.getPackOutput(),
-                CompletableFuture.completedFuture(HolderLookup.Provider.EMPTY)) {
-            @Override protected void addTags(HolderLookup.Provider lookup) {
-                var tag = tag(item).withConditions(modLoaded("peer")).add(item);
-                assertThrows(IllegalArgumentException.class, () -> tag.withConditions(not(itemTagEmpty(item))));
-                copy(item, item, id -> id, id -> id);
+        var lookup = CompletableFuture.completedFuture(HolderLookup.Provider.create(
+                new MappedRegistry<>(Registries.BLOCK).freeze(), new MappedRegistry<>(Registries.ITEM).freeze()));
+        var pair = BlockItemTagId.create(item, item);
+        class Shared extends BlockItemTagsProvider {
+            Shared(java.util.function.Function<BlockItemTagId, CombinedAppender> tags) { super(tags); }
+            protected void run() {
+                tag(pair).replace(true).add(BlockItemId.create(item, item));
+            }
+        }
+        gen.addProvider("server", new BlockTagsProvider(gen.getPackOutput(), lookup) {
+            protected void addTags(HolderLookup.Provider registries) {
+                new Shared(id -> BlockItemTagsProvider.wrapForBlocks(tag(id.block()))).run();
+            }
+        });
+        gen.addProvider("server", new ItemTagsProvider(gen.getPackOutput(), lookup) {
+            protected void addTags(HolderLookup.Provider registries) {
+                new Shared(id -> BlockItemTagsProvider.wrapForItems(tag(id.item()))).run();
             }
         });
         gen.run(false);
         for (String type : List.of("item", "block"))
-            assertEquals(List.of(modLoaded("peer")), conditions("test/tags/" + type + "/item"));
+            assertEquals(List.of(), conditions("test/tags/" + type + "/item"));
     }
 
     @Test void registryScalarUsesValueEnvelopeAndRejectsUnknownKeys() throws IOException {

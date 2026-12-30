@@ -51,7 +51,7 @@ public final class BlockStateArgument implements SerializableArgument<BlockInput
         }
         var registryOpt = context.registries().lookupRegistry(BLOCK_REGISTRY);
         if (registryOpt.isPresent()) {
-            var holder = registryOpt.get().getHolder(id);
+            var holder = registryOpt.get().get(id);
             if (holder.isPresent()) {
                 return new BlockInput(holder.get(), meta);
             }

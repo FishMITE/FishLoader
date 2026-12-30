@@ -41,7 +41,7 @@
 | 冒险限制 | UseEvents、PlayerActions、HarvestEvents | 支撑方块与落点不同、方块状态改变、最终破坏被拒和客户端纠正 |
 | 特殊物品 | ItemStackMixin、StackPayloads、SpecialItems、PotionContentsMixin、BrewStand、SplashPotion、BookEditor、BookEdit、BookCopyRecipe、RocketRecipe、RocketStack、MapCopies、MapDecorations | 酿造、喷溅、编辑签名、抄写余物、火箭发射、地图复制与清除标记 |
 
-协议 19 要求两端同步升级。R196 继续使用主手、原生伤害分类、药水配方数值、地图子类型和纯文本书页。未引入副手、现代装备资源渲染或独立伤害类型注册表。单个组件补丁的网络上限仍为 65535 字节，构造大书籍或多层返还模板时还需考虑编码后的总大小。
+协议 20 要求两端同步升级。R196 继续使用主手、原生伤害分类、药水配方数值、地图子类型和纯文本书页。伤害过滤使用伤害类型注册表。未引入副手或现代装备资源渲染。单个组件补丁的网络上限仍为 65535 字节，构造大书籍或多层返还模板时还需考虑编码后的总大小。
 
 HighwayMod.verifyConsumables 覆盖部分值的原版投影、反向编辑、存档和网络往返。上表的实机核对项需要真实玩家动作和客户端观察，不能由启动成功推断。
 
@@ -52,6 +52,10 @@ HighwayMod.verifyConsumables 覆盖部分值的原版投影、反向编辑、存
 - 注册过程覆盖引导、注册事件、冻结、查询与握手。ComponentData 提供命名键和注册类型两种构造方式。配方、流体、战利品和扩展接口见 [配方说明](RECIPES.md) 与 [注册说明](REGISTRIES.md)。
 - 数值谓词的 value 接受单值或 min、max 范围。原版覆盖堆叠上限、最大耐久、维修成本、燃料、附魔能力和染色值。MITE 覆盖子类型、采掘等级与要求、制作与维修技能、维修量、熔炉燃料、最低热度、熔炼时长和两种难度。难度按 R196 浮点精度比较。
 - lore.lines 与 repairable.items 支持集合条件，container_loot.loot_table 匹配战利品表。potion_contents.effects 检查基础配方与追加效果的合集，custom_effects 仅检查追加项。
-- 协议 19 分开编码精确条件与部分谓词。每条部分条件按存在标志与注册名选择类型，物品与流体的并集、交集和差集递归调用各自的子原料编解码器。网络原料嵌套最多 64 层。
+- 协议 20 分开编码精确条件与部分谓词。每条部分条件按存在标志与注册名选择类型，物品与流体的并集、交集和差集递归调用各自的子原料编解码器。网络原料嵌套最多 64 层。
 - 每组最多 64 个部分谓词，Java 构造、数据加载与同步采用相同上限。Java 侧校验谓词类型及组件绑定。嵌套物品、方块、实体等条件拒绝未知字段。浮点范围按被比较值的存储精度计算，双精度属性保留双精度。
 - 本轮限定 R196 已有组件。未引入现代收纳袋、盔甲纹饰、唱片组件或村民变种。旧版按 JSON 字段递归比较的部分条件需要按新谓词结构重写。
+
+## 标签绑定与组件
+
+`Tool.Rule.blocks`、`Repairable.items`、`DamageResistant.types`、`BlocksAttacks` 的伤害过滤和 `Equippable.allowedEntities` 使用对应表的 HolderSet。持久化时把 RegistryOps 传给组件 Codec，流编码使用带注册表上下文的缓冲区。依赖标签的默认值在 `ModifyDefaultComponentsEvent` 中构造。重载期间从本轮 lookup 取得命名集合，应用后再读取成员。物品的 `minecraft:block_state` 补丁与原生携带状态在存档迁移时须同时更新。

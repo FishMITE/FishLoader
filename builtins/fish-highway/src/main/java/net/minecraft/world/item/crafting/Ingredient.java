@@ -3,10 +3,12 @@ package net.minecraft.world.item.crafting;
 import net.minecraft.world.item.crafting.display.SlotDisplay;
 import net.minecraft.core.component.DataComponentPatch;
 import com.mojang.serialization.*;
-import com.mojang.datafixers.util.Either;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.*;
-import java.io.IOException;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.core.registries.codec.RegistryCodecs;
+import net.minecraft.util.ExtraCodecs;
 import java.util.*;
 import java.util.stream.Stream;
 import net.minecraft.Item;
@@ -14,56 +16,143 @@ import net.minecraft.ItemStack;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
+import net.neoforged.neoforge.common.conditions.ICondition.IContext;
 import net.neoforged.neoforge.common.crafting.*;
 import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
-import static net.neoforged.neoforge.registries.NeoForgeRegistries.INGREDIENT_TYPES;
 
-public final class Ingredient {
-    private final ICustomIngredient custom;
-    private final List<Holder<Item>> choices;
-    private final Either<String,List<Identifier>> source;
+public final class Ingredient implements java.util.function.Predicate<ItemStack> {
+    public static final StreamCodec<RegistryFriendlyByteBuf, Ingredient> CONTENTS_STREAM_CODEC = RegistryFriendlyByteBuf.nested(IngredientCodecs.streamCodec(ByteBufCodecs.holderSet(Registries.ITEM)
+        .map(Ingredient::new, i -> i.getValuesForSync())));
+    public static final StreamCodec<RegistryFriendlyByteBuf, Optional<Ingredient>> OPTIONAL_CONTENTS_STREAM_CODEC = net.neoforged.neoforge.common.crafting.IngredientCodecs.optionalStreamCodec(ByteBufCodecs.holderSet(Registries.ITEM)
+        .map(
+            ingredient -> ingredient.size() == 0 ? Optional.empty() : Optional.of(new Ingredient((HolderSet<Item>)ingredient)),
+            ingredient -> ingredient.map(Ingredient::getValuesForSync).orElse(HolderSet.empty())
+        ));
+    public static final Codec<HolderSet<Item>> NON_AIR_HOLDER_SET_CODEC = RegistryCodecs.holderSet(Registries.ITEM);
+    public static final Codec<Ingredient> CODEC = net.neoforged.neoforge.common.crafting.IngredientCodecs.codec(ExtraCodecs.nonEmptyHolderSet(NON_AIR_HOLDER_SET_CODEC).xmap(Ingredient::new, i -> i.values));
+    private final HolderSet<Item> values;
+    private net.neoforged.neoforge.common.crafting.ICustomIngredient customIngredient = null;
+    private java.util.List<Holder<Item>> customIngredientValues;
 
-    public Ingredient(ICustomIngredient custom) {
-        this.custom = Objects.requireNonNull(custom);
-        if (custom.items().findAny().isEmpty()) throw new IllegalArgumentException("Empty custom ingredient");
-        choices = null;
-        source = null;
+    private Ingredient(HolderSet<Item> values) {
+        //Neo: Skip validating holderset contents for holdersets if they are not immediately resolvable
+        if (values.isImmediatelyResolvable())
+        values.unwrap().ifRight(directValues -> {
+            if (directValues.isEmpty()) {
+                throw new UnsupportedOperationException("Ingredients can't be empty");
+            }
+
+            if (directValues.stream().anyMatch(item -> item.is(Identifier.withDefaultNamespace("air")))) {
+                throw new UnsupportedOperationException("Ingredient can't contain air");
+            }
+        });
+        this.values = values;
     }
 
-    private Ingredient(Either<String,List<Identifier>> source) {
-        this.source = source;
-        custom = null;
-        choices = source.map(s -> {
-            if (!s.startsWith("#")) return holders(List.of(Identifier.parse(s)));
-            var key = TagKey.create(ITEM.key(), Identifier.parse(s.substring(1)));
-            return ITEM.getTag(key).orElseThrow(() -> new IllegalArgumentException("Missing " + key))
-                    .stream().<Holder<Item>>map(h -> h).toList();
-        }, Ingredient::holders);
-        if (choices.isEmpty()) throw new IllegalArgumentException("Empty ingredient " + source);
+    public Ingredient(net.neoforged.neoforge.common.crafting.ICustomIngredient customIngredient) {
+        this.values = HolderSet.empty();
+        this.customIngredient = customIngredient;
     }
 
-    private static List<Holder<Item>> holders(List<Identifier> ids) {
-        return ids.stream().distinct().<Holder<Item>>map(id -> ITEM.getHolder(id)
-                .orElseThrow(() -> new IllegalArgumentException("Missing item " + id))).toList();
+    public static boolean testOptionalIngredient(Optional<Ingredient> ingredient, ItemStack stack) {
+        return ingredient.<Boolean>map(value -> value.test(stack)).orElseGet(() -> stack == null || stack.stackSize <= 0);
     }
 
-    @SuppressWarnings("unchecked")
-    private static MapCodec<? extends ICustomIngredient> codec(IngredientType<?> type) {
-        var codec = (MapCodec<ICustomIngredient>) type.codec();
-        return codec.validate(value -> value.getType() == type ? DataResult.success(value)
-                : DataResult.error(() -> "Mismatched ingredient type"));
+    @Deprecated
+    public Stream<Holder<Item>> items() {
+        // Neo: defer to custom ingredient if present
+        if (this.customIngredient != null) {
+            return this.updateCustomIngredientValues().stream();
+        }
+        return this.values.stream();
     }
 
-    private static final Codec<ICustomIngredient> CUSTOM = INGREDIENT_TYPES.byNameCodec()
-            .dispatch("neoforge:ingredient_type", ICustomIngredient::getType, Ingredient::codec);
-    public static final Codec<Ingredient> CODEC = Codec.either(CUSTOM,
-            Codec.either(Codec.STRING, Identifier.CODEC.listOf())).xmap(
-            v -> v.map(Ingredient::new, Ingredient::new),
-            i -> i.isCustom() ? Either.left(i.custom) : Either.right(i.source));
+    public boolean isEmpty() {
+        // Neo: defer to custom ingredient if present
+        if (this.customIngredient != null) {
+            return this.updateCustomIngredientValues().isEmpty();
+        }
+        return this.values.size() == 0;
+    }
 
-    static Ingredient bind(org.moddedmite.fishloader.builtin.highway.api.CraftingDefinition.Ingredient raw) {
+    public boolean test(ItemStack input) {
+        // Neo: defer to custom ingredient if present
+        if (this.customIngredient != null) {
+            return this.customIngredient.test(input);
+        }
+        return input != null && input.stackSize > 0 && this.values.contains(ITEM.wrapAsHolder(input.getItem()));
+    }
+
+    public boolean acceptsItem(Holder<Item> item) {
+        // Neo: defer to custom ingredient if present
+        if (this.customIngredient != null) {
+            return this.updateCustomIngredientValues().contains(item);
+        }
+        return this.values.contains(item);
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        // Neo: check custom ingredient
+        return o instanceof Ingredient other ? Objects.equals(this.customIngredient, other.customIngredient) && Objects.equals(this.values, other.values) : false;
+    }
+
+    @Override
+    public int hashCode() {
+        // Neo: defer to custom ingredient if present
+        if (this.customIngredient != null) {
+            return this.customIngredient.hashCode();
+        }
+        return this.values.hashCode();
+    }
+
+    /// Neo: Retrieves the underlying values of this ingredient.
+    /// If this is a [custom ingredient][#isCustom], an exception is thrown.
+    public HolderSet<Item> getValues() {
+        if (this.isCustom()) {
+            throw new IllegalStateException("Cannot retrieve values from custom ingredient!");
+        }
+        return this.values;
+    }
+
+    /// Neo: Retrieves the holder set to use for syncing [simple][#isSimple()] ingredients
+    private HolderSet<Item> getValuesForSync() {
+        if (this.isCustom()) {
+            return HolderSet.direct(this.items().toList());
+        }
+        return this.values;
+    }
+
+    /// Neo: {@return whether this is a simple ingredient}
+    public boolean isSimple() {
+        return this.customIngredient == null || this.customIngredient.isSimple();
+    }
+
+    /// Neo: {@return the backing custom ingredient}
+    public net.neoforged.neoforge.common.crafting.ICustomIngredient getCustomIngredient() {
+        return this.customIngredient;
+    }
+
+    /// Neo: {@return whether this ingredient is backed by a custom ingredient}
+    public boolean isCustom() {
+        return this.customIngredient != null;
+    }
+
+    /// Neo: update the custom ingredient values
+    private java.util.List<Holder<Item>> updateCustomIngredientValues() {
+        if (this.customIngredientValues == null) {
+            this.customIngredientValues = this.customIngredient.items().toList();
+        }
+        return this.customIngredientValues;
+    }
+
+    static Ingredient bind(org.moddedmite.fishloader.builtin.highway.api.CraftingDefinition.Ingredient raw, IContext context) {
         if (raw.custom() != null) return IngredientComponents.readBound(raw.custom(), CODEC);
-        return new Ingredient(raw.tag() ? Either.left("#" + raw.choices().getFirst()) : Either.right(raw.choices()));
+        if (raw.tag()) {
+            var key = TagKey.create(ITEM.key(), raw.choices().getFirst());
+            return of(context == IContext.EMPTY ? ITEM.getOrThrow(key) : context.registries().getOrThrow(key));
+        }
+        return of(HolderSet.direct(raw.choices().stream().map(id -> ITEM.get(id).orElseThrow()).toList()));
     }
 
     public record Subtype(Identifier id, int subtype) implements ICustomIngredient {
@@ -78,49 +167,22 @@ public final class Ingredient {
     }
 
     public static Ingredient of(Item... items) {
-        return new Ingredient(Either.right(Arrays.stream(items).map(i -> ITEM.getResourceKeyOrThrow(i).identifier()).toList()));
-    }
-    public static Ingredient of(TagKey<Item> tag) { return new Ingredient(Either.left("#" + tag.identifier())); }
-
-    public static final StreamCodec<RegistryFriendlyByteBuf,Ingredient> STREAM_CODEC = RegistryFriendlyByteBuf.nested(StreamCodec.of((buf, value) -> {
-        ByteBufCodecs.BOOL.encode(buf, value.isCustom());
-        if (!value.isCustom()) {
-            ByteBufCodecs.fromCodecWithRegistries(CODEC).encode(buf, value);
-        } else {
-            var type = value.custom.getType();
-            buf.writeIdentifier(INGREDIENT_TYPES.getResourceKeyOrThrow(type).identifier());
-            writeCustom(buf, type, value.custom);
-        }
-    }, buf -> {
-        if (!ByteBufCodecs.BOOL.decode(buf)) return ByteBufCodecs.fromCodecWithRegistries(CODEC).decode(buf);
-        var type = INGREDIENT_TYPES.getValueOrThrow(buf.readIdentifier());
-        if (!(type.streamCodec().decode(buf) instanceof ICustomIngredient custom) || custom.getType() != type)
-            throw new IOException("Mismatched ingredient type");
-        return custom.toVanilla();
-    }));
-    public static final StreamCodec<RegistryFriendlyByteBuf,Optional<Ingredient>> OPTIONAL_STREAM_CODEC =
-            ByteBufCodecs.optional(STREAM_CODEC);
-
-    @SuppressWarnings("unchecked")
-    private static <T> void writeCustom(RegistryFriendlyByteBuf buf, IngredientType<T> type, ICustomIngredient value)
-            throws IOException {
-        type.streamCodec().encode(buf, (T)value);
+        return of(HolderSet.direct(ITEM::wrapAsHolder, items));
     }
 
-    public boolean isCustom() { return custom != null; }
-    public ICustomIngredient getCustomIngredient() { return custom; }
-    public boolean isSimple() { return custom == null || custom.isSimple(); }
-    public Stream<Holder<Item>> items() { return custom == null ? choices.stream() : custom.items().distinct(); }
-    public boolean test(ItemStack stack) {
-        if (stack == null || stack.stackSize <= 0) return false;
-        return custom == null ? choices.stream().anyMatch(h -> h.value() == stack.getItem()) : custom.test(stack);
+    public static Ingredient of(Holder<Item> item) { return of(HolderSet.direct(item)); }
+
+    @SafeVarargs
+    public static Ingredient of(Holder<Item>... items) { return of(HolderSet.direct(items)); }
+
+    public static Ingredient of(HolderSet<Item> values) { return new Ingredient(values); }
+
+    public Optional<Holder<Item>> getSingleItem() {
+        return values.size() == 1 ? Optional.of(values.get(0)) : Optional.empty();
     }
-    @Override public boolean equals(Object o) {
-        return o instanceof Ingredient i && Objects.equals(custom, i.custom) && Objects.equals(source, i.source);
-    }
-    @Override public int hashCode() { return Objects.hash(custom, source); }
+
     public SlotDisplay display() {
-        if (isCustom()) return custom.display();
+        if (isCustom()) return customIngredient.display();
         return new SlotDisplay(items().map(h -> SlotDisplay.item(h.value(), DataComponentPatch.EMPTY)).toList());
     }
 }

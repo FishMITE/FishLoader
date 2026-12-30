@@ -33,11 +33,11 @@ public final class NeoForgeStreamCodecs {
     public static final StreamCodec<StreamCodec.IO, Optional<NBTTagCompound>> OPTIONAL_COMPOUND_TAG =
             ByteBufCodecs.optional(COMPOUND_TAG);
 
-    public static final StreamCodec<RegistryFriendlyByteBuf, ItemStack> OPTIONAL_ITEM_STACK = StreamCodec.of(
+    public static final StreamCodec<RegistryFriendlyByteBuf, ItemStack> OPTIONAL_ITEM_STACK = StreamCodec.ofChecked(
             (buf, value) -> Packet.writeItemStack(value, buf.output()),
             buf -> Packet.readItemStack(buf.input()));
 
-    public static final StreamCodec<RegistryFriendlyByteBuf, ItemStack> ITEM_STACK = StreamCodec.of((buf, value) -> {
+    public static final StreamCodec<RegistryFriendlyByteBuf, ItemStack> ITEM_STACK = StreamCodec.ofChecked((buf, value) -> {
         if (value == null || value.stackSize <= 0) throw new IOException("Empty ItemStack");
         OPTIONAL_ITEM_STACK.encode(buf, value);
     }, buf -> {
@@ -114,19 +114,19 @@ public final class NeoForgeStreamCodecs {
             }
 
             @Override
-            public V decode(B buffer) throws IOException {
+            public V decode(B buffer) {
                 return get().decode(buffer);
             }
 
             @Override
-            public void encode(B buffer, V value) throws IOException {
+            public void encode(B buffer, V value) {
                 get().encode(buffer, value);
             }
         };
     }
 
     public static <B, V> StreamCodec<B, V> uncheckedUnit(V expectedValue) {
-        return StreamCodec.of((buf, value) -> {}, buf -> expectedValue);
+        return StreamCodec.ofChecked((buf, value) -> {}, buf -> expectedValue);
     }
 
     public static <B extends StreamCodec.IO, L, R> StreamCodec<B, Either<L, R>> either(
@@ -139,7 +139,7 @@ public final class NeoForgeStreamCodecs {
             StreamCodec<? super RegistryFriendlyByteBuf, V> vanillaCodec) {
         Objects.requireNonNull(neoForgeCodec);
         Objects.requireNonNull(vanillaCodec);
-        return StreamCodec.of(
+        return StreamCodec.ofChecked(
                 (buf, value) -> {
                     if (buf.getConnectionType().isNeoForge()) neoForgeCodec.encode(buf, value);
                     else vanillaCodec.encode(buf, value);
@@ -150,7 +150,7 @@ public final class NeoForgeStreamCodecs {
     public static <V> StreamCodec<RegistryFriendlyByteBuf, V> connectionAware(
             Function<ConnectionType, ? extends StreamCodec<? super RegistryFriendlyByteBuf, V>> codecFactory) {
         Objects.requireNonNull(codecFactory);
-        return StreamCodec.of((buf, value) -> {
+        return StreamCodec.ofChecked((buf, value) -> {
             ConnectionType type = buf.getConnectionType();
             StreamCodec<? super RegistryFriendlyByteBuf, V> codec = codecFactory.apply(type);
             if (codec == null) throw new IOException("No codec for connection type " + type);
@@ -171,7 +171,7 @@ public final class NeoForgeStreamCodecs {
             StreamCodec<? super B, T5> c5, Function<V, T5> get5,
             StreamCodec<? super B, T6> c6, Function<V, T6> get6,
             StreamCodec<? super B, T7> c7, Function<V, T7> get7,
-            StreamCodec.Constructor7<T1, T2, T3, T4, T5, T6, T7, V> make) {
+            com.mojang.datafixers.util.Function7<T1, T2, T3, T4, T5, T6, T7, V> make) {
         return StreamCodec.composite(c1, get1, c2, get2, c3, get3, c4, get4, c5, get5, c6, get6, c7, get7, make);
     }
 
@@ -184,7 +184,7 @@ public final class NeoForgeStreamCodecs {
             StreamCodec<? super B, T6> c6, Function<V, T6> get6,
             StreamCodec<? super B, T7> c7, Function<V, T7> get7,
             StreamCodec<? super B, T8> c8, Function<V, T8> get8,
-            StreamCodec.Constructor8<T1, T2, T3, T4, T5, T6, T7, T8, V> make) {
+            com.mojang.datafixers.util.Function8<T1, T2, T3, T4, T5, T6, T7, T8, V> make) {
         return StreamCodec.composite(c1, get1, c2, get2, c3, get3, c4, get4, c5, get5, c6, get6, c7, get7, c8, get8, make);
     }
 
@@ -198,7 +198,7 @@ public final class NeoForgeStreamCodecs {
             StreamCodec<? super B, T7> c7, Function<V, T7> get7,
             StreamCodec<? super B, T8> c8, Function<V, T8> get8,
             StreamCodec<? super B, T9> c9, Function<V, T9> get9,
-            StreamCodec.Constructor9<T1, T2, T3, T4, T5, T6, T7, T8, T9, V> make) {
+            com.mojang.datafixers.util.Function9<T1, T2, T3, T4, T5, T6, T7, T8, T9, V> make) {
         return StreamCodec.composite(c1, get1, c2, get2, c3, get3, c4, get4, c5, get5, c6, get6, c7, get7, c8, get8,
                 c9, get9, make);
     }
@@ -214,7 +214,7 @@ public final class NeoForgeStreamCodecs {
             StreamCodec<? super B, T8> c8, Function<V, T8> get8,
             StreamCodec<? super B, T9> c9, Function<V, T9> get9,
             StreamCodec<? super B, T10> c10, Function<V, T10> get10,
-            StreamCodec.Constructor10<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, V> make) {
+            com.mojang.datafixers.util.Function10<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, V> make) {
         return StreamCodec.composite(c1, get1, c2, get2, c3, get3, c4, get4, c5, get5, c6, get6, c7, get7, c8, get8,
                 c9, get9, c10, get10, make);
     }
@@ -231,7 +231,7 @@ public final class NeoForgeStreamCodecs {
             StreamCodec<? super B, T9> c9, Function<V, T9> get9,
             StreamCodec<? super B, T10> c10, Function<V, T10> get10,
             StreamCodec<? super B, T11> c11, Function<V, T11> get11,
-            StreamCodec.Constructor11<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, V> make) {
+            com.mojang.datafixers.util.Function11<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, V> make) {
         return StreamCodec.composite(c1, get1, c2, get2, c3, get3, c4, get4, c5, get5, c6, get6, c7, get7, c8, get8,
                 c9, get9, c10, get10, c11, get11, make);
     }
@@ -249,7 +249,7 @@ public final class NeoForgeStreamCodecs {
             StreamCodec<? super B, T10> c10, Function<V, T10> get10,
             StreamCodec<? super B, T11> c11, Function<V, T11> get11,
             StreamCodec<? super B, T12> c12, Function<V, T12> get12,
-            StreamCodec.Constructor12<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, V> make) {
+            com.mojang.datafixers.util.Function12<T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, V> make) {
         return StreamCodec.composite(c1, get1, c2, get2, c3, get3, c4, get4, c5, get5, c6, get6, c7, get7, c8, get8,
                 c9, get9, c10, get10, c11, get11, c12, get12, make);
     }

@@ -18,8 +18,7 @@ public record RegisteredCondition<T>(ResourceKey<T> registryKey) implements ICon
     public RegisteredCondition { Objects.requireNonNull(registryKey); }
 
     @Override public boolean test(IContext context) {
-        return context.registries().lookupRegistry(registryKey.registryKey())
-                .flatMap(registry -> registry.getHolder(registryKey)).map(Holder::isBound).orElse(false);
+        return context.registries().get(registryKey).map(Holder::isBound).orElse(false);
     }
 
     @Override public MapCodec<RegisteredCondition<?>> codec() { return CODEC; }

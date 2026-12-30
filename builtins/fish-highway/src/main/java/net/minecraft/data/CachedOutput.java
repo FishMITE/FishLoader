@@ -8,6 +8,15 @@ import net.minecraft.resources.Identifier;
 
 @FunctionalInterface
 public interface CachedOutput {
+    CachedOutput NO_CACHE = (path, bytes) -> {
+        try {
+            java.nio.file.Files.createDirectories(path.getParent());
+            java.nio.file.Files.write(path, bytes);
+        } catch (java.io.IOException failure) {
+            throw new java.io.UncheckedIOException(failure);
+        }
+    };
+
     void writeIfNeeded(Path path, byte[] bytes);
     default CachedOutput withConditions(List<ICondition> conditions) { return this; }
     default void file(Identifier source, String field, Path path) {}

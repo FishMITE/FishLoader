@@ -32,14 +32,14 @@ public record PredicateTargets(List<Identifier> ids, Optional<Identifier> tag) {
     public static PredicateTargets ofIds(Identifier... ids) { return new PredicateTargets(List.of(ids), Optional.empty()); }
     public static PredicateTargets ofIds(Collection<Identifier> ids) { return new PredicateTargets(List.copyOf(ids), Optional.empty()); }
     public static PredicateTargets ofTag(Identifier tag) { return new PredicateTargets(List.of(), Optional.of(Objects.requireNonNull(tag))); }
-    public static PredicateTargets ofTag(TagKey<?> tag) { return ofTag(tag.identifier()); }
+    public static PredicateTargets ofTag(TagKey<?> tag) { return ofTag(tag.location()); }
 
     public boolean isEmpty() { return tag.isEmpty() && ids.isEmpty(); }
 
     public <T> boolean matches(Registry<T> registry, Identifier id) {
         if (id == null) return false;
         if (tag.isPresent()) {
-            return registry.getHolder(id).map(h -> h.is(TagKey.create(registry.key(), tag.get()))).orElse(false);
+            return registry.get(id).map(h -> h.is(TagKey.create(registry.key(), tag.get()))).orElse(false);
         }
         return ids.contains(id);
     }

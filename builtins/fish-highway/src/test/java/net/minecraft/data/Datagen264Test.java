@@ -78,7 +78,7 @@ class Datagen264Test {
         event.withConditions(dmgKey, NeoForgeConditions.always());
 
         var lookup = state.build();
-        var out = new PackOutput(dir.resolve("out"), "demo");
+        var out = new PackOutput(dir.resolve("out")).withModId("demo");
         var gen = new DataGenerator(out);
         gen.addProvider("demo/server", state.createProvider("demo", out, CompletableFuture.completedFuture(lookup)));
         gen.run(false);
@@ -111,7 +111,7 @@ class Datagen264Test {
                         .timeline(timelineKey.identifier())
                         .build()));
         var lookup = state.build();
-        var out = new PackOutput(dir.resolve("bad-dim"), "demo");
+        var out = new PackOutput(dir.resolve("bad-dim")).withModId("demo");
         var gen = new DataGenerator(out);
         gen.addProvider("demo/server", state.createProvider("demo", out, CompletableFuture.completedFuture(lookup)));
         var err = assertThrows(IllegalStateException.class, () -> gen.run(false));
@@ -127,7 +127,7 @@ class Datagen264Test {
         mainState.view("demo").add(Registries.WORLD_CLOCK, ctx -> ctx.register(clockKey, new WorldClock()));
         var mainLookup = mainState.build();
 
-        var rootOut = new PackOutput(dir.resolve("subpack-root"), "demo");
+        var rootOut = new PackOutput(dir.resolve("subpack-root")).withModId("demo");
         var gen = new DataGenerator(rootOut);
         gen.addProvider("demo/server", mainState.createProvider("demo", rootOut, CompletableFuture.completedFuture(mainLookup)));
 
@@ -166,7 +166,7 @@ class Datagen264Test {
         state.view("demo").add(namesKey, Codec.STRING, ctx -> ctx.register(targetKey, "One"));
         var lookup = state.build();
 
-        var out = new PackOutput(dir.resolve("codec"), "demo");
+        var out = new PackOutput(dir.resolve("codec")).withModId("demo");
         var gen = new DataGenerator(out);
         gen.addProvider("demo/server", new JsonCodecProvider<>(out, PackOutput.Target.DATA_PACK, "refs", refCodec,
                 CompletableFuture.completedFuture(lookup)) {
@@ -187,7 +187,7 @@ class Datagen264Test {
         assertTrue(guarded.has("fish:conditions"));
         assertEquals("demo:one", guarded.get("target").getAsString());
 
-        var dupGen = new DataGenerator(new PackOutput(dir.resolve("codec-dup"), "demo"));
+        var dupGen = new DataGenerator(new PackOutput(dir.resolve("codec-dup")).withModId("demo"));
         dupGen.addProvider("demo/server", new JsonCodecProvider<>(out, PackOutput.Target.DATA_PACK, "refs", Codec.INT,
                 CompletableFuture.completedFuture(HolderLookup.Provider.EMPTY)) {
             @Override
@@ -200,7 +200,7 @@ class Datagen264Test {
     }
 
     @Test void dxHelpersForLanguageSoundAndBlockModels() throws IOException {
-        var out = new PackOutput(dir.resolve("dx"), "demo");
+        var out = new PackOutput(dir.resolve("dx")).withModId("demo");
         var gen = new DataGenerator(out, new net.neoforged.neoforge.common.data.ExistingFileHelper(List.of(out.root())));
         gen.getExistingFileHelper().dependencyList(Files.writeString(dir.resolve("deps"),
                 "block demo:pillar\nblock demo:flower\nblock demo:furnace\nblock demo:slab\nblock demo:stairs\n"

@@ -13,6 +13,10 @@ import java.util.WeakHashMap;
 
 /** The name of an entry, scoped to the registry that owns it. */
 public final class ResourceKey<T> {
+    public static final Codec<ResourceKey<? extends Registry<?>>> REGISTRY_CODEC = Identifier.CODEC
+            .xmap(ResourceKey::createRegistryKey, ResourceKey::identifier);
+    public static final net.minecraft.network.codec.StreamCodec<io.netty.buffer.ByteBuf, ResourceKey<? extends Registry<?>>> REGISTRY_STREAM_CODEC =
+            Identifier.STREAM_CODEC.map(ResourceKey::createRegistryKey, ResourceKey::identifier);
     private static final Identifier ROOT = Identifier.withDefaultNamespace("root");
     private static final WeakHashMap<ResourceKey<?>, WeakReference<ResourceKey<?>>> KEYS = new WeakHashMap<>();
 
@@ -30,17 +34,17 @@ public final class ResourceKey<T> {
     }
 
     public static <T> StreamCodec<StreamCodec.IO, ResourceKey<T>> streamCodec(ResourceKey<? extends Registry<T>> registry) {
-        return StreamCodec.of((io, key) -> {
+        return StreamCodec.ofChecked((io, key) -> {
             if (!key.isFor(registry)) throw new IOException("Foreign resource key " + key);
-            Identifier.STREAM_CODEC.encode(io, key.identifier());
-        }, io -> create(registry, Identifier.STREAM_CODEC.decode(io)));
+            Identifier.IO_CODEC.encode(io, key.identifier());
+        }, io -> create(registry, Identifier.IO_CODEC.decode(io)));
     }
 
     public static <T> ResourceKey<Registry<T>> createRegistryKey(Identifier id) {
         return create(ROOT, id);
     }
 
-    public static <T> ResourceKey<T> create(ResourceKey<? extends Registry<T>> registry, Identifier id) {
+    public static <T> ResourceKey<T> create(ResourceKey<? extends Registry<? extends T>> registry, Identifier id) {
         return create(registry.identifier(), id);
     }
 

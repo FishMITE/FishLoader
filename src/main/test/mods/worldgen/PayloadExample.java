@@ -13,7 +13,7 @@ import org.moddedmite.fishloader.api.event.ModEvents;
 public record PayloadExample(int sequence) implements CustomPacketPayload {
     public static final Type<PayloadExample> TYPE = new Type<>(Identifier.parse("worldgen_example:ping"));
     public static final StreamCodec<RegistryFriendlyByteBuf, PayloadExample> CODEC =
-            StreamCodec.composite(ByteBufCodecs.VAR_INT, PayloadExample::sequence, PayloadExample::new);
+            StreamCodec.composite(ByteBufCodecs.IO_VAR_INT, PayloadExample::sequence, PayloadExample::new);
 
     public Type<PayloadExample> type() { return TYPE; }
 

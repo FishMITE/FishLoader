@@ -37,7 +37,7 @@ public final class WorldgenRegistries {
             this(noise,seaLevel,router,Optional.empty(),Optional.empty(),Optional.empty());
         }
     }
-    public record Biome(List<List<Identifier>> features, List<Identifier> carvers) {
+    public record Biome(List<List<Identifier>> features, List<Identifier> carvers) implements net.minecraft.world.level.biome.Biome {
         public Biome(List<List<Identifier>> features) { this(features,List.of()); }
         public Biome { carvers = List.copyOf(carvers); features = features.stream().map(List::copyOf).toList(); }
     }
@@ -86,7 +86,7 @@ public final class WorldgenRegistries {
             elements = List.copyOf(elements);
         }
     }
-    public record Structure(Identifier pool, Identifier processors, int depth, int step, String terrainAdaptation) {
+    public record Structure(Identifier pool, Identifier processors, int depth, int step, String terrainAdaptation) implements net.minecraft.world.level.levelgen.structure.Structure {
         public Structure(Identifier pool, Identifier processors, int depth, int step) {
             this(pool,processors,depth,step,"none");
         }

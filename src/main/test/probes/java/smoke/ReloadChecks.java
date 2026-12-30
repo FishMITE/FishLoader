@@ -89,6 +89,16 @@ final class ReloadChecks {
                 {"type":"fish:add_features","biomes":"example:plain","features":"example:ore","step":"raw_generation"}
                 """);
         HighwayResourceReload.open(owner, save);
+        var resistance = new net.minecraft.world.item.component.DamageResistant(
+                HighwayResourceReload.currentRegistries().getOrThrow(net.minecraft.tags.DamageTypeTags.IS_FIRE));
+        if (!resistance.isResistantTo(net.minecraft.DamageSource.inFire) || resistance.isResistantTo(net.minecraft.DamageSource.drown))
+            throw new AssertionError("Damage type tag did not select fire");
+        var resistantStack = new ItemStack(Item.stick);
+        ((net.minecraft.core.component.MutableDataComponentHolder)(Object) resistantStack)
+                .set(net.minecraft.core.component.DataComponents.DAMAGE_RESISTANT, resistance);
+        var copy = ItemStack.loadItemStackFromNBT(resistantStack.writeToNBT(new net.minecraft.NBTTagCompound()));
+        if (((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object) copy).canBeHurtBy(net.minecraft.DamageSource.inFire))
+            throw new AssertionError("Damage type tag lost on stack save");
         for (int i = 0; i <= 100; i++) {
             boolean added = (i % 2) == 0;
             if (i > 0) {
@@ -168,6 +178,11 @@ final class ReloadChecks {
                 {"type":"fish:add_spawns","structures":"#example:houses",
                  "spawners":{"type":"minecraft:pig","weight":4,"minCount":1,"maxCount":2}}
                 """);
+        reject(owner, "minecraft:worldgen/structure]: [example:post]");
+        var post = file(data, "example/worldgen/structure/post");
+        Files.writeString(post, """
+                {"processors":"example:paint","size":1,"start_pool":"example:start","step":0}
+                """);
         var box = new StructureIndex.Box(0,0,0,4,4,4);
         var index = new StructureIndex(List.of(new StructureIndex.Reference(Identifier.parse("example:post"), box, List.of(box))));
         var plain = Identifier.parse("example:plain");
@@ -192,6 +207,7 @@ final class ReloadChecks {
             throw new AssertionError("Structure or restart diagnostics " + diagnostics);
         Files.delete(structure);
         Files.delete(structureTag);
+        Files.delete(post);
         for (var path : hidden) Files.delete(path);
         Files.delete(zombie);
         Files.delete(shaped);

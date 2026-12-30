@@ -16,6 +16,6 @@ public record DamageResistantPredicate(Optional<CollectionPredicate<String>> typ
     @Override public DataComponentType<DamageResistant> componentType() { return DataComponents.DAMAGE_RESISTANT; }
 
     public boolean matches(DamageResistant value) {
-        return (types.isEmpty() || types.get().test(value.types(), Objects::equals));
+        return (types.isEmpty() || types.get().test(value.types().stream().map(h -> h.unwrapKey().orElseThrow().identifier().toString()).toList(), Objects::equals));
     }
 }

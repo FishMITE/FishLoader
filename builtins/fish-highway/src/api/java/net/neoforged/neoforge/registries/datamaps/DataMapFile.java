@@ -3,7 +3,7 @@ package net.neoforged.neoforge.registries.datamaps;
 import com.mojang.datafixers.util.Either;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.Codec;
-import com.mojang.serialization.DataResult;
+import net.minecraft.util.ExtraCodecs;
 import java.util.function.Function;
 import java.util.List;
 import java.util.Map;
@@ -26,10 +26,10 @@ public record DataMapFile<T, R>(
 
     public static <T, R> Codec<DataMapFile<T, R>> codec(ResourceKey<Registry<R>> registry, DataMapType<R, T> type) {
         if (!registry.equals(type.registryKey())) throw new IllegalArgumentException("Foreign data map " + type.id());
-        var key = Codec.either(TagKey.hashedCodec(registry), ResourceKey.codec(registry)
-                .validate(k -> k.identifier().getPath().isEmpty()
-                        ? DataResult.error(() -> "Empty data map target")
-                        : DataResult.success(k)));
+        Codec<Either<TagKey<R>, ResourceKey<R>>> key = ExtraCodecs.TAG_OR_ELEMENT_ID.xmap(
+                id -> id.tag() ? Either.left(TagKey.create(registry, id.id())) : Either.right(ResourceKey.create(registry, id.id())),
+                entry -> entry.map(tag -> new ExtraCodecs.TagOrElementLocation(tag.location(), true),
+                        resource -> new ExtraCodecs.TagOrElementLocation(resource.identifier(), false)));
         var value = ConditionalOps.createConditionalCodecWithConditions(DataMapEntry.codec(type));
         Codec<DataMapEntry.Removal<T, R>> removal = key.xmap(DataMapEntry.Removal::new, DataMapEntry.Removal::key);
         Codec<List<DataMapEntry.Removal<T, R>>> removals = removal.listOf();

@@ -30,9 +30,9 @@ public final class AddServerReloadListenersEvent extends SortedReloadListenerEve
     public ICondition.IContext getConditionContext() { return resources.getConditionContext(); }
 
     public static Map<Identifier, PreparableReloadListener> collect(ReloadableServerResources resources,
-            Set<Identifier> retained, PreparableReloadListener maps, Consumer<AddServerReloadListenersEvent> post, List<String> trace) {
+            Set<Identifier> retained, net.neoforged.neoforge.registries.DataMapLoader maps, Consumer<AddServerReloadListenersEvent> post, List<String> trace) {
         var event = new AddServerReloadListenersEvent(resources, retained);
-        event.addListener(DATA_MAPS, maps);
+        event.addRetainedListener(net.neoforged.neoforge.resource.NeoForgeReloadListeners.DATA_MAPS_KEY, maps);
         try { post.accept(event); }
         finally { event.closeRegistration(); }
         var order = event.sorted(DATA_MAPS);

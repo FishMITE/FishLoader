@@ -37,7 +37,7 @@ public final class FluidStack implements FluidInstance, MutableDataComponentHold
             : DataResult.error(() -> "Inconsistent fluid amount"),
             stack -> new Stored(FluidResource.of(stack), stack.getAmount()));
 
-    public static final StreamCodec<RegistryFriendlyByteBuf,FluidStack> OPTIONAL_STREAM_CODEC = StreamCodec.of((buf, value) -> {
+    public static final StreamCodec<RegistryFriendlyByteBuf,FluidStack> OPTIONAL_STREAM_CODEC = StreamCodec.ofChecked((buf, value) -> {
         buf.writeVarInt(value.getAmount());
         if (!value.isEmpty()) FluidResource.STREAM_CODEC.encode(buf, FluidResource.of(value));
     }, buf -> {
@@ -45,7 +45,7 @@ public final class FluidStack implements FluidInstance, MutableDataComponentHold
         if (amount < 0) throw new IOException("Negative fluid amount");
         return amount == 0 ? EMPTY : FluidResource.STREAM_CODEC.decode(buf).toStack(amount);
     });
-    public static final StreamCodec<RegistryFriendlyByteBuf,FluidStack> STREAM_CODEC = StreamCodec.of((buf, value) -> {
+    public static final StreamCodec<RegistryFriendlyByteBuf,FluidStack> STREAM_CODEC = StreamCodec.ofChecked((buf, value) -> {
         if (value.isEmpty()) throw new IOException("Empty FluidStack");
         OPTIONAL_STREAM_CODEC.encode(buf, value);
     }, buf -> {

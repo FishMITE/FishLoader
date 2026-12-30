@@ -27,7 +27,8 @@ class LaunchTest {
                 "mod=event_peer bus=game", "mod=highway_example bus=mod", "CONDITIONAL_DATA_VERIFIED peer=true");
         var reports = dir.resolve("debug/conditions");
         assertTrue(Files.readString(reports.resolve("applied.json")).contains("example:spell_registered"));
-        assertTrue(Files.readString(reports.resolve("skipped.json")).contains("event_peer"));
+        assertFalse(Files.readString(reports.resolve("skipped.json")).contains("example:without_peer"),
+                "Tag files do not participate in condition filtering");
         assertTrue(Files.readString(reports.resolve("dependencies.json")).contains("#minecraft:item example:peer"));
         assertEquals("[]", Files.readString(reports.resolve("errors.json")));
     }
@@ -221,7 +222,7 @@ class LaunchTest {
         }
         run(dir.resolve("tags"), classpath("client"), Map.of("minecraft.path", GAME,
                 "fabric.addMods", FIXTURES.resolve("tag-change"), "probe.otherTags", true),
-                "smoke.HighwayNetworkProbe", "client", dir.toString()).expect("Highway rejected incompatible tags");
+                "smoke.HighwayNetworkProbe", "client", dir.toString()).expect("Highway accepted different bootstrap tags");
         run(dir.resolve("colors"), classpath("client"), Map.of("minecraft.path", GAME, "probe.otherColors", true),
                 "smoke.HighwayNetworkProbe", "client", dir.toString()).expect("Highway rejected incompatible state definition");
         run(dir.resolve("mismatch"), classpath("client"), Map.of("minecraft.path", GAME, "probe.extraField", true),

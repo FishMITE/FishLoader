@@ -72,19 +72,15 @@ class ArgumentsAndProtocolTest {
             TagKey.create(ORES_KEY, Identifier.parse("mite:metals"));
 
     private static HolderLookup.Provider testRegistries() {
-        var ores = new MappedRegistry<String>(ORES_KEY) {
-            void bind(Map<TagKey<String>, Set<net.minecraft.core.Holder.Reference<String>>> tags) {
-                this.bindTags(tags);
-            }
-        };
+        var ores = new MappedRegistry<String>(ORES_KEY);
         Registry.register(ores, "minecraft:iron_ore", "iron_ore");
         Registry.register(ores, "mite:copper_ore", "copper_ore");
         Registry.register(ores, "mite:mithril_ore", "mithril_ore");
-        ores.freeze();
-        ores.bind(Map.of(TAG_METALS, Set.of(
-                ores.getHolder(Identifier.parse("minecraft:iron_ore")).orElseThrow(),
-                ores.getHolder(Identifier.parse("mite:copper_ore")).orElseThrow()
+        ores.bindTags(Map.of(TAG_METALS, java.util.List.of(
+                ores.get(Identifier.parse("minecraft:iron_ore")).orElseThrow(),
+                ores.get(Identifier.parse("mite:copper_ore")).orElseThrow()
         )));
+        ores.freeze();
         return HolderLookup.Provider.create(ores);
     }
 
@@ -274,7 +270,7 @@ class ArgumentsAndProtocolTest {
             d.register(Commands.literal("ore")
                     .then(Commands.argument("target", ResourceOrTagArgument.resourceOrTag(ORES_KEY))
                             .executes(ctx -> {
-                                capturedTagOrRes.set(ResourceOrTagArgument.getResourceOrTag(ctx, "target"));
+                                capturedTagOrRes.set(ResourceOrTagArgument.getResourceOrTag(ctx, "target", ORES_KEY));
                                 return 1;
                             })));
         });
@@ -302,8 +298,10 @@ class ArgumentsAndProtocolTest {
         // ResourceOrTag parses both #tag and single element
         assertEquals(OptionalInt.of(1), commands.tryPerformPrefixedCommand(op, "/ore #mite:metals"));
         assertEquals("#mite:metals", capturedTagOrRes.get().asPrintable());
-        assertTrue(capturedTagOrRes.get().test(registries.registryOrThrow(ORES_KEY).getHolder(Identifier.parse("mite:copper_ore")).orElseThrow()));
-        assertFalse(capturedTagOrRes.get().test(registries.registryOrThrow(ORES_KEY).getHolder(Identifier.parse("mite:mithril_ore")).orElseThrow()));
+        assertTrue(capturedTagOrRes.get().cast(ORES_KEY).isPresent());
+        assertTrue(capturedTagOrRes.get().cast(ResourceKey.createRegistryKey(Identifier.parse("other:ores"))).isEmpty());
+        assertTrue(capturedTagOrRes.get().test(registries.registryOrThrow(ORES_KEY).get(Identifier.parse("mite:copper_ore")).orElseThrow()));
+        assertFalse(capturedTagOrRes.get().test(registries.registryOrThrow(ORES_KEY).get(Identifier.parse("mite:mithril_ore")).orElseThrow()));
 
         assertEquals(OptionalInt.of(1), commands.tryPerformPrefixedCommand(op, "/ore mite:mithril_ore"));
         assertEquals("mite:mithril_ore", capturedTagOrRes.get().asPrintable());
@@ -426,7 +424,7 @@ class ArgumentsAndProtocolTest {
                 RangeArgument.Ints.INSTANCE,
                 RangeArgument.Floats.INSTANCE,
                 new ResourceArgument<>(ORES_KEY),
-                new ResourceOrTagArgument<>(ORES_KEY),
+                new ResourceOrTagArgument(ORES_KEY),
                 RotationArgument.INSTANCE,
                 new Vec2Argument(false),
                 new Vec3Argument(true)
@@ -436,7 +434,12 @@ class ArgumentsAndProtocolTest {
             SerializableArgumentTypes.STREAM_CODEC.encode(StreamCodec.IO.writing(new DataOutputStream(out)), arg);
             SerializableArgument<?> decoded = SerializableArgumentTypes.STREAM_CODEC.decode(
                     StreamCodec.IO.reading(new DataInputStream(new ByteArrayInputStream(out.toByteArray()))));
-            assertEquals(arg, decoded);
+            if (arg instanceof ResourceOrTagArgument) {
+                var encoded = new ByteArrayOutputStream();
+                SerializableArgumentTypes.STREAM_CODEC.encode(StreamCodec.IO.writing(new DataOutputStream(encoded)), decoded);
+                assertArrayEquals(out.toByteArray(), encoded.toByteArray());
+                assertInstanceOf(ResourceOrTagArgument.class, decoded);
+            } else assertEquals(arg, decoded);
         }
     }
 }

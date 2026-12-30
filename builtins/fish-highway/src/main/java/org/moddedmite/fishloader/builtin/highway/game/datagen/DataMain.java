@@ -57,14 +57,14 @@ public final class DataMain {
             buses.put(id, bus);
             bus.post(new GatherDataRegistryEntriesEvent(id, registryState.view(id)));
         }
-        var lookup = registryState.build();
+        var lookup = registryState.build(files.registrationLookup());
         var lookupFuture = CompletableFuture.completedFuture(lookup);
 
         for (var entry : mods.values()) {
             String id = entry.modId();
             if (mod != null && !mod.equals(id)) continue;
             var bus = buses.get(id);
-            var modOutput = new PackOutput(rootOutput.root(), id);
+            var modOutput = rootOutput.withModId(id);
             if (server) {
                 if (registryState.hasEntries(id)) {
                     generator.addProvider(id + "/server", registryState.createProvider(id, modOutput, lookupFuture));

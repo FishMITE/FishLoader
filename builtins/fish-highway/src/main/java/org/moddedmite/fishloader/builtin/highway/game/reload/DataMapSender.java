@@ -1,6 +1,5 @@
 package org.moddedmite.fishloader.builtin.highway.game.reload;
 
-import net.minecraft.Packet250CustomPayload;
 import net.minecraft.ServerPlayer;
 import net.minecraft.TcpConnection;
 import net.minecraft.server.MinecraftServer;
@@ -24,13 +23,12 @@ public final class DataMapSender {
 
     private static void enqueue(ServerPlayer player) {
         if (player.playerNetServerHandler == null) return;
-        if (!(player.playerNetServerHandler.netManager instanceof TcpConnection)) return;
-        if (ReloadSync.start(player.playerNetServerHandler.netManager)) return;
-        var sender = (org.moddedmite.fishloader.builtin.highway.api.BuiltinPayloadSender) player.playerNetServerHandler.netManager;
-        DataMapSync.frames(HighwayResourceReload.snapshot(), bytes -> {
-            if (!sender.highway$sendBuiltin(DataMapSync.CHANNEL, bytes))
-                player.playerNetServerHandler.sendPacketToPlayer(new Packet250CustomPayload(DataMapSync.CHANNEL, bytes));
-        });
+        var network = player.playerNetServerHandler.netManager;
+        if (network instanceof TcpConnection) {
+            if (!ReloadSync.start(network)) player.playerNetServerHandler.kickPlayerFromServer("Missing Fish reload channel");
+        } else if (network instanceof net.minecraft.MemoryConnection) {
+            network.addToSendQueue(new net.minecraft.Packet250CustomPayload("fish:local_tags", new byte[0]));
+        }
     }
 
     static void broadcast() {

@@ -75,7 +75,7 @@ public abstract sealed class GatherDataEvent extends net.neoforged.bus.api.Event
             super(generator, mod, mod + "/server", output, lookup, validate);
         }
         public Server(DataGenerator generator, String mod, HolderLookup.Provider lookup) {
-            this(generator, mod, new PackOutput(generator.getPackOutput().root(), mod), lookup, false);
+            this(generator, mod, generator.getPackOutput().withModId(mod), lookup, false);
         }
     }
 
@@ -84,7 +84,7 @@ public abstract sealed class GatherDataEvent extends net.neoforged.bus.api.Event
             super(generator, mod, mod + "/client", output, lookup, validate);
         }
         public Client(DataGenerator generator, String mod, HolderLookup.Provider lookup) {
-            this(generator, mod, new PackOutput(generator.getPackOutput().root(), mod), lookup, false);
+            this(generator, mod, generator.getPackOutput().withModId(mod), lookup, false);
         }
     }
 }

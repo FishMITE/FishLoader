@@ -55,21 +55,28 @@ final class MigrationRecords {
         if (tag.hasNoTags()) return;
         field(tag, "id", ITEM);
         var item = Item.itemsList[ItemStackSerialization.readId(tag)];
-        if (tag.getTag("tag") instanceof NBTTagCompound root && root.hasKey(BlockItemState.TAG)) {
-            if (!(item instanceof ItemBlock form) || !(root.getTag(BlockItemState.TAG) instanceof NBTTagCompound record))
-                throw new RegistrySerializationException("Invalid carried block state");
-            var selected = new java.util.HashSet<String>();
-            for (var property : BlockItemState.properties(form.getBlock())) selected.add(property.getName());
-            var old = StoredState.read(record);
-            var next = plan.transform(old, selected);
-            if (!next.equals(old)) changes++;
-            root.setCompoundTag(BlockItemState.TAG, next.write());
-            BlockItemState.decode(BlockState.of(form.getBlock(), 0), root);
-        }
+        if (tag.getTag("components") instanceof NBTTagCompound patch && patch.hasKey("minecraft:block_state"))
+            carriedState(item, patch, "minecraft:block_state");
+        if (tag.getTag("tag") instanceof NBTTagCompound root && root.hasKey(BlockItemState.TAG))
+            carriedState(item, root, BlockItemState.TAG);
         if (item instanceof ItemMonsterPlacer) {
             field(tag, "subtype", ENTITY_TYPE);
             SpawnSerialization.entitySlot(tag.getString("subtype"));
         }
+    }
+
+    private void carriedState(Item item, NBTTagCompound container, String key) {
+        if (!(item instanceof ItemBlock form) || !(container.getTag(key) instanceof NBTTagCompound record))
+            throw new RegistrySerializationException("Invalid carried block state");
+        var selected = new java.util.HashSet<String>();
+        for (var property : BlockItemState.properties(form.getBlock())) selected.add(property.getName());
+        var old = StoredState.read(record);
+        var next = plan.transform(old, selected);
+        if (!next.equals(old)) changes++;
+        var projection = new NBTTagCompound();
+        projection.setCompoundTag(BlockItemState.TAG, next.write());
+        BlockItemState.decode(BlockState.of(form.getBlock(), 0), projection);
+        container.setCompoundTag(key, next.write());
     }
 
     void player(NBTTagCompound tag) {

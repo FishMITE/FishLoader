@@ -1316,9 +1316,9 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         var direct = new net.minecraft.world.item.crafting.CraftingRecipe(definition);
         var combined = IntersectionIngredient.of(direct.slots()[0], Ingredient.of(Item.writableBook));
         bytes.reset();
-        Ingredient.STREAM_CODEC.encode(new net.minecraft.network.RegistryFriendlyByteBuf(
+        Ingredient.CONTENTS_STREAM_CODEC.encode(new net.minecraft.network.RegistryFriendlyByteBuf(
                 new java.io.DataOutputStream(bytes), lookup), combined);
-        var received = Ingredient.STREAM_CODEC.decode(new net.minecraft.network.RegistryFriendlyByteBuf(
+        var received = Ingredient.CONTENTS_STREAM_CODEC.decode(new net.minecraft.network.RegistryFriendlyByteBuf(
                 new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes.toByteArray())), lookup));
         check(received.test(book) && !received.test(new ItemStack(Item.writableBook)), "direct nested component ingredient");
 

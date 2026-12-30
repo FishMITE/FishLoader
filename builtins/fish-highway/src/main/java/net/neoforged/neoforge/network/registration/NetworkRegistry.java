@@ -138,7 +138,7 @@ public final class NetworkRegistry {
             if (common) validate(entries, id);
             Objects.requireNonNull(codec);
             // Present only a stream view before the registry layout has been exchanged.
-            StreamCodec<RegistryFriendlyByteBuf, T> plain = StreamCodec.of(
+            StreamCodec<RegistryFriendlyByteBuf, T> plain = StreamCodec.ofChecked(
                     (buf, value) -> codec.encode(new net.minecraft.network.FriendlyByteBuf(buf.output()), value),
                     buf -> codec.decode(new net.minecraft.network.FriendlyByteBuf(buf.input())));
             if (common) add(type, codec, version, optional, policy, large, direction, server, receiver);

@@ -185,14 +185,14 @@ public interface IItemExtension {
     default boolean supportsEnchantment(ItemStack stack, EnchantmentDefinition enchantment) {
         var registry = net.minecraft.core.registries.BuiltInRegistries.ITEM;
         var key = registry.getKey(stack.getItem());
-        return key != null && enchantment.supportedItems().contains(registry, key);
+        return key != null && enchantment.supportedItems().contains(registry.wrapAsHolder(stack.getItem()));
     }
 
     default boolean isPrimaryItemFor(ItemStack stack, EnchantmentDefinition enchantment) {
         var registry = net.minecraft.core.registries.BuiltInRegistries.ITEM;
         var key = registry.getKey(stack.getItem());
         return key != null && supportsEnchantment(stack, enchantment)
-                && enchantment.primaryItems().map(items -> items.contains(registry, key)).orElse(true);
+                && enchantment.primaryItems().map(items -> items.contains(registry.wrapAsHolder(stack.getItem()))).orElse(true);
     }
 
     /** Effective values are queried without changing the serialized enchantments. */
@@ -211,7 +211,7 @@ public interface IItemExtension {
     default int applyEnchantments(ItemStack stack, Enchantment enchantment, int level) { return level; }
 
     default boolean isCombineRepairable(ItemStack stack) {
-        return stack.has(REPAIRABLE) ? !stack.get(REPAIRABLE).items().isEmpty() : ((Item)this).isRepairable();
+        return stack.has(REPAIRABLE) ? stack.get(REPAIRABLE).items().size() != 0 : ((Item)this).isRepairable();
     }
     default int getRepairCost(ItemStack stack) {
         Integer cost = stack.get(REPAIR_COST);
@@ -253,7 +253,7 @@ public interface IItemExtension {
 
     default boolean isRepairMaterial(MiteRules.Repair context, boolean allowed) {
         var materials = context.base().get(REPAIRABLE);
-        return materials == null ? allowed : materials.matches(context.ingredient());
+        return materials == null ? allowed : materials.isValidRepairItem(context.ingredient());
     }
     default boolean canCombineForRepair(MiteRules.Repair context, boolean allowed) { return allowed; }
     default boolean meetsRepairSkills(MiteRules.Repair context, boolean allowed) { return allowed; }

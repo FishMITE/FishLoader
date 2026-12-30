@@ -70,7 +70,7 @@ public class Timeline {
     public static void validateRegistry(Registry<Timeline> timelines, Map<ResourceKey<?>, Exception> loadingErrors) {
         Multimap<Holder<WorldClock>, ResourceKey<ClockTimeMarker>> timeMarkersByClock = HashMultimap.create();
         timelines.keySet().forEach(id -> {
-            var timeline = timelines.getHolder(id).orElseThrow();
+            var timeline = timelines.get(id).orElseThrow();
             Holder<WorldClock> clock = timeline.value().clock();
 
             for (ResourceKey<ClockTimeMarker> timeMarker : timeline.value().timeMarkers.keySet()) {

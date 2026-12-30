@@ -1,24 +1,77 @@
+/*
+ * Copyright (c) Forge Development LLC and contributors
+ * SPDX-License-Identifier: LGPL-2.1-only
+ */
+
 package net.neoforged.neoforge.registries.holdersets;
 
-import net.minecraft.core.*;
-import java.util.*;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.StreamCodec;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.codec.HolderSetCodec;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.resources.ResourceKey;
 
-public final class OrHolderSet<T> extends CompositeHolderSet<T> {
-    public OrHolderSet(List<HolderSet<T>> values) { super(values); }
-    @SafeVarargs public OrHolderSet(HolderSet<T>... values) { this(List.of(values)); }
-    public List<Holder<T>> contents() { return combine(false); }
-    public HolderSetType type() { return TYPE; }
-    public static final HolderSetType TYPE = new HolderSetType() {
-        public <T> MapCodec<OrHolderSet<T>> makeCodec(Registry<T> registry, Codec<HolderSet<T>> nested) {
-            return nested.listOf().fieldOf("values").xmap(values -> new OrHolderSet<T>(values), OrHolderSet::values);
+/**
+ * <p>Holderset that represents a union of other holdersets. Json format:</p>
+ *
+ * <pre>
+ * {
+ *   "type": "neoforge:or",
+ *   "values":
+ *   [
+ *      // list of sub-holdersets (strings, lists, or objects)
+ *   ]
+ * }
+ * </pre>
+ */
+public class OrHolderSet<T> extends CompositeHolderSet<T> {
+    public OrHolderSet(List<HolderSet<T>> values) {
+        super(values);
+    }
+
+    @SafeVarargs
+    public OrHolderSet(HolderSet<T>... values) {
+        this(List.of(values));
+    }
+
+    @Override
+    public HolderSetType type() {
+        return OrHolderSet.TYPE;
+    }
+
+    @Override
+    protected Set<Holder<T>> createSet() {
+        return this.getComponents().stream().flatMap(HolderSet::stream).collect(Collectors.toSet());
+    }
+
+    @Override
+    public String toString() {
+        return "OrSet[" + this.getComponents() + "]";
+    }
+
+    public static final Type TYPE = new Type();
+
+    public static class Type implements HolderSetType {
+        @Override
+        public <T> MapCodec<? extends ICustomHolderSet<T>> makeCodec(ResourceKey<? extends Registry<T>> registryKey, Codec<Holder<T>> holderCodec, boolean forceList) {
+            return HolderSetCodec.create(registryKey, holderCodec, forceList)
+                    .listOf()
+                    .xmap(OrHolderSet::new, CompositeHolderSet::homogenize)
+                    .fieldOf("values");
         }
-        public <T> StreamCodec<RegistryFriendlyByteBuf, OrHolderSet<T>> makeStreamCodec(
-                Registry<T> registry, StreamCodec<RegistryFriendlyByteBuf, HolderSet<T>> nested) {
-            return net.minecraft.network.codec.ByteBufCodecs.list(nested, 65536).map(OrHolderSet::new, OrHolderSet::values);
+
+        @Override
+        public <T> StreamCodec<RegistryFriendlyByteBuf, ? extends ICustomHolderSet<T>> makeStreamCodec(ResourceKey<? extends Registry<T>> registryKey) {
+            return ByteBufCodecs.list(ByteBufCodecs.holderSet(registryKey), 65536)
+                    .map(OrHolderSet::new, CompositeHolderSet::getComponents);
         }
-    };
+    }
 }

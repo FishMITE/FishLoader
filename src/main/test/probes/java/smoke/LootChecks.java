@@ -310,7 +310,7 @@ final class LootChecks {
         var copperTag = net.minecraft.tags.TagKey.create(Registries.ITEM, Identifier.parse("mite:ingots/copper"));
         var expandTable = LootTable.lootTable()
                 .withPool(net.minecraft.world.level.storage.loot.LootPool.lootPool()
-                        .add(net.minecraft.world.level.storage.loot.entries.TagEntry.expandTag(copperTag)
+                        .add(net.minecraft.world.level.storage.loot.entries.TagEntry.expandTag(net.minecraft.core.registries.BuiltInRegistries.ITEM.getOrThrow(copperTag))
                                 .apply(SetItemCountFunction.setCount(ConstantValue.exactly(3)))))
                 .build();
         var expanded = expandTable.getRandomItems(ctx);

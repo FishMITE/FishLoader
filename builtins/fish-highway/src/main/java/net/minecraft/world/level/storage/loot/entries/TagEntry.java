@@ -1,69 +1,80 @@
 package net.minecraft.world.level.storage.loot.entries;
 
-import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import java.util.*;
+import java.util.Optional;
 import java.util.function.Consumer;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.core.registries.codec.RegistryCodecs;
 import net.minecraft.Item;
 import net.minecraft.ItemStack;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.storage.loot.LootContext;
-import net.minecraft.world.level.storage.loot.LootRegistries;
 import net.minecraft.world.level.storage.loot.functions.LootItemFunction;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 
-public final class TagEntry extends LootPoolSingletonContainer {
-    public static final MapCodec<TagEntry> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
-            TagKey.codec(Registries.ITEM).fieldOf("name").forGetter(e -> e.tag),
-            Codec.BOOL.fieldOf("expand").forGetter(e -> e.expand)
-    ).and(singletonFields(i)).apply(i, TagEntry::new));
+public class TagEntry extends ExpandableContainerBase {
+    public static final MapCodec<TagEntry> MAP_CODEC = RecordCodecBuilder.mapCodec(
+        i -> i.group(RegistryCodecs.holderSet(Registries.ITEM).fieldOf("items").forGetter(e -> e.tag)).and(expandableFields(i)).apply(i, TagEntry::new)
+    );
+    private final HolderSet<Item> tag;
 
-    private final TagKey<Item> tag;
-    private final boolean expand;
-
-    private TagEntry(TagKey<Item> tag, boolean expand, int weight, int quality,
-                     List<LootItemCondition> conditions, List<LootItemFunction> functions) {
-        super(weight, quality, conditions, functions);
+    private TagEntry(
+        HolderSet<Item> tag,
+        boolean expand,
+        int weight,
+        int quality,
+        java.util.List<LootItemCondition> condition,
+        java.util.List<LootItemFunction> modifier
+    ) {
+        super(expand, weight, quality, condition, modifier);
         this.tag = tag;
-        this.expand = expand;
-    }
-
-    public TagKey<Item> tag() { return tag; }
-
-    @Override
-    public void createItemStack(Consumer<ItemStack> output, LootContext context) {
-        BuiltInRegistries.ITEM.getTag(tag).ifPresent(set -> {
-            for (var holder : set) output.accept(new ItemStack(holder.value()));
-        });
     }
 
     @Override
-    public boolean expand(LootContext context, Consumer<LootPoolEntry> output) {
-        if (!expand) return super.expand(context, output);
-        if (!canRun(context)) return false;
-        var tagOpt = BuiltInRegistries.ITEM.getTag(tag);
-        if (tagOpt.isEmpty()) return false;
-        for (var holder : tagOpt.get()) {
-            output.accept(new EntryBase() {
+    public MapCodec<TagEntry> codec() {
+        return MAP_CODEC;
+    }
+
+    @Override
+    protected boolean addExpandedEntries(Consumer<LootPoolEntry> output) {
+        for (final Holder<Item> item : this.tag) {
+            output.accept(new LootPoolSingletonContainer.EntryBase() {
                 @Override
-                public void createItemStack(Consumer<ItemStack> itemOut, LootContext ctx) {
-                    decorateOutput(itemOut, ctx).accept(new ItemStack(holder.value()));
+                public void createItemStack(Consumer<ItemStack> output, LootContext context) {
+                    decorateOutput(output, context).accept(new ItemStack(item.value()));
                 }
             });
         }
+
         return true;
     }
 
-    @Override public LootPoolEntryType getType() { return LootRegistries.TAG; }
-
-    public static LootPoolSingletonContainer.Builder<?> tagContents(TagKey<Item> tag) {
-        return simpleBuilder((w, q, c, f) -> new TagEntry(tag, false, w, q, c, f));
+    @Override
+    protected boolean addUnexpandedEntry(Consumer<LootPoolEntry> output) {
+        output.accept(new LootPoolSingletonContainer.EntryBase() {
+            @Override
+            public void createItemStack(Consumer<ItemStack> output, LootContext context) {
+                TagEntry.this.createItemStack(decorateOutput(output, context), context);
+            }
+        });
+        return true;
     }
 
-    public static LootPoolSingletonContainer.Builder<?> expandTag(TagKey<Item> tag) {
-        return simpleBuilder((w, q, c, f) -> new TagEntry(tag, true, w, q, c, f));
+    @Override public LootPoolEntryType getType() {
+        return net.minecraft.world.level.storage.loot.LootRegistries.TAG;
+    }
+
+    @Override protected void createItemStack(Consumer<ItemStack> output, LootContext context) {
+        tag.forEach(item -> output.accept(new ItemStack(item.value())));
+    }
+
+    public static LootPoolSingletonContainer.Builder<?> tagContents(HolderSet<Item> tag) {
+        return simpleBuilder((weight, quality, conditions, functions) -> new TagEntry(tag, false, weight, quality, conditions, functions));
+    }
+
+    public static LootPoolSingletonContainer.Builder<?> expandTag(HolderSet<Item> tag) {
+        return simpleBuilder((weight, quality, conditions, functions) -> new TagEntry(tag, true, weight, quality, conditions, functions));
     }
 }

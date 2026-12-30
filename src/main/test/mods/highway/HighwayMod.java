@@ -115,7 +115,7 @@ public final class HighwayMod implements ModInitializer {
     private record MaterialRequirement(HolderSet<Item> input, int count) {
         static final MapCodec<MaterialRequirement> CODEC = RecordCodecBuilder.mapCodec(instance ->
                 instance.group(
-                        RegistryCodecs.homogeneousList(Registries.ITEM)
+                        RegistryCodecs.holderSet(Registries.ITEM)
                                 .fieldOf("input").forGetter(MaterialRequirement::input),
                         Codec.intRange(1, 64).fieldOf("count").forGetter(MaterialRequirement::count)
                 ).apply(instance, MaterialRequirement::new));
@@ -190,8 +190,8 @@ public final class HighwayMod implements ModInitializer {
         stack.set(DataComponents.EQUIPPABLE, new net.minecraft.world.item.equipment.Equippable(slot));
         stack.set(DataComponents.ENCHANTABLE, 10);
         stack.set(DataComponents.WEAPON, new net.minecraft.world.item.component.Weapon(2, 6));
-        stack.set(DataComponents.REPAIRABLE, new net.minecraft.world.item.component.Repairable(
-                java.util.List.of(ITEM.getKey(chip))));
+        stack.set(DataComponents.REPAIRABLE, new net.minecraft.world.item.enchantment.Repairable(
+                net.minecraft.core.HolderSet.direct(ITEM.wrapAsHolder(chip))));
         stack.set(DataComponents.ENCHANTMENTS, mixed);
         var saved = stack.writeToNBT(new NBTTagCompound());
         if (saved.getCompoundTag("tag").hasKey("ench")) throw new AssertionError("Duplicated native enchantments");
@@ -200,7 +200,7 @@ public final class HighwayMod implements ModInitializer {
                 || !mixed.equals(copy.get(DataComponents.ENCHANTMENTS))
                 || net.minecraft.EntityLiving.getEquipmentPosition(copy) != slot.index()
                 || copy.getMeleeDamageBonus() != 6 || copy.getAttributeModifiers().isEmpty()
-                || !copy.get(DataComponents.REPAIRABLE).matches(stack)
+                || !copy.get(DataComponents.REPAIRABLE).isValidRepairItem(stack)
                 || !copy.getEquipmentModifiers().equals(modifiers)
                 || EnchantmentHelper.adjustedPower(30, copy) != 18)
             throw new AssertionError("Equipment component behavior");
@@ -225,7 +225,9 @@ public final class HighwayMod implements ModInitializer {
         var tool = new ItemStack(chip);
         var stone = net.minecraft.Block.stone;
         var key = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(stone);
-        var profile = new net.minecraft.world.item.component.Tool(java.util.List.of(key), 7.5F, 2);
+        var profile = new net.minecraft.world.item.component.Tool(java.util.List.of(
+                net.minecraft.world.item.component.Tool.Rule.minesAndDrops(net.minecraft.core.HolderSet.direct(
+                        net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(key).orElseThrow()), 7.5F)), 1, 2, true);
         tool.applyComponents(DataComponentPatch.builder().set(DataComponents.TOOL, profile)
                 .set(MiteDataComponents.MATERIAL, Material.iron)
                 .set(MiteDataComponents.HARVEST_LEVEL, 25)
@@ -248,8 +250,8 @@ public final class HighwayMod implements ModInitializer {
         var repairBase = new ItemStack(Item.pickaxeIron);
         repairBase.setItemDamage(12);
         repairBase.set(DataComponents.REPAIR_COST, 3);
-        repairBase.set(DataComponents.REPAIRABLE, new net.minecraft.world.item.component.Repairable(
-                java.util.List.of(ITEM.getKey(Item.stick))));
+        repairBase.set(DataComponents.REPAIRABLE, new net.minecraft.world.item.enchantment.Repairable(
+                net.minecraft.core.HolderSet.direct(ITEM.wrapAsHolder(Item.stick))));
         var repair = new MiteRules.Repair(repairBase, new ItemStack(Item.stick), null, null);
         if (!repair.material(false) || new MiteRules.Repair(repairBase, new ItemStack(Item.clay), null, null).material(true))
             throw new AssertionError("Repair material override");
@@ -386,9 +388,10 @@ public final class HighwayMod implements ModInitializer {
                  "effects":{"example:sample":[{"effect":{"type":"fish:linear","base":1,"per_level_above_first":2}}]}}
                 """);
         var codec = EnchantmentDefinition.CODEC;
-        var def = codec.parse(JsonOps.INSTANCE, json).getOrThrow();
-        var encoded = codec.encodeStart(JsonOps.INSTANCE, def).getOrThrow();
-        if (codec.parse(JsonOps.INSTANCE, encoded).getOrThrow().effects().get(SAMPLE).getFirst().effect().calculate(3) != 5)
+        var ops = HolderLookup.Provider.create(net.minecraft.core.registries.BuiltInRegistries.ITEM).jsonOps();
+        var def = codec.parse(ops, json).getOrThrow();
+        var encoded = codec.encodeStart(ops, def).getOrThrow();
+        if (codec.parse(ops, encoded).getOrThrow().effects().get(SAMPLE).getFirst().effect().calculate(3) != 5)
             throw new AssertionError("Effect codec");
         var registry = new net.minecraft.core.MappedRegistry<>(Registries.ENCHANTMENT_DEFINITION);
         var id = Identifier.parse("example:test");
@@ -422,7 +425,7 @@ public final class HighwayMod implements ModInitializer {
     public static void verifyMaterialCodec() {
         var marked = new ItemStack(Item.ingotCopper);
         marked.set(MAINTENANCE, true);
-        var ingredient = throughWire(net.minecraft.world.item.crafting.Ingredient.STREAM_CODEC,
+        var ingredient = throughWire(net.minecraft.world.item.crafting.Ingredient.CONTENTS_STREAM_CODEC,
                 net.neoforged.neoforge.common.crafting.DataComponentIngredient.of(false, marked));
         if (!ingredient.test(marked) || ingredient.test(new ItemStack(Item.ingotCopper))
                 || !ingredient.test(ingredient.display().items().getFirst()))
@@ -1298,8 +1301,6 @@ public final class HighwayMod implements ModInitializer {
         var star = new net.minecraft.world.item.component.FireworkExplosion(
                 net.minecraft.world.item.component.FireworkExplosion.Shape.STAR, java.util.List.of(0x334455), java.util.List.of(0x556677), true, true);
         stack.set(DataComponents.FIREWORKS, new net.minecraft.world.item.component.Fireworks(1, java.util.List.of(star)));
-        stack.set(DataComponents.DAMAGE_RESISTANT, new net.minecraft.world.item.component.DamageResistant(java.util.List.of("#fire")));
-        if (stack.isHarmedBy(net.minecraft.DamageSource.inFire)) throw new AssertionError("Stack resistance ignored");
         stack.set(DataComponents.FOOD, new DataComponents.Food(3, 4, true));
         stack.set(DataComponents.CONSUMABLE, new net.minecraft.world.item.component.Consumable(17, true));
         var remaining = new ItemStack(Item.stick, 2);

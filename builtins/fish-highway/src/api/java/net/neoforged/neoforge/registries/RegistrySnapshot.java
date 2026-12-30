@@ -25,7 +25,7 @@ public record RegistrySnapshot(List<Identifier> names, Map<Identifier, Identifie
 
     public static RegistrySnapshot capture(MappedRegistry<?> registry) {
         var names = new ArrayList<Identifier>();
-        for (int i = 0; i < registry.size(); i++) names.add(registry.getHolder(i).orElseThrow().key().identifier());
+        for (int i = 0; i < registry.size(); i++) names.add(registry.get(i).orElseThrow().key().identifier());
         return new RegistrySnapshot(names, registry.aliases());
     }
 
@@ -43,7 +43,7 @@ public record RegistrySnapshot(List<Identifier> names, Map<Identifier, Identifie
         return count;
     }
 
-    public static final StreamCodec<FriendlyByteBuf, RegistrySnapshot> STREAM_CODEC = StreamCodec.of((buf, snapshot) -> {
+    public static final StreamCodec<FriendlyByteBuf, RegistrySnapshot> STREAM_CODEC = StreamCodec.ofChecked((buf, snapshot) -> {
         buf.writeVarInt(snapshot.names.size());
         for (var id : snapshot.names) buf.writeIdentifier(id);
         buf.writeVarInt(snapshot.aliases.size());

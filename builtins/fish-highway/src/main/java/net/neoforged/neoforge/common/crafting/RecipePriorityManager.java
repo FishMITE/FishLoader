@@ -17,7 +17,7 @@ public record RecipePriorityManager(Map<Identifier,Integer> getRecipePriorities)
         var values = new TreeMap<Identifier,Integer>();
         for (var resource : resources.getResourceStack(FILE)) {
             try {
-                var json = resource.readJson();
+                var json = net.minecraft.util.StrictJsonParser.parse(resource.readAllAsString()).getAsJsonObject();
                 if (json.has("replace") && json.get("replace").getAsBoolean()) values.clear();
                 for (var entry : json.getAsJsonObject("entries").entrySet()) {
                     var number = entry.getValue().getAsJsonPrimitive();

@@ -107,7 +107,8 @@ public final class ExampleData implements DataEntrypoint {
                                         .setRolls(ConstantValue.exactly(1.0F))
                                         .add(NestedLootTable.lootTableReference(lootKey))
                                         .when(BlockMetadataCondition.hasMetadata(0))
-                                        .when(MatchTool.toolMatches(ItemPredicate.item().of(Identifier.parse("stick"))))
+                                        .when(MatchTool.toolMatches(ItemPredicate.item().of(net.minecraft.core.HolderSet.direct(
+                                                provider.getOrThrow(ResourceKey.create(net.minecraft.core.registries.Registries.ITEM, Identifier.parse("stick")))))))
                                         .when(ExplosionCondition.survivesExplosion())));
                             }
                         }, LootContextParamSets.BLOCK),
@@ -126,10 +127,10 @@ public final class ExampleData implements DataEntrypoint {
                         }, LootContextParamSets.ENTITY)
                 ),
                 event.registries()));
-        event.addProvider((out, lookup) -> new ItemTagsProvider<Object>(out, lookup) {
+        event.addProvider((out, lookup) -> new ItemTagsProvider(out, lookup) {
             protected void addTags(HolderLookup.Provider provider) {
-                tag(peer).withConditions(installed, spell).add(token);
-                tag(ExampleContent.COPPER).addTag(TagKey.create(
+                tag(TagKey.create(registryKey, peer)).addOptional(ResourceKey.create(registryKey, token));
+                tag(TagKey.create(registryKey, ExampleContent.COPPER)).addTag(TagKey.create(
                         ResourceKey.createRegistryKey(Identifier.parse("item")), Identifier.parse("mite:ingots/copper")));
             }
         });

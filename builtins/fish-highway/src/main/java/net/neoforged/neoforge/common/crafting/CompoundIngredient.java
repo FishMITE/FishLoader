@@ -16,7 +16,7 @@ public record CompoundIngredient(List<Ingredient> children) implements ICustomIn
         if (children.isEmpty()) throw new IllegalArgumentException("Empty children");
     }
     public static final IngredientType<CompoundIngredient> TYPE = new IngredientType<>(CODEC,
-            net.minecraft.network.codec.ByteBufCodecs.list(Ingredient.STREAM_CODEC, 65535)
+            net.minecraft.network.codec.ByteBufCodecs.list(Ingredient.CONTENTS_STREAM_CODEC, 65535)
                     .map(CompoundIngredient::new, CompoundIngredient::children));
     public IngredientType<CompoundIngredient> getType() { return TYPE; }
     public static Ingredient of(Ingredient... values) { return of(List.of(values)); }

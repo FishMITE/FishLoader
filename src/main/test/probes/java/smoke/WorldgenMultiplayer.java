@@ -25,6 +25,15 @@ public final class WorldgenMultiplayer {
         var cleanup = new Thread(test::close);
         Runtime.getRuntime().addShutdownHook(cleanup);
         try {
+            if (Arrays.asList(args).contains("integrated")) {
+                test.start("LocalTags", "opengl");
+                var client = test.children.getFirst();
+                if (!client.waitFor(120, TimeUnit.SECONDS) || client.exitValue() != 0
+                        || !Files.isRegularFile(test.root.resolve("LocalTags/tags-passed")))
+                    throw new AssertionError("Integrated tag check failed in " + test.root);
+                System.out.println("Integrated tag login and reload verified");
+                return;
+            }
             test.start("server",null);
             test.await("ready",60);
             test.start("GridOne","opengl");
@@ -100,7 +109,9 @@ public final class WorldgenMultiplayer {
                     "-cp",System.getProperty("probe.clients"),"net.xiaoyu233.fml.relaunch.client.Main",
                     "--version","1.6.4","--gameDir",dir.toString(),"--assetsDir",System.getProperty("probe.assets"),
                     "--accessToken","0","--userProperties","{}","--username",name,"--session","a.a.a.a",
-                    "--width","640","--height","360","--server","127.0.0.1","--port",String.valueOf(port)));
+                    "--width","640","--height","360"));
+            if (name.equals("LocalTags")) command.add(1, "-Dprobe.integrated=true");
+            else command.addAll(List.of("--server","127.0.0.1","--port",String.valueOf(port)));
         } else {
             Files.writeString(dir.resolve("server.properties"),"server-ip=127.0.0.1\nserver-port="+port+
                     "\nonline-mode=false\nallow-flight=true\nview-distance=3\nlevel-seed=196\nspawn-monsters=false\n");

@@ -36,7 +36,7 @@ public record CraftingDefinition(List<String> pattern, Map<String, Ingredient> k
         public static Ingredient of(Identifier... items) { return new Ingredient(List.of(items), false); }
         public static Ingredient of(TagKey<?> tag) {
             if (!tag.registry().identifier().equals(Identifier.parse("item"))) throw new IllegalArgumentException("Expected item tag");
-            return new Ingredient(List.of(tag.identifier()), true);
+            return new Ingredient(List.of(tag.location()), true);
         }
         private static final Codec<Ingredient> SIMPLE = Codec.either(Codec.STRING, Identifier.CODEC.listOf()).xmap(
                 either -> either.map(s -> new Ingredient(List.of(Identifier.parse(s.startsWith("#") ? s.substring(1) : s)),

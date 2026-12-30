@@ -2,7 +2,10 @@ package org.moddedmite.fishloader.builtin.highway.game.worldgen.modifier;
 
 import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
 import org.moddedmite.fishloader.builtin.highway.game.reload.modifier.ModifierPacks;
-import org.moddedmite.fishloader.builtin.highway.game.resources.HighwayResourceManager;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.level.levelgen.structure.Structure;
 
 import java.io.IOException;
 import java.util.*;
@@ -22,17 +25,17 @@ public final class StructureRules {
         return game == null ? null : game.structures();
     }
     private final ModifierPacks.Snapshot snapshot;
-    private final Map<Identifier,Set<Identifier>> tags;
+    private final Registry<Structure> registry;
     private final Map<Identifier,Map<String,Group>> compiled = new ConcurrentHashMap<>();
 
     public static boolean matchesTag(Identifier tag, Identifier target) {
         var rules = active();
-        return rules != null && rules.tags.getOrDefault(tag,Set.of()).contains(target);
+        return rules != null && rules.registry.get(target).filter(holder -> holder.is(TagKey.create(Registries.STRUCTURE, tag))).isPresent();
     }
 
-    public StructureRules(ModifierPacks.Snapshot snapshot, HighwayResourceManager resources) throws IOException {
+    public StructureRules(ModifierPacks.Snapshot snapshot, Registry<Structure> registry) throws IOException {
         this.snapshot = snapshot;
-        tags = WorldgenTags.load(resources, "structure", new HashMap<>());
+        this.registry = registry;
         // Validate declared targets before the first spawn tick, even in dimensions not loaded yet.
         for (var entry : snapshot.structures()) {
             var targets = switch (entry.value()) {
@@ -43,8 +46,9 @@ public final class StructureRules {
             };
             for (var target : targets) {
                 if (!target.tag()) groups(target.id());
-                else if (tags.containsKey(target.id())) tags.get(target.id()).forEach(this::groups);
-                else throw new IllegalArgumentException(entry.origin() + " missing structure tag " + target.id());
+                else registry.get(TagKey.create(Registries.STRUCTURE, target.id()))
+                        .orElseThrow(() -> new IllegalArgumentException(entry.origin() + " missing structure tag " + target.id()))
+                        .stream().map(holder -> holder.unwrapKey().orElseThrow().identifier()).forEach(this::groups);
             }
         }
     }
@@ -63,8 +67,9 @@ public final class StructureRules {
         final Map<String,Group> overrides = new HashMap<>();
         Builder(Identifier id) { this.id = id; }
         public boolean inTag(Identifier tag) {
-            if (!tags.containsKey(tag)) throw new IllegalArgumentException("Missing structure tag " + tag);
-            return tags.get(tag).contains(id);
+            var set = registry.get(TagKey.create(Registries.STRUCTURE, tag))
+                    .orElseThrow(() -> new IllegalArgumentException("Missing structure tag " + tag));
+            return registry.get(id).filter(set::contains).isPresent();
         }
         public void addSpawn(Identifier entity, int weight, int min, int max) {
             addSpawn(entity, weight, min, max, false);

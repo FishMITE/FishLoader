@@ -146,7 +146,7 @@ public final class DataComponentPredicates {
                     "lines", CollectionPredicate.codec(Codec.STRING), (p, v) -> p.test(v.lines(), String::equals)));
     public static final ComponentValuePredicate.Type<CollectionPredicate<Identifier>> REPAIRABLE =
             bind("repairable", new ComponentValuePredicate.Type<>(() -> DataComponents.REPAIRABLE,
-                    "items", CollectionPredicate.codec(Identifier.CODEC), (p, v) -> p.test(v.items(), Identifier::equals)));
+                    "items", CollectionPredicate.codec(Identifier.CODEC), (p, v) -> p.test(v.items().stream().map(h -> h.unwrapKey().orElseThrow().identifier()).toList(), Identifier::equals)));
     public static final ComponentValuePredicate.Type<Identifier> CONTAINER_LOOT =
             bind("container_loot", new ComponentValuePredicate.Type<>(() -> DataComponents.CONTAINER_LOOT,
                     "loot_table", Identifier.CODEC, (p, v) -> p.equals(v.lootTable())));

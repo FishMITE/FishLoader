@@ -2,18 +2,20 @@ package net.minecraft.advancements.criterion;
 
 import net.minecraft.core.component.predicates.PredicateCodecs;
 import com.mojang.serialization.Codec;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.core.registries.codec.RegistryCodecs;
 import java.util.*;
 import net.minecraft.Item;
 import net.minecraft.ItemStack;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 
 /** Full 26.4 ItemPredicate: items, count, and flattened DataComponentMatchers (components + predicates). */
-public record ItemPredicate(Optional<PredicateTargets> items, MinMaxBounds.Ints count, DataComponentMatchers components) {
+public record ItemPredicate(Optional<HolderSet<Item>> items, MinMaxBounds.Ints count, DataComponentMatchers components) {
     public static final Codec<ItemPredicate> CODEC = PredicateCodecs.record(i -> i.group(
-            PredicateTargets.CODEC.optionalFieldOf("items").forGetter(ItemPredicate::items),
+            RegistryCodecs.holderSet(Registries.ITEM).optionalFieldOf("items").forGetter(ItemPredicate::items),
             MinMaxBounds.Ints.CODEC.optionalFieldOf("count", MinMaxBounds.Ints.ANY).forGetter(ItemPredicate::count),
             DataComponentMatchers.CODEC.forGetter(ItemPredicate::components)
     ).apply(i, ItemPredicate::new));
@@ -26,21 +28,19 @@ public record ItemPredicate(Optional<PredicateTargets> items, MinMaxBounds.Ints 
     public static Builder item() { return new Builder(); }
 
     public static final class Builder {
-        private Optional<PredicateTargets> items = Optional.empty();
+        private Optional<HolderSet<Item>> items = Optional.empty();
         private MinMaxBounds.Ints count = MinMaxBounds.Ints.ANY;
         private DataComponentMatchers components = DataComponentMatchers.ANY;
 
-        public Builder of(Identifier... ids) {
-            items = Optional.of(PredicateTargets.ofIds(ids));
+        public Builder of(HolderSet<Item> values) {
+            items = Optional.of(values);
             return this;
         }
-        public Builder of(Object item) {
-            items = Optional.of(PredicateTargets.ofId(resolveId(item)));
-            return this;
+        public Builder of(Item... values) {
+            return of(HolderSet.direct(BuiltInRegistries.ITEM::wrapAsHolder, values));
         }
-        public Builder ofTag(TagKey<?> tag) {
-            items = Optional.of(PredicateTargets.ofTag(tag));
-            return this;
+        public Builder of(net.minecraft.core.HolderGetter<Item> lookup, TagKey<Item> tag) {
+            return of(lookup.getOrThrow(tag));
         }
         public Builder withCount(MinMaxBounds.Ints count) {
             this.count = Objects.requireNonNull(count);
@@ -53,25 +53,12 @@ public record ItemPredicate(Optional<PredicateTargets> items, MinMaxBounds.Ints 
         public ItemPredicate build() {
             return new ItemPredicate(items, count, components);
         }
-        private static Identifier resolveId(Object item) {
-            if (item instanceof Identifier id) return id;
-            if (item instanceof net.minecraft.resources.ResourceKey<?> key) return key.identifier();
-            if (item instanceof net.minecraft.core.Holder<?> holder) return holder.unwrapKey().orElseThrow().identifier();
-            if (item instanceof java.util.function.Supplier<?> sup) return resolveId(sup.get());
-            return Runtime.itemId(item);
-        }
     }
 
     private static final class Runtime {
-        static Identifier itemId(Object obj) {
-            if (obj instanceof Item item) return BuiltInRegistries.ITEM.getKey(item);
-            throw new IllegalArgumentException("Unsupported item reference: " + obj);
-        }
-
         static boolean test(ItemPredicate predicate, ItemStack stack, HolderLookup.Provider registries) {
             if (predicate.items.isPresent()) {
-                var id = BuiltInRegistries.ITEM.getKey(stack.getItem());
-                if (!predicate.items.get().matches(BuiltInRegistries.ITEM, id)) return false;
+                if (!predicate.items.get().contains(BuiltInRegistries.ITEM.wrapAsHolder(stack.getItem()))) return false;
             }
             if (!predicate.count.matches(stack.stackSize)) return false;
             return predicate.components.test(stack, registries);

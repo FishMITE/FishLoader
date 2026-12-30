@@ -81,7 +81,7 @@ public record ResourceOrTagKeyArgument<T>(ResourceKey<? extends Registry<T>> reg
 
         @Override
         public String asPrintable() {
-            return "#" + this.key.identifier();
+            return "#" + this.key.location();
         }
     }
 
@@ -127,16 +127,16 @@ public record ResourceOrTagKeyArgument<T>(ResourceKey<? extends Registry<T>> reg
         String remaining = builder.getRemainingLowerCase();
         if (remaining.startsWith("#")) {
             String tagRemaining = remaining.substring(1);
-            for (TagKey<T> tagKey : registry.getTagNames()) {
-                if (SuggestionContext.matchesIdentifier(tagRemaining, tagKey.identifier())) {
-                    builder.suggest("#" + tagKey.identifier());
+            for (TagKey<T> tagKey : registry.listTagIds().toList()) {
+                if (SuggestionContext.matchesIdentifier(tagRemaining, tagKey.location())) {
+                    builder.suggest("#" + tagKey.location());
                 }
             }
             return builder.buildFuture();
         }
-        for (TagKey<T> tagKey : registry.getTagNames()) {
-            if (SuggestionContext.matchesIdentifier(remaining, tagKey.identifier())) {
-                builder.suggest("#" + tagKey.identifier());
+        for (TagKey<T> tagKey : registry.listTagIds().toList()) {
+            if (SuggestionContext.matchesIdentifier(remaining, tagKey.location())) {
+                builder.suggest("#" + tagKey.location());
             }
         }
         context.getSource().suggestRegistryElements(registry, builder, v -> true);

@@ -1,5 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.worldgen;
 
+import org.moddedmite.fishloader.builtin.highway.game.resources.ReloadConditions;
+
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.density.DensityTypes;
 
 import java.io.IOException;
@@ -10,7 +12,6 @@ import java.util.Set;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
-import net.neoforged.neoforge.common.conditions.ConditionContext;
 import net.neoforged.neoforge.common.conditions.ICondition;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -21,7 +22,7 @@ class ConditionalPacksTest {
     @TempDir Path save;
     private final Path base = Path.of(System.getProperty("fish.test.dimensions")).resolve("data");
     private final WorldgenPacks<String> loader = new WorldgenPacks<>(Identifier::getPath, DensityTypes::new);
-    private final ConditionContext enabled = new ConditionContext(HolderLookup.Provider.EMPTY, "extra"::equals);
+    private final ReloadConditions enabled = new ReloadConditions(HolderLookup.Provider.EMPTY, "extra"::equals);
     private final Identifier ridge = Identifier.parse("probe:ridge");
 
     private Path conditional(String name, String body) throws IOException {
@@ -127,11 +128,11 @@ class ConditionalPacksTest {
              var second = loader.session(2, WorldgenRandom.Algorithm.LEGACY)) {
             var old = first.load(packs, enabled, ignored -> {});
             var other = second.load(packs, ICondition.IContext.EMPTY, ignored -> {});
-            assertNull(other.snapshot().lookup().registryOrThrow(SETTINGS.key()).getHolder(ridge).orElseThrow().getData(cost));
+            assertNull(other.snapshot().lookup().registryOrThrow(SETTINGS.key()).get(ridge).orElseThrow().getData(cost));
             Files.writeString(settings, "{\"values\":{\"probe:missing\":1}}");
             assertThrows(IllegalArgumentException.class, () -> first.load(packs, enabled, ignored -> {}));
             assertSame(old, first.current());
-            assertEquals(42, old.snapshot().lookup().registryOrThrow(SETTINGS.key()).getHolder(ridge).orElseThrow().getData(cost));
+            assertEquals(42, old.snapshot().lookup().registryOrThrow(SETTINGS.key()).get(ridge).orElseThrow().getData(cost));
         }
     }
 }

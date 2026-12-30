@@ -118,7 +118,7 @@ public final class RegistryGathererState {
                     }
 
                     @Override
-                    public <U> HolderLookup<U> lookup(ResourceKey<? extends Registry<U>> registry) {
+                    public <U> net.minecraft.core.HolderGetter<U> lookup(ResourceKey<? extends Registry<U>> registry) {
                         return ctx.lookup(registry);
                     }
                 });

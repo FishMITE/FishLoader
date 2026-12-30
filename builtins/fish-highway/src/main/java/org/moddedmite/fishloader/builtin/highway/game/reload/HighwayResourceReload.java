@@ -1,5 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.reload;
 
+import org.moddedmite.fishloader.builtin.highway.game.resources.ReloadConditions;
+
 import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementPacks;
 import org.moddedmite.fishloader.builtin.highway.game.crafting.CraftingPacks;
 import org.moddedmite.fishloader.builtin.highway.game.crafting.NativeRecipes;
@@ -8,7 +10,7 @@ import org.moddedmite.fishloader.builtin.highway.game.reload.modifier.ModifierPa
 import org.moddedmite.fishloader.builtin.highway.game.reload.modifier.ModifierReport;
 import org.moddedmite.fishloader.builtin.highway.game.resources.DataFiles;
 import org.moddedmite.fishloader.builtin.highway.game.resources.HighwayResourceManager;
-import org.moddedmite.fishloader.builtin.highway.game.resources.HighwayTags;
+import org.moddedmite.fishloader.builtin.highway.game.resources.StartupTags;
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.modifier.BiomeRules;
 
 import com.google.gson.JsonElement;
@@ -19,6 +21,9 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import net.minecraft.core.*;
+import net.minecraft.tags.TagLoader;
+import net.minecraft.core.component.DataComponentInitializers;
+import net.neoforged.neoforge.common.NeoForgeEventHandler;
 import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.registries.RegistrySnapshot;
 import net.neoforged.neoforge.registries.RegistryManager;
@@ -31,6 +36,7 @@ import net.neoforged.bus.api.Event;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.conditions.ConditionalOps;
 import net.neoforged.neoforge.event.TagsUpdatedEvent;
+import net.neoforged.neoforge.event.ModifyDefaultComponentsEvent;
 import net.neoforged.neoforge.registries.DataMapLoader;
 import net.neoforged.neoforge.registries.datamaps.*;
 import org.moddedmite.fishloader.builtin.highway.api.diagnostics.ConditionDiagnostics;
@@ -43,7 +49,7 @@ public final class HighwayResourceReload {
         return session == null || session.listeners() == null ? null : session.listeners().getRecipeManager();
     }
     private static volatile HighwayResourceReload active;
-    private record Snapshot(MappedRegistry.DataMaps.Batch batch, byte[] encoded, DataMapReport diagnostics,
+    private record Snapshot(MappedRegistry.DataMaps.Batch batch, DataMapReport diagnostics,
                             List<HighwayResourceManager.Root> selection, long version, boolean changedTags,
                             ReloadableServerResources listeners, GameData game, ReloadWire.Snapshot wire, DatapackRegistries.Remote remote,
                             DatapackRegistryReport tables) {}
@@ -67,7 +73,7 @@ public final class HighwayResourceReload {
             var maps = active;
             var game = GameData.prepare(resources, DataFiles.REPORT, null, maps.lookup, null);
             var old = maps.local();
-            var next = new Snapshot(old.batch, old.encoded, old.diagnostics, old.selection, old.version,
+            var next = new Snapshot(old.batch, old.diagnostics, old.selection, old.version,
                     old.changedTags, old.listeners, game, null, null, old.tables);
             NativeRecipes.switchTo(null, game.recipes(), () -> maps.storage.publish(old.batch, next));
             maps.baseline = next;
@@ -92,7 +98,7 @@ public final class HighwayResourceReload {
         if (maps == null) return HolderLookup.Provider.builtins();
         var current = maps.local();
         if (current.remote != null) return current.remote.lookup();
-        return current.listeners == null ? maps.lookup : current.listeners.getConditionContext().registries();
+        return current.listeners == null ? maps.lookup : current.listeners.registries();
     }
 
     public static HolderLookup.Provider clientRegistries() {
@@ -101,7 +107,7 @@ public final class HighwayResourceReload {
         var current = maps.local();
         if (current.remote != null) return current.remote.lookup();
         return current.listeners == null ? maps.lookup :
-                DatapackRegistries.INSTANCE.projection(maps.lookup, current.listeners.getConditionContext().registries());
+                DatapackRegistries.INSTANCE.projection(maps.lookup, current.listeners.registries());
     }
 
     public static boolean requiresDefinitionSync() {
@@ -122,10 +128,15 @@ public final class HighwayResourceReload {
         var maps = active;
         if (maps.session != null || maps.connection != null && maps.connection != source)
             throw new IOException("Inactive server connection");
-        var json = com.google.gson.JsonParser.parseString(new String(payload.body(), java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+        var body = ReloadWire.decode(payload.body());
+        var json = body.metadata();
+        var tags = body.packet().tags();
+        var mapping = org.moddedmite.fishloader.builtin.highway.game.network.RegistryConnection.ids();
+        tags.replaceAll(mapping::localTags);
         var resources = HighwayResourceManager.remote(json);
         var base = maps.baseline;
         var batch = base.batch.copy();
+        var updates = new ArrayList<Registry.PendingTags<?>>();
         var orders = json.getAsJsonObject("static_ids");
         for (var registry : maps.tagged) {
             if (!registry.usesSnapshot()) continue;
@@ -138,26 +149,39 @@ public final class HighwayResourceReload {
             if (input.available() != 0) throw new IOException("Trailing registry data for " + name);
         }
         if (orders != null && orders.size() != 0) throw new IOException("Unexpected registries " + orders.keySet());
-        for (var registry : maps.tagged)
-            ReloadWire.stage(registry, json.getAsJsonObject("tags").getAsJsonObject(registry.key().identifier().toString()), batch);
-        var next = maps.storage.withTags(batch, () -> {
+        var next = maps.storage.prepareMaps(batch, () -> {
+            for (var registry : maps.tagged) ReloadWire.stage(registry, tags, updates);
             var bytes = Base64.getDecoder().decode(json.get("maps").getAsString());
             var entries = json.has("registries") ? json.getAsJsonObject("registries") : new com.google.gson.JsonObject();
-            var remote = DatapackRegistries.INSTANCE.receive(entries, json.getAsJsonObject("tags"), maps.lookup,
-                    maps.local().remote, maps.storage, batch);
+            var pending = new ReloadConditions(updates, maps.lookup, id -> false);
+            var remote = DatapackRegistries.INSTANCE.receive(entries, tags, maps.lookup, pending.registries(),
+                    maps.local().remote, maps.storage, updates);
+            if (!tags.isEmpty()) throw new IOException("Unexpected tag registries " + tags.keySet());
             var decoded = DataMapSync.decode(remote.lookup(), maps.networkTypes(remote.lookup()), batch, bytes);
-            var recipes = CraftingPacks.receive(resources, remote.lookup(), json.getAsJsonObject("recipe_properties"));
-            var advancements = AdvancementPacks.prepare(resources, null, recipes);
+            var conditions = new ReloadConditions(
+                    updates, remote.lookup(), DataFiles.conditions(remote.lookup(), true).conditionContext()::isModLoaded);
+            var recipes = CraftingPacks.receive(resources, remote.lookup(), json.getAsJsonObject("recipe_properties"), conditions);
+            var advancements = AdvancementPacks.prepare(resources, null, recipes,
+                    new ConditionalOps<>(com.mojang.serialization.JsonOps.INSTANCE, conditions.registries(), conditions));
             var existing = maps.local().game.advancements();
             if (existing.definitions().equals(advancements.definitions())) advancements = existing;
             var g = base.game;
             var game = new GameData(g.loot(),g.biomes(),g.generation(),g.structures(),g.report(),recipes,advancements);
-            return new Snapshot(decoded,bytes,base.diagnostics,base.selection,payload.version().number(),batch.hasTagChanges(),null,game,payload,remote,DatapackRegistryReport.EMPTY);
+            return new Snapshot(decoded,base.diagnostics,base.selection,payload.version().number(),maps.changed(updates),null,game,payload,remote,DatapackRegistryReport.EMPTY);
         });
-        NativeRecipes.switchTo(maps.local().game.recipes(), next.game.recipes(), () -> maps.storage.publish(next.batch,next));
+        var defaults = ModifyDefaultComponentsEvent.prepare(new ReloadConditions(updates, next.remote.lookup(), id -> false).registries(), null);
+        NativeRecipes.switchTo(maps.local().game.recipes(), next.game.recipes(), () -> {
+            updates.forEach(Registry.PendingTags::apply);
+            maps.storage.publish(next.batch,next);
+            defaults.run();
+        });
         maps.connection = source;
-        post(NeoForge.EVENT_BUS::post, new TagsUpdatedEvent.ClientPacketReceived(next.remote.lookup()));
+        post(NeoForge.EVENT_BUS::post, new TagsUpdatedEvent.ClientPacketReceived(access(next.remote.lookup()), false));
         maps.clientEvents(DataMapsUpdatedEvent.UpdateCause.CLIENT_SYNC);
+    }
+
+    public static void integratedTags() {
+        post(NeoForge.EVENT_BUS::post, new TagsUpdatedEvent.ClientPacketReceived(access(clientRegistries()), true));
     }
 
     private Snapshot baseline;
@@ -172,26 +196,22 @@ public final class HighwayResourceReload {
             throw new IllegalStateException("Expected active server thread");
     }
 
-    static byte[] snapshot() { return active.local().encoded; }
     long version() { return local().version; }
 
-    /** Legacy peers can only use the startup layout. */
+    /** Whether the current static tags differ from the bootstrap snapshot. */
     public static boolean requiresTagSync() { return active != null && active.local().changedTags; }
 
-    static synchronized void remote(DataMapSync source, byte[] bytes) {
+    static synchronized void disconnect(DataMapSync source) {
         var maps = active;
-        if (maps == null || bytes == null && maps.connection != source) return;
-        if (maps.session != null) throw new IllegalStateException("Cannot replace active server data");
-        if (bytes == null) {
-            var base = maps.baseline;
-            NativeRecipes.switchTo(maps.local().game.recipes(), base.game.recipes(), () -> maps.storage.publish(base.batch,base));
-        } else {
-            if (maps.local().wire != null) throw new IllegalArgumentException("Unversioned data maps");
-            maps.storage.publish(DataMapSync.decode(maps.lookup, maps.types, maps.local().batch, bytes));
-        }
-        maps.connection = bytes == null ? null : source;
-        var cause = bytes == null ? DataMapsUpdatedEvent.UpdateCause.CLIENT_DEFAULT : DataMapsUpdatedEvent.UpdateCause.CLIENT_SYNC;
-        maps.clientEvents(cause);
+        if (maps == null || maps.connection != source) return;
+        var base = maps.baseline;
+        NativeRecipes.switchTo(maps.local().game.recipes(), base.game.recipes(), () -> {
+            maps.restoreTags();
+            maps.storage.publish(base.batch,base);
+            ModifyDefaultComponentsEvent.restoreDefaults();
+        });
+        maps.connection = null;
+        maps.clientEvents(DataMapsUpdatedEvent.UpdateCause.CLIENT_DEFAULT);
     }
 
     private List<DataMapType<?, ?>> networkTypes(HolderLookup.Provider view) {
@@ -214,6 +234,44 @@ public final class HighwayResourceReload {
     private List<DataMapType<?, ?>> dynamicTypes = List.of();
     private final SortedMap<Identifier, MappedRegistry<?>> registries = new TreeMap<>();
     private final List<MappedRegistry<?>> tagged;
+    private final Map<Registry<?>, TagLoader.LoadResult<?>> initial = new LinkedHashMap<>();
+
+    private static RegistryAccess.Frozen access(HolderLookup.Provider lookup) {
+        if (lookup instanceof RegistryAccess.Frozen frozen) return frozen;
+        return new RegistryAccess.ImmutableRegistryAccess(lookup.listRegistries()
+                .map(r -> (Registry<?>) r).toList()).freeze();
+    }
+
+    private static <T> TagLoader.LoadResult<T> snapshotTags(Registry<T> registry) {
+        var tags = registry.listTags().collect(java.util.stream.Collectors.toMap(HolderSet.Named::key, HolderSet.Named::contents));
+        return new TagLoader.LoadResult<>(registry.key(), tags);
+    }
+
+    private <T> void capture(Registry<T> registry) { initial.put(registry, snapshotTags(registry)); }
+
+    private boolean changed(List<Registry.PendingTags<?>> updates) {
+        for (var registry : tagged) {
+            var update = updates.stream().filter(u -> u.key() == registry.key()).findFirst();
+            if (!initial.get(registry).tags().equals(update.isPresent() ? update.get().contents() : snapshotTags(registry).tags()))
+                return true;
+        }
+        return false;
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T> void restoreTags(Registry<T> registry) {
+        registry.prepareTagReload((TagLoader.LoadResult<T>) initial.get(registry)).apply();
+    }
+
+    private void restoreTags() { tagged.forEach(this::restoreTags); }
+
+    private static <T> void addDefaults(DataComponentInitializers initializers, HolderLookup.RegistryLookup<T> registry) {
+        registry.listElements().filter(Holder.Reference::areComponentsBound).forEach(holder -> {
+            var defaults = holder.components();
+            initializers.add(holder.key(), (builder, context, key) -> builder.addAll(defaults));
+        });
+    }
+
     private final MappedRegistry.DataMaps<Snapshot> storage;
     private final AtomicBoolean loading = new AtomicBoolean();
 
@@ -223,6 +281,7 @@ public final class HighwayResourceReload {
 
     HighwayResourceReload(HolderLookup.Provider lookup, List<DataMapType<?, ?>> types, List<MappedRegistry<?>> tagged) {
         this.tagged = List.copyOf(tagged);
+        tagged.forEach(this::capture);
         this.lookup = lookup;
         this.types = List.copyOf(types);
         for (var type : types) {
@@ -236,7 +295,8 @@ public final class HighwayResourceReload {
         storage = new MappedRegistry.DataMaps<>(owners);
     }
 
-    public static void install(HighwayTags.Startup tags) {
+    public static void install(StartupTags tags) {
+        NeoForge.EVENT_BUS.addListener(TagsUpdatedEvent.ServerDataLoad.class, new NeoForgeEventHandler()::tagsUpdated);
         var lookup = HolderLookup.Provider.builtins();
         var all = RegistryBootstrap.dataMaps().values().stream().flatMap(m -> m.values().stream()).toList();
         DataMapLayers.bindDynamic(all.stream().filter(t -> lookup.lookupRegistry(t.registryKey()).isEmpty() && !DatapackRegistries.INSTANCE.contains(t.registryKey())).toList());
@@ -418,49 +478,65 @@ public final class HighwayResourceReload {
     void apply(HighwayResourceManager resources, ConditionalOps<JsonElement> beforeTags, ConditionalOps<JsonElement> ops,
                ConditionDiagnostics report, Runnable validate, Consumer<Event> notify) throws IOException {
         var previous = local();
-        var batch = beforeTags == null && previous != null
-                ? previous.batch.copy() : new MappedRegistry.DataMaps.Batch();
-        if (beforeTags != null) {
-            for (var registry : tagged) HighwayTags.stage(registry, resources, beforeTags, batch);
-        }
-        var next = storage.withTags(batch, () -> {
+        var batch = previous == null || beforeTags != null ? new MappedRegistry.DataMaps.Batch() : previous.batch.copy();
+        var updates = new ArrayList<Registry.PendingTags<?>>();
+        if (beforeTags != null) updates.addAll(TagLoader.loadTagsForExistingRegistries(resources,
+                new RegistryAccess.ImmutableRegistryAccess(tagged)));
+        var next = storage.prepareMaps(batch, () -> {
             var prior = previous == null ? null : previous.listeners;
-            var committed = prior == null ? null : prior.getConditionContext().registries();
+            var committed = prior == null ? null : prior.registries();
             var candidate = beforeTags != null
-                    ? DatapackRegistries.INSTANCE.load(resources, ops, committed, storage, batch)
+                    ? DatapackRegistries.INSTANCE.load(resources, ops, committed, storage, updates)
                     : committed == null ? lookup : committed;
-            var context = candidate == ops.conditionContext().registries() ? ops : DataFiles.conditions(candidate, true);
-            var visible = new ArrayList<>(types);
-            if (beforeTags != null || prior != null) visible.addAll(dynamicTypes);
-            var diagnostics = new DataMapReport(candidate, visible, batch);
-            PreparableReloadListener maps = ignored -> stageMaps(resources, context, report, batch, diagnostics,
-                    beforeTags == null ? types : visible, candidate);
-            ReloadableServerResources listeners;
-            if (beforeTags != null) {
-                listeners = ReloadableServerResources.prepare(resources, context.conditionContext(), maps, notify::accept, prior);
-            } else {
-                maps.reload(resources);
-                listeners = prior;
-            }
-            var projection = listeners == null ? lookup : DatapackRegistries.INSTANCE.projection(lookup, candidate);
-            var wire = DataMapSync.encode(projection, networkTypes(projection), batch);
-            var game = previous == null ? null : previous.game;
-            if (beforeTags != null && game != null)
-                game = GameData.prepare(resources, report, game == baseline.game ? null : game.generation(), candidate, listeners);
-            if (beforeTags != null && session != null && session.server instanceof net.minecraft.server.MinecraftServer server
-                    && server.getConfigurationManager() != null) {
-                for (Object entry : server.getConfigurationManager().playerEntityList) {
-                    var handler = ((net.minecraft.ServerPlayer)entry).playerNetServerHandler;
-                    if (handler != null && handler.netManager instanceof net.minecraft.TcpConnection && !ReloadSync.supported(handler.netManager))
-                        throw new IOException("Connected client lacks reload support");
+            var access = access(candidate);
+            var conditions = new ReloadConditions(
+                    updates, candidate, ops.conditionContext()::isModLoaded);
+            try {
+                var updated = conditions.registries();
+                var context = new ConditionalOps<>(com.mojang.serialization.JsonOps.INSTANCE, updated, conditions);
+                var visible = new ArrayList<>(types);
+                if (beforeTags != null || prior != null) visible.addAll(dynamicTypes);
+                var diagnostics = new DataMapReport(candidate, visible, batch);
+                PreparableReloadListener maps = ignored -> stageMaps(resources, context, report, batch, diagnostics,
+                        beforeTags == null ? types : visible, candidate);
+                ReloadableServerResources listeners;
+                if (beforeTags != null) {
+                    var defaults = new DataComponentInitializers();
+                    updated.listRegistries().filter(r -> r.key() != net.minecraft.core.registries.Registries.ITEM)
+                            .forEach(r -> addDefaults(defaults, r));
+                    var bindDefaults = ModifyDefaultComponentsEvent.prepare(updated, defaults);
+                    var loader = new DataMapLoader(maps, registries -> {
+                        storage.publish(batch);
+                        notifyMaps(registries, true, notify);
+                    });
+                    listeners = ReloadableServerResources.prepare(resources, conditions, loader, notify,
+                            updates, access, defaults.build(updated), bindDefaults, prior);
+                } else {
+                    maps.reload(resources);
+                    listeners = prior;
                 }
+                var projection = listeners == null ? lookup : DatapackRegistries.INSTANCE.projection(lookup, candidate);
+                var wire = DataMapSync.encode(projection, networkTypes(projection), batch);
+                var game = previous == null ? null : previous.game;
+                if (beforeTags != null && game != null)
+                    game = GameData.prepare(resources, report, game == baseline.game ? null : game.generation(), candidate, listeners);
+                if (beforeTags != null && session != null && session.server instanceof net.minecraft.server.MinecraftServer server
+                        && server.getConfigurationManager() != null) {
+                    for (Object entry : server.getConfigurationManager().playerEntityList) {
+                        var handler = ((net.minecraft.ServerPlayer)entry).playerNetServerHandler;
+                        if (handler != null && handler.netManager instanceof net.minecraft.TcpConnection && !ReloadSync.supported(handler.netManager))
+                            throw new IOException("Connected client lacks reload support");
+                    }
+                }
+                validate.run();
+                var tables = previous == null ? DatapackRegistryReport.EMPTY : previous.tables;
+                if (beforeTags != null) tables = DatapackRegistries.INSTANCE.report(resources, candidate, tables);
+                return new Snapshot(batch, diagnostics, resources.selection(), previous == null ? 0 : previous.version + 1,
+                        changed(updates), listeners, game, session == null || game == null ? null :
+                        ReloadWire.encode(sessionId, previous.version + 1, tagged, wire, game, projection, updates), null, tables);
+            } finally {
+                conditions.clear();
             }
-            validate.run();
-            var tables = previous == null ? DatapackRegistryReport.EMPTY : previous.tables;
-            if (beforeTags != null) tables = DatapackRegistries.INSTANCE.report(resources, candidate, tables);
-            return new Snapshot(batch, wire, diagnostics, resources.selection(), previous == null ? 0 : previous.version + 1,
-                    batch.hasTagChanges(tagged), listeners, game, session == null || game == null ? null :
-                    ReloadWire.encode(sessionId, previous.version + 1, tagged, wire, game, projection), null, tables);
         });
         if (previous != local()) throw new IllegalStateException("Stale reload");
         if (previous == null) baseline = next;
@@ -496,22 +572,33 @@ public final class HighwayResourceReload {
             DungeonMobs.validate(batch.get(NeoForgeDataMaps.MONSTER_ROOM_MOBS));
     }
 
-    void restore(Consumer<Event> notify) { publish(baseline, true, notify); }
+    void restore(Consumer<Event> notify) {
+        restoreTags();
+        ModifyDefaultComponentsEvent.restoreDefaults();
+        publish(baseline, false, notify);
+    }
 
     private void publish(Snapshot next, boolean tags, Consumer<Event> notify) {
-        if (next.game == null) storage.publish(next.batch, next);
+        // Publish the new resources first. The tag event's retained listener installs their data maps.
+        var publishedMaps = !tags ? next.batch
+                : local() == null ? new MappedRegistry.DataMaps.Batch() : local().batch;
+        if (next.game == null) storage.publish(publishedMaps, next);
         else {
             var previous = local().game.recipes();
-            NativeRecipes.switchTo(previous, next.game.recipes(), () -> storage.publish(next.batch, next));
+            NativeRecipes.switchTo(previous, next.game.recipes(), () -> storage.publish(publishedMaps, next));
             if (session != null && previous.nativeRecipes() != next.game.recipes().nativeRecipes()) CraftingPacks.refresh(session.server);
         }
-        var current = next.listeners == null ? lookup : next.listeners.getConditionContext().registries();
-        if (tags) post(notify, new TagsUpdatedEvent.ServerDataLoad(current, next.listeners));
+        var current = next.listeners == null ? lookup : next.listeners.registries();
+        if (tags) next.listeners.updateComponentsAndStaticRegistryTags();
+        else notifyMaps(current, false, notify);
+    }
+
+    private void notifyMaps(HolderLookup.Provider current, boolean tags, Consumer<Event> notify) {
         var updated = new LinkedHashSet<Registry<?>>(registries.values());
-        if (tags && next.listeners != null)
+        if (tags)
             for (var type : dynamicTypes) updated.add(current.registryOrThrow(type.registryKey()));
         for (var registry : updated)
-            post(notify, new DataMapsUpdatedEvent(current, registry, DataMapsUpdatedEvent.UpdateCause.SERVER_RELOAD));
+            notify.accept(new DataMapsUpdatedEvent(current, registry, DataMapsUpdatedEvent.UpdateCause.SERVER_RELOAD));
     }
 
     private static void post(Consumer<Event> notify, Event event) {

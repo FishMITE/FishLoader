@@ -1,8 +1,12 @@
 package org.moddedmite.fishloader.builtin.highway.game.reload;
 
+import org.moddedmite.fishloader.builtin.highway.game.resources.ReloadConditions;
+
 import org.moddedmite.fishloader.builtin.highway.game.resources.DataFiles;
 import org.moddedmite.fishloader.builtin.highway.game.resources.HighwayResourceManager;
-import org.moddedmite.fishloader.builtin.highway.game.resources.HighwayTags;
+import net.minecraft.server.RegistryLayer;
+import net.minecraft.tags.TagLoader;
+import net.minecraft.core.registries.Registries;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -51,8 +55,13 @@ public final class DatapackRegistries {
             var codec = net.minecraft.world.damagesource.DamageType.CODEC;
             add("fish-highway", net.minecraft.core.registries.Registries.DAMAGE_TYPE, codec, codec, false,
                     (registry, errors) -> net.minecraft.world.damagesource.DamageTypes.builtins().keySet().forEach(key -> {
-                        if (registry.getHolder(key).isEmpty()) errors.put(key, new IllegalArgumentException("Missing " + key));
+                        if (registry.get(key).isEmpty()) errors.put(key, new IllegalArgumentException("Missing " + key));
                     }), builder -> {});
+            // The dimension generator retains its saved generation plan. Server spawn rules use the live entries.
+            var biome = net.minecraft.world.level.biome.Biome.DIRECT_CODEC;
+            var structure = net.minecraft.world.level.levelgen.structure.Structure.DIRECT_CODEC;
+            add("fish-highway", Registries.BIOME, biome, biome, true, (r, errors) -> {}, builder -> {});
+            add("fish-highway", Registries.STRUCTURE, structure, null, true, (r, errors) -> {}, builder -> {});
             ModEvents.broadcastWithOwner(owner -> new NewDatapackRegistryEvent(this, owner));
         } finally {
             registering = null;
@@ -65,15 +74,29 @@ public final class DatapackRegistries {
         if (registering != Thread.currentThread()) throw new IllegalStateException("Datapack registration closed");
         if (!key.equals(ResourceKey.createRegistryKey(key.identifier()))) throw new IllegalArgumentException("Invalid key " + key);
         // Definitions only reference other entries by name. Other synced tables may retain bound holders.
-        if (network != null && reloadable && !key.equals(net.minecraft.core.registries.Registries.ENCHANTMENT_DEFINITION))
+        if (network != null && reloadable && !key.equals(Registries.BIOME) && !key.equals(net.minecraft.core.registries.Registries.ENCHANTMENT_DEFINITION))
             throw new IllegalArgumentException("Cannot sync " + key);
         var path = DataMapLoader.getFolderLocation(key.identifier());
         directories.forEach((other, source) -> {
+            if (other.equals("worldgen") && (key.equals(Registries.BIOME) || key.equals(Registries.STRUCTURE))) return;
             if ((path + "/").startsWith(other + "/") || (other + "/").startsWith(path + "/"))
                 throw new IllegalArgumentException(owner + " " + key + " conflicts with " + source + " at " + other);
         });
         tables.put(path, new Table<>(owner, key, Objects.requireNonNull(codec, "Missing registry codec"), network, reloadable, validator, configurator));
         directories.put(path, owner + " " + key);
+    }
+
+    HolderLookup.Provider startupWorldgen(HighwayResourceManager resources, HolderLookup.Provider base) throws IOException {
+        var ops = DataFiles.conditions(base, true);
+        var loaded = new ArrayList<Registry<?>>();
+        for (var key : List.of(Registries.BIOME, Registries.STRUCTURE)) {
+            var path = DataMapLoader.getFolderLocation(key.identifier());
+            var plan = tables.get(path).select(path, resources, ops);
+            plan.decode(ops, false);
+            plan.bind(resources);
+            loaded.add(plan.registry);
+        }
+        return HolderLookup.Provider.create(loaded.toArray(Registry<?>[]::new)).withFallback(base);
     }
 
     DatapackRegistryReport report(HighwayResourceManager resources, HolderLookup.Provider lookup, DatapackRegistryReport prior) {
@@ -110,21 +133,21 @@ public final class DatapackRegistries {
         return synced.isEmpty() ? base : HolderLookup.Provider.create(synced.toArray(Registry<?>[]::new)).withFallback(base);
     }
 
-    JsonObject encode(HolderLookup.Provider projection, JsonObject tags) {
+    JsonObject encode(HolderLookup.Provider projection, Map<ResourceKey<? extends Registry<?>>, net.minecraft.tags.TagNetworkSerialization.NetworkPayload> tags, List<Registry.PendingTags<?>> updates) {
         var entries = new JsonObject();
         for (var table : tables.values()) if (table.network != null) {
             var registry = (MappedRegistry<?>) projection.registryOrThrow(table.key);
             var name = table.key.identifier().toString();
             entries.add(name, table.encode(projection));
-            tags.add(name, ReloadWire.tags(registry));
+            ReloadWire.collect(tags, registry, updates);
         }
         return entries;
     }
 
     record Remote(HolderLookup.Provider lookup, byte[] digest) {}
 
-    Remote receive(JsonObject entries, JsonObject tags, HolderLookup.Provider base, Remote previous,
-                   MappedRegistry.DataMaps<?> storage, MappedRegistry.DataMaps.Batch batch) throws IOException {
+    Remote receive(JsonObject entries, Map<ResourceKey<? extends Registry<?>>, net.minecraft.tags.TagNetworkSerialization.NetworkPayload> tags, HolderLookup.Provider base, HolderLookup.Provider pendingBase, Remote previous,
+                   MappedRegistry.DataMaps<?> storage, List<Registry.PendingTags<?>> updates) throws IOException {
         // Only the world-lifetime tables must remain byte-stable across reloads.
         var fixed = new JsonObject();
         for (var table : tables.values()) {
@@ -151,36 +174,48 @@ public final class DatapackRegistries {
             }
         }
         var lookup = HolderLookup.Provider.create(loaded.toArray(Registry<?>[]::new)).withFallback(base);
-        var ops = RegistryOps.forLookup(lookup);
+        var ops = RegistryOps.forLookup(HolderLookup.Provider.create(loaded.toArray(Registry<?>[]::new)).withFallback(pendingBase));
         for (var plan : pending) plan.decode(ops, true);
         for (var plan : pending) {
-            plan.bind();
+            plan.bind(null);
             storage.attach(plan.registry);
         }
         for (var registry : loaded)
-            ReloadWire.stage((MappedRegistry<?>) registry, tags.getAsJsonObject(registry.key().identifier().toString()), batch);
+            ReloadWire.stage(registry, tags, updates);
         return new Remote(lookup, digest);
     }
 
     HolderLookup.Provider load(HighwayResourceManager resources, ConditionalOps<JsonElement> ops,
                                HolderLookup.Provider previous, MappedRegistry.DataMaps<?> storage,
-                               MappedRegistry.DataMaps.Batch batch) throws IOException {
-        var base = ops.conditionContext().registries();
-        if (tables.isEmpty()) return base;
-        var world = layer(resources, ops, false, previous, storage, batch);
-        return layer(resources, DataFiles.conditions(world, true), true, null, storage, batch);
+                               List<Registry.PendingTags<?>> updates) throws IOException {
+        var base = new RegistryAccess.ImmutableRegistryAccess(((HolderLookup.Provider) ops.conditionContext().registries()).listRegistries()
+                .map(r -> (Registry<?>) r).toList()).freeze();
+        var layers = new LayeredRegistryAccess<>(List.of(RegistryLayer.values())).replaceFrom(RegistryLayer.STATIC, base);
+        for (var key : List.of(RegistryLayer.WORLD, RegistryLayer.RELOADABLE)) {
+            var access = layers.getAccessForLoading(key);
+            var context = new ReloadConditions(updates, access, ops.conditionContext()::isModLoaded);
+            try {
+                var view = new ConditionalOps<>(com.mojang.serialization.JsonOps.INSTANCE, context.registries(), context);
+                boolean reloadable = key == RegistryLayer.RELOADABLE;
+                var loaded = layer(resources, view, reloadable, reloadable ? null : previous, storage, updates);
+                layers = layers.replaceFrom(key, loaded);
+            } finally {
+                context.clear();
+            }
+        }
+        return layers.compositeAccess();
     }
 
-    private HolderLookup.Provider layer(HighwayResourceManager resources, ConditionalOps<JsonElement> ops,
+    private RegistryAccess.Frozen layer(HighwayResourceManager resources, ConditionalOps<JsonElement> ops,
                                         boolean reloadable, HolderLookup.Provider previous, MappedRegistry.DataMaps<?> storage,
-                               MappedRegistry.DataMaps.Batch batch) throws IOException {
-        var base = ops.conditionContext().registries();
+                                        List<Registry.PendingTags<?>> updates) throws IOException {
+        var base = (HolderLookup.Provider) ops.conditionContext().registries();
         var loaded = new ArrayList<Registry<?>>();
         var pending = new ArrayList<Pending<?>>();
         for (var entry : tables.entrySet()) {
             var table = entry.getValue();
             if (table.reloadable != reloadable) continue;
-            if (base.lookupRegistry(table.key).isPresent()) throw new IOException("Duplicate registry " + table.key);
+            if (base.lookup(table.key).isPresent()) throw new IOException("Duplicate registry " + table.key);
             if (previous != null) {
                 loaded.add(previous.registryOrThrow(table.key));
             } else {
@@ -189,19 +224,19 @@ public final class DatapackRegistries {
                 loaded.add(plan.registry);
             }
         }
-        if (loaded.isEmpty()) return base;
+        if (loaded.isEmpty()) return RegistryAccess.EMPTY;
         var result = HolderLookup.Provider.create(loaded.toArray(Registry<?>[]::new)).withFallback(base);
         // Conditions see only completed layers. Codecs can also resolve the pending layer's keys.
         var decoding = new ConditionalOps<>(com.mojang.serialization.JsonOps.INSTANCE, result, ops.conditionContext());
         for (var plan : pending) plan.decode(decoding, false);
-        for (var plan : pending) plan.bind();
-        var beforeTags = DataFiles.conditions(result, false);
+        for (var plan : pending) plan.bind(resources);
         for (var registry : loaded) {
             var mapped = (MappedRegistry<?>) registry;
             if (previous == null) storage.attach(mapped);
             try {
-                HighwayTags.stage(mapped, resources, beforeTags, batch);
-            } catch (IOException | RuntimeException failure) {
+                if (previous != null) updates.addAll(TagLoader.loadTagsForExistingRegistries(resources,
+                        new RegistryAccess.ImmutableRegistryAccess(List.of(mapped))));
+            } catch (RuntimeException failure) {
                 if (previous == null) throw failure;
                 throw new IOException("World registry " + mapped.key() + " requires reopening the save for entry changes: "
                         + failure.getMessage(), failure);
@@ -214,7 +249,7 @@ public final class DatapackRegistries {
             errors.values().forEach(failure::addSuppressed);
             throw failure;
         }
-        return result;
+        return new RegistryAccess.ImmutableRegistryAccess(loaded).freeze();
     }
 
     private record Input(String origin, JsonElement body) {}
@@ -262,6 +297,7 @@ public final class DatapackRegistries {
         Pending<T> prepare(Map<Identifier, Input> inputs) {
             var builder = new RegistryBuilder<T>(key);
             configurator.accept(builder);
+            builder.sync(network != null);
             return new Pending<>(this, builder.create(inputs.keySet()), inputs, new LinkedHashMap<>());
         }
 
@@ -282,17 +318,20 @@ public final class DatapackRegistries {
             }
         }
 
-        void bind() throws IOException {
+        void bind(HighwayResourceManager resources) throws IOException {
             for (var entry : values.entrySet()) {
                 var id = entry.getKey();
                 try {
-                    registry.register(ResourceKey.create(table.key, id), entry.getValue());
+                    registry.register(ResourceKey.create(table.key, id), entry.getValue(), net.minecraft.core.RegistrationInfo.BUILT_IN);
                 } catch (RuntimeException error) {
                     throw table.invalid(id, inputs.get(id).origin, error);
                 }
             }
+            if (resources != null) {
+                var lookup = net.minecraft.tags.TagLoader.ElementLookup.fromWritableRegistry(registry);
+                registry.bindTags(net.minecraft.tags.TagLoader.loadTagsForRegistry(resources, registry.key(), lookup));
+            }
             registry.freeze();
-            registry.bindStartupTags(Map.of());
         }
 
         void validate(Map<ResourceKey<?>, Exception> errors) {

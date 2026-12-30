@@ -196,9 +196,9 @@ public final class HighwayProbe {
     private static void checkServerData() throws Exception {
         var items = BuiltInRegistries.ITEM;
         var key = net.minecraft.tags.TagKey.create(items.key(), Identifier.parse("probe:reload"));
-        var handle = items.getTag(key).orElseThrow();
-        var tin = items.getHolder(Identifier.parse("example:tin")).orElseThrow();
-        var zinc = items.getHolder(Identifier.parse("example:zinc")).orElseThrow();
+        var handle = items.get(key).orElseThrow();
+        var tin = items.get(Identifier.parse("example:tin")).orElseThrow();
+        var zinc = items.get(Identifier.parse("example:zinc")).orElseThrow();
         if (!handle.contains(tin) || handle.contains(zinc)) throw new AssertionError("Extra mod pack");
         MiteMapChecks.verify();
         SmeltingChecks.technology();
@@ -227,11 +227,18 @@ public final class HighwayProbe {
                 """);
         var server = new Object();
         HighwayResourceReload.open(server, save);
+        var localEvents = new java.util.ArrayList<net.neoforged.neoforge.event.TagsUpdatedEvent.ClientPacketReceived>();
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                net.neoforged.neoforge.event.TagsUpdatedEvent.ClientPacketReceived.class, localEvents::add);
+        HighwayResourceReload.integratedTags();
+        if (localEvents.size() != 1 || localEvents.getFirst().shouldUpdateStaticData()
+                || localEvents.getFirst().getRegistries().lookupOrThrow(Registries.ITEM).getOrThrow(key) != items.getOrThrow(key)
+                || !zinc.is(key)) throw new AssertionError("Integrated tag notification");
         var first = ReloadableServerResources.current();
         var id = Identifier.parse("probe:sample");
-        var definition = first.getConditionContext().registries().registryOrThrow(Registries.ENCHANTMENT_DEFINITION)
+        var definition = first.registries().registryOrThrow(Registries.ENCHANTMENT_DEFINITION)
                 .getValueOrThrow(id);
-        if (!definition.supportedItems().contains(items, Identifier.parse("example:zinc"))
+        if (!definition.supportedItems().contains(zinc)
                 || definition.effects().size() != 1) throw new AssertionError("World enchantment");
         if (!HighwayResourceReload.requiresTagSync() || !handle.contains(zinc) || handle.contains(tin)
                 || zinc.getData(MiteDataMaps.FUEL).burnTime() != 432) throw new AssertionError("Missing save overlay");
@@ -284,12 +291,17 @@ public final class HighwayProbe {
             SmeltingChecks.marked(true);
             var client = HighwayResourceReload.clientRegistries();
             var fixed = client.registryOrThrow(Registries.DAMAGE_TYPE);
-            if (client.registryOrThrow(Registries.ENCHANTMENT_DEFINITION).getValueOrThrow(id).maxLevel() != 3)
+            if (!localEvents.getLast().shouldUpdateStaticData()
+                    || !client.registryOrThrow(Registries.ENCHANTMENT_DEFINITION).getValueOrThrow(id).supportedItems().contains(zinc)
+                    || client.registryOrThrow(Registries.ENCHANTMENT_DEFINITION).getValueOrThrow(id).maxLevel() != 3)
                 throw new AssertionError("Initial sync");
             receive.invoke(null, connection, updated);
             SmeltingChecks.marked(false);
             client = HighwayResourceReload.clientRegistries();
-            if (client.registryOrThrow(Registries.DAMAGE_TYPE) != fixed
+            // The empty overlay has no replace flag, so the lower mod pack contributes tin.
+            var supported = client.registryOrThrow(Registries.ENCHANTMENT_DEFINITION).getValueOrThrow(id).supportedItems();
+            if (supported.size() != 1 || supported.get(0) != tin || !tin.is(key) || zinc.is(key)
+                    || client.registryOrThrow(Registries.DAMAGE_TYPE) != fixed
                     || client.registryOrThrow(Registries.ENCHANTMENT_DEFINITION).getValueOrThrow(id).maxLevel() != 2)
                 throw new AssertionError("Client registry replacement");
             receive.invoke(null, connection, removed);
@@ -341,7 +353,7 @@ public final class HighwayProbe {
         Files.writeString(ingredient, "{\"values\":[\"example:zinc\"]}");
         ReloadChecks.verify(server, save, data, ingredient);
         HighwayResourceReload.open(server, Path.of("world-b"));
-        if (ReloadableServerResources.current().getConditionContext().registries()
+        if (ReloadableServerResources.current().registries()
                 .registryOrThrow(Registries.ENCHANTMENT_DEFINITION).containsKey(id))
             throw new AssertionError("Leaked world enchantment");
         if (ReloadableServerResources.current() == first) throw new AssertionError("Retained previous session");
@@ -621,10 +633,10 @@ public final class HighwayProbe {
         BuiltInRegistries.freeze();
         if (!BuiltInRegistries.isFrozen()) throw new AssertionError("Failed to freeze both registries");
         var copper = net.minecraft.tags.TagKey.create(BuiltInRegistries.ITEM.key(), Identifier.parse("mite:ingots/copper"));
-        if (BuiltInRegistries.ITEM.getTag(copper).orElseThrow().size() != 2
-                || !Highway.is(new net.minecraft.ItemStack(ingot), copper)
-                || !Highway.is(new net.minecraft.ItemStack(Item.ingotCopper), copper)
-                || Highway.is(new net.minecraft.ItemStack(Item.ingotIron), copper)) throw new AssertionError("Copper tags");
+        if (BuiltInRegistries.ITEM.get(copper).orElseThrow().size() != 2
+                || !((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)new net.minecraft.ItemStack(ingot)).is(copper)
+                || !((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)new net.minecraft.ItemStack(Item.ingotCopper)).is(copper)
+                || ((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)new net.minecraft.ItemStack(Item.ingotIron)).is(copper)) throw new AssertionError("Copper tags");
         checkRecipes(ingot);
         SmeltingChecks.verify();
         LootChecks.verify();

@@ -17,13 +17,13 @@ modBus.addListener(NewRegistryEvent.class, event -> event.create(
 注册顺序为 `NewRegistryEvent` → `ModifyRegistriesEvent` → 各表的 `RegisterEvent` → 冻结 → 标签和数据映射加载。可在修改事件中取得其他 Mod 的表并安装回调。构建器支持 `onAdd`、`onBake` 和 `onClear`。冻结回调执行时，启动标签尚未绑定。
 
 - 实际条目优先于别名。别名可以串联，冲突和循环会被拒绝。写入磁盘时使用正式键。
-- `getValue`、`byId` 可以回退到默认项。`getOptional`、`getHolder`、`containsKey` 和存档读取仍区分缺失项。
+- `getValue`、`byId` 可以回退到默认项。`getOptional`、`get`、`containsKey` 和存档读取仍区分缺失项。
 - 使用 `withIntrusiveHolders()` 时，值在注册前要调用 `createIntrusiveHolder(value)`。冻结时会检查未完成的绑定。
 - `sync(true)` 同步自定义表的编号顺序与别名。两端需要有相同的条目名称。收到新编号时，先清理依赖旧编号的缓存，再按新顺序重放添加和冻结回调。断开连接时恢复本地表。原生方块、物品和实体的游戏槽位继续按连接进行转换。
 
 ## HolderSet
 
-`RegistryCodecs.homogeneousList(key)` 与 `ByteBufCodecs.holderSet(key)` 支持单项、列表、标签和嵌套集合。下面的表达式选出矿石标签中未被排除的条目。
+`RegistryCodecs.holderSet(key)` 与 `ByteBufCodecs.holderSet(key)` 支持单项、列表、标签和嵌套集合。下面的表达式选出矿石标签中未被排除的条目。
 
 ```json
 {
@@ -32,7 +32,19 @@ modBus.addListener(NewRegistryEvent.class, event -> event.create(
 }
 ```
 
-`neoforge:or` 使用 `values` 求并集。`neoforge:any` 表示当前表的全部条目。组合集合按当前标签内容计算，网络传输保留表达式。自定义类型实现 `HolderSetType` 的数据和网络编解码器，注册到 `NeoForgeRegistries.HOLDER_SET_TYPES`。
+`neoforge:or` 使用 `values` 求并集。`neoforge:any` 表示当前表的全部条目。组合集合在依赖的 Named 重新绑定时清除缓存。只有冻结前声明的 Named 会被复用，运行期创建的集合在重载后需要通过 registry.get(tag) 重新获取。自定义类型实现 `HolderSetType` 的数据和网络编解码器，注册到 `NeoForgeRegistries.HOLDER_SET_TYPES`。
+
+## 标签重载和数据生成
+
+用 `TagKey.create(Registries.ITEM, id)` 创建键。原生物品栈和方块状态通过 `TypedInstance` 查询 `is(key)`、`tags()` 和 `typeHolder()`。按键获取当前集合，跨重载持有的旧集合不保证跟随新成员。标签文件支持 `values`、`replace` 和 `remove`。条件只能放在支持条件的消费端资源上。
+
+管理员可执行 `/neoforge tags minecraft:item list`、`/neoforge tags minecraft:item get mite:ingots/copper` 和 `/neoforge tags minecraft:item query example:copper_ingot`。每页八项，末尾可加从 1 开始的页码。命令参数不加井号。创造物品栏搜索使用 `#` 前缀。
+
+协议 20 在登录和重载时传输注册表编号与二进制标签更新。客户端本地标签内容可与服务端不同。远程连接先完成编号映射和绑定，再通知 `TagsUpdatedEvent.ClientPacketReceived`。单人连接复用服务端已应用的表，客户端事件的 `shouldUpdateStaticData()` 为 false。
+
+准备监听器通过 `event.getConditionContext().getTag(key)` 读取本轮成员。已有 Holder 的 `is(key)` 在应用时更新。数据映射在 `TagsUpdatedEvent.ServerDataLoad` 内应用，依赖新映射的代码监听 `DataMapsUpdatedEvent`。依赖新默认组件的代码监听 `DefaultDataComponentsBoundEvent`。关闭世界时恢复启动数据。
+
+`TagsProvider` 用 `tag(tagKey).add(resourceKey)` 写入成员。`tag(tagKey, true)` 设置替换，`remove` 接受元素键或标签键。同一命名空间的必需引用会校验。共享方块与物品声明使用 `BlockItemTagsProvider` 分别投影到两侧。详见 [迁移记录](TAG_MIGRATION.md#85-数据生成迁移)。
 
 ## 数据映射
 
@@ -74,7 +86,7 @@ stack.applyComponents(DataComponentPatch.builder()
 
 存档的 components 只保存持久组件的差异，包括损耗、品质、神器标记、名称与自定义数据。运行时可以直接修改原版物品标签，保存时会合并这些修改，读取时再按默认值和差异重建标签。子类型和地图编号只在物品头中保存一次，显式移除保留在补丁中。刷怪蛋和使用返还中的刷怪蛋按实体注册名保存。
 
-Highway 协议 19 按长度传输组件。物品与流体的组件原料分别传输目标集合、补丁、严格标志和部分谓词，客户端和服务端必须同时更新。协议 17 增加了 fish:book_edit、药水投射物的物品栈追踪和自定义喷溅粒子颜色，两端需要同时升级。使用返还中的刷怪蛋通过实体注册名同步，普通物品仍使用数字子类型。
+Highway 协议 20 按长度传输组件。物品与流体的组件原料分别传输目标集合、补丁、严格标志和部分谓词，客户端和服务端必须同时更新。协议 17 增加了 fish:book_edit、药水投射物的物品栈追踪和自定义喷溅粒子颜色，两端需要同时升级。使用返还中的刷怪蛋通过实体注册名同步，普通物品仍使用数字子类型。
 
 ## 类型化组件谓词与 Mod 扩展
 
@@ -101,7 +113,7 @@ static void register(RegisterEvent event) {
 }
 ```
 
-在匹配器中使用 `DataComponentMatchers.builder().partial(STACKS, new MinimumStacks(8)).build()`。也可用 `DeferredRegister.createDataComponentPredicates("example").registerPredicate(STACKS)` 延迟注册。生成器直接使用 STACKS，注册名与命名空间在注册时校验。组件定义可用 `DeferredRegister.createDataComponents("example").registerComponentType(key, builder -> builder.networkSynchronized(ByteBufCodecs.VAR_INT))`，其中 key 是 `ComponentData.Key<Integer>`，其 Codec 同时用于生成和持久化。两种注册方式只选一种。自定义谓词可重写带 HolderLookup.Provider 的 matches，嵌套匹配时传递同一份查询上下文。两端握手会核对谓词注册名集合。
+在匹配器中使用 `DataComponentMatchers.builder().partial(STACKS, new MinimumStacks(8)).build()`。也可用 `DeferredRegister.createDataComponentPredicates("example").registerPredicate(STACKS)` 延迟注册。生成器直接使用 STACKS，注册名与命名空间在注册时校验。组件定义可用 `DeferredRegister.createDataComponents("example").registerComponentType(key, builder -> builder.networkSynchronized(ByteBufCodecs.IO_VAR_INT))`，其中 key 是 `ComponentData.Key<Integer>`，其 Codec 同时用于生成和持久化。两种注册方式只选一种。自定义谓词可重写带 HolderLookup.Provider 的 matches，嵌套匹配时传递同一份查询上下文。两端握手会核对谓词注册名集合。
 
 直接创建谓词类型时使用 `new DataComponentPredicate.ConcreteType<>(MinimumStacks.class, codec)`，延迟注册可调用 `registerPredicate("minimum_stacks", MinimumStacks.class, codec)`。自定义 Type 实现需要提供 `accepts(predicate)` 校验实际的谓词类型和绑定。多个条件复用同一个 Java 类时，可以向 ConcreteType 传入第三个参数检查组件绑定。
 
@@ -118,17 +130,17 @@ stack.applyComponents(DataComponentPatch.builder()
     .set(DataComponents.EQUIPPABLE, new Equippable(EquipmentSlot.HEAD))
     .set(DataComponents.ATTRIBUTE_MODIFIERS, modifiers)
     .set(DataComponents.ENCHANTABLE, 12)
-    .set(DataComponents.REPAIRABLE, new Repairable(List.of(ITEM.getKey(Item.ingotCopper))))
+    .set(DataComponents.REPAIRABLE, new Repairable(HolderSet.direct(ITEM.wrapAsHolder(Item.ingotCopper))))
     .build());
 ```
 
 - `EQUIPPABLE` 使用 `net.minecraft.world.item.equipment.Equippable`。R196 有主手和四个护甲槽。穿戴检查实体范围、槽位、诅咒与扩展规则。swappable 控制对空穿戴和交换，dispensable 控制发射器，equipOnInteract 控制对生物穿戴，damageOnHurt 控制受击磨损。玩家原生护甲沿用 R196 的随机分配。生物装备和玩家的非原生护甲按格挡后、护甲减伤前伤害的四分之一向下取整，每件至少磨损 1 点。完全格挡和不可阻挡伤害不触发这项额外磨损。
-- `BLOCKS_ATTACKS` 使用 BlocksAttacks 配置延迟、方向、伤害减免、耐久消耗、音效和破盾时间。近战攻击物品具备 AXE_DIG 能力时，正数 disable_ticks 会中断格挡、设置组冷却并播放可选的 disabled_sound。`DAMAGE_RESISTANT` 保护物品自身，包括掉落物的提前转换与销毁。伤害匹配支持 R196 的 damageType、*、#fire、#melee、#projectile、#explosion 和 #absolute。
+- `BLOCKS_ATTACKS` 使用 BlocksAttacks 配置延迟、方向、伤害减免、耐久消耗、音效和破盾时间。近战攻击物品具备 AXE_DIG 能力时，正数 disable_ticks 会中断格挡、设置组冷却并播放可选的 disabled_sound。`DAMAGE_RESISTANT` 保护物品自身，包括掉落物的提前转换与销毁。伤害过滤通过伤害类型注册表解析，例如 `#minecraft:is_fire`。
 - `DEATH_PROTECTION` 在吸收结算后检查致死伤害，消耗主手一件并恢复到 1 点生命，然后依次执行效果。绝对伤害和能伤害创造模式玩家的来源绕过保护。
 - `CAN_BREAK` 与 `CAN_PLACE_ON` 使用 AdventureModePredicate 匹配冒险模式下的目标方块。禁止编辑时，缺少相应组件会拒绝破坏或放置。放置规则检查点击的支撑方块，独立的方块激活仍可执行。
 - `ATTRIBUTE_MODIFIERS` 替换物品默认修饰符，随后触发 `ItemAttributeModifierEvent`。每个属性、修饰符 ID 和槽位的组合必须唯一。
 - `WEAPON` 使用 `new Weapon(每次命中的耐久损耗, 近战伤害加成)`。攻击加成替换工具的基础攻击修饰符，额外的显式属性修饰符仍可叠加。
-- `REPAIRABLE` 使用维修材料的注册名列表。铁砧仍检查维修成本、技能和材料等级。空列表禁止材料维修和默认合并维修。
+- `REPAIRABLE` 使用 `net.minecraft.world.item.enchantment.Repairable` 的 `HolderSet<Item>`。铁砧仍检查维修成本、技能和材料等级。空列表禁止材料维修和默认合并维修。
 - `ENCHANTABLE` 是整数附魔能力。附魔台沿用 MITE 分段衰减。原版特殊物品保留其专用处理。
 - `ENCHANTMENTS` 和 `STORED_ENCHANTMENTS` 都使用 `ItemEnchantments`，分别保存生效附魔与书本附魔。原版与数据驱动附魔均使用注册名。未加载的定义保留原始等级。直接写组件适合生成指定物品，调用 `EnchantmentHelper.apply` 则检查等级、适用性与冲突。
 - `ENCHANTMENT_GLINT_OVERRIDE` 可强制开关光效，移除后恢复自动判断。
@@ -139,7 +151,8 @@ stack.applyComponents(DataComponentPatch.builder()
 
 ```java
 stack.applyComponents(DataComponentPatch.builder()
-    .set(DataComponents.TOOL, new Tool(List.of(BLOCK.getKey(Block.stone)), 7.5F, 2))
+    .set(DataComponents.TOOL, new Tool(List.of(Tool.Rule.minesAndDrops(
+        HolderSet.direct(BLOCK.wrapAsHolder(Block.stone)), 7.5F)), 1.0F, 2, true))
     .set(MiteDataComponents.MATERIAL, Material.iron)
     .set(MiteDataComponents.HARVEST_LEVEL, 3)
     .build());
@@ -207,9 +220,9 @@ stack.applyComponents(DataComponentPatch.builder()
 - 用 `resetComponent(type)` 恢复对当前子类型的继承。用 `restoreComponents(patch)` 替换整份差异时，补丁未包含的子类型也会恢复默认。批量写入子类型和其他组件时，按目标子类型校验整个组合。
 - 固定默认值的组件仍会合并与默认值等价的写入。地图编号由 `MAP_ID` 单独维护。
 
-采集速度和损耗按当前手持栈计算。TOOL 的方块列表为空时沿用原版目标判断，指定列表时还会检查采集等级。移除原生 TOOL 后工具强度为零，玩家仍可按徒手规则挖掘。
+采集速度和损耗按当前手持栈计算。TOOL 按声明顺序分别查找首个指定速度和首个指定掉落判定的匹配规则，未命中时使用默认速度且不判定为正确工具。移除原生 TOOL 后工具强度为零，玩家仍可按徒手规则挖掘。
 
-TOOL 的 damage_per_block 为 -1 时使用 R196 针对目标方块计算的损耗，0 表示无损耗。可通过物品栈的 getHarvestWear、getAttackWear 和 getFoodValues 查询实际值。移除 FOOD 会取消营养收益，移除 CONSUMABLE 会禁止原生食用动作。
+TOOL 的 damage_per_block 必须非负，0 表示无损耗。可通过物品栈的 getHarvestWear、getAttackWear 和 getFoodValues 查询实际值。移除 FOOD 会取消营养收益，移除 CONSUMABLE 会禁止原生食用动作。
 
 #### 实体和方块实体
 

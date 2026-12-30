@@ -1,24 +1,89 @@
+/*
+ * Copyright (c) Forge Development LLC and contributors
+ * SPDX-License-Identifier: LGPL-2.1-only
+ */
+
 package net.neoforged.neoforge.registries.holdersets;
 
-import net.minecraft.core.*;
-import java.util.*;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.StreamCodec;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.codec.HolderSetCodec;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.resources.ResourceKey;
 
-public final class AndHolderSet<T> extends CompositeHolderSet<T> {
-    public AndHolderSet(List<HolderSet<T>> values) { super(values); }
-    @SafeVarargs public AndHolderSet(HolderSet<T>... values) { this(List.of(values)); }
-    public List<Holder<T>> contents() { return combine(true); }
-    public HolderSetType type() { return TYPE; }
-    public static final HolderSetType TYPE = new HolderSetType() {
-        public <T> MapCodec<AndHolderSet<T>> makeCodec(Registry<T> registry, Codec<HolderSet<T>> nested) {
-            return nested.listOf().fieldOf("values").xmap(values -> new AndHolderSet<T>(values), AndHolderSet::values);
+/**
+ * <p>Holderset that represents an intersection of other holdersets. Json format:</p>
+ *
+ * <pre>
+ * {
+ *   "type": "neoforge:and",
+ *   "values":
+ *   [
+ *      // list of sub-holdersets (strings, lists, or objects)
+ *   ]
+ * }
+ * </pre>
+ */
+public class AndHolderSet<T> extends CompositeHolderSet<T> {
+    public AndHolderSet(List<HolderSet<T>> values) {
+        super(values);
+    }
+
+    @SafeVarargs
+    public AndHolderSet(HolderSet<T>... values) {
+        this(List.of(values));
+    }
+
+    @Override
+    public HolderSetType type() {
+        return AndHolderSet.TYPE;
+    }
+
+    @Override
+    protected Set<Holder<T>> createSet() {
+        List<HolderSet<T>> components = this.getComponents();
+        if (components.size() < 1) {
+            return Set.of();
         }
-        public <T> StreamCodec<RegistryFriendlyByteBuf, AndHolderSet<T>> makeStreamCodec(
-                Registry<T> registry, StreamCodec<RegistryFriendlyByteBuf, HolderSet<T>> nested) {
-            return net.minecraft.network.codec.ByteBufCodecs.list(nested, 65536).map(AndHolderSet::new, AndHolderSet::values);
+        if (components.size() == 1) {
+            return components.get(0).stream().collect(Collectors.toSet());
         }
-    };
+
+        List<HolderSet<T>> remainingComponents = components.subList(1, components.size());
+        return components.get(0)
+                .stream()
+                .filter(holder -> remainingComponents.stream().allMatch(holderset -> holderset.contains(holder)))
+                .collect(Collectors.toSet());
+    }
+
+    @Override
+    public String toString() {
+        return "AndSet[" + this.getComponents() + "]";
+    }
+
+    public static final Type TYPE = new Type();
+
+    public static class Type implements HolderSetType {
+        @Override
+        public <T> MapCodec<? extends ICustomHolderSet<T>> makeCodec(ResourceKey<? extends Registry<T>> registryKey, Codec<Holder<T>> holderCodec, boolean forceList) {
+            return HolderSetCodec.create(registryKey, holderCodec, forceList)
+                    .listOf()
+                    .xmap(AndHolderSet::new, CompositeHolderSet::homogenize)
+                    .fieldOf("values");
+        }
+
+        @Override
+        public <T> StreamCodec<RegistryFriendlyByteBuf, ? extends ICustomHolderSet<T>> makeStreamCodec(ResourceKey<? extends Registry<T>> registryKey) {
+            return ByteBufCodecs.list(ByteBufCodecs.holderSet(registryKey), 65536)
+                    .map(AndHolderSet::new, CompositeHolderSet::getComponents);
+        }
+    }
 }

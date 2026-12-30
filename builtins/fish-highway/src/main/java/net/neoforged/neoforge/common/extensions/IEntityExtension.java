@@ -11,7 +11,12 @@ import net.neoforged.neoforge.capabilities.EntityCapability;
 import net.minecraft.core.component.*;
 import org.moddedmite.fishloader.builtin.highway.game.item.WorldComponents;
 
-public interface IEntityExtension extends MutableDataComponentHolder {
+public interface IEntityExtension extends MutableDataComponentHolder, net.minecraft.core.TypedInstance<net.minecraft.world.entity.EntityType<?>> {
+    @Override
+    default net.minecraft.core.Holder<net.minecraft.world.entity.EntityType<?>> typeHolder() {
+        return net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.wrapAsHolder(((Entity)this).getType());
+    }
+
     default void collectImplicitComponents(DataComponentMap.Builder output) {}
     default void applyImplicitComponents(DataComponentMap input) {}
     /** Call after directly changing a field exposed by collectImplicitComponents. */

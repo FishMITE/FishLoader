@@ -1,13 +1,15 @@
 package net.minecraft.world.item.crafting;
 
+import net.neoforged.neoforge.common.conditions.ICondition.IContext;
+
 import net.minecraft.ItemStack;
 import net.minecraft.World;
 import org.moddedmite.fishloader.builtin.highway.api.SmeltingDefinition;
 import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
 
 public final class SmeltingRecipe implements Recipe<SingleRecipeInput> {
-    public static final RecipeSerializer<SmeltingRecipe> SERIALIZER = new RecipeSerializer<>(
-            SmeltingDefinition.MAP_CODEC.xmap(SmeltingRecipe::new, SmeltingRecipe::definition));
+    public static final RecipeSerializer<SmeltingRecipe> SERIALIZER = RecipeSerializer.contextual(
+            SmeltingDefinition.MAP_CODEC, SmeltingRecipe::definition, SmeltingRecipe::new);
     private final SmeltingDefinition definition;
     private final Ingredient input;
     private final ItemStack output;
@@ -40,7 +42,11 @@ public final class SmeltingRecipe implements Recipe<SingleRecipeInput> {
     }
 
     public SmeltingRecipe(SmeltingDefinition definition) {
-        this(definition, Ingredient.bind(definition.ingredient()), null);
+        this(definition, IContext.EMPTY);
+    }
+
+    private SmeltingRecipe(SmeltingDefinition definition, IContext context) {
+        this(definition, Ingredient.bind(definition.ingredient(), context), null);
     }
 
     public SmeltingDefinition definition() { return definition; }

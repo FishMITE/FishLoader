@@ -124,12 +124,12 @@ class RegistryTest {
         var storage = new MappedRegistry.DataMaps<Void>(List.of(registry));
         var batch = new MappedRegistry.DataMaps.Batch();
         batch.order(registry, new RegistrySnapshot(List.of(second,NAME), Map.of(old,second)));
-        assertEquals("b",storage.withTags(batch, () -> registry.byId(0)));
+        assertEquals("b",storage.prepareMaps(batch, () -> registry.byId(0)));
         assertEquals("a",registry.getValue(old));
         storage.publish(batch);
         assertEquals(0, registry.getId(old));
         assertEquals("b", registry.getValue(old));
-        assertEquals("b",registry.getHolder(0).orElseThrow().value());
+        assertEquals("b",registry.get(0).orElseThrow().value());
         storage.publish(new MappedRegistry.DataMaps.Batch());
         assertEquals("a",registry.getValue(old));
         assertEquals(List.of("0a","1b","bake","clear","0b","1a","bake","clear","0a","1b","bake"),log);
@@ -140,14 +140,14 @@ class RegistryTest {
         var registry = new MappedRegistry<>(TYPE);
         Registry.register(registry, NAME, "a");
         Registry.register(registry, "test:second", "b");
-        registry.freeze();
         var tag = TagKey.create(TYPE, NAME);
-        registry.bindStartupTags(Map.of(tag,List.of(registry.getHolder(0).orElseThrow())));
+        registry.bindTags(Map.of(tag,List.of(registry.get(0).orElseThrow())));
+        registry.freeze();
         var storage = new MappedRegistry.DataMaps<Void>(List.of(registry));
         var provider = HolderLookup.Provider.create(registry);
         var set = new AndHolderSet<>(new AnyHolderSet<>(registry), new OrHolderSet<>(
-                new NotHolderSet<>(registry,registry.getTag(tag).orElseThrow()), HolderSet.<String>direct()));
-        var codec = RegistryCodecs.homogeneousList(TYPE);
+                new NotHolderSet<>(registry,registry.get(tag).orElseThrow()), HolderSet.<String>direct()));
+        var codec = RegistryCodecs.holderSet(TYPE);
         var ops = provider.jsonOps();
         var json = codec.encodeStart(ops,set).getOrThrow();
         var bytes = new java.io.ByteArrayOutputStream();
@@ -156,9 +156,8 @@ class RegistryTest {
         var decoded = stream.decode(new RegistryFriendlyByteBuf(new java.io.DataInputStream(
                 new java.io.ByteArrayInputStream(bytes.toByteArray())),provider));
         assertEquals("b",decoded.get(0).value());
-        var batch = new MappedRegistry.DataMaps.Batch();
-        batch.tags(registry, Map.of(tag,List.of(registry.getHolder(1).orElseThrow())));
-        storage.publish(batch);
+        registry.prepareTagReload(new net.minecraft.tags.TagLoader.LoadResult<>(TYPE,
+                Map.of(tag, List.of(registry.get(1).orElseThrow())))).apply();
         assertEquals("a",decoded.get(0).value());
         assertEquals(json,codec.encodeStart(ops,decoded).getOrThrow());
     }

@@ -27,7 +27,7 @@ public record DataComponentIngredient(HolderSet<Item> itemSet, DataComponentPatc
     }
 
     public static final MapCodec<DataComponentIngredient> CODEC = RecordCodecBuilder.mapCodec(b -> b.group(
-            RegistryCodecs.homogeneousList(ITEM.key()).fieldOf("items").forGetter(DataComponentIngredient::itemSet),
+            RegistryCodecs.holderSet(ITEM.key()).fieldOf("items").forGetter(DataComponentIngredient::itemSet),
             IngredientComponents.CODEC.optionalFieldOf("components", DataComponentPatch.EMPTY).forGetter(DataComponentIngredient::components),
             Codec.BOOL.optionalFieldOf("strict", false).forGetter(DataComponentIngredient::componentsExhaustive),
             DataComponentMatchers.PREDICATES.optionalFieldOf("predicates", DataComponentMatchers.ANY)

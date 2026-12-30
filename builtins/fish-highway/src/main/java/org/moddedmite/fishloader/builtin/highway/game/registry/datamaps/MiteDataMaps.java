@@ -105,7 +105,7 @@ public final class MiteDataMaps {
             RECYCLING, TOOL_MATERIAL, NUTRITION, SHELF_LIFE);
 
     private static <R, T> T lookup(Registry<R> registry, int slot, DataMapType<R, T> type) {
-        var holder = registry.getHolder(slot).orElse(null);
+        var holder = registry.get(slot).orElse(null);
         return holder == null ? null : holder.getData(type);
     }
 
@@ -127,13 +127,13 @@ public final class MiteDataMaps {
 
     public static Flammable fire(int slot) {
         if (!RegistryBootstrap.frozen()) return null;
-        var holder = BuiltInRegistries.BLOCK.getHolder(slot).orElse(null);
+        var holder = BuiltInRegistries.BLOCK.get(slot).orElse(null);
         return holder == null ? null : java.util.Objects.requireNonNullElse(holder.getData(NeoForgeDataMaps.FLAMMABLE), INERT);
     }
 
     public static Boolean beaconBase(int slot) {
         if (!RegistryBootstrap.frozen() || slot <= 0) return null;
-        var holder = BuiltInRegistries.BLOCK.getHolder(slot).orElse(null);
+        var holder = BuiltInRegistries.BLOCK.get(slot).orElse(null);
         if (holder == null) return null;
         var rule = holder.getData(BEACON_BASE);
         return rule == null && holder.is(BlockTags.BEACON_BASE_BLOCKS) ? Boolean.TRUE : rule;
@@ -142,7 +142,7 @@ public final class MiteDataMaps {
     public static boolean beaconPayment(ItemStack stack, boolean original) {
         if (stack == null) return false;
         if (!RegistryBootstrap.frozen()) return original;
-        var holder = BuiltInRegistries.ITEM.getHolder(stack.itemID).orElse(null);
+        var holder = BuiltInRegistries.ITEM.get(stack.itemID).orElse(null);
         if (holder == null) return original;
         var rule = holder.getData(BEACON_PAYMENT);
         return rule == null ? original || holder.is(ItemTags.BEACON_PAYMENT_ITEMS) : rule;

@@ -12,7 +12,7 @@ public final class CustomData {
             input.convert(NbtOps.INSTANCE).getValue() instanceof NBTTagCompound tag
                     ? DataResult.success(of(tag)) : DataResult.error(() -> "Expected compound"),
             data -> new Dynamic<>(NbtOps.INSTANCE, data.copyTag()));
-    public static final StreamCodec<StreamCodec.IO, CustomData> STREAM_CODEC = StreamCodec.of(
+    public static final StreamCodec<StreamCodec.IO, CustomData> STREAM_CODEC = StreamCodec.ofChecked(
             (io, value) -> CompressedStreamTools.write(value.tag, io.output()),
             io -> of(CompressedStreamTools.read(io.input())));
     private final NBTTagCompound tag;

@@ -20,15 +20,25 @@ public final class RegistrySetBuilder {
     }
 
     public HolderLookup.Provider build(HolderLookup.Provider parent) {
+        return build(parent, net.minecraft.server.packs.resources.ResourceManager.Empty.INSTANCE);
+    }
+
+    private static <T> void bind(MappedRegistry<T> registry, net.minecraft.server.packs.resources.ResourceManager resources) {
+        var elements = net.minecraft.tags.TagLoader.ElementLookup.fromWritableRegistry(registry);
+        registry.bindTags(net.minecraft.tags.TagLoader.loadTagsForRegistry(resources, registry.key(), elements));
+    }
+
+    public HolderLookup.Provider build(HolderLookup.Provider parent, net.minecraft.server.packs.resources.ResourceManager resources) {
         Map<ResourceKey<?>, Registry<?>> registries = new LinkedHashMap<>();
         entries.values().forEach(e -> e.create(registries, parent));
         entries.values().forEach(e -> e.populate(registries, parent));
         for (var registry : registries.values()) {
             var mapped = (MappedRegistry<?>) registry;
+            mapped.bindAllTagsToEmpty();
+            bind(mapped, resources);
             mapped.freeze();
-            mapped.bindTags(Map.of());
         }
-        return new HolderLookup.Provider(registries).withFallback(parent);
+        return HolderLookup.Provider.create(registries.values().toArray(Registry<?>[]::new)).withFallback(parent);
     }
 
     private record Entry<T>(ResourceKey<? extends Registry<T>> key, Consumer<BootstrapContext<T>> bootstrap) {
@@ -37,7 +47,7 @@ public final class RegistrySetBuilder {
             // Copy parent entries for registries extended by a subpack so lookups see both layers.
             parent.lookupRegistry(key).ifPresent(existing -> {
                 for (var id : existing.keySet()) {
-                    registry.register(ResourceKey.create(key, id), existing.getValueOrThrow(id));
+                    registry.register(ResourceKey.create(key, id), existing.getValueOrThrow(id), net.minecraft.core.RegistrationInfo.BUILT_IN);
                 }
             });
             all.put(key, registry);
@@ -48,16 +58,14 @@ public final class RegistrySetBuilder {
             var target = (MappedRegistry<T>) all.get(key);
             bootstrap.accept(new BootstrapContext<T>() {
                 public Holder.Reference<T> register(ResourceKey<T> name, T value) {
-                    target.register(name, value);
-                    return target.reserve(name);
+                    return target.register(name, value, RegistrationInfo.BUILT_IN);
                 }
-                public <U> HolderLookup<U> lookup(ResourceKey<? extends Registry<U>> registry) {
+                public <U> net.minecraft.core.HolderGetter<U> lookup(ResourceKey<? extends Registry<U>> registry) {
                     var source = (MappedRegistry<U>) all.get(registry);
-                    if (source != null) return source::reserve;
+                    if (source != null) return source.createRegistrationLookup();
                     var inherited = parent.lookupRegistry(registry);
                     if (inherited.isPresent()) {
-                        return ref -> inherited.get().getHolder(ref.identifier())
-                                .orElseThrow(() -> new IllegalArgumentException("Missing " + ref));
+                        return inherited.get();
                     }
                     throw new IllegalArgumentException("Missing registry " + registry);
                 }

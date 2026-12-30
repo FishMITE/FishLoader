@@ -13,13 +13,18 @@ public final class Identifier implements Comparable<Identifier> {
     public static final String DEFAULT_NAMESPACE = "minecraft";
     public static final String REALMS_NAMESPACE = "realms";
 
-    public static final Codec<Identifier> CODEC = Codec.STRING.comapFlatMap(value -> {
+    public static final Codec<Identifier> CODEC = Codec.STRING.comapFlatMap(Identifier::read, Identifier::toString);
+
+    public static DataResult<Identifier> read(String value) {
         var id = tryParse(value);
         return id == null ? DataResult.error(() -> "Invalid identifier: " + value) : DataResult.success(id);
-    }, Identifier::toString);
+    }
 
     public static final net.minecraft.network.codec.StreamCodec<net.minecraft.network.codec.StreamCodec.IO, Identifier>
-            STREAM_CODEC = net.minecraft.network.codec.ByteBufCodecs.STRING_UTF8.map(Identifier::parse, Identifier::toString);
+            IO_CODEC = net.minecraft.network.codec.ByteBufCodecs.IO_STRING_UTF8.map(Identifier::parse, Identifier::toString);
+
+    public static final net.minecraft.network.codec.StreamCodec<io.netty.buffer.ByteBuf, Identifier> STREAM_CODEC =
+            net.minecraft.network.codec.ByteBufCodecs.STRING_UTF8.map(Identifier::parse, Identifier::toString);
 
     private final String namespace;
     private final String path;

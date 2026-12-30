@@ -2,27 +2,30 @@ package net.minecraft.world.item.component;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import java.util.*;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.core.registries.codec.RegistryCodecs;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.DamageSource;
+import net.minecraft.world.damagesource.DamageType;
 
-public record DamageResistant(List<String> types) {
-    public static final Codec<DamageResistant> CODEC = RecordCodecBuilder.create(i -> i.group(
-            Codec.string(1, 128).listOf(1, 128).fieldOf("types").forGetter(DamageResistant::types)
-    ).apply(i, DamageResistant::new));
+public record DamageResistant(HolderSet<DamageType> types) {
+    public static final Codec<DamageResistant> CODEC = RecordCodecBuilder.create(
+        i -> i.group(RegistryCodecs.holderSet(Registries.DAMAGE_TYPE).fieldOf("types").forGetter(DamageResistant::types)).apply(i, DamageResistant::new)
+    );
+    public static final StreamCodec<RegistryFriendlyByteBuf, DamageResistant> STREAM_CODEC = StreamCodec.composite(
+        ByteBufCodecs.holderSet(Registries.DAMAGE_TYPE), DamageResistant::types, DamageResistant::new
+    );
 
-    public DamageResistant {
-        types = List.copyOf(types);
-        if (types.isEmpty() || types.size() > 128 || types.stream().anyMatch(s -> s.isEmpty() || s.length() > 128))
-            throw new IllegalArgumentException("Invalid damage type list");
-    }
-    public boolean isResistantTo(net.minecraft.DamageSource source) {
+    public boolean isResistantTo(DamageSource source) {
         return matches(types, source);
     }
-    public static boolean matches(List<String> types, net.minecraft.DamageSource source) {
-        return types.contains(source.damageType) || types.contains("*")
-                || source.isFireDamage() && types.contains("#fire")
-                || source.isExplosion() && types.contains("#explosion")
-                || source.isProjectile() && types.contains("#projectile")
-                || source.isMelee() && types.contains("#melee")
-                || source.isAbsolute() && types.contains("#absolute");
+
+    static boolean matches(HolderSet<DamageType> types, DamageSource source) {
+        return net.minecraft.world.damagesource.DamageSources.identify(source)
+                .flatMap(org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload.currentRegistries()::get)
+                .filter(types::contains).isPresent();
     }
 }

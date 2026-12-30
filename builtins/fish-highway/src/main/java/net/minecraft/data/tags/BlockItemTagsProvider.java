@@ -1,40 +1,142 @@
 package net.minecraft.data.tags;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.concurrent.CompletableFuture;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.function.Function;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.core.Registry;
-import net.minecraft.data.CachedOutput;
-import net.minecraft.data.PackOutput;
-import net.minecraft.resources.Identifier;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.tags.TagKey;
-import net.neoforged.neoforge.common.data.BlockTagsProvider;
+import java.util.stream.Stream;
+import net.minecraft.references.BlockItemId;
+import net.minecraft.tags.BlockItemTagId;
+import net.minecraft.Item;
+import net.minecraft.Block;
 
-/** Copy the entries already added to a block tag, with explicit mappings for both items and nested tags. */
-public abstract class BlockItemTagsProvider<B,I> extends BlockTagsProvider<B> {
-    private final ResourceKey<Registry<I>> items = ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("item"));
-    private final Map<TagKey<I>, TagAppender<I>> builders = new LinkedHashMap<>();
+import net.neoforged.neoforge.common.extensions.ICombinedAppenderExtension;
 
-    protected BlockItemTagsProvider(PackOutput output, CompletableFuture<HolderLookup.Provider> lookup) {
-        super(output, lookup);
+public abstract class BlockItemTagsProvider {
+    private final Function<BlockItemTagId, BlockItemTagsProvider.CombinedAppender> tagSupplier;
+
+    protected BlockItemTagsProvider(Function<BlockItemTagId, BlockItemTagsProvider.CombinedAppender> tagSupplier) {
+        this.tagSupplier = tagSupplier;
     }
 
-    protected final TagAppender<I> itemTag(Identifier id) {
-        return builders.computeIfAbsent(TagKey.create(items, id), TagAppender::new);
+    protected BlockItemTagsProvider.CombinedAppender tag(BlockItemTagId tag) {
+        return this.tagSupplier.apply(tag);
     }
 
-    protected final void copy(Identifier from, Identifier to, Function<Identifier, Identifier> itemMapping,
-                              Function<Identifier, Identifier> nestedMapping) {
-        tag(from).copyTo(itemTag(to), itemMapping, nestedMapping);
+    protected abstract void run();
+
+    public static BlockItemTagsProvider.CombinedAppender wrapForBlocks(TagAppender<Block> appender) {
+        return new BlockItemTagsProvider.CombinedAppender() {
+            @Override
+            public BlockItemTagsProvider.CombinedAppender addAll(Stream<BlockItemId> ids) {
+                appender.addAll(ids.map(BlockItemId::block));
+                return this;
+            }
+
+            @Override
+            public BlockItemTagsProvider.CombinedAppender addTag(BlockItemTagId id) {
+                appender.addTag(id.block());
+                return this;
+            }
+
+            @Override
+            public CombinedAppender addAllOptional(Stream<BlockItemId> ids) {
+                ids.forEach(id -> appender.addOptional(id.block()));
+                return this;
+            }
+
+            @Override
+            public CombinedAppender addOptionalTag(BlockItemTagId id) {
+                appender.addOptionalTag(id.block());
+                return this;
+            }
+
+            @Override
+            public CombinedAppender replace(boolean value) {
+                appender.replace(value);
+                return this;
+            }
+
+            @Override
+            public CombinedAppender removeAll(Stream<BlockItemId> ids) {
+                ids.forEach(id -> appender.remove(id.block()));
+                return this;
+            }
+
+            @Override
+            public CombinedAppender removeTag(BlockItemTagId id) {
+                appender.remove(id.block());
+                return this;
+            }
+        };
     }
 
-    @Override public String getName() { return "Tags/block_and_item"; }
+    public static BlockItemTagsProvider.CombinedAppender wrapForItems(TagAppender<Item> appender) {
+        return new BlockItemTagsProvider.CombinedAppender() {
+            @Override
+            public BlockItemTagsProvider.CombinedAppender addAll(Stream<BlockItemId> ids) {
+                appender.addAll(ids.map(BlockItemId::item));
+                return this;
+            }
 
-    @Override public final CompletableFuture<?> run(CachedOutput cache) {
-        builders.clear();
-        return super.run(cache).thenCompose(ignored -> TagsProvider.write(output, cache, builders));
+            @Override
+            public BlockItemTagsProvider.CombinedAppender addTag(BlockItemTagId id) {
+                appender.addTag(id.item());
+                return this;
+            }
+
+            @Override
+            public CombinedAppender addAllOptional(Stream<BlockItemId> ids) {
+                ids.forEach(id -> appender.addOptional(id.item()));
+                return this;
+            }
+
+            @Override
+            public CombinedAppender addOptionalTag(BlockItemTagId id) {
+                appender.addOptionalTag(id.item());
+                return this;
+            }
+
+            @Override
+            public CombinedAppender replace(boolean value) {
+                appender.replace(value);
+                return this;
+            }
+
+            @Override
+            public CombinedAppender removeAll(Stream<BlockItemId> ids) {
+                ids.forEach(id -> appender.remove(id.item()));
+                return this;
+            }
+
+            @Override
+            public CombinedAppender removeTag(BlockItemTagId id) {
+                appender.remove(id.item());
+                return this;
+            }
+        };
+    }
+
+    public interface CombinedAppender extends ICombinedAppenderExtension {
+        BlockItemTagsProvider.CombinedAppender addAll(Stream<BlockItemId> ids);
+
+        BlockItemTagsProvider.CombinedAppender addTag(BlockItemTagId id);
+
+        default BlockItemTagsProvider.CombinedAppender addTag(BlockItemTagId... ids) {
+            for (BlockItemTagId id : ids) {
+                this.addTag(id);
+            }
+
+            return this;
+        }
+
+        default BlockItemTagsProvider.CombinedAppender add(BlockItemId... ids) {
+            this.addAll(Arrays.stream(ids));
+            return this;
+        }
+
+        default BlockItemTagsProvider.CombinedAppender addAll(Collection<BlockItemId> ids) {
+            this.addAll(ids.stream());
+            return this;
+        }
     }
 }

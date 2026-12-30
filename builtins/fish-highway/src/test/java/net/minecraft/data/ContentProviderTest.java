@@ -13,6 +13,11 @@ import java.util.concurrent.CompletableFuture;
 import net.minecraft.core.*;
 import net.minecraft.data.recipes.*;
 import net.minecraft.data.tags.BlockItemTagsProvider;
+import net.minecraft.tags.BlockItemTagId;
+import net.minecraft.references.BlockItemId;
+import net.minecraft.core.registries.Registries;
+import net.neoforged.neoforge.common.data.BlockTagsProvider;
+import net.neoforged.neoforge.common.data.ItemTagsProvider;
 import net.minecraft.resources.*;
 import net.minecraft.tags.*;
 import net.neoforged.neoforge.common.data.LanguageProvider;
@@ -57,19 +62,30 @@ class ContentProviderTest {
 
     @Test void pairedTags() throws Exception {
         var generator = new DataGenerator(new PackOutput(root.resolve("gen")));
-        ResourceKey<Registry<Object>> blocks = ResourceKey.createRegistryKey(Identifier.parse("block"));
-        var lookup = CompletableFuture.completedFuture(new RegistrySetBuilder().build());
-        generator.addProvider("server", new BlockItemTagsProvider<Object,Object>(generator.getPackOutput(), lookup) {
-            protected void addTags(HolderLookup.Provider provider) {
-                tag(a).replace(true).add(a).addOptional(b).addOptionalTag(TagKey.create(blocks, b));
-                copy(a, b, id -> id.equals(a) ? b : null, id -> a);
+        var lookup = CompletableFuture.completedFuture(HolderLookup.Provider.create(
+                new MappedRegistry<>(Registries.BLOCK).freeze(), new MappedRegistry<>(Registries.ITEM).freeze()));
+        var pair = BlockItemTagId.create(a, b);
+        class Shared extends BlockItemTagsProvider {
+            Shared(java.util.function.Function<BlockItemTagId, CombinedAppender> tags) { super(tags); }
+            protected void run() {
+                tag(pair).replace(true).add(BlockItemId.create(a, b)).addOptionalTag(BlockItemTagId.create(b, a));
+            }
+        }
+        generator.addProvider("server", new BlockTagsProvider(generator.getPackOutput(), lookup) {
+            protected void addTags(HolderLookup.Provider registries) {
+                new Shared(id -> BlockItemTagsProvider.wrapForBlocks(tag(id.block()))).run();
+            }
+        });
+        generator.addProvider("server", new ItemTagsProvider(generator.getPackOutput(), lookup) {
+            protected void addTags(HolderLookup.Provider registries) {
+                new Shared(id -> BlockItemTagsProvider.wrapForItems(tag(id.item()))).run();
             }
         });
         generator.run(false);
         generator.run(true);
         var tags = root.resolve("gen/data/test/tags");
         var item = TagFile.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(Files.readString(tags.resolve("item/b.json")))).getOrThrow();
-        assertEquals(List.of(new TagFile.TagEntry(b,false,true), new TagFile.TagEntry(a,true,false)), item.values());
+        assertEquals(List.of(b.toString(), "#" + a + "?"), item.entries().stream().map(TagEntry::toString).toList());
         assertTrue(Files.readString(tags.resolve("block/a.json")).contains("\"replace\": true"));
     }
 
@@ -174,7 +190,7 @@ class ContentProviderTest {
         ResourceKey<Registry<String>> registry = ResourceKey.createRegistryKey(a);
         var lookup = new RegistrySetBuilder().add(registry, ctx -> ctx.register(ResourceKey.create(registry, b), "v")).build();
         var codec = net.minecraft.core.registries.codec.RegistryFixedCodec.create(registry);
-        var holder = lookup.registryOrThrow(registry).getHolder(b).orElseThrow();
+        var holder = lookup.registryOrThrow(registry).get(b).orElseThrow();
         var data = new ComponentData(lookup).set(a, codec, holder);
         var result = ShapelessRecipeBuilder.shapeless(b).requires(a).components(data).build().output();
         assertSame(holder, result.components().get(a.toString()).read(codec).getOrThrow());

@@ -2,6 +2,9 @@ package net.minecraft.advancements.criterion;
 
 import net.minecraft.core.component.predicates.PredicateCodecs;
 import com.mojang.serialization.Codec;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.core.registries.codec.RegistryCodecs;
 import java.util.Optional;
 import net.minecraft.Block;
 import net.minecraft.World;
@@ -13,8 +16,8 @@ import net.minecraft.resources.Identifier;
 /** Full 26.4 LocationPredicate. */
 public record LocationPredicate(
         Optional<PositionPredicate> position,
-        Optional<PredicateTargets> biomes,
-        Optional<PredicateTargets> structures,
+        Optional<HolderSet<net.minecraft.world.level.biome.Biome>> biomes,
+        Optional<HolderSet<net.minecraft.world.level.levelgen.structure.Structure>> structures,
         Optional<Identifier> dimension,
         Optional<Boolean> smokey,
         Optional<LightPredicate> light,
@@ -36,8 +39,8 @@ public record LocationPredicate(
 
     public static final Codec<LocationPredicate> CODEC = PredicateCodecs.record(i -> i.group(
             PositionPredicate.CODEC.optionalFieldOf("position").forGetter(LocationPredicate::position),
-            PredicateTargets.CODEC.optionalFieldOf("biomes").forGetter(LocationPredicate::biomes),
-            PredicateTargets.CODEC.optionalFieldOf("structures").forGetter(LocationPredicate::structures),
+            RegistryCodecs.holderSet(Registries.BIOME).optionalFieldOf("biomes").forGetter(LocationPredicate::biomes),
+            RegistryCodecs.holderSet(Registries.STRUCTURE).optionalFieldOf("structures").forGetter(LocationPredicate::structures),
             Identifier.CODEC.optionalFieldOf("dimension").forGetter(LocationPredicate::dimension),
             Codec.BOOL.optionalFieldOf("smokey").forGetter(LocationPredicate::smokey),
             LightPredicate.CODEC.optionalFieldOf("light").forGetter(LocationPredicate::light),
@@ -64,15 +67,13 @@ public record LocationPredicate(
             }
             var pos = new BlockPos((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
             if (p.biomes.isPresent()) {
-                var biome = world.getBiomeGenForCoords(pos.getX(), pos.getZ());
-                if (biome == null) return false;
-                var biomeId = org.moddedmite.fishloader.builtin.highway.game.worldgen.modifier.BiomeRules.idOf(biome);
-                if (biomeId == null) return false;
-                var target = p.biomes.get();
-                boolean ok = target.tag().isPresent()
-                        ? org.moddedmite.fishloader.builtin.highway.game.worldgen.modifier.BiomeRules.matchesTag(target.tag().get(), biomeId)
-                        : target.matchesId(biomeId);
-                if (!ok) return false;
+                var biomeId = org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions.getBiome(
+                        world, pos.getX(), pos.getY(), pos.getZ()).orElseGet(() ->
+                        org.moddedmite.fishloader.builtin.highway.game.worldgen.modifier.BiomeRules.idOf(
+                                world.getBiomeGenForCoords(pos.getX(), pos.getZ())));
+                if (biomeId == null || registries.lookupOrThrow(Registries.BIOME)
+                        .get(net.minecraft.resources.ResourceKey.create(Registries.BIOME, biomeId))
+                        .filter(p.biomes.get()::contains).isEmpty()) return false;
             }
             if (p.light.isPresent() && !p.light.get().matches(world, pos)) return false;
             if (p.block.isPresent() && !p.block.get().matches(world, pos, registries)) return false;
@@ -88,7 +89,14 @@ public record LocationPredicate(
             if (p.canSeeSky.isPresent() && p.canSeeSky.get() != world.canBlockSeeTheSky(pos.getX(), pos.getY(), pos.getZ())) {
                 return false;
             }
-            return p.structures.isEmpty();
+            if (p.structures.isEmpty()) return true;
+            var chunk = world.getChunkFromBlockCoords(pos.getX(), pos.getZ());
+            var index = ((org.moddedmite.fishloader.builtin.highway.api.worldgen.StructureIndex.Holder)(Object) chunk).highway$structures();
+            if (index == null) return false;
+            var structures = registries.lookupOrThrow(Registries.STRUCTURE);
+            return index.entries().stream().anyMatch(ref -> ref.contains(pos.getX(), pos.getY(), pos.getZ(), false)
+                    && structures.get(net.minecraft.resources.ResourceKey.create(Registries.STRUCTURE, ref.id()))
+                            .filter(p.structures.get()::contains).isPresent());
         }
     }
 
@@ -97,8 +105,8 @@ public record LocationPredicate(
         private MinMaxBounds.Doubles x = MinMaxBounds.Doubles.ANY;
         private MinMaxBounds.Doubles y = MinMaxBounds.Doubles.ANY;
         private MinMaxBounds.Doubles z = MinMaxBounds.Doubles.ANY;
-        private Optional<PredicateTargets> biomes = Optional.empty();
-        private Optional<PredicateTargets> structures = Optional.empty();
+        private Optional<HolderSet<net.minecraft.world.level.biome.Biome>> biomes = Optional.empty();
+        private Optional<HolderSet<net.minecraft.world.level.levelgen.structure.Structure>> structures = Optional.empty();
         private Optional<Identifier> dimension = Optional.empty();
         private Optional<Boolean> smokey = Optional.empty();
         private Optional<LightPredicate> light = Optional.empty();
@@ -109,8 +117,8 @@ public record LocationPredicate(
         public Builder setX(MinMaxBounds.Doubles x) { this.x = x; return this; }
         public Builder setY(MinMaxBounds.Doubles y) { this.y = y; return this; }
         public Builder setZ(MinMaxBounds.Doubles z) { this.z = z; return this; }
-        public Builder setBiomes(PredicateTargets biomes) { this.biomes = Optional.of(biomes); return this; }
-        public Builder setStructures(PredicateTargets structures) { this.structures = Optional.of(structures); return this; }
+        public Builder setBiomes(HolderSet<net.minecraft.world.level.biome.Biome> biomes) { this.biomes = Optional.of(biomes); return this; }
+        public Builder setStructures(HolderSet<net.minecraft.world.level.levelgen.structure.Structure> structures) { this.structures = Optional.of(structures); return this; }
         public Builder setDimension(Identifier dimension) { this.dimension = Optional.of(dimension); return this; }
         public Builder setSmokey(boolean smokey) { this.smokey = Optional.of(smokey); return this; }
         public Builder setLight(LightPredicate light) { this.light = Optional.of(light); return this; }

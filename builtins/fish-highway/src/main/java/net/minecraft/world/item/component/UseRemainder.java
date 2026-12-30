@@ -52,19 +52,19 @@ public record UseRemainder(Identifier id, int count, int subtype, DataComponentP
         if (next > 16) throw new IOException("Remainder nesting exceeds 16");
         return next;
     }
-    public static final StreamCodec<StreamCodec.IO,UseRemainder> STREAM_CODEC = StreamCodec.of((io, value) -> {
-        Identifier.STREAM_CODEC.encode(io, value.id);
+    public static final StreamCodec<StreamCodec.IO,UseRemainder> STREAM_CODEC = StreamCodec.ofChecked((io, value) -> {
+        Identifier.IO_CODEC.encode(io, value.id);
         io.output().writeByte(value.count);
-        if (egg(value.id)) Identifier.STREAM_CODEC.encode(io, Identifier.parse(SpawnSerialization.entityKey(value.subtype)));
+        if (egg(value.id)) Identifier.IO_CODEC.encode(io, Identifier.parse(SpawnSerialization.entityKey(value.subtype)));
         else io.output().writeShort(value.subtype);
         ScopedValue.where(DEPTH, nextDepth()).call(() -> {
             ComponentNetwork.write(io.output(), value.components);
             return null;
         });
     }, io -> {
-        var id = Identifier.STREAM_CODEC.decode(io);
+        var id = Identifier.IO_CODEC.decode(io);
         int count = io.input().readUnsignedByte();
-        int subtype = egg(id) ? SpawnSerialization.entitySlot(Identifier.STREAM_CODEC.decode(io).toString())
+        int subtype = egg(id) ? SpawnSerialization.entitySlot(Identifier.IO_CODEC.decode(io).toString())
                 : io.input().readUnsignedShort();
         return new UseRemainder(id, count, subtype,
                 ScopedValue.where(DEPTH, nextDepth()).call(() -> ComponentNetwork.read(io.input())));

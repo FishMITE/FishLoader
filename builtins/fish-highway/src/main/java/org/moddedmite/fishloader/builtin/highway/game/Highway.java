@@ -49,11 +49,6 @@ public final class Highway {
     }
 
     /** Matches the registered item independently of subtype, damage and NBT. */
-    public static boolean is(net.minecraft.ItemStack stack, net.minecraft.tags.TagKey<Item> tag) {
-        if (stack == null) return false;
-        Item item = stack.getItem();
-        return item != null && ITEM.wrapAsHolder(item).is(tag);
-    }
 
     /** Read full state from the current rendering cache without requesting neighboring chunks. */
     public static BlockState getBlockState(IBlockAccess view, int x, int y, int z) {

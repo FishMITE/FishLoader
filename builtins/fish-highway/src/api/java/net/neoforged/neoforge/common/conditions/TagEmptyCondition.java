@@ -13,7 +13,7 @@ public record TagEmptyCondition<T>(TagKey<T> tag) implements ICondition {
             NeoForgeConditions.NAME.optionalFieldOf("registry", NeoForgeConditions.ITEM),
             NeoForgeConditions.NAME.fieldOf("tag")
     ).xmap(pair -> new TagEmptyCondition<>(TagKey.create(ResourceKey.createRegistryKey(pair.getFirst()), pair.getSecond())),
-            condition -> Pair.of(condition.tag.registry().identifier(), condition.tag.identifier()));
+            condition -> Pair.of(condition.tag.registry().identifier(), condition.tag.location()));
 
     public TagEmptyCondition { Objects.requireNonNull(tag); }
 

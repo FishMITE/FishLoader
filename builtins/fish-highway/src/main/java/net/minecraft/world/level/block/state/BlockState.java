@@ -41,18 +41,18 @@ public record BlockState(Block block, int metadata, int extension) implements ne
     public static final BlockState AIR = new BlockState(null, 0);
     private static final Identifier AIR_ID = Identifier.withDefaultNamespace("air");
 
-    public static final StreamCodec<StreamCodec.IO, BlockState> STREAM_CODEC = StreamCodec.of((buf, state) -> {
+    public static final StreamCodec<StreamCodec.IO, BlockState> STREAM_CODEC = StreamCodec.ofChecked((buf, state) -> {
         if (state.isAir()) {
-            Identifier.STREAM_CODEC.encode(buf, AIR_ID);
+            Identifier.IO_CODEC.encode(buf, AIR_ID);
             return;
         }
-        Identifier.STREAM_CODEC.encode(buf, state.identifier());
-        ByteBufCodecs.VAR_INT.encode(buf, state.getStateIndex());
+        Identifier.IO_CODEC.encode(buf, state.identifier());
+        ByteBufCodecs.IO_VAR_INT.encode(buf, state.getStateIndex());
     }, buf -> {
-        Identifier id = Identifier.STREAM_CODEC.decode(buf);
+        Identifier id = Identifier.IO_CODEC.decode(buf);
         if (AIR_ID.equals(id)) return AIR;
         Block block = BLOCK.getOptional(id).orElseThrow(() -> new IOException("Unknown block: " + id));
-        int index = ByteBufCodecs.VAR_INT.decode(buf);
+        int index = ByteBufCodecs.IO_VAR_INT.decode(buf);
         try {
             return fromIndex(block, index);
         } catch (IllegalArgumentException ex) {

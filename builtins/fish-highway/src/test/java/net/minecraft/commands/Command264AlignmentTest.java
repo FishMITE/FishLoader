@@ -160,15 +160,12 @@ class Command264AlignmentTest {
     }
 
     private static HolderLookup.Provider mockCommandRegistries() {
-        var custom = new MappedRegistry<String>(CUSTOM_KEY) {
-            void bind(Map<TagKey<String>, Set<net.minecraft.core.Holder.Reference<String>>> tags) {
-                this.bindTags(tags);
-            }
-        };
+        var custom = new MappedRegistry<String>(CUSTOM_KEY);
         Registry.register(custom, "minecraft:ruby", "ruby");
         Registry.register(custom, "mite:adamantite", "adamantite");
         custom.freeze();
-        custom.bind(Map.of(TAG_SPECIAL, Set.of(custom.getHolder(Identifier.parse("minecraft:ruby")).orElseThrow())));
+        custom.prepareTagReload(new net.minecraft.tags.TagLoader.LoadResult<>(CUSTOM_KEY,
+                Map.of(TAG_SPECIAL, java.util.List.of(custom.get(Identifier.parse("minecraft:ruby")).orElseThrow())))).apply();
 
         var sounds = new MappedRegistry<SoundEvent>(Registries.SOUND_EVENT);
         Registry.register(sounds, "minecraft:entity.pig.ambient", SoundEvent.createVariableRangeEvent(Identifier.parse("minecraft:entity.pig.ambient")));
@@ -201,35 +198,18 @@ class Command264AlignmentTest {
         components.freeze();
 
         Registry<Item> itemView = new MappedRegistry<>(Registries.ITEM) {
-            private final java.lang.reflect.Constructor<?> refCtor = referenceConstructor();
             private final Map<Identifier, net.minecraft.core.Holder.Reference<Item>> entries = Map.of(
                     Identifier.parse("minecraft:stick"), ref(this, "minecraft:stick"),
                     Identifier.parse("minecraft:planks"), ref(this, "minecraft:planks")
             );
 
-            private java.lang.reflect.Constructor<?> referenceConstructor() {
-                try {
-                    var ctor = net.minecraft.core.Holder.Reference.class.getDeclaredConstructor(
-                            MappedRegistry.class, ResourceKey.class, Object.class);
-                    ctor.setAccessible(true);
-                    return ctor;
-                } catch (ReflectiveOperationException e) {
-                    throw new AssertionError(e);
-                }
-            }
-
-            @SuppressWarnings("unchecked")
             private net.minecraft.core.Holder.Reference<Item> ref(MappedRegistry<Item> owner, String id) {
-                try {
-                    return (net.minecraft.core.Holder.Reference<Item>) refCtor.newInstance(
-                            owner, ResourceKey.create(Registries.ITEM, Identifier.parse(id)), null);
-                } catch (ReflectiveOperationException e) {
-                    throw new AssertionError(e);
-                }
+                return net.minecraft.core.Holder.Reference.createStandAlone(owner,
+                        ResourceKey.create(Registries.ITEM, Identifier.parse(id)));
             }
 
             @Override
-            public java.util.Optional<net.minecraft.core.Holder.Reference<Item>> getHolder(Identifier id) {
+            public java.util.Optional<net.minecraft.core.Holder.Reference<Item>> get(Identifier id) {
                 return java.util.Optional.ofNullable(entries.get(id));
             }
 
@@ -425,7 +405,7 @@ class Command264AlignmentTest {
 
         assertEquals(OptionalInt.of(1), commands.tryPerformPrefixedCommand(src, "/rkeytag #test:special"));
         assertEquals("#test:special", capturedKeyOrTag.get().asPrintable());
-        assertTrue(capturedKeyOrTag.get().test(registries.registryOrThrow(CUSTOM_KEY).getHolder(Identifier.parse("minecraft:ruby")).orElseThrow()));
+        assertTrue(capturedKeyOrTag.get().test(registries.registryOrThrow(CUSTOM_KEY).get(Identifier.parse("minecraft:ruby")).orElseThrow()));
 
         assertEquals(OptionalInt.of(1), commands.tryPerformPrefixedCommand(src, "/say hello world"));
         assertEquals("hello world", capturedMsg.get());

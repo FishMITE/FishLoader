@@ -84,7 +84,7 @@ public final class LootRegistries {
     public static final LootPoolEntryType ITEM = registerEntry("item", new LootPoolEntryType(LootItem.CODEC));
     public static final LootPoolEntryType LOOT_TABLE = registerEntry("loot_table", new LootPoolEntryType(NestedLootTable.CODEC));
     public static final LootPoolEntryType DYNAMIC = registerEntry("dynamic", new LootPoolEntryType(DynamicLoot.CODEC));
-    public static final LootPoolEntryType TAG = registerEntry("tag", new LootPoolEntryType(TagEntry.CODEC));
+    public static final LootPoolEntryType TAG = registerEntry("tag", new LootPoolEntryType(TagEntry.MAP_CODEC));
     public static final LootPoolEntryType ALTERNATIVES = registerEntry("alternatives", new LootPoolEntryType(AlternativesEntry.CODEC));
     public static final LootPoolEntryType SEQUENCE_ENTRY = registerEntry("sequence", new LootPoolEntryType(SequentialEntry.CODEC));
     public static final LootPoolEntryType GROUP = registerEntry("group", new LootPoolEntryType(EntryGroup.CODEC));

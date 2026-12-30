@@ -22,7 +22,22 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class LootRulesTest {
+    private static net.minecraft.resources.RegistryOps<com.google.gson.JsonElement> predicateOps() {
+        var items = new MappedRegistry<>(Registries.ITEM);
+        items.bindTags(Map.of(net.minecraft.tags.TagKey.create(Registries.ITEM, Identifier.parse("pickaxes")), List.of()));
+        items.freeze();
+        var blocks = new MappedRegistry<>(Registries.BLOCK);
+        blocks.bindTags(Map.of(net.minecraft.tags.TagKey.create(Registries.BLOCK, Identifier.parse("logs")), List.of()));
+        blocks.freeze();
+        var entities = new MappedRegistry<>(Registries.ENTITY_TYPE);
+        entities.createRegistrationLookup().getOrThrow(ResourceKey.create(Registries.ENTITY_TYPE, Identifier.parse("zombie")));
+        var biomes = new MappedRegistry<>(Registries.BIOME);
+        biomes.createRegistrationLookup().getOrThrow(ResourceKey.create(Registries.BIOME, Identifier.parse("plains")));
+        return HolderLookup.Provider.create(items, blocks, entities, biomes).jsonOps();
+    }
+
     @Test void full264TableRoundTripWithDefaultsAllowed() {
+        var predicateOps = predicateOps();
         LootRegistries.bootstrap();
         NeoForgeLootModifiers.bootstrap();
 
@@ -93,19 +108,20 @@ class LootRulesTest {
                   ]
                 }
                 """;
-        var parsed = LootTable.DIRECT_CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(json)).getOrThrow();
+        var parsed = LootTable.DIRECT_CODEC.parse(predicateOps, JsonParser.parseString(json)).getOrThrow();
         assertEquals(LootContextParamSets.BLOCK, parsed.getParamSet());
         assertEquals(Optional.of(Identifier.parse("test:blocks/ore")), parsed.getRandomSequence());
         assertEquals(1, parsed.getPools().size());
         assertEquals("main", parsed.getPool("main").getName());
 
-        var encoded = LootTable.DIRECT_CODEC.encodeStart(JsonOps.INSTANCE, parsed).getOrThrow();
-        var reparsed = LootTable.DIRECT_CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow();
+        var encoded = LootTable.DIRECT_CODEC.encodeStart(predicateOps, parsed).getOrThrow();
+        var reparsed = LootTable.DIRECT_CODEC.parse(predicateOps, encoded).getOrThrow();
         assertEquals(1, reparsed.getPools().size());
         assertEquals(parsed.getParamSet(), reparsed.getParamSet());
     }
 
     @Test void predicatesRoundTripAll264Fields() {
+        var predicateOps = predicateOps();
         var locJson = JsonParser.parseString("""
                 {
                   "position": { "x": { "min": 0.0, "max": 100.0 }, "y": 64.0 },
@@ -117,11 +133,11 @@ class LootRulesTest {
                   "block": { "blocks": "#minecraft:logs", "state": { "axis": "y" } }
                 }
                 """);
-        var loc = LocationPredicate.CODEC.parse(JsonOps.INSTANCE, locJson).getOrThrow();
+        var loc = LocationPredicate.CODEC.parse(predicateOps, locJson).getOrThrow();
         assertTrue(loc.smokey().orElse(false));
         assertTrue(loc.canSeeSky().orElse(false));
-        var locEncoded = LocationPredicate.CODEC.encodeStart(JsonOps.INSTANCE, loc).getOrThrow();
-        assertEquals(loc, LocationPredicate.CODEC.parse(JsonOps.INSTANCE, locEncoded).getOrThrow());
+        var locEncoded = LocationPredicate.CODEC.encodeStart(predicateOps, loc).getOrThrow();
+        assertEquals(loc, LocationPredicate.CODEC.parse(predicateOps, locEncoded).getOrThrow());
 
         var entityJson = JsonParser.parseString("""
                 {
@@ -133,17 +149,26 @@ class LootRulesTest {
                   "periodic_tick": 20
                 }
                 """);
-        var entity = EntityPredicate.CODEC.parse(JsonOps.INSTANCE, entityJson).getOrThrow();
+        var entity = EntityPredicate.CODEC.parse(predicateOps, entityJson).getOrThrow();
         assertEquals(Optional.of("red"), entity.team());
         assertEquals(Optional.of(20), entity.periodicTick());
 
         var dmgJson = JsonParser.parseString("""
                 {
-                  "tags": [{ "id": "minecraft:is_fire", "expected": true }],
+                  "tags": [{ "id": "#minecraft:is_fire", "expected": true }],
                   "is_direct": false
                 }
                 """);
-        var dmg = DamageSourcePredicate.CODEC.parse(JsonOps.INSTANCE, dmgJson).getOrThrow();
+        var types = new MappedRegistry<>(Registries.DAMAGE_TYPE);
+        var key = net.minecraft.tags.DamageTypeTags.IS_FIRE;
+        net.minecraft.core.Registry.register(types, "minecraft:in_fire", new net.minecraft.world.damagesource.DamageType("inFire", 0));
+        var fire = types.get(Identifier.parse("minecraft:in_fire")).orElseThrow();
+        types.bindTags(Map.of(key, List.of(fire)));
+        types.freeze();
+        var ops = net.minecraft.resources.RegistryOps.forLookup(HolderLookup.Provider.create(types));
+        var dmg = DamageSourcePredicate.CODEC.parse(ops, dmgJson).getOrThrow();
+        assertTrue(dmg.tags().getFirst().matches(fire));
+        assertEquals(dmgJson, DamageSourcePredicate.CODEC.encodeStart(ops, dmg).getOrThrow());
         assertEquals(1, dmg.tags().size());
         assertEquals(Optional.of(false), dmg.isDirect());
     }
@@ -204,21 +229,21 @@ class LootRulesTest {
         var tableReg = new MappedRegistry<LootTable>(Registries.LOOT_TABLE);
         var table = LootTable.lootTable().build();
         table.freeze();
-        tableReg.register(tableKey, table);
+        tableReg.register(tableKey, table, net.minecraft.core.RegistrationInfo.BUILT_IN);
         tableReg.freeze();
 
         var predReg = new MappedRegistry<LootItemCondition>(Registries.PREDICATE);
         var selfPred = new ConditionReference(selfPredId);
         var okPred = LootItemRandomChanceCondition.randomChance(1.0F).build();
         var wrapPred = new ConditionReference(okPredId);
-        predReg.register(ResourceKey.create(Registries.PREDICATE, selfPredId), selfPred);
-        predReg.register(ResourceKey.create(Registries.PREDICATE, okPredId), okPred);
-        predReg.register(ResourceKey.create(Registries.PREDICATE, wrapPredId), wrapPred);
+        predReg.register(ResourceKey.create(Registries.PREDICATE, selfPredId), selfPred, net.minecraft.core.RegistrationInfo.BUILT_IN);
+        predReg.register(ResourceKey.create(Registries.PREDICATE, okPredId), okPred, net.minecraft.core.RegistrationInfo.BUILT_IN);
+        predReg.register(ResourceKey.create(Registries.PREDICATE, wrapPredId), wrapPred, net.minecraft.core.RegistrationInfo.BUILT_IN);
         predReg.freeze();
 
         var modReg = new MappedRegistry<LootItemFunction>(Registries.ITEM_MODIFIER);
         var selfMod = ReferenceFunction.reference(selfModId).build();
-        modReg.register(ResourceKey.create(Registries.ITEM_MODIFIER, selfModId), selfMod);
+        modReg.register(ResourceKey.create(Registries.ITEM_MODIFIER, selfModId), selfMod, net.minecraft.core.RegistrationInfo.BUILT_IN);
         modReg.freeze();
 
         var holder = new ReloadableRegistries.Holder(HolderLookup.Provider.create(tableReg, predReg, modReg));

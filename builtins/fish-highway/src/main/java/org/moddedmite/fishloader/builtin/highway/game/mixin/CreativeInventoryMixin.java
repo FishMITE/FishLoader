@@ -27,6 +27,18 @@ import static org.moddedmite.fishloader.builtin.highway.game.client.creativetab.
 @Mixin(GuiContainerCreative.class)
 public abstract class CreativeInventoryMixin extends InventoryEffectRenderer {
     @Shadow private static int selectedTabIndex;
+    @Shadow private GuiTextField searchField;
+    @Shadow protected abstract void updateCreativeSearch();
+    @Unique private long highway$tagGeneration;
+
+    @Inject(method = "updateScreen", at = @At("TAIL"))
+    private void highway$refreshTags(CallbackInfo ci) {
+        if (highway$tagGeneration == ClientCreativeTabs.tagGeneration()) return;
+        highway$tagGeneration = ClientCreativeTabs.tagGeneration();
+        highway$catalogue = ClientCreativeTabs.current();
+        if (selectedTabIndex == CreativeTabs.tabAllSearch.getTabIndex()) updateCreativeSearch();
+    }
+
     // Match the lifetime of vanilla's selected tab, without carrying a drag or animation across screens.
     @Unique private static double highway$savedTabOffset;
     @Unique private ClientCreativeTabs highway$catalogue;
@@ -61,6 +73,18 @@ public abstract class CreativeInventoryMixin extends InventoryEffectRenderer {
     private void highway$search(List<ItemStack> items) {
         items.clear();
         highway$catalogue.populateSearch(items);
+        var query = searchField.getText().toLowerCase(java.util.Locale.ROOT);
+        if (query.startsWith("#")) {
+            var filter = query.substring(1);
+            items.removeIf(stack -> net.minecraft.core.registries.BuiltInRegistries.ITEM.wrapAsHolder(stack.getItem())
+                    .tags().noneMatch(key -> key.location().toString().contains(filter)));
+        }
+    }
+
+    @ModifyExpressionValue(method = "updateCreativeSearch", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/GuiTextField;getText()Ljava/lang/String;"))
+    private String highway$tagSearch(String query) {
+        return query.startsWith("#") ? "" : query;
     }
 
     @ModifyExpressionValue(method = "updateCreativeSearch", at = @At(value = "FIELD",

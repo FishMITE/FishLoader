@@ -61,7 +61,7 @@ public final class WorldgenMod implements ModInitializer {
         }
         public java.util.stream.Stream<Holder<net.minecraft.Item>> items() {
             return java.util.stream.Stream.of(net.minecraft.core.registries.BuiltInRegistries.ITEM
-                    .getHolder(Identifier.parse("mite:copper_ingot")).orElseThrow());
+                    .get(Identifier.parse("mite:copper_ingot")).orElseThrow());
         }
         public IngredientType<Batch> getType() { return BATCH; }
     }
@@ -118,15 +118,15 @@ public final class WorldgenMod implements ModInitializer {
                         var file = manager.getResource(Identifier.parse("example:probe/reload.json"));
                         if (file.isPresent()) {
                             var lookup = event.getConditionContext().registries();
-                            var price = lookup.registryOrThrow(offers).getValueOrThrow(copper);
-                            if (price != lookup.registryOrThrow(prices).getHolder(copper).orElseThrow()
-                                    || lookup.registryOrThrow(materials).getValueOrThrow(copper) != 8)
+                            var price = lookup.getOrThrow(net.minecraft.resources.ResourceKey.create(offers, copper)).value();
+                            if (price != lookup.getOrThrow(net.minecraft.resources.ResourceKey.create(prices, copper))
+                                    || lookup.getOrThrow(net.minecraft.resources.ResourceKey.create(materials, copper)).value() != 8)
                                 throw new AssertionError("Invalid registry layer");
                             int value = price.value();
                             if (!price.is(net.minecraft.tags.TagKey.create(prices, Identifier.parse("example:common")))
-                                    || !Integer.valueOf(value * 10).equals(price.getData(cost)))
-                                throw new AssertionError("Missing candidate tags or maps");
-                            if (value != file.get().readJson().get("revision").getAsInt()) throw new AssertionError(value);
+                                    || price.getData(cost) != null)
+                                throw new AssertionError("Missing bound dynamic tag or premature data map publication");
+                            if (value != net.minecraft.util.StrictJsonParser.parse(file.get().readAllAsString()).getAsJsonObject().get("revision").getAsInt()) throw new AssertionError(value);
                             System.out.println("External reload " + value);
                         }
                     }));

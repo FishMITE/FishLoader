@@ -89,7 +89,7 @@ public final class ItemArgument implements SerializableArgument<ItemInput> {
         }
         var registryOpt = context.registries().lookupRegistry(ITEM_REGISTRY);
         if (registryOpt.isPresent()) {
-            var holder = registryOpt.get().getHolder(id);
+            var holder = registryOpt.get().get(id);
             if (holder.isPresent()) {
                 return new ItemInput(holder.get(), meta, components);
             }

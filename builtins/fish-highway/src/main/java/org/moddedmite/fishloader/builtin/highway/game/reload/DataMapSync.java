@@ -4,10 +4,8 @@ import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementSy
 
 import com.google.gson.*;
 import com.mojang.serialization.Codec;
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
-import java.util.function.Consumer;
 import net.minecraft.Packet250CustomPayload;
 import net.minecraft.core.*;
 import net.minecraft.resources.ResourceKey;
@@ -15,9 +13,7 @@ import net.neoforged.neoforge.registries.datamaps.*;
 
 /** Full snapshots only. A receiver belongs to one remote client connection. */
 public final class DataMapSync {
-    static final String CHANNEL = "fish:datamaps";
-    private static final int PART = 30000, LIMIT = 8 * 1024 * 1024;
-    private ByteBuffer pending;
+    private static final int LIMIT = 8 * 1024 * 1024;
 
     static String name(DataMapType<?,?> type) {
         return type.registryKey().identifier() + "/" + type.id();
@@ -67,36 +63,6 @@ public final class DataMapSync {
         }
     }
 
-    static void frames(byte[] bytes, Consumer<byte[]> output) {
-        for (int offset = 0; offset < bytes.length; offset += PART) {
-            int n = Math.min(PART, bytes.length - offset);
-            output.accept(ByteBuffer.allocate(8 + n).putInt(bytes.length).putInt(offset).put(bytes, offset, n).array());
-        }
-    }
-
-    byte[] append(byte[] bytes) {
-        if (bytes == null || bytes.length <= 8 || bytes.length > PART + 8)
-            throw new IllegalArgumentException("Invalid data map frame");
-        var frame = ByteBuffer.wrap(bytes);
-        int length = frame.getInt(), offset = frame.getInt();
-        if (length <= 0 || length > LIMIT || offset != (pending == null ? 0 : pending.position())
-                || pending != null && length != pending.capacity() || frame.remaining() != Math.min(PART, length-offset))
-            throw new IllegalArgumentException("Out of order data map frame");
-        if (pending == null) pending = ByteBuffer.allocate(length);
-        pending.put(frame);
-        if (pending.hasRemaining()) return null;
-        var complete = pending.array();
-        pending = null;
-        return complete;
-    }
-
-    public boolean receive(Packet250CustomPayload packet) {
-        if (!CHANNEL.equals(packet.channel)) return false;
-        var bytes = append(packet.data);
-        if (bytes != null) HighwayResourceReload.remote(this, bytes);
-        return true;
-    }
-
     private ReloadWire receiver = new ReloadWire();
     private byte[] token;
     public boolean versioned() { return token != null; }
@@ -120,7 +86,6 @@ public final class DataMapSync {
     public void close() {
         receiver = new ReloadWire();
         token = null;
-        pending = null;
-        HighwayResourceReload.remote(this, null);
+        HighwayResourceReload.disconnect(this);
     }
 }

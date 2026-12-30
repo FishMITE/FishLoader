@@ -15,7 +15,7 @@ public final class DamageSources {
     public static DamageSources forWorld(World world) { return new DamageSources(world); }
     public Registry<DamageType> registry() {
         var lookup = world.isRemote ? HighwayResourceReload.clientRegistries()
-                : ReloadableServerResources.current().getConditionContext().registries();
+                : ReloadableServerResources.current().registries();
         return lookup.registryOrThrow(Registries.DAMAGE_TYPE);
     }
 
@@ -39,11 +39,11 @@ public final class DamageSources {
         @Override public float getHungerDamage() { return type.value().exhaustion(); }
     }
     public DamageSource source(ResourceKey<DamageType> key) {
-        return new Environment(registry().getHolderOrThrow(key));
+        return new Environment(registry().getOrThrow(key));
     }
     public DamageSource source(ResourceKey<DamageType> key, Entity direct) { return source(key, direct, direct); }
     public DamageSource source(ResourceKey<DamageType> key, Entity direct, Entity owner) {
-        return new Attack(registry().getHolderOrThrow(key), Objects.requireNonNull(direct), owner);
+        return new Attack(registry().getOrThrow(key), Objects.requireNonNull(direct), owner);
     }
 
     public static Optional<ResourceKey<DamageType>> identify(DamageSource source) {

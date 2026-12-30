@@ -44,7 +44,7 @@ public final class DataComponentFluidIngredient extends FluidIngredient {
     }
     public int hashCode() { return java.util.Objects.hash(fluidSet, components, isStrict, predicates); }
     public static final MapCodec<DataComponentFluidIngredient> CODEC = RecordCodecBuilder.mapCodec(b -> b.group(
-            RegistryCodecs.homogeneousList(FLUID.key()).fieldOf("fluids").forGetter(DataComponentFluidIngredient::fluidSet),
+            RegistryCodecs.holderSet(FLUID.key()).fieldOf("fluids").forGetter(DataComponentFluidIngredient::fluidSet),
             IngredientComponents.CODEC.optionalFieldOf("components", DataComponentPatch.EMPTY).forGetter(DataComponentFluidIngredient::components),
             Codec.BOOL.optionalFieldOf("strict", false).forGetter(DataComponentFluidIngredient::isStrict),
             DataComponentMatchers.PREDICATES.optionalFieldOf("predicates", DataComponentMatchers.ANY)

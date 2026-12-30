@@ -58,6 +58,12 @@ public abstract class ClientMappingMixin implements AdvancementSync.Connection, 
 
     @Inject(method = "handleCustomPayload", at = @At("HEAD"), cancellable = true)
     private void highway$progress(Packet250CustomPayload packet, CallbackInfo ci) {
+        if ("fish:local_tags".equals(packet.channel)) {
+            if (((NetClientHandler)(Object)this).getNetManager() instanceof MemoryConnection)
+                org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload.integratedTags();
+            ci.cancel();
+            return;
+        }
         if (PayloadSession.CHANNEL.equals(packet.channel)) {
             var network = ((NetClientHandler)(Object)this).getNetManager();
             PayloadSession.of(network).receive(packet.data, PacketFlow.CLIENTBOUND, Minecraft.getMinecraft().thePlayer,
@@ -77,11 +83,11 @@ public abstract class ClientMappingMixin implements AdvancementSync.Connection, 
             catch (Exception error) { network.networkShutdown("disconnect.genericReason", "Server data: " + error.getMessage()); }
             return;
         }
-        if (highway$maps.versioned() && ("fish:advancements".equals(packet.channel) || "fish:datamaps".equals(packet.channel))) {
+        if (highway$maps.versioned() && "fish:advancements".equals(packet.channel)) {
             ci.cancel();
             return;
         }
-        if (highway$maps.receive(packet) || highway$advancements.receive(packet)) ci.cancel();
+        if (highway$advancements.receive(packet)) ci.cancel();
     }
 
     @Inject(method = "handleLogin", at = @At("HEAD"), cancellable = true)

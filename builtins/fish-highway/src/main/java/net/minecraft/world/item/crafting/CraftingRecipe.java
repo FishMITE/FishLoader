@@ -1,5 +1,7 @@
 package net.minecraft.world.item.crafting;
 
+import net.neoforged.neoforge.common.conditions.ICondition.IContext;
+
 import java.util.*;
 import org.moddedmite.fishloader.builtin.highway.game.crafting.NativeRecipes;
 import org.moddedmite.fishloader.builtin.highway.game.crafting.CraftingPacks;
@@ -11,10 +13,10 @@ import org.moddedmite.fishloader.builtin.highway.game.crafting.RecipeMatcher;
 import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
 
 public final class CraftingRecipe implements Recipe<CraftingInput> {
-    public static final RecipeSerializer<CraftingRecipe> SHAPED = new RecipeSerializer<>(
-            CraftingDefinition.SHAPED.xmap(CraftingRecipe::new, CraftingRecipe::definition));
-    public static final RecipeSerializer<CraftingRecipe> SHAPELESS = new RecipeSerializer<>(
-            CraftingDefinition.SHAPELESS.xmap(CraftingRecipe::new, CraftingRecipe::definition));
+    public static final RecipeSerializer<CraftingRecipe> SHAPED = RecipeSerializer.contextual(
+            CraftingDefinition.SHAPED, CraftingRecipe::definition, CraftingRecipe::new);
+    public static final RecipeSerializer<CraftingRecipe> SHAPELESS = RecipeSerializer.contextual(
+            CraftingDefinition.SHAPELESS, CraftingRecipe::definition, CraftingRecipe::new);
     public static final RecipeSerializer<CraftingRecipe> NATIVE = new RecipeSerializer<>(
             net.minecraft.resources.Identifier.CODEC.fieldOf("id").xmap(id -> {
                 if (NativeRecipes.catalog().get(id) instanceof CraftingRecipe recipe) return recipe;
@@ -70,16 +72,20 @@ public final class CraftingRecipe implements Recipe<CraftingInput> {
     private final Ingredient[] slots;
 
     public CraftingRecipe(CraftingDefinition definition) {
+        this(definition, IContext.EMPTY);
+    }
+
+    private CraftingRecipe(CraftingDefinition definition, IContext context) {
         this.definition = definition;
         output = Recipe.createResult(definition.output());
         this.original = null;
         var pattern = definition.pattern();
         width = pattern.isEmpty() ? 0 : pattern.getFirst().length();
         var inputs = new ArrayList<Ingredient>();
-        if (width == 0) definition.ingredients().forEach(i -> inputs.add(Ingredient.bind(i)));
+        if (width == 0) definition.ingredients().forEach(i -> inputs.add(Ingredient.bind(i, context)));
         else {
             var keys = new HashMap<String,Ingredient>();
-            definition.key().forEach((key, raw) -> keys.put(key, Ingredient.bind(raw)));
+            definition.key().forEach((key, raw) -> keys.put(key, Ingredient.bind(raw, context)));
             for (String row : pattern) for (char symbol : row.toCharArray()) inputs.add(keys.get(String.valueOf(symbol)));
         }
         slots = inputs.toArray(Ingredient[]::new);
