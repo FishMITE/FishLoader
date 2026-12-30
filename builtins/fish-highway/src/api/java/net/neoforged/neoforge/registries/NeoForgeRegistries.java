@@ -38,7 +38,7 @@ public final class NeoForgeRegistries {
     }
 
     public static final Registry<HolderSetType> HOLDER_SET_TYPES =
-            new MappedRegistry<HolderSetType>(Keys.HOLDER_SET_TYPES, java.util.Set.of(), null, Integer.MAX_VALUE, true, false) {};
+            new MappedRegistry<HolderSetType>(Keys.HOLDER_SET_TYPES, java.util.Set.of(), Integer.MAX_VALUE, true, false) {};
     static {
         Registry.register(HOLDER_SET_TYPES, "neoforge:any", new AnyHolderSet.Type());
         Registry.register(HOLDER_SET_TYPES, "neoforge:and", new AndHolderSet.Type());

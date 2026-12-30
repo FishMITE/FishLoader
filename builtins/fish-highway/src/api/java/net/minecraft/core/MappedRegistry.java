@@ -42,12 +42,10 @@ public class MappedRegistry<T> extends net.neoforged.neoforge.registries.BaseMap
     private boolean frozen;
     @Override public boolean isEmpty() { return byName.isEmpty(); }
     public boolean isFrozen() { return frozen; }
-    private Identifier defaultKey;
     private IdentityHashMap<T, Holder.Reference<T>> intrusive;
     protected MappedRegistry(ResourceKey<? extends Registry<T>> key, Set<Identifier> selected,
-            Identifier defaultKey, int maxId, boolean sync, boolean intrusive) {
+            int maxId, boolean sync, boolean intrusive) {
         this(key, selected);
-        this.defaultKey = defaultKey;
         this.maxId = maxId;
         this.sync = sync;
         if (intrusive) {
@@ -58,7 +56,6 @@ public class MappedRegistry<T> extends net.neoforged.neoforge.registries.BaseMap
 
     /** Native R196 tables use connection-local translations instead of replacing global game slots. */
     public final boolean usesSnapshot() { return sync; }
-    public Identifier getDefaultKey() { return defaultKey; }
     public boolean containsValue(T value) { return byValue.containsKey(value); }
     public Map<Identifier,Identifier> aliases() {
         var order = order();
@@ -79,9 +76,8 @@ public class MappedRegistry<T> extends net.neoforged.neoforge.registries.BaseMap
     }
 
     public Holder.Reference<T> createIntrusiveHolder(T value) {
-        if (frozen || intrusive == null) throw new IllegalStateException("Cannot create intrusive holder in " + key);
-        var bound = byValue.get(value);
-        if (bound != null) return bound.holder();
+        if (intrusive == null) throw new IllegalStateException("This registry can't create intrusive holders");
+        validateWrite();
         return intrusive.computeIfAbsent(Objects.requireNonNull(value), v -> Holder.Reference.createIntrusive(this, v));
     }
     private volatile DataMaps<?> dataMaps = new DataMaps<>();
@@ -107,7 +103,7 @@ public class MappedRegistry<T> extends net.neoforged.neoforge.registries.BaseMap
     }
 
     public MappedRegistry(ResourceKey<? extends Registry<T>> key, Lifecycle lifecycle, boolean intrusive) {
-        this(key, Set.of(), null, Integer.MAX_VALUE, false, intrusive);
+        this(key, Set.of(), Integer.MAX_VALUE - 1, false, intrusive);
         this.lifecycle = lifecycle;
     }
 
@@ -327,7 +323,7 @@ public class MappedRegistry<T> extends net.neoforged.neoforge.registries.BaseMap
         if (id < 0 || id < byId.size() && byId.get(id) != null) throw new IllegalArgumentException("Invalid or occupied slot " + id + " for " + name);
 
         if (intrusive != null && !intrusive.containsKey(value))
-            throw new IllegalStateException("Missing intrusive holder for " + name);
+            throw new AssertionError("Missing intrusive holder for " + name + ":" + value);
         while (byId.size() <= id) byId.add(null);
         byId.set(id, value);
         var holder = pending.remove(name);
@@ -538,13 +534,18 @@ public class MappedRegistry<T> extends net.neoforged.neoforge.registries.BaseMap
 
     @Override
     public T getValue(Identifier id) {
-        return byName.getOrDefault(resolve(id), byName.get(defaultKey));
+        return id == null ? null : byName.get(resolve(id));
+    }
+
+    @Override
+    public T getValue(ResourceKey<T> key) {
+        return key == null || !key.isFor(this.key) ? null : byName.get(resolve(key.identifier()));
     }
 
     @Override
     public Identifier getKey(T value) {
         var entry = byValue.get(value);
-        return entry == null ? defaultKey : entry.holder().key().identifier();
+        return entry == null ? null : entry.holder().key().identifier();
     }
 
     @Override
@@ -556,7 +557,6 @@ public class MappedRegistry<T> extends net.neoforged.neoforge.registries.BaseMap
     @Override
     public int getId(T value) {
         var entry = byValue.get(value);
-        if (entry == null && defaultKey != null) entry = byValue.get(byName.get(defaultKey));
         if (entry == null) return DEFAULT;
         var order = order();
         return order == null ? entry.id() : order.ids.get(entry.holder().value());
@@ -564,8 +564,7 @@ public class MappedRegistry<T> extends net.neoforged.neoforge.registries.BaseMap
 
     @Override
     public T byId(int id) {
-        var value = exactById(id);
-        return value == null ? byName.get(defaultKey) : value;
+        return exactById(id);
     }
 
     private T exactById(int id) {
@@ -637,11 +636,10 @@ public class MappedRegistry<T> extends net.neoforged.neoforge.registries.BaseMap
     @Override
     public Registry<T> freeze() {
         if (frozen) return this;
-        if (defaultKey != null && !byName.containsKey(defaultKey)) throw new IllegalStateException("Missing default " + defaultKey);
         frozen = true;
         if (!pending.isEmpty()) throw new IllegalStateException("Unbound values in registry " + key + ": "
                 + pending.keySet().stream().map(ResourceKey::identifier).sorted().toList());
-        if (intrusive != null && !intrusive.isEmpty()) throw new IllegalStateException("Unregistered intrusive holders in " + key);
+        if (intrusive != null && !intrusive.isEmpty()) throw new IllegalStateException("Some intrusive holders were not registered: " + intrusive.values());
         bakeCallbacks.forEach(callback -> callback.onBake(this));
         if (allTags.isBound()) return this;
         var missing = frozenTags.values().stream().filter(t -> !t.isBound()).map(t -> t.key().location()).sorted().toList();

@@ -99,7 +99,7 @@ public final class GameTests implements net.fabricmc.api.ModInitializer {
                 .getOrDefault(marker, 0) == 42, "Book component preservation");
         var mixed = EnchantmentHelper.rollTable(lookup, new ItemStack(Item.swordIron), 100, random);
         h.assertTrue(mixed != null && mixed.getEnchantmentLevel(lookup, id) == 3
-                && mixed.getEnchantmentTagList() != null && mixed.getEnchantmentLevel(net.minecraft.Enchantment.sharpness) == 0,
+                && mixed.getEnchantmentTagList() != null && mixed.getEnchantmentLevel(net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT.wrapAsHolder(net.minecraft.Enchantment.sharpness)) == 0,
                 "Mixed rolls respect exclusions");
         h.assertTrue(rolled != null && rolled.getItem() == Item.enchantedBook
                 && EnchantmentHelper.getDataEnchantments(rolled, true).level(id) == 3, "Table book");
@@ -133,7 +133,7 @@ public final class GameTests implements net.fabricmc.api.ModInitializer {
         anvil.updateRepairOutput();
         var combined = anvil.getSlot(2).getStack();
         h.assertTrue(combined != null && combined.getEnchantmentLevel(lookup, id) == 1
-                && combined.getEnchantmentLevel(net.minecraft.Enchantment.baneOfArthropods) == 1, "Native book on data sword");
+                && combined.getEnchantmentLevel(net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT.wrapAsHolder(net.minecraft.Enchantment.baneOfArthropods)) == 1, "Native book on data sword");
         var manager = h.getLevel().getMinecraftServer().getCommandManager();
         manager.executeCommand(player, "reload", true);
         h.assertTrue(EnchantmentHelper.registries() != lookup, "Full reload with an open anvil");

@@ -821,9 +821,9 @@ public final class WorldgenPacks<S> {
     }
 
     private static HolderLookup.Provider lookup(Map<Type<?>,Map<Identifier,Document>> files, ResourceManager tags) {
-        var builder = new RegistrySetBuilder();
-        for (var type : TYPES) load(builder,type,files.get(type));
-        return builder.build(HolderLookup.Provider.EMPTY, tags);
+        var registries = new ArrayList<Registry<?>>();
+        for (var type : TYPES) registries.add(load(type, files.get(type), tags));
+        return HolderLookup.Provider.create(registries.toArray(Registry<?>[]::new));
     }
 
     private Snapshot<S> decode(long seed, WorldgenRandom.Algorithm algorithm,
@@ -983,7 +983,7 @@ public final class WorldgenPacks<S> {
         return values.get(id);
     }
 
-    private static <T> void load(RegistrySetBuilder builder, Type<T> type, Map<Identifier,Document> paths) {
+    private static <T> Registry<T> load(Type<T> type, Map<Identifier,Document> paths, ResourceManager tags) {
         var values = new LinkedHashMap<Identifier,T>();
         for (var entry : paths.entrySet()) {
             try {
@@ -1010,7 +1010,13 @@ public final class WorldgenPacks<S> {
                 throw new IllegalArgumentException(entry.getValue().path()+" ["+entry.getKey()+"] "+e.getMessage(),e);
             }
         }
-        builder.add(type.key(),ctx -> values.forEach((id,v) -> ctx.register(ResourceKey.create(type.key(),id),v)));
+        // Runtime world data owns real tags and data maps. Datagen lookups do not.
+        var registry = new MappedRegistry<>(type.key());
+        values.forEach((id, value) -> registry.register(ResourceKey.create(type.key(), id), value, RegistrationInfo.BUILT_IN));
+        registry.bindAllTagsToEmpty();
+        var elements = net.minecraft.tags.TagLoader.ElementLookup.fromWritableRegistry(registry);
+        registry.bindTags(net.minecraft.tags.TagLoader.loadTagsForRegistry(tags, registry.key(), elements));
+        return registry.freeze();
     }
 
     private static <T,R> Map<Identifier,R> resolve(HolderLookup.Provider lookup, Type<T> type,

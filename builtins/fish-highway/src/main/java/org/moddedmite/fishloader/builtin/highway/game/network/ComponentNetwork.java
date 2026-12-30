@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.network;
 
+import net.minecraft.network.VarInt;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.TypedDataComponent;
 import net.minecraft.core.component.DataComponentPatch;
@@ -97,12 +98,12 @@ public final class ComponentNetwork {
 
     public static void write(DataOutput out, DataComponentPatch patch) throws IOException {
         byte[] bytes = payload(patch);
-        ByteBufCodecs.writeVarInt(out, bytes.length);
+        VarInt.write(out, bytes.length);
         out.write(bytes);
     }
 
     public static DataComponentPatch read(DataInput in) throws IOException {
-        int size = ByteBufCodecs.readVarInt(in);
+        int size = VarInt.read(in);
         if (size == 0) return DataComponentPatch.EMPTY;
         if (size < 0 || size > MAX_BYTES) throw new IOException("Invalid component payload size " + size);
         byte[] bytes = new byte[size];

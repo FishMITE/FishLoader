@@ -25,19 +25,17 @@ import net.neoforged.neoforge.registries.datamaps.RegisterDataMapTypesEvent;
 import net.minecraft.Block;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredRegister;
-import net.neoforged.neoforge.registries.DeferredBlock;
-import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.minecraft.resources.ResourceKey;
 import java.util.*;
 import net.minecraft.Entity;
 import org.moddedmite.fishloader.api.event.ModEvents;
 import net.neoforged.fml.event.lifecycle.*;
-import net.neoforged.neoforge.registries.RegisterEvent;
 import net.neoforged.neoforge.registries.NewRegistryEvent;
 import net.neoforged.neoforge.registries.ModifyRegistriesEvent;
 import net.neoforged.neoforge.registries.RegistryManager;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import net.neoforged.neoforge.registries.NeoForgeRegistryCallbacks;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.Identifier;
 import net.minecraft.Item;
@@ -65,6 +63,14 @@ public final class RegistryBootstrap {
 
     private RegistryBootstrap() {}
 
+    private static volatile HolderLookup.Provider clientTables = HolderLookup.Provider.EMPTY;
+
+    /** Client registries stay outside the common lookup used for server data. */
+    public static <T> Registry<T> getBuiltinRegistry(ResourceKey<? extends Registry<T>> key) {
+        return clientTables.lookupRegistry(key).orElseGet(() ->
+                HolderLookup.Provider.builtins().lookupRegistry(key).orElse(null));
+    }
+
     private static final Map<DeferredRegister<?>, String> plans = new LinkedHashMap<>();
 
     public static boolean acceptingDeclarations() {
@@ -80,7 +86,7 @@ public final class RegistryBootstrap {
         plans.put(plan, ModEvents.owner(bus));
     }
 
-    private static final Map<Identifier, Registry<?>> custom = new TreeMap<>();
+    private static final Map<Identifier, Registry<?>> custom = new TreeMap<>(Identifier::compareNamespaced);
 
     public static <T> void addRegistry(Registry<T> registry) {
         if (state != State.CREATING) throw new IllegalStateException("Expected NewRegistryEvent during registry creation");
@@ -152,24 +158,43 @@ public final class RegistryBootstrap {
                             + RegistrationDiagnostics.describe(previous) + " and " + RegistrationDiagnostics.describe(holder));
             }
         }
-        for (var holder : seen.values()) {
-            if (holder instanceof DeferredBlock<?> block && block.itemDeclaration() != null
-                    && seen.get(block.itemDeclaration().key()) != block.itemDeclaration())
-                throw new IllegalStateException("Missing item register for " + block.key());
-            if (holder instanceof DeferredItem<?> item && item.blockDeclaration() != null
-                    && seen.get(item.blockDeclaration().key()) != item.blockDeclaration())
-                throw new IllegalStateException("Missing block register for " + item.key());
-        }
         plans.clear();
     }
 
+    private static boolean itemStatsReady;
+    private static boolean blockStatsPending;
+
+    public static void initBreakableStats() {
+        if (itemStatsReady) net.minecraft.StatList.initBreakableStats();
+        else blockStatsPending = true;
+    }
+
+    public static void initStats() {
+        net.minecraft.StatList.initStats();
+        itemStatsReady = true;
+        if (blockStatsPending) {
+            blockStatsPending = false;
+            net.minecraft.StatList.initBreakableStats();
+        }
+    }
+
+    // Legacy recipe events can run inside Block.<clinit>, before the loader starts the Mod entrypoints.
+    public static void attach(Registry<Block> blocks, Registry<Item> items) {
+        items.addCallback(NeoForgeRegistryCallbacks.ItemCallbacks.INSTANCE);
+        LegacyBindings.of(Block.class).attach(blocks, ConstructionContext::claimed);
+        LegacyBindings.of(Item.class).attach(items, ConstructionContext::claimedItem);
+    }
+
     public static void initialize(Registry<Block> blocks, Registry<Item> items) {
-        if (state != State.UNINITIALIZED) throw new IllegalStateException("Registry bootstrap during " + state);
+        if (state == State.FAILED) throw new IllegalStateException("Registry bootstrap failed", failure);
+        if (state != State.UNINITIALIZED) return;
         state = State.BOOTSTRAPPING;
         try {
-            // Attach both tables before Block.<clinit> can re-enter the legacy recipe events.
-            LegacyBindings.of(Block.class).attach(blocks, ConstructionContext::claimed);
-            LegacyBindings.of(Item.class).attach(items, ConstructionContext::claimedItem);
+            net.minecraft.SharedConstants.tryDetectVersion();
+            Registry.register(blocks, "minecraft:air", net.minecraft.Blocks.AIR);
+            LegacyBindings.of(Block.class).markOriginal(0);
+            Registry.register(items, "minecraft:air", net.minecraft.Items.AIR);
+            LegacyBindings.of(Item.class).markOriginal(0);
             VanillaBindings.bootstrap(blocks, items);
             net.minecraft.world.item.CreativeModeTabs.bootstrap(BuiltInRegistries.CREATIVE_MODE_TAB);
             VanillaEntityBindings.bootstrap();
@@ -181,6 +206,11 @@ public final class RegistryBootstrap {
             EntitySlots.attach(BuiltInRegistries.ENTITY_TYPE);
             LegacyEntityBindings.attach();
             checkWritable();
+            HolderLookup.Provider.bindBuiltins(() -> HolderLookup.Provider.create(
+                    BuiltInRegistries.MATERIAL, blocks, items, BuiltInRegistries.ENTITY_TYPE,
+                    BuiltInRegistries.BLOCK_ENTITY_TYPE, BuiltInRegistries.POTION, BuiltInRegistries.ENCHANTMENT,
+                    BuiltInRegistries.CURSE, BuiltInRegistries.DATA_COMPONENT_TYPE,
+                    BuiltInRegistries.DATA_COMPONENT_PREDICATE_TYPE, BuiltInRegistries.FLUID));
             state = State.REGISTERING;
         } catch (RuntimeException | Error error) {
             fail(error);
@@ -232,9 +262,39 @@ public final class RegistryBootstrap {
         }
     }
 
+    private static volatile boolean runningDataGen;
+
+    public static boolean isRunningDataGen() { return runningDataGen; }
+
+    /** Called in Knot after discovery, before any mod entrypoint or generator runs. */
+    public static void beginDataGeneration() {
+        if (runningDataGen || Loader.getInstance().getLifecyclePhase() != LifecyclePhase.READY)
+            throw new IllegalStateException("Data generation requires a fresh loader");
+        runningDataGen = true;
+        BuiltInRegistries.bootStrap();
+        net.xiaoyu233.fml.relaunch.ModEntrypoints.initializeData();
+        begin();
+    }
+
     /** Called only at the two game startup boundaries, never on arbitrary StatList calls. */
     public static void finish() {
+        if (runningDataGen) throw new IllegalStateException("Game startup during data generation");
         if (frozen()) return;
+        begin();
+    }
+
+    // The verifier can resolve ClientRegistryManager when merging the two branches of a conditional.
+    private static final class Client {
+        static RegistryManager manager() {
+            return net.neoforged.neoforge.client.registries.ClientRegistryManager.INSTANCE;
+        }
+
+        static void initializeRegistries() {
+            ModEvents.broadcast(net.neoforged.neoforge.client.event.InitializeClientRegistriesEvent::new);
+        }
+    }
+
+    private static void begin() {
         checkWritable();
         var loader = Loader.getInstance();
         if (loader.getLifecyclePhase() != LifecyclePhase.INITIALIZED) {
@@ -244,106 +304,126 @@ public final class RegistryBootstrap {
         if (state != State.REGISTERING) throw new IllegalStateException("Cannot freeze during " + state);
         net.neoforged.fml.config.ModConfig.freeze();
         state = State.CREATING;
-        List<Registry<?>> commonRegistries;
-        // Listener factories acquire Highway's write guard themselves.
         try {
-            addRegistry(BuiltInRegistries.ENCHANTMENT_EFFECT_COMPONENT_TYPE);
-            addRegistry(BuiltInRegistries.ENCHANTMENT_LEVEL_BASED_VALUE_TYPE);
-            addRegistry(BuiltInRegistries.ENCHANTMENT_VALUE_EFFECT_TYPE);
-            addRegistry(BuiltInRegistries.ENCHANTMENT_ENTITY_EFFECT_TYPE);
-            addRegistry(BuiltInRegistries.ENCHANTMENT_LOCATION_BASED_EFFECT_TYPE);
-            addRegistry(BuiltInRegistries.ENCHANTMENT_CONDITION_TYPE);
-            addRegistry(BuiltInRegistries.ENCHANTMENT_PROVIDER_TYPE);
-            net.minecraft.world.item.enchantment.EnchantmentEffectComponents.bootstrap();
-            net.minecraft.core.component.DataComponents.bootstrap();
-            net.minecraft.core.component.predicates.DataComponentPredicates.bootstrap();
-            addRegistry(BuiltInRegistries.CREATIVE_MODE_TAB);
-            addRegistry(BuiltInRegistries.MENU);
-            addRegistry(BuiltInRegistries.PARTICLE_TYPE);
-            addRegistry(BuiltInRegistries.MEMORY_MODULE_TYPE);
-            net.minecraft.world.entity.ai.memory.MemoryModuleType.bootstrap();
-            addRegistry(BuiltInRegistries.SENSOR_TYPE);
-            net.minecraft.world.entity.ai.sensing.SensorType.bootstrap();
-            addRegistry(BuiltInRegistries.ACTIVITY);
-            net.minecraft.world.entity.schedule.Activity.bootstrap();
-            addRegistry(BuiltInRegistries.POINT_OF_INTEREST_TYPE);
-            addRegistry(BuiltInRegistries.ATTRIBUTE_TYPE);
-            net.minecraft.world.attribute.AttributeTypes.bootstrap();
-            addRegistry(BuiltInRegistries.ENVIRONMENT_ATTRIBUTE);
-            net.minecraft.world.attribute.EnvironmentAttributes.bootstrap();
-            addRegistry(BuiltInRegistries.ATTRIBUTE);
-            net.minecraft.world.entity.ai.attributes.Attributes.bootstrap();
-            addRegistry(BuiltInRegistries.WORKBENCH_TIER);
-            addRegistry(BuiltInRegistries.SOUND_EVENT);
-            addRegistry(BuiltInRegistries.CUSTOM_STAT);
-            addRegistry(BuiltInRegistries.RECIPE_TYPE);
-            addRegistry(BuiltInRegistries.RECIPE_SERIALIZER);
-            addRegistry(BuiltInRegistries.LOOT_POOL_ENTRY_TYPE);
-            addRegistry(BuiltInRegistries.LOOT_CONDITION_TYPE);
-            addRegistry(BuiltInRegistries.LOOT_FUNCTION_TYPE);
-            addRegistry(BuiltInRegistries.LOOT_NUMBER_PROVIDER_TYPE);
-            net.minecraft.world.level.storage.loot.LootRegistries.bootstrap();
-            addRegistry(BuiltInRegistries.COMMAND_ARGUMENT_TYPE);
-            net.minecraft.commands.arguments.SerializableArgumentTypes.bootstrap();
-            addRegistry(BuiltInRegistries.COMMAND_SUGGESTION_TYPE);
-            net.minecraft.commands.suggestions.SerializableSuggestionTypes.bootstrap();
-            addRegistry(BuiltInRegistries.PERMISSION_TYPE);
-            net.minecraft.server.permissions.PermissionTypes.bootstrap();
-            addRegistry(BuiltInRegistries.PERMISSION_CHECK_TYPE);
-            net.minecraft.server.permissions.PermissionCheckTypes.bootstrap();
-            addRegistry(NeoForgeRegistries.GLOBAL_LOOT_MODIFIER_SERIALIZERS);
-            net.neoforged.neoforge.common.loot.NeoForgeLootModifiers.bootstrap();
-            addRegistry(NeoForgeRegistries.HOLDER_SET_TYPES);
-            addRegistry(NeoForgeRegistries.INGREDIENT_TYPES);
-            addRegistry(NeoForgeRegistries.FLUID_INGREDIENT_TYPES);
-            CraftingPacks.bootstrap();
-            addRegistry(NeoForgeRegistries.ATTACHMENT_TYPES);
-            addRegistry(BuiltInRegistries.DENSITY_FUNCTION_TYPE);
-            addRegistry(BuiltInRegistries.BIOME_SOURCE);
-            addRegistry(BuiltInRegistries.MATERIAL_CONDITION_TYPE);
-            addRegistry(BuiltInRegistries.CARVER_TYPE);
-            addRegistry(BuiltInRegistries.FEATURE_TYPE);
-            addRegistry(BuiltInRegistries.PLACEMENT_MODIFIER_TYPE);
-            addRegistry(BuiltInRegistries.STRUCTURE_PROCESSOR);
-            addRegistry(BuiltInRegistries.STRUCTURE_PLACEMENT);
-            addRegistry(BuiltInRegistries.CHUNK_GENERATOR);
-            org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions.flushWorldgenToRegistries();
-            ModEvents.broadcast(NewRegistryEvent::new);
-            RegistryManager.finishRegistration(custom.values());
-            state = State.DISPATCHING;
-            var registries = new ArrayList<>(List.<Registry<?>>of(BuiltInRegistries.MATERIAL, BuiltInRegistries.DATA_COMPONENT_TYPE,
-            BuiltInRegistries.DATA_COMPONENT_PREDICATE_TYPE,
-                    BuiltInRegistries.FLUID, BuiltInRegistries.BLOCK, BuiltInRegistries.ITEM, BuiltInRegistries.ENTITY_TYPE,
-                    BuiltInRegistries.BLOCK_ENTITY_TYPE, BuiltInRegistries.POTION, BuiltInRegistries.ENCHANTMENT,
-                    BuiltInRegistries.CURSE, NeoForgeRegistries.CONDITION_SERIALIZERS));
-            registries.addAll(custom.values());
-            var lookup = HolderLookup.Provider.create(registries.toArray(Registry<?>[]::new));
-            HolderLookup.Provider.bindBuiltins(() -> lookup);
             boolean client = loader.getEnvironmentType() == net.fabricmc.api.EnvType.CLIENT;
-            commonRegistries = List.copyOf(registries);
-            ModEvents.broadcast(() -> new ModifyRegistriesEvent(commonRegistries, lookup));
-            int commonCount = registries.size();
-            if (client) registries.addAll(net.minecraft.client.core.registries.BuiltInClientRegistries.tables());
-            preflight(registries);
-            for (Registry<?> registry : registries) {
-                ModEvents.broadcast(() -> new RegisterEvent(registry));
-            }
-            if (client) {
-                registries.subList(commonCount, registries.size()).clear();
-                net.minecraft.client.core.registries.BuiltInClientRegistries.validate();
-            }
-            for (Block block : BuiltInRegistries.BLOCK) {
-                if (block instanceof net.minecraft.world.level.block.WorkbenchBlock bench) bench.tier();
-                if (block instanceof net.minecraft.world.level.block.FurnaceBlock furnace) furnace.validatePair();
-            }
-            DatapackRegistries.INSTANCE.collect(registries);
-            net.neoforged.neoforge.common.world.chunk.ForcedChunkManager.init();
-            registerDataMaps(lookup);
-        } catch (RuntimeException | Error failure) {
-            RegistrationDiagnostics.finish(state.name(), failure);
-            fail(failure);
-            throw failure;
+            RegistryManager manager = client ? Client.manager() : RegistryManager.INSTANCE;
+            manager.postNewRegistryEvent();
+            manager.validateRegistries();
+            manager.postRegisterEvents();
+            var report = RegistryReport.validate();
+            RuntimeStates.initialize();
+            net.neoforged.neoforge.common.crafting.RecipePropertySetManager.init();
+            state = State.FROZEN;
+            if (!runningDataGen) startGame(report);
+            if (client) Client.initializeRegistries();
+            RegistrationDiagnostics.finish(state.name(), null);
+        } catch (RuntimeException | Error error) {
+            if (!runningDataGen) DataFiles.REPORT.finish(error, new com.google.gson.Gson()::toJson);
+            RegistrationDiagnostics.finish(state.name(), error);
+            fail(error);
+            throw error;
         }
+    }
+
+    public static List<Registry<?>> createRegistries() {
+        if (state != State.CREATING) throw new IllegalStateException("Registry creation during " + state);
+        addRegistry(BuiltInRegistries.ENCHANTMENT_EFFECT_COMPONENT_TYPE);
+        addRegistry(BuiltInRegistries.ENCHANTMENT_LEVEL_BASED_VALUE_TYPE);
+        addRegistry(BuiltInRegistries.ENCHANTMENT_VALUE_EFFECT_TYPE);
+        addRegistry(BuiltInRegistries.ENCHANTMENT_ENTITY_EFFECT_TYPE);
+        addRegistry(BuiltInRegistries.ENCHANTMENT_LOCATION_BASED_EFFECT_TYPE);
+        addRegistry(BuiltInRegistries.ENCHANTMENT_CONDITION_TYPE);
+        addRegistry(BuiltInRegistries.ENCHANTMENT_PROVIDER_TYPE);
+        net.minecraft.world.item.enchantment.EnchantmentEffectComponents.bootstrap();
+        net.minecraft.core.component.DataComponents.bootstrap();
+        net.minecraft.core.component.predicates.DataComponentPredicates.bootstrap();
+        addRegistry(BuiltInRegistries.CREATIVE_MODE_TAB);
+        addRegistry(BuiltInRegistries.MENU);
+        addRegistry(BuiltInRegistries.PARTICLE_TYPE);
+        addRegistry(BuiltInRegistries.MEMORY_MODULE_TYPE);
+        net.minecraft.world.entity.ai.memory.MemoryModuleType.bootstrap();
+        addRegistry(BuiltInRegistries.SENSOR_TYPE);
+        net.minecraft.world.entity.ai.sensing.SensorType.bootstrap();
+        addRegistry(BuiltInRegistries.ACTIVITY);
+        net.minecraft.world.entity.schedule.Activity.bootstrap();
+        addRegistry(BuiltInRegistries.POINT_OF_INTEREST_TYPE);
+        addRegistry(BuiltInRegistries.ATTRIBUTE_TYPE);
+        net.minecraft.world.attribute.AttributeTypes.bootstrap();
+        addRegistry(BuiltInRegistries.ENVIRONMENT_ATTRIBUTE);
+        net.minecraft.world.attribute.EnvironmentAttributes.bootstrap();
+        addRegistry(BuiltInRegistries.ATTRIBUTE);
+        net.minecraft.world.entity.ai.attributes.Attributes.bootstrap();
+        addRegistry(BuiltInRegistries.WORKBENCH_TIER);
+        addRegistry(BuiltInRegistries.SOUND_EVENT);
+        addRegistry(BuiltInRegistries.CUSTOM_STAT);
+        addRegistry(BuiltInRegistries.RECIPE_TYPE);
+        addRegistry(BuiltInRegistries.RECIPE_SERIALIZER);
+        addRegistry(BuiltInRegistries.LOOT_POOL_ENTRY_TYPE);
+        addRegistry(BuiltInRegistries.LOOT_CONDITION_TYPE);
+        addRegistry(BuiltInRegistries.LOOT_FUNCTION_TYPE);
+        addRegistry(BuiltInRegistries.LOOT_NUMBER_PROVIDER_TYPE);
+        net.minecraft.world.level.storage.loot.LootRegistries.bootstrap();
+        addRegistry(BuiltInRegistries.COMMAND_ARGUMENT_TYPE);
+        net.minecraft.commands.arguments.SerializableArgumentTypes.bootstrap();
+        addRegistry(BuiltInRegistries.COMMAND_SUGGESTION_TYPE);
+        net.minecraft.commands.suggestions.SerializableSuggestionTypes.bootstrap();
+        addRegistry(BuiltInRegistries.PERMISSION_TYPE);
+        net.minecraft.server.permissions.PermissionTypes.bootstrap();
+        addRegistry(BuiltInRegistries.PERMISSION_CHECK_TYPE);
+        net.minecraft.server.permissions.PermissionCheckTypes.bootstrap();
+        addRegistry(NeoForgeRegistries.GLOBAL_LOOT_MODIFIER_SERIALIZERS);
+        net.neoforged.neoforge.common.loot.NeoForgeLootModifiers.bootstrap();
+        addRegistry(NeoForgeRegistries.HOLDER_SET_TYPES);
+        addRegistry(NeoForgeRegistries.INGREDIENT_TYPES);
+        addRegistry(NeoForgeRegistries.FLUID_INGREDIENT_TYPES);
+        CraftingPacks.bootstrap();
+        addRegistry(NeoForgeRegistries.ATTACHMENT_TYPES);
+        addRegistry(BuiltInRegistries.DENSITY_FUNCTION_TYPE);
+        addRegistry(BuiltInRegistries.BIOME_SOURCE);
+        addRegistry(BuiltInRegistries.MATERIAL_CONDITION_TYPE);
+        addRegistry(BuiltInRegistries.CARVER_TYPE);
+        addRegistry(BuiltInRegistries.FEATURE_TYPE);
+        addRegistry(BuiltInRegistries.PLACEMENT_MODIFIER_TYPE);
+        addRegistry(BuiltInRegistries.STRUCTURE_PROCESSOR);
+        addRegistry(BuiltInRegistries.STRUCTURE_PLACEMENT);
+        addRegistry(BuiltInRegistries.CHUNK_GENERATOR);
+        org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions.flushWorldgenToRegistries();
+        var event = new NewRegistryEvent();
+        ModEvents.broadcast(() -> event);
+        var registries = new ArrayList<>(List.<Registry<?>>of(BuiltInRegistries.ATTRIBUTE,
+                BuiltInRegistries.DATA_COMPONENT_TYPE, BuiltInRegistries.PARTICLE_TYPE, BuiltInRegistries.MATERIAL,
+                BuiltInRegistries.DATA_COMPONENT_PREDICATE_TYPE, BuiltInRegistries.FLUID, BuiltInRegistries.BLOCK,
+                BuiltInRegistries.ITEM, BuiltInRegistries.ENTITY_TYPE, BuiltInRegistries.BLOCK_ENTITY_TYPE,
+                BuiltInRegistries.POTION, BuiltInRegistries.ENCHANTMENT, BuiltInRegistries.CURSE,
+                NeoForgeRegistries.CONDITION_SERIALIZERS));
+        custom.values().stream().filter(table -> !registries.contains(table)).forEach(registries::add);
+        var commonRegistries = List.copyOf(registries);
+        var lookup = HolderLookup.Provider.create(commonRegistries.toArray(Registry<?>[]::new));
+        HolderLookup.Provider.bindBuiltins(() -> lookup);
+        DatapackRegistries.INSTANCE.collect(commonRegistries);
+        ModEvents.broadcast(() -> new ModifyRegistriesEvent(commonRegistries, lookup));
+        return commonRegistries;
+    }
+
+    public static void bindClientRegistries(List<Registry<?>> registries) {
+        if (state != State.CREATING) throw new IllegalStateException("Client registry binding during " + state);
+        clientTables = HolderLookup.Provider.create(registries.toArray(Registry<?>[]::new));
+    }
+
+    public static void beginRegistration(List<Registry<?>> registries) {
+        if (state != State.CREATING) throw new IllegalStateException("Registry dispatch during " + state);
+        state = State.DISPATCHING;
+        preflight(registries);
+    }
+
+    public static void freezeCommonRegistries() {
+        if (state != State.DISPATCHING) throw new IllegalStateException("Registry freeze during " + state);
+        var loader = Loader.getInstance();
+        for (Block block : BuiltInRegistries.BLOCK) {
+            if (block instanceof net.minecraft.world.level.block.WorkbenchBlock bench) bench.tier();
+            if (block instanceof net.minecraft.world.level.block.FurnaceBlock furnace) furnace.validatePair();
+        }
+        LivingAttributes.initialize();
         beginWrite();
         try {
             checkWritable();
@@ -356,7 +436,6 @@ public final class RegistryBootstrap {
             LegacyBindings.of(Item.class).applyConfigured();
             state = State.FREEZING;
             closeLegacy();
-            var report = RegistryReport.validate();
             HolderLookup.Provider.builtins().listRegistries().forEach(registry -> {
                 if (registry instanceof net.minecraft.core.MappedRegistry<?> mapped && !mapped.isFrozen()) mapped.bindAllTagsToEmpty();
             });
@@ -374,47 +453,44 @@ public final class RegistryBootstrap {
             NeoForgeRegistries.CONDITION_SERIALIZERS.freeze();
             custom.values().forEach(Registry::freeze);
             org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions.bindWorldgenRegistries();
-            RegistryManager.capture(commonRegistries);
             net.minecraft.world.entity.ai.village.poi.PoiTypes.bootstrap();
-            for (var sound : BuiltInRegistries.SOUND_EVENT) {
-                var ns = sound.location().getNamespace();
-                if (!"minecraft".equals(ns)) SoundBindings.enable(ns);
-            }
-            net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.bind(HolderLookup.Provider.builtins());
-            if (loader.getEnvironmentType() == net.fabricmc.api.EnvType.CLIENT) {
-                net.neoforged.neoforge.event.RegisterTooltipAppendersEvent.install();
-                ClientCreativeTabs.install();
-            }
-            var handler = new NeoForgeEventHandler();
-            NeoForge.EVENT_BUS.addListener(RegisterCommandsEvent.class, handler::onCommandsRegister);
-            NeoForge.EVENT_BUS.addListener(TagsUpdatedEvent.ServerDataLoad.class, handler::tagsUpdated);
-            var tags = new StartupTags();
-            commonRegistries.forEach(registry -> bindInitialTags(registry, tags));
-            LivingAttributes.initialize();
-            net.neoforged.neoforge.transfer.fluid.BucketResourceHandler.initialize();
-            AttachmentReport.install();
-            net.neoforged.neoforge.common.crafting.RecipePropertySetManager.init();
-            HighwayResourceReload.install(tags);
-            HighwayResourceReload.installGame(tags.resources());
-            StatSerialization.initialize();
-            RuntimeStates.initialize();
-            RegistryLayout.initialize();
-            net.neoforged.neoforge.capabilities.CapabilityHooks.init();
-            net.neoforged.neoforge.network.registration.NetworkRegistry.init(
-                    loader.getEnvironmentType() == net.fabricmc.api.EnvType.CLIENT);
-            org.moddedmite.fishloader.builtin.highway.game.network.PayloadReport.install();
-            state = State.FROZEN;
-            report.publish(tags);
-            DataFiles.REPORT.finish(null, new com.google.gson.Gson()::toJson);
-            RegistrationDiagnostics.finish(state.name(), null);
-        } catch (RuntimeException | Error error) {
-            DataFiles.REPORT.finish(error, new com.google.gson.Gson()::toJson);
-            RegistrationDiagnostics.finish(state.name(), error);
-            fail(error);
-            throw error;
         } finally {
             endWrite();
         }
+    }
+
+    private static void startGame(RegistryReport report) {
+        var loader = Loader.getInstance();
+        net.neoforged.neoforge.common.world.chunk.ForcedChunkManager.init();
+        registerDataMaps(HolderLookup.Provider.builtins());
+        for (var sound : BuiltInRegistries.SOUND_EVENT) {
+            var ns = sound.location().getNamespace();
+            if (!"minecraft".equals(ns)) SoundBindings.enable(ns);
+        }
+        org.moddedmite.fishloader.builtin.highway.game.item.NativeItemDefaults.initialize(HolderLookup.Provider.builtins());
+        if (loader.getEnvironmentType() == net.fabricmc.api.EnvType.CLIENT) {
+            net.neoforged.neoforge.event.RegisterTooltipAppendersEvent.install();
+            ClientCreativeTabs.install();
+        }
+        var handler = new NeoForgeEventHandler();
+        NeoForge.EVENT_BUS.addListener(RegisterCommandsEvent.class, handler::onCommandsRegister);
+        NeoForge.EVENT_BUS.addListener(TagsUpdatedEvent.ServerDataLoad.class, handler::tagsUpdated);
+        var tags = new StartupTags();
+        HolderLookup.Provider.builtins().listRegistries().forEach(registry -> {
+            if (registry instanceof Registry<?> table) bindInitialTags(table, tags);
+        });
+        net.neoforged.neoforge.transfer.fluid.BucketResourceHandler.initialize();
+        AttachmentReport.install();
+        HighwayResourceReload.install(tags);
+        HighwayResourceReload.installGame(tags.resources());
+        StatSerialization.initialize();
+        RegistryLayout.initialize();
+        net.neoforged.neoforge.capabilities.CapabilityHooks.init();
+        net.neoforged.neoforge.network.registration.NetworkRegistry.init(
+                loader.getEnvironmentType() == net.fabricmc.api.EnvType.CLIENT);
+        org.moddedmite.fishloader.builtin.highway.game.network.PayloadReport.install();
+        report.publish(tags);
+        DataFiles.REPORT.finish(null, new com.google.gson.Gson()::toJson);
         net.neoforged.fml.config.ModConfig.loadLocal(loader.getEnvironmentType() == net.fabricmc.api.EnvType.CLIENT);
         ModEvents.broadcast(FMLCommonSetupEvent::new);
         net.neoforged.neoforge.fluids.FluidInteractionRegistry.freeze();

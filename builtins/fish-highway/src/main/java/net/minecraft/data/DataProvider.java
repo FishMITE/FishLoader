@@ -1,45 +1,101 @@
 package net.minecraft.data;
 
-import com.google.gson.*;
-import com.mojang.serialization.Codec;
+import com.google.common.hash.Hashing;
+import com.google.common.hash.HashingOutputStream;
+import com.google.gson.JsonElement;
+import com.google.gson.stream.JsonWriter;
 import com.mojang.serialization.Dynamic;
-import com.mojang.serialization.JsonOps;
-import net.neoforged.neoforge.common.conditions.*;
 import java.util.List;
 import java.util.Optional;
+import net.neoforged.neoforge.common.conditions.ConditionalOps;
+import net.neoforged.neoforge.common.conditions.ICondition;
+import net.neoforged.neoforge.common.conditions.WithConditions;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.DynamicOps;
+import com.mojang.serialization.JsonOps;
+import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.util.TreeSet;
+import java.util.Comparator;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
+import java.util.function.ToIntFunction;
+import net.minecraft.core.HolderGetter;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.RegistryOps;
+import net.minecraft.util.GsonHelper;
+import net.minecraft.util.Util;
 
 public interface DataProvider {
-    @FunctionalInterface
-    interface Factory<T extends DataProvider> {
-        T create(PackOutput output);
-    }
+    /// Neo: Allows changing the indentation width used by [#saveStable].
+    java.util.concurrent.atomic.AtomicInteger INDENT_WIDTH = new java.util.concurrent.atomic.AtomicInteger(2);
 
-    CompletableFuture<?> run(CachedOutput output);
+    ToIntFunction<String> FIXED_ORDER_FIELDS = Util.make(new Object2IntOpenHashMap<>(), m -> {
+        // Neo: conditions go first
+        m.put("neoforge:conditions", -1);
+        m.put("neoforge:definition_type", 0);
+        m.put("neoforge:ingredient_type", 0);
+        m.put("type", 0);
+        m.put("parent", 1);
+        m.defaultReturnValue(2);
+    });
+    Comparator<String> KEY_COMPARATOR = Comparator.comparingInt(FIXED_ORDER_FIELDS).thenComparing(e -> (String)e);
+
+    CompletableFuture<?> run(CachedOutput cache);
+
     String getName();
 
-    static <T> CompletableFuture<?> saveStable(CachedOutput output, net.minecraft.core.HolderGetter.Provider registries,
-                                               Codec<T> codec, T value, Path path) {
-        return saveStable(output, codec.encodeStart(registries.createSerializationContext(JsonOps.INSTANCE), value)
-                .getOrThrow(error -> new IllegalArgumentException(path + ": " + error)), path);
+    static <T> CompletableFuture<?> saveAll(CachedOutput cache, Codec<T> codec, PackOutput.PathProvider pathProvider, Map<Identifier, T> entries) {
+        return saveAll(cache, codec, pathProvider::json, entries);
     }
 
-    private static JsonElement sorted(JsonElement value) {
-        if (value.isJsonObject()) {
-            var result = new JsonObject();
-            var object = value.getAsJsonObject();
-            for (String key : new TreeSet<>(object.keySet())) result.add(key,sorted(object.get(key)));
-            return result;
-        }
-        if (value.isJsonArray()) {
-            var result = new JsonArray();
-            value.getAsJsonArray().forEach(e -> result.add(sorted(e)));
-            return result;
-        }
-        return value;
+    static <T, E> CompletableFuture<?> saveAll(CachedOutput cache, Codec<E> codec, Function<T, Path> pathGetter, Map<T, E> contents) {
+        return saveAll(cache, e -> codec.encodeStart(JsonOps.INSTANCE, (E)e).getOrThrow(), pathGetter, contents);
+    }
+
+    static <T, E> CompletableFuture<?> saveAll(CachedOutput cache, Function<E, JsonElement> serializer, Function<T, Path> pathGetter, Map<T, E> contents) {
+        return CompletableFuture.allOf(contents.entrySet().stream().map(entry -> {
+            Path path = pathGetter.apply(entry.getKey());
+            JsonElement json = serializer.apply(entry.getValue());
+            return saveStable(cache, json, path);
+        }).toArray(CompletableFuture[]::new));
+    }
+
+    static <T> CompletableFuture<?> saveStable(CachedOutput cache, HolderGetter.Provider registries, Codec<T> codec, T value, Path path) {
+        RegistryOps<JsonElement> ops = registries.createSerializationContext(JsonOps.INSTANCE);
+        return saveStable(cache, ops, codec, value, path);
+    }
+
+    static <T> CompletableFuture<?> saveStable(CachedOutput cache, Codec<T> codec, T value, Path path) {
+        return saveStable(cache, JsonOps.INSTANCE, codec, value, path);
+    }
+
+    private static <T> CompletableFuture<?> saveStable(CachedOutput cache, DynamicOps<JsonElement> ops, Codec<T> codec, T value, Path path) {
+        JsonElement json = codec.encodeStart(ops, value).getOrThrow();
+        return saveStable(cache, json, path);
+    }
+
+    static CompletableFuture<?> saveStable(CachedOutput cache, JsonElement root, Path path) {
+        return CompletableFuture.runAsync(() -> {
+            try {
+                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                HashingOutputStream hashedBytes = new HashingOutputStream(Hashing.sha1(), bytes);
+
+                try (JsonWriter jsonWriter = new JsonWriter(new OutputStreamWriter(hashedBytes, StandardCharsets.UTF_8))) {
+                    jsonWriter.setSerializeNulls(false);
+                    jsonWriter.setIndent(" ".repeat(java.lang.Math.max(0, INDENT_WIDTH.get()))); // Neo: Allow changing the indent width without needing to mixin this lambda.
+                    GsonHelper.writeValue(jsonWriter, root, KEY_COMPARATOR);
+                }
+
+                cache.writeIfNeeded(path, bytes.toByteArray(), hashedBytes.hash());
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException("Failed to save file to " + path, e);
+            }
+        });
     }
 
     /** Datagen always writes the envelope, regardless of which optional mods happen to be installed. */
@@ -52,9 +108,8 @@ public interface DataProvider {
         return saveStable(output, json, path);
     }
 
-    static CompletableFuture<?> saveStable(CachedOutput output, JsonElement value, Path path) {
-        String json = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().serializeNulls().create().toJson(sorted(value));
-        output.writeIfNeeded(path,(json+"\n").getBytes(StandardCharsets.UTF_8));
-        return CompletableFuture.completedFuture(null);
+    @FunctionalInterface
+    interface Factory<T extends DataProvider> {
+        T create(PackOutput output);
     }
 }

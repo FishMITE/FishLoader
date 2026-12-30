@@ -270,7 +270,7 @@ public final class WorldComponents {
         var transferred = new HashSet<DataComponentType<?>>();
         var patch = DataComponentPatch.builder();
         var effective = stack.getComponents();
-        var nativeDefaults = net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.nativeValues(stack);
+        var nativeDefaults = org.moddedmite.fishloader.builtin.highway.game.item.NativeItemDefaults.nativeValues(stack);
         var explicit = stack.getComponentsPatch();
         // Include mod-provided defaults without turning R196 item properties into tile data.
         for (var entry : effective) {

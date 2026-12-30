@@ -39,8 +39,8 @@ class ModifierDataTest {
                         NeoForgeConditions.modLoaded("other"));
             }
         };
-        var files = new LinkedHashMap<Path, String>();
-        CachedOutput sink = (path, bytes) -> files.put(path, new String(bytes, StandardCharsets.UTF_8));
+        var files = new java.util.concurrent.ConcurrentHashMap<Path, String>();
+        CachedOutput sink = (path, bytes, hash) -> files.put(path, new String(bytes, StandardCharsets.UTF_8));
         provider.run(sink).join();
         var original = Map.copyOf(files);
         files.clear();
@@ -68,7 +68,7 @@ class ModifierDataTest {
                 add("bonus", new AddTableLootModifier(new LootItemCondition[0], target));
             }
         };
-        var failure = assertThrows(CompletionException.class, () -> provider.run((path, bytes) -> fail()).join());
+        var failure = assertThrows(CompletionException.class, () -> provider.run((path, bytes, hash) -> fail()).join());
         assertInstanceOf(IllegalArgumentException.class, failure.getCause());
     }
 

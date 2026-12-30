@@ -51,6 +51,8 @@ public final class StatSerialization {
 
         @SuppressWarnings("unchecked")
         void ensure(int slot) {
+            // R196 has no mining, usage or crafting statistic for the empty slot.
+            if (slot == 0) return;
             // Preserve vanilla's shared statistics for related blocks (lit/unlit etc.).
             if (stats[slot] != null) return;
             String display = this == MINED ? Block.blocksList[slot].getLocalizedName() : Item.itemsList[slot].getStatName();
@@ -113,7 +115,7 @@ public final class StatSerialization {
     }
 
     private static void ensureOutput(ItemStack stack) {
-        if (stack != null && BuiltInRegistries.ITEM.byId(stack.itemID) != null) Action.CRAFTED.ensure(stack.itemID);
+        if (stack != null && BuiltInRegistries.ITEM.get(stack.itemID).isPresent()) Action.CRAFTED.ensure(stack.itemID);
     }
 
     private static Key namedKey(StatBase stat) {
@@ -182,8 +184,8 @@ public final class StatSerialization {
                 var stat = action.stats[slot];
                 if (!(stat instanceof StatCrafting crafting) || crafting.getItemID() != slot
                         || StatList.getStat(stat.statId) != stat) continue;
-                if (action == Action.MINED ? BuiltInRegistries.BLOCK.byId(slot) == null :
-                        BuiltInRegistries.ITEM.byId(slot) == null) continue;
+                if (action == Action.MINED ? BuiltInRegistries.BLOCK.get(slot).isEmpty() :
+                        BuiltInRegistries.ITEM.get(slot).isEmpty()) continue;
                 entries.put(action.category + "|" + action.name(slot), stat.statId);
             }
         }

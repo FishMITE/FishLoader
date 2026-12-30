@@ -3,7 +3,7 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin.serialization;
 import net.minecraft.world.level.saveddata.maps.MapId;
 
 import net.minecraft.Block;
-import net.neoforged.neoforge.event.ModifyDefaultComponentsEvent;
+import org.moddedmite.fishloader.builtin.highway.game.item.NativeItemDefaults;
 import net.minecraft.EnumQuality;
 import org.moddedmite.fishloader.builtin.highway.game.item.StackPayloads;
 import net.minecraft.util.Unit;
@@ -14,6 +14,8 @@ import static net.minecraft.core.component.DataComponents.*;
 import static net.minecraft.core.component.MiteDataComponents.*;
 import org.moddedmite.fishloader.builtin.highway.game.item.StackTags;
 import net.minecraft.Item;
+import net.minecraft.Items;
+import net.minecraft.core.Holder;
 import net.minecraft.ItemMonsterPlacer;
 import net.minecraft.ItemStack;
 import net.minecraft.NBTTagCompound;
@@ -32,8 +34,39 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(ItemStack.class)
-public abstract class ItemStackMixin implements MutableDataComponentHolder, ModifyDefaultComponentsEvent.Variant {
+public abstract class ItemStackMixin implements MutableDataComponentHolder, NativeItemDefaults.Variant {
     @Shadow public int itemID;
+    @Unique private Holder<Item> highway$item;
+
+    @Inject(method = "<init>(Lnet/minecraft/core/Holder;I)V", at = @At("RETURN"), remap = false)
+    private void highway$initializeHolder(Holder<Item> item, int count, CallbackInfo ci) {
+        highway$item = item;
+        highway$initialized = true;
+        // Project the prototype before importing any native tags from this new stack.
+        highway$loading = true;
+        try {
+            highway$project(highway$mutable());
+        } finally {
+            highway$loading = false;
+        }
+    }
+
+    @Unique
+    private Item highway$rawItem() {
+        if (highway$item != null && highway$item.value().itemID == itemID) return highway$item.value();
+        return itemID >= 0 && itemID < Item.itemsList.length ? Item.itemsList[itemID] : null;
+    }
+
+    @Inject(method = "getItem", at = @At("HEAD"), cancellable = true)
+    private void highway$emptyItem(CallbackInfoReturnable<Item> cir) {
+        if (((ItemStack)(Object)this).isEmpty()) cir.setReturnValue(Items.AIR);
+    }
+
+    public Holder<Item> typeHolder() {
+        if (((ItemStack)(Object)this).isEmpty()) return Items.AIR.builtInRegistryHolder();
+        if (highway$item != null && highway$item.value().itemID == itemID) return highway$item;
+        return highway$rawItem().builtInRegistryHolder();
+    }
 
     @Inject(method = "isEnchantable", at = @At("RETURN"), cancellable = true)
     private void highway$preventReroll(CallbackInfoReturnable<Boolean> ci) {
@@ -46,7 +79,7 @@ public abstract class ItemStackMixin implements MutableDataComponentHolder, Modi
     @Unique private DataComponentMap highway$nativeVariant;
     @Override public DataComponentMap highway$nativeDefaults() {
         var item = ((ItemStack)(Object)this).getItem();
-        var nativeMap = ModifyDefaultComponentsEvent.nativeValues(item);
+        var nativeMap = NativeItemDefaults.nativeValues(item);
         if (highway$resolving || subtype == 0 || item instanceof net.minecraft.ItemMap || (!item.getHasSubtypes() && !(item instanceof net.minecraft.ItemPotion))
                 || nativeMap.isEmpty()) return nativeMap;
         highway$defaults();
@@ -73,14 +106,15 @@ public abstract class ItemStackMixin implements MutableDataComponentHolder, Modi
 
     @Unique
     private DataComponentMap highway$defaults() {
-        Item item = itemID >= 0 && itemID < Item.itemsList.length ? Item.itemsList[itemID] : null;
+        Item item = highway$rawItem();
         if (item == null) return DataComponentMap.EMPTY;
-        var base = ModifyDefaultComponentsEvent.defaultsFor(item);
+        var base = highway$item != null && highway$item.value() == item
+                ? highway$item.components() : item.getComponents();
         if (highway$resolving || subtype == 0 || item instanceof net.minecraft.ItemMap || (!item.getHasSubtypes() && !(item instanceof net.minecraft.ItemPotion))) return base;
         if (highway$variantBase == base && highway$variantId == subtype) return highway$variantDefaults;
         highway$resolving = true;
         try {
-            var nativeMap = ModifyDefaultComponentsEvent.nativeValues(item);
+            var nativeMap = NativeItemDefaults.nativeValues(item);
             if (nativeMap.isEmpty()) return base;
             var types = VARIANT_COMPONENTS;
             var variant = DataComponentMap.builder().addAll(nativeMap);
@@ -89,7 +123,7 @@ public abstract class ItemStackMixin implements MutableDataComponentHolder, Modi
             highway$nativeVariant = variant.build();
             var builder = DataComponentMap.builder().addAll(base);
             for (var type : types) {
-                if (ModifyDefaultComponentsEvent.inheritsVariant(item, type))
+                if (NativeItemDefaults.inheritsVariant(item, type))
                     highway$inherit(builder, type, highway$nativeVariant);
             }
             highway$variantDefaults = builder.build();
@@ -159,7 +193,8 @@ public abstract class ItemStackMixin implements MutableDataComponentHolder, Modi
         var patch = DataComponentPatch.builder();
         StackPayloads.importInto(patch, map, payloads);
         if (active != null) patch.set(ENCHANTMENTS, active);
-        if (stored != null) highway$change(patch, STORED_ENCHANTMENTS, stored.levels().isEmpty() ? null : stored);
+        if (stored != null) highway$change(patch, STORED_ENCHANTMENTS,
+                stored.isEmpty() && highway$rawItem() != Item.enchantedBook ? null : stored);
         highway$change(patch, CUSTOM_DATA, data);
         highway$change(patch, CUSTOM_NAME, name);
         highway$importing = true;
@@ -169,6 +204,7 @@ public abstract class ItemStackMixin implements MutableDataComponentHolder, Modi
 
     @Override
     public DataComponentMap highway$view() {
+        if (((ItemStack)(Object)this).isEmpty()) return DataComponentMap.EMPTY;
         if (highway$loading) return highway$defaults();
         if (highway$componentItem != itemID) highway$components = null;
         if (highway$components == null && stackTagCompound == null && subtype == 0 && damage == 0
@@ -180,8 +216,8 @@ public abstract class ItemStackMixin implements MutableDataComponentHolder, Modi
     public PatchedDataComponentMap highway$mutable() {
         var defaults = highway$defaults();
         if (highway$components == null || highway$componentItem != itemID) {
-            Item item = Item.itemsList[itemID];
-            boolean variants = !(item instanceof net.minecraft.ItemMap)
+            Item item = highway$rawItem();
+            boolean variants = item != null && !(item instanceof net.minecraft.ItemMap)
                     && (item.getHasSubtypes() || item instanceof net.minecraft.ItemPotion);
             highway$components = new PatchedDataComponentMap(defaults, map -> DataComponents.validate(item, map),
                     variants ? VARIANT_COMPONENTS : java.util.Set.of(), variants ? this::highway$prototypeFor : null);
@@ -224,7 +260,7 @@ public abstract class ItemStackMixin implements MutableDataComponentHolder, Modi
         int variant = Math.max(0, value);
         var item = Item.itemsList[itemID];
         // Block validation constructs anvils and sets damage before item defaults are bound.
-        if (item == null || ModifyDefaultComponentsEvent.nativeValues(item).isEmpty()) return;
+        if (item == null || NativeItemDefaults.nativeValues(item).isEmpty()) return;
         if (highway$components == null && !item.getHasSubtypes()
                 && !(item instanceof net.minecraft.ItemPotion) && !(item instanceof net.minecraft.ItemMap)) return;
         int loss = damage;
@@ -361,6 +397,7 @@ public abstract class ItemStackMixin implements MutableDataComponentHolder, Modi
     private void highway$copyInto(ItemStack target) {
         highway$view();
         var destination = (ItemStackMixin) (Object) target;
+        destination.highway$item = highway$item;
         destination.highway$componentItem = itemID;
         destination.highway$components = highway$components == null || highway$componentItem != itemID
                 ? null : highway$components.copy(destination::highway$prototypeFor);

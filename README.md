@@ -32,6 +32,8 @@ Add these options to your launcher's JVM arguments, for example `-Dfish.renderer
 
 [FishHighway item transfers (中文)](builtins/fish-highway/ITEM_TRANSFERS.md) covers entity inventories, equipment slots and transactional item returns.
 
+[FishHighway datagen migration (中文)](builtins/fish-highway/DATAGEN_MIGRATION.md) describes the 26.4 migration. Run `./gradlew checkDataRegistration` to compare the client and server static registries without generating resources. With datagen protocol 2, `runData` runs the server and client in isolated JVMs and publishes their combined files. `checkGeneratedResources` compares independently generated output without modifying the published tree.
+
 [FishHighway registries (中文)](builtins/fish-highway/REGISTRIES.md) covers registration, synchronization, holder sets and data maps.
 
 [FishHighway game object extensions (中文)](builtins/fish-highway/EXTENSIONS.md) covers block, item, entity and player hooks.

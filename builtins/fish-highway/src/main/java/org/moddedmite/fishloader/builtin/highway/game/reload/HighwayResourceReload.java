@@ -22,7 +22,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import net.minecraft.core.*;
 import net.minecraft.tags.TagLoader;
-import net.minecraft.core.component.DataComponentInitializers;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.neoforged.neoforge.event.DefaultDataComponentsBoundEvent;
 import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.registries.RegistrySnapshot;
@@ -36,7 +36,7 @@ import net.neoforged.bus.api.Event;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.conditions.ConditionalOps;
 import net.neoforged.neoforge.event.TagsUpdatedEvent;
-import net.neoforged.neoforge.event.ModifyDefaultComponentsEvent;
+import org.moddedmite.fishloader.builtin.highway.game.item.NativeItemDefaults;
 import net.neoforged.neoforge.registries.DataMapLoader;
 import net.neoforged.neoforge.registries.datamaps.*;
 import org.moddedmite.fishloader.builtin.highway.api.diagnostics.ConditionDiagnostics;
@@ -169,11 +169,11 @@ public final class HighwayResourceReload {
             var game = new GameData(g.loot(),g.biomes(),g.generation(),g.structures(),g.report(),recipes,advancements);
             return new Snapshot(decoded,base.diagnostics,base.selection,payload.version().number(),maps.changed(updates),null,game,payload,remote,DatapackRegistryReport.EMPTY);
         });
-        var defaults = ModifyDefaultComponentsEvent.prepare(new ReloadConditions(updates, next.remote.lookup(), id -> false).registries(), null);
+        var defaults = NativeItemDefaults.prepare(new ReloadConditions(updates, next.remote.lookup(), id -> false).registries());
         NativeRecipes.switchTo(maps.local().game.recipes(), next.game.recipes(), () -> {
             updates.forEach(Registry.PendingTags::apply);
             maps.storage.publish(next.batch,next);
-            defaults.run();
+            defaults.apply();
         });
         maps.connection = source;
         source.tagsReceived(false);
@@ -211,7 +211,7 @@ public final class HighwayResourceReload {
         NativeRecipes.switchTo(maps.local().game.recipes(), base.game.recipes(), () -> {
             maps.restoreTags();
             maps.storage.publish(base.batch,base);
-            ModifyDefaultComponentsEvent.restoreDefaults();
+            NativeItemDefaults.restoreDefaults();
         });
         maps.connection = null;
         maps.clientEvents(DataMapsUpdatedEvent.UpdateCause.CLIENT_DEFAULT);
@@ -267,13 +267,6 @@ public final class HighwayResourceReload {
     }
 
     private void restoreTags() { tagged.forEach(this::restoreTags); }
-
-    private static <T> void addDefaults(DataComponentInitializers initializers, HolderLookup.RegistryLookup<T> registry) {
-        registry.listElements().filter(Holder.Reference::areComponentsBound).forEach(holder -> {
-            var defaults = holder.components();
-            initializers.add(holder.key(), (builder, context, key) -> builder.addAll(defaults));
-        });
-    }
 
     private final MappedRegistry.DataMaps<Snapshot> storage;
     private final AtomicBoolean loading = new AtomicBoolean();
@@ -503,16 +496,13 @@ public final class HighwayResourceReload {
                         beforeTags == null ? types : visible, candidate);
                 ReloadableServerResources listeners;
                 if (beforeTags != null) {
-                    var defaults = new DataComponentInitializers();
-                    updated.listRegistries().filter(r -> r.key() != net.minecraft.core.registries.Registries.ITEM)
-                            .forEach(r -> addDefaults(defaults, r));
-                    var bindDefaults = ModifyDefaultComponentsEvent.prepare(updated, defaults);
+                    var defaults = BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.build(updated);
                     var loader = new DataMapLoader(maps, registries -> {
                         storage.publish(batch);
                         notifyMaps(registries, true, notify);
                     });
                     listeners = ReloadableServerResources.prepare(resources, conditions, loader, notify,
-                            updates, access, defaults.build(updated), bindDefaults, prior);
+                            updates, access, defaults, prior);
                 } else {
                     maps.reload(resources);
                     listeners = prior;
@@ -576,7 +566,7 @@ public final class HighwayResourceReload {
 
     void restore(Consumer<Event> notify) {
         restoreTags();
-        ModifyDefaultComponentsEvent.restoreDefaults();
+        NativeItemDefaults.restoreDefaults();
         publish(baseline, false, notify);
     }
 

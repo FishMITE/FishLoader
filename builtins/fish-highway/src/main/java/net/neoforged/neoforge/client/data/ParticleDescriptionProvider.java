@@ -19,12 +19,13 @@ public abstract class ParticleDescriptionProvider implements DataProvider {
             throw new IllegalArgumentException("Invalid or duplicate particle " + id);
     }
 
-    public String getName() { return "Particle descriptions"; }
+    public String getName() { return "Particle Descriptions"; }
 
     public final CompletableFuture<?> run(CachedOutput cache) {
         descriptions.clear();
         addDescriptions();
         var paths = output.createPathProvider(PackOutput.Target.RESOURCE_PACK, "particles");
+        var writes = new ArrayList<CompletableFuture<?>>();
         descriptions.forEach((id, textures) -> {
             var frames = new JsonArray();
             for (var texture : textures) {
@@ -34,8 +35,8 @@ public abstract class ParticleDescriptionProvider implements DataProvider {
             }
             var json = new JsonObject();
             json.add("textures", frames);
-            DataProvider.saveStable(cache, json, paths.json(id));
+            writes.add(DataProvider.saveStable(cache, json, paths.json(id)));
         });
-        return CompletableFuture.completedFuture(null);
+        return CompletableFuture.allOf(writes.toArray(CompletableFuture[]::new));
     }
 }

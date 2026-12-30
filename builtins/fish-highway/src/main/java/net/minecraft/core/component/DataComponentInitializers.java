@@ -8,6 +8,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
+import net.minecraft.Item;
+import net.minecraft.core.registries.Registries;
+import net.neoforged.neoforge.internal.DataComponentModifiers;
+import org.moddedmite.fishloader.builtin.highway.game.item.NativeItemDefaults;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Registry;
@@ -67,10 +71,23 @@ public class DataComponentInitializers {
         final ResourceKey<? extends Registry<T>> registryKey = elementBuilders.registryKey;
         HolderLookup.RegistryLookup<T> registry = context.lookupOrThrow(registryKey);
         Set<Holder.Reference<T>> elementsWithComponents = Sets.newIdentityHashSet();
+        Map<Item, Set<DataComponentType<?>>> declarations = new java.util.IdentityHashMap<>();
         elementBuilders.builders.forEach((elementKey, elementBuilder) -> {
             Holder.Reference<T> element = registry.getOrThrow((ResourceKey<T>)elementKey);
 
+            if (elementKey.isFor(Registries.ITEM)) {
+                Item item = (Item) element.value();
+                var writes = NativeItemDefaults.trackWrites(item, context, elementBuilder);
+                DataComponentModifiers.apply(context, item, elementBuilder);
+                declarations.put(item, Set.copyOf(writes));
+            }
             DataComponentMap components = elementBuilder.build();
+            if (elementKey.isFor(Registries.ITEM)) {
+                for (var type : components.keySet())
+                    if (net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE.getKey(type) == null)
+                        throw new IllegalArgumentException("Unregistered component " + type + " on " + elementKey);
+                DataComponents.validate((Item) element.value(), components);
+            }
             entries.add(new DataComponentInitializers.BakedEntry<>(element, components));
             elementsWithComponents.add(element);
         });
@@ -95,6 +112,7 @@ public class DataComponentInitializers {
             @Override
             public void apply() {
                 entries.forEach(DataComponentInitializers.BakedEntry::apply);
+                if (registryKey.equals(Registries.ITEM)) NativeItemDefaults.publishDeclarations(declarations);
             }
         };
     }

@@ -13,7 +13,10 @@ public interface Recipe<I extends RecipeInput> {
     default int consumption(I input, int slot) { return input.getItem(slot) == null ? 0 : 1; }
     default ItemStack remainingItem(I input, int slot) {
         var stack = input.getItem(slot);
-        return stack == null ? null : ((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)stack).getCraftingRemainder();
+        var remainder = stack == null ? null : stack.getCraftingRemainder();
+        if (remainder == null) return null;
+        var result = remainder.create();
+        return result.isEmpty() ? null : result;
     }
     default java.util.List<ItemStack> getRemainingItems(I input) {
         var items = new java.util.ArrayList<ItemStack>(input.size());

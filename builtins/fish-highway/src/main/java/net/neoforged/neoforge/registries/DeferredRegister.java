@@ -22,6 +22,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour.Properties;
+import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -79,7 +80,7 @@ public class DeferredRegister<T> {
     public <I extends T> DeferredHolder<T, I> register(String name, Function<Identifier, ? extends I> factory) {
         Objects.requireNonNull(factory);
         var id = id(name);
-        return declare(new DeferredHolder<T, I>(ResourceKey.create(key, id)), registry -> {
+        return declare(this.<I>createHolder(key, id), registry -> {
             if (registry.containsKey(id)) throw new IllegalArgumentException("Already registered " + id);
             if (registry == BuiltInRegistries.BLOCK)
                 Highway.registerBlockOnly(id, () -> (Block) factory.apply(id));
@@ -87,6 +88,10 @@ public class DeferredRegister<T> {
                 Highway.registerItem(id, () -> (Item) factory.apply(id));
             else Registry.register(registry, id, Objects.requireNonNull(factory.apply(id), "Null factory result"));
         });
+    }
+
+    protected <I extends T> DeferredHolder<T, I> createHolder(ResourceKey<? extends Registry<T>> registryKey, Identifier key) {
+        return DeferredHolder.create(registryKey, key);
     }
 
     final Identifier id(String name) { return Identifier.fromNamespaceAndPath(namespace, name); }
@@ -120,7 +125,7 @@ public class DeferredRegister<T> {
 
             RegistrationDiagnostics.publish(holder, () -> {
                 entry.publish().accept(registry);
-                holder.bind(registry);
+                holder.bind(false);
             });
         }
         entries.replaceAll((id, entry) -> new Entry<>(entry.holder(), null));
@@ -138,8 +143,8 @@ public class DeferredRegister<T> {
 
     public static Items createItems(String namespace) { return new Items(namespace); }
 
-    public static final class Items extends DeferredRegister<Item> {
-        private Items(String namespace) { super(Registries.ITEM, namespace); }
+    public static class Items extends DeferredRegister<Item> {
+        protected Items(String namespace) { super(Registries.ITEM, namespace); }
 
         @Override
         public <I extends Item> DeferredItem<I> register(String name, Supplier<? extends I> factory) {
@@ -148,11 +153,14 @@ public class DeferredRegister<T> {
         }
 
         @Override
+        @SuppressWarnings("unchecked")
         public <I extends Item> DeferredItem<I> register(String name, Function<Identifier, ? extends I> factory) {
-            Objects.requireNonNull(factory);
-            var id = id(name);
-            return declare(new DeferredItem<I>(ResourceKey.create(Registries.ITEM, id)),
-                    registry -> Highway.registerItem(id, () -> factory.apply(id)));
+            return (DeferredItem<I>) super.register(name, factory);
+        }
+
+        @Override
+        protected <I extends Item> DeferredItem<I> createHolder(ResourceKey<? extends Registry<Item>> registryKey, Identifier key) {
+            return DeferredItem.createItem(ResourceKey.create(registryKey, key));
         }
 
         public <I extends Item> DeferredItem<I> registerItem(String name, Function<Item$Properties, ? extends I> factory) {
@@ -179,31 +187,35 @@ public class DeferredRegister<T> {
             return registerItem(name, lazy(() -> Item::new), properties);
         }
 
-        public DeferredItem<ItemBlock> registerSimpleBlockItem(DeferredBlock<?> block) {
-            return registerBlockItem(block, lazy(() -> ItemBlock::new));
+        public DeferredItem<ItemBlock> registerSimpleBlockItem(String name, Supplier<? extends Block> block, Supplier<Item$Properties> properties) {
+            return registerItem(name, props -> new ItemBlock(block.get(), props), () -> properties.get().useBlockDescriptionPrefix());
         }
 
-        public <B extends Block, I extends ItemBlock> DeferredItem<I> registerBlockItem(
-                DeferredBlock<B> block, Function<? super B, I> factory) {
-            Objects.requireNonNull(factory);
-            if (!getNamespace().equals(block.getId().getNamespace()) || block.item != null || block.isBound())
-                throw new IllegalArgumentException("Invalid block item binding for " + block.key());
-            var item = new DeferredItem<I>(ResourceKey.create(Registries.ITEM, block.getId()));
-            declare(item, registry -> {
-                if (!block.isBound() || registry.getValue(item.key()) != block.asItem())
-                    throw new IllegalStateException("Missing paired form " + item.key());
-            });
-            block.form = factory;
-            block.item = item;
-            item.block = block;
-            return item;
+        public DeferredItem<ItemBlock> registerSimpleBlockItem(String name, Supplier<? extends Block> block, UnaryOperator<Item$Properties> properties) {
+            return registerSimpleBlockItem(name, block, () -> properties.apply(new Item$Properties()));
+        }
+
+        public DeferredItem<ItemBlock> registerSimpleBlockItem(String name, Supplier<? extends Block> block) {
+            return registerSimpleBlockItem(name, block, UnaryOperator.identity());
+        }
+
+        public DeferredItem<ItemBlock> registerSimpleBlockItem(Holder<Block> block, Supplier<Item$Properties> properties) {
+            return registerSimpleBlockItem(block.unwrapKey().orElseThrow().identifier().getPath(), block::value, properties);
+        }
+
+        public DeferredItem<ItemBlock> registerSimpleBlockItem(Holder<Block> block, UnaryOperator<Item$Properties> properties) {
+            return registerSimpleBlockItem(block, () -> properties.apply(new Item$Properties()));
+        }
+
+        public DeferredItem<ItemBlock> registerSimpleBlockItem(Holder<Block> block) {
+            return registerSimpleBlockItem(block, UnaryOperator.identity());
         }
     }
 
     public static Blocks createBlocks(String namespace) { return new Blocks(namespace); }
 
-    public static final class Blocks extends DeferredRegister<Block> {
-        private Blocks(String namespace) { super(Registries.BLOCK, namespace); }
+    public static class Blocks extends DeferredRegister<Block> {
+        protected Blocks(String namespace) { super(Registries.BLOCK, namespace); }
 
         @Override
         public <I extends Block> DeferredBlock<I> register(String name, Supplier<? extends I> factory) {
@@ -212,11 +224,14 @@ public class DeferredRegister<T> {
         }
 
         @Override
+        @SuppressWarnings("unchecked")
         public <I extends Block> DeferredBlock<I> register(String name, Function<Identifier, ? extends I> factory) {
-            Objects.requireNonNull(factory);
-            var id = id(name);
-            var block = new DeferredBlock<I>(ResourceKey.create(Registries.BLOCK, id));
-            return declare(block, registry -> block.publish(() -> factory.apply(id)));
+            return (DeferredBlock<I>) super.register(name, factory);
+        }
+
+        @Override
+        protected <I extends Block> DeferredBlock<I> createHolder(ResourceKey<? extends Registry<Block>> registryKey, Identifier key) {
+            return DeferredBlock.createBlock(ResourceKey.create(registryKey, key));
         }
 
         public <I extends Block> DeferredBlock<I> registerBlock(String name, Function<Properties, ? extends I> factory) {
@@ -335,7 +350,7 @@ public class DeferredRegister<T> {
         public <E extends Potion> DeferredHolder<Potion, E> registerPotion(String name, IntFunction<E> factory) {
             Objects.requireNonNull(factory);
             var id = id(name);
-            return declare(new DeferredHolder<Potion, E>(ResourceKey.create(Registries.POTION, id)), registry -> {
+            return declare(this.<E>createHolder(Registries.POTION, id), registry -> {
                 if (registry.containsKey(id)) throw new IllegalArgumentException("Already registered " + id);
                 Highway.registerPotion(id, factory);
             });
@@ -348,7 +363,7 @@ public class DeferredRegister<T> {
         public <E extends Enchantment> DeferredHolder<Enchantment, E> registerEnchantment(String name, IntFunction<E> factory) {
             Objects.requireNonNull(factory);
             var id = id(name);
-            return declare(new DeferredHolder<Enchantment, E>(ResourceKey.create(Registries.ENCHANTMENT, id)), registry -> {
+            return declare(this.<E>createHolder(Registries.ENCHANTMENT, id), registry -> {
                 if (registry.containsKey(id)) throw new IllegalArgumentException("Already registered " + id);
                 Highway.registerEnchantment(id, factory);
             });
@@ -379,7 +394,7 @@ public class DeferredRegister<T> {
         public <E extends Curse> DeferredHolder<Curse, E> registerCurse(String name, IntFunction<E> factory) {
             Objects.requireNonNull(factory);
             var id = id(name);
-            return declare(new DeferredHolder<Curse, E>(ResourceKey.create(Registries.CURSE, id)), registry -> {
+            return declare(this.<E>createHolder(Registries.CURSE, id), registry -> {
                 if (registry.containsKey(id)) throw new IllegalArgumentException("Already registered " + id);
                 Highway.registerCurse(id, factory);
             });

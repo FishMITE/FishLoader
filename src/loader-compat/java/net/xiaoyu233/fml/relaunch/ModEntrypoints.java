@@ -38,26 +38,34 @@ public final class ModEntrypoints {
         phase.set(LifecyclePhase.READY);
     }
 
+    /** Run the normal entrypoints without loading local configuration files. */
+    public static void initializeData() {
+        initialize(FishLoader.isServer() ? LifecyclePhase.SERVER : LifecyclePhase.CLIENT, false);
+    }
+
     public static void initializeClient() {
-        initialize(LifecyclePhase.CLIENT, () ->
-                FishLoader.invokeEntrypoints("client", ClientModInitializer.class, ClientModInitializer::onInitializeClient));
+        initialize(LifecyclePhase.CLIENT, true);
     }
 
     public static void initializeServer() {
-        initialize(LifecyclePhase.SERVER, () ->
-                FishLoader.invokeEntrypoints("server", DedicatedServerModInitializer.class, DedicatedServerModInitializer::onInitializeServer));
+        initialize(LifecyclePhase.SERVER, true);
     }
 
-    private static void initialize(LifecyclePhase side, Runnable initializer) {
+    private static void initialize(LifecyclePhase side, boolean loadLocalConfig) {
         if (FishLoader.isServer() != (side == LifecyclePhase.SERVER)) {
             throw new IllegalStateException("Cannot initialize " + side + " on " + FishLoader.getEnvironmentType());
         }
         transition(LifecyclePhase.READY, LifecyclePhase.MAIN);
         StartupProfiler.mark("gameBeforeMain");
-        runPhase(LifecyclePhase.MAIN, ModEntrypoints::initializeCommon);
+        runPhase(LifecyclePhase.MAIN, () -> initializeCommon(loadLocalConfig));
         StartupProfiler.mark("main");
         phase.set(side);
-        runPhase(side, initializer);
+        runPhase(side, () -> {
+            if (side == LifecyclePhase.SERVER)
+                FishLoader.invokeEntrypoints("server", DedicatedServerModInitializer.class, DedicatedServerModInitializer::onInitializeServer);
+            else
+                FishLoader.invokeEntrypoints("client", ClientModInitializer.class, ClientModInitializer::onInitializeClient);
+        });
         phase.set(LifecyclePhase.INITIALIZED);
         StartupProfiler.mark(side.name());
         StartupProfiler.finish("INITIALIZED");
@@ -85,16 +93,18 @@ public final class ModEntrypoints {
     }
 
     @SuppressWarnings("unchecked")
-    private static void initializeCommon() {
+    private static void initializeCommon(boolean loadLocalConfig) {
         for (var hook : FishLoader.getEntrypointContainers("fishloader:events", java.util.function.Consumer.class)) {
             if ("builtin".equals(hook.getProvider().getMetadata().getType()))
                 hook.getEntrypoint().accept(FishLoader.eventMods());
         }
         FishLoader.invokeEntrypoints("main", ModInitializer.class, mod -> {
-            mod.createModConfig().ifPresentOrElse(config -> config.register(), () -> mod.createConfig().ifPresent(config -> {
-                FishLoader.addConfigRegistry(config);
-                config.reloadConfig();
-            }));
+            if (loadLocalConfig) {
+                mod.createModConfig().ifPresentOrElse(config -> config.register(), () -> mod.createConfig().ifPresent(config -> {
+                    FishLoader.addConfigRegistry(config);
+                    config.reloadConfig();
+                }));
+            }
             mod.onInitialize();
         });
     }

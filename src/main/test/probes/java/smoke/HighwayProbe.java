@@ -1,10 +1,16 @@
 package smoke;
 
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.world.level.block.state.BlockState;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
 import org.moddedmite.fishloader.builtin.highway.game.registry.datamaps.MiteDataMaps;
 import net.minecraft.server.ReloadableServerResources;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.repository.KnownPack;
+import net.minecraft.server.packs.resources.MultiPackResourceManager;
+import net.neoforged.neoforge.resource.ResourcePackLoader;
 import org.moddedmite.fishloader.builtin.highway.game.reload.DataMapSync;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -12,6 +18,10 @@ import net.minecraft.world.entity.MobCategory;
 import net.minecraft.Block;
 import net.minecraft.Item;
 import net.minecraft.ItemBlock;
+import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.core.component.DataComponentPatch;
+import net.minecraft.core.component.DataComponents;
+import com.mojang.serialization.JsonOps;
 import net.minecraft.Potion;
 import net.minecraft.Enchantment;
 import net.minecraft.EnumRarity;
@@ -36,11 +46,17 @@ public final class HighwayProbe {
     private HighwayProbe() {}
 
     public static void main(String[] args) throws Exception {
-        Bootstrap.launch("smoke.HighwayProbe$Target", args, "server".equals(args[0]));
+        if (args.length > 1 && "datagen".equals(args[1]))
+            Bootstrap.launchData("smoke.HighwayProbe$Target", args, "server".equals(args[0]));
+        else Bootstrap.launch("smoke.HighwayProbe$Target", args, "server".equals(args[0]));
     }
 
     public static final class Target {
         public static void main(String[] args) throws Exception {
+            if (args.length > 1 && "datagen".equals(args[1])) {
+                checkDataRegistration(args[0]);
+                return;
+            }
             if (args.length > 1 && "automatic".equals(args[1])) {
                 checkAutomaticFreeze(args[0]);
                 return;
@@ -49,7 +65,15 @@ public final class HighwayProbe {
                 checkFactoryFailure();
                 return;
             }
-            // No prior game field access or legacy events should be required.
+            var earlyStone = "server".equals(args[0]) ? Block.stone.builtInRegistryHolder() : null;
+            var earlyShovel = "client".equals(args[0]) ? Item.shovelAdamantium.builtInRegistryHolder() : null;
+            if (earlyStone != null && earlyStone.isBound() || earlyShovel != null && earlyShovel.isBound())
+                throw new AssertionError("Premature holder binding");
+            BuiltInRegistries.bootStrap();
+            if (earlyStone != null && earlyStone != BuiltInRegistries.BLOCK.get(Identifier.parse("stone")).orElseThrow())
+                throw new AssertionError("Replaced early stone holder");
+            if (earlyShovel != null && earlyShovel != BuiltInRegistries.ITEM.get(Identifier.parse("mite:adamantium_shovel")).orElseThrow())
+                throw new AssertionError("Replaced early shovel holder");
             if (BuiltInRegistries.BLOCK.getValue(Identifier.parse("stone")) == null) {
                 throw new AssertionError("Empty registry on first lookup");
             }
@@ -228,7 +252,13 @@ public final class HighwayProbe {
                  "max_level":3,"slots":["mainhand"],"effects":{"example:sample":[{"effect":2}]}}
                 """);
         var server = new Object();
+        // Pending lookups expose tag names. Holder membership changes only when tags are applied.
+        var overlay = Files.copy(tag, tag.resolveSibling("component_overlay.json"));
+        var form = items.getValueOrThrow(Identifier.parse("example:separate_form"));
+        var level = BuiltInRegistries.DATA_COMPONENT_TYPE.getValueOrThrow(Identifier.parse("example:deferred_level"));
         HighwayResourceReload.open(server, save);
+        if (!Integer.valueOf(13).equals(form.components().get(level)))
+            throw new AssertionError("Delayed components missed pending overlay tag or modifier ordering");
         var localEvents = new java.util.ArrayList<net.neoforged.neoforge.event.TagsUpdatedEvent.ClientPacketReceived>();
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 net.neoforged.neoforge.event.TagsUpdatedEvent.ClientPacketReceived.class, localEvents::add);
@@ -282,11 +312,14 @@ public final class HighwayProbe {
         wire.setAccessible(true);
         var original = wire.invoke(null);
         SmeltingChecks.marked(true);
+        Files.delete(overlay);
         Files.delete(priorities);
         var file = definitions.resolve("sample.json");
         var source = Files.readString(file);
         Files.writeString(file, source.replace("\"max_level\":3", "\"max_level\":2"));
         ReloadChecks.reload(server);
+        if (!Integer.valueOf(11).equals(form.components().get(level)))
+            throw new AssertionError("Stale delayed components after tag reload");
         var updated = wire.invoke(null);
         integrated.integratedTags();
         integrated.close();
@@ -569,7 +602,184 @@ public final class HighwayProbe {
     /** Fixtures stop the actual game methods immediately after the expected freeze point. */
     public static final class StartupBoundary extends Error {}
 
-    private static void checkAutomaticFreeze(String side) {
+    private static void checkDataRegistration(String side) throws java.io.IOException {
+        RegistryBootstrap.beginDataGeneration();
+        var version = net.minecraft.SharedConstants.getCurrentVersion();
+        if (!version.id().equals(KnownPack.vanilla("core").version()) || version.protocolVersion() != 78
+                || version.packVersion(PackType.SERVER_DATA).major() != 129
+                || version.packVersion(PackType.CLIENT_RESOURCES).major() != 104)
+            throw new AssertionError("Wrong R196 version or pack formats on " + side);
+        try (var manager = new MultiPackResourceManager(PackType.SERVER_DATA,
+                ResourcePackLoader.openModPacks(PackType.SERVER_DATA, java.util.Set.of("highway_example")))) {
+            var recipe = manager.getResourceOrThrow(Identifier.parse("example:recipe/peer.json"));
+            var copper = manager.getResourceOrThrow(Identifier.parse("mite:tags/item/ingots/copper.json"));
+            if (!recipe.sourcePackId().equals("mod/event_peer") || recipe.readAllAsString().isBlank()
+                    || !copper.sourcePackId().equals("mod/fish-highway") || !copper.readAllAsString().contains("copper_ingot")
+                    || manager.listPacks().anyMatch(pack -> pack.packId().equals("mod/only_data")))
+                throw new AssertionError("Incorrect dependency packs on " + side);
+        }
+        try (var client = new MultiPackResourceManager(PackType.CLIENT_RESOURCES,
+                ResourcePackLoader.openModPacks(PackType.CLIENT_RESOURCES, java.util.Set.of("highway_example")))) {
+            var sound = client.getResourceOrThrow(Identifier.parse("only_assets:sounds.json"));
+            if (!sound.sourcePackId().equals("mod/only_assets") || !sound.readAllAsString().equals("{}")
+                    || client.getResource(Identifier.parse("example:recipe/peer.json")).isPresent())
+                throw new AssertionError("Incorrect client dependency pack on " + side);
+        }
+        try (var excluded = new MultiPackResourceManager(PackType.SERVER_DATA,
+                ResourcePackLoader.openModPacks(PackType.SERVER_DATA, java.util.Set.of("event_peer")))) {
+            if (excluded.getResource(Identifier.parse("example:recipe/peer.json")).isPresent())
+                throw new AssertionError("Generation target exposed its old pack");
+        }
+        var assets = net.xiaoyu233.fml.ModResourceManager.assetRoots();
+        var data = net.xiaoyu233.fml.FishLoader.dataRoots();
+        if (!assets.containsKey("only_assets") || assets.containsKey("only_data")
+                || !data.containsKey("only_data") || data.containsKey("only_assets")
+                || !assets.containsKey("fishloader") || !data.containsKey("fish-highway"))
+            throw new AssertionError("Wrong resource roots on " + side + ": " + assets + " / " + data);
+        var order = net.xiaoyu233.fml.ModResourceManager.resourceSources().stream()
+                .map(mod -> mod.getMetadata().getId()).toList();
+        if (!order.stream().filter(assets::containsKey).toList().equals(java.util.List.copyOf(assets.keySet()))
+                || !order.stream().filter(data::containsKey).toList().equals(java.util.List.copyOf(data.keySet())))
+            throw new AssertionError("Resource priority changed on " + side);
+        if (!net.neoforged.neoforge.data.loading.DatagenModLoader.isRunningDataGen()
+                || !RegistryBootstrap.frozen() || HighwayResourceReload.game() != null
+                || !RegistryBootstrap.dataMaps().isEmpty())
+            throw new AssertionError("Incorrect registration boundary");
+        var lookup = net.minecraft.core.HolderLookup.Provider.builtins();
+        var items = lookup.lookupOrThrow(Registries.ITEM);
+        var blocks = lookup.lookupOrThrow(Registries.BLOCK);
+        var air = Identifier.parse("minecraft:air");
+        var airBlock = blocks.getOrThrow(ResourceKey.create(Registries.BLOCK, air));
+        var airItem = items.getOrThrow(ResourceKey.create(Registries.ITEM, air));
+        if (airBlock != net.minecraft.Blocks.AIR.builtInRegistryHolder() || airItem != net.minecraft.Items.AIR.builtInRegistryHolder()
+                || Item.byBlock(airBlock.value()) != airItem.value() || Item.byBlock(Block.bed) != Item.itemsList[Block.bed.blockID]
+                || Block.blocksList[0] != null || Item.itemsList[0] != null
+                || ((net.minecraft.world.level.block.state.BlockStateAccess) airBlock.value()).defaultBlockState()
+                        != net.minecraft.world.level.block.state.BlockState.AIR)
+            throw new AssertionError("Invalid AIR registration");
+        var airBytes = new java.io.ByteArrayOutputStream();
+        BlockState.STREAM_CODEC.encode(StreamCodec.IO.writing(new java.io.DataOutputStream(airBytes)), BlockState.AIR);
+        var airInput = new java.io.DataInputStream(new java.io.ByteArrayInputStream(airBytes.toByteArray()));
+        if (BlockState.STREAM_CODEC.decode(StreamCodec.IO.reading(airInput)) != BlockState.AIR || airInput.available() != 0)
+            throw new AssertionError("Invalid AIR block state round trip");
+        for (var name : java.util.List.of("minecraft:air", "minecraft:stone", "mite:adamantium_shovel",
+                "example:new_chip", "example:separate_form", "event_peer:token")) {
+            var key = ResourceKey.create(Registries.ITEM, Identifier.parse(name));
+            var ref = items.getOrThrow(key);
+            var deferred = net.neoforged.neoforge.registries.DeferredItem.createItem(key);
+            if (!ref.isBound() || ref.areComponentsBound() || deferred.getDelegate() != ref
+                    || ref.value() != BuiltInRegistries.ITEM.getValue(key.identifier())
+                    || ref.value().builtInRegistryHolder() != ref || ref.value() != deferred.get() || items.listElements().noneMatch(h -> h == ref))
+                throw new AssertionError("Invalid datagen item " + key);
+        }
+        var chip = items.getOrThrow(ResourceKey.create(Registries.ITEM, Identifier.parse("example:new_chip")));
+        net.minecraft.world.level.ItemLike deferredChip = net.neoforged.neoforge.registries.DeferredItem.createItem(chip.key());
+        if (deferredChip.asItem() != chip.value() || chip.value().asItem() != chip.value()
+                || Block.bed.asItem() != Item.itemsList[Block.bed.blockID] || net.minecraft.Blocks.AIR.asItem() != net.minecraft.Items.AIR)
+            throw new AssertionError("ItemLike resolution before component binding");
+        try {
+            deferredChip.asItem().getDefaultInstance();
+            throw new AssertionError("Constructed a default stack before components were bound");
+        } catch (NullPointerException expected) {
+            // A real stack reads the holder's component prototype.
+        }
+        var patch = DataComponentPatch.builder().set(DataComponents.MAX_STACK_SIZE, 7)
+                .remove(DataComponents.REPAIR_COST).build();
+        var template = new ItemStackTemplate(chip, 3, patch);
+        var templates = ResourceKey.<ItemStackTemplate>createRegistryKey(Identifier.parse("example:templates"));
+        var entry = ResourceKey.create(templates, Identifier.parse("example:chip"));
+        var patched = new net.minecraft.core.RegistrySetBuilder().add(templates, ctx -> {
+            if (ctx.lookup(Registries.ITEM).getOrThrow(chip.key()) != chip
+                    || ctx.lookup(Registries.BLOCK).getOrThrow(airBlock.key()) != airBlock)
+                throw new AssertionError("Bootstrap lost static holder identity");
+            ctx.register(entry, template);
+        }).buildPatch(lookup, lookup, new net.minecraft.core.Cloner.Factory().addCodec(templates, ItemStackTemplate.CODEC));
+        var cloned = patched.full().lookupOrThrow(templates).getOrThrow(entry).value();
+        if (cloned == template || cloned.typeHolder() != chip || cloned.typeHolder().areComponentsBound()
+                || cloned.count() != 3 || !cloned.equals(template))
+            throw new AssertionError("Registry patch changed the unbound item template");
+        var remainder = template.getCraftingRemainder();
+        if (remainder == null || remainder.count() != 2 || remainder.typeHolder().areComponentsBound()
+                || !remainder.canPerformAction(net.neoforged.neoforge.common.ItemAbilities.ARROW_AMMO))
+            throw new AssertionError("Template queries must work before component binding");
+        try {
+            new ItemStackTemplate(airItem);
+            throw new AssertionError("Accepted AIR template");
+        } catch (IllegalStateException expected) {
+            if (!expected.getMessage().contains("non-empty")) throw expected;
+        }
+        try {
+            template.withCount(0);
+            throw new AssertionError("Accepted zero count template");
+        } catch (IllegalStateException expected) {
+            if (!expected.getMessage().contains("non-empty")) throw expected;
+        }
+        try {
+            template.get(DataComponents.MAX_STACK_SIZE);
+            throw new AssertionError("Read unbound prototype through patch");
+        } catch (NullPointerException expected) {
+            // The prototype is required even when the requested value is patched.
+        }
+        var encoded = ItemStackTemplate.CODEC.encodeStart(JsonOps.INSTANCE, template).getOrThrow();
+        var simple = ItemStackTemplate.CODEC.encodeStart(JsonOps.INSTANCE, new ItemStackTemplate(chip)).getOrThrow();
+        if (!ItemStackTemplate.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow().equals(template)
+                || !encoded.getAsJsonObject().getAsJsonObject("components").has("!minecraft:repair_cost")
+                || simple.getAsJsonObject().size() != 1
+                || ItemStackTemplate.CODEC.parse(JsonOps.INSTANCE, simple.getAsJsonObject().get("id")).getOrThrow().item() != chip
+                || ItemStackTemplate.CODEC.encodeStart(JsonOps.INSTANCE, template.withCount(100)).isSuccess()
+                || Item.CODEC.encodeStart(JsonOps.INSTANCE, airItem).isSuccess()
+                || Item.CODEC_WITH_BOUND_COMPONENTS.encodeStart(JsonOps.INSTANCE, chip).isSuccess())
+            throw new AssertionError("Template codec before binding: " + encoded);
+        var bytes = new java.io.ByteArrayOutputStream();
+        ItemStackTemplate.STREAM_CODEC.encode(new RegistryFriendlyByteBuf(new java.io.DataOutputStream(bytes), lookup), template);
+        var input = new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes.toByteArray()));
+        if (!ItemStackTemplate.STREAM_CODEC.decode(new RegistryFriendlyByteBuf(input, lookup)).equals(template)
+                || input.available() != 0) throw new AssertionError("Template stream round trip");
+        try {
+            template.create();
+            throw new AssertionError("Created template stack before binding");
+        } catch (NullPointerException expected) {
+            // Only encoding is available here.
+        }
+        var pending = BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.build(lookup).stream()
+                .filter(batch -> batch.key().equals(Registries.ITEM)).findFirst().orElseThrow();
+        var defaults = new java.util.IdentityHashMap<Object, net.minecraft.core.component.DataComponentMap>();
+        pending.forEach(defaults::put);
+        var level = BuiltInRegistries.DATA_COMPONENT_TYPE.getValueOrThrow(Identifier.parse("example:deferred_level"));
+        if (defaults.size() != BuiltInRegistries.ITEM.size()
+                || !Integer.valueOf(4).equals(defaults.get(chip).get(level))
+                || defaults.get(chip).get(net.minecraft.core.component.DataComponents.MAX_STACK_SIZE) != 16
+                || items.listElements().anyMatch(holder -> holder.areComponentsBound()))
+            throw new AssertionError("Preparing component defaults must not bind items");
+        try {
+            chip.value().components();
+            throw new AssertionError("Unbound components were readable");
+        } catch (NullPointerException expected) {
+            // Only PendingComponents.apply() publishes these values.
+        }
+        var source = blocks.getOrThrow(ResourceKey.create(Registries.BLOCK, Identifier.parse("example:separate_source")));
+        var form = items.getOrThrow(ResourceKey.create(Registries.ITEM, Identifier.parse("example:separate_form")));
+        if (!Integer.valueOf(1).equals(defaults.get(form).get(level)))
+            throw new AssertionError("Game modifiers ran during data generation");
+        if (!source.isBound() || source.value().builtInRegistryHolder() != source || Item.BY_BLOCK.get(source.value()) != form.value()
+                || ((ItemBlock) form.value()).getBlock() != source.value()
+                || ((net.minecraft.world.level.block.state.BlockStateAccess) source.value()).defaultBlockState().getBlock() != source.value())
+            throw new AssertionError("Block identity or default state");
+        if ("server".equals(side)) {
+            if (net.xiaoyu233.fml.relaunch.Launch.knotLoader.isClassLoaded("net.minecraft.client.core.registries.BuiltInClientRegistries")
+                    || net.xiaoyu233.fml.relaunch.Launch.knotLoader.isClassLoaded("net.neoforged.neoforge.client.registries.ClientRegistryManager"))
+                throw new AssertionError("Server loaded client registries");
+            System.out.println("SERVER_REGISTRIES_VERIFIED");
+        } else if (!net.minecraft.client.core.registries.BuiltInClientRegistries.PARTICLE_PROVIDER
+                .containsKey(Identifier.parse("example:copper_spark"))) {
+            throw new AssertionError("Client registration missing");
+        }
+        reject(RegistryBootstrap::beginDataGeneration);
+        reject(RegistryBootstrap::finish);
+        System.out.println("DATA_REGISTRATION_VERIFIED " + side);
+    }
+
+    private static void checkAutomaticFreeze(String side) throws Exception {
         try {
             if ("server".equals(side)) {
                 net.minecraft.server.MinecraftServer.main(new String[0]);
@@ -590,6 +800,10 @@ public final class HighwayProbe {
             if (!net.minecraft.world.level.block.state.BlockState.of(Block.oreCopper, 0).is(copper)
                     || states.decode(0).is(copper) || stone.is(copper)) throw new AssertionError("Block tags");
             checkGameSlots();
+            if (Item.shovelAdamantium.components() != Item.shovelAdamantium.builtInRegistryHolder().components()
+                    || Item.shovelAdamantium.getDefaultMaxStackSize() != 1)
+                throw new AssertionError("Bound default components");
+            WorldEventChecks.mealsAfterFreeze();
             reject(() -> new ProbeItem(6001));
             System.out.println("Highway automatic freeze verified on " + side);
         }
@@ -669,9 +883,9 @@ public final class HighwayProbe {
         if (!BuiltInRegistries.isFrozen()) throw new AssertionError("Failed to freeze both registries");
         var copper = net.minecraft.tags.TagKey.create(BuiltInRegistries.ITEM.key(), Identifier.parse("mite:ingots/copper"));
         if (BuiltInRegistries.ITEM.get(copper).orElseThrow().size() != 2
-                || !((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)new net.minecraft.ItemStack(ingot)).is(copper)
-                || !((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)new net.minecraft.ItemStack(Item.ingotCopper)).is(copper)
-                || ((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)new net.minecraft.ItemStack(Item.ingotIron)).is(copper)) throw new AssertionError("Copper tags");
+                || !new net.minecraft.ItemStack(ingot).is(copper)
+                || !new net.minecraft.ItemStack(Item.ingotCopper).is(copper)
+                || new net.minecraft.ItemStack(Item.ingotIron).is(copper)) throw new AssertionError("Copper tags");
         checkRecipes(ingot);
         SmeltingChecks.verify();
         LootChecks.verify();
@@ -740,9 +954,26 @@ public final class HighwayProbe {
         var blocks = BuiltInRegistries.BLOCK;
         var items = BuiltInRegistries.ITEM;
         checkSlots(blocks, Block.blocksList);
+        blocks.listElements().forEach(holder -> {
+            if (!holder.isBound() || holder.value().builtInRegistryHolder() != holder)
+                throw new AssertionError("Block holder identity " + holder.key());
+        });
         checkSlots(items, Item.itemsList);
+        items.listElements().forEach(holder -> {
+            if (!holder.isBound() || holder.value().builtInRegistryHolder() != holder)
+                throw new AssertionError("Item holder identity " + holder.key());
+        });
         var shovel = ResourceKey.create(Registries.ITEM, Identifier.parse("mite:adamantium_shovel"));
-        if (blocks.getValue(stone) != Block.stone || blocks.byId(0) != null
+        var air = net.minecraft.Blocks.AIR;
+        if (!air.isAlwaysReplaceable() || air.isSolid(0) || air.getEnableStats()
+                || air.getCollisionBounds(null, 0, 0, 0, null) != null || air.getRenderType() != -1
+                || net.minecraft.Block.opaqueCubeLookup[0] || net.minecraft.Block.lightOpacity[0] != 0)
+            throw new AssertionError("Native AIR properties");
+        if (blocks.getValue(stone) != Block.stone || blocks.byId(0) != net.minecraft.Blocks.AIR
+                || items.byId(0) != net.minecraft.Items.AIR || Block.blocksList[0] != null || Item.itemsList[0] != null
+                || blocks.getValue(Identifier.parse("example:absent")) != net.minecraft.Blocks.AIR
+                || items.getValue(Identifier.parse("example:absent")) != net.minecraft.Items.AIR
+                || net.minecraft.world.level.block.state.BlockState.AIR.getBlock() != net.minecraft.Blocks.AIR
                 || !(items.getValue(stone) instanceof ItemBlock form) || form.getBlock() != Block.stone
                 || items.getValueOrThrow(shovel) != Item.shovelAdamantium
                 || items.getResourceKey(Item.shovelAdamantium).orElseThrow() != shovel
@@ -764,7 +995,7 @@ public final class HighwayProbe {
                 throw new AssertionError("Incorrect binding in " + registry.key() + " at slot " + id);
             }
         }
-        if (count != registry.size()) throw new AssertionError("Unexpected extra entries in " + registry.key());
+        if (count + 1 != registry.size()) throw new AssertionError("Unexpected extra entries in " + registry.key());
         System.out.println("Highway verified " + registry.key().identifier() + " slots=" + count);
     }
 }

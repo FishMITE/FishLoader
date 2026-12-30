@@ -25,7 +25,7 @@ public abstract class RecipeProvider implements DataProvider {
 
     @Override public final CompletableFuture<?> run(CachedOutput output) {
         var ids = new HashSet<Identifier>();
-        var writes = new ArrayList<CompletableFuture<?>>();
+        var writes = new ArrayList<java.util.function.Supplier<CompletableFuture<?>>>();
         buildRecipes(new RecipeOutputWrapper((id, recipe, conditions) -> {
             var cache = output.withConditions(conditions);
             if (!ids.add(id)) throw new IllegalArgumentException("Duplicate recipe " + id);
@@ -42,13 +42,14 @@ public abstract class RecipeProvider implements DataProvider {
                 case SmeltingDefinition smelt -> ingredient(cache, id, "ingredient", smelt.ingredient());
             }
             var json = RecipeDefinition.CODEC.encodeStart(JsonOps.INSTANCE, recipe).getOrThrow();
-            writes.add(DataProvider.saveStable(cache, json, paths.json(id), conditions));
+            writes.add(() -> DataProvider.saveStable(cache, json, paths.json(id), conditions));
         }, (id, json, conditions) -> {
             if (!ids.add(id)) throw new IllegalArgumentException("Duplicate recipe " + id);
             if (!json.has("type")) throw new IllegalArgumentException("Missing serializer for " + id);
-            writes.add(DataProvider.saveStable(output.withConditions(conditions), json, paths.json(id), conditions));
+            writes.add(() -> DataProvider.saveStable(output.withConditions(conditions), json, paths.json(id), conditions));
         }));
-        return CompletableFuture.allOf(writes.toArray(CompletableFuture[]::new));
+        // Finish validating all ids before an uncached writer can create the first file.
+        return CompletableFuture.allOf(writes.stream().map(java.util.function.Supplier::get).toArray(CompletableFuture[]::new));
     }
     private static void ingredient(CachedOutput cache, Identifier id, String field, CraftingDefinition.Ingredient value) {
         var custom = value.custom();

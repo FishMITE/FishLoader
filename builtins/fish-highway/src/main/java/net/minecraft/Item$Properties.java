@@ -1,6 +1,10 @@
 package net.minecraft;
 
+import net.minecraft.core.Holder;
+import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.core.component.DataComponentInitializers;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.component.*;
 import net.minecraft.world.item.equipment.Equippable;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -16,8 +20,13 @@ import java.util.Objects;
 
 /** HighwayConstructors supplies the InnerClasses metadata for Item.Properties. */
 public final class Item$Properties {
+    // R196 reads immediate declarations while constructing native items and stacks.
     private final DataComponentMap.Builder components = DataComponentMap.builder();
+    private DataComponentInitializers.Initializer<Item> componentInitializer = (builder, context, key) -> {};
+    private final java.util.Set<DataComponentType<?>> delayedTypes = new java.util.HashSet<>();
     private ResourceKey<Item> id;
+    private String descriptionPrefix = "item.";
+    private String description;
     private int stackSize;
     private int durability;
     private Material material;
@@ -25,6 +34,22 @@ public final class Item$Properties {
     private Identifier texture;
     private boolean layeredBow;
     private boolean fireResistant;
+    ItemStackTemplate craftingRemainingItem;
+
+    public Item$Properties craftRemainder(Item craftingRemainingItem) {
+        return this.craftRemainder(new ItemStackTemplate(craftingRemainingItem));
+    }
+
+    public Item$Properties craftRemainder(ItemStackTemplate craftingRemainingItem) {
+        this.craftingRemainingItem = craftingRemainingItem;
+        return this;
+    }
+
+    // Numeric R196 items declare their container after construction via setContainerItem.
+    static ItemStackTemplate craftingRemainder(Item item, ItemStackTemplate declared) {
+        if (declared != null) return declared;
+        return item.hasContainerItem() ? new ItemStackTemplate(item.getContainerItem()) : null;
+    }
 
     /** Use standby and pulling_0..2 under the texture directory, with the arrow drawn separately. */
     public Item$Properties layeredBow() {
@@ -34,8 +59,20 @@ public final class Item$Properties {
 
     public <T> Item$Properties component(DataComponentType<T> type, T value) {
         if (type == DataComponents.DAMAGE_RESISTANT) fireResistant = false;
+        componentInitializer = componentInitializer.add(type, value);
         components.set(type, value);
         return this;
+    }
+
+    public <T> Item$Properties delayedComponent(DataComponentType<T> type,
+            DataComponentInitializers.SingleComponentInitializer<T> initializer) {
+        componentInitializer = componentInitializer.andThen(initializer.asInitializer(type));
+        delayedTypes.add(type);
+        return this;
+    }
+
+    public <T> Item$Properties delayedHolderComponent(DataComponentType<Holder<T>> type, ResourceKey<T> valueKey) {
+        return delayedComponent(type, context -> context.getOrThrow(valueKey));
     }
 
     public Item$Properties food(DataComponents.Food food, Consumable behavior) {
@@ -67,7 +104,16 @@ public final class Item$Properties {
         return this;
     }
 
+    private ResourceKey<Item> itemIdOrThrow() {
+        return Objects.requireNonNull(id, "Item id not set");
+    }
+
+    private DataComponentInitializers.Initializer<Item> finalizeInitializer() {
+        return componentInitializer;
+    }
+
     DataComponentMap buildComponents() {
+        BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.add(itemIdOrThrow(), finalizeInitializer());
         return components.build();
     }
 
@@ -75,6 +121,27 @@ public final class Item$Properties {
         if (!key.isFor(Registries.ITEM)) throw new IllegalArgumentException("Expected item key: " + key);
         id = key;
         return this;
+    }
+
+    public Item$Properties overrideDescription(String descriptionId) {
+        description = Objects.requireNonNull(descriptionId);
+        return this;
+    }
+
+    public Item$Properties useBlockDescriptionPrefix() {
+        description = null;
+        descriptionPrefix = "block.";
+        return this;
+    }
+
+    public Item$Properties useItemDescriptionPrefix() {
+        description = null;
+        descriptionPrefix = "item.";
+        return this;
+    }
+
+    String descriptionId() {
+        return description != null ? description : descriptionPrefix + ConstructionContext.defaultName();
     }
 
     public Item$Properties stacksTo(int size) {
@@ -109,13 +176,15 @@ public final class Item$Properties {
 
     String validate() {
         Identifier name = ConstructionContext.currentName();
-        if (id != null && !id.identifier().equals(name)) {
+        if (id == null) id = ResourceKey.create(Registries.ITEM, name);
+        if (!id.identifier().equals(name)) {
             throw new IllegalArgumentException("Item key " + id + " conflicts with registration " + name);
         }
         return texture == null ? null : texture.toString();
     }
 
     Material archeryMaterial(boolean arrow) {
+        validate();
         Material result = material != null ? material : arrow ? Material.flint : Material.wood;
         if (arrow && ItemArrow.getArrowIndex(result) < 0)
             throw new IllegalArgumentException("Unsupported arrowhead material for " + ConstructionContext.currentName());
@@ -123,7 +192,14 @@ public final class Item$Properties {
     }
 
     void apply(Item item) {
-        if (fireResistant) net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.fireResistant(item);
+        if (!delayedTypes.isEmpty())
+            org.moddedmite.fishloader.builtin.highway.game.item.NativeItemDefaults.declareDelayed(item, delayedTypes);
+        if (item instanceof ItemBlock form) {
+            item.setCraftingDifficultyAsComponent(form.getBlock().getCraftingDifficultyAsComponent(0));
+            item.setMaxStackSize(form.getBlock().getItemStackLimit());
+            if (texture != null) item.setTextureName(texture.toString());
+        }
+        if (fireResistant) org.moddedmite.fishloader.builtin.highway.game.item.NativeItemDefaults.fireResistant(item);
         // The vanilla constructors already added wood and the reinforcement or arrowhead.
         if (layeredBow) {
             String directory = ConstructionContext.defaultTexture(validate());

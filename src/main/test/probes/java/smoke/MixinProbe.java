@@ -97,7 +97,7 @@ public final class MixinProbe {
                 || FishLoader.getModsMap().containsKey(id) != active
                 || FishLoader.getModsMapForLoginCheck().containsKey(id) || FishLoader.getModsJson().toString().contains(id)
                 || ModResourceManager.getNamespaces().contains(id)
-                || ModResourceManager.resourceSources().stream().anyMatch(mod -> id.equals(mod.getMetadata().getId()))) {
+                || ModResourceManager.resourceSources().stream().anyMatch(mod -> id.equals(mod.getMetadata().getId())) != active) {
             throw new AssertionError("Unexpected registry, login or resource visibility for " + id);
         }
     }
@@ -133,14 +133,11 @@ public final class MixinProbe {
                 throw new AssertionError("Legacy dependency did not resolve to fish-highway");
             }
             var modules = new TreeSet<>(List.of("fish-mite", "fish-highway", "fish-handshake",
-                    "fish-fixes", "fish-debug"));
-            var clientModules = List.of("fish-resource");
+                    "fish-fixes", "fish-debug", "fish-resource"));
             boolean legacy = !Boolean.getBoolean("probe.noLegacy");
             verifyModule("fish-legacy", legacy);
             if (legacy) modules.add("fish-legacy");
             for (var id : modules) verifyModule(id, true);
-            for (var id : clientModules) verifyModule(id, !FishLoader.isServer());
-            if (!FishLoader.isServer()) modules.addAll(clientModules);
             var targets = new TreeMap<String, List<Declaration>>();
             for (var row : baseline) {
                 // Load even targets with no active entry to catch unwanted client injections.

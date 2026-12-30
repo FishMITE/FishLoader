@@ -3,6 +3,11 @@ package net.neoforged.neoforge.common.extensions;
 import static net.minecraft.core.component.DataComponents.*;
 
 import net.minecraft.*;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup.RegistryLookup;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
+import net.minecraft.world.item.ItemInstance;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.crafting.MiteRules;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.enchantment.EnchantmentDefinition;
@@ -14,10 +19,6 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 
 public interface IItemExtension {
-    default net.minecraft.core.component.DataComponentMap components() {
-        return net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.defaultsFor((Item)this);
-    }
-
     /** R196 reads the actual held stack for hook material, damage and drops. */
     default boolean useFishingRod(EntityPlayer player,float partial,boolean ctrl) {
         var held = player.getHeldItemStack();
@@ -50,7 +51,7 @@ public interface IItemExtension {
         return slot == EquipmentSlot.MAINHAND || EntityLiving.getEquipmentPosition(stack) == slot.index();
     }
 
-    default boolean canPerformAction(ItemStack stack, ItemAbility action) {
+    default boolean canPerformAction(ItemInstance stack, ItemAbility action) {
         if (this instanceof ItemFlintAndSteel) return DEFAULT_FLINT_ACTIONS.contains(action);
         if (this instanceof ItemFireball) return DEFAULT_FIRECHARGE_ACTIONS.contains(action);
         if (this instanceof ItemShears) return DEFAULT_SHEARS_ACTIONS.contains(action);
@@ -144,9 +145,8 @@ public interface IItemExtension {
         return key == null ? null : key.getNamespace();
     }
 
-    default ItemStack getCraftingRemainder(ItemStack stack) {
-        var item = (Item)this;
-        return item.hasContainerItem() ? new ItemStack(item.getContainerItem()) : null;
+    default ItemStackTemplate getCraftingRemainder(ItemInstance instance) {
+        return ((Item)this).getCraftingRemainder();
     }
 
     default boolean hasCustomEntity(ItemStack stack) {
@@ -163,14 +163,14 @@ public interface IItemExtension {
         Item item = (Item)this;
         Integer limit = stack.get(MAX_STACK_SIZE);
         if (limit != null && (stack.hasNonDefault(MAX_STACK_SIZE)
-                || !net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.inheritsVariant(item, MAX_STACK_SIZE)))
+                || !org.moddedmite.fishloader.builtin.highway.game.item.NativeItemDefaults.inheritsVariant(item, MAX_STACK_SIZE)))
             return limit;
         return item.getItemStackLimit(stack.getItemSubtype(), stack.getItemDamage());
     }
 
     int getMaxDamage(ItemStack stack);
     default boolean isDamageable(ItemStack stack) {
-        if (!net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.defaultsFor((Item)this).has(MAX_STACK_SIZE)) return ((Item)this).isDamageable();
+        if (!((Item)this).getComponents().has(MAX_STACK_SIZE)) return ((Item)this).isDamageable();
         return stack.has(MAX_DAMAGE) && stack.has(DAMAGE);
     }
     default boolean isDamaged(ItemStack stack) { return isDamageable(stack) && getDamage(stack) > 0; }
@@ -196,10 +196,16 @@ public interface IItemExtension {
     }
 
     /** Effective values are queried without changing the serialized enchantments. */
-    default int getEnchantmentLevel(ItemStack stack, Enchantment enchantment, int stored) { return stored; }
+    default int getEnchantmentLevel(ItemInstance stack, Holder<Enchantment> enchantment) {
+        return stack.getTagEnchantments().getLevel(enchantment);
+    }
 
     default int getEnchantmentLevel(ItemStack stack, net.minecraft.resources.Identifier id,
                                     EnchantmentDefinition definition, int stored) { return stored; }
+
+    default ItemEnchantments getAllEnchantments(ItemStack stack, RegistryLookup<Enchantment> lookup) {
+        return stack.getTagEnchantments();
+    }
 
     default java.util.Map<net.minecraft.resources.Identifier, Integer> getAllEnchantments(
             ItemStack stack, net.minecraft.core.HolderLookup.Provider lookup) {
@@ -218,7 +224,7 @@ public interface IItemExtension {
         if (this instanceof ItemArmor armor && armor.isChainMail())
             return getChainRepairCost(stack, armor.getRepairCost(false));
         if (cost != null) return cost;
-        return components().has(REPAIR_COST) ? 0 : ((Item)this).getRepairCost();
+        return ((Item)this).components().has(REPAIR_COST) ? 0 : ((Item)this).getRepairCost();
     }
     default Item getRepairItem(ItemStack stack) { return ((Item)this).getRepairItem(); }
     default Material getMaterialForRepairs(ItemStack stack) {

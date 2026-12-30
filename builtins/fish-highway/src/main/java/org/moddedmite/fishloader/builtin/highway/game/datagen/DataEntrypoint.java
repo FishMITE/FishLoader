@@ -9,6 +9,9 @@ import net.neoforged.neoforge.data.event.GatherDataRegistryEntriesEvent;
 public interface DataEntrypoint {
     String modId();
 
+    /** Loader owner when the generated resource namespace differs from the mod ID. */
+    default String modContainerId() { return modId(); }
+
     default void registerDataListeners(net.neoforged.bus.api.IEventBus bus) {
         bus.addListener(GatherDataRegistryEntriesEvent.class, this::gatherRegistryEntries);
         bus.addListener(GatherDataEvent.Server.class, this::gatherData);

@@ -4,7 +4,6 @@ import net.minecraft.Block;
 import net.minecraft.Item;
 import net.minecraft.ItemBlock;
 import net.minecraft.resources.Identifier;
-import net.xiaoyu233.fml.api.block.IBlock;
 import org.moddedmite.fishloader.builtin.highway.api.LegacyBindings;
 
 import java.util.IdentityHashMap;
@@ -94,8 +93,12 @@ public final class LegacyRegistryBridge {
     public static void blockItem(Block block) {
         var batch = ACTIVE.get();
         if (batch != null && batch.blocks.containsKey(block)) return;
-        var legacy = (IBlock) block;
-        if (BLOCKS.modKey(block) != null) return;
+        var key = BLOCKS.modKey(block);
+        if (key != null) {
+            // A replay may create the form after the block was already published.
+            bindBlock(block, key);
+            return;
+        }
         block(block, "");
     }
 

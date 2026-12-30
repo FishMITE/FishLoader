@@ -1,6 +1,5 @@
 package org.moddedmite.fishloader.builtin.highway.game.registry;
 
-import org.moddedmite.fishloader.builtin.highway.game.Highway;
 import org.moddedmite.fishloader.builtin.highway.game.entity.EntityBindings;
 import org.moddedmite.fishloader.builtin.highway.game.entity.LegacyEntityBindings;
 import org.moddedmite.fishloader.builtin.highway.game.entity.VanillaEntityBindings;
@@ -61,23 +60,22 @@ final class RegistryReport {
         report.check("curse", CURSE, Curse.cursesList, curse -> curse.id);
         report.checkMaterials();
         for (Block block : BLOCK) {
-            int slot = block.blockID;
-            if (ConstructionContext.isBlockOnly(slot)) {
-                if (Highway.getBlockItem(block).isPresent()) {
-                    throw new IllegalStateException("Unexpected item in block-only slot " + slot);
-                }
-                continue;
+            if (ConstructionContext.claimed(block.blockID) && !ConstructionContext.isBlockOnly(block.blockID)
+                    && !Item.BY_BLOCK.containsKey(block)) {
+                throw new IllegalStateException("Missing ItemBlock for " + BLOCK.getKeyOrNull(block));
             }
-            if (ConstructionContext.claimed(slot) && (!(ITEM.byId(ConstructionContext.formId(block)) instanceof ItemBlock form)
-                    || form.getBlock() != block || !BLOCK.getKey(block).equals(ITEM.getKey(form)))) {
-                throw new IllegalStateException("Missing or mismatched ItemBlock for " + BLOCK.getKey(block)
-                        + " in slot " + slot);
+        }
+        for (var entry : Item.BY_BLOCK.entrySet()) {
+            Block block = entry.getKey();
+            Item item = entry.getValue();
+            if (BLOCK.getKeyOrNull(block) == null || ITEM.getKeyOrNull(item) == null
+                    || ITEM.get(ConstructionContext.formId(block)).orElse(null) != item.builtInRegistryHolder()) {
+                throw new IllegalStateException("Unregistered block or item in Item.BY_BLOCK: " + entry);
             }
         }
         for (Item item : ITEM) {
-            if (item instanceof ItemBlock form && (form.getBlock() == null
-                    || ConstructionContext.formId(form.getBlock()) != item.itemID)) {
-                throw new IllegalStateException("Mismatched block for " + ITEM.getKey(item) + " in slot " + item.itemID);
+            if (item instanceof ItemBlock form && (form.getBlock() == null || BLOCK.getKeyOrNull(form.getBlock()) == null)) {
+                throw new IllegalStateException("Mismatched block for " + ITEM.getKeyOrNull(item) + " in slot " + item.itemID);
             }
         }
         report.checkTypes();
@@ -108,8 +106,8 @@ final class RegistryReport {
             checkName(type.key().identifier().toString(), clazz, type.implementation(),
                     TileEntityAccessor.classes(), TileEntityAccessor.names());
             for (var block : type.getValidBlocks()) {
-                if (BLOCK.getKey(block) == null || EntityBindings.blockEntity(block) != type) {
-                    throw new IllegalStateException("Inconsistent block " + BLOCK.getKey(block) + " for " + type.key());
+                if (BLOCK.getKeyOrNull(block) == null || EntityBindings.blockEntity(block) != type) {
+                    throw new IllegalStateException("Inconsistent block " + BLOCK.getKeyOrNull(block) + " for " + type.key());
                 }
             }
         }
@@ -145,8 +143,9 @@ final class RegistryReport {
     private <T> void check(String type, Registry<T> registry, T[] slots, ToIntFunction<T> id) {
         for (T value : registry) {
             int slot = registry.getId(value);
-            var name = registry.getKey(value);
-            if (slot < 0 || slot >= slots.length || slots[slot] != value || id.applyAsInt(value) != slot
+            var name = registry.getKeyOrNull(value);
+            boolean air = slot == 0 && (value == net.minecraft.Blocks.AIR || value == net.minecraft.Items.AIR);
+            if (slot < 0 || slot >= slots.length || slots[slot] != (air ? null : value) || id.applyAsInt(value) != slot
                     || registry.byId(slot) != value || name == null || registry.getValue(name) != value) {
                 throw new IllegalStateException("Inconsistent " + type + " " + name + " in slot " + slot);
             }
@@ -157,7 +156,7 @@ final class RegistryReport {
             int canonical = id.applyAsInt(value);
             if (canonical != slot) {
                 aliases.put(type + "/" + slot, describe(value, canonical));
-            } else if (registry.getKey(value) == null) {
+            } else if (registry.getKeyOrNull(value) == null) {
                 unresolved.put(type + "/" + slot, describe(value, slot));
             }
         }

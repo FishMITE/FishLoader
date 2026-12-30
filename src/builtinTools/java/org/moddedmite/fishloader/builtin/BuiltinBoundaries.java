@@ -124,6 +124,26 @@ final class BuiltinBoundaries {
     private String violation(Owner source, String name) {
         var target = classes.get(name);
         if (source.exported) {
+            if (source.module.id().equals("fish-resource")) {
+                String owner = source.reader.getClassName();
+                if (name.startsWith("com.mojang.serialization.")) return null;
+                if (owner.startsWith("net/minecraft/util/StringRepresentable$")
+                        && name.equals("com.mojang.datafixers.util.Pair")) return null;
+                if ((owner.equals("org/moddedmite/fishloader/builtin/resource/api/ResourceCodecs")
+                        || owner.equals("net/minecraft/server/packs/metadata/pack/PackFormat$IntermediaryFormat"))
+                        && switch (name) {
+                            case "com.mojang.datafixers.Products", "com.mojang.datafixers.Products$P2",
+                                 "com.mojang.datafixers.Products$P3", "com.mojang.datafixers.util.Function3",
+                                 "com.mojang.datafixers.Products$P4", "com.mojang.datafixers.util.Function4",
+                                 "com.mojang.datafixers.kinds.App", "com.mojang.datafixers.kinds.Applicative",
+                                 "com.mojang.datafixers.util.Pair", "com.mojang.datafixers.util.Either" -> true;
+                            default -> false;
+                        }) return null;
+                if ((owner.equals("net/minecraft/util/StrictJsonParser")
+                        || owner.equals("net/minecraft/DetectedVersion")
+                        || owner.startsWith("net/minecraft/server/packs/resources/ResourceMetadata"))
+                        && name.startsWith("com.google.gson.")) return null;
+            }
             if (source.module.id().equals("fish-highway") && name.startsWith("net.neoforged.bus.api.")) return null;
             // Registry-aware stream codecs use the same JSON representation as RegistryOps.
             if (source.module.id().equals("fish-highway")
@@ -147,7 +167,6 @@ final class BuiltinBoundaries {
                         && (name.equals("com.google.common.collect.Multimap")
                         || name.equals("com.google.common.collect.HashMultimap"))) return null;
                 if (owner.equals("net/minecraft/core/HolderGetter") && name.equals("com.mojang.datafixers.DataFixUtils")) return null;
-                if (owner.equals("net/minecraft/util/StrictJsonParser") && name.startsWith("com.google.gson.")) return null;
                 if (owner.startsWith("net/minecraft/server/packs/resources/Resource") && name.startsWith("com.google.gson.")) return null;
                 if ((owner.equals("net/minecraft/core/HolderLookup$Provider") || owner.equals("net/minecraft/resources/RegistryOps")
                         || owner.equals("net/minecraft/tags/TagLoader")) && name.equals("com.google.gson.JsonElement")) return null;
@@ -160,12 +179,17 @@ final class BuiltinBoundaries {
                 if (owner.equals("net/minecraft/tags/TagKey")
                         && (name.equals("com.google.common.collect.Interner")
                         || name.equals("com.google.common.collect.Interners"))) return null;
-                // RecordCodecBuilder uses the DFU applicative products for two and three fields.
+                // RecordCodecBuilder uses the DFU applicative products for one through four fields.
                 if ((owner.equals("net/minecraft/tags/TagEntry") || owner.equals("net/minecraft/tags/TagFile")
                         || owner.equals("net/minecraft/advancements/predicates/TagPredicate")
+                        || owner.equals("net/minecraft/util/ExtraCodecs")
+                        || owner.equals("net/minecraft/server/packs/OverlayMetadataSection")
+                        || owner.equals("net/minecraft/server/packs/OverlayMetadataSection$OverlayEntry$IntermediateEntry")
                         || owner.equals("net/neoforged/neoforge/registries/holdersets/NotHolderSet$Type"))
                         && switch (name) {
-                            case "com.mojang.datafixers.Products", "com.mojang.datafixers.Products$P2",
+                            case "com.mojang.datafixers.Products", "com.mojang.datafixers.Products$P1",
+                                 "com.mojang.datafixers.Products$P2", "com.mojang.datafixers.Products$P4",
+                                 "com.mojang.datafixers.util.Function4",
                                  "com.mojang.datafixers.Products$P3", "com.mojang.datafixers.kinds.App",
                                  "com.mojang.datafixers.kinds.Applicative", "com.mojang.datafixers.util.Function3" -> true;
                             default -> false;
@@ -186,7 +210,9 @@ final class BuiltinBoundaries {
                     || name.equals("net.fabricmc.loader.util.version.VersionParsingException"))) {
                 return null;
             }
-            if (target != null && target.exported && source.module == target.module) return null;
+            if (target != null && target.exported && (source.module == target.module
+                    || source.module.id().equals("fish-highway") && target.module.id().equals("fish-resource")
+                    && source.module.depends().containsKey(target.module.id()))) return null;
             String path = name.replace('.', '/') + ".class";
             if (Files.isRegularFile(shared.resolve(path)) || ClassLoader.getPlatformClassLoader().getResource(path) != null) {
                 return null;

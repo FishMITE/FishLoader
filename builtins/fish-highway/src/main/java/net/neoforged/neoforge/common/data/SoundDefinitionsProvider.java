@@ -12,20 +12,14 @@ import org.moddedmite.fishloader.builtin.highway.api.SoundDefinition;
 public abstract class SoundDefinitionsProvider implements DataProvider {
     private final PackOutput output;
     private final String namespace;
-    private final ExistingFileHelper files;
     private final Map<Identifier, SoundDefinition> events = new TreeMap<>();
 
-    protected SoundDefinitionsProvider(PackOutput output, ExistingFileHelper files) {
-        this(output, output.getModIdOrThrow(), files);
-    }
-
-    protected SoundDefinitionsProvider(PackOutput output, String namespace, ExistingFileHelper files) {
+    protected SoundDefinitionsProvider(PackOutput output) {
         this.output = output;
-        this.namespace = namespace;
-        this.files = files;
+        this.namespace = output.getModIdOrThrow();
     }
 
-    protected abstract void registerSounds();
+    public abstract void registerSounds();
 
     protected final void add(String path, SoundDefinition event) {
         var id = Identifier.fromNamespaceAndPath(namespace, path);
@@ -36,7 +30,7 @@ public abstract class SoundDefinitionsProvider implements DataProvider {
         add(path, builder.build());
     }
 
-    public String getName() { return "Sounds " + namespace; }
+    public String getName() { return "Sound Definitions"; }
 
     public final CompletableFuture<?> run(CachedOutput cache) {
         events.clear();
@@ -47,7 +41,7 @@ public abstract class SoundDefinitionsProvider implements DataProvider {
         events.forEach((id, event) -> {
             for (int i = 0; i < event.sounds().size(); i++) {
                 var sound = event.sounds().get(i);
-                if (sound.type().equals("file")) cache.file(files, id, "sounds[" + i + "].name",
+                if (sound.type().equals("file")) cache.file(id, "sounds[" + i + "].name",
                         Path.of("assets", sound.name().getNamespace(), "sounds", sound.name().getPath() + ".ogg"));
             }
             json.add(id.getPath(), SoundDefinition.CODEC.encodeStart(JsonOps.INSTANCE, event).getOrThrow());

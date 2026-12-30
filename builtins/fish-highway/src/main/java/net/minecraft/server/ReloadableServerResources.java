@@ -66,7 +66,6 @@ public final class ReloadableServerResources {
     private final ICondition.IContext conditions;
     private List<net.minecraft.core.Registry.PendingTags<?>> postponedTags;
     private List<net.minecraft.core.component.DataComponentInitializers.PendingComponents<?>> components;
-    private Runnable bindDefaults;
     private net.minecraft.core.RegistryAccess registries;
     private Consumer<net.neoforged.bus.api.Event> events;
 
@@ -76,14 +75,11 @@ public final class ReloadableServerResources {
         events = null;
         var tags = postponedTags;
         var pending = components;
-        var bind = bindDefaults;
-        bindDefaults = null;
         postponedTags = null;
         components = null;
         tags.forEach(net.minecraft.core.Registry.PendingTags::apply);
         post.accept(new net.neoforged.neoforge.event.TagsUpdatedEvent.ServerDataLoad(this, registries));
         pending.forEach(net.minecraft.core.component.DataComponentInitializers.PendingComponents::apply);
-        bind.run();
         post.accept(new net.neoforged.neoforge.event.DefaultDataComponentsBoundEvent(false, false));
     }
 
@@ -104,13 +100,12 @@ public final class ReloadableServerResources {
     public static ReloadableServerResources prepare(ResourceManager manager, ICondition.IContext conditions,
             net.neoforged.neoforge.registries.DataMapLoader maps, Consumer<net.neoforged.bus.api.Event> post,
             List<net.minecraft.core.Registry.PendingTags<?>> tags, net.minecraft.core.RegistryAccess registries,
-            List<net.minecraft.core.component.DataComponentInitializers.PendingComponents<?>> components, Runnable bindDefaults,
+            List<net.minecraft.core.component.DataComponentInitializers.PendingComponents<?>> components,
             ReloadableServerResources previous) throws IOException {
         var next = new ReloadableServerResources(conditions);
         next.postponedTags = List.copyOf(tags);
         next.registries = registries;
         next.components = components;
-        next.bindDefaults = bindDefaults;
         next.events = post;
         var retained = new HashSet<Identifier>();
         var order = AddServerReloadListenersEvent.collect(next, retained, maps, post::accept, next.trace);

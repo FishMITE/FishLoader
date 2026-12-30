@@ -53,7 +53,7 @@ public abstract class BlockMixin implements BlockInitialization {
     @Override public void highway$stateDefinition(Property<?>[] properties, Property<?>[] extended) {
         Block block = (Block) (Object) this;
         highway$stateDefinition = StateDefinition.builder(block).add(properties).addExtended(extended).create();
-        highway$defaultState = BlockState.fromIndex(block, 0);
+        if (block.blockID != 0) highway$defaultState = BlockState.fromIndex(block, 0);
     }
     // R196 checks this before deriving the item subtype, including during creative pick.
     @Inject(method = "isValidMetadata", at = @At("HEAD"), cancellable = true)
@@ -67,6 +67,7 @@ public abstract class BlockMixin implements BlockInitialization {
         return highway$stateDefinition;
     }
     @Override public BlockState defaultBlockState() {
+        if (((Block) (Object) this).blockID == 0) return BlockState.AIR;
         if (highway$defaultState == null) throw new IllegalStateException("Block state definition is not initialized");
         return highway$defaultState;
     }

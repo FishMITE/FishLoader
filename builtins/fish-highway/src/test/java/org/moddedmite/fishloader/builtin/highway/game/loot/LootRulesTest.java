@@ -384,7 +384,7 @@ class LootRulesTest {
                         LootContextParamSets.BLOCK)),
                 java.util.concurrent.CompletableFuture.completedFuture(HolderLookup.Provider.EMPTY));
         var sink = new net.minecraft.data.CachedOutput() {
-            @Override public void writeIfNeeded(java.nio.file.Path path, byte[] bytes) {}
+            @Override public void writeIfNeeded(java.nio.file.Path path, byte[] bytes, com.google.common.hash.HashCode hash) {}
             @Override public void registry(Identifier source, String field, String registry,
                                            Identifier id, boolean tag, boolean optional) {
                 recorded.add(field + "->" + id);

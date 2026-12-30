@@ -3,7 +3,7 @@ package org.moddedmite.fishloader.builtin.highway.game.network;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.Entity;
 import net.minecraft.core.component.DataComponents;
-import net.neoforged.neoforge.event.ModifyDefaultComponentsEvent;
+import org.moddedmite.fishloader.builtin.highway.game.item.NativeItemDefaults;
 import static net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE;
 import org.moddedmite.fishloader.builtin.highway.game.item.BlockItemState;
 import net.minecraft.world.level.block.state.BlockStateAccess;
@@ -98,12 +98,12 @@ public final class RegistryLayout {
             var fixed = new TreeSet<String>();
             if (!(item instanceof ItemMap) && (item.getHasSubtypes() || item instanceof net.minecraft.ItemPotion)) {
                 for (var type : DataComponents.VARIANT_COMPONENTS)
-                    if (!ModifyDefaultComponentsEvent.inheritsVariant(item, type))
+                    if (!NativeItemDefaults.inheritsVariant(item, type))
                         fixed.add(DATA_COMPONENT_TYPE.getKey(type).toString());
             }
             number(hash, fixed.size());
             for (var key : fixed) text(hash, key);
-            byte[] defaults = ComponentNetwork.defaults(ModifyDefaultComponentsEvent.defaultsFor(item));
+            byte[] defaults = ComponentNetwork.defaults(item.getComponents());
             number(hash, defaults.length);
             hash.update(defaults);
         }
@@ -260,13 +260,12 @@ public final class RegistryLayout {
         if (!Arrays.equals(peer, digest)) throw new IOException("Fish Highway registry names differ");
 
         var fromBlocks = new HashMap<Integer, Integer>();
-        fromBlocks.put(0, 0);
         var fromItems = new HashMap<Integer, Integer>();
         var toItems = new HashMap<Integer, Integer>();
         boolean changed = false;
         for (int id : blocks) {
             int wire = input.readInt();
-            if (wire <= 0 || wire >= RuntimeSlots.BLOCK_LIMIT || fromBlocks.put(wire, id) != null) {
+            if ((wire == 0) != (id == 0) || wire < 0 || wire >= RuntimeSlots.BLOCK_LIMIT || fromBlocks.put(wire, id) != null) {
                 throw new IOException("Invalid network block " + wire);
             }
             changed |= id != wire;
@@ -274,7 +273,7 @@ public final class RegistryLayout {
         // The digest includes the owning block key. Item and block wire slots are independent.
         for (int id : items) {
             int wire = input.readInt();
-            if (wire < 0 || wire >= RuntimeSlots.ITEM_LIMIT || fromItems.put(wire, id) != null) {
+            if ((wire == 0) != (id == 0) || wire < 0 || wire >= RuntimeSlots.ITEM_LIMIT || fromItems.put(wire, id) != null) {
                 throw new IOException("Invalid network item " + wire);
             }
             toItems.put(id, wire);

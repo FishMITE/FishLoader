@@ -99,7 +99,19 @@ public final class RegistryGathererState {
         for (var entry : bootstraps.entrySet()) {
             addToBuilder(builder, entry.getKey(), entry.getValue());
         }
-        return builder.build(parent);
+        if (parent.listRegistryKeys().noneMatch(bootstraps::containsKey)) return builder.build(parent);
+
+        // A subpack extending an existing table needs a patch. Its inherited entries
+        // are available for references but do not belong to the subpack output.
+        var context = HolderLookup.Provider.create(parent.listRegistries().filter(r -> !bootstraps.containsKey(r.key())));
+        var cloners = new Cloner.Factory();
+        codecs.forEach((key, codec) -> addCloner(cloners, key, codec));
+        return builder.buildPatch(context, parent, cloners).full();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> void addCloner(Cloner.Factory factory, ResourceKey<?> key, Codec<T> codec) {
+        factory.addCodec((ResourceKey<Registry<T>>) key, codec);
     }
 
     @SuppressWarnings("unchecked")
@@ -112,14 +124,30 @@ public final class RegistryGathererState {
                 typed.bootstrap().accept(new BootstrapContext<>() {
                     @Override
                     public Holder.Reference<T> register(ResourceKey<T> name, T value) {
-                        var ref = ctx.register(name, value);
+                        return register(name, value, new ICondition[0]);
+                    }
+
+                    @Override
+                    public Holder.Reference<T> register(ResourceKey<T> name, T value, ICondition... conditions) {
+                        var ref = ctx.register(name, value, conditions);
+                        if (conditions.length > 0) record.conditions.put(name, List.of(conditions));
                         record.registeredKeys.add(name);
                         return ref;
                     }
 
                     @Override
-                    public <U> net.minecraft.core.HolderGetter<U> lookup(ResourceKey<? extends Registry<U>> registry) {
+                    public <U> net.minecraft.core.HolderGetter<U> lookup(ResourceKey<? extends Registry<? extends U>> registry) {
                         return ctx.lookup(registry);
+                    }
+
+                    @Override
+                    public <U> java.util.stream.Stream<Holder.Reference<U>> listContextElements(ResourceKey<? extends Registry<? extends U>> key) {
+                        return ctx.listContextElements(key);
+                    }
+
+                    @Override
+                    public <U> Optional<HolderLookup<U>> holderLookup(ResourceKey<? extends Registry<? extends U>> key) {
+                        return ctx.holderLookup(key);
                     }
                 });
             }

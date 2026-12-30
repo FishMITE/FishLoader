@@ -1,0 +1,13 @@
+{
+  "pack": {
+    "description": "Event Peer",
+    "min_format": 129,
+    "max_format": 129
+  },
+  "overlays": {
+    "entries": [{"directory":"overlay","min_format":129,"max_format":129}]
+  },
+  "neoforge:overlays": {
+    "entries": [{"directory":"neo","min_format":129,"max_format":129}]
+  }
+}

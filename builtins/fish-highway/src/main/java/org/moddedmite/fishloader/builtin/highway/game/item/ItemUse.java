@@ -7,7 +7,7 @@ import net.minecraft.*;
 import net.minecraft.world.item.ItemCooldowns;
 import org.moddedmite.fishloader.builtin.highway.game.events.Placement;
 import static net.minecraft.core.component.DataComponents.*;
-import static net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.nativeValues;
+import static org.moddedmite.fishloader.builtin.highway.game.item.NativeItemDefaults.nativeValues;
 
 /** A successful interaction, completed use or release owns exactly one settlement. */
 public final class ItemUse {

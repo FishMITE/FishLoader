@@ -1,12 +1,12 @@
 package net.minecraft.world.item.crafting;
 
-import static net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.nativeValues;
+import static org.moddedmite.fishloader.builtin.highway.game.item.NativeItemDefaults.nativeValues;
 import net.minecraft.*;
 import static net.minecraft.core.component.MiteDataComponents.*;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.BlockPos;
 import org.moddedmite.fishloader.builtin.highway.game.crafting.RuleScopes;
-import net.neoforged.neoforge.event.ModifyDefaultComponentsEvent;
+import org.moddedmite.fishloader.builtin.highway.game.item.NativeItemDefaults;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.common.extensions.*;
 
@@ -174,7 +174,7 @@ public final class MiteRules {
         var heat = stack.get(FURNACE_FUEL);
         var nativeTicks = nativeValues(stack).get(DataComponents.COOKING_FUEL);
         boolean fixed = stack.hasNonDefault(DataComponents.COOKING_FUEL)
-                || !ModifyDefaultComponentsEvent.inheritsVariant(stack.getItem(), DataComponents.COOKING_FUEL);
+                || !NativeItemDefaults.inheritsVariant(stack.getItem(), DataComponents.COOKING_FUEL);
         if ((fixed || nativeTicks != null) && ticks == null) return new Fuel(0, 0);
         if (!fixed && nativeTicks != null && nativeTicks.equals(ticks)) ticks = null;
         if (ticks == null && heat == null) return inherited == null ? null : new Fuel(inherited.burnTime(), inherited.heatLevel());

@@ -106,6 +106,39 @@ class RegistryTest {
     }
 
     @Test
+    void defaultedRegistryKeepsHolderAndResourceKeyLookupsExact() {
+        var registry = new RegistryBuilder<>(TYPE).defaultKey(NAME).withIntrusiveHolders()
+                .disableRegistrationCheck().create();
+        assertInstanceOf(DefaultedMappedRegistry.class, registry);
+        assertEquals(NAME, ((DefaultedRegistry<?>) registry).getDefaultKey());
+        var missing = Identifier.parse("test:missing");
+        var key = ResourceKey.create(TYPE, missing);
+        var first = registry.createIntrusiveHolder("first");
+        Registry.register(registry, "test:other", first.value());
+        assertTrue(registry.getAny().isEmpty());
+        var fallback = registry.createIntrusiveHolder("fallback");
+        Registry.register(registry, NAME, fallback.value());
+        registry.freeze();
+
+        assertSame(fallback, registry.getAny().orElseThrow());
+        assertSame(fallback.value(), registry.getValue(missing));
+        assertSame(fallback.value(), registry.getValue((Identifier) null));
+        assertSame(fallback.value(), registry.byId(-1));
+        assertSame(fallback.value(), registry.byId(999));
+        assertEquals(1, registry.getId("absent"));
+        assertEquals(1, registry.getId(key));
+        assertEquals(NAME, registry.getKey("absent"));
+        assertNull(registry.getKeyOrNull("absent"));
+        assertNull(registry.getValue(key));
+        assertTrue(registry.getOptional(key).isEmpty());
+        assertTrue(registry.getOptional(missing).isEmpty());
+        assertTrue(registry.get(key).isEmpty());
+        assertTrue(registry.get(999).isEmpty());
+        assertFalse(registry.containsKey(missing));
+        assertThrows(IllegalStateException.class, () -> registry.getValueOrThrow(key));
+    }
+
+    @Test
     void synchronizedOrderAndAliasesFollowOnlyCommittedSnapshots() {
         var log = new java.util.ArrayList<String>();
         var registry = new RegistryBuilder<>(TYPE).defaultKey(NAME).sync(true)
@@ -129,6 +162,8 @@ class RegistryTest {
         storage.publish(batch);
         assertEquals(0, registry.getId(old));
         assertEquals("b", registry.getValue(old));
+        assertEquals(1, registry.getId("unknown"));
+        assertSame(registry.get(NAME).orElseThrow(), registry.getAny().orElseThrow());
         assertEquals("b",registry.get(0).orElseThrow().value());
         storage.publish(new MappedRegistry.DataMaps.Batch());
         assertEquals("a",registry.getValue(old));

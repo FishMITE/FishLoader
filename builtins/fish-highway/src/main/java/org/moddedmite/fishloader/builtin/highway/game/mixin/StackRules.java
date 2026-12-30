@@ -1,10 +1,11 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin;
 
-import static net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.nativeValues;
+import static org.moddedmite.fishloader.builtin.highway.game.item.NativeItemDefaults.nativeValues;
 import net.minecraft.world.item.crafting.MiteRules;
 import static net.minecraft.core.component.DataComponents.*;
 import org.moddedmite.fishloader.builtin.highway.game.crafting.RuleScopes;
 import net.minecraft.*;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.neoforged.neoforge.common.extensions.IItemExtension;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
@@ -15,10 +16,11 @@ abstract class StackRules {
     @Inject(method="hasEnchantment", at=@At("HEAD"), cancellable=true)
     private void highway$has(Enchantment enchantment, boolean only, CallbackInfoReturnable<Boolean> ci) {
         var stack = (ItemStack)(Object)this;
-        if (!only) ci.setReturnValue(stack.getEnchantmentLevel(enchantment) > 0);
+        var target = BuiltInRegistries.ENCHANTMENT.wrapAsHolder(enchantment);
+        if (!only) ci.setReturnValue(stack.getEnchantmentLevel(target) > 0);
         else {
-            var levels = ((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)stack).getAllEnchantments();
-            ci.setReturnValue(levels.size() == 1 && levels.containsKey(enchantment));
+            var levels = ((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)stack).getAllEnchantments(BuiltInRegistries.ENCHANTMENT);
+            ci.setReturnValue(levels.size() == 1 && levels.getLevel(target) > 0);
         }
     }
 

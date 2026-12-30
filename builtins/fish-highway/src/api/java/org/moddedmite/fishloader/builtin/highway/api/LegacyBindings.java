@@ -70,7 +70,7 @@ public final class LegacyBindings<T> {
         checkOpen();
         configured.forEach((slot, mapping) -> {
             T value = mapping.value.get();
-            var previous = registry.getKey(value);
+            var previous = registry.getKeyOrNull(value);
             if (previous != null && !previous.equals(mapping.name)) throw conflict(previous, mapping.name);
             bind(value, mapping.name);
             if (registry.getId(value) != slot) throw new IllegalStateException("Not the primary slot " + slot);
@@ -100,12 +100,12 @@ public final class LegacyBindings<T> {
 
     public Identifier modKey(T value) {
         if (registry == null) return null;
-        int slot = registry.getId(value);
-        return slot < 0 || original.get(slot) ? null : registry.getKey(value);
+        var key = registry.getKeyOrNull(value);
+        return key == null || original.get(registry.getId(value)) ? null : key;
     }
 
     public boolean bound(int slot) {
-        return registry != null && registry.byId(slot) != null;
+        return registry != null && registry.get(slot).isPresent();
     }
 
     public synchronized boolean reserved(int slot) {
@@ -183,7 +183,7 @@ public final class LegacyBindings<T> {
             if (previous != null && !previous.equals(name)) throw conflict(previous, name);
             return;
         }
-        var previous = registry.getKey(value);
+        var previous = registry.getKeyOrNull(value);
         if (previous == null) Registry.register(registry, name, value);
         else if (!original.get(registry.getId(value)) && !previous.equals(name)) throw conflict(previous, name);
     }

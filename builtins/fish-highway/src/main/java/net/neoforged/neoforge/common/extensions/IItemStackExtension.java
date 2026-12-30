@@ -8,6 +8,9 @@ import net.minecraft.world.InteractionHand;
 import net.neoforged.neoforge.common.ToolUseContext;
 import net.neoforged.neoforge.common.ToolUseResult;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderLookup.RegistryLookup;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
+import net.neoforged.neoforge.event.EventHooks;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.neoforged.neoforge.capabilities.ItemCapability;
@@ -15,12 +18,7 @@ import net.neoforged.neoforge.capabilities.ItemCapability;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 
-public interface IItemStackExtension extends net.minecraft.core.TypedInstance<Item> {
-    @Override
-    default net.minecraft.core.Holder<Item> typeHolder() {
-        return net.minecraft.core.registries.BuiltInRegistries.ITEM.wrapAsHolder(stack().getItem());
-    }
-
+public interface IItemStackExtension extends ItemInstanceExtension {
     default boolean matchesComponents(net.minecraft.advancements.criterion.DataComponentMatchers matchers,
                                       HolderLookup.Provider lookup) {
         return matchers.test(stack(), lookup);
@@ -48,17 +46,9 @@ public interface IItemStackExtension extends net.minecraft.core.TypedInstance<It
         return EnchantmentHelper.getAllLevels(registries, (ItemStack)(Object)this);
     }
 
-    default int getEnchantmentLevel(net.minecraft.Enchantment enchantment) {
-        return net.minecraft.EnchantmentHelper.getEnchantmentLevel(enchantment, (ItemStack)(Object)this);
-    }
-    default java.util.Map<net.minecraft.Enchantment,Integer> getAllEnchantments() {
-        var levels = new java.util.LinkedHashMap<net.minecraft.Enchantment,Integer>();
-        for (var enchantment : net.minecraft.Enchantment.enchantmentsList) {
-            if (enchantment == null) continue;
-            int level = getEnchantmentLevel(enchantment);
-            if (level > 0) levels.put(enchantment,level);
-        }
-        return java.util.Collections.unmodifiableMap(levels);
+    default ItemEnchantments getAllEnchantments(RegistryLookup<Enchantment> lookup) {
+        var enchantments = owner().getAllEnchantments(stack(), lookup);
+        return EventHooks.getAllEnchantmentLevels(enchantments, stack(), lookup);
     }
 
     default boolean canEquip(EquipmentSlot slot, net.minecraft.EntityLivingBase entity) {
@@ -87,12 +77,6 @@ public interface IItemStackExtension extends net.minecraft.core.TypedInstance<It
         return capability.getCapability((ItemStack) (Object) this, null);
     }
 
-    default boolean canPerformAction(net.neoforged.neoforge.common.ItemAbility action) {
-        ItemStack stack = (ItemStack) (Object) this;
-        if (action == null || stack.stackSize <= 0 || stack.itemID < 0
-                || stack.itemID >= net.minecraft.Item.itemsList.length) return false;
-        return stack.getItem() instanceof IItemExtension item && item.canPerformAction(stack, action);
-    }
 
     private ItemStack stack() { return (ItemStack)(Object)this; }
     private IItemExtension owner() { return (IItemExtension)stack().getItem(); }
@@ -152,10 +136,6 @@ public interface IItemStackExtension extends net.minecraft.core.TypedInstance<It
 
     default String getCreatorModId() {
         return owner().getCreatorModId(stack());
-    }
-
-    default ItemStack getCraftingRemainder() {
-        return owner().getCraftingRemainder(stack());
     }
 
     default boolean hasCustomEntity() {

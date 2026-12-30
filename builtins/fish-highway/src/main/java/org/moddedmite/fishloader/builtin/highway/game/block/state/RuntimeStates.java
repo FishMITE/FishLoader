@@ -23,7 +23,10 @@ public final class RuntimeStates {
 
     private RuntimeStates() {
         var sorted = new TreeMap<String, Block>();
-        for (var block : BLOCK) sorted.put(BLOCK.getKey(block).toString(), block);
+        // Zero already encodes the sole air state. Keep all other frozen ranges stable.
+        for (var block : BLOCK) {
+            if (block != net.minecraft.Blocks.AIR) sorted.put(BLOCK.getKey(block).toString(), block);
+        }
         starts = new int[sorted.size()];
         blocks = new Block[starts.length];
         long next = 1;

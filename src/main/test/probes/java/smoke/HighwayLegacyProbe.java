@@ -160,6 +160,21 @@ public final class HighwayLegacyProbe {
                 return;
             }
             boolean mapped = "mapped".equals(args[1]);
+            if ("orphan".equals(args[1])) {
+                try {
+                    BuiltInRegistries.freeze();
+                    throw new AssertionError("Unregistered item survived freeze");
+                } catch (IllegalStateException expected) {
+                    if (!expected.getMessage().contains("Some intrusive holders were not registered")
+                            || listener.unnamed.builtInRegistryHolder().isBound() || BuiltInRegistries.isFrozen()) throw expected;
+                    System.out.println("ORPHAN_ITEM_REJECTED");
+                    return;
+                }
+            }
+            if (!mapped) {
+                reject(() -> new ItemStack(listener.unnamed).writeToNBT(new NBTTagCompound()));
+                net.minecraft.core.Registry.register(ITEM, "compat:manual", listener.unnamed);
+            }
             if (mapped) {
                 if (Item.itemsList[4098] != null) throw new AssertionError("Configured slot was reused");
                 new LegacyItem(4098 - 256);
@@ -190,12 +205,13 @@ public final class HighwayLegacyProbe {
                     throw new AssertionError("Invalid legacy persistence mapping");
                 }
             } else {
-                reject(ItemStackSerialization::requireWorldReady);
+                ItemStackSerialization.requireWorldReady();
                 BlockSerialization.requireWorldReady();
                 if (!"compat:aliased_block".equals(BlockSerialization.name(3005))) {
                     throw new AssertionError("Explicit legacy block key was not forwarded");
                 }
-                reject(() -> new ItemStack(listener.unnamed).writeToNBT(new NBTTagCompound()));
+                if (!"compat:manual".equals(ItemStackSerialization.name(6000)))
+                    throw new AssertionError("Explicit item key was not published");
             }
             reject(() -> new Ore(3006));
             reject(() -> new LegacyItem(6001 - 256));
@@ -244,7 +260,8 @@ public final class HighwayLegacyProbe {
             var oreId = Identifier.parse("compat:ore");
             if (ITEM.getValue(Identifier.parse("compat:ingot")) != ingot || ingot.itemID != 4096
                     || ITEM.getValue(Identifier.parse("compat:direct")) != direct || direct.itemID != 5256
-                    || BLOCK.getValue(oreId) != ore || BLOCK.getValue(Identifier.parse("compat:second")) == null
+                    || BLOCK.getValue(oreId) != ore || ore.builtInRegistryHolder() != BLOCK.get(oreId).orElseThrow()
+                    || BLOCK.getOptional(Identifier.parse("compat:second")).isEmpty()
                     || !(ITEM.getValue(oreId) instanceof ItemBlock form) || form.getBlock() != ore
                     || (!BuiltInRegistries.isFrozen() && ITEM.getKey(unnamed) != null)
                     || ITEM.containsKey(Identifier.parse("compat:shared_texture"))
@@ -274,7 +291,7 @@ public final class HighwayLegacyProbe {
                 throw new AssertionError("Legacy item ID changed an existing item form");
             }
             reject(() -> new ItemRegistryEvent().registerItemBlock(block, "alias", 6100));
-            if (Item.itemsList[6100] != null || ITEM.byId(6100) != null) throw new AssertionError("Legacy item ID was used");
+            if (Item.itemsList[6100] != null || ITEM.get(6100).isPresent()) throw new AssertionError("Legacy item ID was used");
             if (BlockItemSlots.forComparison(6100) == 3005 || BlockItemSlots.forComparison(3005) != 3005
                     || BlockItemSlots.forComparison(Item.ingotIron.itemID) < Block.blocksList.length
                     || BlockItemSlots.forComparison(ingot.itemID) < Block.blocksList.length) {

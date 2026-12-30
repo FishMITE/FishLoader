@@ -36,15 +36,18 @@ class ConditionalDataTest {
         return ICondition.LIST_CODEC.parse(JsonOps.INSTANCE, json.get("fish:conditions")).getOrThrow();
     }
 
+    private final net.neoforged.neoforge.common.data.ExistingFileHelper files =
+            new net.neoforged.neoforge.common.data.ExistingFileHelper(List.of());
+
     private DataGenerator generator(String inventory) throws IOException {
-        var gen = new DataGenerator(new PackOutput(root.resolve("gen")));
-        gen.getExistingFileHelper().dependencyList(Files.writeString(root.resolve("inventory"), inventory));
+        var gen = new org.moddedmite.fishloader.builtin.highway.game.datagen.DataMain(root.resolve("gen"), files, false);
+        files.dependencyList(Files.writeString(root.resolve("inventory"), inventory));
         return gen;
     }
 
     @Test void scopedRecipesRestoreParentAndKeepExplicitIds() throws IOException {
         var gen = generator("item test:item\n");
-        gen.addProvider("test/server", new RecipeProvider(gen.getPackOutput()) {
+        gen.getPackGenerator(true, "test/server").addProvider(pack -> new RecipeProvider(pack) {
             @Override protected void buildRecipes(RecipeOutput output) {
                 var recipe = ShapelessRecipeBuilder.shapeless(item).requires(item);
                 try (var outer = output.withContext(b -> b.forMod("example").withConditions(always()))) {
@@ -58,8 +61,7 @@ class ConditionalDataTest {
                 recipe.save(output, "test:plain");
             }
         });
-        gen.run(false);
-        gen.run(true);
+        gen.run();
         assertEquals(List.of(always(), modLoaded("optional"), itemRegistered(item)), conditions("example/recipe/nested"));
         assertEquals(List.of(always(), modLoaded("optional")), conditions("other/recipe/explicit"));
         assertEquals(List.of(always()), conditions("example/recipe/item"));
@@ -71,24 +73,24 @@ class ConditionalDataTest {
         for (var guard : List.of(modLoaded("other"), not(modLoaded("peer")),
                 or(modLoaded("peer"), always()), itemRegistered("peer:other"))) {
             var gen = generator("item test:item\n");
-            gen.addProvider("test/server", new RecipeProvider(gen.getPackOutput()) {
+            gen.getPackGenerator(true, "test/server").addProvider(pack -> new RecipeProvider(pack) {
                 @Override protected void buildRecipes(RecipeOutput output) {
                     ShapelessRecipeBuilder.shapeless(item).requires(foreign).save(output.withConditions(guard));
                 }
             });
-            var error = assertThrows(IllegalStateException.class, () -> gen.run(false));
+            var error = assertThrows(IllegalStateException.class, () -> gen.run());
             assertTrue(error.getMessage().contains("peer:token"));
         }
         var gen = generator("item test:item\n");
-        gen.addProvider("test/server", new RecipeProvider(gen.getPackOutput()) {
+        gen.getPackGenerator(true, "test/server").addProvider(pack -> new RecipeProvider(pack) {
             @Override protected void buildRecipes(RecipeOutput output) {
                 ShapelessRecipeBuilder.shapeless(item).requires(foreign).save(output.withConditions(modLoaded("peer")));
             }
         });
-        gen.run(false);
-        assertTrue(gen.getExistingFileHelper().diagnostics().getFirst().contains("Optional missing"));
-        gen.getExistingFileHelper().dependencyList(Files.writeString(root.resolve("inventory"), "item test:item\nitem peer:other\n"));
-        assertThrows(IllegalStateException.class, () -> gen.run(true));
+        gen.run();
+        assertTrue(files.diagnostics().getFirst().contains("Optional missing"));
+        files.dependencyList(Files.writeString(root.resolve("inventory"), "item test:item\nitem peer:other\n"));
+        assertThrows(IllegalStateException.class, () -> gen.run());
     }
 
     @Test void pairedTagsUsePlainTagFiles() throws IOException {
@@ -102,17 +104,17 @@ class ConditionalDataTest {
                 tag(pair).replace(true).add(BlockItemId.create(item, item));
             }
         }
-        gen.addProvider("server", new BlockTagsProvider(gen.getPackOutput(), lookup) {
+        gen.getPackGenerator(true, "server").addProvider(pack -> new BlockTagsProvider(pack, lookup) {
             protected void addTags(HolderLookup.Provider registries) {
                 new Shared(id -> BlockItemTagsProvider.wrapForBlocks(tag(id.block()))).run();
             }
         });
-        gen.addProvider("server", new ItemTagsProvider(gen.getPackOutput(), lookup) {
+        gen.getPackGenerator(true, "server").addProvider(pack -> new ItemTagsProvider(pack, lookup) {
             protected void addTags(HolderLookup.Provider registries) {
                 new Shared(id -> BlockItemTagsProvider.wrapForItems(tag(id.item()))).run();
             }
         });
-        gen.run(false);
+        gen.run();
         for (String type : List.of("item", "block"))
             assertEquals(List.of(), conditions("test/tags/" + type + "/item"));
     }
@@ -120,15 +122,15 @@ class ConditionalDataTest {
     @Test void registryScalarUsesValueEnvelopeAndRejectsUnknownKeys() throws IOException {
         ResourceKey<Registry<Integer>> type = ResourceKey.createRegistryKey(Identifier.parse("worldgen/test"));
         var key = ResourceKey.create(type, item);
-        var lookup = new RegistrySetBuilder().add(type, ctx -> ctx.register(key, 3)).build();
+        var lookup = new RegistrySetBuilder().add(type, ctx -> ctx.register(key, 3)).build(HolderLookup.Provider.EMPTY);
         var gen = generator("");
-        var entries = gen.addProvider("test/server", new DatapackBuiltinEntriesProvider(gen.getPackOutput(), lookup, Set.of("test"))
+        var entries = gen.getPackGenerator(true, "test/server").addProvider(pack -> new DatapackBuiltinEntriesProvider(pack, lookup, Set.of("test"))
                 .add(type, Codec.INT).withConditions(key, never()));
-        gen.run(false);
+        gen.run();
         assertEquals(List.of(never()), conditions("test/worldgen/test/item"));
         var json = Files.readString(root.resolve("gen/data/test/worldgen/test/item.json"));
         assertEquals(3, JsonParser.parseString(json).getAsJsonObject().get("fish:value").getAsInt());
         entries.withConditions(ResourceKey.create(type, Identifier.parse("test:unknown")), always());
-        assertThrows(IllegalArgumentException.class, () -> gen.run(true));
+        assertInstanceOf(IllegalArgumentException.class, assertThrows(java.util.concurrent.CompletionException.class, gen::run).getCause());
     }
 }

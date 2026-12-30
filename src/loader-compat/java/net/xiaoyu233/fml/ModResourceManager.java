@@ -8,6 +8,10 @@ import net.fabricmc.loader.api.ModContainer;
 import net.xiaoyu233.fml.util.Constants;
 
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
@@ -25,27 +29,70 @@ public class ModResourceManager {
         return namespaces;
     }
 
-    private static List<ModContainer> sources = List.of();
+    private static ModContainer minecraft;
 
-    static void initialize(ModRegistry registry) {
-        // Shared assets first, then active private packs in plan order, then external mods.
-        sources = List.copyOf(registry.registrationOrder().stream().filter(mod -> {
-            if (registry.isBundled(mod)) return mod.findPath(assetDirectory(mod)).filter(Files::isDirectory).isPresent();
-            return !mod.getMetadata().getType().equals("builtin") || mod.getMetadata().getId().equals(Constants.MOD_ID);
-        }).toList());
-        for (var mod : sources) registerNamespace(mod.getMetadata().getId());
+    public static List<Path> vanillaRoots() {
+        return minecraft == null ? List.of() : minecraft.getRootPaths();
     }
 
-    public static String assetDirectory(ModContainer mod) {
-        String id = mod.getMetadata().getId();
-        if (mod.getMetadata().getType().equals("builtin") && !id.equals(Constants.MOD_ID)) {
-            return "META-INF/fishloader/builtins/" + id + "/assets";
+    private static List<ModContainer> sources = List.of();
+    private static Set<String> bundled = Set.of();
+
+    static void initialize(ModRegistry registry) {
+        minecraft = registry.find("minecraft").orElse(null);
+        // Select files independently of their contents. A data-only mod is still a pack source.
+        bundled = registry.registrationOrder().stream().filter(registry::isBundled)
+                .map(mod -> mod.getMetadata().getId()).collect(java.util.stream.Collectors.toUnmodifiableSet());
+        sources = List.copyOf(registry.registrationOrder().stream()
+                .filter(mod -> registry.isBundled(mod) || !mod.getMetadata().getType().equals("builtin")
+                        || mod.getMetadata().getId().equals(Constants.MOD_ID)).toList());
+        for (var mod : sources) {
+            String id = mod.getMetadata().getId();
+            if (!bundled.contains(id) || mod.findPath(directory(id, "assets")).filter(Files::isDirectory).isPresent())
+                registerNamespace(id);
         }
-        return "assets";
     }
 
     public static List<ModContainer> resourceSources() {
         return sources;
+    }
+
+    private static String directory(String id, String kind) {
+        return bundled.contains(id) ? "META-INF/fishloader/builtins/" + id + "/" + kind : kind;
+    }
+
+    /** Logical mod roots in registration order, first classpath entry wins within a mod. */
+    public static Map<String, List<Path>> packRoots() {
+        var result = new LinkedHashMap<String, List<Path>>();
+        for (var mod : sources) {
+            String id = mod.getMetadata().getId();
+            var roots = mod.getRootPaths().stream()
+                    .map(root -> root.toAbsolutePath().normalize().resolve(directory(id, "")))
+                    .filter(Files::isDirectory).distinct().toList();
+            if (!roots.isEmpty()) result.put(id, roots);
+        }
+        return Collections.unmodifiableMap(result);
+    }
+
+    public static Map<String, List<Path>> assetRoots() {
+        return roots("assets");
+    }
+
+    static Map<String, List<Path>> dataRoots() {
+        return roots("data");
+    }
+
+    // Both consumers add packs from low to high priority. The first classpath root wins.
+    private static Map<String, List<Path>> roots(String kind) {
+        var result = new LinkedHashMap<String, List<Path>>();
+        for (var entry : packRoots().entrySet()) {
+            String id = entry.getKey();
+            if (kind.equals("data") && id.equals(Constants.MOD_ID)) continue;
+            var paths = entry.getValue().reversed().stream().map(root -> root.resolve(kind))
+                    .filter(Files::isDirectory).toList();
+            if (!paths.isEmpty()) result.put(id, paths);
+        }
+        return Collections.unmodifiableMap(result);
     }
 
     /**

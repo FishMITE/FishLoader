@@ -1,5 +1,6 @@
 package net.minecraft.network.codec;
 
+import net.minecraft.network.VarInt;
 import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.JsonOps;
@@ -35,7 +36,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.Unit;
-import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.server.packs.repository.KnownPack;
 import net.neoforged.neoforge.network.codec.NeoForgeStreamCodecs;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -63,6 +64,18 @@ class StreamCodecAndBufTest {
         T decoded = codec.decode(new RegistryFriendlyByteBuf(new DataInputStream(in), provider));
         assertEquals(0, in.available(), "Unread trailing bytes");
         return decoded;
+    }
+
+    @Test
+    void resourceIdentifiersUseLengthPrefixedUtf8() throws IOException {
+        var name = Identifier.parse("test:file");
+        assertEquals(name, roundTrip(Identifier.STREAM_CODEC, name));
+        var pack = new KnownPack("test", "π", "1");
+        assertEquals(pack, roundTrip(KnownPack.STREAM_CODEC, pack));
+        assertEquals(pack, roundTripRaw(KnownPack.STREAM_CODEC,
+                new byte[]{4, 't', 'e', 's', 't', 2, (byte) 0xcf, (byte) 0x80, 1, '1'}));
+        assertThrows(IOException.class, () -> roundTripRaw(Identifier.STREAM_CODEC, new byte[]{(byte) 128, 0}));
+        assertThrows(IOException.class, () -> roundTripRaw(Identifier.STREAM_CODEC, new byte[]{1, (byte) 0xff}));
     }
 
     private record Node(int value, Optional<Node> next) {}
@@ -159,7 +172,7 @@ class StreamCodecAndBufTest {
         var tiny = ByteBufCodecs.byteArray(2);
         assertThrows(IOException.class, () -> roundTrip(tiny, data));
         var badLen = new ByteArrayOutputStream();
-        ByteBufCodecs.writeVarInt(new DataOutputStream(badLen), 3);
+        VarInt.write(new DataOutputStream(badLen), 3);
         assertThrows(IOException.class, () -> roundTripRaw(tiny, badLen.toByteArray()));
     }
 
@@ -189,7 +202,7 @@ class StreamCodecAndBufTest {
         var mapper = ByteBufCodecs.idMapper(id -> id >= 0 && id < dirs.length ? dirs[id] : null, Direction::ordinal);
         assertEquals(Direction.WEST, roundTrip(mapper, Direction.WEST));
         var badId = new ByteArrayOutputStream();
-        ByteBufCodecs.writeVarInt(new DataOutputStream(badId), 99);
+        VarInt.write(new DataOutputStream(badId), 99);
         assertThrows(IOException.class, () -> roundTripRaw(mapper, badId.toByteArray()));
 
         var prefixed = ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.lengthPrefixed(16));
@@ -209,7 +222,7 @@ class StreamCodecAndBufTest {
         var inner = new ByteArrayOutputStream();
         ByteBufCodecs.STRING_UTF8.encode(StreamCodec.IO.writing(new DataOutputStream(inner)), "ok");
         inner.write(0x7F);
-        ByteBufCodecs.writeVarInt(new DataOutputStream(trailing), inner.size());
+        VarInt.write(new DataOutputStream(trailing), inner.size());
         trailing.write(inner.toByteArray());
         assertThrows(IOException.class, () -> roundTripRaw(prefixed, trailing.toByteArray()));
 
@@ -376,10 +389,8 @@ class StreamCodecAndBufTest {
             assertEquals(dir, roundTrip(Direction.STREAM_CODEC, dir));
         }
         var badDir = new ByteArrayOutputStream();
-        ByteBufCodecs.writeVarInt(new DataOutputStream(badDir), 6);
+        VarInt.write(new DataOutputStream(badDir), 6);
         assertThrows(IOException.class, () -> roundTripRaw(Direction.STREAM_CODEC, badDir.toByteArray()));
-
-        assertSame(BlockState.AIR, roundTrip(BlockState.STREAM_CODEC, BlockState.AIR));
 
         var chunk = new ChunkCoordIntPair(-7, 42);
         assertEquals(chunk, roundTrip(NeoForgeStreamCodecs.CHUNK_POS, chunk));

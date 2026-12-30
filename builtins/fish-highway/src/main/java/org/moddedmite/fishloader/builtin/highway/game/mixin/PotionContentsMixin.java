@@ -12,7 +12,7 @@ abstract class PotionContentsMixin {
     private void highway$effects(ItemStack stack, CallbackInfoReturnable<java.util.List<PotionEffect>> ci) {
         var contents = stack.get(DataComponents.POTION_CONTENTS);
         if (contents == null) {
-            if (net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.nativeValues(stack).has(DataComponents.POTION_CONTENTS))
+            if (org.moddedmite.fishloader.builtin.highway.game.item.NativeItemDefaults.nativeValues(stack).has(DataComponents.POTION_CONTENTS))
                 ci.setReturnValue(java.util.List.of());
         } else if (!contents.isBase(stack.getItemSubtype())) ci.setReturnValue(contents.effects());
     }
@@ -22,7 +22,7 @@ abstract class PotionContentsMixin {
         if (pass != 0) return;
         var contents = stack.get(DataComponents.POTION_CONTENTS);
         if (contents == null) {
-            if (net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.nativeValues(stack).has(DataComponents.POTION_CONTENTS))
+            if (org.moddedmite.fishloader.builtin.highway.game.item.NativeItemDefaults.nativeValues(stack).has(DataComponents.POTION_CONTENTS))
                 ci.setReturnValue(PotionHelper.calcPotionLiquidColor(java.util.List.of()));
         } else if (!contents.isBase(stack.getItemSubtype())) ci.setReturnValue(contents.color());
     }

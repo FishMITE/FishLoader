@@ -19,7 +19,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 public class LaunchDelegate {
-    public static void delegateLaunch(String mainClass, String[] args, boolean server)
+    public static void delegateLaunch(String mainClass, String[] args, boolean server, boolean data)
             throws ClassNotFoundException, NoSuchMethodException, IOException, ModResolutionException {
         StartupProfiler.begin();
         Path gameJar = findMinecraftPath(mainClass);
@@ -28,7 +28,7 @@ public class LaunchDelegate {
         LaunchClassBlocker.blockClass(loader);
         EnvType environment = server ? EnvType.SERVER : EnvType.CLIENT;
         loader.setValidParentClassPath(new LibClassifier<>(McLibrary.class, environment).getSystemLibraries());
-        Launch.launch(loader, mainClass, args, server, gameJar);
+        Launch.launch(loader, mainClass, args, server, gameJar, data);
     }
 
     private static void addLaunchLibraries(KnotClassLoaderInterface loader, Path gameJar) throws IOException {

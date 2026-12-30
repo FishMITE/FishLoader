@@ -20,10 +20,16 @@ class DeferredDataMapTest {
         var registry = new MappedRegistry<String>(magic) {
             void publish(int value) { bindDataMap(cost, Map.of(fire, value)); }
         };
-        var holder = new DeferredHolder<String, String>(fire);
+        var absent = DeferredHolder.create(magic, fire);
+        assertThrows(IllegalStateException.class, absent::get);
+        var holder = new DeferredHolder<String, String>(magic, fire) {
+            @Override public Registry<String> unwrapLookup() { return registry; }
+        };
+        assertThrows(NullPointerException.class, holder::get);
         assertNull(holder.getData(cost));
         Registry.register(registry, fire, "fire");
-        holder.bind(registry);
+        assertSame(registry.getOrThrow(fire), holder.getDelegate());
+        assertSame("fire", holder.get());
         registry.freeze();
         assertNull(holder.getData(cost));
         registry.publish(3);

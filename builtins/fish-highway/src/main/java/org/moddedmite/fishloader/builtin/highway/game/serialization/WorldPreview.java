@@ -140,7 +140,7 @@ public final class WorldPreview {
             for (int i = 0; i < palette.size(); i++) {
                 var state = palette.get(i);
                 absent[i] = !BlockSerialization.AIR.equals(state.name())
-                        && BLOCK.getValue(Identifier.parse(state.name())) == null;
+                        && BLOCK.getOptional(Identifier.parse(state.name())).isEmpty();
                 if (!absent[i]) state.resolve();
             }
             for (int i = 0; i < 4096; i++) {

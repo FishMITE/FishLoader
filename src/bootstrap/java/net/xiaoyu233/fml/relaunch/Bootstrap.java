@@ -9,11 +9,19 @@ public final class Bootstrap {
     }
 
     public static void launch(String mainClass, String[] args, boolean server) throws Exception {
+        launch(mainClass, args, server, false);
+    }
+
+    public static void launchData(String mainClass, String[] args, boolean server) throws Exception {
+        launch(mainClass, args, server, true);
+    }
+
+    private static void launch(String mainClass, String[] args, boolean server, boolean data) throws Exception {
         JavaVersionCheck.check(server);
         System.setProperty("file.encoding", "UTF-8");
         Method delegate = Class.forName("org.moddedmite.fishloader.launch.LaunchDelegate")
-                .getMethod("delegateLaunch", String.class, String[].class, boolean.class);
-        invoke(delegate, mainClass, args, server);
+                .getMethod("delegateLaunch", String.class, String[].class, boolean.class, boolean.class);
+        invoke(delegate, mainClass, args, server, data);
     }
 
     public static void launchServerJar(String[] args) throws Exception {

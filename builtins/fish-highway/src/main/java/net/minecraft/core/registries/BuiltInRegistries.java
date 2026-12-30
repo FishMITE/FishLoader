@@ -20,16 +20,19 @@ import net.minecraft.Material;
 import org.moddedmite.fishloader.builtin.highway.game.entity.EntityBindings;
 import net.minecraft.core.MappedRegistry;
 import net.minecraft.core.Registry;
+import net.minecraft.core.component.DataComponentInitializers;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.resources.ResourceKey;
 import org.moddedmite.fishloader.builtin.highway.game.registry.RegistryBootstrap;
 import org.moddedmite.fishloader.builtin.highway.game.registry.RuntimeSlots;
-import org.moddedmite.fishloader.builtin.highway.game.serialization.BlockSerialization;
+import net.minecraft.core.DefaultedMappedRegistry;
+import net.minecraft.core.DefaultedRegistry;
 
 /** MITE constructors have already assigned a slot before Registry.register receives the object. */
 import net.minecraft.core.particles.ParticleType;
 
 public final class BuiltInRegistries {
+    public static final DataComponentInitializers DATA_COMPONENT_INITIALIZERS = new DataComponentInitializers();
     public static final Registry<net.minecraft.world.attribute.EnvironmentAttribute<?>> ENVIRONMENT_ATTRIBUTE = new GameRegistry<>(Registries.ENVIRONMENT_ATTRIBUTE) {};
     public static final Registry<net.minecraft.world.attribute.AttributeType<?>> ATTRIBUTE_TYPE = new GameRegistry<>(Registries.ATTRIBUTE_TYPE) {};
     public static final Registry<net.minecraft.world.entity.ai.village.poi.PoiType> POINT_OF_INTEREST_TYPE = new GameRegistry<>(Registries.POINT_OF_INTEREST_TYPE) {};
@@ -85,12 +88,12 @@ public final class BuiltInRegistries {
 
     private static class GameRegistry<T> extends MappedRegistry<T> {
         GameRegistry(ResourceKey<? extends Registry<T>> key) {
-            super(key);
+            super(key, com.mojang.serialization.Lifecycle.stable(), false);
         }
 
         @Override public boolean doesSync() {
             var key = key();
-            return key.equals(Registries.BLOCK) || key.equals(Registries.ITEM) || key.equals(Registries.ENTITY_TYPE)
+            return key.equals(Registries.ENTITY_TYPE)
                     || key.equals(Registries.CUSTOM_STAT) || key.equals(Registries.FLUID) || key.equals(Registries.POTION)
                     || key.equals(Registries.ENCHANTMENT) || key.equals(Registries.CURSE);
         }
@@ -127,19 +130,30 @@ public final class BuiltInRegistries {
                 }
             };
 
-    public static final Registry<Block> BLOCK = new GameRegistry<>(Registries.BLOCK) {
-        @Override
-        public void validateWrite(ResourceKey<Block> name) {
-            super.validateWrite(name);
-            if (BlockSerialization.AIR.equals(name.identifier().toString())) {
-                throw new IllegalArgumentException("minecraft:air is reserved for the empty block slot");
-            }
+    private static class DefaultedGameRegistry<T> extends DefaultedMappedRegistry<T> {
+        DefaultedGameRegistry(ResourceKey<? extends Registry<T>> key) {
+            super("minecraft:air", key, com.mojang.serialization.Lifecycle.stable(), true);
         }
 
+        @Override public boolean doesSync() { return true; }
+
+        @Override public void validateWrite(ResourceKey<T> name) {
+            RegistryBootstrap.checkWritable();
+            super.validateWrite(name);
+        }
+
+        @Override public Registry<T> freeze() {
+            if (!RegistryBootstrap.freezing() && !isFrozen())
+                throw new IllegalStateException("Only the loader may freeze built-in registries together");
+            return super.freeze();
+        }
+    }
+
+    public static final DefaultedRegistry<Block> BLOCK = new DefaultedGameRegistry<>(Registries.BLOCK) {
         @Override
         protected int idForRegistration(Block block) {
             int id = block.blockID;
-            // Air is a null slot.
+            if (id == 0 && block == net.minecraft.Blocks.AIR && Block.blocksList[0] == null) return 0;
             if (id <= 0 || id >= RuntimeSlots.BLOCK_LIMIT || id >= Block.blocksList.length || Block.blocksList[id] != block) {
                 throw new IllegalArgumentException("Not the registered MITE block in slot " + id);
             }
@@ -149,11 +163,12 @@ public final class BuiltInRegistries {
 
     public static final Registry<Fluid> FLUID = new GameRegistry<>(Registries.FLUID) {};
 
-    public static final Registry<Item> ITEM = new GameRegistry<>(Registries.ITEM) {
+    public static final DefaultedRegistry<Item> ITEM = new DefaultedGameRegistry<>(Registries.ITEM) {
         @Override
         protected int idForRegistration(Item item) {
             int id = item.itemID;
-            if (id < 0 || id >= RuntimeSlots.ITEM_LIMIT || id >= Item.itemsList.length || Item.itemsList[id] != item) {
+            if (id == 0 && item == net.minecraft.Items.AIR && Item.itemsList[0] == null) return 0;
+            if (id <= 0 || id >= RuntimeSlots.ITEM_LIMIT || id >= Item.itemsList.length || Item.itemsList[id] != item) {
                 throw new IllegalArgumentException("Not the registered MITE item in slot " + id);
             }
             return id;
@@ -238,15 +253,13 @@ public final class BuiltInRegistries {
     };
 
     static {
-        RegistryBootstrap.initialize(BLOCK, ITEM);
-        net.minecraft.core.HolderLookup.Provider.bindBuiltins(() -> net.minecraft.core.HolderLookup.Provider.create(
-                MATERIAL, BLOCK, ITEM, ENTITY_TYPE, BLOCK_ENTITY_TYPE, POTION, ENCHANTMENT, CURSE, DATA_COMPONENT_TYPE, DATA_COMPONENT_PREDICATE_TYPE, FLUID
-        ));
+        RegistryBootstrap.attach(BLOCK, ITEM);
     }
 
-    /** Class initialization performs the binding on first use, including direct field access. */
-    public static void bootStrap() {}
-
+    // Block constructors need the table before Block.<clinit> finishes populating its fields.
+    public static synchronized void bootStrap() {
+        RegistryBootstrap.initialize(BLOCK, ITEM);
+    }
 
     public static void freeze() {
         RegistryBootstrap.finish();

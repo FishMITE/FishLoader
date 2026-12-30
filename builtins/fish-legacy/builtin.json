@@ -6,6 +6,7 @@
   "environment": "*",
   "depends": {
     "fish-mite": "*",
+    "fish-resource": "*",
     "fish-highway": "*"
   },
   "discovery": {

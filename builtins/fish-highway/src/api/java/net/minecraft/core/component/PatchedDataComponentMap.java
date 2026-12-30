@@ -50,7 +50,7 @@ public final class PatchedDataComponentMap implements DataComponentMap {
 
     @Override
     @SuppressWarnings("unchecked")
-    public <T> T get(DataComponentType<T> type) {
+    public <T> T get(DataComponentType<? extends T> type) {
         var change = changes.get(type);
         return change == null ? prototype.get(type) : (T) change.orElse(null);
     }

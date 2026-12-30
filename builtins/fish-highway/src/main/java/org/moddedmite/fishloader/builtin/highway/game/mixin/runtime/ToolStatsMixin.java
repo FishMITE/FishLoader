@@ -1,6 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
-import static net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.nativeValues;
+import static org.moddedmite.fishloader.builtin.highway.game.item.NativeItemDefaults.nativeValues;
 import net.minecraft.world.item.crafting.MiteRules;
 import org.moddedmite.fishloader.builtin.highway.game.crafting.RuleScopes;
 import net.minecraft.*;

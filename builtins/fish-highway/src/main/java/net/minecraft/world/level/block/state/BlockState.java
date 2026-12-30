@@ -11,7 +11,7 @@ import net.minecraft.world.level.block.state.properties.Property;
 
 import static net.minecraft.core.registries.BuiltInRegistries.BLOCK;
 
-/** A registered block, legacy metadata and extended properties. Air has no backing Block. */
+/** A registered block, legacy metadata and extended properties. */
 public record BlockState(Block block, int metadata, int extension) implements net.neoforged.neoforge.common.extensions.IBlockStateExtension {
     public net.minecraft.world.level.material.FluidState getFluidState() {
         return isAir() ? net.minecraft.world.level.material.Fluids.EMPTY.defaultFluidState()
@@ -38,7 +38,7 @@ public record BlockState(Block block, int metadata, int extension) implements ne
         return definition == null ? metadata : metadata * definition.getExtensionCount() + extension;
     }
 
-    public static final BlockState AIR = new BlockState(null, 0);
+    public static final BlockState AIR = new BlockState(net.minecraft.Blocks.AIR, 0);
     private static final Identifier AIR_ID = Identifier.withDefaultNamespace("air");
 
     public static final StreamCodec<StreamCodec.IO, BlockState> STREAM_CODEC = StreamCodec.of((buf, state) -> {
@@ -61,7 +61,8 @@ public record BlockState(Block block, int metadata, int extension) implements ne
     });
 
     public BlockState {
-        if ((metadata & ~15) != 0 || (block == null && metadata != 0)) {
+        Objects.requireNonNull(block);
+        if ((metadata & ~15) != 0 || (block.blockID == 0 && metadata != 0)) {
             throw new IllegalArgumentException("Invalid block metadata " + metadata);
         }
         var definition = StateDefinition.forBlock(block);
@@ -70,8 +71,8 @@ public record BlockState(Block block, int metadata, int extension) implements ne
                 && metadata >= definition.getStateCount() / width)) {
             throw new IllegalArgumentException("Invalid block state combination");
         }
-        if (block != null && (block.blockID <= 0 || block.blockID >= Block.blocksList.length
-                || (BLOCK.byId(block.blockID) != block && Block.blocksList[block.blockID] != block))) {
+        if (block.blockID == 0 ? block != net.minecraft.Blocks.AIR : block.blockID < 0 || block.blockID >= Block.blocksList.length
+                || Block.blocksList[block.blockID] != block) {
             throw new IllegalArgumentException("Unregistered block at slot " + block.blockID);
         }
     }
@@ -80,9 +81,9 @@ public record BlockState(Block block, int metadata, int extension) implements ne
         return new BlockState(Objects.requireNonNull(block), metadata);
     }
 
-    public boolean isAir() { return block == null; }
+    public boolean isAir() { return block == net.minecraft.Blocks.AIR; }
     public boolean is(net.minecraft.tags.TagKey<Block> tag) {
-        return !isAir() && BLOCK.wrapAsHolder(block).is(tag);
+        return block.builtInRegistryHolder().is(tag);
     }
     public Block getBlock() { return block; }
     public int getMetadata() { return metadata; }

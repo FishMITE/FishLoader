@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import net.neoforged.neoforge.registries.callback.*;
 import java.util.Set;
 import net.minecraft.resources.Identifier;
+import net.minecraft.core.DefaultedMappedRegistry;
 import net.minecraft.core.MappedRegistry;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
@@ -12,7 +13,7 @@ import net.minecraft.resources.ResourceKey;
 /** Configures a static registry or a fresh datapack registry snapshot. */
 public final class RegistryBuilder<T> {
     private final ResourceKey<? extends Registry<T>> key;
-    private int maxId = Integer.MAX_VALUE;
+    private int maxId = Integer.MAX_VALUE - 1;
 
     public RegistryBuilder(ResourceKey<? extends Registry<T>> key) {
         this.key = Objects.requireNonNull(key);
@@ -53,7 +54,9 @@ public final class RegistryBuilder<T> {
 
     /** Datapack loading owns the lifetime of predeclared snapshots. */
     public MappedRegistry<T> create(Set<Identifier> selected) {
-        var registry = new MappedRegistry<T>(key, selected, defaultKey, maxId, sync, intrusive) {};
+        MappedRegistry<T> registry = defaultKey == null
+                ? new MappedRegistry<T>(key, selected, maxId, sync, intrusive) {}
+                : new DefaultedMappedRegistry<T>(defaultKey, key, selected, maxId, sync, intrusive) {};
         callbacks.forEach(registry::addCallback);
         return registry;
     }

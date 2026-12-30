@@ -186,7 +186,7 @@ public final class FishLoader {
 
    /** Common data sources, independent of client asset discovery. Lowest priority first. */
    public static Map<String, List<Path>> dataRoots() {
-      return mods.dataRoots();
+      return ModResourceManager.dataRoots();
    }
 
    public static List<ModContainer> eventMods() {
@@ -234,8 +234,12 @@ public final class FishLoader {
    }
 
    public static void setup(Path gameJarPath) throws ModResolutionException {
+      setup(gameJarPath, true);
+   }
+
+   public static void setup(Path gameJarPath, boolean loadLocalConfig) throws ModResolutionException {
       FishLoader.gameJarPath = gameJarPath;
-      FishLoader.loadConfig();
+      if (loadLocalConfig) FishLoader.loadConfig();
       StartupProfiler.configure(LoaderConfig.PROFILE_STARTUP.get());
       StartupProfiler.mark("configuration");
 
@@ -244,7 +248,7 @@ public final class FishLoader {
       var platform = BuiltinMods.create(gameJarPath);
       var plan = BuiltinPlan.load(getEnvironmentType(), platform);
       mods = new ModRegistry(discovery.resolve(Launch.knotLoader, Launch.arguments, platform, plan), plan);
-      if (!isServer) ModResourceManager.initialize(mods);
+      ModResourceManager.initialize(mods);
       MixinBootstrapper.prepare();
       StartupProfiler.mark("registryAndMixinBootstrap");
    }

@@ -8,10 +8,9 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.data.*;
 import net.minecraft.resources.Identifier;
-import net.neoforged.neoforge.common.data.ExistingFileHelper;
 import org.moddedmite.fishloader.builtin.highway.api.AdvancementDefinition;
 
-public record AdvancementProvider(PackOutput output, ExistingFileHelper files,
+public record AdvancementProvider(PackOutput output,
                                   AdvancementSubProvider... providers) implements DataProvider {
     public String getName() { return "Advancements"; }
 
@@ -29,14 +28,14 @@ public record AdvancementProvider(PackOutput output, ExistingFileHelper files,
         values.forEach((id, value) -> {
             var cache = sink.withConditions(conditions.get(id));
             value.display().background().filter(texture -> !texture.getNamespace().equals("minecraft"))
-                    .ifPresent(texture -> cache.file(files, id, "display.background", Path.of("assets", texture.getNamespace(),
+                    .ifPresent(texture -> cache.file(id, "display.background", Path.of("assets", texture.getNamespace(),
                             "textures", texture.getPath() + ".png")));
             value.display().icon().ifPresent(icon -> cache.item(id, "display.icon.id", icon));
             for (int i = 0; i < value.recipes().size(); i++)
-                cache.file(files, id, "rewards.recipes[" + i + "]", recipe(value.recipes().get(i)));
+                cache.file(id, "rewards.recipes[" + i + "]", recipe(value.recipes().get(i)));
             value.criteria().forEach((name,c) -> {
                 String field = "criteria." + name + ".conditions.";
-                if (c.trigger().equals("minecraft:recipe_crafted")) cache.file(files, id, field + "recipe_id", recipe(c.target()));
+                if (c.trigger().equals("minecraft:recipe_crafted")) cache.file(id, field + "recipe_id", recipe(c.target()));
                 else cache.item(id, field + "items[0].items", c.target());
             });
             var json = AdvancementDefinition.CODEC.encodeStart(JsonOps.INSTANCE, value).getOrThrow();

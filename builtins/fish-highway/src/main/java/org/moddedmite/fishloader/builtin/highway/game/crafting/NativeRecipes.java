@@ -14,6 +14,11 @@ import net.minecraft.resources.Identifier;
 public final class NativeRecipes {
     public interface Shape { int highway$width(); }
 
+    // R196 recipe descriptors may specify zero consumption while still identifying an item.
+    public static Item descriptorItem(ItemStack descriptor) {
+        return Objects.requireNonNull(Item.itemsList[descriptor.itemID], "Missing native recipe item " + descriptor.itemID);
+    }
+
     // Freeze the native inputs once, before publishing the first data generation.
     private static final class Catalog {
         static final Map<Identifier,Recipe<?>> entries = new LinkedHashMap<>();
@@ -57,7 +62,7 @@ public final class NativeRecipes {
             target.put(id, new CraftingRecipe(recipe, width, parts));
         }
         static String key(ItemStack stack) {
-            var id = ITEM.getKey(stack.getItem());
+            var id = ITEM.getKeyOrNull(descriptorItem(stack));
             return id.getNamespace() + "/" + id.getPath();
         }
         static void append(StringBuilder builder, ItemStack stack) {

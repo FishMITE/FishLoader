@@ -21,7 +21,7 @@ public interface DataComponentMap extends DataComponentGetter, Iterable<TypedDat
 
     static Builder builder() { return new Builder(); }
 
-    final class Builder {
+    final class Builder implements net.neoforged.neoforge.common.extensions.IDataComponentMapBuilderExtensions {
         private final Map<DataComponentType<?>, Object> values = new HashMap<>();
 
         private java.util.function.Consumer<DataComponentType<?>> observer;
@@ -33,13 +33,15 @@ public interface DataComponentMap extends DataComponentGetter, Iterable<TypedDat
         }
 
         public <T> Builder set(DataComponentType<T> type, T value) {
-            values.put(Objects.requireNonNull(type), Objects.requireNonNull(value));
+            Objects.requireNonNull(type);
+            if (value == null) return remove(type);
+            values.put(type, value);
             if (observer != null) observer.accept(type);
             return this;
         }
 
         @SuppressWarnings("unchecked")
-        public <T> T get(DataComponentType<T> type) { return (T) values.get(type); }
+        public <T> T get(DataComponentType<? extends T> type) { return (T) values.get(type); }
         public Builder remove(DataComponentType<?> type) {
             values.remove(type);
             if (observer != null) observer.accept(type);
@@ -67,7 +69,7 @@ public interface DataComponentMap extends DataComponentGetter, Iterable<TypedDat
 
         @Override
         @SuppressWarnings("unchecked")
-        public <T> T get(DataComponentType<T> type) { return (T) values.get(type); }
+        public <T> T get(DataComponentType<? extends T> type) { return (T) values.get(type); }
 
         @Override
         public Set<DataComponentType<?>> keySet() { return values.keySet(); }

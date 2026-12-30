@@ -1,8 +1,11 @@
 package net.minecraft.util;
 
 import com.mojang.serialization.*;
-import com.mojang.datafixers.util.Either;
+import org.moddedmite.fishloader.builtin.resource.api.ResourceCodecs;
 import java.util.List;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
+import java.util.function.BiFunction;
 import com.mojang.serialization.Codec.ResultFunction;
 import com.mojang.datafixers.util.Pair;
 import java.util.function.Function;
@@ -13,6 +16,19 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.core.HolderSet;
 
 public class ExtraCodecs {
+    public static final Codec<Pattern> PATTERN = Codec.STRING.comapFlatMap(pattern -> {
+        try {
+            return DataResult.success(Pattern.compile(pattern));
+        } catch (PatternSyntaxException e) {
+            return DataResult.error(() -> "Invalid regex pattern '" + pattern + "': " + e.getMessage());
+        }
+    }, Pattern::pattern);
+    public static final Codec<Integer> NON_NEGATIVE_INT = ResourceCodecs.NON_NEGATIVE_INT;
+
+    public static Codec<Integer> intRange(int minInclusive, int maxInclusive) {
+        return ResourceCodecs.intRange(minInclusive, maxInclusive);
+    }
+
     public static <T> Codec<HolderSet<T>> nonEmptyHolderSet(Codec<HolderSet<T>> listCodec) {
         return listCodec.validate(
             // Neo: only test holdersets which are resolvable before tags are loaded
@@ -38,10 +54,25 @@ public class ExtraCodecs {
             return this.tag ? "#" + this.id : this.id.toString();
         }
     }
-    public static <E> Codec<List<E>> compactListCodec(Codec<E> elementCodec, Codec<List<E>> listCodec) {
-        return Codec.either(listCodec, elementCodec)
-            .xmap(e -> e.map(l -> l, List::of), v -> v.size() == 1 ? Either.right(v.getFirst()) : Either.left((List<E>)v));
+    public static <P, I> Codec<I> intervalCodec(
+        Codec<P> pointCodec,
+        String lowerBoundName,
+        String upperBoundName,
+        BiFunction<P, P, DataResult<I>> makeInterval,
+        Function<I, P> getMin,
+        Function<I, P> getMax
+    ) {
+        return ResourceCodecs.intervalCodec(pointCodec, lowerBoundName, upperBoundName, makeInterval, getMin, getMax);
     }
+
+    public static <E> Codec<List<E>> compactListCodec(Codec<E> elementCodec) {
+        return ResourceCodecs.compactListCodec(elementCodec, elementCodec.listOf());
+    }
+
+    public static <E> Codec<List<E>> compactListCodec(Codec<E> elementCodec, Codec<List<E>> listCodec) {
+        return ResourceCodecs.compactListCodec(elementCodec, listCodec);
+    }
+
     public static <E> MapCodec<E> retrieveContext(Function<DynamicOps<?>, DataResult<E>> getter) {
         class ContextRetrievalCodec extends MapCodec<E> {
             @Override

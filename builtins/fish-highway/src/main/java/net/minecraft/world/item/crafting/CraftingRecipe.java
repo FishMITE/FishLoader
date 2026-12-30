@@ -41,8 +41,8 @@ public final class CraftingRecipe implements Recipe<CraftingInput> {
         output = null;
         this.width = width;
         slots = Arrays.stream(components).map(s -> s == null ? null :
-                s.getItemSubtype() == 32767 || s.getItemSubtype() < 0 ? Ingredient.of(s.getItem())
-                : new Ingredient.Subtype(ITEM.getKey(s.getItem()),s.getItemSubtype()).toVanilla()).toArray(Ingredient[]::new);
+                s.getItemSubtype() == 32767 || s.getItemSubtype() < 0 ? Ingredient.of(NativeRecipes.descriptorItem(s))
+                : new Ingredient.Subtype(ITEM.getKeyOrNull(NativeRecipes.descriptorItem(s)),s.getItemSubtype()).toVanilla()).toArray(Ingredient[]::new);
     }
     public boolean uses(ItemStack stack) {
         return Arrays.stream(slots).anyMatch(i -> i != null && i.test(stack));

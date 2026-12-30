@@ -46,8 +46,13 @@ public final class RegistrationDiagnostics {
         try {
             ScopedValue.where(CURRENT, holder.key()).run(action);
         } catch (RuntimeException failure) {
+            // Report the failed edge without changing the exception observed by the factory.
+            String context = reads.stream().filter(read -> !read.bound && read.from.equals(holder.key().toString()))
+                    .map(read -> (read.from.equals(read.target) ? "Circular reference " : "Unbound dependency ")
+                            + read.from + " -> " + read.target)
+                    .collect(java.util.stream.Collectors.joining(", "));
             throw new IllegalStateException("Deferred registration failed for " + holder.key()
-                    + " by " + describe(holder), failure);
+                    + " by " + describe(holder) + (context.isEmpty() ? "" : ": " + context), failure);
         }
     }
 
@@ -55,8 +60,6 @@ public final class RegistrationDiagnostics {
         if (!CURRENT.isBound()) return;
         var from = CURRENT.get();
         reads.add(new Read(from.toString(), key.toString(), bound));
-        if (!bound) throw new IllegalStateException((from.equals(key) ? "Circular reference " : "Unbound dependency ")
-                + from + " -> " + key);
     }
 
     static void finish(String phase, Throwable failure) {

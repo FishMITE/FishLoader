@@ -21,6 +21,7 @@ import net.minecraft.data.PackOutput;
 import net.minecraft.resources.Identifier;
 
 public abstract class LanguageProvider implements DataProvider {
+    private final String locale;
     private final Identifier language;
     private final Path path;
     private final JsonObject translations = new JsonObject();
@@ -30,6 +31,7 @@ public abstract class LanguageProvider implements DataProvider {
     }
 
     protected LanguageProvider(PackOutput output, String modId, String locale) {
+        this.locale = locale;
         String name = locale.toLowerCase(Locale.ROOT);
         if (!name.matches("[a-z0-9_-]+")) throw new IllegalArgumentException("Invalid locale " + locale);
         language = Identifier.fromNamespaceAndPath(modId, name);
@@ -58,7 +60,7 @@ public abstract class LanguageProvider implements DataProvider {
         translations.addProperty(key, Objects.requireNonNull(value));
     }
 
-    @Override public String getName() { return "Languages/" + language; }
+    @Override public String getName() { return "Languages: " + locale + " for mod: " + language.getNamespace(); }
 
     @Override public final CompletableFuture<?> run(CachedOutput output) {
         translations.keySet().clear();

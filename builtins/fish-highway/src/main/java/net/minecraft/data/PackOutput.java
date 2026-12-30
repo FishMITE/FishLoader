@@ -1,76 +1,75 @@
 package net.minecraft.data;
 
 import java.nio.file.Path;
-import java.util.Objects;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 
-public class PackOutput implements net.neoforged.neoforge.common.extensions.PackOutputExtension {
-    public enum Target { DATA_PACK, RESOURCE_PACK, REPORTS }
+import net.neoforged.neoforge.common.extensions.PackOutputExtension;
 
-    private final Path root;
+public class PackOutput implements PackOutputExtension {
+    private final Path outputFolder;
 
-    public PackOutput(Path root) {
-        this.root = Objects.requireNonNull(root, "root").toAbsolutePath().normalize();
+    public PackOutput(Path outputFolder) {
+        this.outputFolder = outputFolder;
     }
 
-    public Path root() { return root; }
-    public Path getOutputFolder() { return root; }
-    public Path getOutputFolder(Target target) { return root.resolve(switch (target) { case DATA_PACK -> "data"; case RESOURCE_PACK -> "assets"; case REPORTS -> "reports"; }); }
+    public Path getOutputFolder() {
+        return this.outputFolder;
+    }
 
-    public PackOutput subpack(String relativePath) {
-        Objects.requireNonNull(relativePath, "relativePath");
-        Path rel = Path.of(relativePath);
-        if (rel.isAbsolute()) {
-            throw new IllegalArgumentException("Subpack path must be relative: " + relativePath);
+    public Path getOutputFolder(PackOutput.Target target) {
+        return this.getOutputFolder().resolve(target.directory);
+    }
+
+    public PackOutput.PathProvider createPathProvider(PackOutput.Target target, String kind) {
+        return new PackOutput.PathProvider(this, target, kind);
+    }
+
+    public PackOutput.PathProvider createRegistryElementsPathProvider(ResourceKey<? extends Registry<?>> registryKey) {
+        return this.createPathProvider(PackOutput.Target.DATA_PACK, Registries.elementsDirPath(registryKey));
+    }
+
+    public PackOutput.PathProvider createRegistryTagsPathProvider(ResourceKey<? extends Registry<?>> registryKey) {
+        return this.createPathProvider(PackOutput.Target.DATA_PACK, Registries.tagsDirPath(registryKey));
+    }
+
+    public PackOutput.PathProvider createRegistryComponentPathProvider(ResourceKey<? extends Registry<?>> registryKey) {
+        return this.createPathProvider(PackOutput.Target.REPORTS, Registries.componentsDirPath(registryKey));
+    }
+
+    public static class PathProvider {
+        private final Path root;
+        private final String kind;
+
+        private PathProvider(PackOutput output, PackOutput.Target target, String kind) {
+            this.root = output.getOutputFolder(target);
+            this.kind = kind;
         }
-        Path subRoot = root.resolve(rel).normalize();
-        if (!subRoot.startsWith(root) || subRoot.equals(root)) {
-            throw new IllegalArgumentException("Unsafe subpack path: " + relativePath);
+
+        public Path file(Identifier element, String extension) {
+            return element.withPath(path -> this.kind + "/" + path + "." + extension).resolveAgainst(this.root);
         }
-        var output = new PackOutput(subRoot);
-        return getModId() == null ? output : output.withModId(getModId());
+
+        public Path json(Identifier element) {
+            return element.withPath(path -> this.kind + "/" + path + ".json").resolveAgainst(this.root);
+        }
+
+        public Path json(ResourceKey<?> element) {
+            return this.json(element.identifier());
+        }
     }
 
-    public PathProvider createRegistryElementsPathProvider(net.minecraft.resources.ResourceKey<? extends net.minecraft.core.Registry<?>> key) {
-        return createPathProvider(Target.DATA_PACK, net.minecraft.core.registries.Registries.elementsDirPath(key));
-    }
+    public enum Target {
+        DATA_PACK("data"),
+        RESOURCE_PACK("assets"),
+        REPORTS("reports");
 
-    public PathProvider createRegistryComponentPathProvider(net.minecraft.resources.ResourceKey<? extends net.minecraft.core.Registry<?>> key) {
-        return createPathProvider(Target.REPORTS, net.minecraft.core.registries.Registries.componentsDirPath(key));
-    }
+        private final String directory;
 
-    public PathProvider createRegistryTagsPathProvider(net.minecraft.resources.ResourceKey<? extends net.minecraft.core.Registry<?>> key) {
-        return createPathProvider(Target.DATA_PACK, net.minecraft.core.registries.Registries.tagsDirPath(key));
-    }
-
-    public PathProvider createPathProvider(Target target, String kind) {
-        return new PathProvider(getOutputFolder(target), kind);
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        return o instanceof PackOutput other && root.equals(other.root) && Objects.equals(getModId(), other.getModId());
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(root, getModId());
-    }
-
-    @Override
-    public String toString() {
-        return getModId() == null ? "PackOutput[" + root + "]" : "PackOutput[" + getModId() + "@" + root + "]";
-    }
-
-    public record PathProvider(Path base, String kind) {
-        public Path json(net.minecraft.resources.ResourceKey<?> key) { return json(key.identifier()); }
-        public Path json(Identifier id) { return file(id, "json"); }
-        public Path file(Identifier id, String extension) {
-            Path namespace = base.resolve(id.getNamespace()).normalize();
-            Path path = namespace.resolve(kind).resolve(id.getPath() + "." + extension).normalize();
-            if (!namespace.startsWith(base) || namespace.equals(base) || !path.startsWith(namespace))
-                throw new IllegalArgumentException("Unsafe resource " + id);
-            return path;
+        Target(String directory) {
+            this.directory = directory;
         }
     }
 }

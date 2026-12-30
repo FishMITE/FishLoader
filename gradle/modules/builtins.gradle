@@ -80,6 +80,7 @@ def index = tasks.register('generateBuiltinIndex', JavaExec) {
 }
 def resourceTrees = [:]
 runtimeProjects.each { mod ->
+    resourceTrees[mod.name] = mod.fileTree('src/main') { include 'pack.mcmeta' }
     ['assets', 'data'].each { kind ->
         resourceTrees["${mod.name}/$kind".toString()] = mod.fileTree("src/main/$kind")
     }

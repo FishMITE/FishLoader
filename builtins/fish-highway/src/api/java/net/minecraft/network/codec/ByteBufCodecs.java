@@ -12,6 +12,8 @@ import net.neoforged.neoforge.registries.holdersets.*;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.Registry;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.Utf8String;
+import net.minecraft.network.VarInt;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.ResourceKey;
 import java.io.ByteArrayInputStream;
@@ -21,9 +23,6 @@ import java.io.DataInputStream;
 import java.io.DataOutput;
 import java.io.DataOutputStream;
 import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.CharBuffer;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -50,17 +49,17 @@ public final class ByteBufCodecs {
         out.writeShort(value);
     }, DataInput::readUnsignedShort);
     public static final StreamCodec<StreamCodec.IO, Integer> VAR_INT =
-            StreamCodec.ofIO(ByteBufCodecs::writeVarInt, ByteBufCodecs::readVarInt);
+            StreamCodec.ofIO(VarInt::write, VarInt::read);
     public static final StreamCodec<StreamCodec.IO, OptionalInt> OPTIONAL_VAR_INT = StreamCodec.ofIO((out, value) -> {
         if (value.isEmpty()) {
-            writeVarInt(out, 0);
+            VarInt.write(out, 0);
         } else {
             int raw = value.getAsInt();
             if (raw < 0 || raw == Integer.MAX_VALUE) throw new IOException("Optional VarInt out of range: " + raw);
-            writeVarInt(out, raw + 1);
+            VarInt.write(out, raw + 1);
         }
     }, in -> {
-        int raw = readVarInt(in);
+        int raw = VarInt.read(in);
         if (raw < 0) throw new IOException("Negative optional VarInt: " + raw);
         return raw == 0 ? OptionalInt.empty() : OptionalInt.of(raw - 1);
     });
@@ -71,7 +70,7 @@ public final class ByteBufCodecs {
         if (value > 1) throw new IOException("Invalid boolean");
         return value == 1;
     });
-    public static final StreamCodec<StreamCodec.IO, String> STRING_UTF8 = stringUtf8(32767);
+    public static final StreamCodec<StreamCodec.IO, String> STRING_UTF8 = Utf8String.STRING_UTF8;
 
     public static final StreamCodec<StreamCodec.IO, Integer> INT = StreamCodec.ofIO(DataOutput::writeInt, DataInput::readInt);
     public static final StreamCodec<StreamCodec.IO, Long> LONG = StreamCodec.ofIO(DataOutput::writeLong, DataInput::readLong);
@@ -83,10 +82,10 @@ public final class ByteBufCodecs {
         if (maxSize < 0) throw new IllegalArgumentException("Negative byte array limit");
         return StreamCodec.ofIO((out, value) -> {
             if (value.length > maxSize) throw new IOException("Byte array too long: " + value.length + " > " + maxSize);
-            writeVarInt(out, value.length);
+            VarInt.write(out, value.length);
             out.write(value);
         }, in -> {
-            int length = readVarInt(in);
+            int length = VarInt.read(in);
             if (length < 0 || length > maxSize) throw new IOException("Invalid byte array length: " + length);
             byte[] bytes = new byte[length];
             in.readFully(bytes);
@@ -420,28 +419,6 @@ public final class ByteBufCodecs {
         });
     }
 
-    public static void writeVarInt(DataOutput out, int value) throws IOException {
-        while ((value & ~127) != 0) {
-            out.writeByte((value & 127) | 128);
-            value >>>= 7;
-        }
-        out.writeByte(value);
-    }
-
-    public static int readVarInt(DataInput in) throws IOException {
-        int value = 0;
-        for (int shift = 0; shift <= 28; shift += 7) {
-            int next = in.readUnsignedByte();
-            if (shift == 28 && next > 15) throw new IOException("VarInt overflow");
-            value |= (next & 127) << shift;
-            if (next < 128) {
-                if (shift != 0 && next == 0) throw new IOException("Overlong VarInt");
-                return value;
-            }
-        }
-        throw new IOException("Invalid VarInt");
-    }
-
     public static void writeVarLong(DataOutput out, long value) throws IOException {
         while ((value & ~127L) != 0L) {
             out.writeByte((int) (value & 127L) | 128);
@@ -465,20 +442,6 @@ public final class ByteBufCodecs {
     }
 
     public static StreamCodec<StreamCodec.IO, String> stringUtf8(int maxChars) {
-        if (maxChars < 0 || maxChars > Integer.MAX_VALUE / 3) throw new IllegalArgumentException("Invalid string limit");
-        return StreamCodec.ofIO((out, value) -> {
-            if (value.length() > maxChars) throw new IOException("String too long");
-            ByteBuffer bytes = StandardCharsets.UTF_8.newEncoder().encode(CharBuffer.wrap(value));
-            writeVarInt(out, bytes.remaining());
-            out.write(bytes.array(), bytes.arrayOffset() + bytes.position(), bytes.remaining());
-        }, in -> {
-            int size = readVarInt(in);
-            if (size < 0 || size > maxChars * 3) throw new IOException("Invalid UTF-8 length");
-            byte[] bytes = new byte[size];
-            in.readFully(bytes);
-            String value = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
-            if (value.length() > maxChars) throw new IOException("String too long");
-            return value;
-        });
+        return Utf8String.codec(maxChars);
     }
 }

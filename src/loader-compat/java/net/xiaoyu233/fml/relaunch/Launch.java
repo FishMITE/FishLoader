@@ -35,7 +35,7 @@ public class Launch {
    public static Arguments arguments;
 
    public static void launch(KnotClassLoaderInterface knotInterface, String mainClass, String[] args,
-                             boolean server, Path gameJarPath)
+                             boolean server, Path gameJarPath, boolean data)
            throws IOException, ClassNotFoundException, NoSuchMethodException, ModResolutionException {
       setupUncaughtExceptionHandler();
       knotLoader = knotInterface;
@@ -49,17 +49,17 @@ public class Launch {
       minecraftHome = System.getProperty("user.dir");
 
       StartupProfiler.mark("bootstrap");
-      var game = MappedGame.prepare(gameJarPath, Path.of(minecraftHome), FishLoader.getRuntimeNamespace());
+      var game = MappedGame.prepare(gameJarPath, Path.of(minecraftHome), FishLoader.getRuntimeNamespace(), data);
       StartupProfiler.mappingCache(game.cacheHit());
       StartupProfiler.mark("gameMapping");
       knotInterface.addCodeSource(game.jar());
       ClassLoader gameLoader = knotInterface.getClassLoader();
       Thread.currentThread().setContextClassLoader(gameLoader);
       if (!server) {
-         VideoOption.initialize();
+         if (!data) VideoOption.initialize();
          Lwjgl3Transformer.Selection.initialize(gameLoader);
       }
-      FishLoader.setup(game.jar());
+      FishLoader.setup(game.jar(), !data);
       ModEntrypoints.discovered();
       onEnvironmentChanged();
       FishLoader.freeze();

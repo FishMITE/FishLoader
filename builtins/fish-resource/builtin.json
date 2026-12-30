@@ -3,7 +3,7 @@
   "id": "fish-resource",
   "kind": "mod",
   "required": true,
-  "environment": "client",
+  "environment": "*",
   "depends": {"fish-mite": "*"},
   "legacyClasses": {
     "net.xiaoyu233.fml.reload.utils.LanguageLoader": "knot",

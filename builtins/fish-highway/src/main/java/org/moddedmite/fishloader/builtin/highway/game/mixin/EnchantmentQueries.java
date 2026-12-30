@@ -4,9 +4,8 @@ import net.minecraft.*;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.*;
-import static net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
 import java.util.*;
-import net.neoforged.neoforge.event.enchanting.GetEnchantmentLevelEvent;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.neoforged.neoforge.common.extensions.IEnchantmentExtension;
 
 @Mixin(EnchantmentHelper.class)
@@ -24,11 +23,8 @@ public abstract class EnchantmentQueries {
         if (ids.get(id)) return;
         ids.set(id);
         try {
-            int stored = ci.getReturnValueI();
-            int effective = ((net.neoforged.neoforge.common.extensions.IItemExtension)stack.getItem())
-                    .getEnchantmentLevel(stack, enchantment, stored);
-            var event = EVENT_BUS.post(new GetEnchantmentLevelEvent(stack,enchantment,stored,effective));
-            ci.setReturnValue(Math.max(0,Math.min(32767,event.getLevel())));
+            if (BuiltInRegistries.ENCHANTMENT.getKey(enchantment) != null)
+                ci.setReturnValue(stack.getEnchantmentLevel(BuiltInRegistries.ENCHANTMENT.wrapAsHolder(enchantment)));
         } finally {
             ids.clear(id);
             if (ids.isEmpty()) active.remove(stack);

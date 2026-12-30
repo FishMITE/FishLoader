@@ -18,6 +18,7 @@ import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.IoSupplier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.FileUtil;
 import net.neoforged.neoforge.event.AddPackFindersEvent;
 import net.neoforged.neoforge.event.AddPackFindersEvent.*;
 import net.xiaoyu233.fml.FishLoader;
@@ -451,7 +452,8 @@ public final class HighwayResourceManager implements ResourceManager {
     private void add(String pack, String name, byte[] data) throws IOException {
         int slash = name.indexOf('/');
         var id = slash <= 0 ? null : Identifier.tryBuild(name.substring(0, slash), name.substring(slash + 1));
-        if (id == null || id.getPath().endsWith("/.json") || id.getPath().equals(".json"))
+        if (id == null || FileUtil.decomposePath(name).isError()
+                || id.getPath().endsWith("/.json") || id.getPath().equals(".json"))
             throw new IOException("Invalid resource " + pack + " " + name);
         if (data.length > FILE_LIMIT || (bytes += data.length) > TOTAL_LIMIT)
             throw new IOException("Resource byte limit exceeded at " + pack + " " + name);

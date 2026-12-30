@@ -1,12 +1,10 @@
 package net.minecraft.world.item;
 
-import net.minecraft.Block;
-import net.minecraft.Item;
+import net.minecraft.world.level.ItemLike;
 import net.minecraft.ItemStack;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
-import org.moddedmite.fishloader.builtin.highway.game.Highway;
 
 import java.util.*;
 import java.util.function.Supplier;
@@ -27,13 +25,8 @@ public final class CreativeModeTab {
         void accept(ItemStack stack, TabVisibility visibility);
 
         default void accept(ItemStack stack) { accept(stack, TabVisibility.PARENT_AND_SEARCH_TABS); }
-        default void accept(Item item) { accept(new ItemStack(item)); }
-        default void accept(Item item, TabVisibility visibility) { accept(new ItemStack(item), visibility); }
-        default void accept(Block block) { accept(block, TabVisibility.PARENT_AND_SEARCH_TABS); }
-        default void accept(Block block, TabVisibility visibility) {
-            accept(Highway.getBlockItem(block).orElseThrow(() ->
-                    new IllegalArgumentException("Creative block has no item form: " + block.blockID)), visibility);
-        }
+        default void accept(ItemLike item, TabVisibility visibility) { accept(new ItemStack(item), visibility); }
+        default void accept(ItemLike item) { accept(new ItemStack(item), TabVisibility.PARENT_AND_SEARCH_TABS); }
         default void acceptAll(Collection<ItemStack> stacks) { stacks.forEach(this::accept); }
         default void acceptAll(Collection<ItemStack> stacks, TabVisibility visibility) {
             stacks.forEach(stack -> accept(stack, visibility));

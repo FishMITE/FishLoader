@@ -1,5 +1,6 @@
 package net.neoforged.neoforge.network.codec;
 
+import net.minecraft.network.VarInt;
 import com.mojang.datafixers.util.Either;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -72,10 +73,10 @@ public final class NeoForgeStreamCodecs {
             } catch (Overflow ex) {
                 throw new IOException(ex.getMessage(), ex);
             }
-            ByteBufCodecs.writeVarInt(out, buffer.size());
+            VarInt.write(out, buffer.size());
             out.write(buffer.toByteArray());
         }, in -> {
-            int length = ByteBufCodecs.readVarInt(in);
+            int length = VarInt.read(in);
             if (length < 0 || length > maxBytes) throw new IOException("Invalid compound tag length: " + length);
             byte[] bytes = new byte[length];
             in.readFully(bytes);
@@ -89,8 +90,8 @@ public final class NeoForgeStreamCodecs {
     public static <V extends Enum<V>> StreamCodec<StreamCodec.IO, V> enumCodec(Class<V> enumClass) {
         V[] constants = enumClass.getEnumConstants();
         if (constants == null) throw new IllegalArgumentException("Not an enum class: " + enumClass.getName());
-        return StreamCodec.ofIO((out, value) -> ByteBufCodecs.writeVarInt(out, value.ordinal()), in -> {
-            int ordinal = ByteBufCodecs.readVarInt(in);
+        return StreamCodec.ofIO((out, value) -> VarInt.write(out, value.ordinal()), in -> {
+            int ordinal = VarInt.read(in);
             if (ordinal < 0 || ordinal >= constants.length) {
                 throw new IOException("Invalid enum ordinal " + ordinal + " for " + enumClass.getName());
             }

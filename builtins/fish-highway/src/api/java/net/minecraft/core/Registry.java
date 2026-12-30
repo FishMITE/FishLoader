@@ -128,15 +128,15 @@ public interface Registry<T> extends IdMap<T>, com.mojang.serialization.Keyable,
     T getValue(Identifier id);
 
     default T getValue(ResourceKey<T> key) {
-        return key.isFor(key()) ? getValue(key.identifier()) : null;
+        return key != null && key.isFor(key()) ? getValue(key.identifier()) : null;
     }
 
     default Optional<T> getOptional(Identifier id) {
-        return get(id).filter(Holder::isBound).map(Holder::value);
+        return Optional.ofNullable(getValue(id));
     }
 
     default Optional<T> getOptional(ResourceKey<T> key) {
-        return key.isFor(key()) ? getOptional(key.identifier()) : Optional.empty();
+        return Optional.ofNullable(getValue(key));
     }
 
     default T getValueOrThrow(Identifier id) {

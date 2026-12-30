@@ -1,6 +1,13 @@
 package net.minecraft.core.component;
 
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+import java.util.Map;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.Registry;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.Identifier;
 
@@ -8,6 +15,23 @@ import java.util.Objects;
 
 /** Identity key. Values must be immutable since stack copies share them. */
 public final class DataComponentType<T> {
+    // The shared API resolves the game registry only once bootstrap has installed its provider.
+    static final ResourceKey<Registry<DataComponentType<?>>> TYPES =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("data_component_type"));
+
+    static Registry<DataComponentType<?>> registry() {
+        return HolderLookup.Provider.builtins().registryOrThrow(TYPES);
+    }
+
+    public static final Codec<DataComponentType<?>> CODEC = Codec.lazyInitialized(() -> registry().byNameCodec());
+    public static final StreamCodec<RegistryFriendlyByteBuf, DataComponentType<?>> STREAM_CODEC =
+            StreamCodec.recursive(c -> ByteBufCodecs.registry(TYPES));
+    public static final Codec<DataComponentType<?>> PERSISTENT_CODEC = CODEC.validate(type -> type.isTransient()
+            ? DataResult.error(() -> "Encountered transient component " + registry().getKey(type))
+            : DataResult.success(type));
+    public static final Codec<Map<DataComponentType<?>, Object>> VALUE_MAP_CODEC =
+            Codec.dispatchedMap(PERSISTENT_CODEC, DataComponentType::codecOrThrow);
+
     private final Identifier declaredId;
     public Identifier declaredId() { return declaredId; }
     private final Codec<T> codec;

@@ -176,7 +176,7 @@ public final class HighwayNetworkProbe {
             var a = Highway.registerBlockOnly(server ? hiddenName : other, Ore::new);
             var b = Highway.registerBlockOnly(server ? other : hiddenName, Ore::new);
             var hidden = server ? a : b;
-            check(BuiltInRegistries.ITEM.getValue(hiddenName) == null && Item.itemsList[hidden.blockID] == null
+            check(BuiltInRegistries.ITEM.getOptional(hiddenName).isEmpty() && Item.itemsList[hidden.blockID] == null
                     && !hidden.canBeCarried() && !hidden.canSilkHarvest(0) && hidden.getItemStacks().isEmpty()
                     && hidden.idPicked(null, 0, 0, 0) == 0 && hidden.dropBlockAsItself(null) == 0, "Block only");
             Registry.register(BuiltInRegistries.BLOCK, "probe:high", new Ore(server ? 4095 : 1024));

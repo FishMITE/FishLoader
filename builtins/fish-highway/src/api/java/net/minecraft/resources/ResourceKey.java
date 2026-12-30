@@ -41,7 +41,11 @@ public final class ResourceKey<T> {
     }
 
     public static <T> ResourceKey<Registry<T>> createRegistryKey(Identifier id) {
-        return create(ROOT, id);
+        return createRegistryKey(ROOT, id);
+    }
+
+    public static <T> ResourceKey<Registry<T>> createRegistryKey(Identifier root, Identifier id) {
+        return create(root, id);
     }
 
     public static <T> ResourceKey<T> create(ResourceKey<? extends Registry<? extends T>> registry, Identifier id) {

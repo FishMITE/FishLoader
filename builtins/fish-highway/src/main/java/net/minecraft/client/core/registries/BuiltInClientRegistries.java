@@ -1,6 +1,6 @@
 package net.minecraft.client.core.registries;
 
-import static net.neoforged.neoforge.client.registries.NeoForgeClientRegistries.UNBAKED_MODEL_LOADER;
+import java.util.List;
 import net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor;
 import net.minecraft.core.*;
 import net.minecraft.resources.*;
@@ -12,28 +12,35 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.neoforged.neoforge.client.event.*;
 
 public final class BuiltInClientRegistries {
-    public static final Registry<ScreenConstructor<?, ?>> MENU_SCREEN = new MappedRegistry<>(ClientRegistries.MENU_SCREEN);
+    private static final MappedRegistry<Registry<?>> ROOT =
+            new MappedRegistry<>(ResourceKey.createRegistryKey(ClientRegistries.ROOT_REGISTRY_NAME));
+    public static final Registry<BlockEntityRendererProvider<?>> BLOCK_ENTITY_RENDERER = register(ClientRegistries.BLOCK_ENTITY_RENDERER);
+    public static final Registry<EntityRendererProvider<?>> ENTITY_RENDERER = register(ClientRegistries.ENTITY_RENDERER);
+    public static final Registry<ScreenConstructor<?, ?>> MENU_SCREEN = register(ClientRegistries.MENU_SCREEN);
+    public static final Registry<ParticleProvider<?>> PARTICLE_PROVIDER = register(ClientRegistries.PARTICLE_PROVIDER);
+    public static final Registry<? extends Registry<?>> REGISTRY = ROOT;
+    private static final List<Identifier> VANILLA_ORDER = List.copyOf(ROOT.keySet());
+
+    private static <T> Registry<T> register(ResourceKey<Registry<T>> key) {
+        return Registry.register(ROOT, key.identifier(), new MappedRegistry<>(key));
+    }
+
+    public static List<Identifier> getVanillaRegistrationOrder() {
+        return VANILLA_ORDER;
+    }
+
     public static void validate() {
         var menus = net.minecraft.core.registries.BuiltInRegistries.MENU.keySet();
         if (!menus.equals(MENU_SCREEN.keySet()))
             throw new IllegalStateException("Menu bindings differ: " + menus + " vs " + MENU_SCREEN.keySet());
-        MENU_SCREEN.freeze();
-        UNBAKED_MODEL_LOADER.freeze();
         validate(PARTICLE_PROVIDER, net.minecraft.core.registries.BuiltInRegistries.PARTICLE_TYPE);
         validate(BLOCK_ENTITY_RENDERER, net.minecraft.core.registries.BuiltInRegistries.BLOCK_ENTITY_TYPE);
         validate(ENTITY_RENDERER, net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE);
     }
-    public static final Registry<EntityRendererProvider<?>> ENTITY_RENDERER = new MappedRegistry<>(ClientRegistries.ENTITY_RENDERER);
-    public static final Registry<BlockEntityRendererProvider<?>> BLOCK_ENTITY_RENDERER = new MappedRegistry<>(ClientRegistries.BLOCK_ENTITY_RENDERER);
-    public static final Registry<ParticleProvider<?>> PARTICLE_PROVIDER = new MappedRegistry<>(ClientRegistries.PARTICLE_PROVIDER);
 
     private static void validate(Registry<?> children, Registry<?> parents) {
         for (var id : children.keySet())
             if (!parents.containsKey(id)) throw new IllegalStateException("Unbound " + children.key() + " " + id);
-        children.freeze();
-    }
-    public static java.util.List<Registry<?>> tables() {
-        return java.util.List.of(MENU_SCREEN, ENTITY_RENDERER, BLOCK_ENTITY_RENDERER, PARTICLE_PROVIDER, UNBAKED_MODEL_LOADER);
     }
 
     public static void declarations() {

@@ -38,7 +38,7 @@ public final class BuildCreativeModeTabContentsEvent extends Event implements IM
     public List<ItemStack> getSearchEntries() { return search.stream().map(ItemResource::toStack).toList(); }
 
     private static ItemResource entry(ItemStack stack) {
-        if (stack == null || stack.stackSize != 1 || stack.getItem() == null)
+        if (stack == null || stack.getCount() != 1 || stack.getItem() == null)
             throw new IllegalArgumentException("Creative entries must contain exactly one item");
         return ItemResource.of(stack);
     }

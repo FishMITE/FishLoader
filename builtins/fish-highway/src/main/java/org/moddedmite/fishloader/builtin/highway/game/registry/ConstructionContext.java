@@ -1,9 +1,15 @@
 package org.moddedmite.fishloader.builtin.highway.game.registry;
 
-import org.moddedmite.fishloader.builtin.highway.game.Highway;
 import org.moddedmite.fishloader.builtin.highway.game.block.BlockInitialization;
 
+import net.minecraft.AirBlock;
+import net.minecraft.AirItem;
 import net.minecraft.Block;
+import net.minecraft.Item$Properties;
+import net.minecraft.Material;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.Item;
 import net.minecraft.ItemBlock;
 import net.minecraft.resources.Identifier;
@@ -25,11 +31,22 @@ public final class ConstructionContext {
     private static int[] forms = new int[RuntimeSlots.BLOCK_COUNT];
 
     public static int formId(Block block) {
+        Item item = Item.BY_BLOCK.get(block);
+        if (item != null) return item.itemID;
         int id = block.blockID;
+        if (blockOnly.get(id)) return 0;
+        // R196 also constructs stacks before its static fields have been registered.
         return forms[id] == 0 ? id : forms[id];
     }
 
     int itemSlot() { return itemSlot; }
+
+    // ItemBlock passes blockID - 256 to Item. During an independent ITEM event
+    // only this argument changes. ItemBlock.blockID must still identify its block.
+    public static int blockItemArgument(int original) {
+        var context = CURRENT.get();
+        return context != null && context.step == Step.TAKE_ITEM ? takeItemId() : original;
+    }
 
     public static int formArgument(int argument) {
         var context = CURRENT.get();
@@ -105,7 +122,7 @@ public final class ConstructionContext {
     }
 
     public static boolean isBlockOnly(int slot) {
-        return slot > 0 && blockOnly.get(slot);
+        return slot > 0 && blockOnly.get(slot) && !Item.BY_BLOCK.containsKey(Block.blocksList[slot]);
     }
 
     void finishBlockOnly() {
@@ -140,10 +157,11 @@ public final class ConstructionContext {
     }
 
     public static String description(Item item, String key) {
+        if (key != null) return key;
         if (item instanceof ItemBlock form && form.getBlock() != null) {
             return ((BlockInitialization) form.getBlock()).getDescriptionId();
         }
-        return key == null ? item.getUnlocalizedName() : key;
+        return item.getUnlocalizedName();
     }
 
     public static int takeBlockId() {
@@ -158,8 +176,40 @@ public final class ConstructionContext {
         return context.slot - RuntimeSlots.ITEM_OFFSET;
     }
 
+    private static final Identifier AIR = Identifier.withDefaultNamespace("air");
+
+    public static Block createAirBlock() {
+        if (Block.blocksList[0] != null) throw new IllegalStateException("Occupied block slot zero");
+        var context = new ConstructionContext(AIR, 0, true);
+        return context.construct(() -> {
+            var block = new AirBlock(BlockBehaviour.Properties.of()
+                    .setId(ResourceKey.create(Registries.BLOCK, AIR))
+                    .material(Material.air).noLootTable());
+            context.finishBlockOnly();
+            return block;
+        });
+    }
+
+    public static Item createAirItem() {
+        if (Item.itemsList[0] != null) throw new IllegalStateException("Occupied item slot zero");
+        return new ConstructionContext(AIR, 0, false).construct(() ->
+                new AirItem(new Item$Properties()
+                        .setId(ResourceKey.create(Registries.ITEM, AIR))
+                        .useBlockDescriptionPrefix()));
+    }
+
+    public static void storeBlock(Block[] slots, int slot, Block block) {
+        if (slot != 0) slots[slot] = block;
+        else if (!(block instanceof AirBlock)) throw new IllegalStateException("Expected AirBlock");
+    }
+
+    public static void storeItem(Item[] slots, int slot, Item item) {
+        if (slot != 0) slots[slot] = item;
+        else if (!(item instanceof AirItem)) throw new IllegalStateException("Expected AirItem");
+    }
+
     public static void checkBlockWrite(int slot) {
-        if (slot <= 0 || slot >= RuntimeSlots.BLOCK_LIMIT || (slot >= RuntimeSlots.BLOCK_COUNT && CURRENT.get() == null)) {
+        if (slot < 0 || slot >= RuntimeSlots.BLOCK_LIMIT || (slot >= RuntimeSlots.BLOCK_COUNT && CURRENT.get() == null)) {
             throw new IllegalArgumentException("Invalid block slot " + slot);
         }
         checkWrite(slot, Step.WRITE_BLOCK, Step.EXPECT_FORM);
@@ -178,6 +228,8 @@ public final class ConstructionContext {
     private static void checkWrite(int slot, Step expected, Step next) {
         RegistryBootstrap.checkNumericWrite(slot);
         var context = CURRENT.get();
+        if (slot == 0 && (context == null || !AIR.equals(context.name)))
+            throw new IllegalArgumentException("Slot zero is reserved for minecraft:air");
         if (context != null) {
             if ((expected == Step.WRITE_BLOCK ? context.slot : context.itemSlot) != slot) throw new IllegalStateException("Unexpected slot " + slot + " for " + context.name);
             context.advance(expected, next);

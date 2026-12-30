@@ -59,12 +59,6 @@ public final class DatapackBuiltinEntriesProvider implements DataProvider {
     }
 
     public DatapackBuiltinEntriesProvider(PackOutput output, CompletableFuture<HolderLookup.Provider> lookup,
-                                          RegistrySetBuilder builder, Set<String> namespaces) {
-        this(output, Objects.requireNonNull(lookup, "lookup").thenApply(base ->
-                builder == null ? base : builder.build().withFallback(base)), namespaces, null);
-    }
-
-    public DatapackBuiltinEntriesProvider(PackOutput output, CompletableFuture<HolderLookup.Provider> lookup,
                                           Set<String> namespaces, Set<ResourceKey<?>> onlyKeys) {
         this.output = Objects.requireNonNull(output, "output");
         this.lookup = Objects.requireNonNull(lookup, "lookup");
@@ -119,13 +113,13 @@ public final class DatapackBuiltinEntriesProvider implements DataProvider {
         return lookup.thenCompose(provider -> {
             // Auto-add lazy enchantment definitions if present in lookup and not explicitly added.
             if (!entries.containsKey(Registries.ENCHANTMENT_DEFINITION)
-                    && provider.lookupRegistry(Registries.ENCHANTMENT_DEFINITION).isPresent()) {
+                    && provider.lookup(Registries.ENCHANTMENT_DEFINITION).isPresent()) {
                 addEnchantments();
             }
             for (var key : conditions.keySet()) {
                 if (!entries.containsKey(key.registryKey()) || !namespaces.contains(key.identifier().getNamespace())
                         || (onlyKeys != null && !onlyKeys.contains(key))
-                        || !provider.registryOrThrow(key.registryKey()).containsKey(key.identifier()))
+                        || provider.lookupOrThrow(key.registryKey()).listElementIds().noneMatch(key::equals))
                     throw new IllegalArgumentException("No generated entry for conditions on " + key);
             }
             var ops = provider.jsonOps();
@@ -138,17 +132,18 @@ public final class DatapackBuiltinEntriesProvider implements DataProvider {
     private record Entry<T>(ResourceKey<Registry<T>> key, Codec<T> codec) {}
 
     private <T> void write(Entry<T> entry, HolderLookup.Provider provider, RegistryOps<com.google.gson.JsonElement> ops, CachedOutput sink, List<CompletableFuture<?>> tasks) {
-        var optional = provider.lookupRegistry(entry.key);
+        var optional = provider.lookup(entry.key);
         if (optional.isEmpty()) return;
         var registry = optional.get();
         var id = entry.key.identifier();
         String path = (id.getNamespace().equals("minecraft") ? "" : id.getNamespace() + "/") + id.getPath();
         var files = output.createPathProvider(PackOutput.Target.DATA_PACK, path);
-        for (var name : registry.keySet()) {
+        for (var holder : registry.listElements().toList()) {
+            var name = holder.key().identifier();
             if (!namespaces.contains(name.getNamespace())) continue;
             var entryKey = ResourceKey.create(entry.key, name);
             if (onlyKeys != null && !onlyKeys.contains(entryKey)) continue;
-            var json = entry.codec.encodeStart(ops, registry.getValueOrThrow(name))
+            var json = entry.codec.encodeStart(ops, holder.value())
                     .getOrThrow(error -> new IllegalArgumentException(entry.key + " [" + name + "]: " + error));
             var guards = conditions.getOrDefault(entryKey, List.of());
             var tracked = sink.withConditions(guards);

@@ -9,9 +9,15 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 
 public final class ClientRegistries {
+    public static final Identifier ROOT_REGISTRY_NAME = Identifier.withDefaultNamespace("client_root");
+
+    private static <T> ResourceKey<Registry<T>> createRegistryKey(String name) {
+        return ResourceKey.createRegistryKey(ROOT_REGISTRY_NAME, Identifier.withDefaultNamespace(name));
+    }
+
     public static final ResourceKey<Registry<ScreenConstructor<?, ?>>> MENU_SCREEN =
-            ResourceKey.createRegistryKey(Identifier.parse("minecraft:menu_screen"));
-    public static final ResourceKey<Registry<EntityRendererProvider<?>>> ENTITY_RENDERER = ResourceKey.createRegistryKey(Identifier.parse("minecraft:entity_renderer"));
-    public static final ResourceKey<Registry<BlockEntityRendererProvider<?>>> BLOCK_ENTITY_RENDERER = ResourceKey.createRegistryKey(Identifier.parse("minecraft:block_entity_renderer"));
-    public static final ResourceKey<Registry<ParticleProvider<?>>> PARTICLE_PROVIDER = ResourceKey.createRegistryKey(Identifier.parse("minecraft:particle_provider"));
+            createRegistryKey("menu_screen");
+    public static final ResourceKey<Registry<EntityRendererProvider<?>>> ENTITY_RENDERER = createRegistryKey("entity_renderer");
+    public static final ResourceKey<Registry<BlockEntityRendererProvider<?>>> BLOCK_ENTITY_RENDERER = createRegistryKey("block_entity_renderer");
+    public static final ResourceKey<Registry<ParticleProvider<?>>> PARTICLE_PROVIDER = createRegistryKey("particle_provider");
 }

@@ -5,6 +5,7 @@
 
 package net.neoforged.neoforge.common.crafting;
 
+import net.minecraft.network.VarInt;
 import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
 import java.io.ByteArrayInputStream;
@@ -17,7 +18,6 @@ import java.io.InputStream;
 import java.util.Optional;
 import java.util.function.Function;
 import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
@@ -68,7 +68,7 @@ public class IngredientCodecs {
     // Forward-only DataInput has no reader index. Replay only the consumed prefix in this case.
     private static RegistryFriendlyByteBuf replayHeader(RegistryFriendlyByteBuf source, int header) throws IOException {
         var bytes = new ByteArrayOutputStream(5);
-        ByteBufCodecs.writeVarInt(new DataOutputStream(bytes), header);
+        VarInt.write(new DataOutputStream(bytes), header);
         var prefix = new ByteArrayInputStream(bytes.toByteArray());
         var input = new InputStream() {
             @Override

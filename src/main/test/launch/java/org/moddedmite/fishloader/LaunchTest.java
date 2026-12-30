@@ -16,6 +16,38 @@ import static org.moddedmite.fishloader.GameProcess.*;
 
 class LaunchTest {
     @ParameterizedTest
+    @ValueSource(strings = {"client", "server"})
+    void dataRegistration(String side, @TempDir Path dir) throws Exception {
+        String mods = System.getProperty("probe.highwayRegistrationMod") + File.pathSeparator + System.getProperty("probe.eventPeer");
+        for (String kind : java.util.List.of("assets", "data")) {
+            String id = "only_" + kind;
+            Path root = dir.resolve(id);
+            Files.createDirectories(root.resolve(kind).resolve(id));
+            if (kind.equals("assets")) {
+                Files.writeString(root.resolve("pack.mcmeta"), """
+                        {"pack":{"description":"Asset fixture","min_format":104,"max_format":104}}
+                        """);
+                Files.writeString(root.resolve("assets/only_assets/sounds.json"), "{}");
+            } else {
+                Files.writeString(root.resolve("data/only_data/hidden.json"), "{}");
+            }
+            Files.writeString(root.resolve("fish.mod.json"), """
+                    {"schemaVersion":1,"id":"%s","version":"1.0.0"}
+                    """.formatted(id));
+            mods += File.pathSeparator + root;
+        }
+        run(dir, classpath(side), Map.of("minecraft.path", GAME, "fabric.addMods", mods,
+                "java.awt.headless", "true", "probe.datagen", "true"),
+                "smoke.HighwayProbe", side, "datagen").expect("DATA_REGISTRATION_VERIFIED " + side,
+                        side.equals("client") ? "CLIENT_REGISTRIES_VERIFIED" : "SERVER_REGISTRIES_VERIFIED");
+        if (Files.exists(dir.resolve("config"))) {
+            try (var files = Files.walk(dir.resolve("config"))) {
+                assertEquals(java.util.List.of(), files.filter(Files::isRegularFile).toList());
+            }
+        }
+    }
+
+    @ParameterizedTest
     @CsvSource({"client,true", "server,true", "client,false", "server,false"})
     void eventCoexistence(String side, boolean peerFirst, @TempDir Path dir) throws Exception {
         String highway = System.getProperty("probe.highwayMod");
@@ -34,7 +66,7 @@ class LaunchTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"duplicate,Duplicate registration", "cycle,Circular reference", "orphan,Missing block register"})
+    @CsvSource({"duplicate,Duplicate registration", "cycle,Circular reference", "orphan,Unbound dependency"})
     void registryConflict(String mode, String reason, @TempDir Path dir) throws Exception {
         String mods = System.getProperty("probe.highwayMod") + File.pathSeparator + System.getProperty("probe.eventPeer");
         run(dir, classpath("server"), Map.of("minecraft.path", GAME, "fabric.addMods", mods,
@@ -295,7 +327,7 @@ class LaunchTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"client,early", "server,early", "client,main", "server,main", "server,mapped", "client,conflict"})
+    @CsvSource({"client,early", "server,early", "client,main", "server,main", "server,mapped", "client,conflict", "server,orphan"})
     void highwayWithLegacy(String side, String order) throws Exception {
         Path dir = BUILD.resolve("smoke/highway").resolve(side + "-" + order);
         Path ids = Files.createDirectories(dir.resolve("config/id"));
@@ -334,6 +366,10 @@ class LaunchTest {
         var result = run(dir, classpath(side), Map.of("minecraft.path", GAME, "fish.debug.highway", "registries",
                 "fabric.addMods", System.getProperty("probe.highwayMod")),
                 "smoke.HighwayLegacyProbe", side, order);
+        if (order.equals("orphan")) {
+            result.expect("ORPHAN_ITEM_REJECTED");
+            return;
+        }
         if (order.equals("conflict")) {
             result.expect("Highway ignored legacy namespace");
             return;
@@ -349,7 +385,7 @@ class LaunchTest {
         String tiles = Files.readString(report.resolve("block_entity_type.json"));
         assertTrue(tiles.contains("example:copper_ore"));
         assertTrue(tiles.contains(order.equals("mapped") ? "compat:custom_storage" : "compat:old_storage"));
-        assertEquals(!order.equals("mapped"), Files.readString(report.resolve("unresolved.json")).contains("\"item/6000\""));
+        assertFalse(Files.readString(report.resolve("unresolved.json")).contains("\"item/"));
         assertFalse(Files.readString(report.resolve("aliases.json")).contains("\"item/6100\""));
     }
 

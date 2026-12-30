@@ -109,14 +109,14 @@ public final class EventProbe {
         var bus = net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
         var drops = new java.util.ArrayList<net.minecraft.ItemStack>();
         bus.post(new net.neoforged.neoforge.event.entity.player.ItemFishedEvent(null,null,rod,drops,1,1));
-        if (drops.size() != 1 || rod.getAllEnchantments().get(treasure) != 1) throw new AssertionError("Treasure");
+        if (drops.size() != 1 || rod.getAllEnchantments(BuiltInRegistries.ENCHANTMENT).getLevel(BuiltInRegistries.ENCHANTMENT.wrapAsHolder(treasure)) != 1) throw new AssertionError("Treasure");
         var input = new net.minecraft.world.item.crafting.BrewingRecipe.Input(new net.minecraft.ItemStack(Item.potion,1,0),drops.getFirst());
         var brew = resources.getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.BrewingRecipe.TYPE,input,null)
                 .orElseThrow().value();
         var repair = bus.post(new net.neoforged.neoforge.event.AnvilUpdateEvent(null,rod.copy(),brew.assemble(input),
                 "",null,null,0,null));
         if (repair.getOutput() == null || repair.getOutput().getItemDamage() != 0 || rod.getItemDamage() != 1
-                || repair.getOutput().getEnchantmentLevel(treasure) != 1 || repair.getMaterialCost() != 1
+                || repair.getOutput().getEnchantmentLevel(BuiltInRegistries.ENCHANTMENT.wrapAsHolder(treasure)) != 1 || repair.getMaterialCost() != 1
                 || repair.getRemainder().getItem() != Item.glassBottle) throw new AssertionError("Rod repair");
         var tanks=new FluidStacksResourceHandler(1,1000);
         var cells=new ItemStacksResourceHandler(1);
@@ -210,7 +210,7 @@ public final class EventProbe {
         try {
             CHIP.get();
             throw new AssertionError("Early read");
-        } catch (IllegalStateException expected) {
+        } catch (NullPointerException expected) {
             if (!expected.getMessage().contains("deferred_chip")) throw expected;
         }
         var codecs = DeferredRegister.create(net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.CONDITION_CODECS, "example");
@@ -547,7 +547,7 @@ public final class EventProbe {
             expected.add(key.identifier().toString());
         if (org.moddedmite.fishloader.api.Loader.getInstance().getEnvironmentType() == net.fabricmc.api.EnvType.CLIENT)
             expected.addAll(java.util.Set.of("minecraft:menu_screen", "minecraft:entity_renderer",
-                    "minecraft:block_entity_renderer", "minecraft:particle_provider", "fish:unbaked_model_loader"));
+                    "minecraft:block_entity_renderer", "minecraft:particle_provider", "fish:unbaked_model_loader", "example:visual"));
         var extra = new java.util.TreeSet<>(observedRegistries);
         extra.removeAll(expected);
         expected.removeAll(observedRegistries);

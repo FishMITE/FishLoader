@@ -45,7 +45,7 @@ public final class EntityBindings {
     static void bindBlocks(BlockEntityType<?> type) {
         for (var block : type.getValidBlocks()) {
             if (BY_BLOCK.putIfAbsent(block, type) != null) {
-                throw new IllegalStateException("Duplicate block entity for " + BLOCK.getKey(block));
+                throw new IllegalStateException("Duplicate block entity for " + BLOCK.getKeyOrNull(block));
             }
         }
     }
@@ -143,10 +143,10 @@ public final class EntityBindings {
         validate(type.implementation(), type.key().identifier().toString(),
                 TileEntityAccessor.names(), TileEntityAccessor.classes());
         for (var block : type.getValidBlocks()) {
-            if (BLOCK.getKey(block) == null) throw new IllegalArgumentException("Unregistered block for " + type.key());
+            if (BLOCK.getKeyOrNull(block) == null) throw new IllegalArgumentException("Unregistered block for " + type.key());
             var existing = BY_BLOCK.get(block);
             if (existing != null) {
-                throw new IllegalArgumentException(BLOCK.getKey(block) + " already bound to " + existing.key());
+                throw new IllegalArgumentException(BLOCK.getKeyOrNull(block) + " already bound to " + existing.key());
             }
         }
     }

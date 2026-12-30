@@ -54,9 +54,9 @@ public abstract class DataMapProvider implements DataProvider {
             var conditions = new ArrayList<>(file.conditions());
             conditions.addAll(entry.orElseThrow().conditions());
             var id = target.map(TagKey::location, ResourceKey::identifier);
-            if (target.right().isPresent() && lookup.lookupRegistry(type.registryKey())
-                    .map(r -> r.containsKey(id)).orElse(false)) return;
-            cache.withConditions(conditions).registry(type.id(), "values", folder, id, target.left().isPresent(), false);
+            if (target.right().isPresent() && lookup.lookup(type.registryKey())
+                    .map(r -> r.get(ResourceKey.create(type.registryKey(), id)).isPresent()).orElse(false)) return;
+            cache.withConditions(conditions).registry(type.id(), "values", registry.toShortString(), id, target.left().isPresent(), false);
         });
         var json = DataMapFile.codec(type.registryKey(), type).encodeStart(lookup.jsonOps(), file.carrier())
                 .getOrThrow(error -> new IllegalArgumentException(path + ": " + error));

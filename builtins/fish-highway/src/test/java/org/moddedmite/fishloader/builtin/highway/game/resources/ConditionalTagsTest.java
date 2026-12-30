@@ -49,20 +49,20 @@ class ConditionalTagsTest {
         second.freeze();
         var secondKey = TagKey.create(second.key(), key.location());
         var output = new PackOutput(root.resolve("generated")).withModId("demo");
-        var generator = new DataGenerator(output);
-        generator.addProvider("demo", new TagsProvider<String>(output, registry.key(),
+        var generator = new DataGenerator.Uncached(output.getOutputFolder(), "demo");
+        generator.getPackGenerator(true, "demo").addProvider(pack -> new TagsProvider<String>(output, registry.key(),
                 CompletableFuture.completedFuture(HolderLookup.Provider.create(registry))) {
             @Override protected void addTags(HolderLookup.Provider lookup) {
                 tag(key).add(net.minecraft.resources.ResourceKey.create(registryKey, Identifier.parse("demo:fire")));
             }
         });
-        generator.addProvider("demo", new TagsProvider<String>(output, second.key(),
+        generator.getPackGenerator(true, "demo").addProvider(pack -> new TagsProvider<String>(output, second.key(),
                 CompletableFuture.completedFuture(HolderLookup.Provider.create(second))) {
             @Override protected void addTags(HolderLookup.Provider lookup) {
                 tag(secondKey).add(ResourceKey.create(registryKey, Identifier.parse("demo:ice")));
             }
         });
-        generator.run(false);
+        generator.run();
         var data = root.resolve("generated/data");
         assertTrue(Files.isRegularFile(data.resolve("demo/tags/example/magic/basic.json")));
         var resources = HighwayResourceManager.read(java.util.Map.of("demo", List.of(data)), List.of(), null);

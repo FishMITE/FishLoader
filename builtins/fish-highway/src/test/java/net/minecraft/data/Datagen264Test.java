@@ -21,6 +21,11 @@ import net.minecraft.core.registries.codec.RegistryFixedCodec;
 import net.minecraft.data.metadata.PackMetadataGenerator;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.packs.OverlayMetadataSection;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.metadata.MetadataSectionType;
+import net.minecraft.server.packs.metadata.pack.PackFormat;
+import net.minecraft.util.InclusiveRange;
 import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.clock.WorldClock;
 import net.minecraft.world.damagesource.DamageType;
@@ -79,22 +84,21 @@ class Datagen264Test {
 
         var lookup = state.build();
         var out = new PackOutput(dir.resolve("out")).withModId("demo");
-        var gen = new DataGenerator(out);
-        gen.addProvider("demo/server", state.createProvider("demo", out, CompletableFuture.completedFuture(lookup)));
-        gen.run(false);
-        gen.run(true);
+        var gen = new DataGenerator.Uncached(out.getOutputFolder(), "demo");
+        gen.getPackGenerator(true, "demo/server").addProvider(pack -> state.createProvider("demo", out, CompletableFuture.completedFuture(lookup)));
+        gen.run();
 
-        assertTrue(Files.exists(out.root().resolve("data/demo/demo/notes/a.json")));
-        assertTrue(Files.exists(out.root().resolve("data/demo/demo/notes/b.json")));
-        assertTrue(Files.exists(out.root().resolve("data/demo/world_clock/day.json")));
-        assertTrue(Files.exists(out.root().resolve("data/demo/timeline/sun.json")));
-        assertTrue(Files.exists(out.root().resolve("data/demo/dimension_type/sky.json")));
-        assertTrue(Files.exists(out.root().resolve("data/demo/damage_type/frost.json")));
-        assertTrue(Files.exists(out.root().resolve("data/demo/fish/biome_modifier/edit.json")));
-        var timelineJson = JsonParser.parseString(Files.readString(out.root().resolve("data/demo/timeline/sun.json"))).getAsJsonObject();
+        assertTrue(Files.exists(out.getOutputFolder().resolve("data/demo/demo/notes/a.json")));
+        assertTrue(Files.exists(out.getOutputFolder().resolve("data/demo/demo/notes/b.json")));
+        assertTrue(Files.exists(out.getOutputFolder().resolve("data/demo/world_clock/day.json")));
+        assertTrue(Files.exists(out.getOutputFolder().resolve("data/demo/timeline/sun.json")));
+        assertTrue(Files.exists(out.getOutputFolder().resolve("data/demo/dimension_type/sky.json")));
+        assertTrue(Files.exists(out.getOutputFolder().resolve("data/demo/damage_type/frost.json")));
+        assertTrue(Files.exists(out.getOutputFolder().resolve("data/demo/fish/biome_modifier/edit.json")));
+        var timelineJson = JsonParser.parseString(Files.readString(out.getOutputFolder().resolve("data/demo/timeline/sun.json"))).getAsJsonObject();
         assertEquals("demo:day", timelineJson.get("clock").getAsString());
         assertTrue(timelineJson.getAsJsonObject("tracks").has("minecraft:visual/sun_angle"));
-        var dmgJson = JsonParser.parseString(Files.readString(out.root().resolve("data/demo/damage_type/frost.json"))).getAsJsonObject();
+        var dmgJson = JsonParser.parseString(Files.readString(out.getOutputFolder().resolve("data/demo/damage_type/frost.json"))).getAsJsonObject();
         assertTrue(dmgJson.has("fish:conditions"));
     }
 
@@ -112,15 +116,17 @@ class Datagen264Test {
                         .build()));
         var lookup = state.build();
         var out = new PackOutput(dir.resolve("bad-dim")).withModId("demo");
-        var gen = new DataGenerator(out);
-        gen.addProvider("demo/server", state.createProvider("demo", out, CompletableFuture.completedFuture(lookup)));
-        var err = assertThrows(IllegalStateException.class, () -> gen.run(false));
+        var gen = new org.moddedmite.fishloader.builtin.highway.game.datagen.DataMain(out.getOutputFolder(),
+                new net.neoforged.neoforge.common.data.ExistingFileHelper(List.of()), false);
+        gen.getPackGenerator(true, "demo/server").addProvider(pack -> state.createProvider("demo", out, CompletableFuture.completedFuture(lookup)));
+        var err = assertThrows(IllegalStateException.class, () -> gen.run());
         assertTrue(err.getMessage().contains("$.default_clock"), err.getMessage());
         assertTrue(err.getMessage().contains("$.timelines[0]"), err.getMessage());
     }
 
     @Test void subpackInheritsParentAndWritesOnlyOwnEntriesWithPackMetadata() throws IOException {
         var clockKey = ResourceKey.create(Registries.WORLD_CLOCK, Identifier.parse("demo:main_clock"));
+        var subClockKey = ResourceKey.create(Registries.WORLD_CLOCK, Identifier.parse("demo:sub_clock"));
         var subTimelineKey = ResourceKey.create(Registries.TIMELINE, Identifier.parse("demo:sub_tl"));
 
         var mainState = new RegistryGathererState();
@@ -128,32 +134,43 @@ class Datagen264Test {
         var mainLookup = mainState.build();
 
         var rootOut = new PackOutput(dir.resolve("subpack-root")).withModId("demo");
-        var gen = new DataGenerator(rootOut);
-        gen.addProvider("demo/server", mainState.createProvider("demo", rootOut, CompletableFuture.completedFuture(mainLookup)));
+        var gen = new DataGenerator.Uncached(rootOut.getOutputFolder(), "demo");
+        gen.getPackGenerator(true, "demo/server").addProvider(pack -> mainState.createProvider("demo", rootOut, CompletableFuture.completedFuture(mainLookup)));
 
-        var event = new GatherDataEvent.Server(gen, "demo", rootOut, mainLookup, false);
-        var sub = event.subpack("data/demo/datapacks/extra", gatherer ->
-                gatherer.add(Registries.TIMELINE, ctx -> ctx.register(subTimelineKey,
-                        Timeline.builder(ctx.lookup(Registries.WORLD_CLOCK).getOrThrow(clockKey)).build())));
-        sub.addProvider(out -> PackMetadataGenerator.forFeaturePack(out, "Extra pack", 48)
-                .addOverlay("overlay_50", 50, 60));
+        org.moddedmite.fishloader.api.event.ModEvents.initialize(List.of("demo"));
+        try (var config = new net.neoforged.neoforge.data.event.DataGeneratorConfig(Set.of("demo"),
+                rootOut.getOutputFolder(), List.of(), CompletableFuture.completedFuture(mainLookup),
+                false, false, false, true, gen, List.of(), sink -> {})) {
+            var event = new GatherDataEvent.Server(new net.neoforged.fml.ModContainer("demo"), gen, "demo", rootOut, config);
+            var sub = event.subpack("data/demo/datapacks/extra", gatherer ->
+                    gatherer.add(Registries.WORLD_CLOCK, ctx -> ctx.register(subClockKey, new WorldClock()))
+                            .add(Registries.TIMELINE, ctx -> ctx.register(subTimelineKey,
+                            Timeline.builder(ctx.lookup(Registries.WORLD_CLOCK).getOrThrow(clockKey)).build())));
+            var versions = new MetadataSectionType<>("pack", PackFormat.packCodec(PackType.SERVER_DATA).codec());
+            var range = PackFormat.of(129).minorRange();
+            var overlays = new OverlayMetadataSection(List.of(new OverlayMetadataSection.OverlayEntry(range, "overlay_129")));
+            sub.addProvider(out -> new PackMetadataGenerator(out).add(versions, range)
+                    .add(OverlayMetadataSection.SERVER_TYPE, overlays));
 
-        // Subpack lookup sees both main and subpack entries.
-        var merged = sub.registries().join();
-        assertTrue(merged.registryOrThrow(Registries.WORLD_CLOCK).containsKey(clockKey.identifier()));
-        assertTrue(merged.registryOrThrow(Registries.TIMELINE).containsKey(subTimelineKey.identifier()));
+            // Subpack lookup sees both main and subpack entries.
+            var merged = sub.registries().join();
+            assertTrue(merged.lookupOrThrow(Registries.WORLD_CLOCK).get(clockKey).isPresent());
+            assertTrue(merged.lookupOrThrow(Registries.WORLD_CLOCK).get(subClockKey).isPresent());
+            assertTrue(mainLookup.lookupOrThrow(Registries.WORLD_CLOCK).get(subClockKey).isEmpty());
+            assertTrue(merged.lookupOrThrow(Registries.TIMELINE).get(subTimelineKey).isPresent());
 
-        gen.run(false);
-        gen.run(true);
+            gen.run();
 
-        Path subRoot = rootOut.root().resolve("data/demo/datapacks/extra");
-        assertTrue(Files.exists(rootOut.root().resolve("data/demo/world_clock/main_clock.json")));
-        assertTrue(Files.exists(subRoot.resolve("data/demo/timeline/sub_tl.json")));
-        assertFalse(Files.exists(subRoot.resolve("data/demo/world_clock/main_clock.json")));
-        var mcmeta = JsonParser.parseString(Files.readString(subRoot.resolve("pack.mcmeta"))).getAsJsonObject();
-        assertEquals(48, mcmeta.getAsJsonObject("pack").get("pack_format").getAsInt());
-        assertEquals("overlay_50", mcmeta.getAsJsonObject("overlays").getAsJsonArray("entries")
-                .get(0).getAsJsonObject().get("directory").getAsString());
+            Path subRoot = rootOut.getOutputFolder().resolve("data/demo/datapacks/extra");
+            assertTrue(Files.exists(rootOut.getOutputFolder().resolve("data/demo/world_clock/main_clock.json")));
+            assertTrue(Files.exists(subRoot.resolve("data/demo/timeline/sub_tl.json")));
+            assertTrue(Files.exists(subRoot.resolve("data/demo/world_clock/sub_clock.json")));
+            assertFalse(Files.exists(subRoot.resolve("data/demo/world_clock/main_clock.json")));
+            var mcmeta = JsonParser.parseString(Files.readString(subRoot.resolve("pack.mcmeta"))).getAsJsonObject();
+            var ops = com.mojang.serialization.JsonOps.INSTANCE;
+            assertEquals(range, versions.codec().parse(ops, mcmeta.get("pack")).getOrThrow());
+            assertEquals(overlays, OverlayMetadataSection.SERVER_TYPE.codec().parse(ops, mcmeta.get("overlays")).getOrThrow());
+        }
     }
 
     @Test void jsonCodecProviderEncodesHoldersConditionsAndRejectsDuplicates() throws IOException {
@@ -167,8 +184,8 @@ class Datagen264Test {
         var lookup = state.build();
 
         var out = new PackOutput(dir.resolve("codec")).withModId("demo");
-        var gen = new DataGenerator(out);
-        gen.addProvider("demo/server", new JsonCodecProvider<>(out, PackOutput.Target.DATA_PACK, "refs", refCodec,
+        var gen = new DataGenerator.Uncached(out.getOutputFolder(), "demo");
+        gen.getPackGenerator(true, "demo/server").addProvider(pack -> new JsonCodecProvider<>(pack, PackOutput.Target.DATA_PACK, "refs", refCodec,
                 CompletableFuture.completedFuture(lookup)) {
             @Override
             protected void gather() {
@@ -178,17 +195,16 @@ class Datagen264Test {
                         .addCondition(NeoForgeConditions.always()));
             }
         });
-        gen.run(false);
-        gen.run(true);
+        gen.run();
 
-        var plain = JsonParser.parseString(Files.readString(out.root().resolve("data/demo/refs/plain.json"))).getAsJsonObject();
+        var plain = JsonParser.parseString(Files.readString(out.getOutputFolder().resolve("data/demo/refs/plain.json"))).getAsJsonObject();
         assertEquals("demo:one", plain.get("target").getAsString());
-        var guarded = JsonParser.parseString(Files.readString(out.root().resolve("data/demo/refs/guarded.json"))).getAsJsonObject();
+        var guarded = JsonParser.parseString(Files.readString(out.getOutputFolder().resolve("data/demo/refs/guarded.json"))).getAsJsonObject();
         assertTrue(guarded.has("fish:conditions"));
         assertEquals("demo:one", guarded.get("target").getAsString());
 
-        var dupGen = new DataGenerator(new PackOutput(dir.resolve("codec-dup")).withModId("demo"));
-        dupGen.addProvider("demo/server", new JsonCodecProvider<>(out, PackOutput.Target.DATA_PACK, "refs", Codec.INT,
+        var dupGen = new DataGenerator.Uncached(dir.resolve("codec-dup"), "demo");
+        dupGen.getPackGenerator(true, "demo/server").addProvider(pack -> new JsonCodecProvider<>(pack, PackOutput.Target.DATA_PACK, "refs", Codec.INT,
                 CompletableFuture.completedFuture(HolderLookup.Provider.EMPTY)) {
             @Override
             protected void gather() {
@@ -196,13 +212,14 @@ class Datagen264Test {
                 unconditional(Identifier.parse("demo:same"), 2);
             }
         });
-        assertThrows(IllegalArgumentException.class, () -> dupGen.run(false));
+        assertInstanceOf(IllegalArgumentException.class, assertThrows(java.util.concurrent.CompletionException.class, dupGen::run).getCause());
     }
 
     @Test void dxHelpersForLanguageSoundAndBlockModels() throws IOException {
         var out = new PackOutput(dir.resolve("dx")).withModId("demo");
-        var gen = new DataGenerator(out, new net.neoforged.neoforge.common.data.ExistingFileHelper(List.of(out.root())));
-        gen.getExistingFileHelper().dependencyList(Files.writeString(dir.resolve("deps"),
+        var files = new net.neoforged.neoforge.common.data.ExistingFileHelper(List.of(out.getOutputFolder()));
+        var gen = new org.moddedmite.fishloader.builtin.highway.game.datagen.DataMain(out.getOutputFolder(), files, false);
+        files.dependencyList(Files.writeString(dir.resolve("deps"),
                 "block demo:pillar\nblock demo:flower\nblock demo:furnace\nblock demo:slab\nblock demo:stairs\n"
                         + "item demo:pillar\nitem demo:flower\nitem demo:furnace\nitem demo:slab\nitem demo:stairs\n"));
         // Seed placeholder textures & sound files inside out root so ExistingFileHelper passes.
@@ -214,11 +231,11 @@ class Datagen264Test {
                 "assets/demo/textures/block/front.png",
                 "assets/demo/textures/block/flower.png",
                 "assets/demo/sounds/chime.ogg")) {
-            Path p = out.root().resolve(rel);
+            Path p = out.getOutputFolder().resolve(rel);
             Files.createDirectories(p.getParent());
             Files.write(p, new byte[]{1});
         }
-        gen.addProvider("demo/client", new LanguageProvider(out, "en_us") {
+        gen.getPackGenerator(true, "demo/client").addProvider(pack -> new LanguageProvider(out, "en_us") {
             @Override
             protected void addTranslations() {
                 addBlock(Identifier.parse("demo:pillar"), "Pillar");
@@ -233,15 +250,15 @@ class Datagen264Test {
                 addConfigCategory("demo.drive", "Motor", "Edit", "Settings");
             }
         });
-        gen.addProvider("demo/client", new SoundDefinitionsProvider(out, gen.getExistingFileHelper()) {
+        gen.getPackGenerator(true, "demo/client").addProvider(pack -> new SoundDefinitionsProvider(out) {
             @Override
-            protected void registerSounds() {
+            public void registerSounds() {
                 add("chime", SoundDefinition.definition()
                         .subtitle("subtitles.demo.chime")
                         .with(SoundDefinition.sound(Identifier.parse("demo:chime")).weight(3).volume(0.7f).pitch(1.2f)));
             }
         });
-        gen.addProvider("demo/client", new ModelProvider(out) {
+        gen.getPackGenerator(true, "demo/client").addProvider(pack -> new ModelProvider(out) {
             @Override
             protected void registerModels(BlockModelGenerators blocks, ItemModelGenerators items) {
                 var end = Identifier.parse("demo:block/end");
@@ -256,24 +273,23 @@ class Datagen264Test {
                 blocks.createStairs(Identifier.parse("demo:stairs"), bottom, top, side);
             }
         });
-        gen.run(false);
-        gen.run(true);
+        gen.run();
 
-        var lang = JsonParser.parseString(Files.readString(out.root().resolve("assets/demo/lang/en_us.json"))).getAsJsonObject();
+        var lang = JsonParser.parseString(Files.readString(out.getOutputFolder().resolve("assets/demo/lang/en_us.json"))).getAsJsonObject();
         assertEquals("Pillar", lang.get("block.demo.pillar").getAsString());
         assertEquals("Sky", lang.get("dimension.demo.sky").getAsString());
         assertEquals("Chime", lang.get("subtitles.demo.chime").getAsString());
         assertEquals("Axes", lang.get("tag.item.demo.tools.axes").getAsString());
         assertEquals("Settings", lang.get("demo.drive.tooltip").getAsString());
 
-        var sounds = JsonParser.parseString(Files.readString(out.root().resolve("assets/demo/sounds.json"))).getAsJsonObject();
+        var sounds = JsonParser.parseString(Files.readString(out.getOutputFolder().resolve("assets/demo/sounds.json"))).getAsJsonObject();
         assertEquals(3, sounds.getAsJsonObject("chime").getAsJsonArray("sounds").get(0).getAsJsonObject().get("weight").getAsInt());
 
-        var pillarState = JsonParser.parseString(Files.readString(out.root().resolve("assets/demo/blockstates/pillar.json"))).getAsJsonObject();
+        var pillarState = JsonParser.parseString(Files.readString(out.getOutputFolder().resolve("assets/demo/blockstates/pillar.json"))).getAsJsonObject();
         assertEquals(90, pillarState.getAsJsonObject("variants").getAsJsonObject("axis=x").get("x").getAsInt());
         assertEquals(90, pillarState.getAsJsonObject("variants").getAsJsonObject("axis=x").get("y").getAsInt());
 
-        var stairsState = JsonParser.parseString(Files.readString(out.root().resolve("assets/demo/blockstates/stairs.json"))).getAsJsonObject();
+        var stairsState = JsonParser.parseString(Files.readString(out.getOutputFolder().resolve("assets/demo/blockstates/stairs.json"))).getAsJsonObject();
         var topNorth = stairsState.getAsJsonObject("variants").getAsJsonObject("facing=north,half=top,shape=straight");
         assertEquals(180, topNorth.get("x").getAsInt());
         assertEquals(270, topNorth.get("y").getAsInt());

@@ -331,6 +331,8 @@ public final class DataComponents {
     public static DataComponentMap defaults(Item item, DataComponentMap declared) {
         var builder = DataComponentMap.builder()
                 .set(REPAIR_COST, !item.isChainMail() && item.hasRepairCost() ? item.getRepairCost() : 0).set(ENCHANTMENTS, ItemEnchantments.EMPTY);
+        if (item == Item.enchantedBook)
+            builder.set(STORED_ENCHANTMENTS, ItemEnchantments.EMPTY).set(ENCHANTMENT_GLINT_OVERRIDE, true);
         if (item instanceof net.minecraft.ItemArmor armor)
             builder.set(EQUIPPABLE, new Equippable(EquipmentSlot.fromArmorType(armor.armorType)));
         else if (item == Item.skull || net.minecraft.Block.pumpkin != null && item.itemID == net.minecraft.Block.pumpkin.blockID)
@@ -370,7 +372,7 @@ public final class DataComponents {
                         Math.max(0, item.getSugarContent()), Math.max(0, item.getInsulinResponse())));
             }
             var remainder = item.getItemProducedOnItemUseFinish();
-            if (remainder != null && BuiltInRegistries.ITEM.getKey(remainder) != null)
+            if (remainder != null && BuiltInRegistries.ITEM.getKeyOrNull(remainder) != null)
                 builder.set(USE_REMAINDER, new UseRemainder(BuiltInRegistries.ITEM.getKey(remainder)));
         }
         int burn = item.getBurnTime(sample);
@@ -389,7 +391,7 @@ public final class DataComponents {
             throw new IllegalArgumentException("Cannot combine inventory and pending loot");
         int color = map.getOrDefault(DYED_COLOR, 0);
         if (color < 0 || color > 0xffffff) throw new IllegalArgumentException("Invalid color");
-        if (map.has(USE_REMAINDER) && BuiltInRegistries.ITEM.getValue(map.get(USE_REMAINDER).id()) == null)
+        if (map.has(USE_REMAINDER) && BuiltInRegistries.ITEM.getOptional(map.get(USE_REMAINDER).id()).isEmpty())
             throw new IllegalArgumentException("Unknown use remainder " + map.get(USE_REMAINDER));
         if (item instanceof net.minecraft.ItemMap && map.has(MiteDataComponents.SUBTYPE))
             throw new IllegalArgumentException("Map subtype is represented by map_id");

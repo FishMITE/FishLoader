@@ -38,32 +38,34 @@ class ContentProviderTest {
         var json = new com.google.gson.JsonObject();
         var conditions = List.of(NeoForgeConditions.modLoaded("absent"),
                 NeoForgeConditions.itemRegistered("absent:copper"));
-        ICondition.writeConditions(new RegistrySetBuilder().build(), json, conditions);
+        ICondition.writeConditions(new RegistrySetBuilder().build(HolderLookup.Provider.EMPTY), json, conditions);
         assertEquals(conditions, ICondition.LIST_CODEC.parse(JsonOps.INSTANCE, json.get("fish:conditions")).getOrThrow());
         assertFalse(ICondition.conditionsMatched(JsonOps.INSTANCE, json));
     }
 
     @Test void localesAndDuplicateKeys() throws Exception {
-        var generator = new DataGenerator(new PackOutput(root.resolve("gen")));
+        var generator = new DataGenerator.Uncached(root.resolve("gen"), "test");
         for (var language : List.of("zh_CN", "en_US")) {
-            generator.addProvider("client", new LanguageProvider(generator.getPackOutput(), "test", language) {
+            generator.getPackGenerator(true, "client").addProvider(pack -> new LanguageProvider(pack, "test", language) {
                 protected void addTranslations() { add("key", "名称 %1$s"); }
             });
         }
-        generator.run(false);
-        generator.run(true);
+        generator.run();
         assertTrue(Files.readString(root.resolve("gen/assets/test/lang/zh_cn.json")).contains("名称 %1$s"));
-        generator.addProvider("client", new LanguageProvider(generator.getPackOutput(), "test", "fr_fr") {
+        generator.getPackGenerator(true, "client").addProvider(pack -> new LanguageProvider(pack, "test", "fr_fr") {
             protected void addTranslations() { add("dup", "1"); add("dup", "2"); }
         });
-        assertThrows(IllegalArgumentException.class, () -> generator.run(false));
+        assertThrows(IllegalArgumentException.class, () -> generator.run());
         assertFalse(Files.exists(root.resolve("gen/assets/test/lang/fr_fr.json")));
     }
 
     @Test void pairedTags() throws Exception {
-        var generator = new DataGenerator(new PackOutput(root.resolve("gen")));
-        var lookup = CompletableFuture.completedFuture(HolderLookup.Provider.create(
-                new MappedRegistry<>(Registries.BLOCK).freeze(), new MappedRegistry<>(Registries.ITEM).freeze()));
+        var generator = new DataGenerator.Uncached(root.resolve("gen"), "test");
+        var blocks = new MappedRegistry<>(Registries.BLOCK);
+        var items = new MappedRegistry<>(Registries.ITEM);
+        blocks.createRegistrationLookup().getOrThrow(ResourceKey.create(Registries.BLOCK, a));
+        items.createRegistrationLookup().getOrThrow(ResourceKey.create(Registries.ITEM, b));
+        var lookup = CompletableFuture.completedFuture(HolderLookup.Provider.create(blocks, items));
         var pair = BlockItemTagId.create(a, b);
         class Shared extends BlockItemTagsProvider {
             Shared(java.util.function.Function<BlockItemTagId, CombinedAppender> tags) { super(tags); }
@@ -71,18 +73,17 @@ class ContentProviderTest {
                 tag(pair).replace(true).add(BlockItemId.create(a, b)).addOptionalTag(BlockItemTagId.create(b, a));
             }
         }
-        generator.addProvider("server", new BlockTagsProvider(generator.getPackOutput(), lookup) {
+        generator.getPackGenerator(true, "server").addProvider(pack -> new BlockTagsProvider(pack, lookup) {
             protected void addTags(HolderLookup.Provider registries) {
                 new Shared(id -> BlockItemTagsProvider.wrapForBlocks(tag(id.block()))).run();
             }
         });
-        generator.addProvider("server", new ItemTagsProvider(generator.getPackOutput(), lookup) {
+        generator.getPackGenerator(true, "server").addProvider(pack -> new ItemTagsProvider(pack, lookup) {
             protected void addTags(HolderLookup.Provider registries) {
                 new Shared(id -> BlockItemTagsProvider.wrapForItems(tag(id.item()))).run();
             }
         });
-        generator.run(false);
-        generator.run(true);
+        generator.run();
         var tags = root.resolve("gen/data/test/tags");
         var item = TagFile.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(Files.readString(tags.resolve("item/b.json")))).getOrThrow();
         assertEquals(List.of(b.toString(), "#" + a + "?"), item.entries().stream().map(TagEntry::toString).toList());
@@ -117,14 +118,14 @@ class ContentProviderTest {
                 .removeComponent(Identifier.parse("minecraft:lore")).build();
         var encoded = RecipeDefinition.CODEC.encodeStart(JsonOps.INSTANCE, large).getOrThrow();
         assertEquals(large, RecipeDefinition.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow());
-        var generator = new DataGenerator(new PackOutput(root.resolve("gen")));
-        generator.addProvider("server", new RecipeProvider(generator.getPackOutput()) {
+        var generator = new DataGenerator.Uncached(root.resolve("gen"), "test");
+        generator.getPackGenerator(true, "server").addProvider(pack -> new RecipeProvider(pack) {
             protected void buildRecipes(RecipeOutput output) {
                 SimpleCookingRecipeBuilder.smelting(a,b).save(output, a);
                 ShapelessRecipeBuilder.shapeless(b).requires(a).save(output, a);
             }
         });
-        assertThrows(IllegalArgumentException.class, () -> generator.run(false));
+        assertThrows(IllegalArgumentException.class, () -> generator.run());
         assertFalse(Files.exists(root.resolve("gen/data/test/recipe/a.json")));
     }
 
@@ -135,14 +136,14 @@ class ContentProviderTest {
         assertThrows(IllegalArgumentException.class, () -> ShapedRecipeBuilder.shaped(a).pattern("X").build());
         assertThrows(IllegalArgumentException.class, () -> ShapedRecipeBuilder.shaped(a).define('X', b).define('X', a));
         assertThrows(IllegalArgumentException.class, () -> ShapelessRecipeBuilder.shapeless(b,0).requires(a).build());
-        var generator = new DataGenerator(new PackOutput(root.resolve("gen")));
-        generator.addProvider("server", new RecipeProvider(generator.getPackOutput()) {
+        var generator = new DataGenerator.Uncached(root.resolve("gen"), "test");
+        generator.getPackGenerator(true, "server").addProvider(pack -> new RecipeProvider(pack) {
             protected void buildRecipes(RecipeOutput output) {
                 output.accept(a, recipe);
                 output.accept(a, recipe);
             }
         });
-        assertThrows(IllegalArgumentException.class, () -> generator.run(false));
+        assertThrows(IllegalArgumentException.class, () -> generator.run());
         assertFalse(Files.exists(root.resolve("gen/data/test/recipe/a.json")));
     }
 
@@ -188,9 +189,9 @@ class ContentProviderTest {
 
     @Test void scopedComponentResultRetainsLookup() {
         ResourceKey<Registry<String>> registry = ResourceKey.createRegistryKey(a);
-        var lookup = new RegistrySetBuilder().add(registry, ctx -> ctx.register(ResourceKey.create(registry, b), "v")).build();
+        var lookup = new RegistrySetBuilder().add(registry, ctx -> ctx.register(ResourceKey.create(registry, b), "v")).build(HolderLookup.Provider.EMPTY);
         var codec = net.minecraft.core.registries.codec.RegistryFixedCodec.create(registry);
-        var holder = lookup.registryOrThrow(registry).get(b).orElseThrow();
+        var holder = lookup.lookupOrThrow(registry).getOrThrow(ResourceKey.create(registry, b));
         var data = new ComponentData(lookup).set(a, codec, holder);
         var result = ShapelessRecipeBuilder.shapeless(b).requires(a).components(data).build().output();
         assertSame(holder, result.components().get(a.toString()).read(codec).getOrThrow());

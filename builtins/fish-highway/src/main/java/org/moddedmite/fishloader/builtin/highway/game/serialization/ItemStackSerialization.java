@@ -41,13 +41,14 @@ public final class ItemStackSerialization {
 
     private static boolean matches(int slot, Item item) {
         // A secondary slot may point to the primary object, but cannot replace a registered entry.
-        Item registered = ITEM.byId(slot);
-        return (registered == null || registered == item) && canonical(item);
+        var registered = ITEM.get(slot);
+        return (registered.isEmpty() || registered.get().value() == item) && canonical(item);
     }
 
     private static boolean canonical(Item item) {
-        int slot = ITEM.getId(item);
-        return slot >= 0 && slot == item.itemID && slot < Item.itemsList.length && Item.itemsList[slot] == item;
+        int slot = item.itemID;
+        return slot >= 0 && slot < Item.itemsList.length && Item.itemsList[slot] == item
+                && ITEM.get(slot).orElse(null) == item.builtInRegistryHolder();
     }
 
     public static int readId(NBTTagCompound tag) {
@@ -91,9 +92,10 @@ public final class ItemStackSerialization {
     public static void requireWorldReady() {
         if (!BuiltInRegistries.isFrozen()) throw new IllegalStateException("Item registry is not frozen");
         var missing = new ArrayList<Integer>();
-        for (int slot = 0; slot < Item.itemsList.length; slot++) {
+        if (Item.itemsList[0] != null || ITEM.get(0).orElse(null) != net.minecraft.Items.AIR.builtInRegistryHolder()) missing.add(0);
+        for (int slot = 1; slot < Item.itemsList.length; slot++) {
             Item item = Item.itemsList[slot];
-            if (item == null ? ITEM.byId(slot) != null : !matches(slot, item)) missing.add(slot);
+            if (item == null ? ITEM.get(slot).isPresent() : !matches(slot, item)) missing.add(slot);
         }
         if (!missing.isEmpty()) {
             throw new MissingRegistryEntryException("Cannot open world with unresolved item slots " + missing

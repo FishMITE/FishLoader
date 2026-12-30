@@ -21,6 +21,7 @@ import org.objectweb.asm.tree.AnnotationNode;
 public final class EventBootstrap implements Consumer<List<ModContainer>> {
     @Override
     public void accept(List<ModContainer> mods) {
+        net.minecraft.core.registries.BuiltInRegistries.bootStrap();
         ModEvents.initialize(mods.stream().map(mod -> mod.getMetadata().getId()).toList());
         var seen = new HashSet<String>();
         for (var mod : mods) {

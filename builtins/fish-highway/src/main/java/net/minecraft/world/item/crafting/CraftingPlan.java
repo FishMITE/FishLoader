@@ -50,8 +50,9 @@ public final class CraftingPlan {
 
     public static ItemStack remainder(ItemStack stack, ItemStack output) {
         if (stack == null) return null;
-        var value = ((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)stack.copy()).getCraftingRemainder();
-        if (value == null || value.stackSize <= 0) {
+        var template = stack.getCraftingRemainder();
+        var value = template == null ? ItemStack.EMPTY : template.create();
+        if (value.isEmpty()) {
             if (stack.itemID != Block.workbench.blockID) return null;
             var part = BlockWorkbench.getBlockComponent(stack.getItemSubtype());
             return part == null ? null : part.copy();
@@ -60,7 +61,7 @@ public final class CraftingPlan {
         if (output != null && value.getItem() == stack.getItem().getContainerItem()
                 && (value.getItem() == output.getItem() || value.getItem() instanceof ItemVessel
                 && value.getItem().getClass() == output.getItem().getClass())) return null;
-        return value.copy();
+        return value;
     }
 
     public static Optional<CraftingPlan> evaluate(CraftingInput input, World world) {

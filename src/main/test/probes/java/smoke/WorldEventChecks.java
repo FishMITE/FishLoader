@@ -38,6 +38,46 @@ final class WorldEventChecks {
         }
     }
 
+    private static final class Diner extends EntityPlayer {
+        private Curse curse;
+        private Diner() { super(null, "probe"); }
+        @Override public INetworkManager getNetManager() { return null; }
+        @Override public void sendChatToPlayer(ChatMessageComponent message) {}
+        @Override public boolean canCommandSenderUseCommand(int level, String command) { return false; }
+        @Override public ChunkCoordinates getPlayerCoordinates() { return null; }
+        @Override public World getEntityWorld() { return worldObj; }
+        @Override public boolean canEatAndDrink() { return true; }
+        @Override public boolean canMetabolizeFoodSugars() { return false; }
+        @Override public boolean hasCurse(Curse value, boolean learn) { return curse == value; }
+        void init(Level level) {
+            worldObj = level;
+            rand = new Random(196);
+            foodStats = new FoodStats(this);
+            foodStats.setSatiation(0, false);
+            foodStats.setNutrition(0, false);
+        }
+    }
+
+    static void mealsAfterFreeze() throws Exception {
+        var level = shell(Level.class);
+        level.init();
+        var player = shell(Diner.class);
+        player.init(level);
+        // Keep the metadata update outside the world so the probe needs no chunk provider.
+        for (var curse : List.of(Curse.cannot_eat_plants, Curse.cannot_eat_animals)) {
+            player.curse = curse;
+            if (Block.cake.onBlockActivated(level, 0, -1, 0, player, null, 0, 0, 0))
+                throw new AssertionError("Cake ignored " + curse);
+        }
+        player.curse = null;
+        if (!Block.cake.onBlockActivated(level, 0, -1, 0, player, null, 0, 0, 0)
+                || player.getNutrition() != 2 || player.getSatiation() != 1)
+            throw new AssertionError("Cake nutrition or sugar metabolism");
+        Potion.field_76443_y.performEffect(player, 2);
+        if (player.getNutrition() != 5 || player.getSatiation() != 4)
+            throw new AssertionError("Saturation amplifier");
+    }
+
     private static final class Offline extends NetServerHandler {
         private Offline() { super(null, null, null); }
         @Override public void sendPacketToPlayer(Packet packet) {}

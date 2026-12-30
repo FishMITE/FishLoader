@@ -90,20 +90,21 @@ public final class VerifyWorldgen {
         var stem = org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenRegistries.LEVEL_STEM;
         var provider = new net.neoforged.neoforge.common.data.DatapackBuiltinEntriesProvider(output,original.lookup(),Set.of("example"))
                 .add(stem.key(),stem.codec());
-        var incomplete = new net.minecraft.data.DataGenerator(output);
-        incomplete.addProvider("example/server",provider);
+        var incomplete = new org.moddedmite.fishloader.builtin.highway.game.datagen.DataMain(output.getOutputFolder(),
+                new net.neoforged.neoforge.common.data.ExistingFileHelper(List.of()), false);
+        incomplete.getPackGenerator(true, "example/server").addProvider(pack -> provider);
         try {
-            incomplete.run(false);
+            incomplete.run();
             throw new AssertionError("Accepted missing dimension references");
         } catch (IllegalStateException expected) {
             for (var field : List.of("example/server/registry entries example:basin $.type",
                     "$.generator.settings","$.generator.biome_source.biome"))
                 if (!expected.getMessage().contains(field)) throw expected;
         }
-        var complete = new net.minecraft.data.DataGenerator(output,
-                new net.neoforged.neoforge.common.data.ExistingFileHelper(List.of(root)));
-        complete.addProvider("example/server",provider);
-        complete.run(false);
+        var complete = new org.moddedmite.fishloader.builtin.highway.game.datagen.DataMain(output.getOutputFolder(),
+                new net.neoforged.neoforge.common.data.ExistingFileHelper(List.of(root)), false);
+        complete.getPackGenerator(true, "example/server").addProvider(pack -> provider);
+        complete.run();
         PackCheck.verify(original);
         var terrain = original.settings(id("test"));
         Path override = Files.createTempDirectory("fish-override");

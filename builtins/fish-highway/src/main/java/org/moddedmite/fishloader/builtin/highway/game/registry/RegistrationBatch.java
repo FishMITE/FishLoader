@@ -103,9 +103,9 @@ public final class RegistrationBatch {
             var legacyBlocks = LegacyBindings.of(Block.class);
             var legacyItems = LegacyBindings.of(Item.class);
             var allocator = new RuntimeIdAllocator(
-                    id -> (id < Block.blocksList.length && Block.blocksList[id] != null) || BLOCK.byId(id) != null
+                    id -> (id < Block.blocksList.length && Block.blocksList[id] != null) || BLOCK.get(id).isPresent()
                             || legacyBlocks.reserved(id),
-                    id -> (id < Item.itemsList.length && Item.itemsList[id] != null) || ITEM.byId(id) != null
+                    id -> (id < Item.itemsList.length && Item.itemsList[id] != null) || ITEM.get(id).isPresent()
                             || legacyItems.reserved(id));
             var blockOnly = new BitSet();
             for (var entry : entries.values()) {

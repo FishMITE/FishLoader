@@ -2,7 +2,6 @@ package org.moddedmite.fishloader.builtin.highway.game;
 
 import org.moddedmite.fishloader.builtin.highway.game.entity.EntityBindings;
 import org.moddedmite.fishloader.builtin.highway.game.item.BlockItemState;
-import org.moddedmite.fishloader.builtin.highway.game.registry.ConstructionContext;
 import org.moddedmite.fishloader.builtin.highway.game.registry.RegistrationBatch;
 import org.moddedmite.fishloader.builtin.highway.game.registry.RegistryBootstrap;
 
@@ -218,11 +217,8 @@ public final class Highway {
 
     /** A same-named standalone item is not a block form. Vanilla forms can have different names. */
     public static Optional<ItemBlock> getBlockItem(Block block) {
-        int slot = BLOCK.getId(Objects.requireNonNull(block));
-        if (slot >= 0 && ITEM.byId(ConstructionContext.formId(block)) instanceof ItemBlock form && form.getBlock() == block) {
-            return Optional.of(form);
-        }
-        return Optional.empty();
+        return Item.BY_BLOCK.get(Objects.requireNonNull(block)) instanceof ItemBlock form
+                ? Optional.of(form) : Optional.empty();
     }
 
     private static <T> Identifier checkedName(ResourceKey<T> key, ResourceKey<Registry<T>> registry) {

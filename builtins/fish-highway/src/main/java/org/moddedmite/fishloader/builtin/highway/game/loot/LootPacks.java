@@ -380,7 +380,7 @@ public final class LootPacks {
             var raw = new ObjectArrayList<ItemStack>();
             for (var entity : capture.items) {
                 var stack = entity.getEntityItem();
-                if (stack == null || ITEM.getKey(stack.getItem()) == null) {
+                if (stack == null || ITEM.getKeyOrNull(stack.getItem()) == null) {
                     capture.items.forEach(item -> emitCaptured(world, owner, item));
                     return result;
                 }

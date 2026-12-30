@@ -1,78 +1,193 @@
 package net.minecraft.data;
 
+import com.google.common.base.Stopwatch;
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.Set;
-import java.util.List;
-import net.neoforged.neoforge.common.conditions.ICondition;
 import java.util.HashSet;
-import net.minecraft.resources.Identifier;
-import net.neoforged.neoforge.common.data.ExistingFileHelper;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import net.minecraft.WorldVersion;
 
-public final class DataGenerator {
-    private record Registration(DataProvider provider, Path subpackPrefix) {}
+import net.neoforged.neoforge.data.event.PackGatherer;
 
-    private final Set<String> complete = new HashSet<>();
-    private final PackOutput output;
-    private final Map<String, Registration> providers = new LinkedHashMap<>();
-    private final ExistingFileHelper existing;
-    public DataGenerator(PackOutput output) { this(output, new ExistingFileHelper(java.util.List.of())); }
-    public DataGenerator(PackOutput output, ExistingFileHelper existing) {
-        this.output = output;
-        this.existing = existing;
-    }
-    public ExistingFileHelper getExistingFileHelper() { return existing; }
-    public PackOutput getPackOutput() { return output; }
-    public <T extends DataProvider> T addProvider(String scope, T provider) {
-        return addProvider(scope, null, provider);
-    }
-    public <T extends DataProvider> T addProvider(String scope, Path subpackPrefix, T provider) {
-        String id = scope + "/" + provider.getName();
-        if (providers.putIfAbsent(id, new Registration(provider, subpackPrefix)) != null)
-            throw new IllegalArgumentException("Duplicate provider " + id);
-        return provider;
+public abstract class DataGenerator {
+    private static final System.Logger LOGGER = System.getLogger(DataGenerator.class.getName());
+    protected final PackOutput vanillaPackOutput;
+    protected final Set<String> allProviderIds = new HashSet<>();
+    protected final Map<String, DataProvider> providersToRun = new LinkedHashMap<>();
+    /// Neo: holds the mod ID for which this generator is used
+    private final String modId;
+
+    /// @deprecated Neo: use [#DataGenerator(Path, String)] instead
+    @Deprecated
+    public DataGenerator(Path output) {
+        this(output, null);
     }
 
-    /** Only an entrypoint which enumerated every provider for this mod and side may declare it complete. */
-    public void completeScope(String scope) {
-        if (!scope.matches("[a-z0-9_-]+/(client|server)")) throw new IllegalArgumentException(scope);
-        complete.add(scope + "/");
+    /// Neo: constructor overload with mod ID context
+    public DataGenerator(Path output, String modId) {
+        this.modId = modId;
+        if (modId != null) {
+            this.vanillaPackOutput = new PackOutput(output).withModId(modId);
+        } else
+        this.vanillaPackOutput = new PackOutput(output);
     }
 
-    private CachedOutput tracking(String owner, Path subpackPrefix, CachedOutput delegate, List<ICondition> conditions) {
-        return new CachedOutput() {
-            public CachedOutput withConditions(List<ICondition> extra) {
-                return extra.isEmpty() ? this : tracking(owner, subpackPrefix, delegate,
-                        java.util.stream.Stream.concat(conditions.stream(), extra.stream()).toList());
-            }
-            public void writeIfNeeded(Path path, byte[] bytes) { delegate.writeIfNeeded(path, bytes); }
-            public void file(Identifier source, String field, Path path) {
-                existing.file(owner + " " + source + " " + field, path, conditions, subpackPrefix);
-            }
-            public void file(ExistingFileHelper files, Identifier source, String field, Path path) {
-                if (files != existing) files.require(path);
-                file(source, field, path);
-            }
-            public void registry(Identifier source, String field, String registry, Identifier id, boolean tag, boolean optional) {
-                existing.registry(owner + " " + source + " " + field, registry, id, tag, optional, conditions);
-            }
-        };
+    public abstract void run() throws IOException;
+
+    public DataGenerator.PackGenerator getVanillaPack(boolean toRun) {
+        return new DataGenerator.PackGenerator(toRun, "vanilla", this.vanillaPackOutput);
     }
 
-    public void run(boolean check) throws IOException {
-        var cache = new HashCache(output);
-        existing.resetReferences();
-        providers.forEach((id, reg) -> {
-            try {
-                reg.provider().run(tracking(id, reg.subpackPrefix(), cache.forProvider(id), List.of())).join();
-            } catch (java.util.concurrent.CompletionException e) {
-                if (e.getCause() instanceof RuntimeException runtime) throw runtime;
-                throw e;
+    public DataGenerator.PackGenerator getBuiltinDatapack(boolean toRun, String packId) {
+        Path packOutputDir = this.vanillaPackOutput.getOutputFolder(PackOutput.Target.DATA_PACK).resolve("minecraft").resolve("datapacks").resolve(packId);
+        return new DataGenerator.PackGenerator(toRun, packId, new PackOutput(packOutputDir));
+    }
+
+    /// Neo: {@return a pack generator for a builtin datapack with the given pack ID under the given namespace}
+    public PackGenerator getBuiltinDatapack(boolean run, String namespace, String packId) {
+        Path packPath = this.vanillaPackOutput.getOutputFolder(PackOutput.Target.DATA_PACK).resolve(namespace).resolve("datapacks").resolve(packId);
+        return new PackGenerator(run, namespace + '_' + packId, new PackOutput(packPath));
+    }
+
+    /// Neo: {@return a pack generator with the given provider prefix, writing to the base output}
+    public PackGenerator getPackGenerator(boolean run, String providerPrefix) {
+        return this.getPackGenerator(run, providerPrefix, this.vanillaPackOutput);
+    }
+
+    /// Neo: {@return a pack generator with the given provider prefix, writing to the given path}
+    public PackGenerator getPackGenerator(boolean run, String providerPrefix, String path) {
+        return this.getPackGenerator(run, providerPrefix, new PackOutput(this.vanillaPackOutput.getOutputFolder().resolve(path)));
+    }
+
+    /// Neo: {@return a pack generator with the given provider prefix, writing to the given output}
+    public PackGenerator getPackGenerator(boolean run, String providerPrefix, PackOutput output) {
+        return new PackGenerator(run, providerPrefix, output);
+    }
+
+    /// Neo: {@return an unmodifiable view of the data providers to be run}
+    public Map<String, DataProvider> getProvidersView() {
+        return java.util.Collections.unmodifiableMap(this.providersToRun);
+    }
+
+    /// Neo: {@return the base output directory for the generator}
+    public Path getOutputFolder() {
+        return this.vanillaPackOutput.getOutputFolder();
+    }
+
+    /// Neo: merge the given data generator into this one
+    public void merge(DataGenerator other) {
+        other.providersToRun.forEach((id, provider) -> {
+            if (!this.allProviderIds.add(id)) {
+                throw new IllegalStateException("Duplicate provider: " + id);
             }
+            this.providersToRun.put(id, provider);
         });
-        existing.validate(output, cache.generated());
-        cache.finish(providers.keySet(), complete, check);
+
+        other.providersToRun.clear();
+        other.allProviderIds.clear();
+    }
+
+    /// Use a dedicated generated directory. HashCache removes every file that
+    /// does not belong to a registered provider, including unrelated resources.
+    public static class Cached extends DataGenerator {
+        private final Path rootOutputFolder;
+        private final WorldVersion version;
+        private final boolean alwaysGenerate;
+
+        /// @deprecated Neo: use [#Cached(Path, WorldVersion, boolean, String)] instead
+        @Deprecated
+        public Cached(Path output, WorldVersion version, boolean alwaysGenerate) {
+            this(output, version, alwaysGenerate, null);
+        }
+
+        /// Neo: constructor overload with mod ID context
+        public Cached(Path output, WorldVersion version, boolean alwaysGenerate, String modId) {
+            super(output, modId);
+            this.rootOutputFolder = output;
+            this.alwaysGenerate = alwaysGenerate;
+            this.version = version;
+        }
+
+        @Override
+        public void run() throws IOException {
+            HashCache cache = new HashCache(this.rootOutputFolder, this.allProviderIds, this.version);
+            Stopwatch totalTime = Stopwatch.createStarted();
+            Stopwatch stopwatch = Stopwatch.createUnstarted();
+            this.providersToRun.forEach((providerId, provider) -> {
+                if (!this.alwaysGenerate && !cache.shouldRunInThisVersion(providerId)) {
+                    DataGenerator.LOGGER.log(System.Logger.Level.DEBUG, "Generator {0} already run for version {1}", providerId, this.version.name());
+                } else {
+                    DataGenerator.LOGGER.log(System.Logger.Level.INFO, "Starting provider: {0}", providerId);
+                    stopwatch.start();
+                    cache.applyUpdate(cache.generateUpdate(providerId, provider::run).join());
+                    stopwatch.stop();
+                    DataGenerator.LOGGER.log(System.Logger.Level.INFO, "{0} finished after {1} ms", providerId, stopwatch.elapsed(TimeUnit.MILLISECONDS));
+                    stopwatch.reset();
+                }
+            });
+            DataGenerator.LOGGER.log(System.Logger.Level.INFO, "All providers took: {0} ms", totalTime.elapsed(TimeUnit.MILLISECONDS));
+            cache.purgeStaleAndWrite();
+        }
+    }
+
+    public class PackGenerator implements PackGatherer {
+        private final boolean toRun;
+        private final String providerPrefix;
+        private final PackOutput output;
+
+        private PackGenerator(boolean toRun, String providerPrefix, PackOutput output) {
+            // Neo: augment output with the mod ID owning the enclosing generator
+            if (DataGenerator.this.modId != null) {
+                output = output.withModId(DataGenerator.this.modId);
+            }
+            this.toRun = toRun;
+            this.providerPrefix = providerPrefix;
+            this.output = output;
+        }
+
+        public <T extends DataProvider> T addProvider(DataProvider.Factory<T> factory) {
+            T provider = factory.create(this.output);
+            String providerId = this.providerPrefix + "/" + provider.getName();
+            if (!DataGenerator.this.allProviderIds.add(providerId)) {
+                throw new IllegalStateException("Duplicate provider: " + providerId);
+            }
+
+            if (this.toRun) {
+                DataGenerator.this.providersToRun.put(providerId, provider);
+            }
+
+            return provider;
+        }
+    }
+
+    public static class Uncached extends DataGenerator {
+        /// Neo: constructor overload with mod ID context
+        public Uncached(Path output, String modId) {
+            super(output, modId);
+        }
+
+        /// @deprecated Neo: use [#Uncached(Path, String)] instead
+        @Deprecated
+        public Uncached(Path output) {
+            super(output);
+        }
+
+        @Override
+        public void run() throws IOException {
+            Stopwatch totalTime = Stopwatch.createStarted();
+            Stopwatch stopwatch = Stopwatch.createUnstarted();
+            this.providersToRun.forEach((providerId, provider) -> {
+                DataGenerator.LOGGER.log(System.Logger.Level.INFO, "Starting uncached provider: {0}", providerId);
+                stopwatch.start();
+                provider.run(CachedOutput.NO_CACHE).join();
+                stopwatch.stop();
+                DataGenerator.LOGGER.log(System.Logger.Level.INFO, "{0} finished after {1} ms", providerId, stopwatch.elapsed(TimeUnit.MILLISECONDS));
+                stopwatch.reset();
+            });
+            DataGenerator.LOGGER.log(System.Logger.Level.INFO, "All providers took: {0} ms", totalTime.elapsed(TimeUnit.MILLISECONDS));
+        }
     }
 }

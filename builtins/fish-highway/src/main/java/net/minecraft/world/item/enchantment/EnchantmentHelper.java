@@ -2,6 +2,11 @@ package net.minecraft.world.item.enchantment;
 
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.Item;
+import net.minecraft.Enchantment;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.world.item.ItemInstance;
+import java.util.function.Consumer;
 import net.neoforged.neoforge.common.extensions.IItemExtension;
 import net.minecraft.ItemStack;
 import net.minecraft.core.HolderLookup;
@@ -16,6 +21,46 @@ import java.util.TreeMap;
 
 public final class EnchantmentHelper {
     private EnchantmentHelper() {}
+
+    public static int getTagEnchantmentLevel(Holder<Enchantment> enchantment, ItemInstance piece) {
+        ItemEnchantments enchantments = piece.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
+        return enchantments.getLevel(enchantment);
+    }
+
+    public static ItemEnchantments updateEnchantments(ItemStack itemStack, Consumer<ItemEnchantments.Mutable> consumer) {
+        DataComponentType<ItemEnchantments> componentType = getComponentType(itemStack);
+        ItemEnchantments oldEnchantments = itemStack.get(componentType);
+        if (oldEnchantments == null) {
+            return ItemEnchantments.EMPTY;
+        }
+
+        ItemEnchantments.Mutable mutableEnchantments = new ItemEnchantments.Mutable(oldEnchantments);
+        consumer.accept(mutableEnchantments);
+        ItemEnchantments newEnchantments = mutableEnchantments.toImmutable();
+        itemStack.set(componentType, newEnchantments);
+        return newEnchantments;
+    }
+
+    public static boolean canStoreEnchantments(ItemStack itemStack) {
+        return itemStack.has(getComponentType(itemStack));
+    }
+
+    public static void setEnchantments(ItemStack itemStack, ItemEnchantments enchantments) {
+        itemStack.set(getComponentType(itemStack), enchantments);
+    }
+
+    public static ItemEnchantments getEnchantmentsForCrafting(ItemStack itemStack) {
+        return itemStack.getOrDefault(getComponentType(itemStack), ItemEnchantments.EMPTY);
+    }
+
+    public static DataComponentType<ItemEnchantments> getComponentType(ItemStack itemStack) {
+        return itemStack.is(Item.enchantedBook) ? DataComponents.STORED_ENCHANTMENTS : DataComponents.ENCHANTMENTS;
+    }
+
+    public static boolean hasAnyEnchantments(ItemStack itemStack) {
+        return !itemStack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY).isEmpty()
+            || !itemStack.getOrDefault(DataComponents.STORED_ENCHANTMENTS, ItemEnchantments.EMPTY).isEmpty();
+    }
 
     public static int enchantability(ItemStack stack) {
         if (!stack.has(DataComponents.MAX_STACK_SIZE)) return stack.getItem().getItemEnchantability();
@@ -49,14 +94,14 @@ public final class EnchantmentHelper {
     public static void setDataEnchantments(ItemStack stack, boolean stored, ItemEnchantments levels) {
         var holder = (MutableDataComponentHolder) stack;
         var type = stored ? DataComponents.STORED_ENCHANTMENTS : DataComponents.ENCHANTMENTS;
-        if (stored && levels.levels().isEmpty()) holder.remove(type);
+        if (stored && levels.isEmpty() && !stack.is(Item.enchantedBook)) holder.remove(type);
         else holder.set(type, levels);
     }
 
     /** Effective levels exclude stored books and unresolved definitions. Never rewrite raw levels on lookup. */
     public static int getLevel(HolderLookup.Provider lookup, ItemStack stack, Identifier id) {
         var legacy = BuiltInRegistries.ENCHANTMENT.getValue(id);
-        if (legacy != null) return ((IItemStackExtension) (Object) stack).getEnchantmentLevel(legacy);
+        if (legacy != null) return stack.getEnchantmentLevel(BuiltInRegistries.ENCHANTMENT.wrapAsHolder(legacy));
         var def = lookup.lookupRegistry(Registries.ENCHANTMENT_DEFINITION).map(r -> r.getValue(id)).orElse(null);
         if (def == null || !supports(def, stack, false)) return 0;
         int level = ((IItemExtension)stack.getItem()).getEnchantmentLevel(stack, id, def,
@@ -70,9 +115,9 @@ public final class EnchantmentHelper {
 
     public static Map<Identifier, Integer> collectLevels(HolderLookup.Provider lookup, ItemStack stack) {
         var levels = new TreeMap<Identifier, Integer>();
-        ((IItemStackExtension) (Object) stack).getAllEnchantments().forEach((legacy, level) -> {
-            var key = BuiltInRegistries.ENCHANTMENT.getKey(legacy);
-            if (key != null) levels.put(key, level);
+        var nativeLevels = ((IItemStackExtension) (Object) stack).getAllEnchantments(BuiltInRegistries.ENCHANTMENT);
+        nativeLevels.levels().forEach((id, level) -> {
+            if (BuiltInRegistries.ENCHANTMENT.containsKey(id)) levels.put(id, level);
         });
         lookup.lookupRegistry(Registries.ENCHANTMENT_DEFINITION).ifPresent(registry ->
                 registry.keySet().forEach(id -> {
@@ -146,8 +191,8 @@ public final class EnchantmentHelper {
             var data = getDataEnchantments(left, false);
             for (var id : data.levels().keySet()) {
                 if (lookup.registryOrThrow(Registries.ENCHANTMENT_DEFINITION).containsKey(id))
-                    for (var legacy : ((IItemStackExtension)(Object) nativeOutput).getAllEnchantments().keySet())
-                        if (!compatible(lookup, id, BuiltInRegistries.ENCHANTMENT.getKey(legacy))) return null;
+                    for (var legacy : ((IItemStackExtension)(Object) nativeOutput).getAllEnchantments(BuiltInRegistries.ENCHANTMENT).levels().keySet())
+                        if (BuiltInRegistries.ENCHANTMENT.containsKey(legacy) && !compatible(lookup, id, legacy)) return null;
             }
         }
         if (stored.levels().isEmpty()) return nativeOutput;

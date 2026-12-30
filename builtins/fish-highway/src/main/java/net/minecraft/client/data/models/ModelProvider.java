@@ -24,15 +24,14 @@ public abstract class ModelProvider implements DataProvider {
 
     protected abstract void registerModels(BlockModelGenerators blocks, ItemModelGenerators items);
 
-    @Override public String getName() { return "Models/" + namespace; }
+    @Override public String getName() { return "Model Definitions"; }
 
     @Override public final CompletableFuture<?> run(CachedOutput cache) {
         files.clear();
         checks.clear();
         registerModels(new BlockModelGenerators(this), new ItemModelGenerators(this));
         checks.forEach(check -> check.accept(cache));
-        files.forEach((path, json) -> DataProvider.saveStable(cache, json, path));
-        return CompletableFuture.completedFuture(null);
+        return DataProvider.saveAll(cache, json -> json, path -> path, files);
     }
 
     void write(String folder, Identifier id, JsonObject json) {

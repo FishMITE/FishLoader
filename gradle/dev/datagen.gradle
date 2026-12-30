@@ -6,37 +6,72 @@ sourceSets.create('datagen') {
     runtimeClasspath = output + compileClasspath
     compileClasspath += files(tasks.named('enhanceHighway'))
 }
-def generated = providers.gradleProperty('dataOutput').orElse('build/generated/datagen')
-[runData: '--all', runServerData: '--server', runClientData: '--client', checkGeneratedResources: '--all'].each { label, side ->
-    tasks.register(label, JavaExec) {
-        group = 'datagen'
-        description = label == 'checkGeneratedResources' ? 'Validate generated resources.' : "Generate resources ($side)."
-        classpath = sourceSets.datagen.runtimeClasspath
-        mainClass = 'org.moddedmite.fishloader.builtin.highway.game.datagen.DataMain'
-        systemProperty 'java.awt.headless', 'true'
-        args '--existing', file('src/main/test/mods/highway').absolutePath
-        args side, '--output', file(generated.get()).absolutePath
-        if (providers.gradleProperty('dataExisting').isPresent()) args '--existing', file(providers.gradleProperty('dataExisting').get())
-        if (providers.gradleProperty('dataDependencies').isPresent())
-            args '--dependencies', file(providers.gradleProperty('dataDependencies').get())
-        if (label == 'checkGeneratedResources') args '--validate'
-        if (providers.gradleProperty('dataMod').isPresent()) args '--mod', providers.gradleProperty('dataMod').get()
+def generated = file(providers.gradleProperty('dataOutput').orElse('build/generated/datagen').get())
+def mod = providers.gradleProperty('dataMod').orNull
+def workerRoot = layout.buildDirectory.dir('datagen-workers').get().asFile
+def gameJar = tasks.named('prepareMite').flatMap { it.outputJar }
+// Use the registration-only mod, never a jar containing this worker's generated output.
+def registrationInputs = files(providers.provider {
+    [tasks.named('highwayRegistrationModJar'), tasks.named('eventPeerJar')]
+})
+def workers = { String groupName, String target, boolean validate, boolean fixture ->
+    ['server', 'client'].collectEntries { side ->
+        def work = new File(workerRoot, "${groupName}/${side}")
+        def output = new File(work, 'resources')
+        def task = tasks.register("generate${groupName}${side.capitalize()}Data", JavaExec) {
+            classpath = files(sourceSets.datagen.output, launchClasspaths[side])
+            mainClass = 'net.xiaoyu233.fml.relaunch.DataGeneration'
+            inputs.files(registrationInputs)
+            systemProperty 'minecraft.path', gameJar.get().asFile.absolutePath
+            systemProperty 'fabric.addMods', registrationInputs.asPath
+            systemProperty 'probe.datagen', 'true'
+            systemProperty 'java.awt.headless', 'true'
+            workingDir work
+            doFirst { work.mkdirs() }
+            args "--${side}", '--output', output.absolutePath, '--existing', file('src/main/test/mods/highway').absolutePath
+            if (fixture) {
+                systemProperty 'probe.datagen.stacks', 'true'
+                ['existing', 'filter'].each { name ->
+                    def root = file("src/main/test/datagen/packs/${name}")
+                    inputs.dir(root)
+                    args '--existing', root.absolutePath
+                }
+            }
+            if (target) args '--mod', target
+            if (validate) args '--validate'
+            if (!fixture && providers.gradleProperty('dataExisting').isPresent())
+                args '--existing', file(providers.gradleProperty('dataExisting').get()).absolutePath
+        }
+        [(side): [task: task, output: output]]
     }
 }
-
+def publish = { String label, File target, String selected, Map inputs ->
+    if (target.toPath().startsWith(workerRoot.toPath()) || workerRoot.toPath().startsWith(target.toPath()))
+        throw new GradleException("Datagen output overlaps worker directories: ${target}")
+    tasks.register(label, JavaExec) {
+        group = label.startsWith('check') ? 'verification' : 'datagen'
+        classpath = sourceSets.datagen.runtimeClasspath
+        mainClass = 'org.moddedmite.fishloader.builtin.highway.game.datagen.SharedOutput'
+        args '--output', target.absolutePath
+        inputs.each { side, worker ->
+            dependsOn worker.task
+            args "--${side}", worker.output.absolutePath
+        }
+        if (selected) args '--mod', selected
+        if (label == 'checkGeneratedResources') args '--validate'
+    }
+}
+def generation = workers('Main', mod, false, false)
+publish('runServerData', generated, mod, [server: generation.server])
+publish('runClientData', generated, mod, [client: generation.client])
+publish('runData', generated, mod, generation)
+publish('checkGeneratedResources', generated, mod, workers('Check', mod, true, false))
 tasks.named('runClientData') { mustRunAfter 'runServerData' }
 tasks.named('runData') { mustRunAfter 'runServerData', 'runClientData' }
 tasks.named('checkGeneratedResources') { mustRunAfter 'runServerData', 'runClientData', 'runData' }
 
-// Isolate the example from the caller's generated resources and mod filter.
 def fixtureRoot = layout.buildDirectory.dir('worldgen-pack-test')
-def fixtureData = tasks.register('generateWorldgenFixture', JavaExec) {
-    classpath = sourceSets.datagen.runtimeClasspath
-    mainClass = 'org.moddedmite.fishloader.builtin.highway.game.datagen.DataMain'
-    args '--existing', file('src/main/test/mods/highway').absolutePath
-    args '--dependencies', file('src/main/test/datagen/dependencies.txt')
-    args '--all', '--mod', 'example', '--output', fixtureRoot.get().asFile.absolutePath
-}
+def fixtureData = publish('generateWorldgenFixture', fixtureRoot.get().asFile, 'example', workers('Fixture', 'example', false, true))
 tasks.register('checkWorldgenPacks', JavaExec) {
     group = 'verification'
     dependsOn fixtureData

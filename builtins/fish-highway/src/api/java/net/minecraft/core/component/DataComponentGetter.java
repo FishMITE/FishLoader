@@ -2,11 +2,11 @@ package net.minecraft.core.component;
 
 /** Read access shared by holders, immutable maps and predicate inputs. */
 public interface DataComponentGetter {
-    <T> T get(DataComponentType<T> type);
+    <T> T get(DataComponentType<? extends T> type);
 
     default boolean has(DataComponentType<?> type) { return get(type) != null; }
 
-    default <T> T getOrDefault(DataComponentType<T> type, T fallback) {
+    default <T> T getOrDefault(DataComponentType<? extends T> type, T fallback) {
         T value = get(type);
         return value != null ? value : fallback;
     }

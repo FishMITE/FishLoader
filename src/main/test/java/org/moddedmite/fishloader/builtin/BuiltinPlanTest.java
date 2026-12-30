@@ -85,14 +85,13 @@ class BuiltinPlanTest {
         var catalog = BuiltinCatalog.load();
         for (var side : EnvType.values()) {
             assertFalse(plan(catalog, side).activeIds().contains("fish-id-extend"));
-            for (String id : List.of("fish-mite", "fish-highway", "fish-handshake")) {
+            for (String id : List.of("fish-mite", "fish-resource", "fish-highway", "fish-handshake")) {
                 var error = assertThrows(IllegalArgumentException.class, () -> plan(catalog, side, id));
                 assertTrue(error.getMessage().contains("Cannot disable required module " + id));
             }
         }
-        assertThrows(IllegalArgumentException.class, () -> plan(catalog, CLIENT, "fish-resource"));
-        var server = plan(catalog, SERVER, "fish-resource");
-        assertEquals("wrong-side", server.decisions().get("fish-resource"));
+        var server = plan(catalog, SERVER);
+        assertTrue(server.activeIds().contains("fish-resource"));
         for (String id : List.of("fish-events", "fish-commands", "fish-datagen", "fish-dimensions", "fish-worldgen", "fish-menu")) {
             assertFalse(server.decisions().containsKey(id));
             assertFalse(plan(catalog, CLIENT).decisions().containsKey(id));

@@ -4,6 +4,12 @@ import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.data.PackOutput;
 import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.common.conditions.*;
@@ -15,6 +21,14 @@ public final class ExistingFileHelper {
     private final Set<Path> required = ConcurrentHashMap.newKeySet();
     private final Set<Reference> references = ConcurrentHashMap.newKeySet();
     private Set<String> dependencies;
+    private HolderLookup.Provider lookup;
+    private Function<PackType, ResourceManager> resources;
+
+    public void useRegistration(HolderLookup.Provider lookup, Function<PackType, ResourceManager> resources) {
+        this.lookup = lookup;
+        this.resources = resources;
+    }
+
     private Set<String> knownNamespaces = Set.of();
     private boolean client = true;
     private List<String> diagnostics = List.of();
@@ -94,7 +108,11 @@ public final class ExistingFileHelper {
                          List<ICondition> conditions) {
         optional |= conditions.stream().anyMatch(condition ->
                 guards(condition, source, id.getNamespace(), registry, id, tag));
-        Path file = tag ? checked(Path.of("data", id.getNamespace(), "tags", registry, id.getPath()+".json")) : null;
+        var table = ResourceKey.<Object>createRegistryKey(Identifier.parse(registry));
+        if (lookup != null && !tag) {
+            if (lookup.lookup(table).flatMap(values -> values.get(ResourceKey.create(table, id))).isPresent()) return;
+        }
+        Path file = tag ? checked(Path.of("data", id.getNamespace(), Registries.tagsDirPath(table), id.getPath()+".json")) : null;
         references.add(new Reference(source, file, (tag ? "#" : "") + registry + " " + id, optional, null));
     }
 
@@ -105,6 +123,7 @@ public final class ExistingFileHelper {
         if (condition instanceof OrCondition or) return !or.values().isEmpty() && or.values().stream()
                 .allMatch(child -> guards(child, source, namespace, registry, id, tag));
         if (condition instanceof ModLoadedCondition mod && mod.modid().equals(namespace)) {
+            if (lookup != null) return !org.moddedmite.fishloader.api.Loader.getInstance().hasMod(mod.modid());
             // A supplied inventory for a present dependency still catches misspelled IDs.
             return !source.startsWith(namespace + "/") && !namespace.equals("minecraft") && !namespace.equals("mite")
                     && !knownNamespaces.contains(namespace);
@@ -118,8 +137,14 @@ public final class ExistingFileHelper {
     }
 
     private boolean exists(Path path, PackOutput output, Set<Path> generated) {
-        return generated.contains(output.root().resolve(path))
-                || roots.stream().anyMatch(root -> Files.isRegularFile(root.resolve(path)));
+        if (generated.contains(output.getOutputFolder().toAbsolutePath().normalize().resolve(path))) return true;
+        if (resources != null && path.getNameCount() >= 3 && (path.startsWith("assets") || path.startsWith("data"))) {
+            var type = path.startsWith("assets") ? PackType.CLIENT_RESOURCES : PackType.SERVER_DATA;
+            var id = Identifier.tryBuild(path.getName(1).toString(),
+                    path.subpath(2, path.getNameCount()).toString().replace(path.getFileSystem().getSeparator(), "/"));
+            return id != null && resources.apply(type).getResource(id).isPresent();
+        }
+        return roots.stream().anyMatch(root -> Files.isRegularFile(root.resolve(path)));
     }
 
     public void validate(PackOutput output, Set<Path> generated) {
@@ -133,7 +158,7 @@ public final class ExistingFileHelper {
                     || ref.prefix != null && exists(ref.prefix.resolve(ref.file), output, generated))) continue;
             if (ref.key != null && dependencies != null && dependencies.contains(ref.key)) continue;
             String detail = ref.source + " -> " + (ref.key == null ? ref.file : ref.key);
-            if (ref.key != null && dependencies == null) notes.add("Unverified external " + detail);
+            if (ref.key != null && dependencies == null && lookup == null) notes.add("Unverified external " + detail);
             else if (ref.optional) notes.add("Optional missing " + detail);
             else errors.add("Missing resource " + detail);
         }

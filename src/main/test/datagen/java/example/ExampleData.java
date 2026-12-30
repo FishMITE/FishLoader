@@ -42,6 +42,7 @@ import net.neoforged.neoforge.common.data.LanguageProvider;
 import net.neoforged.neoforge.common.data.ItemTagsProvider;
 import net.minecraft.data.*;
 import net.minecraft.resources.*;
+import net.minecraft.server.packs.PackType;
 import net.neoforged.neoforge.data.event.GatherDataEvent;
 import net.neoforged.neoforge.data.event.GatherDataRegistryEntriesEvent;
 import org.moddedmite.fishloader.builtin.highway.game.datagen.DataEntrypoint;
@@ -55,6 +56,7 @@ public final class ExampleData implements DataEntrypoint {
     private static final Codec<Alias> ALIAS_CODEC = RecordCodecBuilder.create(i -> i.group(
             RegistryFixedCodec.create(VALUES).fieldOf("target").forGetter(Alias::target)).apply(i, Alias::new));
 
+    @Override public String modContainerId() { return "highway_example"; }
     public String modId() { return "example"; }
     @Override public void registerConditions(Registry<MapCodec<? extends ICondition>> registry) {
         Registry.register(registry, SpellRegistered.ID, SpellRegistered.CODEC);
@@ -67,15 +69,61 @@ public final class ExampleData implements DataEntrypoint {
         event.add(LINKS, ALIAS_CODEC, ctx -> ctx.register(LINK, new Alias(ctx.lookup(VALUES).getOrThrow(VALUE))));
     }
 
+    private static void verifyGeneration(GatherDataEvent event) {
+        if (!Boolean.getBoolean("probe.datagen")) return;
+        if (!event.getModContainer().getModId().equals("highway_example"))
+            throw new AssertionError("Wrong generator owner");
+        var lookup = event.registries().join();
+        for (String registry : List.of("item", "block")) {
+            var table = ResourceKey.<Object>createRegistryKey(Identifier.parse(registry));
+            var key = ResourceKey.create(table, Identifier.parse("example:copper_ore"));
+            if (lookup.getOrThrow(key).value() != HolderLookup.Provider.builtins().getOrThrow(key).value())
+                throw new AssertionError("Generator did not receive the registered " + key);
+        }
+        var recipe = Identifier.parse("example:recipe/peer.json");
+        var data = event.getResourceManager(PackType.SERVER_DATA);
+        var assets = event.getResourceManager(PackType.CLIENT_RESOURCES);
+        if (!data.listPacks().findFirst().orElseThrow().packId().equals("vanilla")
+                || !assets.listPacks().findFirst().orElseThrow().packId().equals("vanilla")
+                || !data.getResource(recipe).orElseThrow().sourcePackId().equals("mod/event_peer")
+                || assets.getResource(recipe).isPresent()
+                || assets.getResource(Identifier.parse("example:textures/item/copper_ingot.png")).isEmpty()
+                || data.listPacks().anyMatch(pack -> pack.packId().equals("mod/highway_example")))
+            throw new AssertionError("Wrong resource sources in gather event");
+        if (!Boolean.getBoolean("probe.datagen.stacks")) return;
+        var key = Identifier.parse("probe:tags/item/layers.json");
+        var hidden = Identifier.parse("probe:tags/item/hidden.json");
+        var listed = data.listResourceStacks("tags", id -> id.getNamespace().equals("probe"));
+        if (data.getResource(hidden).isPresent() || !data.getResourceStack(hidden).isEmpty()
+                || listed.containsKey(hidden) || data.listResources("tags", hidden::equals).containsKey(hidden))
+            throw new AssertionError("Filter-only existing pack leaked " + hidden);
+        try {
+            for (var stack : List.of(data.getResourceStack(key), listed.getOrDefault(key, List.of()))) {
+                if (stack.size() != 2 || !stack.getFirst().sourcePackId().equals("existing")
+                        || !stack.getLast().sourcePackId().equals("mod/event_peer")
+                        || !stack.getFirst().readAllAsString().contains("minecraft:stick")
+                        || !stack.getLast().readAllAsString().contains("minecraft:diamond"))
+                    throw new AssertionError("Wrong tag stack for " + key + " in " + stack);
+            }
+            if (!data.getResourceOrThrow(key).readAllAsString().contains("minecraft:diamond")
+                    || !data.listResources("tags", key::equals).get(key).readAllAsString().contains("minecraft:diamond"))
+                throw new AssertionError("NeoForge overlay did not win for " + key);
+        } catch (java.io.IOException failure) {
+            throw new java.io.UncheckedIOException(failure);
+        }
+    }
+
     public void gatherData(GatherDataEvent.Server event) {
+        verifyGeneration(event);
         WorldgenData.gather(event);
         event.addProvider((output, lookup) -> new net.neoforged.neoforge.common.data.DataMapProvider(output, lookup) {
             protected void gather(HolderLookup.Provider provider) {
                 var type = net.neoforged.neoforge.registries.datamaps.DataMapType.builder(
                         Identifier.parse("example:weight"), VALUES, Codec.INT).build();
                 builder(PackCheck.RAIN).add(Identifier.parse("example:plain"), 8, false);
-                builder(type).conditions(always()).add(VALUE, 7, false).add(Identifier.parse("event_peer:extra"),
-                        3, true, modLoaded("event_peer"));
+                var extra = ResourceKey.create(VALUES, Identifier.parse("event_peer:extra"));
+                builder(type).conditions(always()).add(VALUE, 7, false)
+                        .add(extra, 3, true, modLoaded("event_peer"), registered(extra));
             }
         });
         var peer = Identifier.parse("example:peer");
@@ -158,7 +206,7 @@ public final class ExampleData implements DataEntrypoint {
                         .save(recipes, Identifier.parse("example:shapeless"));
             }
         });
-        event.addProvider(out -> new AdvancementProvider(out, event.getGenerator().getExistingFileHelper(), entries -> {
+        event.addProvider(out -> new AdvancementProvider(out, entries -> {
             var root = Identifier.parse("example:copper");
             var shaped = Identifier.parse("example:shaped");
             ConditionalOutput.withConditions(entries, installed, spell).accept(peer,
@@ -183,14 +231,13 @@ public final class ExampleData implements DataEntrypoint {
             protected void gather() {
                 unconditional(LINK.identifier(), registries.lookupOrThrow(LINKS).getOrThrow(LINK).value());
             }
-            @Override
-            public String getName() { return "example"; }
         });
     }
 
     public void gatherData(GatherDataEvent.Client event) {
-        event.addProvider(out -> new SoundDefinitionsProvider(out, event.getGenerator().getExistingFileHelper()) {
-            protected void registerSounds() {
+        verifyGeneration(event);
+        event.addProvider(out -> new SoundDefinitionsProvider(out) {
+            public void registerSounds() {
                 var id = Identifier.parse("example:copper");
                 add("copper", SoundDefinition.definition()
                         .subtitle("subtitles.example.copper")
@@ -218,8 +265,6 @@ public final class ExampleData implements DataEntrypoint {
                     addSubtitle(Identifier.parse("example:copper"), locale.equals("en_us") ? "Copper clinks" : "铜锭碰撞");
                     add("example.base", locale.equals("en_us") ? "Base" : "基础");
                 }
-                // Preserve ownership of the original example output on upgrade.
-                public String getName() { return locale.equals("en_us") ? "example" : super.getName(); }
             });
         }
     }

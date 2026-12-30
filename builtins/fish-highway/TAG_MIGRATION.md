@@ -241,7 +241,7 @@ Highway 的 `ByteBufCodecs.holderSet` 从当前连接查询注册表，通过 `a
 
 ```sh
 sh gradlew :builtins:fish-highway:test jar shadowJar
-sh gradlew runData checkGeneratedResources -PdataOutput=build/generated/tag-migration -PdataDependencies=src/main/test/datagen/dependencies.txt
+sh gradlew runData checkGeneratedResources -PdataOutput=build/generated/tag-migration
 sh gradlew checkWorldgenPacks gameTest
 ```
 
@@ -266,7 +266,7 @@ sh gradlew checkWorldgenPacks gameTest
 ```sh
 sh gradlew --offline :builtins:fish-highway:test shadowJar compileHighwayMod compileWorldgenMod
 python3 builtins/fish-highway/src/tagParity/compare.py ../../NeoForge-26.4.x build/libs/fishloader-4.2.2.1-all.jar --host-io
-sh gradlew --offline checkWorldgenPacks runData checkGeneratedResources -PdataOutput=build/generated/tag-migration -PdataDependencies=src/main/test/datagen/dependencies.txt
+sh gradlew --offline checkWorldgenPacks runData checkGeneratedResources -PdataOutput=build/generated/tag-migration
 sh gradlew --offline launchTest --tests '*LaunchTest.registryServerData' --tests '*LaunchTest.highwayAutomaticFreeze' --tests '*LaunchTest.highwayNetworkRoundTrip' --tests '*LaunchTest.registryOrder' --tests '*LaunchTest.worldgenExternalMod' --tests '*LaunchTest.worldgenDistribution'
 ```
 
@@ -317,7 +317,7 @@ sh gradlew --offline launchTest --tests '*LaunchTest.registryServerData' --tests
 **复验**　在根目录依次运行，避免两次构建同时写入 shadow jar。
 
 ```sh
-sh gradlew --offline checkBuiltinBoundaries test jar shadowJar compileHighwayMod compileWorldgenMod checkWorldgenPacks runData checkGeneratedResources -PdataOutput=build/generated/tag-migration -PdataDependencies=src/main/test/datagen/dependencies.txt --continue gameTest :builtins:fish-highway:worldgenRoundTrip launchTest
+sh gradlew --offline checkBuiltinBoundaries test jar shadowJar compileHighwayMod compileWorldgenMod checkWorldgenPacks runData checkGeneratedResources -PdataOutput=build/generated/tag-migration --continue gameTest :builtins:fish-highway:worldgenRoundTrip launchTest
 python3 builtins/fish-highway/src/tagParity/compare.py ../../NeoForge-26.4.x build/libs/fishloader-4.2.2.1-all.jar --host-io
 sh gradlew --offline worldgenMultiplayer --args=integrated
 sh gradlew --offline worldgenMultiplayer

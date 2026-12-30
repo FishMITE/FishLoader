@@ -75,9 +75,44 @@ def testMod = { String name, String path, String archive, libraries, List extraS
     }
 }
 def highwayMod = testMod('HighwayMod', "$fixtures/highway", 'highway-example', gameApi, ['SpellRegistered'])
+// Registration precedes generation and cannot consume the output of generateWorldgenFixture.
+def highwayRegistrationMod = tasks.register('highwayRegistrationModJar', Jar) {
+    from tasks.named('compileHighwayMod')
+    from "$fixtures/highway/fish.mod.json"
+    archiveFileName = 'highway-registration.jar'
+    destinationDirectory = layout.buildDirectory.dir('highway-example')
+}
 def worldgenMod = testMod('WorldgenMod', "$fixtures/worldgen", 'worldgen-example', gameApi,
         ['SpellRegistered', 'PackCheck', 'AtHeight', 'Pillar', 'SymmetricPair', 'PaintAbove'])
 def peerJar = testMod('EventPeer', "$fixtures/event-peer", 'event-peer', gameApi)
+// No dependency on processResources, generated packs or the full launchTest fixture graph.
+def registrationInputs = files(highwayRegistrationMod, peerJar)
+def registrationRuns = layout.buildDirectory.dir('data-registration')
+def registrationChecks = ['server', 'client'].collect { side ->
+    tasks.register("check${side.capitalize()}DataRegistration", JavaExec) {
+        group = 'verification'
+        classpath = launchClasspaths[side]
+        mainClass = 'net.xiaoyu233.fml.relaunch.DataRegistration'
+        inputs.files(registrationInputs)
+        systemProperty 'minecraft.path', gameJar.get().asFile.absolutePath
+        systemProperty 'fabric.addMods', registrationInputs.asPath
+        systemProperty 'java.awt.headless', 'true'
+        systemProperty 'probe.datagen', 'true'
+        args side, 'highway_example', 'event_peer'
+        workingDir = registrationRuns.get().dir(side).asFile
+        doFirst { workingDir.mkdirs() }
+    }
+}
+tasks.register('checkDataRegistration') {
+    group = 'verification'
+    dependsOn registrationChecks
+    doLast {
+        def root = registrationRuns.get().asFile.toPath()
+        def mismatch = Files.mismatch(root.resolve('server/registration.txt'), root.resolve('client/registration.txt'))
+        if (mismatch != -1L) throw new GradleException("Different item or block registrations at byte $mismatch in $root")
+    }
+}
+
 def samplerMod = testMod('SamplerMod', "$fixtures/sampler", 'sampler-example', loaderJar)
 
 def pack = layout.buildDirectory.dir('worldgen-pack-test')
@@ -93,9 +128,18 @@ def pack = layout.buildDirectory.dir('worldgen-pack-test')
         from("$fixtures/highway/assets") { into 'assets' }
     }
 }
-highwayMod.configure { from("$fixtures/highway/data") { into 'data' } }
-peerJar.configure { from("$fixtures/event-peer/data") { into 'data' } }
+highwayMod.configure {
+    from("$fixtures/highway/pack.mcmeta")
+    from("$fixtures/highway/data") { into 'data' }
+}
+peerJar.configure {
+    from("$fixtures/event-peer/pack.mcmeta")
+    from("$fixtures/event-peer/overlay") { into 'overlay' }
+    from("$fixtures/event-peer/neo") { into 'neo' }
+    from("$fixtures/event-peer/data") { into 'data' }
+}
 worldgenMod.configure {
+    from("$fixtures/worldgen/pack.mcmeta")
     from(pack.map { it.dir('data/workshop/recipe') }) { into 'fixtures' }
     from(pack) {
         include 'data/example/loot_modifiers/**/*.json', 'data/neoforge/loot_modifiers/**/*.json',
@@ -120,7 +164,7 @@ def serverFixture = tasks.register('serverFixtureJar', Jar) {
 tasks.named('launchTest', Test) {
     def external = providers.gradleProperty('worldgenModJar')
     def worldgen = external.present ? file(external.get()) : worldgenMod
-    [eventPeer: peerJar, highwayMod: highwayMod, worldgenMod: worldgen, samplerMod: samplerMod,
+    [eventPeer: peerJar, highwayMod: highwayMod, highwayRegistrationMod: highwayRegistrationMod, worldgenMod: worldgen, samplerMod: samplerMod,
      serverJar: serverFixture].each { key, mod ->
         def archive = files(mod)
         inputs.files(archive).withPropertyName(key)

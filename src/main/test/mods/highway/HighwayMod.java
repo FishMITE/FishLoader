@@ -3,6 +3,8 @@ package example;
 import net.minecraft.world.item.enchantment.*;
 import net.minecraft.core.HolderLookup;
 import com.mojang.serialization.JsonOps;
+import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.world.item.ItemInstance;
 
 import net.neoforged.neoforge.common.tooltip.TooltipContext;
 import net.neoforged.neoforge.common.tooltip.TooltipLocation;
@@ -98,6 +100,7 @@ import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import org.moddedmite.fishloader.builtin.highway.game.Highway;
 import static net.minecraft.core.registries.BuiltInRegistries.BLOCK;
 import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
+import static net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT;
 
 /** Compiled only against the packaged loader and the local enhanced game jar. */
 import net.minecraft.core.particles.*;
@@ -200,7 +203,7 @@ public final class HighwayMod implements ModInitializer {
         var saved = stack.writeToNBT(new NBTTagCompound());
         if (saved.getCompoundTag("tag").hasKey("ench")) throw new AssertionError("Duplicated native enchantments");
         var copy = ItemStack.loadItemStackFromNBT(saved);
-        if (copy.getEnchantmentLevel(net.minecraft.Enchantment.sharpness) != 2
+        if (copy.getEnchantmentLevel(ENCHANTMENT.wrapAsHolder(net.minecraft.Enchantment.sharpness)) != 2
                 || !mixed.equals(copy.get(DataComponents.ENCHANTMENTS))
                 || net.minecraft.EntityLiving.getEquipmentPosition(copy) != slot.index()
                 || copy.getMeleeDamageBonus() != 6 || copy.getAttributeModifiers().isEmpty()
@@ -212,7 +215,16 @@ public final class HighwayMod implements ModInitializer {
         if (!copy.get(DataComponents.ENCHANTMENTS).equals(mixed.with(key, 0)))
             throw new AssertionError("Native clear lost unresolved component entries");
         var book = new ItemStack(Item.enchantedBook);
-        book.set(DataComponents.STORED_ENCHANTMENTS, mixed);
+        if (!EnchantmentHelper.canStoreEnchantments(book) || EnchantmentHelper.hasAnyEnchantments(book)
+                || !book.getOrDefault(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, false))
+            throw new AssertionError("Enchanted book defaults");
+        EnchantmentHelper.setEnchantments(book, mixed);
+        var sharpness = ENCHANTMENT.wrapAsHolder(net.minecraft.Enchantment.sharpness);
+        var updated = EnchantmentHelper.updateEnchantments(book, levels -> levels.upgrade(sharpness, 3));
+        if (!updated.equals(mixed.with(key, 3)) || !updated.equals(EnchantmentHelper.getEnchantmentsForCrafting(book))
+                || EnchantmentHelper.getTagEnchantmentLevel(sharpness, book) != 0)
+            throw new AssertionError("Stored and active enchantments or unresolved entries");
+        EnchantmentHelper.setEnchantments(book, mixed);
         if (book.getStoredEnchantmentTagList().tagCount() != 1 || !book.copy().get(DataComponents.STORED_ENCHANTMENTS).equals(mixed))
             throw new AssertionError("Mixed book projection");
         try {
@@ -755,12 +767,17 @@ public final class HighwayMod implements ModInitializer {
         items.registerItem("river_bow", net.minecraft.ItemBow::new, p -> p.layeredBow().material(net.minecraft.Material.wood).durability(192));
         items.registerItem("river_arrow", net.minecraft.ItemArrow::new, p -> p.material(net.minecraft.Material.iron));
         items.registerItem("reed_bow", p -> new Item(p.layeredBow().stacksTo(1)) {
-            @Override public boolean canPerformAction(ItemStack stack, ItemAbility action) {
+            @Override public boolean canPerformAction(ItemInstance stack, ItemAbility action) {
                 return action == ItemAbilities.BOW_SHOOT || super.canPerformAction(stack, action);
             }
         });
-        items.registerItem("reed_arrow", p -> new Item(p) {
-            @Override public boolean canPerformAction(ItemStack stack, ItemAbility action) {
+        var reed = items.registerItem("reed_arrow", p -> new Item(p) {
+            @Override public ItemStack getDefaultInstance() {
+                var stack = super.getDefaultInstance();
+                stack.set(MAINTENANCE, true);
+                return stack;
+            }
+            @Override public boolean canPerformAction(ItemInstance stack, ItemAbility action) {
                 return action == ItemAbilities.ARROW_AMMO || super.canPerformAction(stack, action);
             }
             @Override public net.minecraft.ItemArrow getArrowProjectile(ItemStack stack) {
@@ -784,9 +801,28 @@ public final class HighwayMod implements ModInitializer {
         var potions = DeferredRegister.createPotions("example");
         var enchants = DeferredRegister.createEnchantments("example");
         var level = components.<Integer>registerComponentType("deferred_level", b -> b.persistent(Codec.INT));
-        var chip = items.registerSimpleItem("new_chip", p -> p.stacksTo(16).component(level.get(), 4));
+        var firstBuild = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var chip = items.registerSimpleItem("new_chip", p -> p.stacksTo(16).component(level.get(), 1)
+                .craftRemainder(new ItemStackTemplate(reed.get(), 2, DataComponentPatch.builder().set(MAINTENANCE, true).build()))
+                .delayedComponent(level.get(), lookup -> {
+                    if (firstBuild.getAndSet(false) && lookup.getOrThrow(ResourceKey.create(Registries.ITEM, Identifier.parse("example:new_chip"))).areComponentsBound())
+                        throw new AssertionError("Default components bound before initialization");
+                    return 4;
+                }));
         var ore = blocks.register("new_ore", CopperOre::new);
-        var form = items.registerBlockItem(ore, SaltItem::new);
+        var form = items.registerItem("new_ore", props -> new SaltItem(ore.get(), props.useBlockDescriptionPrefix()));
+        var source = blocks.registerSimpleBlock("separate_source");
+        var separate = items.registerSimpleBlockItem("separate_form", source, props -> props.stacksTo(7)
+                .delayedComponent(level.get(), lookup -> {
+                    var itemsView = lookup.lookupOrThrow(Registries.ITEM);
+                    var tag = net.minecraft.tags.TagKey.create(Registries.ITEM, Identifier.parse("probe:component_overlay"));
+                    return itemsView.get(tag).isPresent() ? 2 : 1;
+                }));
+        bus.addListener(net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.class, event -> {
+            event.modifyMatching((item, values) -> item == separate.get() && values.get(level.get()) == 12,
+                    (builder, lookup, item) -> builder.set(level.get(), 13));
+            event.modify(separate, (builder, lookup, item) -> builder.set(level, builder.get(level.get()) + 10));
+        });
         var rock = blocks.registerSimpleBlock("new_rock", p -> p.strength(2));
         var rockItem = items.registerSimpleBlockItem(rock);
         try {
@@ -841,7 +877,7 @@ public final class HighwayMod implements ModInitializer {
         var tonic = items.registerItem("rod_tonic", RodTonic::new);
         NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.entity.player.ItemFishedEvent.class, event -> {
             var rod = event.getRod();
-            if (rod != null && rod.getEnchantmentLevel(treasure.get()) > 0)
+            if (rod != null && rod.getEnchantmentLevel(treasure.getDelegate()) > 0)
                 event.getDrops().add(new ItemStack(salt.get()));
         });
         NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.AnvilUpdateEvent.class, event -> {
@@ -859,6 +895,22 @@ public final class HighwayMod implements ModInitializer {
         curses.register(bus);
         items.register(bus);
         blocks.register(bus);
+        bus.addListener(net.neoforged.neoforge.registries.RegisterEvent.class, event -> {
+            if (event.getRegistryKey().equals(Registries.BLOCK)) {
+                if (!source.isBound() || separate.isBound() || Item.BY_BLOCK.containsKey(source.get())
+                        || ITEM.containsKey(form.getId()) || ITEM.containsKey(rockItem.getId()))
+                    throw new AssertionError("Item form published during block registration");
+            }
+            if (event.getRegistryKey().equals(Registries.ITEM)) {
+                if (separate.getDelegate() != ITEM.getOrThrow(separate.key())
+                        || source.getDelegate() != BLOCK.getOrThrow(source.key())
+                        || Item.BY_BLOCK.get(source.get()) != separate.get() || separate.get().getBlock() != source.get()
+                        || source.asItem() != separate.get() || new ItemStack(source.get()).getItem() != separate.get()
+                        || !separate.get().getDescriptionId().equals("block.example.separate_form")
+                        || separate.get().getItemStackLimit(0, 0) != 7)
+                    throw new AssertionError("Independent block item registration");
+            }
+        });
         entities.register(bus);
         tiles.register(bus);
         potions.register(bus);
@@ -869,8 +921,8 @@ public final class HighwayMod implements ModInitializer {
             var copy = stack.copy();
             stack.set(MAINTENANCE, true);
             stack.addEnchantment(enchant.get(), 2);
-            if (stack.getEnchantmentTagList() != null || stack.getEnchantmentLevel(enchant.get()) != 1
-                    || stack.getAllEnchantments().get(enchant.get()) != 1 || copy.getEnchantmentLevel(enchant.get()) != 0
+            if (stack.getEnchantmentTagList() != null || stack.getEnchantmentLevel(enchant.getDelegate()) != 1
+                    || stack.getAllEnchantments(ENCHANTMENT).getLevel(enchant.getDelegate()) != 1 || copy.getEnchantmentLevel(enchant.getDelegate()) != 0
                     || stack.isCombineRepairable() || !copy.isCombineRepairable() || stack.getRepairCost() != 3)
                 throw new AssertionError("Dynamic enchantments or repair rules");
             if (stack.getEquipmentModifiers().modifiers().getFirst().create().isSaved()
@@ -878,6 +930,57 @@ public final class HighwayMod implements ModInitializer {
                     || !net.minecraft.DamageSource.water.is(DamageTypes.WATER)
                     || !net.minecraft.DamageSource.drown.is(DamageTypes.DROWN))
                 throw new AssertionError("Equipment or damage source mapping");
+            var template = new ItemStackTemplate(chip.get(), 2, DataComponentPatch.builder()
+                    .set(level.get(), 6).build());
+            var created = template.create();
+            net.minecraft.world.item.ItemInstance instance = created;
+            var applied = template.apply(3, DataComponentPatch.builder().set(level.get(), 9)
+                    .set(DataComponents.REPAIR_COST, 5).build());
+            if (!Item.CODEC_WITH_BOUND_COMPONENTS.encodeStart(JsonOps.INSTANCE, chip.getDelegate()).isSuccess()
+                    || template.getMaxStackSize() != 16 || template.get(level.get()) != 6
+                    || instance.count() != 2 || instance.get(level.get()) != 6
+                    || !ItemStackTemplate.fromNonEmptyStack(created).equals(template)
+                    || applied.getCount() != 3 || applied.get(level.get()) != 6
+                    || applied.get(DataComponents.REPAIR_COST) != 5
+                    || template.withCount(17).create() != ItemStack.EMPTY)
+                throw new AssertionError("Bound template materialization");
+            var remainder = template.getCraftingRemainder();
+            var crafted = net.minecraft.world.item.crafting.CraftingPlan.remainder(created, null);
+            if (crafted == null || crafted.getCount() != 2 || !crafted.get(MAINTENANCE)
+                    || remainder == null || remainder != instance.getCraftingRemainder() || remainder.count() != 2
+                    || !remainder.canPerformAction(ItemAbilities.ARROW_AMMO) || !remainder.get(MAINTENANCE)
+                    || remainder.create().getItem() != reed.get())
+                throw new AssertionError("Template remainder or item ability");
+            var target = net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT.wrapAsHolder(enchant.get());
+            var enchanted = new ItemStackTemplate(stack.getItem(), DataComponentPatch.builder()
+                    .set(MAINTENANCE, true).set(DataComponents.ENCHANTMENTS,
+                            ItemEnchantments.EMPTY.with(target.unwrapKey().orElseThrow().identifier(), 2)).build());
+            NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.enchanting.GetEnchantmentLevelEvent.class, query -> {
+                if (query.getStack() == enchanted && query.isTargetting(target))
+                    query.getEnchantments().upgrade(target, 4);
+            });
+            if (enchanted.getTagEnchantments().getLevel(target) != 2 || enchanted.getEnchantmentLevel(target) != 4
+                    || enchanted.create().getEnchantmentLevel(target) != 3)
+                throw new AssertionError("Template enchantment query");
+            var custom = reed.toStack(3);
+            if (!custom.has(MAINTENANCE) || custom.getCount() != 3 || custom == reed.toStack()
+                    || custom.typeHolder() != reed.get().builtInRegistryHolder())
+                throw new AssertionError("Deferred default stack");
+            var empty = chip.toStack(0);
+            if (!empty.isEmpty() || empty.getCount() != 0 || empty.getItem() != net.minecraft.Items.AIR
+                    || empty.typeHolder() != net.minecraft.Items.AIR.builtInRegistryHolder() || !ItemStack.EMPTY.isEmpty())
+                throw new AssertionError("Empty stack semantics");
+            empty.setCount(2);
+            if (empty.getItem() != chip.get() || empty.getCount() != 2 || empty.get(level.get()) != 4)
+                throw new AssertionError("Lost holder on count change");
+            var noForm = net.neoforged.neoforge.registries.DeferredBlock.createBlock(Identifier.parse("example:shared"));
+            if (noForm.asItem() != net.minecraft.Items.AIR) throw new AssertionError("Same-name item became a block form");
+            try {
+                noForm.toStack();
+                throw new AssertionError("Created stack for a block without an item");
+            } catch (IllegalStateException expected) {
+                if (!expected.getMessage().contains("corresponding item")) throw expected;
+            }
             if (chip.toStack(2).get(level.get()) != 4 || chip.toStack(2).stackSize != 2
                     || ore.toStack().getItem() != form.get() || form.get().getBlock() != ore.get()
                     || rock.asItem() != rockItem.get() || rockItem.get().getBlock() != rock.get()
@@ -910,7 +1013,7 @@ public final class HighwayMod implements ModInitializer {
         @Override public int getNumComponentsForDurability() { return 1; }
         @Override public int getRepairCost() { return 1; }
         @Override public int getItemEnchantability() { return Item.fishingRodIron.getItemEnchantability(); }
-        @Override public boolean canPerformAction(ItemStack stack,ItemAbility action) {
+        @Override public boolean canPerformAction(ItemInstance stack,ItemAbility action) {
             return action == ItemAbilities.FISHING_ROD_CAST || super.canPerformAction(stack,action);
         }
         @Override public boolean onItemRightClick(net.minecraft.EntityPlayer player,float partial,boolean ctrl) {
@@ -1018,6 +1121,8 @@ public final class HighwayMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        if (net.neoforged.neoforge.data.loading.DatagenModLoader.isRunningDataGen() != Boolean.getBoolean("probe.datagen"))
+            throw new AssertionError("Incorrect datagen flag during mod initialization");
         EventProbe.verify();
         // This fixture intentionally uses a resource domain different from its mod ID.
         if (!net.xiaoyu233.fml.FishLoader.isServer())
@@ -1033,8 +1138,17 @@ public final class HighwayMod implements ModInitializer {
         if (numericBlock.blockID == 3000 || numericItem.itemID == 3256) {
             throw new AssertionError("Legacy constructor numeric IDs were not ignored");
         }
-        Block.blocksList[numericBlock.blockID] = null;
-        Item.itemsList[numericItem.itemID] = null;
+        var reference = numericBlock.builtInRegistryHolder();
+        var itemReference = numericItem.builtInRegistryHolder();
+        if (reference.isBound() || reference.value() != numericBlock
+                || itemReference.isBound() || itemReference.value() != numericItem)
+            throw new AssertionError("Expected an intrusive holder before registration");
+        var numericKey = Identifier.parse("example:legacy_numeric");
+        net.minecraft.core.Registry.register(BLOCK, numericKey, numericBlock);
+        net.minecraft.core.Registry.register(ITEM, numericKey, numericItem);
+        if (!reference.isBound() || reference != BLOCK.get(numericKey).orElseThrow()
+                || !itemReference.isBound() || itemReference != ITEM.get(numericKey).orElseThrow())
+            throw new AssertionError("Registration replaced the block holder");
         int requestedPotionId = 250;
         var samplePotion = Highway.registerPotion(Identifier.parse("example:sample"), ignored -> new SamplePotion(requestedPotionId));
         int requestedEnchantmentId = 1;
@@ -1165,6 +1279,10 @@ public final class HighwayMod implements ModInitializer {
     }
 
     private static final class SaltItem extends ItemBlock {
+        SaltItem(CopperOre block, Item.Properties properties) {
+            super(block, properties);
+        }
+
         SaltItem(CopperOre block) {
             super(block);
         }
@@ -1172,8 +1290,15 @@ public final class HighwayMod implements ModInitializer {
 
     private static final class Tool extends Item implements net.minecraft.IDamageableItem {
 
-        @Override public int getEnchantmentLevel(ItemStack stack, Enchantment enchantment, int stored) {
-            return enchantment instanceof SampleEnchantment && stack.getOrDefault(MAINTENANCE, false) ? stored + 1 : stored;
+        @Override public int getEnchantmentLevel(ItemInstance stack, net.minecraft.core.Holder<Enchantment> enchantment) {
+            int stored = super.getEnchantmentLevel(stack, enchantment);
+            return enchantment.value() instanceof SampleEnchantment && stack.getOrDefault(MAINTENANCE, false) ? stored + 1 : stored;
+        }
+        @Override public ItemEnchantments getAllEnchantments(ItemStack stack, HolderLookup.RegistryLookup<Enchantment> lookup) {
+            var levels = new ItemEnchantments.Mutable(super.getAllEnchantments(stack, lookup));
+            var sample = lookup.getOrThrow(ResourceKey.create(lookup.key(), Identifier.parse("example:new_enchant")));
+            levels.set(sample, getEnchantmentLevel(stack, sample));
+            return levels.toImmutable();
         }
         @Override public int applyEnchantments(ItemStack stack, Enchantment enchantment, int level) {
             return stack.getOrDefault(MAINTENANCE, false) ? 0 : level;
@@ -1191,7 +1316,7 @@ public final class HighwayMod implements ModInitializer {
                     .build();
         }
 
-        @Override public boolean canPerformAction(ItemStack stack, ItemAbility action) {
+        @Override public boolean canPerformAction(ItemInstance stack, ItemAbility action) {
             boolean maintenance = stack.getOrDefault(MAINTENANCE, false);
             if (action == ADJUST) return maintenance;
             if (action == ItemAbilities.SHEARS_HARVEST) return !maintenance;

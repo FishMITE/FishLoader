@@ -18,7 +18,7 @@ modBus.addListener(NewRegistryEvent.class, event -> event.create(
 
 - 实际条目优先于别名。别名可以串联，冲突和循环会被拒绝。写入磁盘时使用正式键。
 - `getValue`、`byId` 可以回退到默认项。`getOptional`、`get`、`containsKey` 和存档读取仍区分缺失项。
-- 使用 `withIntrusiveHolders()` 时，值在注册前要调用 `createIntrusiveHolder(value)`。冻结时会检查未完成的绑定。
+- 使用 `withIntrusiveHolders()` 时，值在注册前要调用 `createIntrusiveHolder(value)`。Block 和 Item 已在根构造器中创建该引用。构造后必须在冻结前完成注册，仅写入数字槽位或随后清空槽位都会导致冻结失败。冻结后不允许临时构造物品。
 - `sync(true)` 同步自定义表的编号顺序与别名。两端需要有相同的条目名称。收到新编号时，先清理依赖旧编号的缓存，再按新顺序重放添加和冻结回调。断开连接时恢复本地表。原生方块、物品和实体的游戏槽位继续按连接进行转换。
 
 ## HolderSet

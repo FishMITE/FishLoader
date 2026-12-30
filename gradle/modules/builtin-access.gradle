@@ -87,6 +87,7 @@ allow 'fish-debug', loader, 'isDevelopmentEnvironment()'
 allow 'fish-debug', fml + 'config.LoaderConfig', 'DEBUG'
 allow 'fish-debug', fml + 'util.LogProxy', 'logger'
 allow 'fish-highway', loader, 'CONFIG_DIR', 'dataRoots()'
+allow 'fish-highway', fml + 'ModResourceManager', 'packRoots()', 'vanillaRoots()'
 allow 'fish-highway', fml + 'util.Constants', 'FML_SAVE_VERSION'
 allow 'fish-highway', fml + 'util.RangedIncrementNumber', 'create(int,int)', 'getNext()'
 allow 'fish-legacy', loader, 'LOGGER', 'getModIdForClass(java.lang.Class)', 'reloadAllConfigs()'
@@ -96,13 +97,13 @@ allow 'fish-legacy', fml + 'util.WriteLockField', 'create(java.lang.Object)', 'c
 allow 'fish-highway', fml + 'util.Constants', 'VERSION'
 allow 'fish-mite', loader, 'getRuntimeNamespace()', 'getMappingResolver()'
 allow 'fish-mite', fml + 'mapping.RuntimeNamespace', 'NAMED'
+allow 'fish-highway', fml + 'relaunch.ModEntrypoints', 'initializeData()'
 allow 'fish-mite', fml + 'relaunch.ModEntrypoints', 'initializeClient()', 'initializeServer()'
 allow 'fish-mite', 'com.chocohead.mm.api.ClassTinkerers',
         'enumBuilder(java.lang.String)', 'enumBuilder(java.lang.String,java.lang.Class[])', 'enumBuilder(java.lang.String,java.lang.Object[])'
 allow 'fish-mite', 'com.chocohead.mm.api.EnumAdder', 'build()'
 allow 'fish-resource', loader, 'invokeEntrypoints(java.lang.String,java.lang.Class,java.util.function.Consumer)'
-allow 'fish-resource', fml + 'ModResourceManager', 'getNamespaces()', 'resourceSources()',
-        'assetDirectory(net.fabricmc.loader.api.ModContainer)'
+allow 'fish-resource', fml + 'ModResourceManager', 'getNamespaces()', 'assetRoots()'
 allow 'fish-resource', 'org.moddedmite.fishloader.diagnostics.StartupProfiler', 'active()', 'resourceQuery(long)'
 allow 'fish-fixes', fml + 'relaunch.Launch', 'knotLoader'
 allow 'fish-fixes', fml + 'classloading.KnotClassLoaderInterface', 'getClassLoader()'
@@ -115,10 +116,23 @@ allow 'fish-handshake', fml + 'util.Constants', 'MOD_ID', 'LEGACY_MOD_ID', 'LOGI
 allow 'fish-handshake', fml + 'util.RemoteModInfo',
         'readFromJson(com.google.gson.JsonArray)', 'getModid()', 'getModVer()', 'canBeUsedAt(net.fabricmc.api.EnvType)'
 
+// Item and Block inherit this game-side interface. Only expose that signature to
+// modules compiling subclasses, without adding Highway internals to their classpath.
+def itemLike = tasks.register('prepareBuiltinItemLike', Sync) {
+    into layout.buildDirectory.dir('builtin-item-like')
+    from(project(':builtins:fish-highway').sourceSets.main.output.classesDirs) {
+        include 'net/minecraft/world/level/ItemLike.class', 'net/minecraft/world/item/ItemInstance.class',
+                'net/neoforged/neoforge/common/extensions/ItemInstanceExtension.class'
+    }
+}
+
 ext.configureBuiltinAccess = { Project mod ->
     def inputs = mod.fishBuiltin
     inputs.sharedApi.from(shared)
+    if (mod.name in ['fish-fixes', 'fish-legacy']) inputs.compileLibraries.from(itemLike)
+    if (mod.name == 'fish-resource') inputs.sharedApi.from(shadedModules('datafixerupper', 'gson'))
     if (mod.name == 'fish-highway') {
+        inputs.sharedApi.from(providers.provider { project(':builtins:fish-resource').sourceSets.api.output.classesDirs })
         inputs.compileLibraries.from(moduleFiles(configurations.launchLibs, 'authlib'))
         inputs.sharedApi.from(shadedModules('datafixerupper', 'gson', 'bus', 'guava'))
         inputs.sharedApi.from(moduleFiles(configurations.gameCompile, 'fastutil'))

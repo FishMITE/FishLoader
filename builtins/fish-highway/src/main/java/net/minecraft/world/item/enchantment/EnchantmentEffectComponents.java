@@ -41,14 +41,14 @@ public final class EnchantmentEffectComponents {
 
     public static <T> void forEach(DataComponentMap effects, DataComponentType<List<ConditionalEffect<T>>> type,
                                    EnchantmentContext context, Consumer<T> action) {
-        for (var entry : effects.getOrDefault(type, List.of()))
+        for (var entry : effects.getOrDefault(type, List.<ConditionalEffect<T>>of()))
             if (entry.matches(context)) action.accept(entry.effect());
     }
 
     public static float process(DataComponentMap effects,
                                 DataComponentType<List<ConditionalEffect<EnchantmentValueEffect>>> type,
                                 EnchantmentContext context, float value) {
-        for (var entry : effects.getOrDefault(type, List.of()))
+        for (var entry : effects.getOrDefault(type, List.<ConditionalEffect<EnchantmentValueEffect>>of()))
             if (entry.matches(context)) value = entry.effect().process(context, value);
         return value;
     }
