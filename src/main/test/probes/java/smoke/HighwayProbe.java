@@ -18,6 +18,8 @@ import net.minecraft.EnumRarity;
 import net.minecraft.CreativeTabs;
 import net.minecraft.StatList;
 import net.minecraft.core.Registry;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -230,10 +232,34 @@ public final class HighwayProbe {
         var localEvents = new java.util.ArrayList<net.neoforged.neoforge.event.TagsUpdatedEvent.ClientPacketReceived>();
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 net.neoforged.neoforge.event.TagsUpdatedEvent.ClientPacketReceived.class, localEvents::add);
-        HighwayResourceReload.integratedTags();
+        var lifecycle = new java.util.ArrayList<String>();
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                net.neoforged.neoforge.event.DefaultDataComponentsBoundEvent.class, event -> {
+                    if (event.getUpdateCause() == net.neoforged.neoforge.event.DefaultDataComponentsBoundEvent.UpdateCause.CLIENT_PACKET_RECEIVED)
+                        lifecycle.add(event.shouldUpdateStaticData() ? "remote defaults" : "local defaults");
+                });
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                net.neoforged.neoforge.event.TagsUpdatedEvent.ClientPacketReceived.class,
+                event -> lifecycle.add(event.shouldUpdateStaticData() ? "remote tags" : "local tags"));
+        var integrated = new DataMapSync(() -> lifecycle.add("local search"));
+        integrated.integratedTags();
         if (localEvents.size() != 1 || localEvents.getFirst().shouldUpdateStaticData()
                 || localEvents.getFirst().getRegistries().lookupOrThrow(Registries.ITEM).getOrThrow(key) != items.getOrThrow(key)
                 || !zinc.is(key)) throw new AssertionError("Integrated tag notification");
+        var registries = HighwayResourceReload.currentRegistries();
+        var bytes = new java.io.ByteArrayOutputStream();
+        var out = new RegistryFriendlyByteBuf(new java.io.DataOutputStream(bytes), registries);
+        Ingredient.CONTENTS_STREAM_CODEC.encode(out, Ingredient.of(handle));
+        Ingredient.OPTIONAL_CONTENTS_STREAM_CODEC.encode(out, java.util.Optional.of(Ingredient.of(handle)));
+        var input = new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes.toByteArray()));
+        var in = new RegistryFriendlyByteBuf(input, registries);
+        var named = Ingredient.CONTENTS_STREAM_CODEC.decode(in);
+        // A runtime tag is looked up by name on decode. Only predeclared tags retain object identity.
+        var currentTag = items.getOrThrow(key);
+        var optionalNamed = Ingredient.OPTIONAL_CONTENTS_STREAM_CODEC.decode(in).orElseThrow();
+        if (currentTag == handle || named.getValues() != currentTag || optionalNamed.getValues() != currentTag
+                || input.available() != 0 || !named.acceptsItem(zinc) || named.acceptsItem(tin))
+            throw new AssertionError("Ingredient did not resolve the current tag");
         var first = ReloadableServerResources.current();
         var id = Identifier.parse("probe:sample");
         var definition = first.registries().registryOrThrow(Registries.ENCHANTMENT_DEFINITION)
@@ -262,6 +288,11 @@ public final class HighwayProbe {
         Files.writeString(file, source.replace("\"max_level\":3", "\"max_level\":2"));
         ReloadChecks.reload(server);
         var updated = wire.invoke(null);
+        integrated.integratedTags();
+        integrated.close();
+        if (items.getOrThrow(key) == currentTag || currentTag.get(0) != zinc
+                || !named.acceptsItem(tin) || named.acceptsItem(zinc))
+            throw new AssertionError("Decoded ingredient missed tag reload");
         SmeltingChecks.marked(false);
         Files.delete(marked);
         var active = HighwayResourceReload.currentRegistries();
@@ -285,7 +316,7 @@ public final class HighwayProbe {
         // Replay the encoded server snapshots through the client receiver, including deletion.
         var receive = HighwayResourceReload.class.getDeclaredMethod("receive", DataMapSync.class, original.getClass());
         receive.setAccessible(true);
-        var connection = new DataMapSync();
+        var connection = new DataMapSync(() -> lifecycle.add("remote search"));
         try {
             receive.invoke(null, connection, original);
             SmeltingChecks.marked(true);
@@ -311,7 +342,7 @@ public final class HighwayProbe {
             connection.close();
         }
         // A later connection starts at the current version without seeing the initial snapshot.
-        var late = new DataMapSync();
+        var late = new DataMapSync(() -> lifecycle.add("remote search"));
         try {
             receive.invoke(null, late, updated);
             if (HighwayResourceReload.clientRegistries().registryOrThrow(Registries.ENCHANTMENT_DEFINITION)
@@ -328,6 +359,10 @@ public final class HighwayProbe {
         } finally {
             late.close();
         }
+        if (!lifecycle.equals(java.util.List.of("local defaults", "local tags", "local search", "local tags", "local search",
+                "remote defaults", "remote tags", "remote search", "remote tags", "remote search", "remote tags", "remote search",
+                "remote defaults", "remote tags", "remote search", "remote tags", "remote search")))
+            throw new AssertionError("Unexpected client lifecycle " + lifecycle);
         if (HighwayResourceReload.requiresTagSync() || !handle.contains(tin) || zinc.getData(MiteDataMaps.FUEL) != null)
             throw new AssertionError("Baseline not restored");
         reject(ReloadableServerResources::current);

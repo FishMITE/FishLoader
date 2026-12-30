@@ -15,19 +15,19 @@ public record ItemEnchantments(Map<Identifier, Integer> levels) {
     public static final Codec<ItemEnchantments> CODEC = Codec.unboundedMap(Identifier.CODEC, Codec.intRange(1, Short.MAX_VALUE))
             .validate(map -> map.size() <= LIMIT ? DataResult.success(map) : DataResult.error(() -> "Too many enchantments"))
             .xmap(ItemEnchantments::new, ItemEnchantments::levels);
-    public static final StreamCodec<StreamCodec.IO, ItemEnchantments> STREAM_CODEC = StreamCodec.ofChecked((io, value) -> {
-        ByteBufCodecs.IO_VAR_INT.encode(io, value.levels.size());
+    public static final StreamCodec<StreamCodec.IO, ItemEnchantments> STREAM_CODEC = StreamCodec.of((io, value) -> {
+        ByteBufCodecs.VAR_INT.encode(io, value.levels.size());
         for (var entry : value.levels.entrySet()) {
-            Identifier.IO_CODEC.encode(io, entry.getKey());
-            ByteBufCodecs.IO_VAR_INT.encode(io, entry.getValue());
+            Identifier.STREAM_CODEC.encode(io, entry.getKey());
+            ByteBufCodecs.VAR_INT.encode(io, entry.getValue());
         }
     }, io -> {
-        int count = ByteBufCodecs.IO_VAR_INT.decode(io);
+        int count = ByteBufCodecs.VAR_INT.decode(io);
         if (count < 0 || count > LIMIT) throw new IOException("Invalid enchantment count " + count);
         var levels = new HashMap<Identifier, Integer>();
         for (int i = 0; i < count; i++) {
-            var id = Identifier.IO_CODEC.decode(io);
-            int level = ByteBufCodecs.IO_VAR_INT.decode(io);
+            var id = Identifier.STREAM_CODEC.decode(io);
+            int level = ByteBufCodecs.VAR_INT.decode(io);
             if (level < 1 || level > Short.MAX_VALUE || levels.put(id, level) != null)
                 throw new IOException("Invalid or duplicate enchantment " + id);
         }

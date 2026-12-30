@@ -18,11 +18,11 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.IdentifierArgument;
 import net.minecraft.commands.arguments.IntegerArgument;
-import net.minecraft.commands.suggestions.ServerOnlyCustomSuggestion;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.EnumChatFormatting;
 import net.minecraft.ChatMessageComponent;
 import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
-import com.mojang.brigadier.LiteralMessage;
+import org.moddedmite.fishloader.builtin.highway.game.commands.TranslatableMessage;
 import net.minecraft.commands.suggestions.SuggestionContext;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Holder.Reference;
@@ -49,13 +49,18 @@ import net.minecraft.tags.TagKey;
 public class TagsCommand {
     private static final long PAGE_SIZE = 8;
 
-    private static final DynamicCommandExceptionType UNKNOWN_REGISTRY = new DynamicCommandExceptionType(key -> new LiteralMessage(translate("commands.neoforge.tags.error.unknown_registry", key.toString())));
-    private static final Dynamic2CommandExceptionType UNKNOWN_TAG = new Dynamic2CommandExceptionType((tag, registry) -> new LiteralMessage(translate("commands.neoforge.tags.error.unknown_tag", tag.toString(), registry.toString())));
-    private static final Dynamic2CommandExceptionType UNKNOWN_ELEMENT = new Dynamic2CommandExceptionType((tag, registry) -> new LiteralMessage(translate("commands.neoforge.tags.error.unknown_element", tag.toString(), registry.toString())));
+    private static final DynamicCommandExceptionType UNKNOWN_REGISTRY = new DynamicCommandExceptionType(
+            key -> TranslatableMessage.of("commands.neoforge.tags.error.unknown_registry", "Unknown registry '" + key + "'", key));
+    private static final Dynamic2CommandExceptionType UNKNOWN_TAG = new Dynamic2CommandExceptionType(
+            (tag, registry) -> TranslatableMessage.of("commands.neoforge.tags.error.unknown_tag",
+                    "Unknown tag '" + tag + "' in registry '" + registry + "'", tag, registry));
+    private static final Dynamic2CommandExceptionType UNKNOWN_ELEMENT = new Dynamic2CommandExceptionType(
+            (element, registry) -> TranslatableMessage.of("commands.neoforge.tags.error.unknown_element",
+                    "Unknown element '" + element + "' in registry '" + registry + "'", element, registry));
 
     private static SuggestionProvider<CommandSourceStack> getSuggestion(String argument) {
-        ServerOnlyCustomSuggestion provider = (context, builder) -> {
-            var lookup = HighwayResourceReload.currentRegistries();
+        return SuggestionProviders.serverOnly((context, builder) -> {
+            var lookup = context.getSource().registries();
             Stream<Identifier> names;
             if (argument.equals("registry")) {
                 names = lookup.listRegistries().map(r -> r.key().identifier());
@@ -67,8 +72,7 @@ public class TagsCommand {
             names.filter(id -> SuggestionContext.matchesIdentifier(builder.getRemainingLowerCase(), id))
                     .forEach(id -> builder.suggest(id.toString()));
             return builder.buildFuture();
-        };
-        return provider.toBrigadier();
+        });
     }
 
     public static ArgumentBuilder<CommandSourceStack, ?> register() {
@@ -191,9 +195,6 @@ public class TagsCommand {
     private static String translate(String key, Object... args) {
         String value = net.minecraft.Translator.get(key);
         if (value == null || value.equals(key)) value = switch (key) {
-            case "commands.neoforge.tags.error.unknown_registry" -> "Unknown registry '%s'";
-            case "commands.neoforge.tags.error.unknown_tag" -> "Unknown tag '%s' in registry '%s'";
-            case "commands.neoforge.tags.error.unknown_element" -> "Unknown element '%s' in registry '%s'";
             case "commands.neoforge.tags.registry_key" -> "%s";
             case "commands.neoforge.tags.tag_count" -> "Tags: %s";
             case "commands.neoforge.tags.element_count" -> "Elements: %s";

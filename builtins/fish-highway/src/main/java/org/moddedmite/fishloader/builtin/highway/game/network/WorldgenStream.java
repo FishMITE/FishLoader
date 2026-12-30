@@ -41,7 +41,7 @@ final class WorldgenStream {
         out.writeLong(h.watch());
         out.writeLong(h.seq());
         out.writeLong(h.base());
-        ByteBufCodecs.IO_VAR_INT.encode(StreamCodec.IO.writing(out),column.body.length);
+        ByteBufCodecs.VAR_INT.encode(StreamCodec.IO.writing(out),column.body.length);
         out.write(column.body);
     },in -> {
         int kind = in.readUnsignedByte();
@@ -63,7 +63,7 @@ final class WorldgenStream {
         } catch (IllegalArgumentException invalid) {
             throw new IOException("Invalid column header",invalid);
         }
-        int length = ByteBufCodecs.IO_VAR_INT.decode(StreamCodec.IO.reading(in));
+        int length = ByteBufCodecs.VAR_INT.decode(StreamCodec.IO.reading(in));
         if (length<0 || length>PayloadParts.LIMIT-128 || (kind==5)!=(length==0))
             throw new IOException("Invalid column length");
         byte[] body = new byte[length];

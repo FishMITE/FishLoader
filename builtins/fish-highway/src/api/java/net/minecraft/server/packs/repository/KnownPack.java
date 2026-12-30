@@ -1,12 +1,11 @@
 package net.minecraft.server.packs.repository;
 
-import io.netty.buffer.ByteBuf;
 
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 
 public record KnownPack(String namespace, String id, String version) {
-    public static final StreamCodec<ByteBuf, KnownPack> STREAM_CODEC = StreamCodec.composite(
+    public static final StreamCodec<StreamCodec.IO, KnownPack> STREAM_CODEC = StreamCodec.composite(
         ByteBufCodecs.STRING_UTF8,
         KnownPack::namespace,
         ByteBufCodecs.STRING_UTF8,

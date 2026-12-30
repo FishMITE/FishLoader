@@ -15,7 +15,7 @@ class PayloadTest {
     record Query(int sequence, Identifier key) implements CustomPacketPayload {
         static final Type<Query> TYPE = new Type<>(Identifier.parse("test:query"));
         static final StreamCodec<RegistryFriendlyByteBuf, Query> CODEC = StreamCodec.composite(
-                ByteBufCodecs.IO_VAR_INT, Query::sequence, Identifier.IO_CODEC, Query::key, Query::new);
+                ByteBufCodecs.VAR_INT, Query::sequence, Identifier.STREAM_CODEC, Query::key, Query::new);
         public Type<Query> type() { return TYPE; }
     }
 
@@ -26,8 +26,8 @@ class PayloadTest {
         var input = new DataInputStream(new ByteArrayInputStream(bytes.toByteArray()));
         assertEquals(value, Query.CODEC.decode(new RegistryFriendlyByteBuf(input, HolderLookup.Provider.EMPTY)));
         assertEquals(0, input.available());
-        var list = ByteBufCodecs.list(ByteBufCodecs.IO_VAR_INT, 1);
-        assertThrows(java.io.UncheckedIOException.class, () -> list.decode(StreamCodec.IO.reading(
+        var list = ByteBufCodecs.list(ByteBufCodecs.VAR_INT, 1);
+        assertThrows(IOException.class, () -> list.decode(StreamCodec.IO.reading(
                 new DataInputStream(new ByteArrayInputStream(new byte[]{2})))));
     }
 
@@ -57,7 +57,7 @@ class PayloadTest {
         var registry = new NetworkRegistry();
         var registrar = new PayloadRegistrar(registry.open("test", false), "1");
         StreamCodec<StreamCodec.IO, Query> codec = StreamCodec.composite(
-                ByteBufCodecs.IO_VAR_INT, Query::sequence, Identifier.IO_CODEC, Query::key, Query::new);
+                ByteBufCodecs.VAR_INT, Query::sequence, Identifier.STREAM_CODEC, Query::key, Query::new);
         registrar.playToClient(Query.TYPE, codec);
         assertThrows(IllegalArgumentException.class, () -> registrar.commonToClient(Query.TYPE, codec));
         registrar.configurationToClient(Query.TYPE, codec);

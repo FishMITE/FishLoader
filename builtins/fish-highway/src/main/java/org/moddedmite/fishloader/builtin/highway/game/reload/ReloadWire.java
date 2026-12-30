@@ -11,8 +11,7 @@ import net.neoforged.neoforge.registries.RegistryManager;
 import net.neoforged.neoforge.registries.RegistrySnapshot;
 import java.io.*;
 import net.minecraft.resources.Identifier;
-import io.netty.buffer.Unpooled;
-import io.netty.buffer.ByteBufUtil;
+
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;
 import net.minecraft.network.protocol.common.ClientboundUpdateTagsPacket;
@@ -69,31 +68,32 @@ final class ReloadWire {
     record Decoded(JsonObject metadata, ClientboundUpdateTagsPacket packet) {}
 
     static Decoded decode(byte[] bytes) throws IOException {
-        var input = Unpooled.wrappedBuffer(bytes);
-        try {
+        try (var input = new DataInputStream(new ByteArrayInputStream(bytes))) {
             int length = input.readInt();
-            if (length <= 0 || length >= input.readableBytes()) throw new IOException("Invalid reload metadata length");
-            var json = JsonParser.parseString(input.readCharSequence(length, StandardCharsets.UTF_8).toString()).getAsJsonObject();
-            var packet = ClientboundUpdateTagsPacket.STREAM_CODEC.decode(input);
-            if (input.isReadable()) throw new IOException("Trailing tag packet bytes");
+            if (length <= 0 || length >= input.available()) throw new IOException("Invalid reload metadata length");
+            var json = JsonParser.parseString(new String(input.readNBytes(length), StandardCharsets.UTF_8)).getAsJsonObject();
+            var packet = ClientboundUpdateTagsPacket.STREAM_CODEC.decode(new FriendlyByteBuf(input));
+            if (input.available() != 0) throw new IOException("Trailing tag packet bytes");
             return new Decoded(json, packet);
         } catch (RuntimeException error) {
             throw new IOException("Malformed server data", error);
-        } finally {
-            input.release();
         }
     }
 
-    static byte[] encodeBody(JsonObject json, ClientboundUpdateTagsPacket packet) {
+    static byte[] encodeBody(JsonObject json, ClientboundUpdateTagsPacket packet) throws IOException {
         var metadata = json.toString().getBytes(StandardCharsets.UTF_8);
-        var output = Unpooled.buffer(256, LIMIT);
-        try {
-            output.writeInt(metadata.length).writeBytes(metadata);
-            ClientboundUpdateTagsPacket.STREAM_CODEC.encode(output, packet);
-            return ByteBufUtil.getBytes(output);
-        } finally {
-            output.release();
-        }
+        var bytes = new ByteArrayOutputStream() {
+            private void check(int size) {
+                if (size > LIMIT - count) throw new IllegalArgumentException("Reload snapshot exceeds limit");
+            }
+            @Override public void write(int value) { check(1); super.write(value); }
+            @Override public void write(byte[] data, int off, int len) { check(len); super.write(data, off, len); }
+        };
+        var output = new DataOutputStream(bytes);
+        output.writeInt(metadata.length);
+        output.write(metadata);
+        ClientboundUpdateTagsPacket.STREAM_CODEC.encode(new FriendlyByteBuf(output), packet);
+        return bytes.toByteArray();
     }
 
     static Snapshot encode(UUID session, long version, List<MappedRegistry<?>> registries, byte[] maps, GameData game, HolderLookup.Provider projection, List<Registry.PendingTags<?>> updates) throws IOException {

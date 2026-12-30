@@ -113,7 +113,7 @@ var item = data.itemPredicate(PredicateTargets.EMPTY, MinMaxBounds.Ints.atLeast(
 
 ```java
 var key = new ComponentData.Key<>(Identifier.parse("example:heat"), Codec.INT);
-var heat = key.type(builder -> builder.networkSynchronized(ByteBufCodecs.IO_VAR_INT));
+var heat = key.type(builder -> builder.networkSynchronized(ByteBufCodecs.VAR_INT));
 var present = DataComponentMatchers.builder().any(heat).build();
 var exact = DataComponentMatchers.builder().exact(heat, 3).build();
 ```

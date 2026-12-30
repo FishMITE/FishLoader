@@ -21,7 +21,7 @@ class WorldInteractionTest {
             byte[] frame = bytes.toByteArray();
             assertEquals(action,WorldgenStream.REQUEST.decode(input(frame)));
             frame[frame.length-1] = 2;
-            assertThrows(java.io.UncheckedIOException.class,() -> WorldgenStream.REQUEST.decode(input(frame)));
+            assertThrows(IOException.class,() -> WorldgenStream.REQUEST.decode(input(frame)));
         }
         var pos = new BlockPos(-13,-1,-12);
         assertThrows(IllegalArgumentException.class,() -> new Action(1,2,3,4,5,Intent.START,pos,6,0,"",false));

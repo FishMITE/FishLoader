@@ -30,6 +30,7 @@ import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.RandomSource;
+import net.neoforged.neoforge.common.NeoForgeMod;
 
 /**
  * <p>Holderset that represents all elements of a registry. Json format:</p>
@@ -57,7 +58,7 @@ public final class AnyHolderSet<T> implements ICustomHolderSet<T> {
 
     @Override
     public HolderSetType type() {
-        return AnyHolderSet.TYPE;
+        return NeoForgeMod.ANY_HOLDER_SET.value();
     }
 
     @Override
@@ -136,7 +137,11 @@ public final class AnyHolderSet<T> implements ICustomHolderSet<T> {
         return "AnySet(" + (registry == null ? "unbound" : registry.key()) + ")";
     }
 
-    public static final Type TYPE = new Type();
+    void checkNetworkOwner(RegistryFriendlyByteBuf buf, ResourceKey<? extends Registry<T>> key) throws java.io.IOException {
+        if (registry != null && registry != buf.registryAccess().registryOrThrow(key)) {
+            throw new java.io.IOException("Foreign complete holder set in " + key);
+        }
+    }
 
     public static class Type implements HolderSetType {
         @Override
@@ -176,11 +181,8 @@ public final class AnyHolderSet<T> implements ICustomHolderSet<T> {
                 }
 
                 @Override
-                public void encode(RegistryFriendlyByteBuf buf, AnyHolderSet<T> holderSet) {
-                    if (holderSet.registry != null && holderSet.registry.key() != registryKey) {
-                        throw new IllegalArgumentException("Can not encode " + holderSet
-                                + ", expected registry: " + registryKey.registry() + "/" + registryKey.identifier());
-                    }
+                public void encode(RegistryFriendlyByteBuf buf, AnyHolderSet<T> holderSet) throws java.io.IOException {
+                    holderSet.checkNetworkOwner(buf, registryKey);
                 }
             };
         }

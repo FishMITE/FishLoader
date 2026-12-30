@@ -206,6 +206,7 @@ public record BuiltinExports(String module, boolean parent) {
                 "net.neoforged.neoforge.server.command.CommandHelper",
                 "net.neoforged.neoforge.server.command.EnumArgument",
                 "net.neoforged.neoforge.server.command.ModIdArgument",
+                "net.neoforged.neoforge.server.command.NeoForgeCommand",
                 "net.neoforged.neoforge.server.command.TagsCommand",
                 "net.neoforged.neoforge.server.console.ConsoleCommandCompleter",
                 "net.minecraft.server.commands.EffectCommands",

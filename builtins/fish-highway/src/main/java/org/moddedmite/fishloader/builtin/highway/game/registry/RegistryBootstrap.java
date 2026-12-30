@@ -16,6 +16,10 @@ import org.moddedmite.fishloader.builtin.highway.game.resources.DataFiles;
 import org.moddedmite.fishloader.builtin.highway.game.resources.StartupTags;
 import org.moddedmite.fishloader.builtin.highway.game.resources.SoundBindings;
 
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.NeoForgeEventHandler;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.TagsUpdatedEvent;
 import net.neoforged.neoforge.registries.datamaps.DataMapType;
 import net.neoforged.neoforge.registries.datamaps.RegisterDataMapTypesEvent;
 import net.minecraft.Block;
@@ -381,6 +385,9 @@ public final class RegistryBootstrap {
                 net.neoforged.neoforge.event.RegisterTooltipAppendersEvent.install();
                 ClientCreativeTabs.install();
             }
+            var handler = new NeoForgeEventHandler();
+            NeoForge.EVENT_BUS.addListener(RegisterCommandsEvent.class, handler::onCommandsRegister);
+            NeoForge.EVENT_BUS.addListener(TagsUpdatedEvent.ServerDataLoad.class, handler::tagsUpdated);
             var tags = new StartupTags();
             commonRegistries.forEach(registry -> bindInitialTags(registry, tags));
             LivingAttributes.initialize();

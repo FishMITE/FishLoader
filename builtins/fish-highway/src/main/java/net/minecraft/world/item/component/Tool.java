@@ -28,7 +28,7 @@ public record Tool(List<Tool.Rule> rules, float defaultMiningSpeed, int damagePe
         Tool::rules,
         ByteBufCodecs.FLOAT,
         Tool::defaultMiningSpeed,
-        ByteBufCodecs.IO_VAR_INT,
+        ByteBufCodecs.VAR_INT,
         Tool::damagePerBlock,
         ByteBufCodecs.BOOL,
         Tool::canDestroyBlocksInCreative,

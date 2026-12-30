@@ -306,11 +306,13 @@ public final class PayloadSession {
         }
     }
 
-    private synchronized void submit(byte[] data) {
+    private synchronized void submit(byte[] data, boolean snapshot) {
         if (phase != Phase.PLAY) throw new IllegalStateException("Closed payload session");
         if (data.length <= MAX && outbound.isEmpty()) transmit(data);
         else {
-            if (queued + data.length > 2 * PayloadParts.LIMIT || outbound.size() >= 512)
+            // Data map snapshots retain their existing 8 MiB bound across all segments.
+            int capacity = (snapshot || queued > 2 * PayloadParts.LIMIT) ? 10 : 2;
+            if (queued + data.length > capacity * PayloadParts.LIMIT || outbound.size() >= 512)
                 throw new IllegalStateException("Payload send queue full");
             outbound.add(data);
             queued += data.length;
@@ -335,7 +337,7 @@ public final class PayloadSession {
         catch (IOException ex) { throw new UncheckedIOException("Configuration payload " + id, ex); }
     }
 
-    public record Prepared(Identifier id, String owner, byte[] bytes, boolean immediate) {}
+    public record Prepared(Identifier id, String owner, byte[] bytes, boolean immediate, boolean snapshot) {}
 
     public static Prepared prepare(PacketFlow flow, CustomPacketPayload payload) {
         var entry = NetworkRegistry.play().get(payload.type().id());
@@ -356,7 +358,8 @@ public final class PayloadSession {
             throw new IllegalStateException("Sending " + id + " from " + entry.owner(), ex);
         }
         boolean immediate = payload instanceof MenuSync.Open || payload instanceof WorldgenSync.Switch;
-        return new Prepared(id, entry.owner(), encoded, immediate);
+        boolean snapshot = payload instanceof BuiltinPayload && id.toString().equals("fish:datamaps");
+        return new Prepared(id, entry.owner(), encoded, immediate, snapshot);
     }
 
     public void sendPrepared(Prepared prepared) {
@@ -365,7 +368,7 @@ public final class PayloadSession {
             throw new IllegalStateException("Payload unavailable " + id + " in " + phase);
         try {
             if (prepared.immediate()) transmit(prepared.bytes());
-            else submit(prepared.bytes());
+            else submit(prepared.bytes(), prepared.snapshot());
             traffic.count("PLAY " + id + " sent", 1);
         } catch (RuntimeException ex) {
             PayloadReport.failures.count("send", 1);
@@ -382,7 +385,7 @@ public final class PayloadSession {
         try {
             byte[] encoded = encode(entry, payload, flow, DATA, connectionType);
             if (payload instanceof MenuSync.Open || payload instanceof WorldgenSync.Switch) transmit(encoded);
-            else submit(encoded);
+            else submit(encoded, payload instanceof BuiltinPayload && id.toString().equals("fish:datamaps"));
             traffic.count("PLAY " + id + " sent", 1);
         } catch (IOException ex) {
             PayloadReport.failures.count("encode", 1);

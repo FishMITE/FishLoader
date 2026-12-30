@@ -124,9 +124,9 @@ class PayloadPhase2Test {
                 HolderLookup.Provider.EMPTY, ConnectionType.VANILLA)));
 
         var factory = NeoForgeStreamCodecs.connectionAware(type -> type == ConnectionType.OTHER ? null : neo);
-        assertThrows(java.io.UncheckedIOException.class, () -> factory.encode(
+        assertThrows(IOException.class, () -> factory.encode(
                 new RegistryFriendlyByteBuf(new DataOutputStream(new ByteArrayOutputStream()), HolderLookup.Provider.EMPTY, ConnectionType.OTHER), "x"));
-        assertThrows(java.io.UncheckedIOException.class, () -> factory.decode(
+        assertThrows(IOException.class, () -> factory.decode(
                 new RegistryFriendlyByteBuf(new DataInputStream(new ByteArrayInputStream(new byte[0])), HolderLookup.Provider.EMPTY, ConnectionType.OTHER)));
     }
 
@@ -173,7 +173,7 @@ class PayloadPhase2Test {
 
         var handled = new ArrayList<Ping>();
         var entry = new Registration<>("phase2", Ping.TYPE,
-                ByteBufCodecs.IO_STRING_UTF8.map(Ping::new, Ping::text), "1", true, Direction.CLIENTBOUND,
+                ByteBufCodecs.STRING_UTF8.map(Ping::new, Ping::text), "1", true, Direction.CLIENTBOUND,
                 HandlerThread.MAIN, null, HandlerThread.MAIN, (msg, ctx) -> handled.add(msg), false);
         Map<Identifier, Registration<?>> table = Map.of(Ping.TYPE.id(), entry);
 

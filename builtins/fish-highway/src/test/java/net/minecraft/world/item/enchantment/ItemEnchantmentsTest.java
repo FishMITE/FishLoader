@@ -33,10 +33,10 @@ class ItemEnchantmentsTest {
         var out = StreamCodec.IO.writing(new DataOutputStream(bytes));
         out.output().writeByte(2);
         for (int i = 0; i < 2; i++) {
-            Identifier.IO_CODEC.encode(out, id);
+            Identifier.STREAM_CODEC.encode(out, id);
             out.output().writeByte(1);
         }
         var in = StreamCodec.IO.reading(new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())));
-        assertThrows(java.io.UncheckedIOException.class, () -> ItemEnchantments.STREAM_CODEC.decode(in));
+        assertThrows(IOException.class, () -> ItemEnchantments.STREAM_CODEC.decode(in));
     }
 }

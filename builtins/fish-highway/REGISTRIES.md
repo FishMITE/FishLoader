@@ -113,7 +113,7 @@ static void register(RegisterEvent event) {
 }
 ```
 
-在匹配器中使用 `DataComponentMatchers.builder().partial(STACKS, new MinimumStacks(8)).build()`。也可用 `DeferredRegister.createDataComponentPredicates("example").registerPredicate(STACKS)` 延迟注册。生成器直接使用 STACKS，注册名与命名空间在注册时校验。组件定义可用 `DeferredRegister.createDataComponents("example").registerComponentType(key, builder -> builder.networkSynchronized(ByteBufCodecs.IO_VAR_INT))`，其中 key 是 `ComponentData.Key<Integer>`，其 Codec 同时用于生成和持久化。两种注册方式只选一种。自定义谓词可重写带 HolderLookup.Provider 的 matches，嵌套匹配时传递同一份查询上下文。两端握手会核对谓词注册名集合。
+在匹配器中使用 `DataComponentMatchers.builder().partial(STACKS, new MinimumStacks(8)).build()`。也可用 `DeferredRegister.createDataComponentPredicates("example").registerPredicate(STACKS)` 延迟注册。生成器直接使用 STACKS，注册名与命名空间在注册时校验。组件定义可用 `DeferredRegister.createDataComponents("example").registerComponentType(key, builder -> builder.networkSynchronized(ByteBufCodecs.VAR_INT))`，其中 key 是 `ComponentData.Key<Integer>`，其 Codec 同时用于生成和持久化。两种注册方式只选一种。自定义谓词可重写带 HolderLookup.Provider 的 matches，嵌套匹配时传递同一份查询上下文。两端握手会核对谓词注册名集合。
 
 直接创建谓词类型时使用 `new DataComponentPredicate.ConcreteType<>(MinimumStacks.class, codec)`，延迟注册可调用 `registerPredicate("minimum_stacks", MinimumStacks.class, codec)`。自定义 Type 实现需要提供 `accepts(predicate)` 校验实际的谓词类型和绑定。多个条件复用同一个 Java 类时，可以向 ConcreteType 传入第三个参数检查组件绑定。
 

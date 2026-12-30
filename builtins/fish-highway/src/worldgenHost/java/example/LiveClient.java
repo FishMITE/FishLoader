@@ -15,6 +15,7 @@ final class LiveClient {
     private LiveStage stage = Boolean.getBoolean("probe.reconnect") ? REJOIN : JOIN;
     private int ticks, actions;
     private volatile int tagRevision;
+    private int configurationEvents;
     private int sent;
     private boolean started;
     private Thread clientThread, closingServer;
@@ -29,7 +30,8 @@ final class LiveClient {
         var set = registry.getOrThrow(key);
         boolean rejoin = Boolean.getBoolean("probe.reconnect");
         boolean burning = rejoin || tagRevision != 1;
-        if (event.shouldUpdateStaticData() == INTEGRATED || (INTEGRATED && clientThread != Thread.currentThread()) || set.size() != 1 || set.get(0) != (burning ? fire : drown)
+        if (configurationEvents != 1 || event.shouldUpdateStaticData() == INTEGRATED
+                || clientThread != Thread.currentThread() || set.size() != 1 || set.get(0) != (burning ? fire : drown)
                 || fire.is(key) != burning || drown.is(key) == burning) throw new AssertionError("Bad tag revision " + tagRevision);
         try { Files.writeString(Path.of("tags-" + (rejoin ? "rejoin" : tagRevision)), set.get(0).unwrapKey().orElseThrow().identifier().toString()); }
         catch (IOException error) { throw new UncheckedIOException(error); }
@@ -95,6 +97,14 @@ final class LiveClient {
 
     static void install() {
         var test = new LiveClient();
+        NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, event -> test.clientThread = Thread.currentThread());
+        NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.DefaultDataComponentsBoundEvent.class, event -> {
+            if (event.getUpdateCause() != net.neoforged.neoforge.event.DefaultDataComponentsBoundEvent.UpdateCause.CLIENT_PACKET_RECEIVED)
+                return;
+            if (event.shouldUpdateStaticData() == INTEGRATED || test.clientThread != Thread.currentThread()
+                    || test.tagRevision != 0 || ++test.configurationEvents != 1)
+                throw new AssertionError("Unexpected client defaults event");
+        });
         NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.TagsUpdatedEvent.ClientPacketReceived.class, test::tags);
         if (INTEGRATED) {
             NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.server.ServerStartedEvent.class, event -> reloadTag(0));
@@ -128,7 +138,6 @@ final class LiveClient {
         if (INTEGRATED) {
             if (!started && mc.currentScreen != null) {
                 started = true;
-                clientThread = Thread.currentThread();
                 mc.launchIntegratedServer("TagTest", "TagTest",
                         new WorldSettings(196L, EnumGameType.SURVIVAL, true, false, WorldType.DEFAULT, false));
             } else if (closingServer != null) {

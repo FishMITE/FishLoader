@@ -16,7 +16,7 @@ public record SizedFluidIngredient(FluidIngredient ingredient,int amount) {
             Codec.intRange(1,Integer.MAX_VALUE).fieldOf("amount").forGetter(SizedFluidIngredient::amount)
     ).apply(b,SizedFluidIngredient::new));
     public static final StreamCodec<RegistryFriendlyByteBuf,SizedFluidIngredient> STREAM_CODEC = StreamCodec.composite(
-            FluidIngredient.STREAM_CODEC, SizedFluidIngredient::ingredient, ByteBufCodecs.IO_VAR_INT, SizedFluidIngredient::amount, SizedFluidIngredient::new);
+            FluidIngredient.STREAM_CODEC, SizedFluidIngredient::ingredient, ByteBufCodecs.VAR_INT, SizedFluidIngredient::amount, SizedFluidIngredient::new);
     public static SizedFluidIngredient of(Fluid value, int amount) {
         return new SizedFluidIngredient(FluidIngredient.of(value), amount);
     }

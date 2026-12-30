@@ -26,7 +26,6 @@ public class LaunchClassBlocker {
         loader.blockClassPrefix("com.mojang.serialization.");
         loader.blockClassPrefix("com.mojang.datafixers.");
         // Packet codecs and registry implementations cross the shared API / game loader boundary.
-        loader.blockClassPrefix("io.netty.");
         loader.blockClassPrefix("it.unimi.dsi.fastutil.");
         loader.blockClassPrefix("com.mojang.brigadier.");
         loader.blockClassPrefix("net.fabricmc.loader.");

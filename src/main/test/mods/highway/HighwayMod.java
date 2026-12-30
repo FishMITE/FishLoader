@@ -32,6 +32,10 @@ import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.component.MiteDataComponents;
 import net.minecraft.world.item.crafting.MiteRules;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.neoforged.neoforge.network.connection.ConnectionType;
+import net.neoforged.neoforge.common.crafting.CompoundIngredient;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.PatchedDataComponentMap;
@@ -422,11 +426,44 @@ public final class HighwayMod implements ModInitializer {
         } catch (java.io.IOException ex) { throw new AssertionError(ex); }
     }
 
+    private static void verifyIngredientWire(Ingredient custom) {
+        var provider = HolderLookup.Provider.builtins();
+        var plain = Ingredient.of(Item.stick);
+        var nested = CompoundIngredient.of(plain, custom);
+        var codec = Ingredient.CONTENTS_STREAM_CODEC;
+        var optional = Ingredient.OPTIONAL_CONTENTS_STREAM_CODEC;
+        for (var connection : ConnectionType.values()) {
+            try {
+                var bytes = new java.io.ByteArrayOutputStream();
+                var out = new RegistryFriendlyByteBuf(new java.io.DataOutputStream(bytes), provider, connection);
+                codec.encode(out, nested);
+                optional.encode(out, java.util.Optional.empty());
+                optional.encode(out, java.util.Optional.of(custom));
+                codec.encode(out, plain);
+                out.writeInt(0x12345678);
+                for (boolean rewind : new boolean[]{true, false}) {
+                    var input = new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes.toByteArray()) {
+                        @Override public boolean markSupported() { return rewind; }
+                    });
+                    var in = new RegistryFriendlyByteBuf(input, provider, connection);
+                    var decoded = codec.decode(in);
+                    if (decoded.isCustom() != connection.isNeoForge() || !decoded.test(new ItemStack(Item.stick))
+                            || optional.decode(in).isPresent()
+                            || optional.decode(in).orElseThrow().isCustom() != connection.isNeoForge()
+                            || !codec.decode(in).test(new ItemStack(Item.stick))
+                            || in.readInt() != 0x12345678 || input.available() != 0)
+                        throw new AssertionError("Ingredient stream " + connection + " rewind=" + rewind);
+                }
+            } catch (java.io.IOException ex) { throw new AssertionError(ex); }
+        }
+    }
+
     public static void verifyMaterialCodec() {
         var marked = new ItemStack(Item.ingotCopper);
         marked.set(MAINTENANCE, true);
         var ingredient = throughWire(net.minecraft.world.item.crafting.Ingredient.CONTENTS_STREAM_CODEC,
                 net.neoforged.neoforge.common.crafting.DataComponentIngredient.of(false, marked));
+        verifyIngredientWire(ingredient);
         if (!ingredient.test(marked) || ingredient.test(new ItemStack(Item.ingotCopper))
                 || !ingredient.test(ingredient.display().items().getFirst()))
             throw new AssertionError("Item predicate sync");

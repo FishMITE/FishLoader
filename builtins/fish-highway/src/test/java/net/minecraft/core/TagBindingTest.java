@@ -4,7 +4,10 @@ import com.google.gson.JsonPrimitive;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.JsonOps;
 import com.mojang.serialization.Lifecycle;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.IOException;
 import java.io.DataOutputStream;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +19,9 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
 import net.minecraft.tags.TagLoader;
+import net.neoforged.neoforge.registries.holdersets.AndHolderSet;
+import net.neoforged.neoforge.registries.holdersets.AnyHolderSet;
+import net.neoforged.neoforge.registries.holdersets.NotHolderSet;
 import net.neoforged.neoforge.registries.holdersets.OrHolderSet;
 import org.junit.jupiter.api.Test;
 
@@ -145,7 +151,7 @@ class TagBindingTest {
                 .encodeStart(JsonOps.INSTANCE, registry.getOrThrow(GROUP)).getOrThrow());
     }
 
-    @Test void networkDiscriminatorsAndVanillaProjection() {
+    @Test void networkDiscriminatorsAndVanillaProjection() throws IOException {
         registry.bindTags(Map.of(GROUP, List.of(second)));
         registry.freeze();
         var bytes = new ByteArrayOutputStream();
@@ -166,5 +172,50 @@ class TagBindingTest {
         bytes.reset();
         codec.encode(new RegistryFriendlyByteBuf(output, provider, net.neoforged.neoforge.network.connection.ConnectionType.VANILLA), custom);
         assertArrayEquals(new byte[]{2, 1}, bytes.toByteArray());
+    }
+
+    @Test void nestedSetTypeIdsAndElementOrder() throws IOException {
+        registry.freeze();
+        var provider = HolderLookup.Provider.create(registry);
+        var codec = ByteBufCodecs.holderSet(TYPE);
+        var bytes = new ByteArrayOutputStream();
+        var set = new AndHolderSet<>(new AnyHolderSet<>(registry),
+                new OrHolderSet<>(new NotHolderSet<>(registry, HolderSet.direct(first)), HolderSet.direct(second)));
+        codec.encode(new RegistryFriendlyByteBuf(new DataOutputStream(bytes), provider), set);
+        // 26.4 NeoForgeMod registers any, and, or, not in that order. Each negative VarInt takes five bytes.
+        var expected = java.util.HexFormat.of().parseHex("feffffff0f02" + "ffffffff0f"
+                + "fdffffff0f02" + "fcffffff0f0200" + "0201");
+        assertArrayEquals(expected, bytes.toByteArray());
+        var input = new DataInputStream(new ByteArrayInputStream(expected));
+        var decoded = codec.decode(new RegistryFriendlyByteBuf(input, provider));
+        assertInstanceOf(AndHolderSet.class, decoded);
+        assertEquals(List.of(second), decoded.stream().toList());
+        assertEquals(0, input.available());
+    }
+
+    @Test void rejectsInvalidSetIdsForeignHoldersAndExcessiveNesting() throws IOException {
+        registry.bindTags(Map.of(GROUP, List.of(first)));
+        registry.freeze();
+        var foreign = new MappedRegistry<>(TYPE, Lifecycle.stable());
+        var other = Registry.registerForHolder(foreign, ONE, 1);
+        foreign.bindTags(Map.of(GROUP, List.of(other)));
+        foreign.freeze();
+        var provider = HolderLookup.Provider.create(registry);
+        var codec = ByteBufCodecs.holderSet(TYPE);
+        var out = new RegistryFriendlyByteBuf(new DataOutputStream(new ByteArrayOutputStream()), provider);
+        assertThrows(IOException.class, () -> codec.encode(out, HolderSet.direct(other)));
+        assertThrows(IOException.class, () -> codec.encode(out, new AnyHolderSet<>(foreign)));
+        assertThrows(IOException.class, () -> codec.encode(out, new NotHolderSet<>(foreign, HolderSet.empty())));
+        assertThrows(IOException.class, () -> codec.encode(out, foreign.getOrThrow(GROUP)));
+        assertThrows(IOException.class, () -> codec.encode(out, HolderSet.direct(Holder.direct(1))));
+        for (String hex : List.of("0202", "0280", "8080808008", "828004", "fcffffff0f".repeat(65) + "01")) {
+            var input = new DataInputStream(new ByteArrayInputStream(java.util.HexFormat.of().parseHex(hex)));
+            assertThrows(IOException.class, () -> codec.decode(new RegistryFriendlyByteBuf(input, provider)), hex);
+        }
+        HolderSet<Integer> nested = HolderSet.empty();
+        for (int i = 0; i < 65; i++) nested = new NotHolderSet<>(registry, nested);
+        var excessive = nested;
+        assertThrows(IOException.class, () -> codec.encode(out, excessive));
+        codec.encode(out, HolderSet.empty());
     }
 }

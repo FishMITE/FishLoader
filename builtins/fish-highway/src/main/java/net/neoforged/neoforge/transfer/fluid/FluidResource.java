@@ -45,14 +45,14 @@ public final class FluidResource implements DataComponentHolderResource<Fluid> {
     public static final Codec<FluidResource> CODEC = MAP_CODEC.codec();
     public static final Codec<FluidResource> OPTIONAL_CODEC = CODEC.optionalFieldOf("fluid", EMPTY).codec();
 
-    public static final StreamCodec<RegistryFriendlyByteBuf,FluidResource> OPTIONAL_STREAM_CODEC = StreamCodec.ofChecked((buf, value) -> {
+    public static final StreamCodec<RegistryFriendlyByteBuf,FluidResource> OPTIONAL_STREAM_CODEC = StreamCodec.of((buf, value) -> {
         buf.writeIdentifier(BuiltInRegistries.FLUID.getResourceKeyOrThrow(value.fluid).identifier());
         if (!value.isEmpty()) ComponentNetwork.write(buf.output(), value.patch);
     }, buf -> {
         var fluid = BuiltInRegistries.FLUID.getValueOrThrow(buf.readIdentifier());
         return fluid.isEmpty() ? EMPTY : of(fluid, ComponentNetwork.read(buf.input()));
     });
-    public static final StreamCodec<RegistryFriendlyByteBuf,FluidResource> STREAM_CODEC = StreamCodec.ofChecked((buf, value) -> {
+    public static final StreamCodec<RegistryFriendlyByteBuf,FluidResource> STREAM_CODEC = StreamCodec.of((buf, value) -> {
         if (value.isEmpty()) throw new IOException("Empty FluidResource");
         OPTIONAL_STREAM_CODEC.encode(buf, value);
     }, buf -> {

@@ -4,10 +4,10 @@ import com.google.common.collect.Interner;
 import com.google.common.collect.Interners;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
+import java.io.IOException;
 import java.util.Optional;
-import io.netty.buffer.ByteBuf;
-import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.core.Registry;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 
@@ -30,8 +30,18 @@ public record TagKey<T>(ResourceKey<? extends Registry<T>> registry, Identifier 
             );
     }
 
-    public static <T> StreamCodec<ByteBuf, TagKey<T>> streamCodec(ResourceKey<? extends Registry<T>> registryName) {
-        return Identifier.STREAM_CODEC.map(location -> create(registryName, location), TagKey::location);
+    public static <T> StreamCodec<StreamCodec.IO, TagKey<T>> streamCodec(ResourceKey<? extends Registry<T>> registry) {
+        return StreamCodec.of((io, key) -> {
+            if (!key.isFor(registry)) throw new IOException("Foreign tag " + key);
+            Identifier.STREAM_CODEC.encode(io, key.location());
+        }, io -> {
+            Identifier id = Identifier.STREAM_CODEC.decode(io);
+            try {
+                return create(registry, id);
+            } catch (IllegalArgumentException ex) {
+                throw new IOException("Invalid tag " + id, ex);
+            }
+        });
     }
 
     public static <T> TagKey<T> create(ResourceKey<? extends Registry<? extends T>> registry, Identifier location) {

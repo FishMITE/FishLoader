@@ -43,7 +43,7 @@ public record RegistrySnapshot(List<Identifier> names, Map<Identifier, Identifie
         return count;
     }
 
-    public static final StreamCodec<FriendlyByteBuf, RegistrySnapshot> STREAM_CODEC = StreamCodec.ofChecked((buf, snapshot) -> {
+    public static final StreamCodec<FriendlyByteBuf, RegistrySnapshot> STREAM_CODEC = StreamCodec.of((buf, snapshot) -> {
         buf.writeVarInt(snapshot.names.size());
         for (var id : snapshot.names) buf.writeIdentifier(id);
         buf.writeVarInt(snapshot.aliases.size());

@@ -7,8 +7,17 @@ package net.neoforged.neoforge.common.crafting;
 
 import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.EOFException;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.Optional;
+import java.util.function.Function;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
@@ -43,62 +52,69 @@ public class IngredientCodecs {
                 buf.writeVarInt(NeoForgeRegistries.INGREDIENT_TYPES.getIdOrThrow(type));
                 encodeCustom(buf, type, ingredient);
             }, buf -> {
-                var type = NeoForgeRegistries.INGREDIENT_TYPES.byIdOrThrow(buf.readVarInt());
+                int id = buf.readVarInt();
+                var type = NeoForgeRegistries.INGREDIENT_TYPES.byId(id);
+                if (type == null) throw new IOException("Unknown ingredient type: " + id);
                 if (!(type.streamCodec().decode(buf) instanceof ICustomIngredient value) || value.getType() != type)
-                    throw new IllegalArgumentException("Mismatched ingredient type");
+                    throw new IOException("Mismatched ingredient type");
                 return value;
             });
 
     @SuppressWarnings("unchecked")
-    private static <T> void encodeCustom(RegistryFriendlyByteBuf buf, IngredientType<T> type, ICustomIngredient ingredient) {
+    private static <T> void encodeCustom(RegistryFriendlyByteBuf buf, IngredientType<T> type, ICustomIngredient ingredient) throws IOException {
         type.streamCodec().encode(buf, (T) ingredient);
     }
 
-    public static StreamCodec<RegistryFriendlyByteBuf, Ingredient> streamCodec(StreamCodec<RegistryFriendlyByteBuf, Ingredient> vanillaCodec) {
-        return new StreamCodec<>() {
+    // Forward-only DataInput has no reader index. Replay only the consumed prefix in this case.
+    private static RegistryFriendlyByteBuf replayHeader(RegistryFriendlyByteBuf source, int header) throws IOException {
+        var bytes = new ByteArrayOutputStream(5);
+        ByteBufCodecs.writeVarInt(new DataOutputStream(bytes), header);
+        var prefix = new ByteArrayInputStream(bytes.toByteArray());
+        var input = new InputStream() {
             @Override
-            public Ingredient decode(RegistryFriendlyByteBuf buf) {
-                if (buf.peekVarInt() == CUSTOM_INGREDIENT_MARKER) {
-                    buf.readVarInt();
-                    return CUSTOM_INGREDIENT_CODEC.decode(buf).toVanilla();
-                } else {
-                    return vanillaCodec.decode(buf);
-                }
-            };
-
-            @Override
-            public void encode(RegistryFriendlyByteBuf buf, Ingredient ingredient) {
-                if (ingredient.isCustom() && buf.getConnectionType().isNeoForge()) {
-                    buf.writeVarInt(CUSTOM_INGREDIENT_MARKER);
-                    CUSTOM_INGREDIENT_CODEC.encode(buf, ingredient.getCustomIngredient());
-                } else {
-                    vanillaCodec.encode(buf, ingredient);
+            public int read() throws IOException {
+                int next = prefix.read();
+                if (next >= 0) return next;
+                try {
+                    return source.readUnsignedByte();
+                } catch (EOFException end) {
+                    return -1;
                 }
             }
         };
+        return new RegistryFriendlyByteBuf(new DataInputStream(input), source.registryAccess(), source.getConnectionType());
     }
 
-    public static StreamCodec<RegistryFriendlyByteBuf, Optional<Ingredient>> optionalStreamCodec(StreamCodec<RegistryFriendlyByteBuf, Optional<Ingredient>> vanillaCodec) {
-        return new StreamCodec<>() {
-            @Override
-            public Optional<Ingredient> decode(RegistryFriendlyByteBuf buf) {
-                if (buf.peekVarInt() == CUSTOM_INGREDIENT_MARKER) {
-                    buf.readVarInt();
-                    return Optional.of(CUSTOM_INGREDIENT_CODEC.decode(buf).toVanilla());
-                } else {
-                    return vanillaCodec.decode(buf);
-                }
-            }
+    public static StreamCodec<RegistryFriendlyByteBuf, Ingredient> streamCodec(
+            StreamCodec<RegistryFriendlyByteBuf, Ingredient> vanillaCodec) {
+        return withCustomIngredients(vanillaCodec, Function.identity(), Function.identity());
+    }
 
-            @Override
-            public void encode(RegistryFriendlyByteBuf buf, Optional<Ingredient> ingredient) {
-                if (ingredient.isPresent() && ingredient.get().isCustom() && buf.getConnectionType().isNeoForge()) {
-                    buf.writeVarInt(CUSTOM_INGREDIENT_MARKER);
-                    CUSTOM_INGREDIENT_CODEC.encode(buf, ingredient.get().getCustomIngredient());
-                } else {
-                    vanillaCodec.encode(buf, ingredient);
-                }
+    public static StreamCodec<RegistryFriendlyByteBuf, Optional<Ingredient>> optionalStreamCodec(
+            StreamCodec<RegistryFriendlyByteBuf, Optional<Ingredient>> vanillaCodec) {
+        return withCustomIngredients(vanillaCodec, Optional::of, value -> value.orElse(null));
+    }
+
+    private static <T> StreamCodec<RegistryFriendlyByteBuf, T> withCustomIngredients(
+            StreamCodec<RegistryFriendlyByteBuf, T> vanillaCodec,
+            Function<Ingredient, T> wrap, Function<T, Ingredient> unwrap) {
+        return RegistryFriendlyByteBuf.nested(StreamCodec.of((buf, value) -> {
+            var ingredient = unwrap.apply(value);
+            if (ingredient != null && ingredient.isCustom() && buf.getConnectionType().isNeoForge()) {
+                buf.writeVarInt(CUSTOM_INGREDIENT_MARKER);
+                CUSTOM_INGREDIENT_CODEC.encode(buf, ingredient.getCustomIngredient());
+            } else {
+                vanillaCodec.encode(buf, value);
             }
-        };
+        }, buf -> {
+            // Match 26.4's reader-index probe on packet streams, preserving the original nesting guard.
+            var input = buf.input() instanceof InputStream stream && stream.markSupported() ? stream : null;
+            if (input != null) input.mark(5);
+            int header = buf.readVarInt();
+            if (header == CUSTOM_INGREDIENT_MARKER) return wrap.apply(CUSTOM_INGREDIENT_CODEC.decode(buf).toVanilla());
+            if (input == null) return vanillaCodec.decode(replayHeader(buf, header));
+            input.reset();
+            return vanillaCodec.decode(buf);
+        }));
     }
 }

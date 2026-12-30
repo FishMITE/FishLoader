@@ -270,7 +270,7 @@ class ArgumentsAndProtocolTest {
             d.register(Commands.literal("ore")
                     .then(Commands.argument("target", ResourceOrTagArgument.resourceOrTag(ORES_KEY))
                             .executes(ctx -> {
-                                capturedTagOrRes.set(ResourceOrTagArgument.getResourceOrTag(ctx, "target", ORES_KEY));
+                                capturedTagOrRes.set(ResourceOrTagArgument.getResourceOrTag(ctx, "target"));
                                 return 1;
                             })));
         });
@@ -298,8 +298,6 @@ class ArgumentsAndProtocolTest {
         // ResourceOrTag parses both #tag and single element
         assertEquals(OptionalInt.of(1), commands.tryPerformPrefixedCommand(op, "/ore #mite:metals"));
         assertEquals("#mite:metals", capturedTagOrRes.get().asPrintable());
-        assertTrue(capturedTagOrRes.get().cast(ORES_KEY).isPresent());
-        assertTrue(capturedTagOrRes.get().cast(ResourceKey.createRegistryKey(Identifier.parse("other:ores"))).isEmpty());
         assertTrue(capturedTagOrRes.get().test(registries.registryOrThrow(ORES_KEY).get(Identifier.parse("mite:copper_ore")).orElseThrow()));
         assertFalse(capturedTagOrRes.get().test(registries.registryOrThrow(ORES_KEY).get(Identifier.parse("mite:mithril_ore")).orElseThrow()));
 
@@ -424,7 +422,7 @@ class ArgumentsAndProtocolTest {
                 RangeArgument.Ints.INSTANCE,
                 RangeArgument.Floats.INSTANCE,
                 new ResourceArgument<>(ORES_KEY),
-                new ResourceOrTagArgument(ORES_KEY),
+                new ResourceOrTagArgument<>(ORES_KEY),
                 RotationArgument.INSTANCE,
                 new Vec2Argument(false),
                 new Vec3Argument(true)
@@ -434,12 +432,7 @@ class ArgumentsAndProtocolTest {
             SerializableArgumentTypes.STREAM_CODEC.encode(StreamCodec.IO.writing(new DataOutputStream(out)), arg);
             SerializableArgument<?> decoded = SerializableArgumentTypes.STREAM_CODEC.decode(
                     StreamCodec.IO.reading(new DataInputStream(new ByteArrayInputStream(out.toByteArray()))));
-            if (arg instanceof ResourceOrTagArgument) {
-                var encoded = new ByteArrayOutputStream();
-                SerializableArgumentTypes.STREAM_CODEC.encode(StreamCodec.IO.writing(new DataOutputStream(encoded)), decoded);
-                assertArrayEquals(out.toByteArray(), encoded.toByteArray());
-                assertInstanceOf(ResourceOrTagArgument.class, decoded);
-            } else assertEquals(arg, decoded);
+            assertEquals(arg, decoded);
         }
     }
 }

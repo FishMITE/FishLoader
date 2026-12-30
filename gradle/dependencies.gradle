@@ -87,9 +87,6 @@ dependencies {
     shaded libs.brigadier
     shaded libs.gson
     shaded libs.guava
-    ['netty-common', 'netty-buffer', 'netty-codec-base'].each { name ->
-        shaded("io.netty:$name:4.2.19.Final") { transitive = false }
-    }
     shaded libs.jsr305
     shaded libs.antlr4Runtime
 

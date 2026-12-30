@@ -159,7 +159,7 @@ public final class HighwayNetworkProbe {
             check((!server || splitForm.itemID == 32000) && splitForm.itemID != split.blockID && splitForm.getBlock() == split
                     && split.createStackedBlock(0).getItem() == splitForm
                     && split.idPicked(null, 0, 0, 0) == splitForm.itemID, "Independent form");
-            var ownerType = DataComponentType.<String>builder().networkSynchronized(ByteBufCodecs.IO_STRING_UTF8).build();
+            var ownerType = DataComponentType.<String>builder().networkSynchronized(ByteBufCodecs.STRING_UTF8).build();
             var pick = Registry.register(BuiltInRegistries.ITEM, "probe:pick", new Pick(server ? 5000 : 5001, ownerType));
             Registry.register(BuiltInRegistries.ITEM, "probe:arrow", new ItemArrow((server ? 5001 : 5000) - 256, Material.iron));
             var reserved = LegacyBindings.of(Block.class);
@@ -190,7 +190,7 @@ public final class HighwayNetworkProbe {
             init.highway$stateDefinition(new Property<?>[]{IntegerProperty.create("variant", 0, 15)}, new Property<?>[]{color});
             init.registerDefaultState(init.defaultBlockState().setValue(color, 7));
             Highway.preserveOnItem(wide, color);
-            var level = DataComponentType.<Integer>builder().networkSynchronized(ByteBufCodecs.IO_VAR_INT).build();
+            var level = DataComponentType.<Integer>builder().networkSynchronized(ByteBufCodecs.VAR_INT).build();
             var types = BuiltInRegistries.DATA_COMPONENT_TYPE;
             if (server) Registry.register(types, "probe:level", level);
             Registry.register(types, "probe:owner", ownerType);

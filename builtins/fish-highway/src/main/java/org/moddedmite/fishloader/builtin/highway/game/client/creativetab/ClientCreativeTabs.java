@@ -30,12 +30,12 @@ public final class ClientCreativeTabs {
     private static volatile long tagGeneration;
     public static long tagGeneration() { return tagGeneration; }
 
+    public static void tagsUpdated() {
+        invalidate();
+        tagGeneration++;
+    }
+
     public static void install() {
-        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
-                net.neoforged.neoforge.event.TagsUpdatedEvent.ClientPacketReceived.class, event -> {
-                    invalidate();
-                    tagGeneration++;
-                });
         order = CreativeTabOrder.sort(CREATIVE_MODE_TAB);
         int start = CreativeTabs.tabInventory.getTabIndex() + 1;
         if (CreativeTabs.creativeTabArray.length != start)

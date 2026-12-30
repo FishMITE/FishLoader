@@ -1,7 +1,6 @@
 package net.minecraft.tags;
 
 import com.mojang.datafixers.util.Pair;
-import io.netty.buffer.ByteBuf;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;
 import java.util.HashMap;
@@ -60,8 +59,8 @@ public class TagNetworkSerialization {
 
     public record NetworkPayload(Map<Identifier, IntList> tags) {
         public static final TagNetworkSerialization.NetworkPayload EMPTY = new TagNetworkSerialization.NetworkPayload(Map.of());
-        private static final StreamCodec<ByteBuf, IntList> ID_LIST_STREAM_CODEC = ByteBufCodecs.collection(IntArrayList::new, ByteBufCodecs.VAR_INT);
-        public static final StreamCodec<ByteBuf, TagNetworkSerialization.NetworkPayload> STREAM_CODEC = StreamCodec.composite(
+        private static final StreamCodec<StreamCodec.IO, IntList> ID_LIST_STREAM_CODEC = ByteBufCodecs.collection(IntArrayList::new, ByteBufCodecs.VAR_INT);
+        public static final StreamCodec<StreamCodec.IO, TagNetworkSerialization.NetworkPayload> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.map(HashMap::new, Identifier.STREAM_CODEC, ID_LIST_STREAM_CODEC),
             TagNetworkSerialization.NetworkPayload::tags,
             TagNetworkSerialization.NetworkPayload::new

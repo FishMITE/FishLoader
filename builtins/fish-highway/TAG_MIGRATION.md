@@ -1,6 +1,6 @@
 # Fish Highway 标签系统迁移至 NeoForge 26.4.1
 
-**状态**　分支 `feat/neoforge-26.4-tags` 已推进至阶段 6，§8.6 记录消费端、联机及发布验证。完整 NeoForge 运行时对齐尚未验收。
+**状态**　分支 `feat/neoforge-26.4-tags` 已完成阶段 7 的宿主适配与回归，见 §8.7。严格签名仍有两处差异，完整 NeoForge 运行时互联尚未验收。
 
 **目标**　以 NeoForge 26.4.1 补丁生效后的实现为唯一规范。迁移公开 API、资源解析、注册表绑定、重载、网络、数据生成和游戏调用链。同一段标签代码、同一份数据包在两个环境中应产生相同的可观察结果。
 
@@ -25,6 +25,8 @@
 2. MC 下依次为 `core/MappedRegistry`、`core/HolderSet`、`data/tags/TagsProvider`、`server/ReloadableServerResources`。
 3. Neo 下依次为 `event/TagsUpdatedEvent`、`common/conditions/ConditionContext`。
 
+网络对照另校验一组 SHA-256，值为 `d6edd280c0269256d64cd40eed70ee0b4f0175d0f9ade567cf3996d3d1e04bac`。依次拼接 MC 的 `network/codec/ByteBufCodecs.java`、`network/RegistryFriendlyByteBuf.java`、Neo 的 `network/connection/ConnectionType.java`、`common/NeoForgeMod.java` 和按文件名排序的 `registries/holdersets/*Set*.java`。上游更新后须复核集合类型注册顺序，它直接决定负数 VarInt 中的类型 ID。
+
 ### 1.1 移植原则
 
 - 按上游类、嵌套类型、方法和调用点逐项移植。将 MC 的结果与 `patches/net/minecraft` 核对，避免遗漏原版分支或重复应用补丁。移植 NeoForge 源文件时保留原始声明和来源记录。禁止只按本文示例重写功能子集。
@@ -35,10 +37,10 @@
 
 ### 1.2 先处理构建边界
 
-`TagLoader`、`ResourceManager`、注册表契约和 Codec 位于 `src/api/java`。`StreamCodec` 的编码和解码入口不再声明受检 `IOException`。宿主登录读写在 `RegistryLayout` 处还原底层 I/O 异常。Netty 的 common、buffer 和 codec-base 进入打包依赖，构建合并各模块的版本资源。
+`TagLoader`、`ResourceManager`、注册表契约和 Codec 位于 `src/api/java`。`StreamCodec` 沿用合并前 master（`dd500b8b`）的受检 `IOException` 和 `StreamCodec.IO`。登录与重载通过现有流接口编解码。Netty 仅在上游对照进程使用，不随标签模块打包。
 
 1. 从目标签名计算依赖闭包。将无需游戏实例的资源接口、注册表契约、缓冲区和编解码基础放入独立可编译的公共源集。依赖游戏实例的代码放入具备映射宿主的编译单元。调整源集归属时保持上游包名和方法归属。
-2. 核对 `gradle/dependencies.gradle`、`gradle/modules/builtin-access.gradle`、`gradle/dev/datagen.gradle`、`gradle/dev/tests.gradle` 及模块构建脚本。核实 Guava、DFU、fastutil、Netty 的可见性和类身份，杜绝重复打包同名类型。
+2. 核对 `gradle/dependencies.gradle`、`gradle/modules/builtin-access.gradle`、`gradle/dev/datagen.gradle`、`gradle/dev/tests.gradle` 及模块构建脚本。核实 Guava、DFU、fastutil 的可见性和类身份，杜绝重复打包同名类型。
 3. 同步 `src/main/java/org/moddedmite/fishloader/builtin/HighwayExports.java`。分别在普通 jar、shadow jar、独立 Datagen 和增强游戏环境编译外部调用样例。检查嵌套类型、protected 扩展点、泛型签名、异常声明、默认方法和客户端类泄漏。
 
 ## 2. 类型和注册表契约
@@ -151,9 +153,11 @@
 
 | 数据 | 上游线路格式 | 核验点 |
 | --- | --- | --- |
-| 已知表的单个键 | `TagKey.streamCodec(registry)` 使用 `Identifier.STREAM_CODEC`，表由上下文给定 | 只写 location，解码经 create，无井号 |
+| 已知表的单个键 | `TagKey.streamCodec(registry)` 使用 `Identifier.STREAM_CODEC`，表由上下文给定 | 只写 location，解码经 create，无井号。宿主沿用 master 的跨表编码检查 |
 | 标签全集更新 | 外层为 RegistryKey 到 `NetworkPayload` 的 Map。内层为 Identifier 到 fastutil `IntList` 的 Map。成员按当前注册表数字 ID 和顺序写 VarInt | 只取 Reference。接收时 `resolve` 使用目标表 `get(int)`，未知成员 ID 按上游过滤。未知注册表单独处理 |
 | 单个 HolderSet | 首个 VarInt 为 0 时跟标签名，为正数时是直接列表长度加一，负数时为 `-1 - holderSetTypeId` | NeoForge 连接对自定义类型调用其 StreamCodec，其他连接按上游 unwrapKey 或列表分支处理。空列表首值是 1 |
+
+Highway 的 `ByteBufCodecs.holderSet` 从当前连接查询注册表，通过 `asHolderIdMap()` 和 `idMapper()` 读写直接集合中的数字 ID。通用 `holderRegistry()` 保持 master 的 Identifier 编码。自定义集合的默认注册顺序与 NeoForgeMod 一致，依次为 any、and、or、not，实际编码取注册表当前 ID。集合递归沿用每个缓冲区的深度限制。
 
 - 序列化枚举 `networkSafeRegistries`，合并静态表和可同步的动态表。跳过没有标签键的表，保留空成员标签。同步表由 `RegistryDataLoader.SYNCHRONIZED_REGISTRIES` 与 Neo 注册钩子确定。对非 NeoForge 连接按 `VanillaConnectionNetworkFilter` 过滤注册表。
 - 调整 [ReloadWire](src/main/java/org/moddedmite/fishloader/builtin/highway/game/reload/ReloadWire.java)、`DatapackRegistries`、`DataMapSync`、`ReloadSync` 和登录握手。删除标签名到成员字符串数组的 JSON 段，移除旧客户端仅使用启动布局的标签降级逻辑。同步注册表 ID 后再解析依赖它的标签。更新 Highway 协议版本，在解码前拒绝旧格式。
@@ -193,7 +197,7 @@
 | 战利品 | MC `world/level/storage/loot/entries/TagEntry` 使用 `MAP_CODEC`、`items`、`HolderSet<Item>`、`ExpandableContainerBase` 及对应 Builder。替换旧 `name` 字段和 TagKey 构造链。与顶层 `net.minecraft.tags.TagEntry` 区分 | expand 两种模式、条件、权重、修饰器和空集合。同步改写 `LootChecks` |
 | 数据组件 | `Tool.Rule.blocks` 用方块集合，`world.item.enchantment.Repairable.items` 用物品集合。`DamageResistant.types`、`BlocksAttacks` 的伤害过滤使用伤害类型集合。`Equippable.allowedEntities` 使用实体类型集合 | 自定义标签实际影响挖掘、掉落、修理、抗性、格挡、装备。覆盖默认组件、栈补丁、存档与同步 |
 | 进度、谓词、附魔、世界生成 | 将 `advancements.criterion.TagPredicate` 迁入 MC `advancements.predicates`，字段 `id` 通过 HolderSet Codec 读写，按上游提供 lookup 与集合两组工厂。原有字符串匹配、硬编码伤害别名、独立 biome 和 structure 集合退出 | 修改标签后检查真实谓词、附魔判定和群系或结构选择。排除用于 NBT 的同名组件谓词 |
-| 命令和客户端 | 移植 `ResourceOrTagArgument` 和 Neo `server/command/TagsCommand`，在 `/neoforge tags <registry>` 下注册 `list`、`get`、`query`，保留权限、分页、补全、错误及翻译。核对语言键和创造搜索 | 两个注册表同名标签，分别查询成员和元素所属标签。重载后检查建议与搜索结果 |
+| 命令和客户端 | 沿用 master 的 `ResourceOrTagArgument` 和序列化协议，使用 `RegisterCommandsEvent` 注册 Neo `server/command/TagsCommand`，在 `/neoforge tags <registry>` 下注册 `list`、`get`、`query`，保留权限、分页、补全、错误及翻译。核对语言键和创造搜索 | 两个注册表同名标签，分别查询成员和元素所属标签。重载后检查建议与搜索结果 |
 
 **注册表归属是前置条件。** 对照 MC `resources/RegistryDataLoader` 的 WORLD、DIMENSION、RELOADABLE 和 SYNCHRONIZED 清单及 Neo 注册钩子。逐表登记当前实现与目标层。重点处理现有静态附魔和独立附魔定义的双重身份、群系与结构投影、伤害类型以及配方、进度、战利品等可重载表。若仍仅由业务 Map 持有，先完成表注册、加载和生命周期迁移。禁止为标签查询另造只含 ID 的假表。
 
@@ -253,18 +257,20 @@ sh gradlew checkWorldgenPacks gameTest
 | 3 | [服务端资源](src/main/java/net/minecraft/server/ReloadableServerResources.java)、[事件处理](src/main/java/net/neoforged/neoforge/common/NeoForgeEventHandler.java)、[时序测试](src/test/java/org/moddedmite/fishloader/builtin/highway/game/reload/ServerListenersTest.java) | 静态表和世界表延后绑定，重建可重载表。监听器完成后依次应用标签、在标签事件内应用数据映射、绑定组件、发布组件事件。关闭世界恢复启动标签 |
 | 4 | [TagsProvider](src/main/java/net/minecraft/data/tags/TagsProvider.java)、[双侧投影](src/main/java/net/minecraft/data/tags/BlockItemTagsProvider.java)、[双端样例](src/tagParity/java/ProviderParity.java) | 父内容就绪、无写盘校验、同域必需引用、外域引用、成对添加与移除、生成结果交换回读。两个自定义注册表使用相同路径时分别写入各自命名空间 |
 
-参照端从 §1 的源码编译六个标签类、`HolderSet`、`ITagBuilderExtension` 和 `IHolderSetExtension`。数据生成对照另编译补丁版 Provider、Appender、成对 ID、PackOutput 和相应扩展。其余类使用 26.4.1 客户端、清单依赖和 JetBrains annotations 26.0.2。为避免同包签名冲突，脚本将客户端的 `net.minecraft.core` 类解包至参照目录，数据生成包也做相同处理。源码编译的 HolderSet 和 PackOutput 及嵌套类优先。参照端的 `MappedRegistry` 因此来自原版客户端。Highway 端使用 shadow jar、增强后的 R196 游戏 jar 和 fastutil。
+参照端编译 §1 的六个标签类、带补丁的 Holder 和查询接口、HolderSet、网络编解码器、七个集合相关源文件及其扩展。数据生成另编译补丁版 Provider、Appender、成对 ID、PackOutput 和相应扩展。脚本解包原版客户端的同包依赖，跳过将由源码生成的类及嵌套类。其余依赖来自 26.4.1 客户端、清单依赖和 JetBrains annotations 26.0.2。Highway 端使用 shadow jar、增强后的 R196 游戏 jar 和 fastutil。
+
+[参照端测试夹具](src/tagParity/reference/fixtures) 在原版 MappedRegistry 上提供完整集合，按 NeoForgeMod 的注册顺序引导四个类型，并提供样例注册表查询及数据映射类型。ConnectionType 仅移除两个文档链接所用的导入。两端分别通过 [Netty](src/tagParity/reference/ParityBuffer.java) 和 [宿主流](src/tagParity/highway/ParityBuffer.java) 创建缓冲区。夹具只参与独立对照进程，不进入 Highway 发布包。
 
 使用 Java 25 和两个工程的本地 Gradle 缓存，在 FishLoader 根目录运行。按实际版本调整 jar 文件名。
 
 ```sh
 sh gradlew --offline :builtins:fish-highway:test shadowJar compileHighwayMod compileWorldgenMod
-python3 builtins/fish-highway/src/tagParity/compare.py ../../NeoForge-26.4.x build/libs/fishloader-4.2.2.1-all.jar
+python3 builtins/fish-highway/src/tagParity/compare.py ../../NeoForge-26.4.x build/libs/fishloader-4.2.2.1-all.jar --host-io
 sh gradlew --offline checkWorldgenPacks runData checkGeneratedResources -PdataOutput=build/generated/tag-migration -PdataDependencies=src/main/test/datagen/dependencies.txt
 sh gradlew --offline launchTest --tests '*LaunchTest.registryServerData' --tests '*LaunchTest.highwayAutomaticFreeze' --tests '*LaunchTest.highwayNetworkRoundTrip' --tests '*LaunchTest.registryOrder' --tests '*LaunchTest.worldgenExternalMod' --tests '*LaunchTest.worldgenDistribution'
 ```
 
-**对照结果**　脚本列出的 38 个类型的 public 和 protected 声明一致，双端样例输出一致。缺失必需成员和必需环会产生预期的加载错误日志。比较范围包括标签类及其嵌套类型、部分注册表契约、资源接口、注册表 Codec、HolderSet、TagsProvider、TagLookup、TagAppender、BlockItemTagAppender、CombinedAppender、TagPredicate 和相关扩展。完整的 `HolderLookup.Provider`、`Registry` 和 `MappedRegistry` 声明、注解与全部二进制属性尚未逐项验收。
+**对照结果**　双端样例输出一致。脚本检查的 49 个类型中，`TagKey.streamCodec` 和 `TagNetworkSerialization.NetworkPayload.STREAM_CODEC` 的缓冲区类型参数在 Highway 为 `StreamCodec.IO`，在上游为 `ByteBuf`。默认的严格签名检查会报告这两处差异并返回失败。`--host-io` 模式仍输出完整差异，只接受上述两个类型参数的变化。缺失必需成员和必需环会产生预期的加载错误日志。比较范围包括标签类及其嵌套类型、部分注册表契约、资源接口、注册表 Codec、HolderSet、自定义集合及其嵌套 Type、TagsProvider、TagLookup、TagAppender、BlockItemTagAppender、CombinedAppender、TagPredicate 和相关扩展。完整的 `HolderLookup.Provider`、`Registry` 和 `MappedRegistry` 声明、注解与全部二进制属性尚未逐项验收。
 
 **宿主验证**　服务端用例覆盖 100 次重载、失败恢复和存档切换。启动资源应用后记录初始标签，关闭会话时恢复。准备阶段的配方和条件显式读取 `PendingTags.contents()`，`Holder.is` 到应用时才切换。另测自动冻结、注册顺序与网络往返。
 
@@ -298,15 +304,21 @@ sh gradlew --offline launchTest --tests '*LaunchTest.registryServerData' --tests
 | 世界生成与谓词 | 移除 WorldgenTags。BIOME 和 STRUCTURE 的实际值进入可重载表，群系同步至客户端，结构留在服务端。修饰器和位置谓词使用注册表解析。伤害谓词使用 advancements.predicates.TagPredicate |
 | 命令和界面 | [注册说明](REGISTRIES.md#标签重载和数据生成) 列出命令与搜索。R196 聊天仅显示分页文本，未实现现代悬浮和点击复制 |
 
+**合并后适配第 4 至 6 阶段**
+
+- **原料编码**　[IngredientCodecs](src/main/java/net/neoforged/neoforge/common/crafting/IngredientCodecs.java) 为普通和可选原料共用一处分派。NeoForge 连接以 `-1000` 后接类型 ID 和自定义数据。其他连接发送展开后的物品集合。普通集合走原有 HolderSet 编码。可回退的输入流通过 mark/reset 回到首个 VarInt，单向输入流只重放该字段，后续字节继续从原输入流读取。两种分支都保留连接类型和注册表。外部 Mod 样例串联嵌套原料、空值、自定义原料、普通原料和尾部校验值，覆盖三种连接与两种输入流。
+- **命令注册**　注册表启动时将 [NeoForgeEventHandler](src/main/java/net/neoforged/neoforge/common/NeoForgeEventHandler.java) 接入已有事件总线。每次命令树重建都通过 `RegisterCommandsEvent → NeoForgeCommand.register → TagsCommand.register` 挂载标签子命令。权限使用宿主的 `LEVEL_GAMEMASTERS`，补全读取当前建议上下文的注册表。[TagsCommandTest](src/test/java/net/minecraft/commands/TagsCommandTest.java) 检查同根命令共存、权限、注册表名、标签名和元素名，并在替换标签后再次补全。
+- **客户端时序**　每个连接的首份完整快照发布后，先发送客户端 `DefaultDataComponentsBoundEvent`，再发送 `TagsUpdatedEvent.ClientPacketReceived`。后续更新只发送标签事件。内存连接复用服务端已绑定的集合，两个事件均返回 `shouldUpdateStaticData() == false`。事件分发完成后由客户端连接刷新创造栏搜索，公共重载逻辑不加载客户端类。断开远程连接时恢复启动绑定及组件默认值。
+
 **协议 20**　[ReloadWire](src/main/java/org/moddedmite/fishloader/builtin/highway/game/reload/ReloadWire.java) 保留宿主的分段、版本和确认。正文依次为大端 int32 元数据字节数、UTF-8 JSON 元数据和 ClientboundUpdateTagsPacket.STREAM_CODEC 的二进制输出。标签成员不进入 JSON 或握手布局摘要。以注册表键分组，每个标签的成员按顺序编码为 VarInt ID。完整快照中缺席的表清除旧绑定，具有名称的空标签保留。客户端先应用静态 ID 布局和原生槽位映射，再解析动态表和待应用标签，完成发布后发送客户端事件。内存连接通过本地消息通知客户端，跳过重复应用。
 
-**差异测试**　两个 JVM 交换生成文件和标签更新包，检查编码字节与反向解码。参照端和宿主端没有互相登录。R196 使用自己的登录、传输和监听器，未移植现代 Packet 类型分发和整套配置协议。公开签名比对范围以 §8.3 为准。
+**差异测试**　两个 JVM 交换生成文件、标签键、网络载荷、更新包和空集合、直接集合、命名集合，检查编码字节与反向解码。两端使用各自的 ByteBufCodecs。NEOFORGE 连接额外编码 `and(any, or(not(direct(first)), #runtime))`，逐字节比较整包后交换解码，核对嵌套类型、命名集合身份、成员及剩余字节。OTHER 连接在两端均将该集合展开为 `02 01`。参照端和宿主端没有互相登录。R196 使用自己的登录、传输和监听器，未移植现代 Packet 类型分发和整套配置协议。公开签名比对范围以 §8.3 为准。
 
 **复验**　在根目录依次运行，避免两次构建同时写入 shadow jar。
 
 ```sh
-sh gradlew --offline test jar shadowJar compileHighwayMod compileWorldgenMod checkWorldgenPacks runData checkGeneratedResources -PdataOutput=build/generated/tag-migration -PdataDependencies=src/main/test/datagen/dependencies.txt --continue gameTest :builtins:fish-highway:worldgenRoundTrip launchTest
-python3 builtins/fish-highway/src/tagParity/compare.py ../../NeoForge-26.4.x build/libs/fishloader-4.2.2.1-all.jar
+sh gradlew --offline checkBuiltinBoundaries test jar shadowJar compileHighwayMod compileWorldgenMod checkWorldgenPacks runData checkGeneratedResources -PdataOutput=build/generated/tag-migration -PdataDependencies=src/main/test/datagen/dependencies.txt --continue gameTest :builtins:fish-highway:worldgenRoundTrip launchTest
+python3 builtins/fish-highway/src/tagParity/compare.py ../../NeoForge-26.4.x build/libs/fishloader-4.2.2.1-all.jar --host-io
 sh gradlew --offline worldgenMultiplayer --args=integrated
 sh gradlew --offline worldgenMultiplayer
 ```
@@ -319,7 +331,7 @@ sh gradlew --offline worldgenMultiplayer
 
 **尚未覆盖**　创造物品栏的标签筛选、命令补全、错误文案和分页边界未做图形交互验收。宿主测试没有覆盖非 Fish 客户端、完整 NeoForge 服务器及所有可重载表的描述符。公共标签库按范围排除。
 
-**本次 R196 验收记录**
+**最初标签迁移的 R196 验收记录（合并后适配前）**
 
 | 检查 | 结果 |
 | --- | --- |
@@ -329,3 +341,25 @@ sh gradlew --offline worldgenMultiplayer
 | 单人图形客户端 | 在主线程收到三次通知，依次为 minecraft:in_fire、minecraft:drown、minecraft:in_fire，退出前完成存档 |
 | 本机专服与两个图形客户端 | OpenGL 与 Vulkan 客户端同序收到三个版本，GridOne 重连后仍为 minecraft:in_fire。三个版本均通过服务端命令断言 |
 | 外部 Mod 与数据生成 | 编译 Highway、Worldgen 示例，通过 runData、checkGeneratedResources 和 checkWorldgenPacks |
+
+**合并后适配第 4 至 6 阶段复验**
+
+| 检查 | 结果 |
+| --- | --- |
+| 构建、模块边界及 Highway 单测 | 276 项通过，缺少可选 R195 映射包的 mapped195 跳过 |
+| 指定启动回归 | highwayWithLegacy、registryServerData、highwayNetworkRoundTrip 共 8 项通过。验证原料流边界、当前标签对象身份、旧引用反查、事件顺序、断线恢复及服务端类隔离 |
+| GameTest | 7 项通过，retry_cleanup 按用例设计在第二次尝试通过 |
+| 单人、专服与双客户端 | 登录时先收到一次默认组件事件，再收到标签事件。两次重载均只收到标签更新。两种连接分别检查主线程和静态更新标志，专服重连后读到最新版本 |
+| 双端对照 | 宿主模式下标签数据和普通 HolderSet 互读通过。严格签名差异仍见 §8.3 |
+
+### 8.7 阶段 7 收尾
+
+**合并边界**　以合并前的 `dd500b8b` 为基准，FriendlyByteBuf、RegistryFriendlyByteBuf、StreamCodec、NeoForgeStreamCodecs、NetworkRegistry、PayloadWire、PayloadSession、Commands 和 CommandBridge 文件无差异。ByteBufCodecs 的标签路径使用宿主流和注册表数值 ID。标签命令经注册事件接入。公共标签库不在范围内。
+
+**注册入口**　[NeoForgeMod](src/api/java/net/neoforged/neoforge/common/NeoForgeMod.java) 只暴露本次涉及的四个 `Holder<HolderSetType>`。集合的 `type()` 通过相应注册引用取值，移除四个额外的静态 `TYPE` 字段。§8.3 的声明检查新增七个集合相关类型及四个嵌套 Type。
+
+**复核方法**　运行 §8.3 的比较命令，再去掉 `--host-io` 重跑。两次都检查行为与字节，宿主模式退出码为 0，严格模式为 1。严格模式报告的两处泛型差异保留在输出中。宿主模式遇到其他声明差异仍返回失败。此结果不涵盖整套 FML 引导、跨实现登录或 §8.3、§8.6 所列未验收项。
+
+**最终回归**　§8.6 的离线构建通过模块边界、打包、示例 Mod 编译、数据生成与资源核验、世界生成包检查和存档往返。Highway 单测 276 项通过，启动测试 46 项通过，GameTest 7 项通过。缺少可选的 R195 映射包与 RustedIronCore 包，分别跳过 `mapped195` 和 `legacyRic`。
+
+**图形客户端复验**　单人 LocalTags 和专服 GridOne、GridTwo 在登录及两次重载中依次读到 `minecraft:in_fire → minecraft:drown → minecraft:in_fire`。GridOne 断开后重新加入仍读到 `minecraft:in_fire`。两次 worldgenMultiplayer 任务均正常结束。

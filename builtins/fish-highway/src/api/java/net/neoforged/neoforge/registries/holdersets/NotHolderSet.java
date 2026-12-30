@@ -26,6 +26,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.RandomSource;
+import net.neoforged.neoforge.common.NeoForgeMod;
 
 /**
  * <p>Holderset that represents all elements of a registry not present in another holderset.
@@ -62,7 +63,7 @@ public class NotHolderSet<T> implements ICustomHolderSet<T> {
 
     @Override
     public HolderSetType type() {
-        return NotHolderSet.TYPE;
+        return NeoForgeMod.NOT_HOLDER_SET.value();
     }
 
     @Override
@@ -150,15 +151,13 @@ public class NotHolderSet<T> implements ICustomHolderSet<T> {
         return this.completeSet.isBound() && this.value.isBound();
     }
 
-    public static final Type TYPE = new Type();
-
     public static class Type implements HolderSetType {
         @Override
         public <T> MapCodec<? extends ICustomHolderSet<T>> makeCodec(ResourceKey<? extends Registry<T>> registryKey, Codec<Holder<T>> holderCodec, boolean forceList) {
             return RecordCodecBuilder.<NotHolderSet<T>>mapCodec(
                     builder -> builder
                             .group(
-                                    ((MapCodec<AnyHolderSet<T>>) AnyHolderSet.TYPE.makeCodec(registryKey, holderCodec, forceList)).forGetter(holderSet -> holderSet.completeSet),
+                                    ((MapCodec<AnyHolderSet<T>>) NeoForgeMod.ANY_HOLDER_SET.value().makeCodec(registryKey, holderCodec, forceList)).forGetter(holderSet -> holderSet.completeSet),
                                     HolderSetCodec.create(registryKey, holderCodec, forceList).fieldOf("value").forGetter(NotHolderSet::value))
                             .apply(builder, NotHolderSet::new));
         }
@@ -169,12 +168,13 @@ public class NotHolderSet<T> implements ICustomHolderSet<T> {
                 private final StreamCodec<RegistryFriendlyByteBuf, HolderSet<T>> holderSetCodec = ByteBufCodecs.holderSet(registryKey);
 
                 @Override
-                public NotHolderSet<T> decode(RegistryFriendlyByteBuf buf) {
+                public NotHolderSet<T> decode(RegistryFriendlyByteBuf buf) throws java.io.IOException {
                     return new NotHolderSet<>(buf.registryAccess().getCompleteHolderSetOrThrow(registryKey), holderSetCodec.decode(buf));
                 }
 
                 @Override
-                public void encode(RegistryFriendlyByteBuf buf, NotHolderSet<T> holderSet) {
+                public void encode(RegistryFriendlyByteBuf buf, NotHolderSet<T> holderSet) throws java.io.IOException {
+                    holderSet.completeSet.checkNetworkOwner(buf, registryKey);
                     holderSetCodec.encode(buf, holderSet.value);
                 }
             };

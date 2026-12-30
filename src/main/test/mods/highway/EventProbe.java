@@ -329,7 +329,7 @@ public final class EventProbe {
     @SubscribeEvent
     static void payloads(RegisterPayloadHandlersEvent event) {
         event.registrar("1").playToServer(Ping.TYPE,
-                StreamCodec.composite(ByteBufCodecs.IO_VAR_INT, Ping::sequence, Ping::new), (ping, ctx) -> {});
+                StreamCodec.composite(ByteBufCodecs.VAR_INT, Ping::sequence, Ping::new), (ping, ctx) -> {});
     }
 
     private static RegisterCapabilitiesEvent capabilities;

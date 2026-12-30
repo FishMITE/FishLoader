@@ -14,7 +14,7 @@ public record GlobalPos(Identifier dimension, BlockPos pos) {
     ).apply(i, GlobalPos::new));
 
     public static final StreamCodec<StreamCodec.IO, GlobalPos> STREAM_CODEC = StreamCodec.composite(
-            Identifier.IO_CODEC, GlobalPos::dimension,
+            Identifier.STREAM_CODEC, GlobalPos::dimension,
             BlockPos.STREAM_CODEC, GlobalPos::pos,
             GlobalPos::new);
 

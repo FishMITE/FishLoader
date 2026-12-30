@@ -11,7 +11,7 @@ import net.minecraft.core.*;
 import net.minecraft.resources.ResourceKey;
 import net.neoforged.neoforge.registries.datamaps.*;
 
-/** Full snapshots only. A receiver belongs to one remote client connection. */
+/** Per-client connection state. Remote connections exchange full snapshots, local connections share registries. */
 public final class DataMapSync {
     private static final int LIMIT = 8 * 1024 * 1024;
 
@@ -65,6 +65,25 @@ public final class DataMapSync {
 
     private ReloadWire receiver = new ReloadWire();
     private byte[] token;
+    private final Runnable refreshSearch;
+    private boolean configured;
+
+    public DataMapSync(Runnable refreshSearch) {
+        this.refreshSearch = Objects.requireNonNull(refreshSearch);
+    }
+
+    void tagsReceived(boolean integrated) {
+        boolean configuring = !configured;
+        configured = true;
+        HighwayResourceReload.clientTags(integrated, configuring);
+        refreshSearch.run();
+    }
+
+    public void integratedTags() {
+        // The integrated server already applied the shared holders on the server thread.
+        tagsReceived(true);
+    }
+
     public boolean versioned() { return token != null; }
 
     public void receiveVersion(net.minecraft.INetworkManager network, Packet250CustomPayload packet, AdvancementSync progress)
@@ -86,6 +105,7 @@ public final class DataMapSync {
     public void close() {
         receiver = new ReloadWire();
         token = null;
+        configured = false;
         HighwayResourceReload.disconnect(this);
     }
 }

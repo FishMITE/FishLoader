@@ -22,7 +22,7 @@ final class WorldgenActions {
                 throw new IllegalArgumentException("Invalid worldgen action");
         }
     }
-    private static final StreamCodec<StreamCodec.IO,String> NAME = ByteBufCodecs.ioStringUtf8(512);
+    private static final StreamCodec<StreamCodec.IO,String> NAME = ByteBufCodecs.stringUtf8(512);
     static void write(DataOutput out,Action a) throws IOException {
         out.writeLong(a.session);
         out.writeLong(a.epoch);

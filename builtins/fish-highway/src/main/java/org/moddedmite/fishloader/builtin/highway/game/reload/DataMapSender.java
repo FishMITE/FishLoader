@@ -27,7 +27,7 @@ public final class DataMapSender {
         if (network instanceof TcpConnection) {
             if (!ReloadSync.start(network)) player.playerNetServerHandler.kickPlayerFromServer("Missing Fish reload channel");
         } else if (network instanceof net.minecraft.MemoryConnection) {
-            network.addToSendQueue(new net.minecraft.Packet250CustomPayload("fish:local_tags", new byte[0]));
+            network.addToSendQueue(new net.minecraft.Packet250CustomPayload(ReloadSync.LOCAL_TAGS, new byte[0]));
         }
     }
 

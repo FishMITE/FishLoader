@@ -28,33 +28,11 @@ def shadedNotices = tasks.register('collectShadedNotices') {
     }
 }
 
-// Netty discovers every module through the same resource name.
-def nettyVersions = tasks.register('mergeNettyVersions') {
-    def libraries = configurations.shaded
-    def versions = layout.buildDirectory.file('generated/netty/io.netty.versions.properties')
-    inputs.files(libraries)
-    outputs.file(versions)
-    doLast {
-        versions.get().asFile.withWriter('ISO-8859-1') { writer ->
-            libraries.files.sort { it.name }.each { file ->
-                new JarFile(file).withCloseable { archive ->
-                    def entry = archive.getJarEntry('META-INF/io.netty.versions.properties')
-                    if (entry != null) {
-                        writer.write(archive.getInputStream(entry).getText('ISO-8859-1'))
-                        writer.write('\n')
-                    }
-                }
-            }
-        }
-    }
-}
-
 tasks.register('shadowJar', Jar) {
     group = 'fishloader'
     description = '打包加载器、内置模组和依赖。'
 
     archiveClassifier = 'all'
-    from(nettyVersions) { into 'META-INF' }
     from(shadedNotices) { into 'META-INF' }
     from sourceSets.main.output
     from sourceSets.bootstrap.output
@@ -63,8 +41,6 @@ tasks.register('shadowJar', Jar) {
         configurations.shaded.collect { it.isDirectory() ? it : zipTree(it) }
     } {
         duplicatesStrategy = DuplicatesStrategy.WARN
-        exclude 'META-INF/INDEX.LIST'
-        exclude 'META-INF/io.netty.versions.properties'
         exclude 'META-INF/*.SF'
         exclude 'META-INF/*.RSA'
         exclude 'META-INF/*.DSA'

@@ -245,12 +245,8 @@ public final class RegistryLayout {
 
     public void write(DataOutput output) throws IOException {
         var stream = StreamCodec.IO.writing(output);
-        try {
-            HEADER.encode(stream, MAGIC);
-            DIGEST.encode(stream, digest);
-        } catch (java.io.UncheckedIOException failure) {
-            throw failure.getCause();
-        }
+        HEADER.encode(stream, MAGIC);
+        DIGEST.encode(stream, digest);
         for (int id : blocks) output.writeInt(id);
         for (int id : items) output.writeInt(id);
         for (int id : stats) output.writeInt(id);
@@ -259,13 +255,8 @@ public final class RegistryLayout {
 
     public ConnectionIds read(DataInput input) throws IOException {
         var stream = StreamCodec.IO.reading(input);
-        byte[] peer;
-        try {
-            if (HEADER.decode(stream) != MAGIC) throw new IOException("Incompatible Fish Highway protocol");
-            peer = DIGEST.decode(stream);
-        } catch (java.io.UncheckedIOException failure) {
-            throw failure.getCause();
-        }
+        if (HEADER.decode(stream) != MAGIC) throw new IOException("Incompatible Fish Highway protocol");
+        var peer = DIGEST.decode(stream);
         if (!Arrays.equals(peer, digest)) throw new IOException("Fish Highway registry names differ");
 
         var fromBlocks = new HashMap<Integer, Integer>();

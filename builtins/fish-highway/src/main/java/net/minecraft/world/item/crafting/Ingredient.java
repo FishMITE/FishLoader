@@ -21,13 +21,13 @@ import net.neoforged.neoforge.common.crafting.*;
 import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
 
 public final class Ingredient implements java.util.function.Predicate<ItemStack> {
-    public static final StreamCodec<RegistryFriendlyByteBuf, Ingredient> CONTENTS_STREAM_CODEC = RegistryFriendlyByteBuf.nested(IngredientCodecs.streamCodec(ByteBufCodecs.holderSet(Registries.ITEM)
-        .map(Ingredient::new, i -> i.getValuesForSync())));
-    public static final StreamCodec<RegistryFriendlyByteBuf, Optional<Ingredient>> OPTIONAL_CONTENTS_STREAM_CODEC = net.neoforged.neoforge.common.crafting.IngredientCodecs.optionalStreamCodec(ByteBufCodecs.holderSet(Registries.ITEM)
-        .map(
-            ingredient -> ingredient.size() == 0 ? Optional.empty() : Optional.of(new Ingredient((HolderSet<Item>)ingredient)),
-            ingredient -> ingredient.map(Ingredient::getValuesForSync).orElse(HolderSet.empty())
-        ));
+    private static final StreamCodec<RegistryFriendlyByteBuf, HolderSet<Item>> ITEM_SET = ByteBufCodecs.holderSet(Registries.ITEM);
+    public static final StreamCodec<RegistryFriendlyByteBuf, Ingredient> CONTENTS_STREAM_CODEC =
+            IngredientCodecs.streamCodec(ITEM_SET.map(Ingredient::new, Ingredient::getValuesForSync));
+    public static final StreamCodec<RegistryFriendlyByteBuf, Optional<Ingredient>> OPTIONAL_CONTENTS_STREAM_CODEC =
+            IngredientCodecs.optionalStreamCodec(ITEM_SET.map(
+                    values -> values.size() == 0 ? Optional.empty() : Optional.of(new Ingredient(values)),
+                    ingredient -> ingredient.map(Ingredient::getValuesForSync).orElse(HolderSet.empty())));
     public static final Codec<HolderSet<Item>> NON_AIR_HOLDER_SET_CODEC = RegistryCodecs.holderSet(Registries.ITEM);
     public static final Codec<Ingredient> CODEC = net.neoforged.neoforge.common.crafting.IngredientCodecs.codec(ExtraCodecs.nonEmptyHolderSet(NON_AIR_HOLDER_SET_CODEC).xmap(Ingredient::new, i -> i.values));
     private final HolderSet<Item> values;

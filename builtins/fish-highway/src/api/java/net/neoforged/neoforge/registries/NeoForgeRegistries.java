@@ -40,10 +40,10 @@ public final class NeoForgeRegistries {
     public static final Registry<HolderSetType> HOLDER_SET_TYPES =
             new MappedRegistry<HolderSetType>(Keys.HOLDER_SET_TYPES, java.util.Set.of(), null, Integer.MAX_VALUE, true, false) {};
     static {
-        Registry.register(HOLDER_SET_TYPES, "neoforge:and", AndHolderSet.TYPE);
-        Registry.register(HOLDER_SET_TYPES, "neoforge:or", OrHolderSet.TYPE);
-        Registry.register(HOLDER_SET_TYPES, "neoforge:not", NotHolderSet.TYPE);
-        Registry.register(HOLDER_SET_TYPES, "neoforge:any", AnyHolderSet.TYPE);
+        Registry.register(HOLDER_SET_TYPES, "neoforge:any", new AnyHolderSet.Type());
+        Registry.register(HOLDER_SET_TYPES, "neoforge:and", new AndHolderSet.Type());
+        Registry.register(HOLDER_SET_TYPES, "neoforge:or", new OrHolderSet.Type());
+        Registry.register(HOLDER_SET_TYPES, "neoforge:not", new NotHolderSet.Type());
     }
 
     public static final Registry<AttachmentType<?>> ATTACHMENT_TYPES = new MappedRegistry<>(Keys.ATTACHMENT_TYPES);

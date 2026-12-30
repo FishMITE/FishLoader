@@ -18,6 +18,7 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceKey;
+import net.neoforged.neoforge.common.NeoForgeMod;
 
 /**
  * <p>Holderset that represents a union of other holdersets. Json format:</p>
@@ -44,7 +45,7 @@ public class OrHolderSet<T> extends CompositeHolderSet<T> {
 
     @Override
     public HolderSetType type() {
-        return OrHolderSet.TYPE;
+        return NeoForgeMod.OR_HOLDER_SET.value();
     }
 
     @Override
@@ -56,8 +57,6 @@ public class OrHolderSet<T> extends CompositeHolderSet<T> {
     public String toString() {
         return "OrSet[" + this.getComponents() + "]";
     }
-
-    public static final Type TYPE = new Type();
 
     public static class Type implements HolderSetType {
         @Override

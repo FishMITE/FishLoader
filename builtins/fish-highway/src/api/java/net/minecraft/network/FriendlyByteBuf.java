@@ -52,20 +52,20 @@ public class FriendlyByteBuf extends StreamCodec.IO {
     public double readDouble() throws IOException { return requireInput().readDouble(); }
     public void writeDouble(double value) throws IOException { requireOutput().writeDouble(value); }
 
-    public int readVarInt() { return ByteBufCodecs.IO_VAR_INT.decode(this); }
-    public void writeVarInt(int value) { ByteBufCodecs.IO_VAR_INT.encode(this, value); }
+    public int readVarInt() throws IOException { return ByteBufCodecs.VAR_INT.decode(this); }
+    public void writeVarInt(int value) throws IOException { ByteBufCodecs.VAR_INT.encode(this, value); }
 
     public long readVarLong() throws IOException { return ByteBufCodecs.VAR_LONG.decode(this); }
     public void writeVarLong(long value) throws IOException { ByteBufCodecs.VAR_LONG.encode(this, value); }
 
-    public String readUtf() { return ByteBufCodecs.IO_STRING_UTF8.decode(this); }
-    public void writeUtf(String value) { ByteBufCodecs.IO_STRING_UTF8.encode(this, value); }
+    public String readUtf() throws IOException { return ByteBufCodecs.STRING_UTF8.decode(this); }
+    public void writeUtf(String value) throws IOException { ByteBufCodecs.STRING_UTF8.encode(this, value); }
 
-    public String readUtf(int maxLength) { return ByteBufCodecs.ioStringUtf8(maxLength).decode(this); }
-    public void writeUtf(String value, int maxLength) { ByteBufCodecs.ioStringUtf8(maxLength).encode(this, value); }
+    public String readUtf(int maxLength) throws IOException { return ByteBufCodecs.stringUtf8(maxLength).decode(this); }
+    public void writeUtf(String value, int maxLength) throws IOException { ByteBufCodecs.stringUtf8(maxLength).encode(this, value); }
 
-    public Identifier readIdentifier() { return Identifier.IO_CODEC.decode(this); }
-    public void writeIdentifier(Identifier value) { Identifier.IO_CODEC.encode(this, value); }
+    public Identifier readIdentifier() throws IOException { return Identifier.STREAM_CODEC.decode(this); }
+    public void writeIdentifier(Identifier value) throws IOException { Identifier.STREAM_CODEC.encode(this, value); }
 
     public byte[] readByteArray() throws IOException { return readByteArray(ByteBufCodecs.DEFAULT_MAX_BYTE_ARRAY); }
     public byte[] readByteArray(int maxSize) throws IOException { return ByteBufCodecs.byteArray(maxSize).decode(this); }

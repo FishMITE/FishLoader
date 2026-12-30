@@ -23,7 +23,7 @@ import java.util.function.Consumer;
 import net.minecraft.core.*;
 import net.minecraft.tags.TagLoader;
 import net.minecraft.core.component.DataComponentInitializers;
-import net.neoforged.neoforge.common.NeoForgeEventHandler;
+import net.neoforged.neoforge.event.DefaultDataComponentsBoundEvent;
 import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.registries.RegistrySnapshot;
 import net.neoforged.neoforge.registries.RegistryManager;
@@ -176,12 +176,15 @@ public final class HighwayResourceReload {
             defaults.run();
         });
         maps.connection = source;
-        post(NeoForge.EVENT_BUS::post, new TagsUpdatedEvent.ClientPacketReceived(access(next.remote.lookup()), false));
+        source.tagsReceived(false);
         maps.clientEvents(DataMapsUpdatedEvent.UpdateCause.CLIENT_SYNC);
     }
 
-    public static void integratedTags() {
-        post(NeoForge.EVENT_BUS::post, new TagsUpdatedEvent.ClientPacketReceived(access(clientRegistries()), true));
+    // Configuration binds defaults once per connection. Play updates only notify tag consumers.
+    static void clientTags(boolean integrated, boolean configuring) {
+        var registries = access(clientRegistries());
+        if (configuring) post(NeoForge.EVENT_BUS::post, new DefaultDataComponentsBoundEvent(true, integrated));
+        post(NeoForge.EVENT_BUS::post, new TagsUpdatedEvent.ClientPacketReceived(registries, integrated));
     }
 
     private Snapshot baseline;
@@ -296,7 +299,6 @@ public final class HighwayResourceReload {
     }
 
     public static void install(StartupTags tags) {
-        NeoForge.EVENT_BUS.addListener(TagsUpdatedEvent.ServerDataLoad.class, new NeoForgeEventHandler()::tagsUpdated);
         var lookup = HolderLookup.Provider.builtins();
         var all = RegistryBootstrap.dataMaps().values().stream().flatMap(m -> m.values().stream()).toList();
         DataMapLayers.bindDynamic(all.stream().filter(t -> lookup.lookupRegistry(t.registryKey()).isEmpty() && !DatapackRegistries.INSTANCE.contains(t.registryKey())).toList());

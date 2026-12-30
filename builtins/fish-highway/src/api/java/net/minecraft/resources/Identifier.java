@@ -21,10 +21,7 @@ public final class Identifier implements Comparable<Identifier> {
     }
 
     public static final net.minecraft.network.codec.StreamCodec<net.minecraft.network.codec.StreamCodec.IO, Identifier>
-            IO_CODEC = net.minecraft.network.codec.ByteBufCodecs.IO_STRING_UTF8.map(Identifier::parse, Identifier::toString);
-
-    public static final net.minecraft.network.codec.StreamCodec<io.netty.buffer.ByteBuf, Identifier> STREAM_CODEC =
-            net.minecraft.network.codec.ByteBufCodecs.STRING_UTF8.map(Identifier::parse, Identifier::toString);
+            STREAM_CODEC = net.minecraft.network.codec.ByteBufCodecs.STRING_UTF8.map(Identifier::parse, Identifier::toString);
 
     private final String namespace;
     private final String path;

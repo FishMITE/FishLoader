@@ -8,6 +8,7 @@ import org.moddedmite.fishloader.builtin.highway.game.network.*;
 public final class ReloadSync {
     private ReloadSync() {}
     public static final String DATA = "fish:reload", ACK = "fish:reload_ack", PROGRESS = "fish:progress";
+    public static final String LOCAL_TAGS = "fish:local_tags";
     private static final Map<INetworkManager, Transfer> pending = Collections.synchronizedMap(new WeakHashMap<>());
     private static final class Transfer {
         final ReloadWire.Snapshot data;

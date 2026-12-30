@@ -49,7 +49,7 @@ final class WorldgenUpdates {
                     var access = (WideSection)(Object)section;
                     return states.encode(access.highway$state(pos.getX()&15,pos.getY()&15,pos.getZ()&15));
                 });
-                ByteBufCodecs.IO_VAR_INT.encode(StreamCodec.IO.writing(out),batch.length);
+                ByteBufCodecs.VAR_INT.encode(StreamCodec.IO.writing(out),batch.length);
                 out.write(batch);
                 WorldgenBlockEntities.write(out,chunk,changes);
             }
@@ -140,7 +140,7 @@ final class WorldgenUpdates {
     }
 
     private static Map<BlockPos,BlockState> readStates(DataInputStream in,ExtendedChunk data) throws IOException {
-        int length = ByteBufCodecs.IO_VAR_INT.decode(StreamCodec.IO.reading(in));
+        int length = ByteBufCodecs.VAR_INT.decode(StreamCodec.IO.reading(in));
         if (length<=0 || length>in.available()) throw new IOException("Invalid change length");
         var changes = new SectionChanges(data.chunk.xPosition,data.chunk.zPosition,data.heights);
         var states = changes.decode(in.readNBytes(length),RuntimeStates.get()::decode);

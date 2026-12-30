@@ -31,7 +31,7 @@ builtinProjects.findAll { it.file('src/test/java').isDirectory() }.each { mod ->
     mod.fishBuiltin.testLibraries.from(loaderCoreClasses)
     if (mod.name == 'fish-highway') {
         mod.fishBuiltin.testLibraries.from(configurations.gameCompile, shadedModules(
-                'gson', 'guava', 'netty-common', 'netty-buffer', 'netty-codec-base', 'datafixerupper', 'slf4j-api', 'brigadier', 'bus', 'jsr305',
+                'gson', 'guava', 'datafixerupper', 'slf4j-api', 'brigadier', 'bus', 'jsr305',
                 'typetools', 'asm', 'asm-tree', 'asm-commons', 'log4j-api', 'log4j-core'))
     }
     if (mod.name == 'conditional-mixin') {

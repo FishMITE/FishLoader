@@ -143,11 +143,11 @@ class WorldgenPayloadTest {
             var decoded = (WorldgenStream.Column)WorldgenStream.CHUNK.decode(input(frame));
             assertEquals(source.header(),decoded.header());
             assertArrayEquals(body,decoded.body());
-            assertThrows(java.io.UncheckedIOException.class,() -> WorldgenStream.CHUNK.decode(input(Arrays.copyOf(frame,frame.length-1))));
+            assertThrows(IOException.class,() -> WorldgenStream.CHUNK.decode(input(Arrays.copyOf(frame,frame.length-1))));
             frame[0] = (byte)(kind==DROP ? 1 : 5);
-            assertThrows(java.io.UncheckedIOException.class,() -> WorldgenStream.CHUNK.decode(input(frame)));
+            assertThrows(IOException.class,() -> WorldgenStream.CHUNK.decode(input(frame)));
             frame[0] = 99;
-            assertThrows(java.io.UncheckedIOException.class,() -> WorldgenStream.CHUNK.decode(input(frame)));
+            assertThrows(IOException.class,() -> WorldgenStream.CHUNK.decode(input(frame)));
         }
         for (boolean applied : new boolean[]{false,true}) {
             var request = new WorldgenStream.Request(applied,1,1,2,-1,-1,3,5);

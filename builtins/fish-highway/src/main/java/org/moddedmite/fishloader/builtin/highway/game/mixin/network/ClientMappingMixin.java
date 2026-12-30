@@ -7,6 +7,7 @@ import net.minecraft.*;
 import net.minecraft.network.protocol.PacketFlow;
 import org.moddedmite.fishloader.builtin.highway.game.network.PayloadSession;
 import org.moddedmite.fishloader.builtin.highway.game.client.attachment.ClientAttachmentFile;
+import org.moddedmite.fishloader.builtin.highway.game.client.creativetab.ClientCreativeTabs;
 import net.neoforged.neoforge.attachment.SessionData;
 import org.moddedmite.fishloader.builtin.highway.game.reload.DataMapSync;
 import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementSync;
@@ -48,7 +49,7 @@ public abstract class ClientMappingMixin implements AdvancementSync.Connection, 
         highway$session.bind(mc.mcDataDir.toPath(), "world/" + server.getFolderName());
     }
 
-    @Unique private final DataMapSync highway$maps = new DataMapSync();
+    @Unique private final DataMapSync highway$maps = new DataMapSync(ClientCreativeTabs::tagsUpdated);
 
     @Inject(method = {"cleanup", "disconnect", "handleErrorMessage", "handleKickDisconnect"}, at = @At("HEAD"))
     private void highway$restore(CallbackInfo ci) { highway$session.close(); highway$maps.close(); }
@@ -58,9 +59,9 @@ public abstract class ClientMappingMixin implements AdvancementSync.Connection, 
 
     @Inject(method = "handleCustomPayload", at = @At("HEAD"), cancellable = true)
     private void highway$progress(Packet250CustomPayload packet, CallbackInfo ci) {
-        if ("fish:local_tags".equals(packet.channel)) {
+        if (ReloadSync.LOCAL_TAGS.equals(packet.channel)) {
             if (((NetClientHandler)(Object)this).getNetManager() instanceof MemoryConnection)
-                org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload.integratedTags();
+                highway$maps.integratedTags();
             ci.cancel();
             return;
         }

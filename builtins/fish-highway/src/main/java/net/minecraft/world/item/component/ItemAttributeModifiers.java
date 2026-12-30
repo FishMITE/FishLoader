@@ -57,13 +57,13 @@ public record ItemAttributeModifiers(List<Entry> modifiers) {
                     slot -> slot.name().toLowerCase(java.util.Locale.ROOT)).fieldOf("slot").forGetter(Entry::slot)
     ).apply(i, (type, id, amount, operation, slot) -> new Entry(resolve(type), id, amount, operation, slot)));
 
-    private static final StreamCodec<StreamCodec.IO, Entry> ENTRY_STREAM = StreamCodec.ofChecked((io, entry) -> {
-        Identifier.IO_CODEC.encode(io, key(entry));
-        Identifier.IO_CODEC.encode(io, entry.id);
+    private static final StreamCodec<StreamCodec.IO, Entry> ENTRY_STREAM = StreamCodec.of((io, entry) -> {
+        Identifier.STREAM_CODEC.encode(io, key(entry));
+        Identifier.STREAM_CODEC.encode(io, entry.id);
         io.output().writeDouble(entry.amount);
         io.output().writeByte(entry.operation.ordinal());
         io.output().writeByte(entry.slot.ordinal());
-    }, io -> new Entry(resolve(Identifier.IO_CODEC.decode(io)), Identifier.IO_CODEC.decode(io),
+    }, io -> new Entry(resolve(Identifier.STREAM_CODEC.decode(io)), Identifier.STREAM_CODEC.decode(io),
             io.input().readDouble(), Operation.values()[io.input().readUnsignedByte()],
             EquipmentSlot.values()[io.input().readUnsignedByte()]));
 

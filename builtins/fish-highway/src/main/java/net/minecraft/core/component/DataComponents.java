@@ -39,7 +39,7 @@ public final class DataComponents {
     public static final DataComponentType<ItemLore> LORE = DataComponentType.<ItemLore>builder()
             .persistent(Codec.STRING.listOf(0, 256).xmap(ItemLore::new, ItemLore::lines))
             .networkSynchronized(StreamCodec.composite(
-                    ByteBufCodecs.list(ByteBufCodecs.IO_STRING_UTF8, 256), ItemLore::lines,
+                    ByteBufCodecs.list(ByteBufCodecs.STRING_UTF8, 256), ItemLore::lines,
                     ItemLore::new)).build();
 
     public record TooltipDisplay(boolean hideTooltip, List<Identifier> hiddenComponents) {
@@ -59,7 +59,7 @@ public final class DataComponents {
                     Identifier.CODEC.listOf(0, 256).optionalFieldOf("hidden_components", List.of()).forGetter(TooltipDisplay::hiddenComponents)).apply(i, TooltipDisplay::new)))
             .networkSynchronized(StreamCodec.composite(
                     ByteBufCodecs.BOOL, TooltipDisplay::hideTooltip,
-                    ByteBufCodecs.list(Identifier.IO_CODEC, 256), TooltipDisplay::hiddenComponents,
+                    ByteBufCodecs.list(Identifier.STREAM_CODEC, 256), TooltipDisplay::hiddenComponents,
                     TooltipDisplay::new)).build();
 
     public record CustomModelData(List<Float> floats, List<Boolean> flags, List<String> strings, List<Integer> colors) {
@@ -85,7 +85,7 @@ public final class DataComponents {
             .networkSynchronized(StreamCodec.composite(
                     ByteBufCodecs.list(StreamCodec.<Float>ofIO(java.io.DataOutput::writeFloat, java.io.DataInput::readFloat), 256), CustomModelData::floats,
                     ByteBufCodecs.list(ByteBufCodecs.BOOL, 256), CustomModelData::flags,
-                    ByteBufCodecs.list(ByteBufCodecs.IO_STRING_UTF8, 256), CustomModelData::strings,
+                    ByteBufCodecs.list(ByteBufCodecs.STRING_UTF8, 256), CustomModelData::strings,
                     ByteBufCodecs.list(ByteBufCodecs.INT, 256), CustomModelData::colors,
                     CustomModelData::new)).build();
 
@@ -94,13 +94,13 @@ public final class DataComponents {
                 try { return com.mojang.serialization.DataResult.success(EnumRarity.valueOf(name)); }
                 catch (IllegalArgumentException ex) { return com.mojang.serialization.DataResult.error(() -> "Unknown rarity " + name); }
             }, EnumRarity::name))
-            .networkSynchronized(ByteBufCodecs.ioStringUtf8(32).map(EnumRarity::valueOf, EnumRarity::name)).build();
+            .networkSynchronized(ByteBufCodecs.stringUtf8(32).map(EnumRarity::valueOf, EnumRarity::name)).build();
     public static final DataComponentType<Identifier> TOOLTIP_STYLE = identifier();
     public static final DataComponentType<Identifier> ITEM_MODEL = identifier();
 
     private static DataComponentType<Identifier> identifier() {
         return DataComponentType.<Identifier>builder().persistent(Identifier.CODEC)
-                .networkSynchronized(Identifier.IO_CODEC).build();
+                .networkSynchronized(Identifier.STREAM_CODEC).build();
     }
 
     public record Food(int nutrition, int satiation, boolean alwaysEat) {
@@ -113,7 +113,7 @@ public final class DataComponents {
                 Codec.intRange(0, 32767).fieldOf("satiation").forGetter(Food::satiation),
                 Codec.BOOL.fieldOf("always_eat").forGetter(Food::alwaysEat)
         ).apply(i, Food::new));
-        public static final StreamCodec<StreamCodec.IO, Food> STREAM_CODEC = StreamCodec.ofChecked((io, v) -> {
+        public static final StreamCodec<StreamCodec.IO, Food> STREAM_CODEC = StreamCodec.of((io, v) -> {
             io.output().writeShort(v.nutrition);
             io.output().writeShort(v.satiation);
             io.output().writeBoolean(v.alwaysEat);
@@ -133,8 +133,8 @@ public final class DataComponents {
 
     // The same schema drives data packs, saves and bounded network frames.
     private static <T> DataComponentType<T> synced(Codec<T> codec) {
-        var text = ByteBufCodecs.ioStringUtf8(65535);
-        StreamCodec<StreamCodec.IO,T> stream = StreamCodec.ofChecked((buf, value) -> {
+        var text = ByteBufCodecs.stringUtf8(65535);
+        StreamCodec<StreamCodec.IO,T> stream = StreamCodec.of((buf, value) -> {
             var json = codec.encodeStart(net.minecraft.resources.RegistryOps.forLookup(registries()), value).getOrThrow(java.io.IOException::new);
             text.encode(buf, json.toString());
         }, buf -> codec.parse(net.minecraft.resources.RegistryOps.forLookup(registries()),
@@ -154,7 +154,7 @@ public final class DataComponents {
                 Codec.intRange(0, Integer.MAX_VALUE).fieldOf("sugar").forGetter(Nutrients::sugar),
                 Codec.intRange(0, Integer.MAX_VALUE).fieldOf("insulin").forGetter(Nutrients::insulin)
         ).apply(i, Nutrients::new));
-        public static final StreamCodec<StreamCodec.IO, Nutrients> STREAM_CODEC = StreamCodec.ofChecked((io, v) -> {
+        public static final StreamCodec<StreamCodec.IO, Nutrients> STREAM_CODEC = StreamCodec.of((io, v) -> {
             io.output().writeInt(v.protein);
             io.output().writeInt(v.fats);
             io.output().writeInt(v.phytonutrients);
@@ -215,7 +215,7 @@ public final class DataComponents {
 
     private static DataComponentType<String> name() {
         return DataComponentType.<String>builder().persistent(Codec.STRING)
-                .networkSynchronized(ByteBufCodecs.IO_STRING_UTF8).build();
+                .networkSynchronized(ByteBufCodecs.STRING_UTF8).build();
     }
 
     public static final DataComponentType<Integer> MAX_STACK_SIZE = integer(1, 127);
@@ -236,7 +236,7 @@ public final class DataComponents {
                     Identifier.CODEC.fieldOf("loot_table").forGetter(ContainerLoot::lootTable),
                     Codec.LONG.optionalFieldOf("seed", 0L).forGetter(ContainerLoot::seed)
             ).apply(i, ContainerLoot::new)))
-            .networkSynchronized(StreamCodec.composite(Identifier.IO_CODEC, ContainerLoot::lootTable,
+            .networkSynchronized(StreamCodec.composite(Identifier.STREAM_CODEC, ContainerLoot::lootTable,
                     ByteBufCodecs.LONG, ContainerLoot::seed, ContainerLoot::new)).build();
 
     public static final DataComponentType<ItemContainerContents> CONTAINER = DataComponentType.<ItemContainerContents>builder()
@@ -244,7 +244,7 @@ public final class DataComponents {
 
     static DataComponentType<Integer> integer(int min, int max) {
         return DataComponentType.<Integer>builder().persistent(Codec.intRange(min, max))
-                .networkSynchronized(ByteBufCodecs.IO_VAR_INT).build();
+                .networkSynchronized(ByteBufCodecs.VAR_INT).build();
     }
 
     static DataComponentType<Unit> flag() {
@@ -252,7 +252,7 @@ public final class DataComponents {
                 .validate(value -> value ? com.mojang.serialization.DataResult.success(true)
                         : com.mojang.serialization.DataResult.error(() -> "Remove a flag instead of setting false"))
                 .xmap(value -> Unit.INSTANCE, unit -> true))
-                .networkSynchronized(StreamCodec.ofChecked((io, value) -> {}, io -> Unit.INSTANCE)).build();
+                .networkSynchronized(StreamCodec.of((io, value) -> {}, io -> Unit.INSTANCE)).build();
     }
 
     private static DataComponentType<ItemEnchantments> enchantments() {

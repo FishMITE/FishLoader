@@ -83,46 +83,46 @@ class StreamCodecAndBufTest {
         unit.encode(StreamCodec.IO.writing(new DataOutputStream(unitBytes)), "ok");
         assertEquals(0, unitBytes.size());
         assertEquals("ok", unit.decode(StreamCodec.IO.reading(new DataInputStream(new ByteArrayInputStream(new byte[0])))));
-        assertThrows(IllegalStateException.class, () -> unit.encode(StreamCodec.IO.writing(new DataOutputStream(new ByteArrayOutputStream())), "bad"));
+        assertThrows(IOException.class, () -> unit.encode(StreamCodec.IO.writing(new DataOutputStream(new ByteArrayOutputStream())), "bad"));
 
         StreamCodec<StreamCodec.IO, Node> nodeCodec = StreamCodec.recursive(self -> StreamCodec.composite(
-                ByteBufCodecs.IO_VAR_INT, Node::value,
+                ByteBufCodecs.VAR_INT, Node::value,
                 self.apply(ByteBufCodecs.optional()), Node::next,
                 Node::new));
         var chain = new Node(1, Optional.of(new Node(2, Optional.of(new Node(3, Optional.empty())))));
         assertEquals(chain, roundTrip(nodeCodec, chain));
 
-        StreamCodec<StreamCodec.IO, Msg> msgCodec = ByteBufCodecs.IO_STRING_UTF8.dispatch(Msg::kind, key -> switch (key) {
-            case "text" -> ByteBufCodecs.IO_STRING_UTF8.map(Msg.Text::new, Msg.Text::value);
-            case "num" -> ByteBufCodecs.IO_VAR_INT.map(Msg.Num::new, Msg.Num::value);
+        StreamCodec<StreamCodec.IO, Msg> msgCodec = ByteBufCodecs.STRING_UTF8.dispatch(Msg::kind, key -> switch (key) {
+            case "text" -> ByteBufCodecs.STRING_UTF8.map(Msg.Text::new, Msg.Text::value);
+            case "num" -> ByteBufCodecs.VAR_INT.map(Msg.Num::new, Msg.Num::value);
             default -> null;
         });
         assertEquals(new Msg.Text("hi"), roundTrip(msgCodec, new Msg.Text("hi")));
         assertEquals(new Msg.Num(42), roundTrip(msgCodec, new Msg.Num(42)));
         var badKey = new ByteArrayOutputStream();
-        ByteBufCodecs.IO_STRING_UTF8.encode(StreamCodec.IO.writing(new DataOutputStream(badKey)), "unknown");
-        assertThrows(java.io.UncheckedIOException.class, () -> roundTripRaw(msgCodec, badKey.toByteArray()));
+        ByteBufCodecs.STRING_UTF8.encode(StreamCodec.IO.writing(new DataOutputStream(badKey)), "unknown");
+        assertThrows(IOException.class, () -> roundTripRaw(msgCodec, badKey.toByteArray()));
 
-        StreamCodec<FriendlyByteBuf, Integer> cast = ByteBufCodecs.IO_VAR_INT.cast();
+        StreamCodec<FriendlyByteBuf, Integer> cast = ByteBufCodecs.VAR_INT.cast();
         var bufBytes = new ByteArrayOutputStream();
         cast.encode(new FriendlyByteBuf(new DataOutputStream(bufBytes)), 99);
         assertEquals(99, cast.decode(new FriendlyByteBuf(new DataInputStream(new ByteArrayInputStream(bufBytes.toByteArray())))));
 
         StreamCodec<StreamCodec.IO, Tuple7> c7 = StreamCodec.composite(
-                ByteBufCodecs.IO_VAR_INT, Tuple7::a, ByteBufCodecs.IO_VAR_INT, Tuple7::b,
-                ByteBufCodecs.IO_VAR_INT, Tuple7::c, ByteBufCodecs.IO_VAR_INT, Tuple7::d,
-                ByteBufCodecs.IO_VAR_INT, Tuple7::e, ByteBufCodecs.IO_VAR_INT, Tuple7::f,
-                ByteBufCodecs.IO_VAR_INT, Tuple7::g, Tuple7::new);
+                ByteBufCodecs.VAR_INT, Tuple7::a, ByteBufCodecs.VAR_INT, Tuple7::b,
+                ByteBufCodecs.VAR_INT, Tuple7::c, ByteBufCodecs.VAR_INT, Tuple7::d,
+                ByteBufCodecs.VAR_INT, Tuple7::e, ByteBufCodecs.VAR_INT, Tuple7::f,
+                ByteBufCodecs.VAR_INT, Tuple7::g, Tuple7::new);
         var v7 = new Tuple7(1, 2, 3, 4, 5, 6, 7);
         assertEquals(v7, roundTrip(c7, v7));
 
         StreamCodec<StreamCodec.IO, Tuple12> c12 = StreamCodec.composite(
-                ByteBufCodecs.IO_VAR_INT, Tuple12::a, ByteBufCodecs.IO_VAR_INT, Tuple12::b,
-                ByteBufCodecs.IO_VAR_INT, Tuple12::c, ByteBufCodecs.IO_VAR_INT, Tuple12::d,
-                ByteBufCodecs.IO_VAR_INT, Tuple12::e, ByteBufCodecs.IO_VAR_INT, Tuple12::f,
-                ByteBufCodecs.IO_VAR_INT, Tuple12::g, ByteBufCodecs.IO_VAR_INT, Tuple12::h,
-                ByteBufCodecs.IO_VAR_INT, Tuple12::i, ByteBufCodecs.IO_VAR_INT, Tuple12::j,
-                ByteBufCodecs.IO_VAR_INT, Tuple12::k, ByteBufCodecs.IO_VAR_INT, Tuple12::l,
+                ByteBufCodecs.VAR_INT, Tuple12::a, ByteBufCodecs.VAR_INT, Tuple12::b,
+                ByteBufCodecs.VAR_INT, Tuple12::c, ByteBufCodecs.VAR_INT, Tuple12::d,
+                ByteBufCodecs.VAR_INT, Tuple12::e, ByteBufCodecs.VAR_INT, Tuple12::f,
+                ByteBufCodecs.VAR_INT, Tuple12::g, ByteBufCodecs.VAR_INT, Tuple12::h,
+                ByteBufCodecs.VAR_INT, Tuple12::i, ByteBufCodecs.VAR_INT, Tuple12::j,
+                ByteBufCodecs.VAR_INT, Tuple12::k, ByteBufCodecs.VAR_INT, Tuple12::l,
                 Tuple12::new);
         var v12 = new Tuple12(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
         assertEquals(v12, roundTrip(c12, v12));
@@ -133,24 +133,24 @@ class StreamCodecAndBufTest {
         assertEquals((short) -12345, roundTrip(ByteBufCodecs.SHORT, (short) -12345));
         assertEquals(0, roundTrip(ByteBufCodecs.UNSIGNED_SHORT, 0));
         assertEquals(65535, roundTrip(ByteBufCodecs.UNSIGNED_SHORT, 65535));
-        assertThrows(java.io.UncheckedIOException.class, () -> roundTrip(ByteBufCodecs.UNSIGNED_SHORT, -1));
-        assertThrows(java.io.UncheckedIOException.class, () -> roundTrip(ByteBufCodecs.UNSIGNED_SHORT, 65536));
+        assertThrows(IOException.class, () -> roundTrip(ByteBufCodecs.UNSIGNED_SHORT, -1));
+        assertThrows(IOException.class, () -> roundTrip(ByteBufCodecs.UNSIGNED_SHORT, 65536));
 
         for (long sample : new long[]{0L, 1L, 127L, 128L, -1L, Long.MIN_VALUE, Long.MAX_VALUE}) {
             assertEquals(sample, roundTrip(ByteBufCodecs.VAR_LONG, sample));
         }
         // Overlong VarLong: 0x80, 0x00
-        assertThrows(java.io.UncheckedIOException.class, () -> roundTripRaw(ByteBufCodecs.VAR_LONG, new byte[]{(byte) 0x80, 0x00}));
+        assertThrows(IOException.class, () -> roundTripRaw(ByteBufCodecs.VAR_LONG, new byte[]{(byte) 0x80, 0x00}));
         // Overflow VarLong: 9 continuation bytes + 0x02 at shift 63
-        assertThrows(java.io.UncheckedIOException.class, () -> roundTripRaw(ByteBufCodecs.VAR_LONG,
+        assertThrows(IOException.class, () -> roundTripRaw(ByteBufCodecs.VAR_LONG,
                 new byte[]{(byte) 0x80, (byte) 0x80, (byte) 0x80, (byte) 0x80, (byte) 0x80,
                         (byte) 0x80, (byte) 0x80, (byte) 0x80, (byte) 0x80, 0x02}));
 
         assertEquals(OptionalInt.empty(), roundTrip(ByteBufCodecs.OPTIONAL_VAR_INT, OptionalInt.empty()));
         assertEquals(OptionalInt.of(0), roundTrip(ByteBufCodecs.OPTIONAL_VAR_INT, OptionalInt.of(0)));
         assertEquals(OptionalInt.of(12345), roundTrip(ByteBufCodecs.OPTIONAL_VAR_INT, OptionalInt.of(12345)));
-        assertThrows(java.io.UncheckedIOException.class, () -> roundTrip(ByteBufCodecs.OPTIONAL_VAR_INT, OptionalInt.of(-1)));
-        assertThrows(java.io.UncheckedIOException.class, () -> roundTrip(ByteBufCodecs.OPTIONAL_VAR_INT, OptionalInt.of(Integer.MAX_VALUE)));
+        assertThrows(IOException.class, () -> roundTrip(ByteBufCodecs.OPTIONAL_VAR_INT, OptionalInt.of(-1)));
+        assertThrows(IOException.class, () -> roundTrip(ByteBufCodecs.OPTIONAL_VAR_INT, OptionalInt.of(Integer.MAX_VALUE)));
 
         assertEquals(3.25f, roundTrip(ByteBufCodecs.FLOAT, 3.25f));
         assertEquals(-9.5d, roundTrip(ByteBufCodecs.DOUBLE, -9.5d));
@@ -158,31 +158,31 @@ class StreamCodecAndBufTest {
         byte[] data = {1, 2, 3, 4};
         assertArrayEquals(data, roundTrip(ByteBufCodecs.BYTE_ARRAY, data));
         var tiny = ByteBufCodecs.byteArray(2);
-        assertThrows(java.io.UncheckedIOException.class, () -> roundTrip(tiny, data));
+        assertThrows(IOException.class, () -> roundTrip(tiny, data));
         var badLen = new ByteArrayOutputStream();
         ByteBufCodecs.writeVarInt(new DataOutputStream(badLen), 3);
-        assertThrows(java.io.UncheckedIOException.class, () -> roundTripRaw(tiny, badLen.toByteArray()));
+        assertThrows(IOException.class, () -> roundTripRaw(tiny, badLen.toByteArray()));
     }
 
     @Test void byteBufCodecsCombinatorsAndLengthPrefixed() throws IOException {
-        assertEquals(Optional.of(5), roundTrip(ByteBufCodecs.IO_VAR_INT.apply(ByteBufCodecs.optional()), Optional.of(5)));
-        assertEquals(Optional.empty(), roundTrip(ByteBufCodecs.IO_VAR_INT.apply(ByteBufCodecs.optional()), Optional.empty()));
+        assertEquals(Optional.of(5), roundTrip(ByteBufCodecs.VAR_INT.apply(ByteBufCodecs.optional()), Optional.of(5)));
+        assertEquals(Optional.empty(), roundTrip(ByteBufCodecs.VAR_INT.apply(ByteBufCodecs.optional()), Optional.empty()));
 
-        var listCodec = ByteBufCodecs.IO_VAR_INT.apply(ByteBufCodecs.list());
+        var listCodec = ByteBufCodecs.VAR_INT.apply(ByteBufCodecs.list());
         assertEquals(List.of(1, 2, 3), roundTrip(listCodec, List.of(1, 2, 3)));
-        var boundedList = ByteBufCodecs.IO_VAR_INT.apply(ByteBufCodecs.list(2));
-        assertThrows(java.io.UncheckedIOException.class, () -> roundTrip(boundedList, List.of(1, 2, 3)));
+        var boundedList = ByteBufCodecs.VAR_INT.apply(ByteBufCodecs.list(2));
+        assertThrows(IOException.class, () -> roundTrip(boundedList, List.of(1, 2, 3)));
 
-        var setCodec = ByteBufCodecs.ioCollection(LinkedHashSet::new, ByteBufCodecs.IO_STRING_UTF8, 4);
+        var setCodec = ByteBufCodecs.collection(LinkedHashSet::new, ByteBufCodecs.STRING_UTF8, 4);
         assertEquals(new LinkedHashSet<>(List.of("a", "b")), roundTrip(setCodec, new LinkedHashSet<>(List.of("a", "b"))));
 
-        var mapCodec = ByteBufCodecs.ioMap(LinkedHashMap::new, ByteBufCodecs.IO_STRING_UTF8, ByteBufCodecs.IO_VAR_INT, 4);
+        var mapCodec = ByteBufCodecs.map(LinkedHashMap::new, ByteBufCodecs.STRING_UTF8, ByteBufCodecs.VAR_INT, 4);
         var map = new LinkedHashMap<String, Integer>();
         map.put("one", 1);
         map.put("two", 2);
         assertEquals(map, roundTrip(mapCodec, map));
 
-        var eitherCodec = ByteBufCodecs.either(ByteBufCodecs.IO_VAR_INT, ByteBufCodecs.IO_STRING_UTF8);
+        var eitherCodec = ByteBufCodecs.either(ByteBufCodecs.VAR_INT, ByteBufCodecs.STRING_UTF8);
         assertEquals(Either.left(7), roundTrip(eitherCodec, Either.left(7)));
         assertEquals(Either.right("seven"), roundTrip(eitherCodec, Either.right("seven")));
 
@@ -191,20 +191,20 @@ class StreamCodecAndBufTest {
         assertEquals(Direction.WEST, roundTrip(mapper, Direction.WEST));
         var badId = new ByteArrayOutputStream();
         ByteBufCodecs.writeVarInt(new DataOutputStream(badId), 99);
-        assertThrows(java.io.UncheckedIOException.class, () -> roundTripRaw(mapper, badId.toByteArray()));
+        assertThrows(IOException.class, () -> roundTripRaw(mapper, badId.toByteArray()));
 
-        var prefixed = ByteBufCodecs.IO_STRING_UTF8.apply(ByteBufCodecs.lengthPrefixed(16));
+        var prefixed = ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.lengthPrefixed(16));
         assertEquals("hello", roundTrip(prefixed, "hello"));
-        assertThrows(java.io.UncheckedIOException.class, () -> roundTrip(prefixed, "12345678901234567"));
+        assertThrows(IOException.class, () -> roundTrip(prefixed, "12345678901234567"));
 
         // Trailing bytes inside length-prefixed frame must fail.
         var trailing = new ByteArrayOutputStream();
         var inner = new ByteArrayOutputStream();
-        ByteBufCodecs.IO_STRING_UTF8.encode(StreamCodec.IO.writing(new DataOutputStream(inner)), "ok");
+        ByteBufCodecs.STRING_UTF8.encode(StreamCodec.IO.writing(new DataOutputStream(inner)), "ok");
         inner.write(0x7F);
         ByteBufCodecs.writeVarInt(new DataOutputStream(trailing), inner.size());
         trailing.write(inner.toByteArray());
-        assertThrows(java.io.UncheckedIOException.class, () -> roundTripRaw(prefixed, trailing.toByteArray()));
+        assertThrows(IOException.class, () -> roundTripRaw(prefixed, trailing.toByteArray()));
 
         // FriendlyByteBuf subtype preservation.
         StreamCodec<FriendlyByteBuf, String> fbbCodec = StreamCodec.of(
@@ -238,19 +238,19 @@ class StreamCodecAndBufTest {
 
         var regCodec = ByteBufCodecs.registry(regKey);
         assertEquals("ALPHA", roundTripRegistry(regCodec, provider, "ALPHA"));
-        assertThrows(java.io.UncheckedIOException.class, () -> roundTripRegistry(regCodec, provider, "MISSING"));
+        assertThrows(IOException.class, () -> roundTripRegistry(regCodec, provider, "MISSING"));
 
         var holderRegCodec = ByteBufCodecs.holderRegistry(regKey);
         assertSame(alphaHolder, roundTripRegistry(holderRegCodec, provider, alphaHolder));
-        assertThrows(java.io.UncheckedIOException.class, () -> roundTripRegistry(holderRegCodec, provider, Holder.direct("DIRECT")));
-        assertThrows(java.io.UncheckedIOException.class, () -> roundTripRegistry(holderRegCodec, provider, foreignHolder));
+        assertThrows(IOException.class, () -> roundTripRegistry(holderRegCodec, provider, Holder.direct("DIRECT")));
+        assertThrows(IOException.class, () -> roundTripRegistry(holderRegCodec, provider, foreignHolder));
 
-        var holderCodec = ByteBufCodecs.holder(regKey, ByteBufCodecs.IO_STRING_UTF8);
+        var holderCodec = ByteBufCodecs.holder(regKey, ByteBufCodecs.STRING_UTF8);
         assertSame(alphaHolder, roundTripRegistry(holderCodec, provider, alphaHolder));
         Holder<String> direct = roundTripRegistry(holderCodec, provider, Holder.direct("INLINE"));
         assertEquals(Holder.Kind.DIRECT, direct.kind());
         assertEquals("INLINE", direct.value());
-        assertThrows(java.io.UncheckedIOException.class, () -> roundTripRegistry(holderCodec, provider, foreignHolder));
+        assertThrows(IOException.class, () -> roundTripRegistry(holderCodec, provider, foreignHolder));
 
         // lengthPrefixed preserves RegistryFriendlyByteBuf and its registryAccess().
         var prefixedHolder = holderRegCodec.apply(ByteBufCodecs.lengthPrefixed(64));
@@ -275,19 +275,12 @@ class StreamCodecAndBufTest {
         ResourceKey<String> keyA = ResourceKey.create(regA, Identifier.parse("test:one"));
         ResourceKey<String> keyB = ResourceKey.create(regB, Identifier.parse("test:one"));
         assertEquals(keyA, roundTrip(ResourceKey.streamCodec(regA), keyA));
-        assertThrows(java.io.UncheckedIOException.class, () -> roundTrip(ResourceKey.streamCodec(regA), keyB));
+        assertThrows(IOException.class, () -> roundTrip(ResourceKey.streamCodec(regA), keyB));
 
         TagKey<String> tagA = TagKey.create(regA, Identifier.parse("test:group"));
         TagKey<String> tagB = TagKey.create(regB, Identifier.parse("test:group"));
-        var buffer = io.netty.buffer.Unpooled.buffer();
-        try {
-            TagKey.streamCodec(regA).encode(buffer, tagA);
-            assertSame(tagA, TagKey.streamCodec(regA).decode(buffer.duplicate()));
-            assertSame(tagB, TagKey.streamCodec(regB).decode(buffer));
-            assertFalse(buffer.isReadable());
-        } finally {
-            buffer.release();
-        }
+        assertEquals(tagA, roundTrip(TagKey.streamCodec(regA), tagA));
+        assertThrows(IOException.class, () -> roundTrip(TagKey.streamCodec(regA), tagB));
     }
 
     @Test void friendlyByteBufHelpersAndWrongDirection() throws IOException {
@@ -356,7 +349,7 @@ class StreamCodecAndBufTest {
         // Wrong direction throws IOException, never NPE.
         assertThrows(IOException.class, out::readInt);
         assertThrows(IOException.class, () -> in.writeInt(1));
-        assertThrows(java.io.UncheckedIOException.class, () -> out.writeUtf("12345", 3));
+        assertThrows(IOException.class, () -> out.writeUtf("12345", 3));
     }
 
     @Test void gameAndNeoForgeStreamCodecs() throws IOException {
@@ -377,7 +370,7 @@ class StreamCodecAndBufTest {
         }
         var badDir = new ByteArrayOutputStream();
         ByteBufCodecs.writeVarInt(new DataOutputStream(badDir), 6);
-        assertThrows(java.io.UncheckedIOException.class, () -> roundTripRaw(Direction.STREAM_CODEC, badDir.toByteArray()));
+        assertThrows(IOException.class, () -> roundTripRaw(Direction.STREAM_CODEC, badDir.toByteArray()));
 
         assertSame(BlockState.AIR, roundTrip(BlockState.STREAM_CODEC, BlockState.AIR));
 
@@ -394,16 +387,16 @@ class StreamCodecAndBufTest {
         assertTrue(roundTrip(NeoForgeStreamCodecs.OPTIONAL_COMPOUND_TAG, Optional.empty()).isEmpty());
 
         var tinyTag = NeoForgeStreamCodecs.compoundTag(4);
-        assertThrows(java.io.UncheckedIOException.class, () -> roundTrip(tinyTag, tag));
+        assertThrows(IOException.class, () -> roundTrip(tinyTag, tag));
 
         var enumCodec = NeoForgeStreamCodecs.enumCodec(Direction.class);
         assertEquals(Direction.SOUTH, roundTrip(enumCodec, Direction.SOUTH));
-        assertThrows(java.io.UncheckedIOException.class, () -> roundTripRaw(enumCodec, badDir.toByteArray()));
+        assertThrows(IOException.class, () -> roundTripRaw(enumCodec, badDir.toByteArray()));
 
         var calls = new AtomicInteger();
         var lazy = NeoForgeStreamCodecs.lazy(() -> {
             calls.incrementAndGet();
-            return ByteBufCodecs.IO_VAR_INT;
+            return ByteBufCodecs.VAR_INT;
         });
         assertEquals(0, calls.get());
         assertEquals(77, roundTrip(lazy, 77));
@@ -416,14 +409,14 @@ class StreamCodecAndBufTest {
         assertEquals(0, uBytes.size());
         assertEquals("default", roundTripRaw(unchecked, new byte[0]));
 
-        var nfEither = NeoForgeStreamCodecs.either(ByteBufCodecs.IO_VAR_INT, ByteBufCodecs.IO_STRING_UTF8);
+        var nfEither = NeoForgeStreamCodecs.either(ByteBufCodecs.VAR_INT, ByteBufCodecs.STRING_UTF8);
         assertEquals(Either.left(12), roundTrip(nfEither, Either.left(12)));
 
         var nf7 = NeoForgeStreamCodecs.composite(
-                ByteBufCodecs.IO_VAR_INT, Tuple7::a, ByteBufCodecs.IO_VAR_INT, Tuple7::b,
-                ByteBufCodecs.IO_VAR_INT, Tuple7::c, ByteBufCodecs.IO_VAR_INT, Tuple7::d,
-                ByteBufCodecs.IO_VAR_INT, Tuple7::e, ByteBufCodecs.IO_VAR_INT, Tuple7::f,
-                ByteBufCodecs.IO_VAR_INT, Tuple7::g, Tuple7::new);
+                ByteBufCodecs.VAR_INT, Tuple7::a, ByteBufCodecs.VAR_INT, Tuple7::b,
+                ByteBufCodecs.VAR_INT, Tuple7::c, ByteBufCodecs.VAR_INT, Tuple7::d,
+                ByteBufCodecs.VAR_INT, Tuple7::e, ByteBufCodecs.VAR_INT, Tuple7::f,
+                ByteBufCodecs.VAR_INT, Tuple7::g, Tuple7::new);
         assertEquals(new Tuple7(7, 6, 5, 4, 3, 2, 1), roundTrip(nf7, new Tuple7(7, 6, 5, 4, 3, 2, 1)));
     }
 }

@@ -31,7 +31,7 @@ public final class ItemContainerContents {
         if (next > 16) throw new IOException("Container nesting exceeds 16");
         return next;
     }
-    public static final StreamCodec<StreamCodec.IO, ItemContainerContents> STREAM_CODEC = StreamCodec.ofChecked((io, contents) ->
+    public static final StreamCodec<StreamCodec.IO, ItemContainerContents> STREAM_CODEC = StreamCodec.of((io, contents) ->
             ScopedValue.where(DEPTH, nextDepth()).call(() -> {
                 io.output().writeShort(contents.getSlots());
                 for (var slot : contents.slots) {
