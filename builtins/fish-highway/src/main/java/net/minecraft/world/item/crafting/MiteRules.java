@@ -5,6 +5,8 @@ import net.minecraft.*;
 import static net.minecraft.core.component.MiteDataComponents.*;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.BlockPos;
+import org.moddedmite.fishloader.builtin.highway.game.crafting.RuleScopes;
+import net.neoforged.neoforge.event.ModifyDefaultComponentsEvent;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.common.extensions.*;
 
@@ -37,6 +39,15 @@ public final class MiteRules {
                 original = profile.matches(block) && level(base) >= requiredLevel(block.getMinHarvestLevel(state.getMetadata()));
             }
             return skilled() && item(tool).isToolEffective(this, original);
+        }
+
+        /** R196 falls back to bare hands below one. Never report one for a rejected tool. */
+        public float strength(float original) {
+            if (!skilled()) return 0;
+            var profile = tool.get(DataComponents.TOOL);
+            if (profile == null)
+                return nativeValues(tool.getItem()).has(DataComponents.TOOL) ? 0 : original;
+            return effective(original > 0) ? speed(original, true) : 0;
         }
 
         public float speed(float original, boolean effective) {
@@ -77,6 +88,12 @@ public final class MiteRules {
             var custom=WorkbenchRules.custom(menu);
             return custom==null ? Block.workbench : custom;
         }
+        public boolean permitted() {
+            if (player == null) return true;
+            boolean nativeSkill = !player.worldObj.areSkillsEnabled() || player.hasSkillsForCraftingResult(recipe)
+                    || output.getItem().hasQuality() && !(recipe.recipe instanceof RecipesArmorDyes);
+            return skills(nativeSkill) && WorkbenchRules.allows(this, recipe.recipe);
+        }
         public boolean skills(boolean allowed) {
             boolean result=item(output).meetsCraftingSkills(this,allowed
                     && skillsAllowed(player, output.getOrDefault(CRAFTING_SKILL, 0)));
@@ -100,6 +117,19 @@ public final class MiteRules {
         }
     }
     public record Repair(ItemStack base, ItemStack ingredient, EntityPlayer player, BlockAnvil anvil) {
+        public boolean material(boolean nativeMatch) {
+            return base != null && ingredient != null && base.hasRepairCost()
+                    && item(base).isRepairMaterial(this, nativeMatch);
+        }
+
+        public boolean combine() {
+            if (base == null || ingredient == null || base.itemID != ingredient.itemID
+                    || base.getItemSubtype() != ingredient.getItemSubtype()
+                    || !base.isItemStackDamageable() || !ingredient.isItemStackDamageable()) return false;
+            return item(base).canCombineForRepair(this, item(base).isCombineRepairable(base)
+                    && item(ingredient).isCombineRepairable(ingredient));
+        }
+
         public boolean skills(boolean allowed) {
             boolean result=item(base).meetsRepairSkills(this,allowed && skillsAllowed(player, base.getOrDefault(REPAIR_SKILL, 0)));
             return player==null ? result : ((IPlayerExtension)player).meetsRepairSkills(this,result);
@@ -109,8 +139,10 @@ public final class MiteRules {
             if (result==null) return null;
             int damage=base.getItemDamage();
             int restored=item(base).getRepairAmount(this,base.getOrDefault(REPAIR_AMOUNT,damage-result.getItemDamage()));
+            if (restored <= 0) return null;
             if (restored != damage-result.getItemDamage()) result.setItemDamage((int)Math.clamp((long)damage-restored,0,result.getMaxDamage()));
-            return item(base).getRepairResult(this,result);
+            var output = item(base).getRepairResult(this,result);
+            return output == null || output.stackSize != 1 ? null : output;
         }
     }
     public record Food(int nutrition,int satiation,int protein,int fats,int phytonutrients,int sugar,int insulin) {}
@@ -141,13 +173,23 @@ public final class MiteRules {
         var ticks = stack.get(DataComponents.COOKING_FUEL);
         var heat = stack.get(FURNACE_FUEL);
         var nativeTicks = nativeValues(stack).get(DataComponents.COOKING_FUEL);
-        if (nativeTicks != null && ticks == null) return new Fuel(0, 0);
-        if (nativeTicks != null && nativeTicks.equals(ticks)) ticks = null;
+        boolean fixed = stack.hasNonDefault(DataComponents.COOKING_FUEL)
+                || !ModifyDefaultComponentsEvent.inheritsVariant(stack.getItem(), DataComponents.COOKING_FUEL);
+        if ((fixed || nativeTicks != null) && ticks == null) return new Fuel(0, 0);
+        if (!fixed && nativeTicks != null && nativeTicks.equals(ticks)) ticks = null;
         if (ticks == null && heat == null) return inherited == null ? null : new Fuel(inherited.burnTime(), inherited.heatLevel());
         int duration = ticks != null ? ticks : inherited != null ? inherited.burnTime() : stack.getItem().getBurnTime(stack);
         int temperature = heat != null ? heat : inherited != null ? inherited.heatLevel() : stack.getItem().getHeatLevel(stack);
         if (heat == null && temperature <= 0 && duration > 0) temperature = 1;
         return duration <= 0 || temperature <= 0 ? new Fuel(0, 0) : new Fuel(duration, temperature);
+    }
+
+    public static boolean canAddToFurnace(EntityPlayer player, ItemStack input) {
+        if (input == null) return false;
+        if (player == null || !player.worldObj.areSkillsEnabled()) return true;
+        if (input.has(DataComponents.FOOD)) return player.hasSkill(Skill.FOOD_PREPARATION);
+        if (input.getItem() instanceof ItemFood && nativeValues(input).has(DataComponents.FOOD)) return true;
+        return player.hasAnyOfTheseSkillsets(TileEntityFurnace.getSkillsetsThatCanSmelt(input.getItem()));
     }
 
     public static int minimumHeat(ItemStack stack) {
@@ -156,11 +198,17 @@ public final class MiteRules {
     }
     public static int minimumHeat(ItemStack stack,int recipeHeat) {
         int heat=Math.max(recipeHeat,TileEntityFurnace.getHeatLevelRequired(stack.itemID));
-        return Math.max(1,item(stack).getMinimumSmeltingHeat(stack,Math.max(heat, stack.getOrDefault(MINIMUM_HEAT, 1))));
+        int required = Math.max(heat, stack.getOrDefault(MINIMUM_HEAT, 1));
+        return Math.max(required, item(stack).getMinimumSmeltingHeat(stack, required));
     }
     public static boolean accepts(ItemStack stack,BlockFurnace furnace) {
         return stack!=null && (furnace==null || item(stack).canSmeltIn(stack,furnace)
                 && ((IBlockExtension)furnace).acceptsSmeltingInput(stack));
+    }
+
+    public static boolean acceptsInput(ItemStack stack, BlockFurnace furnace) {
+        return accepts(stack, furnace) && (furnace == null || minimumHeat(stack) <= furnace.getMaxHeatLevel()
+                && (furnace.acceptsLargeItems() || !Slot.isLargeItem(stack.getItem())));
     }
 
     public static int harvestWear(ItemStack stack, BlockBreakInfo info) {
@@ -169,5 +217,22 @@ public final class MiteRules {
         int wear = profile.damagePerBlock();
         if (wear < 0) wear = stack.getItem() instanceof ItemTool tool ? tool.getToolDecayFromBreakingBlock(info) : 0;
         return Math.max(0, item(stack).getHarvestWear(stack, info, wear));
+    }
+
+    /** Component tools share the native survival, target and hardness gates, even at speed one. */
+    public static boolean wearTool(ItemStack stack, BlockBreakInfo info) {
+        if (stack == null || info.world == null || info.world.isRemote || !stack.has(DataComponents.TOOL)
+                || info.isResponsiblePlayerInCreativeMode() || info.getBlockHardness() <= 0) return false;
+        var user = info.getHarvester();
+        if (user == null || info.block.isPortable(info.world, user, info.x, info.y, info.z)) return false;
+        var context = RuleScopes.harvest(stack,
+                info.block, info.getMetadata(), info.world, new BlockPos(info.x,info.y,info.z),
+                user instanceof EntityPlayer p ? p : null);
+        float speed = ScopedValue.where(RuleScopes.TOOL, context)
+                .call(() -> stack.getStrVsBlock(info.block, info.getMetadata()));
+        if (speed < 1) return false;
+        int wear = harvestWear(stack, info);
+        if (wear > 0 && stack.isItemStackDamageable()) stack.tryDamageItem(DamageSource.generic, wear, user);
+        return true;
     }
 }

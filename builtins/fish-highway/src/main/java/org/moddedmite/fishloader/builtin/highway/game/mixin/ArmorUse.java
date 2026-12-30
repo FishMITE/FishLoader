@@ -14,6 +14,6 @@ abstract class ArmorUse {
         var stack = player.getHeldItemStack();
         if (stack != null && stack.has(net.minecraft.core.component.DataComponents.EQUIPPABLE))
             ci.setReturnValue(org.moddedmite.fishloader.builtin.highway.game.item.EquipmentRules.equip(player,player,stack));
-        else if (stack != null && stack.has(net.minecraft.core.component.DataComponents.MAX_STACK_SIZE)) ci.setReturnValue(false);
+        else if (stack != null) ci.setReturnValue(false);
     }
 }

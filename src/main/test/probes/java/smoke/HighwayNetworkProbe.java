@@ -1,5 +1,9 @@
 package smoke;
 
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.component.MutableDataComponentHolder;
+import net.minecraft.world.item.component.UseRemainder;
+
 import net.minecraft.*;
 import org.moddedmite.fishloader.builtin.highway.game.item.BlockItemState;
 import net.minecraft.world.level.block.state.properties.*;
@@ -214,6 +218,18 @@ public final class HighwayNetworkProbe {
                     equipped.set(ownerType, "铜剑");
                     writeSized(new Packet103SetSlot(1, 2, equipped), out);
                     checkComponentFrames(level);
+                    checkCooldowns();
+                    var template = new ItemStack(Item.stick);
+                    template.set(DataComponents.USE_REMAINDER, new UseRemainder(equipped));
+                    var persisted = ItemStack.loadItemStackFromNBT(template.writeToNBT(new NBTTagCompound()))
+                            .get(DataComponents.USE_REMAINDER).create();
+                    check(!persisted.has(level) && persisted.stackTagCompound.getInteger("legacy") == 196,
+                            "Persistent remainder must omit transient overrides");
+                    var templateBytes = new ByteArrayOutputStream();
+                    Packet.writeItemStack(template, new DataOutputStream(templateBytes));
+                    var synced = Packet.readItemStack(new DataInputStream(new ByteArrayInputStream(templateBytes.toByteArray())));
+                    check(synced.get(DataComponents.USE_REMAINDER).create().get(level) == 300,
+                            "Network remainder lost synchronized overrides");
                     var creative = new ByteArrayOutputStream();
                     new Packet107CreativeSetSlot(3, equipped).writePacketData(new DataOutputStream(creative));
                     var received = new Packet107CreativeSetSlot();
@@ -279,7 +295,9 @@ public final class HighwayNetworkProbe {
                     data.set(Bolt.STACK, null);
                     data.set(Bolt.OWNER, Optional.empty());
                     Packet.writePacket(new Packet40EntityMetadata(shot.entityId, shot.getDataWatcher(), false), out);
-                    Packet.writePacket(new Packet103SetSlot(1, 5, new ItemStack(Item.monsterPlacer, 2, scoutId)), out);
+                    var scoutEgg = new ItemStack(Item.monsterPlacer, 2, scoutId);
+                    ((MutableDataComponentHolder)(Object)scoutEgg).set(DataComponents.USE_REMAINDER, new UseRemainder(scoutEgg));
+                    Packet.writePacket(new Packet103SetSlot(1, 5, scoutEgg), out);
                     Packet.writePacket(new Packet103SetSlot(1, 6, new ItemStack(Block.cloth, 1, 5)), out);
                     var spawner = new TileEntityMobSpawner();
                     spawner.getSpawnerLogic().setMobID("probe:scout");
@@ -363,8 +381,8 @@ public final class HighwayNetworkProbe {
                 var peer = new ArrayList<>(signatures);
                 peer.removeAll(optional);
                 check(hello.accepts(peer), "Optional MITE maps required");
-                peer.set(1, sig.replace("/14/", "/13/"));
-                check(sig.startsWith("fish-highway/14/") && !hello.accepts(peer), "Protocol version");
+                peer.set(1, sig.replace("/19/", "/18/"));
+                check(sig.startsWith("fish-highway/19/") && !hello.accepts(peer), "Protocol version");
                 peer.set(1, sig + "0");
                 check(!hello.accepts(peer), "Malformed handshake");
                 peer.remove(1);
@@ -439,6 +457,8 @@ public final class HighwayNetworkProbe {
                     }
                     var egg = ((Packet103SetSlot) connection.read(null, in, socket)).myItemStack;
                     check(egg.getItemSubtype() == scoutId && egg.stackSize == 2, "Incoming spawn egg");
+                    check(((MutableDataComponentHolder)(Object)egg).get(DataComponents.USE_REMAINDER).create().getItemSubtype() == scoutId,
+                            "Incoming remainder egg");
                     check(replySubtype(connection, egg) == remoteScout && egg.getItemSubtype() == scoutId
                             && replySubtype(new RegistryConnection(), egg) == scoutId, "Outgoing egg isolation");
                     var cloth = ((Packet103SetSlot) connection.read(null, in, socket)).myItemStack;
@@ -515,13 +535,13 @@ public final class HighwayNetworkProbe {
                 RegistryLayout.local().write(new DataOutputStream(layout));
                 byte[] bad = layout.toByteArray();
                 check(bad.length == RegistryLayout.local().size(), "Layout size");
-                // Protocol 14 used a big-endian magic followed by the raw 32-byte handshake digest.
+                // Protocol 19 uses a big-endian magic followed by the raw 32-byte handshake digest.
                 var oldHeader = new ByteArrayOutputStream();
                 var legacy = new DataOutputStream(oldHeader);
-                legacy.writeInt(0x4648570e);
+                legacy.writeInt(0x46485713);
                 String signature = RegistryHandshake.of(Packet.class).signature();
                 legacy.write(java.util.HexFormat.of().parseHex(signature.substring(signature.lastIndexOf('/') + 1)));
-                check(java.util.Arrays.equals(oldHeader.toByteArray(), java.util.Arrays.copyOf(bad, 36)), "Protocol 14 header");
+                check(java.util.Arrays.equals(oldHeader.toByteArray(), java.util.Arrays.copyOf(bad, 36)), "Protocol 19 header");
                 for (int length : new int[]{0, 3, 4, 35, bad.length - 1}) {
                     reject(java.util.Arrays.copyOf(bad, length));
                 }
@@ -545,6 +565,28 @@ public final class HighwayNetworkProbe {
                 reject(bad);
             }
             System.out.println("Highway network " + args[0] + " verified");
+        }
+
+        private static void checkCooldowns() throws Exception {
+            var group = java.util.Optional.of(net.minecraft.resources.Identifier.parse("probe:shared"));
+            var first = new ItemStack(Item.stick);
+            var other = new ItemStack(Item.clay);
+            first.set(DataComponents.USE_COOLDOWN, new net.minecraft.world.item.component.UseCooldown(8, group));
+            other.set(DataComponents.USE_COOLDOWN, new net.minecraft.world.item.component.UseCooldown(4, group));
+            var tracker = new net.minecraft.world.item.ItemCooldowns(WorldEventChecks.shell(ServerPlayer.class));
+            tracker.addCooldown(first, 8);
+            tracker.tick();
+            tracker.tick();
+            var moved = new net.minecraft.world.item.ItemCooldowns(WorldEventChecks.shell(ServerPlayer.class));
+            moved.copyFrom(tracker);
+            check(moved.getCooldownPercent(other, 0) == .75f, "Group progress reset on transfer");
+            moved.addCooldown(other, 2);
+            moved.tick();
+            check(moved.getCooldownPercent(first, 0) == .5f, "Group refresh");
+            moved.tick();
+            check(!moved.isOnCooldown(first) && tracker.isOnCooldown(first), "Group expiry or clone isolation");
+            tracker.removeCooldown(group.get());
+            check(!tracker.isOnCooldown(other), "Group removal");
         }
 
         private static void checkComponentFrames(DataComponentType<Integer> level) throws IOException {

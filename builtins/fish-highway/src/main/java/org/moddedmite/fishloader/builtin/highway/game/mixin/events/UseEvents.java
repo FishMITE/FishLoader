@@ -30,12 +30,8 @@ public abstract class UseEvents {
     private RightClickFilter fish$use(RaycastCollision hit, RightClickFilter filter, float partial, boolean ctrl,
                                        Operation<RightClickFilter> original) {
         var player = (EntityPlayer)(Object)this;
-        var held = player.getHeldItemStack();
-        if (held != null && hit != null && hit.isBlock() && !player.capabilities.allowEdit
-                && held.has(net.minecraft.core.component.DataComponents.CAN_PLACE_ON)) {
-            var click = new EquipmentRules.Click(player,held,hit.block_hit_x, hit.block_hit_y, hit.block_hit_z);
-            if (!held.get(net.minecraft.core.component.DataComponents.CAN_PLACE_ON).test(player.worldObj,click.x(),click.y(),click.z()))
-                filter.setAllowedActions(filter.getAllowedActions() & ~ON_ITEM_RIGHT_CLICK);
+        if (hit != null && hit.isBlock()) {
+            var click = new EquipmentRules.Click(player, hit);
             return ScopedValue.where(EquipmentRules.CLICK, click).call(() -> highway$dispatch(player,hit,filter,partial,ctrl,original));
         }
         return highway$dispatch(player,hit,filter,partial,ctrl,original);
@@ -57,7 +53,8 @@ public abstract class UseEvents {
             } else {
                 var stack = player.getHeldItemStack();
                 force = event.getUseBlock() == TriState.TRUE;
-                if (stack != null && (allowed & ON_ITEM_RIGHT_CLICK) != 0 && event.getUseItem() != TriState.FALSE) {
+                if (stack != null && (allowed & ON_ITEM_RIGHT_CLICK) != 0 && event.getUseItem() != TriState.FALSE
+                        && EquipmentRules.mayUseOn(player, stack, hit)) {
                     var result = ItemUse.perform(player, stack, false, () -> ToolUseContext.dispatch(player, hit, partial, true));
                     if (result == ToolUseResult.SUCCESS) return filter.setExclusive(ON_ITEM_RIGHT_CLICK);
                     if (result == ToolUseResult.DENY) {

@@ -10,7 +10,9 @@ import net.neoforged.neoforge.fluids.FluidStack;
 public final class IntersectionFluidIngredient extends FluidIngredient {
     public static final MapCodec<IntersectionFluidIngredient> CODEC = FluidIngredient.CODEC.listOf().fieldOf("children")
             .xmap(IntersectionFluidIngredient::new, IntersectionFluidIngredient::children);
-    public static final FluidIngredientType<IntersectionFluidIngredient> TYPE = new FluidIngredientType<>(CODEC);
+    public static final FluidIngredientType<IntersectionFluidIngredient> TYPE = new FluidIngredientType<>(CODEC,
+            net.minecraft.network.codec.ByteBufCodecs.list(FluidIngredient.STREAM_CODEC, 65535)
+                    .map(IntersectionFluidIngredient::new, IntersectionFluidIngredient::children));
     private final List<FluidIngredient> children;
     public IntersectionFluidIngredient(List<? extends FluidIngredient> children) {
         this.children = List.copyOf(children);

@@ -24,8 +24,17 @@ public interface DataComponentMap extends DataComponentGetter, Iterable<TypedDat
     final class Builder {
         private final Map<DataComponentType<?>, Object> values = new HashMap<>();
 
+        private java.util.function.Consumer<DataComponentType<?>> observer;
+
+        /** Observe subsequent declarations, including removals of absent keys. */
+        public Builder onWrite(java.util.function.Consumer<DataComponentType<?>> observer) {
+            this.observer = Objects.requireNonNull(observer);
+            return this;
+        }
+
         public <T> Builder set(DataComponentType<T> type, T value) {
             values.put(Objects.requireNonNull(type), Objects.requireNonNull(value));
+            if (observer != null) observer.accept(type);
             return this;
         }
 
@@ -33,6 +42,7 @@ public interface DataComponentMap extends DataComponentGetter, Iterable<TypedDat
         public <T> T get(DataComponentType<T> type) { return (T) values.get(type); }
         public Builder remove(DataComponentType<?> type) {
             values.remove(type);
+            if (observer != null) observer.accept(type);
             return this;
         }
 
@@ -41,7 +51,7 @@ public interface DataComponentMap extends DataComponentGetter, Iterable<TypedDat
         }
 
         public Builder addAll(DataComponentMap source) {
-            for (var entry : source) values.put(entry.type(), entry.value());
+            for (var entry : source) set(entry);
             return this;
         }
 

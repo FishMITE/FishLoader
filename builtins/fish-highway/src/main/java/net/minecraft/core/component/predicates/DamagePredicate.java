@@ -24,4 +24,9 @@ public record DamagePredicate(Ints durability, Ints damage) implements DataCompo
     }
 
     public static DamagePredicate durability(Ints range) { return new DamagePredicate(range, Ints.ANY); }
+
+    @Override public boolean covers(DataComponentType<?> component) {
+        return component == DataComponents.DAMAGE || (!durability.isAny()
+                && (component == DataComponents.MAX_DAMAGE || component == MiteDataComponents.QUALITY));
+    }
 }

@@ -31,7 +31,7 @@ final class SpecialItems {
         return result;
     }
 
-    static void read(NBTTagCompound root, DataComponentMap.Builder out) {
+    static void read(NBTTagCompound root, DataComponentMap.Builder out, int potionSubtype) {
         if (root.hasKey("pages")) {
             var pages = entries(root, "pages", NBTTagString.class, 100).stream().map(s -> s.data).toList();
             if (root.hasKey("title") || root.hasKey("author"))
@@ -60,7 +60,11 @@ final class SpecialItems {
                 effects.add(new StatusEffect(POTION.getKey(potion), tag.getInteger("Duration"),
                         tag.getByte("Amplifier") & 255, tag.getBoolean("Ambient")));
             }
-            out.set(POTION_CONTENTS, new PotionContents(number(root,"HighwayPotion"), number(root,"CustomPotionColor"), effects));
+            // Native CustomPotionEffects replaces the recipe. A tint alone leaves the bottle's recipe intact.
+            var formula = number(root, "HighwayPotion");
+            if (formula.isEmpty() && potionSubtype >= 0 && !root.hasKey("CustomPotionEffects"))
+                formula = Optional.of(potionSubtype);
+            out.set(POTION_CONTENTS, new PotionContents(formula, number(root,"CustomPotionColor"), effects));
         }
     }
 

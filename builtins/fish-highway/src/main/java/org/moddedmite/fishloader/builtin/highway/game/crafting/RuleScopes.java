@@ -8,6 +8,7 @@ import org.moddedmite.fishloader.builtin.highway.game.Highway;
 
 public final class RuleScopes {
     private RuleScopes() {}
+    public static final ScopedValue<BlockBreakInfo> DESTROYING = ScopedValue.newInstance();
     public static final ScopedValue<MiteRules.Harvest> TOOL=ScopedValue.newInstance();
     public static final ScopedValue<MiteRules.Craft> QUALITY=ScopedValue.newInstance();
     public static final ScopedValue<Meal> MEAL=ScopedValue.newInstance();
@@ -24,12 +25,25 @@ public final class RuleScopes {
         return c.tool()!=null && c.tool().getItem()==item && c.state().getBlock()==block ? c : null;
     }
 
-    public record Meal(ItemStack stack, EntityPlayer player, MiteRules.Food values) {
-        public Meal(ItemStack stack,EntityPlayer player) { this(stack,player,MiteRules.food(stack,player)); }
+    public static final class Meal {
+        private final ItemStack stack;
+        private final EntityPlayer player;
+        private final MiteRules.Food values;
+        private boolean applied;
+
+        public Meal(ItemStack stack, EntityPlayer player) {
+            this.stack = stack;
+            this.player = player;
+            this.values = MiteRules.food(stack, player);
+        }
+
+        public ItemStack stack() { return stack; }
+        public boolean applied() { return applied; }
+        public void markApplied() { applied = true; }
     }
     public static MiteRules.Food meal(Item item, EntityPlayer player) {
         if (!MEAL.isBound()) return null;
         var meal=MEAL.get();
-        return meal.player()==player && meal.stack().getItem()==item ? meal.values() : null;
+        return meal.player==player && meal.stack.getItem()==item ? meal.values : null;
     }
 }

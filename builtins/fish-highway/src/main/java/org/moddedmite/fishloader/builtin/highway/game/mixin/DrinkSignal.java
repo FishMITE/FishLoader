@@ -11,9 +11,11 @@ public abstract class DrinkSignal {
     private void fish$drink(CallbackInfo ci) {
         var player = (EntityPlayer)(Object)this;
         var item = player.getItemInUse();
-        if (!player.worldObj.isRemote && item != null && item.getItemInUseAction(player) == EnumItemInUseAction.DRINK)
-            net.minecraft.world.level.gameevent.GameEvent.DRINK.emit(player);
-        else if (!player.worldObj.isRemote && item != null && item.getItemInUseAction(player) == EnumItemInUseAction.EAT)
-            net.minecraft.world.level.gameevent.GameEvent.EAT.emit(player);
+        if (player.worldObj.isRemote || item == null) return;
+        var action = item.getItemInUseAction(player);
+        if (action != EnumItemInUseAction.DRINK && action != EnumItemInUseAction.EAT) return;
+        var event = action == EnumItemInUseAction.DRINK ? net.minecraft.world.level.gameevent.GameEvent.DRINK
+                : net.minecraft.world.level.gameevent.GameEvent.EAT;
+        org.moddedmite.fishloader.builtin.highway.game.events.Placement.afterCommit(player.worldObj, () -> event.emit(player));
     }
 }

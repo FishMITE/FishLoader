@@ -35,6 +35,17 @@ public abstract class ItemLifetime {
         if (tag.hasKey("NeoForgeItemAge")) ((EntityItem)(Object)this).age = tag.getInteger("NeoForgeItemAge");
     }
 
+    // Lava conversions and explosions can terminate before R196 consults Item.isHarmedBy.
+    @Inject(method="attackEntityFrom", at=@At("HEAD"), cancellable=true)
+    private void highway$resist(Damage damage, CallbackInfoReturnable<EntityDamageResult> ci) {
+        var entity = (EntityItem)(Object)this;
+        var stack = entity.getEntityItem();
+        if (stack == null) return;
+        var resistance = stack.get(net.minecraft.core.component.DataComponents.DAMAGE_RESISTANT);
+        if (resistance != null && resistance.isResistantTo(damage.getSource()))
+            ci.setReturnValue(new EntityDamageResult(entity));
+    }
+
     @Redirect(method="attackEntityFrom", at=@At(value="INVOKE",
             target="Lnet/minecraft/Item;isHarmedBy(Lnet/minecraft/DamageSource;)Z"))
     private boolean highway$hurt(Item item, DamageSource source) {

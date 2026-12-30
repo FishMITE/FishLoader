@@ -1,6 +1,10 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.events;
 
 import java.util.Optional;
+import net.minecraft.world.item.ItemCooldowns;
+import net.neoforged.neoforge.event.entity.living.ArmorHurtEvent;
+import org.moddedmite.fishloader.builtin.highway.game.item.EquipmentRules;
+import static net.minecraft.core.component.DataComponents.*;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.*;
 import com.llamalad7.mixinextras.sugar.*;
@@ -17,33 +21,55 @@ import static net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
 abstract class BlockDamageEvents {
     @Shadow private float amount;
 
+    // A component supplies its own bypass rules. Skip R196's half-damage and tool wear branch.
+    @ModifyExpressionValue(method="applyTargetDefenseModifiers", at=@At(value="INVOKE",
+            target="Lnet/minecraft/Damage;bypassesMundaneArmor()Z"))
+    private boolean highway$componentBlock(boolean bypass, @Local(argsOnly=true) EntityLivingBase target,
+                                            @Local(argsOnly=true) EntityDamageResult result) {
+        var player = (EntityPlayer)target;
+        var stack = player.getItemInUse();
+        if (stack == null) return bypass;
+        var profile = stack.get(BLOCKS_ATTACKS);
+        if (profile == null) return bypass;
+        if (!player.isBlocking()) return true;
+        var hit = DamageDefense.CURRENT.get().container;
+        var source = hit.getSource();
+        float blocked = profile.blocked(player, source, amount);
+        if (blocked <= 0) return true;
+        var event = EVENT_BUS.post(new LivingShieldBlockEvent(player, hit, Optional.of(blocked), true));
+        if (!event.getBlocked() || event.getBlockedDamage() <= 0 || player.getItemInUse() != stack
+                || !player.isBlocking() || !profile.equals(stack.get(BLOCKS_ATTACKS))) return true;
+
+        var weapon = source.getItemAttackedWith();
+        boolean disable = profile.disableTicks() > 0 && source.isMelee() && weapon != null
+                && ((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)weapon)
+                        .canPerformAction(net.neoforged.neoforge.common.ItemAbilities.AXE_DIG);
+        int cost = event.shieldDamage() < 0 ? profile.wear(event.getBlockedDamage()) : event.shieldDamage();
+        int before = stack.getItemDamage();
+        var wear = cost == 0 ? null : stack.tryDamageItem(DamageSource.generic, cost, player);
+        if (wear != null) result.applyHeldItemDamageResult(wear);
+        boolean broken = wear != null && wear.itemWasDestroyed();
+        event.setShieldDamage(Math.max(0, (broken ? stack.getMaxDamage() : stack.getItemDamage()) - before));
+        hit.setBlockedDamage(event);
+        amount = hit.getNewDamage();
+        if (!profile.blockSound().isEmpty()) player.worldObj.playSoundAtEntity(player, profile.blockSound(), 1, 1);
+        if (disable && !broken) {
+            ItemCooldowns.of(player).addCooldown(stack, profile.disableTicks());
+            if (!profile.disabledSound().isEmpty()) player.worldObj.playSoundAtEntity(player, profile.disabledSound(), .8f, 1);
+        }
+        if (disable || broken || stack != player.getHeldItemStack()) EquipmentRules.interrupt(player, stack);
+        return true;
+    }
+
     @WrapOperation(method="applyTargetDefenseModifiers", at=@At(value="INVOKE", target="Lnet/minecraft/EntityPlayer;isBlocking()Z"))
     private boolean fish$block(EntityPlayer player, Operation<Boolean> original,
                                @Share("block") LocalRef<LivingShieldBlockEvent> shared) {
         if (!original.call(player)) return false;
         var stack = player.getHeldItemStack();
         float blocked = Math.max(0, amount - Math.max(1, amount / 2));
-        var profile = stack.get(net.minecraft.core.component.DataComponents.BLOCKS_ATTACKS);
-        if (profile != null) {
-            blocked = profile.blocked(player, DamageDefense.CURRENT.get().container.getSource(), amount);
-            if (blocked <= 0) return false;
-        }
         var event = EVENT_BUS.post(new LivingShieldBlockEvent(player, DamageDefense.CURRENT.get().container,
                 Optional.of(blocked), true));
         if (!event.getBlocked() || player.getHeldItemStack() != stack) return false;
-        if (profile != null) {
-            if (event.shieldDamage() < 0) event.setShieldDamage(profile.wear(event.getBlockedDamage()));
-            if (!player.worldObj.isRemote && event.getBlockedDamage() > 0) {
-                if (!profile.blockSound().isEmpty()) player.worldObj.playSoundAtEntity(player, profile.blockSound(), 1, 1);
-                if (!(stack.getItem() instanceof ItemTool) && event.shieldDamage() > 0)
-                    stack.tryDamageItem(DamageSource.generic, event.shieldDamage(), player);
-                if (profile.disableTicks() > 0 && event.getDamageSource().getResponsibleEntity() instanceof EntityLivingBase attacker
-                        && attacker.getHeldItem() instanceof ItemAxe) {
-                    net.minecraft.world.item.ItemCooldowns.of(player).addCooldown(stack, profile.disableTicks());
-                    player.clearItemInUse();
-                }
-            }
-        }
         shared.set(event);
         return true;
     }
@@ -87,5 +113,27 @@ abstract class BlockDamageEvents {
             target="Ljava/lang/Math;max(FF)F"))
     private float fish$protection(float effective, @Local(index=3) float total) {
         return DamageDefense.CURRENT.get().apply(total, effective);
+    }
+
+    @Inject(method="applyTargetDefenseModifiers", at=@At(value="INVOKE",
+            target="Lnet/minecraft/EntityLivingBase;tryDamageArmor(Lnet/minecraft/DamageSource;FLnet/minecraft/EntityDamageResult;)V"))
+    private void highway$equipmentWear(EntityLivingBase target, EntityDamageResult result, CallbackInfoReturnable<Float> ci) {
+        var source = DamageDefense.CURRENT.get().container.getSource();
+        if (amount <= 0 || source.isUnblockable() || target.worldObj.isRemote
+                || (target instanceof EntityPlayer player ? player.inCreativeMode() : !(target instanceof EntityLiving))) return;
+        int wear = Math.max(1, (int)(amount / 4));
+        for (int index = 1; index <= 4; index++) {
+            var stack = target.getCurrentItemOrArmor(index);
+            // InventoryPlayer distributes its own wear among native armor pieces.
+            if (stack == null || target instanceof EntityPlayer && stack.getItem() instanceof ItemArmor
+                    || !stack.isItemStackDamageable()) continue;
+            var equipment = stack.get(EQUIPPABLE);
+            if (equipment == null || equipment.slot().index() != index || !equipment.damageOnHurt()) continue;
+            var event = EVENT_BUS.post(new ArmorHurtEvent(target, source, stack, index - 1, wear));
+            if (event.isCanceled() || event.getNewDamage() == 0 || target.getCurrentItemOrArmor(index) != stack
+                    || !equipment.equals(stack.get(EQUIPPABLE))) continue;
+            var damage = stack.tryDamageItem(source, event.getNewDamage(), target);
+            if (damage != null) result.applyArmorDamageResult(damage);
+        }
     }
 }

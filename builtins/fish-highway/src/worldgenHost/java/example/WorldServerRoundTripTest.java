@@ -5,6 +5,21 @@ import org.moddedmite.fishloader.builtin.highway.game.worldgen.density.DensityTy
 import org.moddedmite.fishloader.builtin.highway.api.dimensions.DimensionManifest;
 
 import java.nio.file.Files;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.component.MiteDataComponents;
+import net.minecraft.core.component.predicates.DataComponentPredicates;
+import net.minecraft.advancements.criterion.DataComponentMatchers;
+import net.minecraft.advancements.criterion.MinMaxBounds;
+import net.minecraft.advancements.criterion.PredicateTargets;
+import net.minecraft.data.recipes.ComponentData;
+import net.minecraft.data.recipes.ShapelessRecipeBuilder;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.neoforged.neoforge.common.crafting.IntersectionIngredient;
+import net.neoforged.neoforge.fluids.crafting.CompoundFluidIngredient;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.crafting.FluidIngredient;
+import net.minecraft.world.item.component.PotionContents;
+import org.moddedmite.fishloader.builtin.highway.game.network.BookEdit;
 import java.nio.file.Path;
 import net.minecraft.world.level.chunk.*;
 import org.moddedmite.fishloader.builtin.highway.game.network.WorldgenChunkData;
@@ -219,13 +234,15 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         }
         final Queue<byte[]> frames = new ArrayDeque<>();
         final INetworkManager network = (INetworkManager)java.lang.reflect.Proxy.newProxyInstance(
-                Endpoint.class.getClassLoader(),new Class<?>[]{INetworkManager.class,PayloadSession.Access.class},
+                Endpoint.class.getClassLoader(),new Class<?>[]{INetworkManager.class,PayloadSession.Access.class,
+                        org.moddedmite.fishloader.builtin.highway.api.BuiltinPayloadSender.class},
                 this::invoke);
         final PayloadSession session = new PayloadSession(network);
 
         private Object invoke(Object proxy,java.lang.reflect.Method method,Object[] args) {
             return switch (method.getName()) {
                 case "highway$payloads" -> session;
+                case "highway$sendBuiltin" -> org.moddedmite.fishloader.builtin.highway.game.network.BuiltinPayload.send(session, (String)args[0], (byte[])args[1]);
                 case "addToSendQueue" -> {
                     if (!(args[0] instanceof Packet250CustomPayload packet)) {
                         check(!(args[0] instanceof Packet51MapChunk || args[0] instanceof Packet52MultiBlockChange
@@ -617,6 +634,7 @@ public final class WorldServerRoundTripTest implements ModInitializer {
             a.receiveColumn();
             check(a.client.published==baseline,"expected light replacement");
 
+            verifySpecialItems(a);
             verifyActions(a,x,z);
             peer.receiveColumn();
             check(peer.client.published.getBlockID(5,0,5)==0,"second observer stale placement");
@@ -1269,5 +1287,116 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         var restored = (CargoTile)world.getBlockTileEntity(x,y,z);
         check(tile.removals == 1 && restored.loads == 1 && restored != tile,"restored tile lifecycle");
         world.setBlock(x,y,z,0,0,0);
+    }
+
+    private static void verifySpecialItems(Observer observer) throws java.io.IOException {
+        var player = observer.player;
+        var previous = player.getHeldItemStack();
+        var book = new ItemStack(Item.writableBook);
+        book.set(DataComponents.REPAIR_COST, 7);
+        var rule = DataComponentMatchers.builder().matching(DataComponentPredicates.REPAIR_COST,
+                MinMaxBounds.Ints.between(6, 8)).build();
+        check(rule.test(book), "book repair cost range");
+        var water = new FluidStack(Fluids.WATER, 1000);
+        var target = PredicateTargets.ofId(Identifier.parse("minecraft:water"));
+        var json = new ComponentData().fluidIngredient(target, rule, true);
+        var lookup = net.minecraft.core.HolderLookup.Provider.builtins();
+        var ingredient = FluidIngredient.CODEC.parse(net.minecraft.resources.RegistryOps.forLookup(lookup), json).getOrThrow();
+        var bytes = new java.io.ByteArrayOutputStream();
+        var mixed = DataComponentMatchers.builder().any(DataComponents.REPAIR_COST)
+                .matching(DataComponentPredicates.REPAIR_COST, MinMaxBounds.Ints.atLeast(3)).build();
+        DataComponentMatchers.STREAM_CODEC.encode(new net.minecraft.network.RegistryFriendlyByteBuf(
+                new java.io.DataOutputStream(bytes), lookup), mixed);
+        var decoded = DataComponentMatchers.STREAM_CODEC.decode(new net.minecraft.network.RegistryFriendlyByteBuf(
+                new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes.toByteArray())), lookup));
+        check(decoded.equals(mixed) && decoded.test(book), "presence and range wire dispatch");
+        var bookId = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(Item.writableBook);
+        var input = new ComponentData().ingredient(bookId, mixed);
+        var definition = ShapelessRecipeBuilder.shapeless(bookId).requires(input).build();
+        var direct = new net.minecraft.world.item.crafting.CraftingRecipe(definition);
+        var combined = IntersectionIngredient.of(direct.slots()[0], Ingredient.of(Item.writableBook));
+        bytes.reset();
+        Ingredient.STREAM_CODEC.encode(new net.minecraft.network.RegistryFriendlyByteBuf(
+                new java.io.DataOutputStream(bytes), lookup), combined);
+        var received = Ingredient.STREAM_CODEC.decode(new net.minecraft.network.RegistryFriendlyByteBuf(
+                new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes.toByteArray())), lookup));
+        check(received.test(book) && !received.test(new ItemStack(Item.writableBook)), "direct nested component ingredient");
+
+        ingredient = CompoundFluidIngredient.of(ingredient, FluidIngredient.of(Fluids.LAVA));
+        bytes.reset();
+        FluidIngredient.STREAM_CODEC.encode(new net.minecraft.network.RegistryFriendlyByteBuf(
+                new java.io.DataOutputStream(bytes), lookup), ingredient);
+        ingredient = FluidIngredient.STREAM_CODEC.decode(new net.minecraft.network.RegistryFriendlyByteBuf(
+                new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes.toByteArray())), lookup));
+        check(!ingredient.test(water), "missing fluid component");
+        water.set(DataComponents.REPAIR_COST, 7);
+        check(ingredient.test(water), "strict fluid range");
+        water.set(DataComponents.REPAIR_COST, 9);
+        check(!ingredient.test(water), "fluid outside range");
+        water.set(DataComponents.REPAIR_COST, 7);
+        water.set(MiteDataComponents.HARVEST_LEVEL, 2);
+        check(!ingredient.test(water), "unconstrained extra fluid component");
+        player.setHeldItemStack(book);
+        int slot = player.inventory.currentItem;
+        observer.client.session.send(PacketFlow.SERVERBOUND,
+                new BookEdit(slot, 0, Collections.nCopies(BookEdit.PART, "书页"), false, null));
+        observer.pump();
+        check(player.getHeldItemStack() == book, "partial book edit");
+        observer.client.session.send(PacketFlow.SERVERBOUND,
+                new BookEdit(slot, BookEdit.PART, List.of("last"), true, "Title"));
+        observer.pump();
+        var signed = player.getHeldItemStack();
+        var content = signed.get(DataComponents.WRITTEN_BOOK_CONTENT);
+        check(signed.getItem() == Item.writtenBook && signed.getMaxStackSize() == 16
+                && content.author().equals(player.getCommandSenderName()) && content.pages().size() == 26
+                && content.pages().getLast().equals("last") && signed.get(DataComponents.REPAIR_COST) == 7,
+                "signed book transfer");
+        player.setHeldItemStack(previous);
+
+        var grid = new InventoryCrafting(player.inventoryContainer, 2, 2);
+        grid.setInventory(new ItemStack[]{new ItemStack(Item.paper), new ItemStack(Item.gunpowder),
+                new ItemStack(Item.gunpowder), null});
+        var recipe = new RecipeFireworks();
+        check(recipe.matches(grid, observer.world), "rocket recipe");
+        var rocket = recipe.getCraftingResult(grid).item_stack;
+        var launched = new EntityFireworkRocket(observer.world, 0, 64, 0, rocket);
+        rocket.stackSize = 0;
+        var tag = new NBTTagCompound();
+        launched.writeEntityToNBT(tag);
+        var saved = ItemStack.loadItemStackFromNBT(tag.getCompoundTag("FireworksItem"));
+        check(saved.stackSize == 1 && saved.get(DataComponents.FIREWORKS).flightDuration() == 2, "rocket snapshot");
+
+        var map = new ItemStack(Item.map, 1, 37);
+        map.set(DataComponents.REPAIR_COST, 5);
+        grid.setInventory(new ItemStack[]{map, new ItemStack(Item.emptyMap), null, null});
+        var copies = new RecipesMapCloning().getCraftingResult(grid).item_stack;
+        check(copies.stackSize == 2 && copies.get(DataComponents.REPAIR_COST) == 5
+                && copies.get(DataComponents.MAP_ID).id() == 37, "map patch copy");
+
+        var tinted = new ItemStack(Item.potion, 1, 8194);
+        var tint = new NBTTagCompound();
+        tint.setInteger("CustomPotionColor", 0x778899);
+        tinted.setTagCompound(tint);
+        var formula = tinted.get(DataComponents.POTION_CONTENTS);
+        check(formula.color() == 0x778899 && formula.potion().orElseThrow() == 8194, "native potion tint");
+        var potion = new ItemStack(Item.potion);
+        potion.set(DataComponents.POTION_CONTENTS, new PotionContents(Optional.of(8194), Optional.of(0x445566), List.of()));
+        check(!ItemPotion.isBottleOfWater(potion), "custom potion treated as water");
+        var stand = new TileEntityBrewingStand();
+        stand.setWorldObj(observer.world);
+        stand.setInventorySlotContents(0, potion);
+        stand.setInventorySlotContents(3, new ItemStack(Item.gunpowder));
+        stand.updateEntity();
+        check(stand.getBrewTime() > 0, "brewing custom formula");
+        stand.setBrewTime(1);
+        stand.updateEntity();
+        var brewed = stand.getStackInSlot(0);
+        var contents = brewed.get(DataComponents.POTION_CONTENTS);
+        var projectile = new EntityPotion(observer.world, 0, 64, 0, brewed);
+        brewed.stackSize = 0;
+        check(projectile.getItemStack().stackSize == 1
+                && contents.equals(projectile.getItemStack().get(DataComponents.POTION_CONTENTS)), "thrown potion snapshot");
+        check(ItemPotion.isSplash(brewed.getItemSubtype()) && contents.potion().orElseThrow() == brewed.getItemSubtype()
+                && contents.color() == 0x445566 && !contents.effects().isEmpty(), "brewed splash contents");
     }
 }

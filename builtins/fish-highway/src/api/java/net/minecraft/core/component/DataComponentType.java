@@ -2,11 +2,14 @@ package net.minecraft.core.component;
 
 import com.mojang.serialization.Codec;
 import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.resources.Identifier;
 
 import java.util.Objects;
 
 /** Identity key. Values must be immutable since stack copies share them. */
 public final class DataComponentType<T> {
+    private final Identifier declaredId;
+    public Identifier declaredId() { return declaredId; }
     private final Codec<T> codec;
     private final StreamCodec<StreamCodec.IO, T> streamCodec;
 
@@ -17,6 +20,7 @@ public final class DataComponentType<T> {
     public boolean worldWritable() { return writable; }
 
     private DataComponentType(Builder<T> builder) {
+        declaredId = builder.declaredId;
         worldSync = builder.worldSync;
         copyOnDeath = builder.copyOnDeath;
         transfer = builder.transfer;
@@ -41,6 +45,15 @@ public final class DataComponentType<T> {
     public StreamCodec<StreamCodec.IO, T> streamCodec() { return streamCodec; }
 
     public static final class Builder<T> {
+        private Identifier declaredId;
+
+        /** Declare the registry name up front for use by data generators. */
+        public Builder<T> named(Identifier id) {
+            if (declaredId != null && !declaredId.equals(id)) throw new IllegalArgumentException("Conflicting component names");
+            declaredId = Objects.requireNonNull(id);
+            return this;
+        }
+
         private Codec<T> codec;
         private StreamCodec<StreamCodec.IO, T> streamCodec;
 

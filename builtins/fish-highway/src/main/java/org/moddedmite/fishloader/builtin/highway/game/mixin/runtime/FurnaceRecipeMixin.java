@@ -119,7 +119,7 @@ public abstract class FurnaceRecipeMixin {
 
     @ModifyReturnValue(method="isItemValidForSlot",at=@At("RETURN"))
     private boolean highway$accept(boolean original,int index,ItemStack stack) {
-        return original && (index!=0 || MiteRules.accepts(stack,highway$block()));
+        return original && (index!=0 || MiteRules.acceptsInput(stack,highway$block()));
     }
 
     @Unique private int highway$duration() {
@@ -147,10 +147,13 @@ public abstract class FurnaceRecipeMixin {
     private void highway$afterFuel(CallbackInfo ci,@Share("fuel") LocalRef<ItemStack> fuel) {
         var stack=fuel.get();
         if (stack==null) return;
-        var remainder=MiteRules.item(stack).getFuelRemainder(stack,highway$block(),
-                stack.stackSize==1 ? ItemStack.copyItemStack(furnaceItemStacks[1]) : null);
+        var container = stack.getItem().getContainerItem();
+        var nativeRemainder = stack.stackSize == 1 ? ItemStack.copyItemStack(furnaceItemStacks[1])
+                : container == null ? null : new ItemStack(container);
+        var remainder = MiteRules.item(stack).getFuelRemainder(stack,highway$block(),nativeRemainder);
+        if (remainder != null && remainder.stackSize <= 0) remainder = null;
         if (stack.stackSize==1) furnaceItemStacks[1]=ItemStack.copyItemStack(remainder);
-        else if (remainder!=null && remainder.stackSize>0) {
+        else if (remainder!=null) {
             var tile=(TileEntityFurnace)(Object)this;
             var world=tile.getWorldObj();
             world.spawnEntityInWorld(new net.minecraft.EntityItem(world,tile.xCoord+.5,tile.yCoord+.5,tile.zCoord+.5,remainder.copy()));

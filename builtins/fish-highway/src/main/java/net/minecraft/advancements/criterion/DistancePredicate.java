@@ -1,11 +1,11 @@
 package net.minecraft.advancements.criterion;
 
+import net.minecraft.core.component.predicates.PredicateCodecs;
 import com.mojang.serialization.Codec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 public record DistancePredicate(MinMaxBounds.Doubles x, MinMaxBounds.Doubles y, MinMaxBounds.Doubles z,
                                 MinMaxBounds.Doubles horizontal, MinMaxBounds.Doubles absolute) {
-    public static final Codec<DistancePredicate> CODEC = RecordCodecBuilder.create(i -> i.group(
+    public static final Codec<DistancePredicate> CODEC = PredicateCodecs.record(i -> i.group(
             MinMaxBounds.Doubles.CODEC.optionalFieldOf("x", MinMaxBounds.Doubles.ANY).forGetter(DistancePredicate::x),
             MinMaxBounds.Doubles.CODEC.optionalFieldOf("y", MinMaxBounds.Doubles.ANY).forGetter(DistancePredicate::y),
             MinMaxBounds.Doubles.CODEC.optionalFieldOf("z", MinMaxBounds.Doubles.ANY).forGetter(DistancePredicate::z),

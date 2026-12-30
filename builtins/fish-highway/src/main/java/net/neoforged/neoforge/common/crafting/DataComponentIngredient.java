@@ -10,6 +10,8 @@ import com.mojang.serialization.*;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.stream.Stream;
 import net.minecraft.core.*;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.core.component.*;
 import net.minecraft.core.registries.codec.RegistryCodecs;
 import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
@@ -31,13 +33,18 @@ public record DataComponentIngredient(HolderSet<Item> itemSet, DataComponentPatc
             DataComponentMatchers.PREDICATES.optionalFieldOf("predicates", DataComponentMatchers.ANY)
                     .forGetter(DataComponentIngredient::predicates)
     ).apply(b, DataComponentIngredient::new));
-    public static final IngredientType<DataComponentIngredient> TYPE = new IngredientType<>(CODEC);
+    public static final IngredientType<DataComponentIngredient> TYPE = new IngredientType<>(CODEC,
+            StreamCodec.composite(ByteBufCodecs.holderSet(ITEM.key()), DataComponentIngredient::itemSet,
+                    IngredientComponents.STREAM_CODEC, DataComponentIngredient::components,
+                    ByteBufCodecs.BOOL, DataComponentIngredient::componentsExhaustive,
+                    IngredientComponents.PREDICATE_STREAM_CODEC, DataComponentIngredient::predicates,
+                    DataComponentIngredient::new));
     public IngredientType<DataComponentIngredient> getType() { return TYPE; }
     public boolean isSimple() { return false; }
     public Stream<Holder<Item>> items() { return itemSet.stream(); }
     public boolean test(ItemStack stack) {
         return stack != null && stack.stackSize > 0 && itemSet.contains(ITEM.wrapAsHolder(stack.getItem()))
-                && IngredientComponents.matches(components, stack.getComponents(), componentsExhaustive)
+                && IngredientComponents.matchesPatch(components, stack.getComponents(), componentsExhaustive, predicates)
                 && (predicates.isEmpty() || predicates.test(stack, HighwayResourceReload.currentRegistries()));
     }
     public static Ingredient of(DataComponentMatchers matchers, Item... items) {

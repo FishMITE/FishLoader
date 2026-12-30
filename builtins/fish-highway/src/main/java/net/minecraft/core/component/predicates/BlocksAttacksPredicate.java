@@ -15,7 +15,7 @@ public record BlocksAttacksPredicate(Ints delay,
         Doubles wearBase,
         Doubles wearFactor,
         Optional<String> blockSound,
-        Ints disableTicks) implements SingleComponentItemPredicate<BlocksAttacks> {
+        Ints disableTicks, Optional<String> disabledSound) implements SingleComponentItemPredicate<BlocksAttacks> {
     public static final Codec<BlocksAttacksPredicate> CODEC = PredicateCodecs.fields(RecordCodecBuilder.mapCodec(i -> i.group(
             Ints.CODEC.optionalFieldOf("delay", Ints.ANY).forGetter(BlocksAttacksPredicate::delay),
             CollectionPredicate.codec(DamageReductionPredicate.CODEC).optionalFieldOf("damage_reductions").forGetter(BlocksAttacksPredicate::damageReductions),
@@ -24,7 +24,8 @@ public record BlocksAttacksPredicate(Ints delay,
             Doubles.CODEC.optionalFieldOf("wear_base", Doubles.ANY).forGetter(BlocksAttacksPredicate::wearBase),
             Doubles.CODEC.optionalFieldOf("wear_factor", Doubles.ANY).forGetter(BlocksAttacksPredicate::wearFactor),
             Codec.STRING.optionalFieldOf("block_sound").forGetter(BlocksAttacksPredicate::blockSound),
-            Ints.CODEC.optionalFieldOf("disable_ticks", Ints.ANY).forGetter(BlocksAttacksPredicate::disableTicks)
+            Ints.CODEC.optionalFieldOf("disable_ticks", Ints.ANY).forGetter(BlocksAttacksPredicate::disableTicks),
+            Codec.STRING.optionalFieldOf("disabled_sound").forGetter(BlocksAttacksPredicate::disabledSound)
     ).apply(i, BlocksAttacksPredicate::new)));
 
     @Override public DataComponentType<BlocksAttacks> componentType() { return DataComponents.BLOCKS_ATTACKS; }
@@ -37,6 +38,7 @@ public record BlocksAttacksPredicate(Ints delay,
                 && wearBase.matches(value.wearBase())
                 && wearFactor.matches(value.wearFactor())
                 && (blockSound.isEmpty() || blockSound.get().equals(value.blockSound()))
-                && disableTicks.matches(value.disableTicks());
+                && disableTicks.matches(value.disableTicks())
+                && (disabledSound.isEmpty() || disabledSound.get().equals(value.disabledSound()));
     }
 }

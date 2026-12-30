@@ -13,7 +13,10 @@ public final class DifferenceFluidIngredient extends FluidIngredient {
             FluidIngredient.CODEC.fieldOf("base").forGetter(DifferenceFluidIngredient::base),
             FluidIngredient.CODEC.fieldOf("subtracted").forGetter(DifferenceFluidIngredient::subtracted)
     ).apply(b, DifferenceFluidIngredient::new));
-    public static final FluidIngredientType<DifferenceFluidIngredient> TYPE = new FluidIngredientType<>(CODEC);
+    public static final FluidIngredientType<DifferenceFluidIngredient> TYPE = new FluidIngredientType<>(CODEC,
+            net.minecraft.network.codec.StreamCodec.composite(
+                    FluidIngredient.STREAM_CODEC, DifferenceFluidIngredient::base,
+                    FluidIngredient.STREAM_CODEC, DifferenceFluidIngredient::subtracted, DifferenceFluidIngredient::new));
     private final FluidIngredient base, subtracted;
     public DifferenceFluidIngredient(FluidIngredient base, FluidIngredient subtracted) {
         this.base = Objects.requireNonNull(base);

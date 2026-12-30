@@ -1,5 +1,8 @@
 package org.moddedmite.fishloader.builtin.highway.game.serialization;
 
+import net.minecraft.core.component.DataComponentPatch;
+import static net.minecraft.core.component.DataComponents.MAP_ID;
+import static net.minecraft.core.component.MiteDataComponents.SUBTYPE;
 import net.minecraft.Item;
 import net.minecraft.ItemMonsterPlacer;
 import net.minecraft.ItemStack;
@@ -66,21 +69,22 @@ public final class ItemStackSerialization {
         return item.itemID;
     }
 
-    public static void validateInventory(NBTTagList inventory) {
-        for (int i = 0; i < inventory.tagCount(); i++) {
-            if (!(inventory.tagAt(i) instanceof NBTTagCompound stack)) {
+    /** Decode the complete inventory before R196 clears the current slots. */
+    public static ItemStack[] validateInventory(NBTTagList inventory) {
+        var decoded = new ItemStack[inventory.tagCount()];
+        for (int i = 0; i < decoded.length; i++) {
+            if (!(inventory.tagAt(i) instanceof NBTTagCompound stack))
                 throw new MissingRegistryEntryException("Invalid inventory entry at index " + i);
-            }
-            if (Item.itemsList[readId(stack)] instanceof ItemMonsterPlacer) {
-                SpawnSerialization.entitySlot(stack.getString("subtype"));
-            }
-            // Validate all overrides before R196 replaces the first inventory slot.
             try {
-                ComponentSerialization.read(stack);
-            } catch (RegistrySerializationException e) {
+                decoded[i] = ItemStack.loadItemStackFromNBT(stack);
+                if (decoded[i] == null) throw new MissingRegistryEntryException("Missing inventory item");
+            } catch (MissingRegistryEntryException e) {
+                throw new MissingRegistryEntryException("Inventory[" + i + "]: " + e.getMessage(), e);
+            } catch (RuntimeException e) {
                 throw new RegistrySerializationException("Inventory[" + i + "]: " + e.getMessage(), e);
             }
         }
+        return decoded;
     }
 
     /** Inspect aliases by object identity. They do not need additional keys. */
@@ -95,5 +99,22 @@ public final class ItemStackSerialization {
             throw new MissingRegistryEntryException("Cannot open world with unresolved item slots " + missing
                     + ". Register the items or configure config/fish-highway/legacy-items.json with fish-legacy.");
         }
+    }
+
+    // The header owns variant values (spawn eggs need registry remapping). A removal
+    // still belongs in the patch: absent and explicitly removed are distinct.
+    public static DataComponentPatch payload(ItemStack stack) {
+        var patch = stack.getComponentsPatch();
+        var key = stack.getItem() instanceof net.minecraft.ItemMap ? MAP_ID : SUBTYPE;
+        return patch.isPatched(key) && patch.get(key).isPresent() ? patch.without(key) : patch;
+    }
+
+    public static void validateHeader(int subtype, DataComponentPatch patch) {
+        var variant = patch.get(SUBTYPE);
+        var map = patch.get(MAP_ID);
+        if (subtype < 0 || subtype > Short.MAX_VALUE
+                || variant != null && (variant.isPresent() || subtype != 0)
+                || map != null && (map.isPresent() || subtype != 0))
+            throw new IllegalArgumentException("Conflicting stack subtype " + subtype);
     }
 }

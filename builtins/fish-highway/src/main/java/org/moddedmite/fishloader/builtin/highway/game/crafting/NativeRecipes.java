@@ -81,9 +81,7 @@ public final class NativeRecipes {
         }
         if (base==null || material==null) return raw;
         var context=new MiteRules.Repair(base,material,input.player(),null);
-        var item=MiteRules.item(base);
-        if (base.itemID==material.itemID ? !item.canCombineForRepair(context,true)
-                : !item.isRepairMaterial(context,true)) return null;
+        if (base.itemID != material.itemID && !context.material(true)) return null;
         if (!context.skills(true)) return null;
         var output=context.finish(raw.item_stack);
         if (output==null || output.stackSize!=1) return null;

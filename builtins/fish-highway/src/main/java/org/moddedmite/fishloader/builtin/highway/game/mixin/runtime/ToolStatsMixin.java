@@ -5,7 +5,6 @@ import net.minecraft.world.item.crafting.MiteRules;
 import org.moddedmite.fishloader.builtin.highway.game.crafting.RuleScopes;
 import net.minecraft.*;
 import org.spongepowered.asm.mixin.injection.Redirect;
-import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import org.moddedmite.fishloader.builtin.highway.game.registry.datamaps.MiteDataMaps;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -40,25 +39,18 @@ abstract class ToolStatsMixin {
         return c==null ? level : c.requiredLevel(level);
     }
 
-    @ModifyReturnValue(method="isEffectiveAgainstBlock",at=@At("RETURN"))
-    private boolean highway$effective(boolean value,Block block,int meta) {
-        var c=RuleScopes.tool(this,block);
-        return c==null ? value : c.effective(value);
-    }
-
-    @ModifyReturnValue(method="getStrVsBlock",at=@At("RETURN"))
-    private float highway$speed(float speed,Block block,int meta) {
-        var c=RuleScopes.tool(this,block);
-        if (c == null) return speed;
-        if (!c.skilled()) return 0;
-        if (!c.tool().has(net.minecraft.core.component.DataComponents.TOOL))
-            return nativeValues(c.tool().getItem()).has(net.minecraft.core.component.DataComponents.TOOL) ? 1 : speed;
-        return c.speed(speed, ((ItemTool)(Object)this).isEffectiveAgainstBlock(block,meta));
+    @Redirect(method="onBlockDestroyed", at=@At(value="INVOKE",
+            target="Lnet/minecraft/ItemTool;getStrVsBlock(Lnet/minecraft/Block;I)F"))
+    private float highway$strength(ItemTool item, Block block, int meta, BlockBreakInfo info) {
+        return info.getHarvesterItemStack().getStrVsBlock(block, meta);
     }
 
     @com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod(method="onBlockDestroyed")
     private boolean highway$destroy(BlockBreakInfo info,com.llamalad7.mixinextras.injector.wrapoperation.Operation<Boolean> original) {
         var tool=info.getHarvesterItemStack();
+        if (tool != null && !java.util.Objects.equals(tool.get(net.minecraft.core.component.DataComponents.TOOL),
+                nativeValues(tool).get(net.minecraft.core.component.DataComponents.TOOL)))
+            return MiteRules.wearTool(tool, info);
         var c=RuleScopes.harvest(tool,info.block,info.getMetadata(),info.world,
                 new net.minecraft.core.BlockPos(info.x,info.y,info.z),info.getHarvester() instanceof EntityPlayer p ? p : null);
         return ScopedValue.where(RuleScopes.TOOL,c).call(() -> original.call(info));

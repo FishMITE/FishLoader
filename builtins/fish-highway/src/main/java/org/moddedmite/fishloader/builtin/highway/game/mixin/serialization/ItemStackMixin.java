@@ -3,6 +3,7 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin.serialization;
 import net.minecraft.world.level.saveddata.maps.MapId;
 
 import net.minecraft.Block;
+import net.neoforged.neoforge.event.ModifyDefaultComponentsEvent;
 import net.minecraft.EnumQuality;
 import org.moddedmite.fishloader.builtin.highway.game.item.StackPayloads;
 import net.minecraft.util.Unit;
@@ -31,7 +32,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(ItemStack.class)
-public abstract class ItemStackMixin implements MutableDataComponentHolder, net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.Variant {
+public abstract class ItemStackMixin implements MutableDataComponentHolder, ModifyDefaultComponentsEvent.Variant {
     @Shadow public int itemID;
 
     @Inject(method = "isEnchantable", at = @At("RETURN"), cancellable = true)
@@ -45,7 +46,7 @@ public abstract class ItemStackMixin implements MutableDataComponentHolder, net.
     @Unique private DataComponentMap highway$nativeVariant;
     @Override public DataComponentMap highway$nativeDefaults() {
         var item = ((ItemStack)(Object)this).getItem();
-        var nativeMap = net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.nativeValues(item);
+        var nativeMap = ModifyDefaultComponentsEvent.nativeValues(item);
         if (highway$resolving || subtype == 0 || item instanceof net.minecraft.ItemMap || (!item.getHasSubtypes() && !(item instanceof net.minecraft.ItemPotion))
                 || nativeMap.isEmpty()) return nativeMap;
         highway$defaults();
@@ -56,26 +57,39 @@ public abstract class ItemStackMixin implements MutableDataComponentHolder, net.
     @Unique private DataComponentMap highway$variantDefaults;
     @Unique private int highway$variantId;
     @Unique private boolean highway$resolving;
+    @Unique private boolean highway$initialized;
+
+    // Native item methods read the candidate subtype from the stack during validation.
+    // The stack itself is only committed after every component has passed validation.
+    @Unique private DataComponentMap highway$prototypeFor(DataComponentMap candidate) {
+        int previous = subtype;
+        try {
+            subtype = candidate.getOrDefault(SUBTYPE, 0);
+            return highway$defaults();
+        } finally {
+            subtype = previous;
+        }
+    }
 
     @Unique
     private DataComponentMap highway$defaults() {
         Item item = itemID >= 0 && itemID < Item.itemsList.length ? Item.itemsList[itemID] : null;
         if (item == null) return DataComponentMap.EMPTY;
-        var base = net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.defaultsFor(item);
+        var base = ModifyDefaultComponentsEvent.defaultsFor(item);
         if (highway$resolving || subtype == 0 || item instanceof net.minecraft.ItemMap || (!item.getHasSubtypes() && !(item instanceof net.minecraft.ItemPotion))) return base;
         if (highway$variantBase == base && highway$variantId == subtype) return highway$variantDefaults;
         highway$resolving = true;
         try {
-            var nativeMap = net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.nativeValues(item);
+            var nativeMap = ModifyDefaultComponentsEvent.nativeValues(item);
             if (nativeMap.isEmpty()) return base;
-            var types = java.util.List.of(MAX_STACK_SIZE, FOOD, CONSUMABLE, NUTRITION, USE_REMAINDER, COOKING_FUEL, POTION_CONTENTS);
+            var types = VARIANT_COMPONENTS;
             var variant = DataComponentMap.builder().addAll(nativeMap);
             for (var type : types) variant.remove(type);
             DataComponents.addVariantDefaults(variant, item, (ItemStack)(Object)this, subtype);
             highway$nativeVariant = variant.build();
             var builder = DataComponentMap.builder().addAll(base);
             for (var type : types) {
-                if (Objects.equals(base.get(type), nativeMap.get(type)))
+                if (ModifyDefaultComponentsEvent.inheritsVariant(item, type))
                     highway$inherit(builder, type, highway$nativeVariant);
             }
             highway$variantDefaults = builder.build();
@@ -102,8 +116,13 @@ public abstract class ItemStackMixin implements MutableDataComponentHolder, net.
     @Unique
     private void highway$project(DataComponentMap map) {
         if (highway$importing) return;
+        highway$projectVariant(map, map.has(MAP_ID) ? map.get(MAP_ID).id() : map.getOrDefault(SUBTYPE, 0));
+    }
+
+    @Unique
+    private void highway$projectVariant(DataComponentMap map, int variant) {
         damage = map.getOrDefault(DAMAGE, 0);
-        subtype = map.has(MAP_ID) ? map.get(MAP_ID).id() : map.getOrDefault(SUBTYPE, 0);
+        subtype = variant;
         quality = map.get(QUALITY);
         is_artifact = map.has(ARTIFACT);
         if (StackPayloads.changed(map, highway$payloads(map))
@@ -138,7 +157,7 @@ public abstract class ItemStackMixin implements MutableDataComponentHolder, net.
         if (!StackPayloads.changed(map, payloads) && active == null && stored == null && Objects.equals(data, map.get(CUSTOM_DATA))
                 && Objects.equals(name, map.get(CUSTOM_NAME))) return;
         var patch = DataComponentPatch.builder();
-        StackPayloads.importInto(patch, payloads);
+        StackPayloads.importInto(patch, map, payloads);
         if (active != null) patch.set(ENCHANTMENTS, active);
         if (stored != null) highway$change(patch, STORED_ENCHANTMENTS, stored.levels().isEmpty() ? null : stored);
         highway$change(patch, CUSTOM_DATA, data);
@@ -162,7 +181,10 @@ public abstract class ItemStackMixin implements MutableDataComponentHolder, net.
         var defaults = highway$defaults();
         if (highway$components == null || highway$componentItem != itemID) {
             Item item = Item.itemsList[itemID];
-            highway$components = new PatchedDataComponentMap(defaults, map -> DataComponents.validate(item, map));
+            boolean variants = !(item instanceof net.minecraft.ItemMap)
+                    && (item.getHasSubtypes() || item instanceof net.minecraft.ItemPotion);
+            highway$components = new PatchedDataComponentMap(defaults, map -> DataComponents.validate(item, map),
+                    variants ? VARIANT_COMPONENTS : java.util.Set.of(), variants ? this::highway$prototypeFor : null);
             highway$componentItem = itemID;
             var initial = DataComponentPatch.builder();
             if (subtype != 0) {
@@ -190,18 +212,30 @@ public abstract class ItemStackMixin implements MutableDataComponentHolder, net.
     @Inject(method = "<init>(III)V", at = @At("RETURN"))
     private void highway$initialize(int id, int count, int variant, CallbackInfo ci) {
         var defaults = highway$defaults();
+        highway$initialized = true;
         if (defaults.isEmpty()) return;
-        highway$project(defaults);
-        if (variant > 0) subtype = variant;
+        if (variant > 0) highway$projectVariant(defaults, variant);
+        else highway$project(defaults);
     }
 
-    @Inject(method = "setItemSubtype", at = @At("RETURN"))
+    @Inject(method = "setItemSubtype", at = @At("HEAD"), cancellable = true)
     private void highway$variant(int value, CallbackInfoReturnable<ItemStack> ci) {
-        if (!highway$loading && highway$components != null) {
-            int variant = subtype;
-            if (Item.itemsList[itemID] instanceof net.minecraft.ItemMap) highway$mutable().set(MAP_ID, new MapId(variant));
-            else highway$mutable().set(SUBTYPE, variant);
-        }
+        if (!highway$initialized || highway$loading || highway$resolving) return;
+        int variant = Math.max(0, value);
+        var item = Item.itemsList[itemID];
+        // Block validation constructs anvils and sets damage before item defaults are bound.
+        if (item == null || ModifyDefaultComponentsEvent.nativeValues(item).isEmpty()) return;
+        if (highway$components == null && !item.getHasSubtypes()
+                && !(item instanceof net.minecraft.ItemPotion) && !(item instanceof net.minecraft.ItemMap)) return;
+        int loss = damage;
+        var map = highway$mutable();
+        if (item instanceof net.minecraft.ItemMap) map.set(MAP_ID, new MapId(variant));
+        else if (item instanceof net.minecraft.ItemAnvilBlock && map.has(MAX_DAMAGE)) {
+            // R196's setItemDamage calls setItemSubtype before the damage hook returns.
+            int capacity = DataComponents.capacity(map.get(MAX_DAMAGE), quality);
+            map.applyPatch(DataComponentPatch.builder().set(SUBTYPE, variant).set(DAMAGE, Math.min(loss, capacity)).build());
+        } else map.set(SUBTYPE, variant);
+        ci.setReturnValue((ItemStack)(Object)this);
     }
 
     @Redirect(method = {"copy", "splitStack", "copyOver"}, at = @At(value = "INVOKE",
@@ -285,43 +319,42 @@ public abstract class ItemStackMixin implements MutableDataComponentHolder, net.
         root.removeTag("damage");
         root.removeTag("quality");
         root.removeTag("is_artifact");
-        if (root.hasKey("tag")) {
-            var saved = (NBTTagCompound) root.getCompoundTag("tag").copy();
-            StackPayloads.strip(saved);
-            StackTags.stripNative(saved, "ench");
-            StackTags.stripNative(saved, "StoredEnchantments");
-            if (saved.hasNoTags()) root.removeTag("tag");
-            else root.setCompoundTag("tag", saved);
-        }
-        ComponentSerialization.write(root, getComponentsPatch()
-                .without(SUBTYPE).without(CUSTOM_DATA).without(CUSTOM_NAME));
+        // The runtime tag is a mutable projection, never a second saved source.
+        root.removeTag("tag");
+        ComponentSerialization.write(root, ItemStackSerialization.payload((ItemStack)(Object)this));
     }
 
     @Inject(method = "readFromNBT", at = @At("RETURN"), require = 1)
     private void highway$readComponents(NBTTagCompound tag, CallbackInfo ci) {
-        highway$loading = false;
+        highway$initialized = true;
         highway$components = null;
-        var patch = ComponentSerialization.read(tag);
-        var defaults = highway$defaults();
-        damage = defaults.getOrDefault(DAMAGE, 0);
-        quality = defaults.get(QUALITY);
-        is_artifact = defaults.has(ARTIFACT);
-        if (!patch.isEmpty() || StackPayloads.changed(defaults, DataComponentMap.EMPTY) || defaults.has(STORED_ENCHANTMENTS)
-                || !defaults.getOrDefault(ENCHANTMENTS, ItemEnchantments.EMPTY).levels().isEmpty()) {
-            highway$loading = true;
-            try {
-                var map = highway$mutable();
-                var tags = DataComponentPatch.builder();
-                var existing = StackPayloads.read(stackTagCompound);
-                for (var entry : existing) tags.set(entry);
-                highway$change(tags, CUSTOM_NAME, StackTags.name(stackTagCompound));
-                highway$change(tags, CUSTOM_DATA, StackTags.data(stackTagCompound));
-                highway$importing = true;
-                try { map.applyPatch(tags.build()); }
-                finally { highway$importing = false; }
-                map.applyPatch(patch);
-            } finally { highway$loading = false; }
-        }
+        try {
+            var patch = ComponentSerialization.read(tag);
+            ItemStackSerialization.validateHeader(subtype, patch);
+            var defaults = highway$defaults();
+            var changes = DataComponentPatch.builder();
+            if (tag.hasKey("damage") && (damage != 0 || defaults.has(DAMAGE))) changes.set(DAMAGE, damage);
+            if (tag.hasKey("quality") && quality != null) changes.set(QUALITY, quality);
+            if (is_artifact) changes.set(ARTIFACT, Unit.INSTANCE);
+            if (stackTagCompound != null) {
+                changes.set(highway$nativePayloads());
+                var name = StackTags.name(stackTagCompound);
+                var data = StackTags.data(stackTagCompound);
+                if (name != null) changes.set(CUSTOM_NAME, name);
+                if (data != null) changes.set(CUSTOM_DATA, data);
+                if (stackTagCompound.hasKey("ench"))
+                    changes.set(ENCHANTMENTS, StackTags.read(stackTagCompound, "ench", ItemEnchantments.EMPTY));
+                if (stackTagCompound.hasKey("StoredEnchantments"))
+                    changes.set(STORED_ENCHANTMENTS, StackTags.read(stackTagCompound, "StoredEnchantments", ItemEnchantments.EMPTY));
+            }
+            damage = defaults.getOrDefault(DAMAGE, 0);
+            quality = defaults.get(QUALITY);
+            is_artifact = defaults.has(ARTIFACT);
+            stackTagCompound = null;
+            var merged = changes.addAll(patch).build();
+            if (merged.isEmpty()) highway$projectVariant(defaults, subtype);
+            else highway$mutable().applyPatch(merged);
+        } finally { highway$loading = false; }
     }
 
     @Unique
@@ -330,7 +363,7 @@ public abstract class ItemStackMixin implements MutableDataComponentHolder, net.
         var destination = (ItemStackMixin) (Object) target;
         destination.highway$componentItem = itemID;
         destination.highway$components = highway$components == null || highway$componentItem != itemID
-                ? null : highway$components.copy();
+                ? null : highway$components.copy(destination::highway$prototypeFor);
         if (destination.highway$components != null) {
             destination.highway$components.onCommit(destination::highway$project);
             destination.highway$project(destination.highway$components);
@@ -424,8 +457,13 @@ public abstract class ItemStackMixin implements MutableDataComponentHolder, net.
     }
 
     @Unique
+    private DataComponentMap highway$nativePayloads() {
+        return StackPayloads.read(stackTagCompound, Item.itemsList[itemID] instanceof net.minecraft.ItemPotion ? subtype : -1);
+    }
+
+    @Unique
     private DataComponentMap highway$payloads(DataComponentMap map) {
-        var nativeTags = StackPayloads.read(stackTagCompound);
+        var nativeTags = highway$nativePayloads();
         var potion = map.get(POTION_CONTENTS);
         if (Item.itemsList[itemID] instanceof net.minecraft.ItemPotion && !nativeTags.has(POTION_CONTENTS)
                 && potion != null && potion.isBase(subtype))

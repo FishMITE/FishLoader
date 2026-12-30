@@ -82,6 +82,7 @@ public record BuiltinExports(String module, boolean parent) {
                 "net.neoforged.neoforge.common.damagesource.DamageContainer",
                 "net.neoforged.neoforge.common.damagesource.IReductionFunction",
                 "net.neoforged.neoforge.event.entity.living.LivingShieldBlockEvent",
+                "net.neoforged.neoforge.event.entity.living.LivingUseTotemEvent",
                 "net.neoforged.neoforge.event.entity.living.ArmorHurtEvent",
                 "net.neoforged.neoforge.event.entity.living.LivingDamageEvent",
                 "net.neoforged.neoforge.event.entity.living.LivingDropsEvent"));

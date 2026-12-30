@@ -6,10 +6,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 
 /** Mutable overrides on a shared, immutable prototype. */
 public final class PatchedDataComponentMap implements DataComponentMap {
-    private final DataComponentMap prototype;
+    private DataComponentMap prototype;
+    private final Set<DataComponentType<?>> variantKeys;
+    private final Function<DataComponentMap, DataComponentMap> resolvePrototype;
     private java.util.function.Consumer<DataComponentMap> committed;
 
     public void onCommit(java.util.function.Consumer<DataComponentMap> listener) {
@@ -31,6 +34,15 @@ public final class PatchedDataComponentMap implements DataComponentMap {
     }
 
     public PatchedDataComponentMap(DataComponentMap prototype, java.util.function.Consumer<DataComponentMap> validator) {
+        this(prototype, validator, Set.of(), null);
+    }
+
+    /** A subtype-dependent default may change even if a write equals its current value. */
+    public PatchedDataComponentMap(DataComponentMap prototype, java.util.function.Consumer<DataComponentMap> validator,
+                                   Set<DataComponentType<?>> variantKeys,
+                                   Function<DataComponentMap, DataComponentMap> resolvePrototype) {
+        this.variantKeys = Set.copyOf(variantKeys);
+        this.resolvePrototype = resolvePrototype;
         this.validator = validator;
         this.prototype = prototype instanceof DataComponentMap.Snapshot
                 ? prototype : DataComponentMap.builder().addAll(prototype).build();
@@ -70,21 +82,27 @@ public final class PatchedDataComponentMap implements DataComponentMap {
 
     private void update(DataComponentType<?> type, Optional<?> value) {
         var previous = changes.get(type);
+        var oldPrototype = prototype;
         put(type, value);
-        if (validator != null) {
-            try { validator.accept(this); }
-            catch (RuntimeException failure) {
-                if (previous == null) changes.remove(type);
-                else changes.put(type, previous);
-                cachedPatch = null;
-                throw failure;
-            }
+        try {
+            validate();
+        } catch (RuntimeException | Error failure) {
+            prototype = oldPrototype;
+            if (previous == null) changes.remove(type);
+            else changes.put(type, previous);
+            cachedPatch = null;
+            throw failure;
         }
+    }
+
+    private void validate() {
+        if (resolvePrototype != null) prototype = Objects.requireNonNull(resolvePrototype.apply(this));
+        if (validator != null) validator.accept(this);
     }
 
     private void put(DataComponentType<?> type, Optional<?> value) {
         cachedPatch = null;
-        if (Objects.equals(prototype.get(type), value.orElse(null))) changes.remove(type);
+        if (!variantKeys.contains(type) && Objects.equals(prototype.get(type), value.orElse(null))) changes.remove(type);
         else changes.put(type, value);
     }
 
@@ -107,14 +125,15 @@ public final class PatchedDataComponentMap implements DataComponentMap {
     }
 
     private void replace(DataComponentPatch patch, boolean reset) {
-        var target = validator == null ? this : copy();
+        var target = validator == null && resolvePrototype == null ? this : copy();
         if (reset) {
             target.changes.clear();
             target.cachedPatch = null;
         }
         for (var entry : patch.entrySet()) target.put(entry.getKey(), entry.getValue());
-        if (validator != null) {
-            validator.accept(target);
+        if (target != this) {
+            target.validate();
+            prototype = target.prototype;
             changes.clear();
             changes.putAll(target.changes);
             cachedPatch = null;
@@ -123,13 +142,17 @@ public final class PatchedDataComponentMap implements DataComponentMap {
 
     public PatchedDataComponentMap rebase(DataComponentMap defaults) {
         if (prototype == defaults) return this;
-        var result = new PatchedDataComponentMap(defaults, validator);
+        var result = new PatchedDataComponentMap(defaults, validator, variantKeys, resolvePrototype);
         result.applyPatch(asPatch());
         return result;
     }
 
     public PatchedDataComponentMap copy() {
-        var copy = new PatchedDataComponentMap(prototype, validator);
+        return copy(resolvePrototype);
+    }
+
+    public PatchedDataComponentMap copy(Function<DataComponentMap, DataComponentMap> resolver) {
+        var copy = new PatchedDataComponentMap(prototype, validator, variantKeys, resolvePrototype == null ? null : resolver);
         copy.changes.putAll(changes);
         return copy;
     }

@@ -23,6 +23,16 @@ public final class ShapedRecipeBuilder implements RecipeBuilder {
         return this;
     }
 
+    public ShapedRecipeBuilder components(ComponentData data) {
+        components.apply(data);
+        return this;
+    }
+
+    public ShapedRecipeBuilder removeComponent(ComponentData.Key<?> key) {
+        components.remove(key);
+        return this;
+    }
+
     public ShapedRecipeBuilder components(DataComponentPatch patch) {
         components.apply(patch);
         return this;

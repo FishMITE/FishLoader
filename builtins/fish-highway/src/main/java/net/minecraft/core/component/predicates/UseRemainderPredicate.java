@@ -19,4 +19,8 @@ public record UseRemainderPredicate(ItemPredicate item) implements DataComponent
         var value = getter.get(DataComponents.USE_REMAINDER);
         return value != null && item.test(value.create(), lookup);
     }
+
+    @Override public boolean covers(DataComponentType<?> component) {
+        return component == DataComponents.USE_REMAINDER;
+    }
 }

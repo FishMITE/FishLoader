@@ -1,7 +1,7 @@
 package net.minecraft.advancements.criterion;
 
+import net.minecraft.core.component.predicates.PredicateCodecs;
 import com.mojang.serialization.Codec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.Optional;
 import net.minecraft.Entity;
 import net.minecraft.EntityLivingBase;
@@ -18,7 +18,7 @@ public record EntityFlagsPredicate(
         Optional<Boolean> isInWater,
         Optional<Boolean> isFallFlying
 ) {
-    public static final Codec<EntityFlagsPredicate> CODEC = RecordCodecBuilder.create(i -> i.group(
+    public static final Codec<EntityFlagsPredicate> CODEC = PredicateCodecs.record(i -> i.group(
             Codec.BOOL.optionalFieldOf("is_on_ground").forGetter(EntityFlagsPredicate::isOnGround),
             Codec.BOOL.optionalFieldOf("is_on_fire").forGetter(EntityFlagsPredicate::isOnFire),
             Codec.BOOL.optionalFieldOf("is_sneaking").forGetter(EntityFlagsPredicate::isCrouching),

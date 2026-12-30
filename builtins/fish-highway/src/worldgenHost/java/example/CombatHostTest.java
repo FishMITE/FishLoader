@@ -3,6 +3,10 @@ package example;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.*;
+import net.minecraft.world.item.component.*;
+import net.minecraft.world.item.equipment.Equippable;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.core.component.DataComponents;
 import net.neoforged.neoforge.common.damagesource.DamageContainer;
 import net.neoforged.neoforge.event.entity.living.*;
 import net.neoforged.neoforge.event.entity.EntityInvulnerabilityCheckEvent;
@@ -29,6 +33,7 @@ final class CombatHostTest {
         cooldown(level);
         nested(level);
         shield(level);
+        equipment(level, player);
     }
 
     private static void tracking(WorldServer level, ServerPlayer player) {
@@ -204,5 +209,37 @@ final class CombatHostTest {
         check(posts.size() == 2 && posts.getLast().getReduction(INVULNERABILITY) == 2
                 && posts.getLast().getHealthDamage() == 4 && !posts.getLast().shouldCauseSideEffects()
                 && posts.getLast().getPostAttackInvulnerabilityTicks() == 23, "stronger follow-up " + posts);
+    }
+
+    private static void equipment(WorldServer level, ServerPlayer player) {
+        var previous = player.getHeldItemStack();
+        var shield = new ItemStack(Item.swordIron,1,0);
+        shield.set(DataComponents.BLOCKS_ATTACKS, new BlocksAttacks(0, List.of(new BlocksAttacks.Reduction(180, List.of(), 0, 1)),
+                List.of(), 1, 2, 0, "", 0, ""));
+        float health = player.getHealth();
+        player.setHeldItemStack(shield);
+        check(player.setHeldItemInUse() && player.isBlocking(), "component block start");
+        player.hurtResistantTime = 0;
+        player.attackEntityFrom(new Damage(DamageSource.cactus, 6));
+        check(player.getHealth() == health && shield.getItemDamage() == 2, "component full block and wear");
+        player.clearItemInUse();
+        player.setHeldItemStack(previous);
+        player.hurtResistantTime = 0;
+
+        var target = new Target(level);
+        var helmet = new ItemStack(Item.swordIron,1,0);
+        helmet.set(DataComponents.EQUIPPABLE, new Equippable(EquipmentSlot.HEAD));
+        target.setCurrentItemOrArmor(4, helmet);
+        var charm = new ItemStack(Item.stick, 2, 0);
+        charm.set(DataComponents.DEATH_PROTECTION, new DeathProtection(List.of()));
+        target.setHeldItemStack(charm);
+        var uses = new ArrayList<LivingUseTotemEvent>();
+        EVENT_BUS.addListener(LivingUseTotemEvent.class, event -> {
+            if (event.getEntity() == target) uses.add(event);
+        });
+        target.attackEntityFrom(new Damage(DamageSource.cactus, 100));
+        check(helmet.getItemDamage() > 0, "mob component equipment wear");
+        check(uses.size() == 1 && uses.getFirst().getTotem() == charm && charm.stackSize == 1
+                && target.getHealth() == 1 && !target.isDead, "lethal damage protection");
     }
 }

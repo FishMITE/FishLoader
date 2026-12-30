@@ -23,6 +23,16 @@ public final class SimpleCookingRecipeBuilder implements RecipeBuilder {
         return this;
     }
 
+    public SimpleCookingRecipeBuilder components(ComponentData data) {
+        components.apply(data);
+        return this;
+    }
+
+    public SimpleCookingRecipeBuilder removeComponent(ComponentData.Key<?> key) {
+        components.remove(key);
+        return this;
+    }
+
     public SimpleCookingRecipeBuilder components(DataComponentPatch patch) {
         components.apply(patch);
         return this;

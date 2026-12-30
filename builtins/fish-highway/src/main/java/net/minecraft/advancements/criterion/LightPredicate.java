@@ -1,12 +1,12 @@
 package net.minecraft.advancements.criterion;
 
+import net.minecraft.core.component.predicates.PredicateCodecs;
 import com.mojang.serialization.Codec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.World;
 import net.minecraft.core.BlockPos;
 
 public record LightPredicate(MinMaxBounds.Ints composite) {
-    public static final Codec<LightPredicate> CODEC = RecordCodecBuilder.create(i -> i.group(
+    public static final Codec<LightPredicate> CODEC = PredicateCodecs.record(i -> i.group(
             MinMaxBounds.Ints.CODEC.optionalFieldOf("light", MinMaxBounds.Ints.ANY).forGetter(LightPredicate::composite)
     ).apply(i, LightPredicate::new));
 

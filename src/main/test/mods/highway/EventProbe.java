@@ -262,7 +262,7 @@ public final class EventProbe {
         }
     }
     private static final DataComponentPredicate.Type<MinimumSize> MINIMUM_SIZE =
-            new DataComponentPredicate.ConcreteType<>(Codec.INT.xmap(MinimumSize::new, MinimumSize::minimum));
+            new DataComponentPredicate.ConcreteType<>(MinimumSize.class, Codec.INT.xmap(MinimumSize::new, MinimumSize::minimum));
 
     private static final Fluid OIL = new Fluid();
     private static final DataComponentType<SimpleFluidContent> TANK =

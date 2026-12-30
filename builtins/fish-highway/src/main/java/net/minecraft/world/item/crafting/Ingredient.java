@@ -62,7 +62,7 @@ public final class Ingredient {
             i -> i.isCustom() ? Either.left(i.custom) : Either.right(i.source));
 
     static Ingredient bind(org.moddedmite.fishloader.builtin.highway.api.CraftingDefinition.Ingredient raw) {
-        if (raw.custom() != null) return raw.custom().read(CODEC).getOrThrow();
+        if (raw.custom() != null) return IngredientComponents.readBound(raw.custom(), CODEC);
         return new Ingredient(raw.tag() ? Either.left("#" + raw.choices().getFirst()) : Either.right(raw.choices()));
     }
 
@@ -82,7 +82,7 @@ public final class Ingredient {
     }
     public static Ingredient of(TagKey<Item> tag) { return new Ingredient(Either.left("#" + tag.identifier())); }
 
-    public static final StreamCodec<RegistryFriendlyByteBuf,Ingredient> STREAM_CODEC = StreamCodec.of((buf, value) -> {
+    public static final StreamCodec<RegistryFriendlyByteBuf,Ingredient> STREAM_CODEC = RegistryFriendlyByteBuf.nested(StreamCodec.of((buf, value) -> {
         ByteBufCodecs.BOOL.encode(buf, value.isCustom());
         if (!value.isCustom()) {
             ByteBufCodecs.fromCodecWithRegistries(CODEC).encode(buf, value);
@@ -97,7 +97,7 @@ public final class Ingredient {
         if (!(type.streamCodec().decode(buf) instanceof ICustomIngredient custom) || custom.getType() != type)
             throw new IOException("Mismatched ingredient type");
         return custom.toVanilla();
-    });
+    }));
     public static final StreamCodec<RegistryFriendlyByteBuf,Optional<Ingredient>> OPTIONAL_STREAM_CODEC =
             ByteBufCodecs.optional(STREAM_CODEC);
 

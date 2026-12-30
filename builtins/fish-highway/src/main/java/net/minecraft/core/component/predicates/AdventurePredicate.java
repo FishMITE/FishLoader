@@ -12,9 +12,11 @@ public record AdventurePredicate(DataComponentType<AdventureModePredicate> compo
                                  CollectionPredicate<BlockPredicate> predicates)
         implements SingleComponentItemPredicate<AdventureModePredicate> {
     static Codec<AdventurePredicate> codec(DataComponentType<AdventureModePredicate> type) {
-        return PredicateCodecs.fields(RecordCodecBuilder.mapCodec(i -> i.group(
+        return PredicateCodecs.fields(RecordCodecBuilder.<AdventurePredicate>mapCodec(i -> i.group(
                 CollectionPredicate.codec(BlockPredicate.CODEC).fieldOf("predicates").forGetter(AdventurePredicate::predicates)
-        ).apply(i, values -> new AdventurePredicate(type, values))));
+        ).apply(i, values -> new AdventurePredicate(type, values))))
+                .validate(v -> v.componentType == type ? com.mojang.serialization.DataResult.success(v)
+                        : com.mojang.serialization.DataResult.error(() -> "Wrong component for predicate"));
     }
 
     @Override public boolean matches(AdventureModePredicate value) {

@@ -13,8 +13,8 @@ public abstract class ArrowSignal {
         boolean ok = world.spawnEntityInWorld(arrow);
         if (ok) {
             GameEvent.PROJECTILE_SHOOT.emit(p);
-            var cooldown = bow.get(net.minecraft.core.component.DataComponents.USE_COOLDOWN);
-            if (!world.isRemote && cooldown != null) net.minecraft.world.item.ItemCooldowns.of(p).addCooldown(bow, cooldown.ticks());
+            if (!world.isRemote)
+                org.moddedmite.fishloader.builtin.highway.game.item.ItemUse.released(p, bow);
         }
         return ok;
     }

@@ -142,4 +142,41 @@ class ContentProviderTest {
         assertEquals(matcher, DataComponentMatchers.PREDICATES.parse(JsonOps.INSTANCE, ingredient.get("predicates")).getOrThrow());
         assertEquals(recipe, RecipeDefinition.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow());
     }
+
+    @Test void componentConditionsWithoutGameBootstrap() {
+        var rules = DataComponentMatchers.builder()
+                .matching(DataComponentPredicates.HARVEST_LEVEL, Ints.atLeast(2))
+                .matching(DataComponentPredicates.LORE, CollectionPredicate.containing("Forged")).build();
+        var targets = net.minecraft.advancements.criterion.PredicateTargets.ofId(a);
+        var data = new ComponentData();
+        var item = data.itemPredicate(targets, Ints.exactly(2), rules);
+        var fluid = data.fluidIngredient(targets, rules, true);
+        assertEquals(item.get("predicates"), fluid.get("predicates"));
+        assertEquals(rules, DataComponentMatchers.PREDICATES.parse(JsonOps.INSTANCE, item.get("predicates")).getOrThrow());
+        assertThrows(IllegalArgumentException.class, () -> data.remove(b).itemPredicate(targets, Ints.ANY, rules));
+    }
+
+    @Test void namedComponentMatchersWithoutBootstrap() {
+        var key = new ComponentData.Key<>(a, com.mojang.serialization.Codec.INT);
+        var type = key.type(builder -> builder);
+        var rule = DataComponentMatchers.builder().any(type).exact(type, 7).build();
+        var json = new ComponentData().itemPredicate(net.minecraft.advancements.criterion.PredicateTargets.EMPTY, Ints.ANY, rule);
+        assertEquals(7, json.getAsJsonObject("components").get(a.toString()).getAsInt());
+        assertTrue(json.getAsJsonObject("predicates").has("?" + a));
+        assertThrows(IllegalArgumentException.class, () -> DataComponentMatchers.builder()
+                .partial(DataComponentPredicates.REPAIR_COST, DataComponentPredicates.MAX_DAMAGE.matching(Ints.atLeast(1))));
+        assertTrue(net.minecraft.advancements.criterion.MinMaxBounds.Doubles.exactly(0.1).matches(0.1f));
+        assertTrue(DataComponentMatchers.PREDICATES.parse(JsonOps.INSTANCE,
+                JsonParser.parseString("{\"minecraft:use_remainder\":{\"coutn\":2}}")).error().isPresent());
+    }
+
+    @Test void scopedComponentResultRetainsLookup() {
+        ResourceKey<Registry<String>> registry = ResourceKey.createRegistryKey(a);
+        var lookup = new RegistrySetBuilder().add(registry, ctx -> ctx.register(ResourceKey.create(registry, b), "v")).build();
+        var codec = net.minecraft.core.registries.codec.RegistryFixedCodec.create(registry);
+        var holder = lookup.registryOrThrow(registry).getHolder(b).orElseThrow();
+        var data = new ComponentData(lookup).set(a, codec, holder);
+        var result = ShapelessRecipeBuilder.shapeless(b).requires(a).components(data).build().output();
+        assertSame(holder, result.components().get(a.toString()).read(codec).getOrThrow());
+    }
 }

@@ -137,4 +137,35 @@ public abstract class BrewStand implements org.moddedmite.fishloader.builtin.hig
         }
     }
 
+
+    @Redirect(method="canBrew", at=@At(value="FIELD",target="Lnet/minecraft/ItemStack;itemID:I",ordinal=1))
+    private int highway$input(ItemStack stack) {
+        if (stack.getItem() == Item.potion) {
+            var contents = stack.get(net.minecraft.core.component.DataComponents.POTION_CONTENTS);
+            if (contents == null || contents.potion().isEmpty()) return -1;
+        }
+        return stack.itemID;
+    }
+
+    @Redirect(method="brewPotions", at=@At(value="FIELD",target="Lnet/minecraft/ItemStack;itemID:I",ordinal=0))
+    private int highway$output(ItemStack stack) { return highway$input(stack); }
+
+    @Redirect(method={"canBrew","brewPotions"}, at=@At(value="INVOKE",
+            target="Lnet/minecraft/ItemStack;getItemSubtype()I"), require=2)
+    private int highway$formula(ItemStack stack) {
+        return stack.get(net.minecraft.core.component.DataComponents.POTION_CONTENTS).brewingValue(stack.getItemSubtype());
+    }
+
+    @Redirect(method="brewPotions", at=@At(value="INVOKE",
+            target="Lnet/minecraft/ItemStack;setItemSubtype(I)Lnet/minecraft/ItemStack;"), require=2)
+    private ItemStack highway$brewResult(ItemStack stack, int value) {
+        var key = net.minecraft.core.component.DataComponents.POTION_CONTENTS;
+        var contents = stack.get(key);
+        if (!stack.hasNonDefault(key) && contents.isBase(stack.getItemSubtype())) return stack.setItemSubtype(value);
+        var brewed = new net.minecraft.world.item.component.PotionContents(java.util.Optional.of(value),
+                contents.customColor(), contents.customEffects());
+        stack.applyComponents(net.minecraft.core.component.DataComponentPatch.builder()
+                .set(net.minecraft.core.component.MiteDataComponents.SUBTYPE, value).set(key, brewed).build());
+        return stack;
+    }
 }

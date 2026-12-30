@@ -10,4 +10,8 @@ public interface SingleComponentItemPredicate<T> extends DataComponentPredicate 
         T value = components.get(componentType());
         return value != null && matches(value);
     }
+
+    @Override default boolean covers(DataComponentType<?> component) {
+        return component == componentType();
+    }
 }

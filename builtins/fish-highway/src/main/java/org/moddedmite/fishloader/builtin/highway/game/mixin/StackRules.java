@@ -58,24 +58,39 @@ abstract class StackRules {
         if (block==null || meta<0 || meta>15) return original.call(block,meta);
         if (RuleScopes.TOOL.isBound()) {
             var active = RuleScopes.TOOL.get();
-            if (active.tool()==(Object)this && active.state().getBlock()==block) return original.call(block,meta);
+            if (active.tool()==(Object)this && active.state().getBlock()==block && active.state().getMetadata()==meta)
+                return active.strength(original.call(block,meta));
         }
         var context=RuleScopes.harvest((ItemStack)(Object)this,block,meta,null,null,null);
-        return ScopedValue.where(RuleScopes.TOOL,context).call(() -> original.call(block,meta));
+        return ScopedValue.where(RuleScopes.TOOL,context).call(() -> context.strength(original.call(block,meta)));
     }
 
     @com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod(method="onItemUseFinish")
     private void highway$use(World level,EntityPlayer player,
             com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> original) {
         var stack=(ItemStack)(Object)this;
-        if (!stack.isIngestable() && !stack.has(USE_REMAINDER)) { original.call(level,player); return; }
-        var meal=new RuleScopes.Meal(stack.copy(),player);
-        ScopedValue.where(RuleScopes.MEAL,meal).run(() -> {
-            if (!level.isRemote && stack.has(FOOD) && !(stack.getItem() instanceof ItemFood)
-                    && (!(stack.getItem() instanceof ItemBlock) || !stack.getItem().isIngestable(stack)))
-                player.addFoodValue(stack.getItem());
-            original.call(level,player);
+        if (level.isRemote || player.getHeldItemStack() != stack || stack.stackSize <= 0) return;
+        if (nativeValues(stack).has(CONSUMABLE) && !stack.has(CONSUMABLE)) return;
+        org.moddedmite.fishloader.builtin.highway.game.item.ItemUse.run(player, stack, true, () -> {
+            if (!stack.isIngestable()) {
+                original.call(level, player);
+                return true;
+            }
+            var meal = new RuleScopes.Meal(stack.copy(), player);
+            ScopedValue.where(RuleScopes.MEAL, meal).run(() -> {
+                original.call(level, player);
+                // Milk and some modded vessels call FoodStats directly.
+                if (!meal.applied() && meal.stack().has(FOOD)) player.addFoodValue(meal.stack().getItem());
+            });
+            return true;
         });
+    }
+
+    @com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod(method="onPlayerStoppedUsing")
+    private void highway$release(World level, EntityPlayer player, int remaining,
+            com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> original) {
+        org.moddedmite.fishloader.builtin.highway.game.item.ItemUse.release(player, (ItemStack)(Object)this, remaining,
+                () -> original.call(level, player, remaining));
     }
 
     @Inject(method="getNutrition",at=@At("HEAD"),cancellable=true)
@@ -144,7 +159,6 @@ abstract class StackRules {
         if (use != null && use.equals(nativeValues(stack).get(CONSUMABLE))) return;
         if (use != null) ci.setReturnValue(use.ticks());
         else if (nativeValues(stack).has(CONSUMABLE)) ci.setReturnValue(0);
-        else if (stack.has(FOOD)) ci.setReturnValue(32);
     }
 
     @Inject(method="getItemInUseAction", at=@At("HEAD"), cancellable=true)
@@ -155,7 +169,6 @@ abstract class StackRules {
         if (use == null && stack.has(BLOCKS_ATTACKS)) { ci.setReturnValue(EnumItemInUseAction.BLOCK); return; }
         if (use != null) ci.setReturnValue(use.drink() ? EnumItemInUseAction.DRINK : EnumItemInUseAction.EAT);
         else if (nativeValues(stack).has(CONSUMABLE)) ci.setReturnValue(null);
-        else if (stack.has(FOOD)) ci.setReturnValue(EnumItemInUseAction.EAT);
     }
 
     @Inject(method="isIngestable", at=@At("HEAD"), cancellable=true)
@@ -164,7 +177,7 @@ abstract class StackRules {
         var base = nativeValues(stack).get(CONSUMABLE);
         if (base != null && base.equals(stack.get(CONSUMABLE))) return;
         if (base != null) ci.setReturnValue(stack.has(CONSUMABLE));
-        else if (stack.has(CONSUMABLE) || stack.has(FOOD)) ci.setReturnValue(true);
+        else if (stack.has(CONSUMABLE)) ci.setReturnValue(true);
     }
 
     @Inject(method="isAlwaysEdible", at=@At("HEAD"), cancellable=true)
@@ -172,7 +185,6 @@ abstract class StackRules {
         var stack = (ItemStack)(Object)this;
         var food = stack.get(FOOD);
         if (food != null) ci.setReturnValue(food.alwaysEat());
-        else if (nativeValues(stack).has(FOOD)) ci.setReturnValue(false);
-        else if (stack.has(CONSUMABLE) && !stack.getItem().isIngestable(stack)) ci.setReturnValue(true);
+        else if (stack.has(CONSUMABLE)) ci.setReturnValue(true);
     }
 }

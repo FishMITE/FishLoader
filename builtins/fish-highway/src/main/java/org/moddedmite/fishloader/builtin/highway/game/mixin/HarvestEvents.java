@@ -1,6 +1,8 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin;
 
 import net.minecraft.*;
+import net.minecraft.world.item.crafting.MiteRules;
+import org.moddedmite.fishloader.builtin.highway.game.crafting.RuleScopes;
 import org.moddedmite.fishloader.builtin.highway.game.item.WorldComponents;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import org.moddedmite.fishloader.builtin.highway.game.network.StateChanges;
@@ -33,6 +35,7 @@ public abstract class HarvestEvents {
     private boolean highway$remove(ItemInWorldManager manager, int x, int y, int z,
             com.llamalad7.mixinextras.injector.wrapoperation.Operation<Boolean> original,
             @com.llamalad7.mixinextras.sugar.Local(index=6) boolean harvest) {
+        if (!thisPlayerMP.isCurrentToolAdventureModeExempt(x,y,z)) return false;
         boolean previous = highway$willHarvest;
         highway$willHarvest = harvest && !manager.isCreative();
         try {
@@ -70,16 +73,17 @@ public abstract class HarvestEvents {
     @Shadow public ServerPlayer thisPlayerMP;
     @Shadow public World theWorld;
 
+    // Native adventure mode can return before the BreakBlockEvent injection point.
+    @Inject(method="tryHarvestBlock", at=@At("HEAD"), cancellable=true)
+    private void highway$permission(int x, int y, int z, CallbackInfoReturnable<Boolean> ci) {
+        if (thisPlayerMP.isCurrentToolAdventureModeExempt(x,y,z)) return;
+        if (thisPlayerMP.playerNetServerHandler != null) StateChanges.correct(thisPlayerMP,theWorld,x,y,z);
+        ci.setReturnValue(false);
+    }
+
     @Inject(method="tryHarvestBlock", at=@At(value="NEW", target="net/minecraft/BlockBreakInfo", ordinal=0),
             cancellable=true)
     private void fish$break(int x, int y, int z, CallbackInfoReturnable<Boolean> ci, @Share("fishOriginal") LocalRef<BlockState> state) {
-        var held = thisPlayerMP.getHeldItemStack();
-        if (!thisPlayerMP.capabilities.allowEdit && held != null && held.has(net.minecraft.core.component.DataComponents.CAN_BREAK)
-                && !thisPlayerMP.isCurrentToolAdventureModeExempt(x,y,z)) {
-            StateChanges.correct(thisPlayerMP, theWorld, x,y,z);
-            ci.setReturnValue(false);
-            return;
-        }
         state.set(Highway.getBlockState(theWorld,x,y,z));
         var event = EVENT_BUS.post(new BreakBlockEvent(theWorld, new BlockPos(x,y,z),
                 state.get(), thisPlayerMP));
@@ -98,5 +102,19 @@ public abstract class HarvestEvents {
         } finally {
             harvest.finish(theWorld, x,y,z);
         }
+    }
+
+    // A subclass can implement onBlockDestroyed without delegating to Item.
+    @com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method="tryHarvestBlock",
+            at=@At(value="INVOKE", target="Lnet/minecraft/Item;onBlockDestroyed(Lnet/minecraft/BlockBreakInfo;)Z"))
+    private boolean highway$destroy(Item item, BlockBreakInfo info,
+            com.llamalad7.mixinextras.injector.wrapoperation.Operation<Boolean> original) {
+        var stack = info.getHarvesterItemStack();
+        if (stack == null || stack.getItem() != item || item instanceof ItemTool
+                || !stack.has(net.minecraft.core.component.DataComponents.TOOL)) return original.call(item, info);
+        int count = stack.stackSize, damage = stack.getItemDamage();
+        boolean used = ScopedValue.where(RuleScopes.DESTROYING, info).call(() -> original.call(item, info));
+        if (stack != thisPlayerMP.getHeldItemStack() || count != stack.stackSize || damage != stack.getItemDamage()) return used;
+        return MiteRules.wearTool(stack, info) || used;
     }
 }

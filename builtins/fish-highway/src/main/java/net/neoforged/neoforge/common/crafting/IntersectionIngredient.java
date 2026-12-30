@@ -15,7 +15,9 @@ public record IntersectionIngredient(List<Ingredient> children) implements ICust
         children = List.copyOf(children);
         if (children.isEmpty()) throw new IllegalArgumentException("Empty children");
     }
-    public static final IngredientType<IntersectionIngredient> TYPE = new IngredientType<>(CODEC);
+    public static final IngredientType<IntersectionIngredient> TYPE = new IngredientType<>(CODEC,
+            net.minecraft.network.codec.ByteBufCodecs.list(Ingredient.STREAM_CODEC, 65535)
+                    .map(IntersectionIngredient::new, IntersectionIngredient::children));
     public IngredientType<IntersectionIngredient> getType() { return TYPE; }
     public static Ingredient of(Ingredient... values) { return of(List.of(values)); }
     public static Ingredient of(List<Ingredient> values) {

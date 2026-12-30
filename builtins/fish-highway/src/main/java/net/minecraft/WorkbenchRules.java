@@ -1,6 +1,7 @@
 package net.minecraft;
 
 import net.minecraft.world.level.block.WorkbenchBlock;
+import net.minecraft.world.item.crafting.MiteRules;
 
 public final class WorkbenchRules {
     private WorkbenchRules() {}
@@ -18,16 +19,25 @@ public final class WorkbenchRules {
     }
 
     public static boolean allows(Container menu, IRecipe recipe) {
-        Material required = recipe==null ? null : recipe.getMaterialToCheckToolBenchHardnessAgainst();
+        if (menu instanceof MITEContainerCrafting crafting && menu.getSlot(0).getStack() != null)
+            return allows(new MiteRules.Craft(crafting.player,menu,crafting.current_crafting_result,menu.getSlot(0).getStack()), recipe);
+        return meetsRequirement(menu, recipe == null ? null : recipe.getMaterialToCheckToolBenchHardnessAgainst());
+    }
+
+    private static boolean meetsRequirement(Container menu, Material required) {
         boolean allowed=required==null || !(menu instanceof ContainerPlayer);
         if (menu instanceof ContainerWorkbench bench) {
             var custom=custom(menu);
             allowed=meets(custom==null ? BlockWorkbench.getToolMaterial(bench.getBlockMetadata())
                     : custom.tier().material(),required);
         }
-        if (!(menu instanceof MITEContainerCrafting crafting) || menu.getSlot(0).getStack()==null) return allowed;
-        var output=menu.getSlot(0).getStack();
-        var context=new net.minecraft.world.item.crafting.MiteRules.Craft(crafting.player,menu,crafting.current_crafting_result,output);
+        return allowed;
+    }
+
+    public static boolean allows(MiteRules.Craft context, IRecipe recipe) {
+        var required = recipe == null ? null : recipe.getMaterialToCheckToolBenchHardnessAgainst();
+        boolean allowed = meetsRequirement(context.menu(), required);
+        var output = context.output();
         if (context.bench() instanceof net.neoforged.neoforge.common.extensions.IBlockExtension bench)
             allowed=bench.acceptsCraft(context,required,allowed);
         return net.minecraft.world.item.crafting.MiteRules.item(output).meetsWorkbenchRequirement(context,required,allowed);

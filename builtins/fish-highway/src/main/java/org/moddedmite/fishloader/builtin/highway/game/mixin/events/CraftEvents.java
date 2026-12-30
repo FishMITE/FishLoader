@@ -36,15 +36,20 @@ public abstract class CraftEvents {
     }
 
     @Redirect(method="onPickupFromSlot", at=@At(value="INVOKE", target="Lnet/minecraft/Item;hasContainerItem()Z"))
-    private boolean highway$remainder(Item item, @Local(index=5) int index,
-            @Share("leftovers") LocalRef<ItemStack[]> leftovers) {
-        // Workbench dismantling uses R196's dedicated inventory-or-drop path.
-        return item.itemID != Block.workbench.blockID && leftovers.get()[index] != null;
-    }
-
-    @Redirect(method="onPickupFromSlot", at=@At(value="NEW", target="(Lnet/minecraft/Item;)Lnet/minecraft/ItemStack;"))
-    private ItemStack highway$container(Item item, @Local(index=5) int index,
-            @Share("leftovers") LocalRef<ItemStack[]> leftovers) {
-        return leftovers.get()[index];
+    private boolean highway$remainder(Item item, @Local(index=5) int index, @Local(index=6) ItemStack input,
+            @Local(argsOnly=true) EntityPlayer player, @Share("leftovers") LocalRef<ItemStack[]> leftovers) {
+        // The plan already decided whether this recipe returns a container. R196's later
+        // class comparison would discard unrelated mod items and the original signed book.
+        if (item.itemID == Block.workbench.blockID) return false;
+        var remainder = leftovers.get()[index];
+        if (remainder == null) return false;
+        if (item.doesContainerItemLeaveCraftingGrid(input)) player.inventory.addItemStackToInventory(remainder);
+        if (remainder.stackSize > 0) {
+            if (craftMatrix.getStackInSlot(index) == null && remainder.stackSize <= craftMatrix.getInventoryStackLimit()
+                    && remainder.stackSize <= remainder.getMaxStackSize())
+                craftMatrix.setInventorySlotContents(index, remainder);
+            else player.dropPlayerItem(remainder);
+        }
+        return false;
     }
 }

@@ -52,7 +52,20 @@ public abstract class FurnaceProgressMixin extends Container {
     @Redirect(method="transferStackInSlot",at=@At(value="INVOKE",
             target="Lnet/minecraft/FurnaceRecipes;getSmeltingResult(Lnet/minecraft/ItemStack;I)Lnet/minecraft/ItemStack;"))
     private net.minecraft.ItemStack highway$shift(net.minecraft.FurnaceRecipes recipes,net.minecraft.ItemStack input,int heat) {
-        return net.minecraft.world.item.crafting.MiteRules.accepts(input,furnace.hasWorldObj()?furnace.getFurnaceBlock():null)
+        return net.minecraft.world.item.crafting.MiteRules.acceptsInput(input,furnace.hasWorldObj()?furnace.getFurnaceBlock():null)
                 ? recipes.getSmeltingResult(input,heat) : null;
+    }
+
+    @Redirect(method="transferStackInSlot", at=@At(value="INVOKE",
+            target="Lnet/minecraft/ContainerFurnace;canPlayerAddItemToSmelt(Lnet/minecraft/Item;)Z"))
+    private boolean highway$skill(ContainerFurnace menu, net.minecraft.Item item,
+            @com.llamalad7.mixinextras.sugar.Local(index=5) net.minecraft.ItemStack input) {
+        return net.minecraft.world.item.crafting.MiteRules.canAddToFurnace(menu.player, input);
+    }
+
+    @Redirect(method="transferStackInSlot", at=@At(value="INVOKE",
+            target="Lnet/minecraft/TileEntityFurnace;isItemFuel(Lnet/minecraft/ItemStack;)Z"))
+    private boolean highway$fuel(TileEntityFurnace tile, net.minecraft.ItemStack stack) {
+        return getSlot(1).isItemValid(stack);
     }
 }

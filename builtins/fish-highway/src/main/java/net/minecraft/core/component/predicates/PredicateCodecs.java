@@ -1,10 +1,13 @@
 package net.minecraft.core.component.predicates;
 
 import com.mojang.datafixers.util.Pair;
+import com.mojang.datafixers.kinds.App;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.util.function.Function;
 import com.mojang.serialization.*;
 import java.util.*;
 
-final class PredicateCodecs {
+public final class PredicateCodecs {
     private PredicateCodecs() {}
 
     static <T extends Enum<T>> Codec<T> enumeration(Class<T> type) {
@@ -13,6 +16,11 @@ final class PredicateCodecs {
                 if (value.name().equalsIgnoreCase(name)) return DataResult.success(value);
             return DataResult.error(() -> "Unknown " + type.getSimpleName() + ": " + name);
         }, value -> value.name().toLowerCase(Locale.ROOT));
+    }
+
+    public static <T> Codec<T> record(Function<RecordCodecBuilder.Instance<T>,
+            ? extends App<RecordCodecBuilder.Mu<T>, T>> builder) {
+        return fields(RecordCodecBuilder.mapCodec(builder));
     }
 
     // Ignoring a misspelled optional field would silently turn a restriction into a wildcard.

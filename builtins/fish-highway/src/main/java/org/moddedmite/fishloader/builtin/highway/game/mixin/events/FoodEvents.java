@@ -69,6 +69,14 @@ public abstract class FoodEvents {
         return food==null ? item.getInsulinResponse() : food.insulin();
     }
 
+    @Inject(method="addFoodValue", at=@At("HEAD"), cancellable=true)
+    private void highway$beginMeal(Item item, CallbackInfo ci) {
+        if (RuleScopes.meal(item, player) == null) return;
+        var meal = RuleScopes.MEAL.get();
+        if (meal.applied()) ci.cancel();
+        else meal.markApplied();
+    }
+
     @Inject(method="addFoodValue",at=@At("RETURN"))
     private void highway$consumed(Item item,CallbackInfo ci) {
         if (player instanceof ServerPlayer && RuleScopes.meal(item,player)!=null)

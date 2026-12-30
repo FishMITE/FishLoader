@@ -2,6 +2,9 @@ package org.moddedmite.fishloader.builtin.highway.game.network;
 
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.Entity;
+import net.minecraft.core.component.DataComponents;
+import net.neoforged.neoforge.event.ModifyDefaultComponentsEvent;
+import static net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE;
 import org.moddedmite.fishloader.builtin.highway.game.item.BlockItemState;
 import net.minecraft.world.level.block.state.BlockStateAccess;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -90,7 +93,17 @@ public final class RegistryLayout {
         }
         items = table(hash, itemIds);
         for (int slot : items) {
-            byte[] defaults = ComponentNetwork.defaults(net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.defaultsFor(ITEM.byId(slot)));
+            var item = ITEM.byId(slot);
+            // Equal subtype-zero values may follow different rules on other subtypes.
+            var fixed = new TreeSet<String>();
+            if (!(item instanceof ItemMap) && (item.getHasSubtypes() || item instanceof net.minecraft.ItemPotion)) {
+                for (var type : DataComponents.VARIANT_COMPONENTS)
+                    if (!ModifyDefaultComponentsEvent.inheritsVariant(item, type))
+                        fixed.add(DATA_COMPONENT_TYPE.getKey(type).toString());
+            }
+            number(hash, fixed.size());
+            for (var key : fixed) text(hash, key);
+            byte[] defaults = ComponentNetwork.defaults(ModifyDefaultComponentsEvent.defaultsFor(item));
             number(hash, defaults.length);
             hash.update(defaults);
         }
@@ -152,7 +165,10 @@ public final class RegistryLayout {
         var components = net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE;
         var synchronizedNames = new TreeSet<String>();
         for (var type : components) {
-            if (type.streamCodec() != null) synchronizedNames.add(components.getKey(type).toString());
+            if (type.streamCodec() != null) {
+                String key = components.getKey(type).toString();
+                synchronizedNames.add(type.syncToTracking() ? key + "#tracking" : key);
+            }
         }
         number(hash, synchronizedNames.size());
         names(hash, synchronizedNames);

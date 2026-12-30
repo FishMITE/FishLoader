@@ -104,6 +104,14 @@ public interface IItemExtension {
         return false;
     }
 
+    /** Called on the server after the use tick event and before the countdown. */
+    default void onUseTick(World level, EntityLivingBase user, ItemStack stack, int remaining) {}
+
+    /** Return true for a successful release that neither consumes a unit nor fires a native arrow. */
+    default boolean didReleaseUsing(ItemStack before, ItemStack current, EntityPlayer player, int remaining) {
+        return false;
+    }
+
     default void onStopUsing(ItemStack stack, EntityLivingBase entity, int remaining) {
     }
 
@@ -154,7 +162,8 @@ public interface IItemExtension {
     default int getMaxStackSize(ItemStack stack) {
         Item item = (Item)this;
         Integer limit = stack.get(MAX_STACK_SIZE);
-        if (limit != null && (limit != item.getItemStackLimit(0, 0) || stack.getComponentsPatch().get(MAX_STACK_SIZE) != null))
+        if (limit != null && (stack.hasNonDefault(MAX_STACK_SIZE)
+                || !net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.inheritsVariant(item, MAX_STACK_SIZE)))
             return limit;
         return item.getItemStackLimit(stack.getItemSubtype(), stack.getItemDamage());
     }
@@ -206,7 +215,10 @@ public interface IItemExtension {
     }
     default int getRepairCost(ItemStack stack) {
         Integer cost = stack.get(REPAIR_COST);
-        return cost != null ? cost : ((Item)this).getRepairCost();
+        if (this instanceof ItemArmor armor && armor.isChainMail())
+            return getChainRepairCost(stack, armor.getRepairCost(false));
+        if (cost != null) return cost;
+        return components().has(REPAIR_COST) ? 0 : ((Item)this).getRepairCost();
     }
     default Item getRepairItem(ItemStack stack) { return ((Item)this).getRepairItem(); }
     default Material getMaterialForRepairs(ItemStack stack) {

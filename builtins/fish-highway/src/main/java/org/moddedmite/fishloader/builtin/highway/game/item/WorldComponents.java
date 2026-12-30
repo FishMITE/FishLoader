@@ -24,8 +24,11 @@ public final class WorldComponents {
     private final PatchedDataComponentMap values;
     private boolean importing;
     private DataComponentMap sent = DataComponentMap.EMPTY;
+    private boolean observed;
     private final Set<DataComponentType<?>> implicit = new HashSet<>();
-    private final Set<DataComponentType<?>> removed = new HashSet<>();
+    // Retain the identity of transferred values so removing one after placement
+    // suppresses the item's default when the block is picked up again.
+    private final Set<DataComponentType<?>> transferred = new HashSet<>();
     private boolean portable;
     private ItemContainerContents previous;
     private boolean inventoryMatches(IInventory inv) {
@@ -149,8 +152,8 @@ public final class WorldComponents {
         } finally { importing = false; }
     }
 
-    public PatchedDataComponentMap mutable() {
-        if (importing) return values;
+    private void refreshImplicit() {
+        if (importing) return;
         importing = true;
         try {
             var builder = DataComponentMap.builder();
@@ -166,6 +169,11 @@ public final class WorldComponents {
                     values.applyPatch(DataComponentPatch.builder().set(entry).build());
             }
         } finally { importing = false; }
+    }
+
+    public PatchedDataComponentMap mutable() {
+        if (importing) return values;
+        refreshImplicit();
         if (!(owner instanceof TileEntity) || !(owner instanceof IInventory inv)) return values;
         importing = true;
         try {
@@ -195,6 +203,7 @@ public final class WorldComponents {
 
     public void save(NBTTagCompound root) {
         var tag = new NBTTagCompound();
+        refreshImplicit();
         var patch = values.asPatch();
         if (owner instanceof IInventory && owner instanceof TileEntity) patch = patch.without(CONTAINER);
         if (owner instanceof RandomizableContainer) patch = patch.without(CONTAINER_LOOT);
@@ -203,10 +212,11 @@ public final class WorldComponents {
         if (owner instanceof TileEntitySign) patch = patch.without(BLOCK_ENTITY_DATA);
         for (var type : implicit) patch = patch.without(type);
         var changes = DataComponentPatch.builder();
-        for (var type : removed) if (!values.has(type)) changes.remove(type);
+        for (var type : transferred) if (!values.has(type)) changes.remove(type);
         for (var type : patch.entrySet()) changes.set(values.getTyped(type.getKey()));
         ComponentSerialization.write(tag, changes.build());
         if (portable) tag.setBoolean("portable", true);
+        if (transferred.contains(CUSTOM_NAME) && values.has(CUSTOM_NAME)) tag.setBoolean("named", true);
         if (tag.hasNoTags()) root.removeTag(KEY);
         else root.setCompoundTag(KEY, tag);
     }
@@ -220,16 +230,22 @@ public final class WorldComponents {
             portable = tag.getBoolean("portable");
             var patch = ComponentSerialization.read(tag);
             for (var entry : patch.entrySet()) if (!allowed(entry.getKey())) patch = patch.without(entry.getKey());
-            removed.clear();
+            transferred.clear();
             implicit.clear();
-            for (var entry : patch.entrySet()) if (entry.getValue().isEmpty()) removed.add(entry.getKey());
+            if (owner instanceof TileEntity) {
+                for (var type : patch.keySet()) if (transferable(type)) transferred.add(type);
+                if (tag.getBoolean("named")) transferred.add(CUSTOM_NAME);
+            }
             values.restorePatch(owner instanceof IInventory && owner instanceof TileEntity ? patch.without(CONTAINER) : patch);
-            sent = tracked();
         } finally { importing = false; }
+        if (observed) {
+            World level = owner instanceof Entity e ? e.worldObj : ((TileEntity)owner).getWorldObj();
+            if (level instanceof WorldServer) Placement.afterCommit(level, this::syncImplicitComponents);
+        }
     }
 
     public static boolean accepts(Block block, World world, ItemStack stack) {
-        if (!stack.has(CONTAINER) && !stack.has(CONTAINER_LOOT)) return true;
+        if (!stack.has(CONTAINER) && !stack.has(CONTAINER_LOOT) && !stack.has(BLOCK_ENTITY_DATA)) return true;
         if (!(block instanceof ITileEntityProvider provider)) return false;
         var tile = provider.createNewTileEntity(world);
         if (tile == null || stack.has(CONTAINER_LOOT) && !(tile instanceof RandomizableContainer)) return false;
@@ -244,27 +260,43 @@ public final class WorldComponents {
         }
     }
 
+    private static boolean transferable(DataComponentType<?> type) {
+        return type.transfersToBlock() && type != BLOCK_ENTITY_DATA && type != BLOCK_STATE
+                && type != MiteDataComponents.SUBTYPE && type != MAP_ID;
+    }
+
     public static void place(TileEntity tile, ItemStack stack) {
         var target = ((Carrier)tile).highway$worldComponents();
-        var removals = new HashSet<DataComponentType<?>>();
+        var transferred = new HashSet<DataComponentType<?>>();
         var patch = DataComponentPatch.builder();
-        for (var entry : stack.getComponentsPatch().entrySet()) {
-            var type = entry.getKey();
-            if (!type.transfersToBlock() || type == BLOCK_ENTITY_DATA || type == BLOCK_STATE) continue;
+        var effective = stack.getComponents();
+        var nativeDefaults = net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.nativeValues(stack);
+        var explicit = stack.getComponentsPatch();
+        // Include mod-provided defaults without turning R196 item properties into tile data.
+        for (var entry : effective) {
+            var type = entry.type();
+            if (!transferable(type) || type == CONTAINER || type == CONTAINER_LOOT) continue;
+            if (!explicit.isPatched(type) && Objects.equals(nativeDefaults.get(type), entry.value())) continue;
             if (!target.allowed(type)) throw new IllegalArgumentException("Component denied on placement " + type);
-            if (entry.getValue().isEmpty()) {
-                removals.add(type);
-                if (type != CONTAINER) patch.remove(type);
-            } else if (type != CONTAINER) patch.set(stack.getComponents().getTyped(type));
+            transferred.add(type);
+            patch.set(entry);
+        }
+        for (var entry : explicit.entrySet()) {
+            var type = entry.getKey();
+            if (!transferable(type) || entry.getValue().isPresent()) continue;
+            if (!target.allowed(type)) throw new IllegalArgumentException("Component denied on placement " + type);
+            transferred.add(type);
+            if (type != CONTAINER) patch.remove(type);
         }
         if (stack.has(CONTAINER_LOOT)) patch.remove(CONTAINER).set(CONTAINER_LOOT, stack.get(CONTAINER_LOOT));
         if (stack.has(CONTAINER)) {
             patch.remove(CONTAINER_LOOT);
             patch.set(CONTAINER, stack.get(CONTAINER));
         }
-        target.mutable().applyPatch(patch.build());
-        target.removed.clear();
-        target.removed.addAll(removals);
+        var changes = patch.build();
+        if (!changes.isEmpty()) target.mutable().applyPatch(changes);
+        target.transferred.clear();
+        target.transferred.addAll(transferred);
         if (stack.has(CONTAINER)) target.portable = true;
     }
 
@@ -357,14 +389,17 @@ public final class WorldComponents {
     }
 
     public void snapshot(ServerPlayer player) {
-        mutable();
-        var patch = difference(DataComponentMap.EMPTY, tracked());
-        AttachmentNetwork.components(owner, player, patch);
+        // A new observer must not consume an implicit change owed to existing observers.
+        refreshImplicit();
+        if (observed) publish();
+        else sent = tracked();
+        AttachmentNetwork.components(owner, player, difference(DataComponentMap.EMPTY, sent));
+        observed = true;
     }
 
     public void syncImplicitComponents() {
         if (importing) return;
-        mutable();
+        refreshImplicit();
         World level = owner instanceof Entity e ? e.worldObj : ((TileEntity)owner).getWorldObj();
         if (level instanceof WorldServer) Placement.afterCommit(level, this::publish);
     }
@@ -374,11 +409,12 @@ public final class WorldComponents {
         var patch = difference(sent, next);
         if (!patch.isEmpty()) AttachmentNetwork.components(owner, null, patch);
         sent = next;
+        observed = true;
     }
 
     public void receive(DataComponentPatch patch, boolean initial) throws java.io.IOException {
-        for (var type : patch.entrySet()) if (!type.getKey().syncToTracking())
-            throw new java.io.IOException("Untracked component");
+        for (var type : patch.keySet()) if (!type.syncToTracking() || !allowed(type))
+            throw new java.io.IOException("Untracked or denied component");
         mutable();
         if (initial) {
             var update = DataComponentPatch.builder();
@@ -386,7 +422,10 @@ public final class WorldComponents {
             for (var change : patch.entrySet()) merge(update, change.getKey(), patch);
             patch = update.build();
         }
-        if (!patch.isEmpty()) values.applyPatch(patch);
+        if (!patch.isEmpty()) {
+            try { values.applyPatch(patch); }
+            catch (IllegalArgumentException ex) { throw new java.io.IOException("Invalid world components", ex); }
+        }
     }
 
     private static <T> void merge(DataComponentPatch.Builder update, DataComponentType<T> type, DataComponentPatch patch) {
@@ -410,11 +449,11 @@ public final class WorldComponents {
 
     private void transfer(ItemStack copy, boolean includeInventory) {
         var patch = DataComponentPatch.builder();
-        for (var type : removed) if (type.transfersToBlock()) patch.remove(type);
-        for (var entry : mutable()) {
+        var current = mutable();
+        for (var type : transferred) if (transferable(type) && !current.has(type)) patch.remove(type);
+        for (var entry : current) {
             var type = entry.type();
-            if (!type.transfersToBlock() || type == BLOCK_STATE
-                    || type == BLOCK_ENTITY_DATA && !(owner instanceof TileEntitySign)) continue;
+            if (!transferable(type) && !(type == BLOCK_ENTITY_DATA && owner instanceof TileEntitySign)) continue;
             if (!includeInventory && (type == CONTAINER || type == CONTAINER_LOOT)) continue;
             patch.set(entry);
         }

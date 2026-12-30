@@ -14,7 +14,7 @@ abstract class EquipmentPosition {
     private static void highway$slot(ItemStack stack, CallbackInfoReturnable<Integer> ci) {
         var slot = stack.get(DataComponents.EQUIPPABLE);
         if (slot != null) ci.setReturnValue(slot.slot().index());
-        else if (stack.getItem() instanceof ItemArmor && stack.has(DataComponents.MAX_STACK_SIZE))
+        else if (highway$nativeEquipment(stack))
             ci.setReturnValue(0);
     }
 
@@ -25,6 +25,23 @@ abstract class EquipmentPosition {
         if (equipment != null) ci.setReturnValue(equipment.slot().index() > 0
                 && ((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)stack)
                         .canEquip(equipment.slot(), (EntityLiving)(Object)this));
-        else if (stack.getItem() instanceof ItemArmor && stack.has(DataComponents.MAX_STACK_SIZE)) ci.setReturnValue(false);
+        else if (highway$nativeEquipment(stack)) ci.setReturnValue(false);
+    }
+
+    // R196 skips canWearItem for tools and bows.
+    @Redirect(method="tryPickUpItems", at=@At(value="INVOKE",
+            target="Lnet/minecraft/EntityLiving;getEquipmentPosition(Lnet/minecraft/ItemStack;)I"))
+    private int highway$pickupSlot(ItemStack stack) {
+        var equipment = stack.get(DataComponents.EQUIPPABLE);
+        var mob = (EntityLiving)(Object)this;
+        if (equipment != null && (!equipment.allows(mob) || equipment.slot().index() > 0 && !mob.canWearItem(stack)))
+            return -1;
+        return EntityLiving.getEquipmentPosition(stack);
+    }
+
+    @org.spongepowered.asm.mixin.Unique
+    private static boolean highway$nativeEquipment(ItemStack stack) {
+        return stack.getItem() instanceof ItemArmor || stack.getItem() == net.minecraft.Item.skull
+                || stack.itemID == net.minecraft.Block.pumpkin.blockID;
     }
 }

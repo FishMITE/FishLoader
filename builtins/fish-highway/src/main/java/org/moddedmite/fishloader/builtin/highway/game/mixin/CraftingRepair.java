@@ -7,7 +7,6 @@ import net.minecraft.Item;
 import org.moddedmite.fishloader.builtin.highway.game.crafting.CraftingPacks;
 import org.moddedmite.fishloader.builtin.highway.game.crafting.NativeRecipes;
 import com.llamalad7.mixinextras.sugar.Local;
-import net.neoforged.neoforge.common.extensions.IItemStackExtension;
 import net.minecraft.core.component.MutableDataComponentHolder;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -42,9 +41,9 @@ abstract class CraftingRepair {
     }
 
     @Redirect(method="findMatchingRecipe", at=@At(value="INVOKE", target="Lnet/minecraft/Item;isRepairable()Z"))
-    private boolean highway$combine(Item item, @Local(index=5) ItemStack left, @Local(index=6) ItemStack right) {
-        return ((IItemStackExtension)(Object)left).isCombineRepairable()
-                && ((IItemStackExtension)(Object)right).isCombineRepairable();
+    private boolean highway$combine(Item item, @Local(index=5) ItemStack left, @Local(index=6) ItemStack right,
+                                    @Local(argsOnly=true) EntityPlayer player) {
+        return new MiteRules.Repair(left, right, player, null).combine();
     }
 
     @Inject(method="findMatchingRecipe", at=@At(value="INVOKE", target="Lnet/minecraft/Item;getRepairCost()I"), cancellable=true)
@@ -68,9 +67,8 @@ abstract class CraftingRepair {
     // Both crafting and anvil use this method. R196 assumes identical maximum durability.
     @Inject(method="getResultingDurabilityFromCombiningItems", at=@At("HEAD"), cancellable=true)
     private static void highway$durability(ItemStack left, ItemStack right, CallbackInfoReturnable<Integer> ci) {
-        int capacity = right.getMaxDamage();
-        if (capacity != left.getMaxDamage())
-            ci.setReturnValue(Math.max(0, left.getItemDamage() - Math.max(0, capacity - right.getItemDamage())));
+        int remaining = Math.max(0, right.getMaxDamage() - right.getItemDamage());
+        ci.setReturnValue(Math.max(0, left.getItemDamage() - remaining));
     }
 
     @com.llamalad7.mixinextras.injector.ModifyExpressionValue(method="findMatchingRecipe",

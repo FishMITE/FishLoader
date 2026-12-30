@@ -1,7 +1,7 @@
 package net.minecraft.advancements.criterion;
 
+import net.minecraft.core.component.predicates.PredicateCodecs;
 import com.mojang.serialization.Codec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
 import net.minecraft.Entity;
 import net.minecraft.EntityLivingBase;
@@ -14,7 +14,7 @@ public record MobEffectsPredicate(Map<Identifier, MobEffectInstancePredicate> ef
                                              Optional<Boolean> ambient, Optional<Boolean> visible) {
         public static final MobEffectInstancePredicate ANY =
                 new MobEffectInstancePredicate(MinMaxBounds.Ints.ANY, MinMaxBounds.Ints.ANY, Optional.empty(), Optional.empty());
-        public static final Codec<MobEffectInstancePredicate> CODEC = RecordCodecBuilder.create(i -> i.group(
+        public static final Codec<MobEffectInstancePredicate> CODEC = PredicateCodecs.record(i -> i.group(
                 MinMaxBounds.Ints.CODEC.optionalFieldOf("amplifier", MinMaxBounds.Ints.ANY).forGetter(MobEffectInstancePredicate::amplifier),
                 MinMaxBounds.Ints.CODEC.optionalFieldOf("duration", MinMaxBounds.Ints.ANY).forGetter(MobEffectInstancePredicate::duration),
                 Codec.BOOL.optionalFieldOf("ambient").forGetter(MobEffectInstancePredicate::ambient),

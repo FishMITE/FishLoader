@@ -24,9 +24,9 @@ public record SmeltingContext(ItemStack input, int heat, BlockFurnace furnace, I
 
     public SmeltingPlan evaluate(RecipeHolder<SmeltingRecipe> holder) {
         var recipe = holder.value();
-        if (!recipe.uses(input)) return SmeltingPlan.blocked(holder,SmeltingPlan.Status.NO_RECIPE);
+        if (input == null || !recipe.uses(input)) return SmeltingPlan.blocked(holder,SmeltingPlan.Status.NO_RECIPE);
         if (!MiteRules.accepts(input,furnace)) return SmeltingPlan.blocked(holder,SmeltingPlan.Status.WRONG_FURNACE);
-        if (heat < MiteRules.minimumHeat(input,recipe.definition().heatLevel()))
+        if (heat <= 0 || heat < MiteRules.minimumHeat(input,recipe.definition().heatLevel()))
             return SmeltingPlan.blocked(holder,SmeltingPlan.Status.TOO_COLD);
         if (furnace != null && heat > furnace.getMaxHeatLevel())
             return SmeltingPlan.blocked(holder,SmeltingPlan.Status.TOO_HOT);
@@ -38,10 +38,13 @@ public record SmeltingContext(ItemStack input, int heat, BlockFurnace furnace, I
         var result = recipe.assemble(stack);
         if (output != null && !ItemResource.of(result).matches(output))
             return SmeltingPlan.blocked(holder,SmeltingPlan.Status.INCOMPATIBLE);
-        int space = Math.min(limit,result.getMaxStackSize()) - (output == null ? 0 : output.stackSize);
+        int capacity = Math.min(limit, result.getMaxStackSize());
+        if (output != null) capacity = Math.min(capacity, output.getMaxStackSize());
+        int space = capacity - (output == null ? 0 : output.stackSize);
+        if (space <= 0) return SmeltingPlan.blocked(holder,SmeltingPlan.Status.FULL);
         if (recipe.isNative() && input.getItem()==net.minecraft.Item.clay && result.getItem()==net.minecraft.Item.brick)
             result.stackSize = cost = Math.min(cost,space);
-        if (space <= 0 || result.stackSize > space) return SmeltingPlan.blocked(holder,SmeltingPlan.Status.FULL);
+        if (result.stackSize <= 0 || result.stackSize > space) return SmeltingPlan.blocked(holder,SmeltingPlan.Status.FULL);
         return new SmeltingPlan(holder,SmeltingPlan.Status.READY,cost,result);
     }
 

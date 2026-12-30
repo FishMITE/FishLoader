@@ -26,4 +26,8 @@ public record ContainerPredicate(Optional<CollectionPredicate<ItemPredicate>> it
             if (value.getSlot(slot).amount() > 0) occupied.add(value.copyStackInSlot(slot));
         return items.get().test(occupied, (condition, stack) -> condition.test(stack, lookup));
     }
+
+    @Override public boolean covers(DataComponentType<?> component) {
+        return component == DataComponents.CONTAINER;
+    }
 }

@@ -74,8 +74,7 @@ final class WorldgenActions {
 
     private static boolean editable(ServerPlayer player,WorldServer world,int x,int y,int z) {
         return world.isWithinBlockBounds(x,y,z) && world.getPlayerManager().isPlayerWatchingChunk(player,x>>4,z>>4)
-                && Dimensions.getChunkNow(world,x>>4,z>>4)!=null && world.canMineBlock(player,x,y,z)
-                && player.canPlayerEdit(x,y,z,player.getHeldItemStack());
+                && Dimensions.getChunkNow(world,x>>4,z>>4)!=null && world.canMineBlock(player,x,y,z);
     }
 
     void handle(Action a,ServerPlayer player,WorldgenStream stream) {
@@ -110,7 +109,7 @@ final class WorldgenActions {
             player.onPlayerRightClickChecked(hit,filter,1,a.ctrl);
             return;
         }
-        if (manager.getGameType().isAdventure() && !player.isCurrentToolAdventureModeExempt(x,y,z)) return;
+        if (!player.isCurrentToolAdventureModeExempt(x,y,z)) return;
         int id=world.getBlockId(x,y,z), meta=world.getBlockMetadata(x,y,z);
         if (id==0) return;
         long tick=world.getTotalWorldTime();

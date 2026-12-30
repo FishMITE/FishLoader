@@ -33,4 +33,8 @@ public interface EnchantmentsPredicate extends DataComponentPredicate {
         public static final Codec<StoredEnchantments> CODEC = EnchantmentPredicate.CODEC.listOf(0, 256)
                 .xmap(StoredEnchantments::new, StoredEnchantments::enchantments);
     }
+
+    @Override default boolean covers(DataComponentType<?> component) {
+        return component == (this instanceof StoredEnchantments ? DataComponents.STORED_ENCHANTMENTS : DataComponents.ENCHANTMENTS);
+    }
 }

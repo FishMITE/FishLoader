@@ -1,5 +1,6 @@
 package net.minecraft.advancements.criterion;
 
+import net.minecraft.core.component.predicates.PredicateCodecs;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
@@ -50,7 +51,7 @@ public record EntityPredicate(
                         value -> value.orElse(DataComponentMatchers.ANY)).forGetter(Extra::components),
                 Codec.INT.optionalFieldOf("periodic_tick").forGetter(Extra::periodicTick)
         ).apply(e, Extra::new));
-        return RecordCodecBuilder.create(i -> i.group(
+        return PredicateCodecs.record(i -> i.group(
                 EntityTypePredicate.CODEC.optionalFieldOf("type").forGetter(EntityPredicate::entityType),
                 DistancePredicate.CODEC.optionalFieldOf("distance").forGetter(EntityPredicate::distanceToPlayer),
                 MovementPredicate.CODEC.optionalFieldOf("movement").forGetter(EntityPredicate::movement),

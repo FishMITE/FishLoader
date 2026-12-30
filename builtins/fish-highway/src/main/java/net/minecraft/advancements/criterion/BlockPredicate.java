@@ -1,7 +1,7 @@
 package net.minecraft.advancements.criterion;
 
+import net.minecraft.core.component.predicates.PredicateCodecs;
 import com.mojang.serialization.Codec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.Optional;
 import net.minecraft.TileEntity;
 import net.minecraft.World;
@@ -14,7 +14,7 @@ import org.moddedmite.fishloader.builtin.highway.game.Highway;
 /** Full 26.4 BlockPredicate: blocks, state properties, nbt, and components. */
 public record BlockPredicate(Optional<PredicateTargets> blocks, Optional<StatePropertiesPredicate> properties,
                              Optional<NbtPredicate> nbt, DataComponentMatchers components) {
-    public static final Codec<BlockPredicate> CODEC = RecordCodecBuilder.create(i -> i.group(
+    public static final Codec<BlockPredicate> CODEC = PredicateCodecs.record(i -> i.group(
             PredicateTargets.CODEC.optionalFieldOf("blocks").forGetter(BlockPredicate::blocks),
             StatePropertiesPredicate.CODEC.optionalFieldOf("state").forGetter(BlockPredicate::properties),
             NbtPredicate.CODEC.optionalFieldOf("nbt").forGetter(BlockPredicate::nbt),

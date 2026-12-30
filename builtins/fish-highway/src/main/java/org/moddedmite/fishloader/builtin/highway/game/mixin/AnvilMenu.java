@@ -191,8 +191,9 @@ public abstract class AnvilMenu implements AnvilWork {
 
     @Redirect(method="transferStackInSlot",at=@At(value="INVOKE",target="Lnet/minecraft/ItemStack;isRepairItem()Z"))
     private boolean fish$material(ItemStack item) {
-        return item.isRepairItem() || item.getItem() instanceof net.neoforged.neoforge.common.extensions.IItemExtension ext
-                && ext.isAnvilIngredient(item);
+        var menu = (ContainerRepair)(Object)this;
+        return menu.getSlot(1).isItemValid(item) && (inputSlots.getStackInSlot(0) != null
+                || item.isRepairItem() || MiteRules.item(item).isAnvilIngredient(item));
     }
 
     public void fish$done() {
@@ -205,10 +206,7 @@ public abstract class AnvilMenu implements AnvilWork {
             target="Lnet/minecraft/ItemStack;areItemStacksEqual(Lnet/minecraft/ItemStack;Lnet/minecraft/ItemStack;ZZZZ)Z"))
     private boolean highway$combine(ItemStack left, ItemStack right, boolean a, boolean b, boolean c, boolean d) {
         if (right==null || !ItemStack.areItemStacksEqual(left,right,a,b,c,d)) return false;
-        var context=highway$repair();
-        boolean allowed=((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)left).isCombineRepairable()
-                && ((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)right).isCombineRepairable();
-        return MiteRules.item(left).canCombineForRepair(context,allowed);
+        return highway$repair().combine();
     }
 
     @Redirect(method="isRepairing", at=@At(value="INVOKE", ordinal=0,
@@ -256,8 +254,11 @@ public abstract class AnvilMenu implements AnvilWork {
     private boolean highway$repairMaterial(boolean allowed) {
         var context=highway$repair();
         var base=context.base();
-        return context.ingredient()!=null && base.isItemDamaged() && base.hasRepairCost()
-                && MiteRules.item(base).isRepairMaterial(context,allowed);
+        if (context.ingredient() == null || !base.isItemDamaged() || !base.hasRepairCost()) return false;
+        // A non-native material never reached the block query in R196.
+        if (context.ingredient().getItem() != base.getRepairItem())
+            allowed = context.anvil().getIsRepairable(base, context.ingredient());
+        return context.material(allowed);
     }
 
     @com.llamalad7.mixinextras.injector.ModifyExpressionValue(method="isRepairing",
@@ -272,7 +273,7 @@ public abstract class AnvilMenu implements AnvilWork {
     @Redirect(method="updateRepairOutput",at=@At(value="INVOKE",target="Lnet/minecraft/ItemArmor;getRepairCost(Z)I"))
     private int highway$chain(ItemArmor armor,boolean flag) {
         var stack=inputSlots.getStackInSlot(0);
-        return Math.max(1,MiteRules.item(stack).getChainRepairCost(stack,armor.getRepairCost(flag)));
+        return Math.max(1,stack.getRepairCost());
     }
 
     @com.llamalad7.mixinextras.injector.ModifyExpressionValue(method="isRepairing",

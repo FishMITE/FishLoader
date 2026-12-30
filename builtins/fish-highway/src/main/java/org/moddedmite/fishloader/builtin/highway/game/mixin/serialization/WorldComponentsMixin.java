@@ -21,6 +21,7 @@ abstract class WorldComponentsMixin implements WorldComponents.Carrier {
     @Inject(method = "writeToNBT", at = @At("RETURN"))
     private void highway$saveComponents(NBTTagCompound tag, CallbackInfo ci) {
         if (highway$values != null) highway$values.save(tag);
+        else tag.removeTag("HighwayComponents");
     }
 
     @Inject(method = "readFromNBT", at = @At("RETURN"))

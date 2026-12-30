@@ -16,4 +16,10 @@ public record UseCooldown(int ticks, Optional<Identifier> cooldownGroup) {
         Objects.requireNonNull(cooldownGroup);
     }
     public UseCooldown(int ticks) { this(ticks, Optional.empty()); }
+
+    public void apply(net.minecraft.ItemStack stack, net.minecraft.EntityPlayer player) {
+        var tracker = net.minecraft.world.item.ItemCooldowns.of(player);
+        tracker.addCooldown(cooldownGroup.orElseGet(() ->
+                net.minecraft.core.registries.BuiltInRegistries.ITEM.getResourceKeyOrThrow(stack.getItem()).identifier()), ticks);
+    }
 }

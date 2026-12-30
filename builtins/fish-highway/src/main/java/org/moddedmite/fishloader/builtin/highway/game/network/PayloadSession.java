@@ -19,6 +19,7 @@ import static org.moddedmite.fishloader.builtin.highway.game.network.PayloadWire
 
 /** One session per network manager. R196 queues Packet250 for the receiving game thread. */
 public final class PayloadSession {
+    final BookEdit.Draft books = new BookEdit.Draft();
     public static final String CHANNEL = "fish:payload";
     public interface Access { PayloadSession highway$payloads(); }
     public static PayloadSession of(INetworkManager network) { return ((Access) network).highway$payloads(); }

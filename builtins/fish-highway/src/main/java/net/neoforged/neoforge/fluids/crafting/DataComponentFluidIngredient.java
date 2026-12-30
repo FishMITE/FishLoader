@@ -12,6 +12,8 @@ import com.mojang.serialization.*;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.stream.Stream;
 import net.minecraft.core.*;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.core.component.*;
 import net.minecraft.core.registries.codec.RegistryCodecs;
 import static net.minecraft.core.registries.BuiltInRegistries.FLUID;
@@ -48,13 +50,18 @@ public final class DataComponentFluidIngredient extends FluidIngredient {
             DataComponentMatchers.PREDICATES.optionalFieldOf("predicates", DataComponentMatchers.ANY)
                     .forGetter(DataComponentFluidIngredient::predicates)
     ).apply(b, DataComponentFluidIngredient::new));
-    public static final FluidIngredientType<DataComponentFluidIngredient> TYPE = new FluidIngredientType<>(CODEC);
+    public static final FluidIngredientType<DataComponentFluidIngredient> TYPE = new FluidIngredientType<>(CODEC,
+            StreamCodec.composite(ByteBufCodecs.holderSet(FLUID.key()), DataComponentFluidIngredient::fluidSet,
+                    IngredientComponents.STREAM_CODEC, DataComponentFluidIngredient::components,
+                    ByteBufCodecs.BOOL, DataComponentFluidIngredient::isStrict,
+                    IngredientComponents.PREDICATE_STREAM_CODEC, DataComponentFluidIngredient::predicates,
+                    DataComponentFluidIngredient::new));
     public FluidIngredientType<DataComponentFluidIngredient> getType() { return TYPE; }
     public boolean isSimple() { return false; }
     public Stream<Holder<Fluid>> generateFluids() { return fluidSet.stream(); }
     public boolean test(FluidStack stack) {
         return stack != null && !stack.isEmpty() && fluidSet.contains(FLUID.wrapAsHolder(stack.getFluid()))
-                && IngredientComponents.matches(components, stack.getComponents(), isStrict)
+                && IngredientComponents.matchesPatch(components, stack.getComponents(), isStrict, predicates)
                 && (predicates.isEmpty() || predicates.test(stack, HighwayResourceReload.currentRegistries()));
     }
     public static FluidIngredient of(DataComponentMatchers matchers, Fluid... fluids) {

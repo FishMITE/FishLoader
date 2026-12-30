@@ -19,4 +19,22 @@ public final class RegistryFriendlyByteBuf extends FriendlyByteBuf {
     }
 
     public HolderLookup.Provider registryAccess() { return registries; }
+
+    private int nesting;
+
+    /** Count recursive children per buffer, including custom ingredient wrappers. */
+    public static <T> net.minecraft.network.codec.StreamCodec<RegistryFriendlyByteBuf,T> nested(
+            net.minecraft.network.codec.StreamCodec<RegistryFriendlyByteBuf,T> codec) {
+        return net.minecraft.network.codec.StreamCodec.of((buf, value) -> {
+            if (buf.nesting >= 64) throw new java.io.IOException("Excessive codec nesting");
+            buf.nesting++;
+            try { codec.encode(buf, value); }
+            finally { buf.nesting--; }
+        }, buf -> {
+            if (buf.nesting >= 64) throw new java.io.IOException("Excessive codec nesting");
+            buf.nesting++;
+            try { return codec.decode(buf); }
+            finally { buf.nesting--; }
+        });
+    }
 }

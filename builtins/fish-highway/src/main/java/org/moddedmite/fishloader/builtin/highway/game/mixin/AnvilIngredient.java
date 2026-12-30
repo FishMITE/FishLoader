@@ -8,11 +8,16 @@ import net.neoforged.neoforge.common.extensions.IItemExtension;
 
 @Mixin(SlotRepairOrEnchantConsumable.class)
 public abstract class AnvilIngredient {
+    @Shadow private BlockAnvil anvil;
     @Redirect(method="isItemValid", at=@At(value="INVOKE", target="Lnet/minecraft/ItemStack;isRepairItem()Z"))
     private boolean highway$repairIngredient(ItemStack candidate) {
+        if (candidate.getItem() instanceof IItemExtension ext && ext.isAnvilIngredient(candidate)) return true;
         var base = ((Slot)(Object)this).inventory.getStackInSlot(0);
-        var materials = base == null ? null : base.get(net.minecraft.core.component.DataComponents.REPAIRABLE);
-        return materials == null ? candidate.isRepairItem() : materials.matches(candidate);
+        if (base == null) return candidate.isRepairItem();
+        var menu = ((Slot)(Object)this).getContainer();
+        var player = menu instanceof ContainerRepair repair ? repair.player : null;
+        return new net.minecraft.world.item.crafting.MiteRules.Repair(base, candidate, player, anvil)
+                .material(anvil != null && anvil.getIsRepairable(base, candidate));
     }
 
     @Inject(method="isItemValid",at=@At("RETURN"),cancellable=true)
@@ -20,9 +25,6 @@ public abstract class AnvilIngredient {
         if (stack != null && !net.minecraft.world.item.enchantment.EnchantmentHelper
                 .definitionEntries(stack, false).levels().isEmpty()) {
             ci.setReturnValue(false);
-            return;
         }
-        if (!ci.getReturnValueZ() && stack != null && stack.getItem() instanceof IItemExtension ext
-                && ext.isAnvilIngredient(stack)) ci.setReturnValue(true);
     }
 }

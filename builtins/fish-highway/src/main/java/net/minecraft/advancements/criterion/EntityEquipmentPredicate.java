@@ -1,7 +1,7 @@
 package net.minecraft.advancements.criterion;
 
+import net.minecraft.core.component.predicates.PredicateCodecs;
 import com.mojang.serialization.Codec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.Optional;
 import net.minecraft.Entity;
 import net.minecraft.EntityLivingBase;
@@ -17,7 +17,7 @@ public record EntityEquipmentPredicate(
         Optional<ItemPredicate> mainhand,
         Optional<ItemPredicate> offhand
 ) {
-    public static final Codec<EntityEquipmentPredicate> CODEC = RecordCodecBuilder.create(i -> i.group(
+    public static final Codec<EntityEquipmentPredicate> CODEC = PredicateCodecs.record(i -> i.group(
             ItemPredicate.CODEC.optionalFieldOf("head").forGetter(EntityEquipmentPredicate::head),
             ItemPredicate.CODEC.optionalFieldOf("chest").forGetter(EntityEquipmentPredicate::chest),
             ItemPredicate.CODEC.optionalFieldOf("legs").forGetter(EntityEquipmentPredicate::legs),

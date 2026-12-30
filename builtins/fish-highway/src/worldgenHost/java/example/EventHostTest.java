@@ -52,9 +52,11 @@ final class EventHostTest {
         var player = new ServerPlayer(server, level, "EventProbe", new ItemInWorldManager(level));
         var sessions = new PayloadSession[1];
         var network = (INetworkManager)Proxy.newProxyInstance(EventHostTest.class.getClassLoader(),
-                new Class<?>[]{INetworkManager.class, PayloadSession.Access.class}, (proxy, method, args) ->
+                new Class<?>[]{INetworkManager.class, PayloadSession.Access.class,
+                        org.moddedmite.fishloader.builtin.highway.api.BuiltinPayloadSender.class}, (proxy, method, args) ->
                         switch (method.getName()) {
                             case "highway$payloads" -> sessions[0];
+                            case "highway$sendBuiltin" -> org.moddedmite.fishloader.builtin.highway.game.network.BuiltinPayload.send(sessions[0], (String)args[0], (byte[])args[1]);
                             case "hashCode" -> System.identityHashCode(proxy);
                             case "equals" -> proxy == args[0];
                             case "toString" -> "event test connection";

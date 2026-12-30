@@ -259,8 +259,15 @@ public class DeferredRegister<T> {
         private ComponentPredicates(String namespace) { super(Registries.DATA_COMPONENT_PREDICATE_TYPE, namespace); }
 
         public <P extends DataComponentPredicate> DeferredHolder<DataComponentPredicate.Type<?>, DataComponentPredicate.Type<P>>
-                registerPredicate(String name, com.mojang.serialization.Codec<P> codec) {
-            return register(name, () -> new DataComponentPredicate.ConcreteType<>(codec));
+                registerPredicate(DataComponentPredicate.NamedType<P> definition) {
+            if (!getNamespace().equals(definition.id().getNamespace()))
+                throw new IllegalArgumentException("Wrong predicate namespace " + definition.id());
+            return register(definition.id().getPath(), () -> definition);
+        }
+
+        public <P extends DataComponentPredicate> DeferredHolder<DataComponentPredicate.Type<?>, DataComponentPredicate.Type<P>>
+                registerPredicate(String name, Class<P> valueClass, com.mojang.serialization.Codec<P> codec) {
+            return register(name, () -> new DataComponentPredicate.ConcreteType<>(valueClass, codec));
         }
     }
 
@@ -274,6 +281,19 @@ public class DeferredRegister<T> {
 
     public static final class DataComponents extends DeferredRegister<DataComponentType<?>> {
         private DataComponents(ResourceKey<Registry<DataComponentType<?>>> key, String namespace) { super(key, namespace); }
+
+        public <D> DeferredHolder<DataComponentType<?>, DataComponentType<D>> registerComponentType(
+                net.minecraft.data.recipes.ComponentData.Key<D> key, UnaryOperator<DataComponentType.Builder<D>> configure) {
+            if (!getNamespace().equals(key.id().getNamespace()))
+                throw new IllegalArgumentException("Wrong component namespace " + key.id());
+            return registerComponentType(key.type(configure));
+        }
+
+        public <D> DeferredHolder<DataComponentType<?>, DataComponentType<D>> registerComponentType(DataComponentType<D> type) {
+            if (type.declaredId() == null || !getNamespace().equals(type.declaredId().getNamespace()))
+                throw new IllegalArgumentException("Expected a component named in " + getNamespace());
+            return register(type.declaredId().getPath(), () -> type);
+        }
 
         public <D> DeferredHolder<DataComponentType<?>, DataComponentType<D>> registerComponentType(
                 String name, UnaryOperator<DataComponentType.Builder<D>> configure) {

@@ -18,9 +18,8 @@ public final class AttachmentNetwork {
     }
 
     public static void snapshot(ServerPlayer player, Object holder) {
-        if (holder instanceof org.moddedmite.fishloader.builtin.highway.game.item.WorldComponents.Carrier carrier
-                && carrier.highway$existingComponents() != null)
-            carrier.highway$existingComponents().snapshot(player);
+        if (holder instanceof org.moddedmite.fishloader.builtin.highway.game.item.WorldComponents.Carrier carrier)
+            carrier.highway$worldComponents().snapshot(player);
         var storage = ((AttachmentStorage.Access) holder).highway$attachments(false);
         if (storage != null) storage.initial(player);
     }

@@ -70,25 +70,11 @@ public abstract class ItemMixin implements NativeRecipes.Access {
         return MiteRules.food(stack,consumer).satiation();
     }
 
-    @ModifyReturnValue(method="getStrVsBlock", at=@At("RETURN"))
-    private float highway$stackSpeed(float original, net.minecraft.Block block, int metadata) {
-        if ((Object)this instanceof net.minecraft.ItemTool) return original;
-        var context = RuleScopes.tool(this, block);
-        if (context == null || !context.tool().has(net.minecraft.core.component.DataComponents.TOOL)) return original;
-        return context.effective(false) ? context.speed(original, true) : original;
-    }
-
     @ModifyReturnValue(method="onBlockDestroyed", at=@At("RETURN"))
     private boolean highway$stackWear(boolean original, net.minecraft.BlockBreakInfo info) {
-        if (original || info.world == null || info.world.isRemote || (Object)this instanceof net.minecraft.ItemTool) return original;
+        if (original || (Object)this instanceof net.minecraft.ItemTool || RuleScopes.DESTROYING.isBound() && RuleScopes.DESTROYING.get() == info)
+            return original;
         var stack = info.getHarvesterItemStack();
-        if (stack == null || stack.getItem() != (Object)this) return false;
-        var tool = stack.get(net.minecraft.core.component.DataComponents.TOOL);
-        var entity = info.getHarvester();
-        if (tool == null || entity == null || !tool.matches(info.block) || info.getBlockHardness() <= 0
-                || entity instanceof net.minecraft.EntityPlayer p && p.capabilities.isCreativeMode) return false;
-        int wear = MiteRules.harvestWear(stack, info);
-        if (wear > 0) stack.tryDamageItem(net.minecraft.DamageSource.generic,wear,entity);
-        return true;
+        return stack != null && stack.getItem() == (Object)this && MiteRules.wearTool(stack, info);
     }
 }

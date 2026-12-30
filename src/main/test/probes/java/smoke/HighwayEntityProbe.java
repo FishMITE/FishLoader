@@ -1,5 +1,9 @@
 package smoke;
 
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.component.MutableDataComponentHolder;
+import net.minecraft.world.item.component.UseRemainder;
+
 import net.minecraft.*;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -159,7 +163,9 @@ public final class HighwayEntityProbe {
         }
 
         private static void saveSpawnReferences(NBTTagCompound root, int id) {
-            var egg = new ItemStack(Item.monsterPlacer, 2, id).writeToNBT(new NBTTagCompound());
+            var source = new ItemStack(Item.monsterPlacer, 2, id);
+            ((MutableDataComponentHolder)(Object)source).set(DataComponents.USE_REMAINDER, new UseRemainder(source));
+            var egg = source.writeToNBT(new NBTTagCompound());
             named(egg, "subtype", "probe:bolt");
             root.setCompoundTag("Egg", egg);
 
@@ -200,6 +206,8 @@ public final class HighwayEntityProbe {
         private static void loadSpawnReferences(NBTTagCompound root, int id) {
             var egg = ItemStack.loadItemStackFromNBT(root.getCompoundTag("Egg"));
             check(egg.getItemSubtype() == id && egg.stackSize == 2, "Renumbered egg");
+            check(((MutableDataComponentHolder)(Object)egg).get(DataComponents.USE_REMAINDER).create().getItemSubtype() == id,
+                    "Renumbered remainder egg");
             var bad = (NBTTagCompound) root.getCompoundTag("Egg").copy();
             bad.setShort("subtype", (short) 54);
             reject(() -> ItemStack.loadItemStackFromNBT(bad), "subtype");

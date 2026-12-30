@@ -116,7 +116,13 @@ public final class BuiltInRegistries {
                 }
             };
     public static final Registry<DataComponentType<?>> DATA_COMPONENT_TYPE =
-            new GameRegistry<>(Registries.DATA_COMPONENT_TYPE) {};
+            new GameRegistry<>(Registries.DATA_COMPONENT_TYPE) {
+                @Override public void register(ResourceKey<DataComponentType<?>> key, DataComponentType<?> value) {
+                    if (value.declaredId() != null && !value.declaredId().equals(key.identifier()))
+                        throw new IllegalArgumentException("Component name differs from registration: " + value.declaredId());
+                    super.register(key, value);
+                }
+            };
 
     public static final Registry<Block> BLOCK = new GameRegistry<>(Registries.BLOCK) {
         @Override

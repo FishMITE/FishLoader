@@ -29,9 +29,8 @@ public final class BookCopyRecipe implements IRecipe {
         if (original == null || count == 0) return null;
         var content = original.get(WRITTEN_BOOK_CONTENT).tryCraftCopy();
         if (content.isEmpty()) return null;
-        var copy = new ItemStack(Item.writtenBook, count);
+        var copy = original.copy().setStackSize(count);
         copy.set(WRITTEN_BOOK_CONTENT, content.get());
-        if (original.has(CUSTOM_NAME)) copy.set(CUSTOM_NAME, original.get(CUSTOM_NAME));
         if (count > copy.getMaxStackSize()) return null;
         return new CraftingResult(copy, difficulty, skills, this);
     }

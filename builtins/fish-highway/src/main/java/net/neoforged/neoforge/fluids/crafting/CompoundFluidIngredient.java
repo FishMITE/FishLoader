@@ -10,7 +10,9 @@ import net.neoforged.neoforge.fluids.FluidStack;
 public final class CompoundFluidIngredient extends FluidIngredient {
     public static final MapCodec<CompoundFluidIngredient> CODEC = FluidIngredient.CODEC.listOf().fieldOf("children")
             .xmap(CompoundFluidIngredient::new, CompoundFluidIngredient::children);
-    public static final FluidIngredientType<CompoundFluidIngredient> TYPE = new FluidIngredientType<>(CODEC);
+    public static final FluidIngredientType<CompoundFluidIngredient> TYPE = new FluidIngredientType<>(CODEC,
+            net.minecraft.network.codec.ByteBufCodecs.list(FluidIngredient.STREAM_CODEC, 65535)
+                    .map(CompoundFluidIngredient::new, CompoundFluidIngredient::children));
     private final List<FluidIngredient> children;
     public CompoundFluidIngredient(List<? extends FluidIngredient> children) {
         this.children = List.copyOf(children);

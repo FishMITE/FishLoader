@@ -202,6 +202,7 @@ public final class HighwayExports {
             "net.minecraft.world.item.component.Tool",
             "net.minecraft.core.component.predicates.AdventurePredicate",
             "net.minecraft.core.component.predicates.MapIdPredicate",
+            "net.minecraft.core.component.predicates.ComponentValuePredicate",
             "net.minecraft.core.component.predicates.DamageReductionPredicate",
             "net.minecraft.core.component.predicates.ConsumeEffectPredicate",
             "net.minecraft.data.recipes.ComponentData",

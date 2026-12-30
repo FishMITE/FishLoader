@@ -1,7 +1,7 @@
 package net.minecraft.advancements.criterion;
 
+import net.minecraft.core.component.predicates.PredicateCodecs;
 import com.mojang.serialization.Codec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
 import net.minecraft.DamageSource;
 import net.minecraft.Vec3;
@@ -18,7 +18,7 @@ public record DamageSourcePredicate(
         Optional<EntityPredicate> sourceEntity,
         Optional<Boolean> isDirect
 ) {
-    public static final Codec<DamageSourcePredicate> CODEC = RecordCodecBuilder.create(i -> i.group(
+    public static final Codec<DamageSourcePredicate> CODEC = PredicateCodecs.record(i -> i.group(
             TagPredicate.codec(Registries.DAMAGE_TYPE).listOf().optionalFieldOf("tags", List.of()).forGetter(DamageSourcePredicate::tags),
             EntityPredicate.CODEC.optionalFieldOf("direct_entity").forGetter(DamageSourcePredicate::directEntity),
             EntityPredicate.CODEC.optionalFieldOf("source_entity").forGetter(DamageSourcePredicate::sourceEntity),

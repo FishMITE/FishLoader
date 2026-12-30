@@ -1,7 +1,7 @@
 package net.minecraft.advancements.criterion;
 
+import net.minecraft.core.component.predicates.PredicateCodecs;
 import com.mojang.serialization.Codec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
 import net.minecraft.Item;
 import net.minecraft.ItemStack;
@@ -12,7 +12,7 @@ import net.minecraft.tags.TagKey;
 
 /** Full 26.4 ItemPredicate: items, count, and flattened DataComponentMatchers (components + predicates). */
 public record ItemPredicate(Optional<PredicateTargets> items, MinMaxBounds.Ints count, DataComponentMatchers components) {
-    public static final Codec<ItemPredicate> CODEC = RecordCodecBuilder.create(i -> i.group(
+    public static final Codec<ItemPredicate> CODEC = PredicateCodecs.record(i -> i.group(
             PredicateTargets.CODEC.optionalFieldOf("items").forGetter(ItemPredicate::items),
             MinMaxBounds.Ints.CODEC.optionalFieldOf("count", MinMaxBounds.Ints.ANY).forGetter(ItemPredicate::count),
             DataComponentMatchers.CODEC.forGetter(ItemPredicate::components)

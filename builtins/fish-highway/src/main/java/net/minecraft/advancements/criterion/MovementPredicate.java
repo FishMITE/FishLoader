@@ -1,7 +1,7 @@
 package net.minecraft.advancements.criterion;
 
+import net.minecraft.core.component.predicates.PredicateCodecs;
 import com.mojang.serialization.Codec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 public record MovementPredicate(
         MinMaxBounds.Doubles x,
@@ -12,7 +12,7 @@ public record MovementPredicate(
         MinMaxBounds.Doubles verticalSpeed,
         MinMaxBounds.Doubles fallDistance
 ) {
-    public static final Codec<MovementPredicate> CODEC = RecordCodecBuilder.create(i -> i.group(
+    public static final Codec<MovementPredicate> CODEC = PredicateCodecs.record(i -> i.group(
             MinMaxBounds.Doubles.CODEC.optionalFieldOf("x", MinMaxBounds.Doubles.ANY).forGetter(MovementPredicate::x),
             MinMaxBounds.Doubles.CODEC.optionalFieldOf("y", MinMaxBounds.Doubles.ANY).forGetter(MovementPredicate::y),
             MinMaxBounds.Doubles.CODEC.optionalFieldOf("z", MinMaxBounds.Doubles.ANY).forGetter(MovementPredicate::z),

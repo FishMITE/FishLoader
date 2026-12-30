@@ -1,7 +1,7 @@
 package net.minecraft.advancements.criterion;
 
+import net.minecraft.core.component.predicates.PredicateCodecs;
 import com.mojang.serialization.Codec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.Optional;
 import net.minecraft.Block;
 import net.minecraft.World;
@@ -23,7 +23,7 @@ public record LocationPredicate(
         Optional<Boolean> canSeeSky
 ) {
     public record PositionPredicate(MinMaxBounds.Doubles x, MinMaxBounds.Doubles y, MinMaxBounds.Doubles z) {
-        public static final Codec<PositionPredicate> CODEC = RecordCodecBuilder.create(i -> i.group(
+        public static final Codec<PositionPredicate> CODEC = PredicateCodecs.record(i -> i.group(
                 MinMaxBounds.Doubles.CODEC.optionalFieldOf("x", MinMaxBounds.Doubles.ANY).forGetter(PositionPredicate::x),
                 MinMaxBounds.Doubles.CODEC.optionalFieldOf("y", MinMaxBounds.Doubles.ANY).forGetter(PositionPredicate::y),
                 MinMaxBounds.Doubles.CODEC.optionalFieldOf("z", MinMaxBounds.Doubles.ANY).forGetter(PositionPredicate::z)
@@ -34,7 +34,7 @@ public record LocationPredicate(
         }
     }
 
-    public static final Codec<LocationPredicate> CODEC = RecordCodecBuilder.create(i -> i.group(
+    public static final Codec<LocationPredicate> CODEC = PredicateCodecs.record(i -> i.group(
             PositionPredicate.CODEC.optionalFieldOf("position").forGetter(LocationPredicate::position),
             PredicateTargets.CODEC.optionalFieldOf("biomes").forGetter(LocationPredicate::biomes),
             PredicateTargets.CODEC.optionalFieldOf("structures").forGetter(LocationPredicate::structures),

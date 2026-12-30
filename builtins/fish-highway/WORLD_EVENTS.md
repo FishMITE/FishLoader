@@ -129,9 +129,10 @@ try (var tx = WorldTransaction.begin(world)) {
 1. `EntityInvulnerabilityCheckEvent` 在 R196 基础实体的免疫判定中触发。用 `getOriginalInvulnerability()` 读取原判定，`setInvulnerable(boolean)` 改写结果。死亡、登录保护、创造模式及子类额外限制仍由各自入口处理。
 2. `LivingIncomingDamageEvent` 在生物通过初始免疫检查后触发。可取消攻击、修改伤害、设置无敌帧或按阶段注册减伤修改器。
 3. R196 在伤害计算前执行普通击退。若需阻止这次击退，可在 Incoming 阶段调用 `getContainer().setShouldCauseSideEffects(false)`。无敌期内较弱的攻击不会扣血，较强的攻击按差额处理并保留剩余无敌时间。
-4. 玩家举起武器格挡时触发 `LivingShieldBlockEvent`。可修改格挡量、禁用格挡或设置耐久损耗。负值采用 R196 的原版损耗，零值免除损耗。
+4. 玩家举起武器格挡时触发 `LivingShieldBlockEvent`。可修改格挡量、禁用格挡或设置耐久损耗。负值采用 BlocksAttacks 的磨损公式，无该组件时沿用 R196 工具损耗。零值免除磨损。格挡后的装备磨损会触发可取消的 `ArmorHurtEvent`，槽位 0 到 3 对应脚、腿、胸、头。
 5. `LivingDamageEvent.Pre` 在防御结算后、消耗吸收生命前触发。用 `setNewDamage(float)` 修改本次准备施加的伤害。此时护甲耐久已经结算。
-6. `LivingDamageEvent.Post` 在写入生命值后提供独立快照。`getOriginalDamage()` 是原始输入，`getInflictedDamage()` 是 Pre 后、吸收前的值，`getHealthDamage()` 是本次实际损失的生命。完全吸收时生命损失为零。还可查询格挡量、格挡物品损耗、无敌时间和各阶段减伤量。
+6. 吸收后仍致死且主手有死亡保护时，服务端在扣除物品前发布 `LivingUseTotemEvent`。取消该事件或替换主手物品会放弃保护，仍可由 `LivingDeathEvent` 取消死亡。成功触发保护时跳过死亡事件。
+7. `LivingDamageEvent.Post` 在写入生命值后提供独立快照。`getOriginalDamage()` 是原始输入，`getInflictedDamage()` 是 Pre 后、吸收前的值，`getHealthDamage()` 是本次实际损失的生命。完全吸收时生命损失为零。还可查询格挡量、格挡物品损耗、无敌时间和各阶段减伤量。
 
 ### 修改减伤
 

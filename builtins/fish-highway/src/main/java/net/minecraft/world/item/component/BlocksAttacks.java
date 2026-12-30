@@ -4,7 +4,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
 
-public record BlocksAttacks(int delay, List<Reduction> damageReductions, List<String> bypassedBy, float wearThreshold, float wearBase, float wearFactor, String blockSound, int disableTicks) {
+public record BlocksAttacks(int delay, List<Reduction> damageReductions, List<String> bypassedBy, float wearThreshold, float wearBase, float wearFactor, String blockSound, int disableTicks, String disabledSound) {
     public static final Codec<BlocksAttacks> CODEC = RecordCodecBuilder.create(i -> i.group(
             Codec.intRange(0, 32767).optionalFieldOf("delay", 0).forGetter(BlocksAttacks::delay),
             Reduction.CODEC.listOf(1, 64).fieldOf("damage_reductions").forGetter(BlocksAttacks::damageReductions),
@@ -13,14 +13,15 @@ public record BlocksAttacks(int delay, List<Reduction> damageReductions, List<St
             Codec.FLOAT.optionalFieldOf("wear_base", 0f).forGetter(BlocksAttacks::wearBase),
             Codec.FLOAT.optionalFieldOf("wear_factor", 1f).forGetter(BlocksAttacks::wearFactor),
             Codec.string(0, 256).optionalFieldOf("block_sound", "").forGetter(BlocksAttacks::blockSound),
-            Codec.intRange(0, 32767).optionalFieldOf("disable_ticks", 0).forGetter(BlocksAttacks::disableTicks)
+            Codec.intRange(0, 32767).optionalFieldOf("disable_ticks", 0).forGetter(BlocksAttacks::disableTicks),
+            Codec.string(0, 256).optionalFieldOf("disabled_sound", "").forGetter(BlocksAttacks::disabledSound)
     ).apply(i, BlocksAttacks::new));
 
     public BlocksAttacks {
         damageReductions = List.copyOf(damageReductions);
         bypassedBy = List.copyOf(bypassedBy);
         if (damageReductions.isEmpty() || damageReductions.size() > 64 || bypassedBy.size() > 128
-                || blockSound.length() > 256 || delay < 0 || delay > 32767 || disableTicks < 0 || disableTicks > 32767
+                || blockSound.length() > 256 || disabledSound.length() > 256 || delay < 0 || delay > 32767 || disableTicks < 0 || disableTicks > 32767
                 || wearThreshold < 0 || !Float.isFinite(wearThreshold)
                 || !Float.isFinite(wearBase) || !Float.isFinite(wearFactor)) throw new IllegalArgumentException("Invalid block parameters");
     }

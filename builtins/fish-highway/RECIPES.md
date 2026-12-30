@@ -52,10 +52,10 @@ Mod 在注册阶段调用 `CraftingPacks.enable(modId)` 加载自带配方。世
 }
 ```
 
-- 原料的 `components` 精确比较所列值，`predicates` 额外检查部分字段，两者必须同时满足。`strict` 只针对精确组件列表。物品谓词和配方原料共用部分匹配规则。
+- 原料的 `components` 精确比较所列值，`predicates` 额外检查部分字段，两者必须同时满足。`strict` 接受精确值和部分谓词覆盖的组件，拒绝其余组件，包括未声明的原型默认值。物品谓词和配方原料共用部分匹配规则。
 - `minecraft:container` 的 `items` 以及 `minecraft:custom_model_data` 的 `floats`、`flags`、`strings`、`colors` 可使用 `size`、`contains` 和 `count`。例如 `{"items":{"count":[{"test":{"count":{"min":3}},"count":1}]}}` 要求恰好一格至少有三件物品。空格不计入数量。
 - `predicates` 按谓词注册名解码。范围字段支持数值或含 min、max 的对象。书页、烟花爆炸、药水自定义效果、装备属性、地图标记、消耗效果及格挡减免使用集合条件。要比较完整列表，请在 `components` 里写完整组件值。
-- 仅检查组件存在时可以写 `"minecraft:custom_name": {}`。有同名专用谓词时用 `"?minecraft:enchantments": {}` 明确要求组件存在。生成器的 `any(type)` 会处理这个区别。实体、方块和物品条件的 `components` 与 `predicates` 位于同一层。
+- 仅检查组件存在时可以写 `"minecraft:custom_name": {}`。有同名专用谓词时用 `"?minecraft:enchantments": {}` 明确要求组件存在。生成器的 `any(type)` 统一写出带问号的存在条件，避免后续注册的同名谓词改变含义。实体、方块和物品条件的 `components` 与 `predicates` 位于同一层。
 - 产物从物品默认组件开始，一次应用全部改动。删除键的值须为 `{}`。同一组件不能同时设置与删除。配方数量一般为 1 至 64，显式指定 `minecraft:max_stack_size` 时可提高到 127。加载时还会检查成品实际堆叠上限。
 - 数据生成器的三种配方构建器都支持 `.component(Identifier.parse("minecraft:lore"), Codec.STRING.listOf(), List.of("精制"))` 和 `.removeComponent(Identifier.parse("minecraft:custom_name"))`。生成时无需启动游戏注册表。
 
@@ -93,6 +93,30 @@ ShapelessRecipeBuilder.shapeless(Identifier.parse("example:large_drink"))
 ```
 
 `ComponentData` 在 net.minecraft.data.recipes 下。运行期可直接使用 `DataComponentType<T>`、`DataComponentPatch` 和 `DataComponentExactPredicate`。精确条件与原料补丁不能重复指定同一个组件。生成物品与标签引用时沿用当前配方的加载条件。战利品的 `SetComponentsFunction.setComponents` 接受同样的 ComponentData 或补丁。
+
+下例在启动游戏前生成两种条件。运行时读取流体原料时传入 `RegistryOps.forLookup(lookup)`，让目标 ID 和标签绑定到对应的流体注册表。
+
+```java
+var rules = DataComponentMatchers.builder()
+        .matching(DataComponentPredicates.MINIMUM_HEAT, MinMaxBounds.Ints.atLeast(2))
+        .build();
+var data = new ComponentData();
+var fluid = data.fluidIngredient(PredicateTargets.parse("#example:hot_fluids"), rules, false);
+var item = data.itemPredicate(PredicateTargets.EMPTY, MinMaxBounds.Ints.atLeast(1), rules);
+```
+
+`itemPredicate` 只接受精确值和部分谓词。带移除项的补丁可用于物品或流体原料及配方产物。三种配方构建器的 `components(data)` 在调用时复制数据，后续可用 `removeComponent(key)` 覆盖单个键。
+
+在游戏启动前生成组件条件时，可把类型声明放在独立的数据定义类中。下例的 `heat` 同时用于生成、匹配和注册。实际注册时对同一个实例调用 `registerComponentType(heat)`。
+
+```java
+var key = new ComponentData.Key<>(Identifier.parse("example:heat"), Codec.INT);
+var heat = key.type(builder -> builder.networkSynchronized(ByteBufCodecs.VAR_INT));
+var present = DataComponentMatchers.builder().any(heat).build();
+var exact = DataComponentMatchers.builder().exact(heat, 3).build();
+```
+
+组件值或谓词需要查询动态注册表时使用 `new ComponentData(lookup)`，其中 lookup 为 `HolderLookup.Provider`。配方构建器合并产物组件时保留每个值的查询上下文。Java 直接构造制作或熔炼配方时，原料和产物优先使用已有上下文，普通 JSON 则在绑定时使用当前注册表。数据包重载保留本轮的注册表快照。
 
 `DataComponentIngredient.of(rules, items)` 和 `DataComponentFluidIngredient.of(rules, fluids)` 从匹配器构造运行期原料。部分条件不会自动合成符合要求的示例栈，需要精确控制显示时使用自定义展示。
 
@@ -163,16 +187,16 @@ CraftingPlan.evaluate(new CraftingInput(grid, player), world).ifPresent(plan -> 
 });
 ```
 
-evaluate 返回一次配方计算的快照。未提供玩家时仅计算基础时间，经验为零。读取已经选择品质的真实菜单时使用 CraftingPlan.menu(menu)，不可制作时返回 null。不要持有计划跨重载写入物品。原版槽位按扣料前的输入计算余物，每个非空槽一次，保留原版同类产物排除、工作台拆件和硬币结算。
+evaluate 返回一次配方计算的快照。未提供玩家时仅计算基础时间，经验为零。读取已经选择品质的真实菜单时使用 CraftingPlan.menu(menu)，不可制作时返回 null。不要持有计划跨重载写入物品。领取时按扣料前的输入计算余物，每个非空槽一次。抄书会返还原书。原生容器与产物相同或同类器皿相互转换时，跳过重复的空容器。工作台拆件和硬币仍按 R196 规则结算。
 
 客户端通过 fish:crafting 发出开始、取消和完成意图。服务端给当前菜单分配操作编号并确认时长与经验。仅在有食物能量时计时，完成请求不能提前结算。完成前复核矩阵、配方版本、输出、工作台、技能和经验，再由原版结果槽发放产物并扣料。关闭菜单、切换世界或计划失效时不得继续旧操作。旧 crafting_completed 信号不再结算。
 
 ## R196 动态规则
 
-`MiteRules.Craft` 提供玩家、菜单、原始结果、当前产物和制作网格。工作台资格从材料硬度比较开始，依次应用物品的 `meetsWorkbenchRequirement` 和工作台的 `acceptsCraft`。`meetsCraftingSkills` 接收原版技能判断。无工作台时 `bench()` 返回空。
+`MiteRules.Craft` 提供玩家、菜单、原始结果、当前产物和制作网格。工作台资格从材料硬度比较开始，依次应用物品的 `meetsWorkbenchRequirement` 和工作台的 `acceptsCraft`。`meetsCraftingSkills` 接收原版技能判断。无工作台时 `bench()` 返回空。传入玩家的计划查询和菜单领取都检查技能与工作台资格。
 
 普通制作先按每个占用格计算 `getComponentDifficulty` 相对原始组件难度的差值，再应用品质和 `getCraftingDifficulty`。维修有独立成本，不叠加组件差值。`getCraftingExperience` 保留免经验标志，普通及以下品质不扣品质经验。基础耗时经过笨拙诅咒、等级和工作台速度修正，再交给物品和玩家的 `getCraftingTicks`，最终至少 25 tick。
 
-`MiteRules.Repair` 区分待修栈、材料栈、玩家与可选铁砧。`canCombineForRepair` 控制同物品合并，`isRepairMaterial` 控制材料，`getChainRepairCost` 单独处理锁链装备。`meetsRepairSkills` 和 `getRepairQualityLimit` 控制技能与可维修品质。`getRepairAmount` 的单位是恢复的耐久点数。`getRepairResult` 可以修改传入的结果副本，返回空表示拒绝。
+`MiteRules.Repair` 区分待修栈、材料栈、玩家与可选铁砧。`canCombineForRepair` 控制同物品合并，`isRepairMaterial` 控制材料，`getChainRepairCost` 单独处理锁链装备。`meetsRepairSkills` 和 `getRepairQualityLimit` 控制技能与可维修品质。同物品合并要求两栈子类型相同且都可损坏。铁砧材料槽和快捷移动按实际待修栈检查材料。合成维修在领取前重新计算。`getRepairAmount` 的单位是恢复的耐久点数，非正值会拒绝维修。`getRepairResult` 可以修改传入的结果副本，返回空表示拒绝。
 
-燃料通过 `getFuelDuration`、`getFuelHeat` 和 `getFuelRemainder` 调整燃烧时间、热量和容器返还。输入物品的 `canSmeltIn` 与炉体的 `acceptsSmeltingInput` 共同限制炉型。`getMinimumSmeltingHeat` 接收配方和原版要求中的较高值。物品和炉体可按 `SmeltingContext` 调整 `getSmeltingTicks`，范围为 1 至 32767 tick。槽位筛选不要求已经点火。
+燃料通过 `getFuelDuration`、`getFuelHeat` 和 `getFuelRemainder` 调整燃烧时间、热量和容器返还。输入物品的 `canSmeltIn` 与炉体的 `acceptsSmeltingInput` 共同限制炉型。`getMinimumSmeltingHeat` 可进一步提高原版、配方和 `MINIMUM_HEAT` 三者中的最高要求。手动放入和快捷移动都会按栈检查食物加工技能。自动输入也受炉体最高温度和大件限制。物品和炉体可按 `SmeltingContext` 调整 `getSmeltingTicks`，范围为 1 至 32767 tick。槽位筛选不要求已经点火。

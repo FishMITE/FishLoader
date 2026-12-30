@@ -1,7 +1,7 @@
 package net.minecraft.advancements.criterion;
 
+import net.minecraft.core.component.predicates.PredicateCodecs;
 import com.mojang.serialization.Codec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.Optional;
 import net.minecraft.World;
 import net.minecraft.core.BlockPos;
@@ -10,7 +10,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.moddedmite.fishloader.builtin.highway.game.Highway;
 
 public record FluidPredicate(Optional<PredicateTargets> fluids, Optional<StatePropertiesPredicate> properties) {
-    public static final Codec<FluidPredicate> CODEC = RecordCodecBuilder.create(i -> i.group(
+    public static final Codec<FluidPredicate> CODEC = PredicateCodecs.record(i -> i.group(
             PredicateTargets.CODEC.optionalFieldOf("fluids").forGetter(FluidPredicate::fluids),
             StatePropertiesPredicate.CODEC.optionalFieldOf("state").forGetter(FluidPredicate::properties)
     ).apply(i, FluidPredicate::new));

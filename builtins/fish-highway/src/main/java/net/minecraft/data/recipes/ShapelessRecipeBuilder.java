@@ -23,6 +23,16 @@ public final class ShapelessRecipeBuilder implements RecipeBuilder {
         return this;
     }
 
+    public ShapelessRecipeBuilder components(ComponentData data) {
+        components.apply(data);
+        return this;
+    }
+
+    public ShapelessRecipeBuilder removeComponent(ComponentData.Key<?> key) {
+        components.remove(key);
+        return this;
+    }
+
     public ShapelessRecipeBuilder components(DataComponentPatch patch) {
         components.apply(patch);
         return this;

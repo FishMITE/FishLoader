@@ -5,7 +5,9 @@ import net.minecraft.*;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.*;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import java.util.LinkedHashMap;
 
 @Mixin(MapData.class)
 abstract class MapDecorations {
@@ -14,13 +16,19 @@ abstract class MapDecorations {
         throw new AssertionError();
     }
 
-    @Inject(method = "updateVisiblePlayers", at = @At("RETURN"))
-    private void highway$markers(EntityPlayer player, ItemStack stack, CallbackInfo ci) {
-        if (player.worldObj.isRemote) return;
-        playersVisibleOnMap.keySet().removeIf(key -> key instanceof String s && s.startsWith("highway:marker/"));
+    // MapData is shared by all copies of a map. Only the requested stack owns these markers.
+    @WrapMethod(method="getUpdatePacketData")
+    private byte[] highway$markers(ItemStack stack, World world, EntityPlayer player, Operation<byte[]> original) {
         var data = stack.get(net.minecraft.core.component.DataComponents.MAP_DECORATIONS);
-        if (data == null) return;
-        data.decorations().forEach((id, marker) -> func_82567_a(marker.type(), player.worldObj,
-                "highway:marker/" + id, marker.x(), marker.z(), marker.rotation()));
+        if (data == null || data.decorations().isEmpty()) return original.call(stack, world, player);
+        var previous = playersVisibleOnMap;
+        playersVisibleOnMap = new LinkedHashMap(previous);
+        try {
+            data.decorations().forEach((id, marker) -> func_82567_a(marker.type(), player.worldObj,
+                    "highway:marker/" + id, marker.x(), marker.z(), marker.rotation()));
+            return original.call(stack, world, player);
+        } finally {
+            playersVisibleOnMap = previous;
+        }
     }
 }

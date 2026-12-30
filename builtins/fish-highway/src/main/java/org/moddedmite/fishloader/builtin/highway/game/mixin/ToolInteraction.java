@@ -1,6 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin;
 
 import org.moddedmite.fishloader.builtin.highway.game.events.Placement;
+import org.moddedmite.fishloader.builtin.highway.game.item.EquipmentRules;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -27,10 +28,19 @@ abstract class ToolInteraction {
                                     Operation<Boolean> original, RaycastCollision hit) {
         if (player.getHeldItemStack() != null) {
             var held = player.getHeldItemStack();
-            if ((hit == null || !hit.isBlock()) && !(item instanceof ItemArmor)
-                    && org.moddedmite.fishloader.builtin.highway.game.item.EquipmentRules.equip(player, player, held)) return true;
+            if ((hit == null || !hit.isBlock()) && EquipmentRules.equip(player, player, held)) return true;
             if (held.has(net.minecraft.core.component.DataComponents.BLOCKS_ATTACKS)
                     && !held.has(net.minecraft.core.component.DataComponents.CONSUMABLE)) return player.setHeldItemInUse();
+            if (hit != null && hit.isBlock() && !EquipmentRules.mayUseOn(player, held, hit)) {
+                if (EquipmentRules.equip(player, player, held)) return true;
+                // R196 uses one callback for both block edits and air actions such as drawing a bow.
+                if (!(item instanceof ItemBlock || item instanceof ItemBucket)) {
+                    var fallback = Placement.useWithoutEdits(player, hit.face_hit, () -> original.call(item,player,partial,ctrl));
+                    if (fallback != ToolUseResult.DENY) return fallback == ToolUseResult.SUCCESS;
+                }
+                player.cancelRightClick();
+                return false;
+            }
             Boolean bucket = net.neoforged.neoforge.transfer.fluid.FluidUtil.useBucket(player,partial,ctrl);
             if (bucket != null) return bucket;
             if (hit == null || !hit.isBlock()) return original.call(item,player,partial,ctrl);
@@ -43,7 +53,7 @@ abstract class ToolInteraction {
             switch (result) {
                 case SUCCESS -> { return true; }
                 case DENY -> { player.cancelRightClick(); return true; }
-                case PASS -> { return false; }
+                case PASS -> { return EquipmentRules.equip(player, player, held); }
             }
         }
         return original.call(item, player, partial, ctrl);
@@ -76,5 +86,12 @@ abstract class ToolInteraction {
         Item item = stack.getItem();
         return original.call(stack, target, player) || (!(item instanceof ItemShears)
                 && stack.getItem() == item && Shearing.attempt(target, player, stack));
+    }
+
+    @WrapOperation(method = "checkForEntityInteraction", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/Entity;onEntityRightClicked(Lnet/minecraft/EntityPlayer;Lnet/minecraft/ItemStack;)Z"))
+    private boolean highway$entityUse(Entity target, EntityPlayer player, ItemStack stack, Operation<Boolean> original) {
+        return org.moddedmite.fishloader.builtin.highway.game.item.ItemUse.run(player, stack, false,
+                () -> original.call(target, player, stack));
     }
 }

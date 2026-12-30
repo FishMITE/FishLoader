@@ -242,6 +242,23 @@ public final class HighwayMod implements ModInitializer {
         pick.set(DataComponents.TOOL, profile);
         pick.set(MiteDataComponents.HARVEST_LEVEL, 25);
         if (pick.getStrVsBlock(stone, 0) != 7.5F) throw new AssertionError("Native tool component");
+        pick.remove(DataComponents.TOOL);
+        if (pick.getStrVsBlock(stone, 0) != 0) throw new AssertionError("Removed pickaxe tool still harvests");
+        pick.resetComponent(DataComponents.TOOL);
+        if (pick.getStrVsBlock(stone, 0) <= 0) throw new AssertionError("Native harvest did not return");
+        var repairBase = new ItemStack(Item.pickaxeIron);
+        repairBase.setItemDamage(12);
+        repairBase.set(DataComponents.REPAIR_COST, 3);
+        repairBase.set(DataComponents.REPAIRABLE, new net.minecraft.world.item.component.Repairable(
+                java.util.List.of(ITEM.getKey(Item.stick))));
+        var repair = new MiteRules.Repair(repairBase, new ItemStack(Item.stick), null, null);
+        if (!repair.material(false) || new MiteRules.Repair(repairBase, new ItemStack(Item.clay), null, null).material(true))
+            throw new AssertionError("Repair material override");
+        repairBase.set(MiteDataComponents.REPAIR_AMOUNT, 5);
+        if (repair.finish(repairBase.copy()).getItemDamage() != 7 || repairBase.getItemDamage() != 12)
+            throw new AssertionError("Repair result changed base or ignored amount");
+        repairBase.set(MiteDataComponents.REPAIR_AMOUNT, 0);
+        if (repair.finish(repairBase.copy()) != null) throw new AssertionError("Repair with no durability gain");
         var raw = new net.minecraft.CraftingResult(copy, 30, null, null);
         if (new MiteRules.Craft(null, null, raw, copy).difficulty(null) != 123F)
             throw new AssertionError("Crafting difficulty");
@@ -260,6 +277,14 @@ public final class HighwayMod implements ModInitializer {
         verifyEquipmentComponents(chip);
         verifyConsumables(chip);
         verifyPresentation(chip);
+        var foodOnly = new ItemStack(chip);
+        foodOnly.set(DataComponents.FOOD, new DataComponents.Food(1, 2, true));
+        if (foodOnly.isIngestable()) throw new AssertionError("Nutrition enabled use without a consumable");
+        foodOnly.set(DataComponents.CONSUMABLE, new net.minecraft.world.item.component.Consumable(0, true));
+        if (!foodOnly.isIngestable() || foodOnly.getMaxItemUseDuration() != 0)
+            throw new AssertionError("Instant drink did not activate");
+        foodOnly.remove(DataComponents.CONSUMABLE);
+        if (foodOnly.isIngestable()) throw new AssertionError("Nutrition restored removed use");
         var bread = new ItemStack(Item.bread);
         if (!bread.has(DataComponents.FOOD) || !bread.has(DataComponents.CONSUMABLE)
                 || !bread.has(MiteDataComponents.NUTRITION)) throw new AssertionError("Missing native meal");
@@ -283,12 +308,31 @@ public final class HighwayMod implements ModInitializer {
         probe.set(DataComponents.CUSTOM_NAME, "组件测试");
         probe.set(DataComponents.UNBREAKABLE, net.minecraft.util.Unit.INSTANCE);
         probe.stackTagCompound.setInteger("nestedEdit", 42);
-        var restored = ItemStack.loadItemStackFromNBT(probe.writeToNBT(new NBTTagCompound()));
+        var root = probe.writeToNBT(new NBTTagCompound());
+        if (root.hasKey("tag") || !root.getCompoundTag("components").hasKey("minecraft:custom_name")
+                || !root.getCompoundTag("components").hasKey("minecraft:custom_data"))
+            throw new AssertionError("Split stack persistence");
+        var restored = ItemStack.loadItemStackFromNBT(root);
         if (!restored.has(DataComponents.UNBREAKABLE) || restored.getItemDamage() != 25
                 || restored.getMaxDamage() != 100 || !restored.getDisplayName().equals("组件测试")
                 || restored.get(DataComponents.CUSTOM_DATA).copyTag().getInteger("nestedEdit") != 42
                 || restored.copy().get(DataComponents.DAMAGE) != 25)
             throw new AssertionError("Component stack round trip");
+        var variant = new ItemStack(Item.potion, 1, 8194);
+        variant.remove(MiteDataComponents.SUBTYPE);
+        var savedVariant = ItemStack.loadItemStackFromNBT(variant.writeToNBT(root));
+        if (savedVariant.has(MiteDataComponents.SUBTYPE) || savedVariant.has(DataComponents.CUSTOM_NAME)
+                || savedVariant.has(DataComponents.CUSTOM_DATA)) throw new AssertionError("Stale stack projection");
+        try {
+            var bytes = new java.io.ByteArrayOutputStream();
+            var out = new java.io.DataOutputStream(bytes);
+            net.minecraft.Packet.writeItemStack(variant, out);
+            net.minecraft.Packet.writeItemStack(probe, out);
+            var in = new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes.toByteArray()));
+            if (net.minecraft.Packet.readItemStack(in).has(MiteDataComponents.SUBTYPE)
+                    || !net.minecraft.Packet.readItemStack(in).getComponentsPatch().equals(probe.getComponentsPatch())
+                    || in.available() != 0) throw new AssertionError("Stack framing or removal lost");
+        } catch (java.io.IOException ex) { throw new AssertionError(ex); }
         var before = probe.getComponentsPatch();
         try {
             probe.applyComponents(DataComponentPatch.builder().set(DataComponents.REPAIR_COST, 3)
@@ -1204,8 +1248,45 @@ public final class HighwayMod implements ModInitializer {
         if (map.get(DataComponents.MAP_ID).id() != 42) throw new AssertionError("Native map id");
         var brewed = new ItemStack(Item.potion, 1, 8194);
         if (!brewed.get(DataComponents.POTION_CONTENTS).isBase(8194)) throw new AssertionError("Native formula");
+        if (brewed.stackTagCompound != null && brewed.stackTagCompound.hasKey("HighwayPotion"))
+            throw new AssertionError("Inherited potion was projected as custom");
         brewed.setItemSubtype(8195);
         if (!brewed.get(DataComponents.POTION_CONTENTS).isBase(8195)) throw new AssertionError("Brewing change");
+        var pinned = brewed.copy();
+        pinned.set(DataComponents.POTION_CONTENTS, pinned.get(DataComponents.POTION_CONTENTS));
+        pinned.remove(DataComponents.COOKING_FUEL);
+        pinned.setItemSubtype(8194);
+        var stored = ItemStack.loadItemStackFromNBT(pinned.writeToNBT(new NBTTagCompound()));
+        try {
+            var bytes = new java.io.ByteArrayOutputStream();
+            net.minecraft.Packet.writeItemStack(stored, new java.io.DataOutputStream(bytes));
+            var restored = net.minecraft.Packet.readItemStack(new java.io.DataInputStream(
+                    new java.io.ByteArrayInputStream(bytes.toByteArray())));
+            if (!restored.getComponentsPatch().equals(pinned.getComponentsPatch())
+                    || !restored.hasNonDefault(DataComponents.COOKING_FUEL)
+                    || !restored.get(DataComponents.POTION_CONTENTS).isBase(8195))
+                throw new AssertionError("Explicit variant overrides lost");
+            restored.resetComponent(DataComponents.POTION_CONTENTS);
+            restored.setItemSubtype(8195);
+            restored.applyComponents(DataComponentPatch.builder().set(MiteDataComponents.SUBTYPE, 8194).build());
+            if (!restored.get(DataComponents.POTION_CONTENTS).isBase(8194)
+                    || restored.hasNonDefault(DataComponents.POTION_CONTENTS)
+                    || !brewed.get(DataComponents.POTION_CONTENTS).isBase(8195))
+                throw new AssertionError("Variant inheritance or copy isolation");
+            var previous = restored.getComponentsPatch();
+            try {
+                restored.applyComponents(DataComponentPatch.builder().set(MiteDataComponents.SUBTYPE, 8195)
+                        .set(DataComponents.MAX_STACK_SIZE, 0).build());
+                throw new AssertionError("Invalid variant patch accepted");
+            } catch (IllegalArgumentException expected) {
+                if (restored.getItemSubtype() != 8194 || !restored.getComponentsPatch().equals(previous)
+                        || !restored.getPrototype().get(DataComponents.POTION_CONTENTS).isBase(8194))
+                    throw new AssertionError("Invalid variant patch changed the stack");
+            }
+            restored.restoreComponents(DataComponentPatch.EMPTY);
+            if (restored.getItemSubtype() != 0 || !restored.get(DataComponents.POTION_CONTENTS).isBase(0)
+                    || !restored.isComponentsPatchEmpty()) throw new AssertionError("Variant restore");
+        } catch (java.io.IOException failure) { throw new AssertionError(failure); }
         map.set(DataComponents.MAP_DECORATIONS, new net.minecraft.world.item.component.MapDecorations(
                 java.util.Map.of("home", new net.minecraft.world.item.component.MapDecorations.Entry(1, -3.5, 12, 45))));
         for (var special : java.util.List.of(potionStack, written, map, brewed)) {

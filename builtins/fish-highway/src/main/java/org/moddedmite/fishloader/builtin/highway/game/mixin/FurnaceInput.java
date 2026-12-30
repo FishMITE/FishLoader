@@ -17,6 +17,12 @@ abstract class FurnaceInput {
         var slot=(Slot)(Object)this;
         if (!allowed || stack==null || !(slot.inventory instanceof TileEntityFurnace tile)
                 || !(slot.getContainer() instanceof ContainerFurnace menu) || menu.getSlot(0)!=slot) return allowed;
-        return MiteRules.accepts(stack,tile.hasWorldObj()?tile.getFurnaceBlock():null);
+        return MiteRules.acceptsInput(stack,tile.hasWorldObj()?tile.getFurnaceBlock():null);
+    }
+
+    @Redirect(method="isItemValid", at=@At(value="INVOKE",
+            target="Lnet/minecraft/ContainerFurnace;canPlayerAddItemToSmelt(Lnet/minecraft/Item;)Z"))
+    private boolean highway$skill(ContainerFurnace menu, Item item, ItemStack stack) {
+        return MiteRules.canAddToFurnace(menu.player, stack);
     }
 }

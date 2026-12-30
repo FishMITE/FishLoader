@@ -61,6 +61,11 @@ public final class Placement {
     public static boolean restoring(World world) { return RESTORE.isBound() && RESTORE.get() == world; }
     public static boolean capturing(World world) { return WorldChanges.current(world) != null; }
 
+    public static void afterRollback(World world, Runnable undo) {
+        var changes = WorldChanges.current(world);
+        if (changes != null) changes.afterRollback(undo);
+    }
+
     public static void afterCommit(World world, Runnable effect) {
         if (capturing(world)) WorldChanges.current(world).afterCommit(effect);
         else if (!restoring(world)) effect.run();
@@ -77,7 +82,17 @@ public final class Placement {
         return WorldChanges.current(world).write(pos,flags,change);
     }
 
+    public static ToolUseResult useWithoutEdits(EntityPlayer player, EnumFace face, BooleanSupplier action) {
+        if (capturing(player.worldObj)) return DENY;
+        return use(player.worldObj, player, face, () -> action.getAsBoolean() ? SUCCESS : PASS, false);
+    }
+
     public static ToolUseResult use(World world, Entity actor, EnumFace face, Supplier<ToolUseResult> action) {
+        return use(world, actor, face, action, true);
+    }
+
+    private static ToolUseResult use(World world, Entity actor, EnumFace face, Supplier<ToolUseResult> action,
+                                     boolean allowChanges) {
         if (world.isRemote || restoring(world) || (ACTIVE.isBound() && ACTIVE.get().world == world))
             return action.get();
         var placement = new Placement(world,actor,face);
@@ -86,7 +101,7 @@ public final class Placement {
             var result = ScopedValue.where(ACTIVE, placement).call(action::get);
             var snapshots = tx.changes();
             tx.afterRollback(() -> placement.correct(snapshots));
-            if (placement.rejected || result == DENY || (!snapshots.isEmpty() && (result != SUCCESS || placement.vetoed(snapshots))))
+            if (placement.rejected || result == DENY || (!snapshots.isEmpty() && (!allowChanges || result != SUCCESS || placement.vetoed(snapshots))))
                 return DENY;
             try { tx.commit(); }
             catch (net.neoforged.neoforge.common.util.WorldTransaction.PublicationException ex) {

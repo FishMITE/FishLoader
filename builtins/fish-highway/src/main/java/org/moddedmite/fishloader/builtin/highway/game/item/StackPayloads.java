@@ -16,7 +16,7 @@ public final class StackPayloads {
             FIREWORK_EXPLOSION, ENTITY_DATA, BLOCK_ENTITY_DATA, BLOCK_STATE, POTION_CONTENTS,
             MAP_DECORATIONS, WRITABLE_BOOK_CONTENT, WRITTEN_BOOK_CONTENT);
 
-    public static DataComponentMap read(NBTTagCompound root) {
+    public static DataComponentMap read(NBTTagCompound root, int potionSubtype) {
         if (root == null) return DataComponentMap.EMPTY;
         var result = DataComponentMap.builder();
         if (root.hasKey("display") && root.getCompoundTag("display").hasKey("color"))
@@ -32,7 +32,7 @@ public final class StackPayloads {
         COMPOUNDS.forEach((key, type) -> {
             if (root.getTag(key) instanceof NBTTagCompound tag) result.set(type, CustomData.of(tag));
         });
-        SpecialItems.read(root, result);
+        SpecialItems.read(root, result, potionSubtype);
         return result.build();
     }
 
@@ -41,8 +41,9 @@ public final class StackPayloads {
         return false;
     }
 
-    public static void importInto(DataComponentPatch.Builder patch, DataComponentMap nativeValues) {
+    public static void importInto(DataComponentPatch.Builder patch, DataComponentMap current, DataComponentMap nativeValues) {
         for (var type : TYPES) {
+            if (Objects.equals(current.get(type), nativeValues.get(type))) continue;
             var entry = nativeValues.getTyped(type);
             if (entry == null) patch.remove(type);
             else patch.set(entry);
@@ -90,7 +91,6 @@ public final class StackPayloads {
     public static void place(World world, int x, int y, int z, ItemStack stack, Entity placer) {
         var data = stack.get(BLOCK_ENTITY_DATA);
         var contents = stack.get(CONTAINER);
-        if (data == null && contents == null && !stack.has(CONTAINER_LOOT) && stack.getComponentsPatch().isEmpty()) return;
         var tile = world.getBlockTileEntity(x, y, z);
         if (tile == null) {
             if (contents != null || stack.has(CONTAINER_LOOT) || data != null)

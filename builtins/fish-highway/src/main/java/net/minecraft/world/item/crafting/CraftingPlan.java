@@ -56,12 +56,19 @@ public final class CraftingPlan {
             var part = BlockWorkbench.getBlockComponent(stack.getItemSubtype());
             return part == null ? null : part.copy();
         }
-        return output != null && value.getItem().getClass() == output.getItem().getClass() ? null : value.copy();
+        // A filled vessel can become another vessel without producing a second empty one.
+        if (output != null && value.getItem() == stack.getItem().getContainerItem()
+                && (value.getItem() == output.getItem() || value.getItem() instanceof ItemVessel
+                && value.getItem().getClass() == output.getItem().getClass())) return null;
+        return value.copy();
     }
 
     public static Optional<CraftingPlan> evaluate(CraftingInput input, World world) {
         var raw = CraftingPacks.craft(input,world);
-        return raw == null || raw.item_stack == null ? Optional.empty() : Optional.of(new CraftingPlan(input,raw,raw.item_stack));
+        if (raw == null || raw.item_stack == null || raw.consumption <= 0) return Optional.empty();
+        var context = new MiteRules.Craft(input.player(), input.grid().getEventHandler(), raw, raw.item_stack, input.grid());
+        if (!context.permitted()) return Optional.empty();
+        return Optional.of(new CraftingPlan(input,raw,raw.item_stack));
     }
 
     public static CraftingPlan menu(MITEContainerCrafting menu) {
@@ -69,6 +76,13 @@ public final class CraftingPlan {
         var raw = menu.current_crafting_result;
         if (raw == null || raw.item_stack == null || slot.getStack()==null || raw.consumption<=0
                 || !slot.canPlayerCraftItem(menu.player) || !menu.canInteractWith(menu.player)) return null;
+        if (raw.isRepair()) {
+            var current = org.moddedmite.fishloader.builtin.highway.game.crafting.NativeRecipes.repair(
+                    new CraftingInput(menu.craft_matrix, menu.player), menu.player.worldObj);
+            if (current == null || current.consumption != raw.consumption || !same(current.item_stack, raw.item_stack)
+                    || menu.repair_fail_condition != 0) return null;
+            raw = current;
+        }
         var output = raw.item_stack.copy();
         if (output.getItem().hasQuality()) output.setQuality(slot.getStack().getQuality());
         if (output.getItem() instanceof ItemRunestone) output.setItemSubtype(slot.crafting_result_index);

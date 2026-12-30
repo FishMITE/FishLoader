@@ -24,7 +24,22 @@ abstract class PotionContentsMixin {
         if (contents == null) {
             if (net.neoforged.neoforge.event.ModifyDefaultComponentsEvent.nativeValues(stack).has(DataComponents.POTION_CONTENTS))
                 ci.setReturnValue(PotionHelper.calcPotionLiquidColor(java.util.List.of()));
-        } else if (!contents.isBase(stack.getItemSubtype())) ci.setReturnValue(contents.customColor().orElseGet(
-                () -> PotionHelper.calcPotionLiquidColor(contents.effects())));
+        } else if (!contents.isBase(stack.getItemSubtype())) ci.setReturnValue(contents.color());
+    }
+
+    @Inject(method="isBottleOfWater", at=@At("HEAD"), cancellable=true)
+    private static void highway$water(ItemStack stack, CallbackInfoReturnable<Boolean> ci) {
+        if (stack == null || stack.getItem() != Item.potion) return;
+        var contents = stack.get(DataComponents.POTION_CONTENTS);
+        ci.setReturnValue(contents != null && contents.isBase(0) && !ItemPotion.isSplash(stack.getItemSubtype()));
+    }
+
+    // Zero short-circuits the native display before it examines CustomPotionEffects.
+    @Redirect(method={"addInformation","getItemDisplayName"}, at=@At(value="INVOKE",
+            target="Lnet/minecraft/ItemStack;getItemSubtype()I"), require=4)
+    private int highway$display(ItemStack stack) {
+        var contents = stack.get(DataComponents.POTION_CONTENTS);
+        int value = contents == null ? 0 : contents.brewingValue(stack.getItemSubtype());
+        return value == 0 && contents != null && !contents.customEffects().isEmpty() ? 1 : value;
     }
 }

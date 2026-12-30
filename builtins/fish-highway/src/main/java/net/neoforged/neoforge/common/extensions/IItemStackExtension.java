@@ -59,6 +59,8 @@ public interface IItemStackExtension {
     default boolean canEquip(EquipmentSlot slot, net.minecraft.EntityLivingBase entity) {
         var stack = (ItemStack)(Object)this;
         var equipment = stack.get(net.minecraft.core.component.DataComponents.EQUIPPABLE);
+        if (slot != EquipmentSlot.MAINHAND && entity instanceof net.minecraft.EntityPlayer player
+                && player.hasCurse(net.minecraft.Curse.cannot_wear_armor, true)) return false;
         if (slot != EquipmentSlot.MAINHAND && equipment != null && (!equipment.allows(entity) || equipment.slot() != slot)) return false;
         return stack.stackSize > 0 && slot != null && stack.getItem() instanceof IItemExtension item
                 && item.canEquip(stack, slot, entity);
@@ -108,6 +110,10 @@ public interface IItemStackExtension {
 
     default boolean onEntitySwing(EntityLivingBase entity, InteractionHand hand) {
         return owner().onEntitySwing(stack(), entity, hand);
+    }
+
+    default void onUseTick(World level, EntityLivingBase user, int remaining) {
+        owner().onUseTick(level, user, stack(), remaining);
     }
 
     default void onStopUsing(EntityLivingBase entity, int remaining) {

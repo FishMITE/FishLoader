@@ -58,7 +58,7 @@ public class FakePlayer extends ServerPlayer {
     }
     private boolean editable(int x, int y, int z) {
         return level.isWithinBlockBounds(x,y,z) && level.theChunkProviderServer.chunkExists(x >> 4,z >> 4)
-                && level.canMineBlock(this,x,y,z) && canPlayerEdit(x,y,z,getHeldItemStack());
+                && level.canMineBlock(this,x,y,z);
     }
     public RightClickFilter use(RaycastCollision hit, RightClickFilter filter) {
         ForcedChunkManager.checkThread(level);

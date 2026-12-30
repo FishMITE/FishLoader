@@ -16,10 +16,7 @@ public abstract class WorkbenchSlotMixin {
         var raw=slot.crafting_result;
         if (raw==null) { result.setReturnValue(false); return; }
         var output=slot.getStack();
-        boolean skilled=!player.worldObj.areSkillsEnabled() || player.hasSkillsForCraftingResult(raw)
-                || output.getItem().hasQuality() && !(raw.recipe instanceof RecipesArmorDyes);
-        var context=new MiteRules.Craft(player,menu,raw,output);
-        result.setReturnValue(context.skills(skilled) && WorkbenchRules.allows(menu,menu.getRecipe()));
+        result.setReturnValue(new MiteRules.Craft(player, menu, raw, output).permitted());
     }
 
     // Evaluate only the native skill branch above. Web, damage and coin checks remain native.

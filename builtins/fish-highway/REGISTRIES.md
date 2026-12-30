@@ -72,7 +72,9 @@ stack.applyComponents(DataComponentPatch.builder()
 
 名称使用 R196 字符串。显示顺序为 `CUSTOM_NAME`、`ITEM_NAME`、原版名称。`CUSTOM_DATA` 提供其余物品标签的不可变快照，调用 `copyTag()` 后修改副本，再用 `CustomData.of(tag)` 写回。原版直接对标签的修改会在读取组件时同步。
 
-存档把损耗、品质和神器标记写入组件差异，名称与自定义数据使用物品标签，刷怪蛋子类型按实体注册名保存。Highway 协议 14 按长度传输组件，客户端与服务端需要使用相同版本。
+存档的 components 只保存持久组件的差异，包括损耗、品质、神器标记、名称与自定义数据。运行时可以直接修改原版物品标签，保存时会合并这些修改，读取时再按默认值和差异重建标签。子类型和地图编号只在物品头中保存一次，显式移除保留在补丁中。刷怪蛋和使用返还中的刷怪蛋按实体注册名保存。
+
+Highway 协议 19 按长度传输组件。物品与流体的组件原料分别传输目标集合、补丁、严格标志和部分谓词，客户端和服务端必须同时更新。协议 17 增加了 fish:book_edit、药水投射物的物品栈追踪和自定义喷溅粒子颜色，两端需要同时升级。使用返还中的刷怪蛋通过实体注册名同步，普通物品仍使用数字子类型。
 
 ## 类型化组件谓词与 Mod 扩展
 
@@ -90,7 +92,7 @@ record MinimumStacks(int minimum) implements DataComponentPredicate {
 }
 
 static final DataComponentPredicate.NamedType<MinimumStacks> STACKS =
-        new DataComponentPredicate.NamedType<>(Identifier.parse("example:minimum_stacks"),
+        new DataComponentPredicate.NamedType<>(Identifier.parse("example:minimum_stacks"), MinimumStacks.class,
                 Codec.intRange(1, 127).xmap(MinimumStacks::new, MinimumStacks::minimum));
 
 @SubscribeEvent
@@ -99,7 +101,11 @@ static void register(RegisterEvent event) {
 }
 ```
 
-在匹配器中使用 `DataComponentMatchers.builder().partial(STACKS, new MinimumStacks(8)).build()`。也可用 `DeferredRegister.createDataComponentPredicates("example")` 和 `registerPredicate(name, codec)` 延迟注册，注册完成后通过 holder.get() 获取类型。两种注册方式只选一种。自定义谓词可重写带 HolderLookup.Provider 的 matches，嵌套匹配时传递同一份查询上下文。两端握手会核对谓词注册名集合。
+在匹配器中使用 `DataComponentMatchers.builder().partial(STACKS, new MinimumStacks(8)).build()`。也可用 `DeferredRegister.createDataComponentPredicates("example").registerPredicate(STACKS)` 延迟注册。生成器直接使用 STACKS，注册名与命名空间在注册时校验。组件定义可用 `DeferredRegister.createDataComponents("example").registerComponentType(key, builder -> builder.networkSynchronized(ByteBufCodecs.VAR_INT))`，其中 key 是 `ComponentData.Key<Integer>`，其 Codec 同时用于生成和持久化。两种注册方式只选一种。自定义谓词可重写带 HolderLookup.Provider 的 matches，嵌套匹配时传递同一份查询上下文。两端握手会核对谓词注册名集合。
+
+直接创建谓词类型时使用 `new DataComponentPredicate.ConcreteType<>(MinimumStacks.class, codec)`，延迟注册可调用 `registerPredicate("minimum_stacks", MinimumStacks.class, codec)`。自定义 Type 实现需要提供 `accepts(predicate)` 校验实际的谓词类型和绑定。多个条件复用同一个 Java 类时，可以向 ConcreteType 传入第三个参数检查组件绑定。
+
+自定义单组件条件可实现 `SingleComponentItemPredicate<T>`，或使用 `ComponentValuePredicate.Type<P>` 将组件供应器、字段名、条件 Codec 与匹配函数绑定。多组件谓词可重写 `covers(type)`，只声明实际约束的组件。默认不放行额外组件。自定义 `DataComponentPredicate.Type` 可重写 `singleStreamCodec()` 传输单个条件，默认使用带注册表上下文的 Codec。每组最多声明 64 条部分谓词，存在条件与同名类型谓词可以并存。
 
 ## 装备、武器与附魔组件
 
@@ -116,10 +122,10 @@ stack.applyComponents(DataComponentPatch.builder()
     .build());
 ```
 
-- `EQUIPPABLE` 使用 `net.minecraft.world.item.equipment.Equippable`。R196 有主手和四个护甲槽。穿戴检查实体范围、槽位、诅咒与扩展规则。swappable 控制对空穿戴和交换，dispensable 控制发射器，equipOnInteract 控制对生物穿戴，damageOnHurt 控制受击磨损。
-- `BLOCKS_ATTACKS` 使用 BlocksAttacks 配置延迟、方向、伤害减免、耐久消耗、音效和破盾时间。`DAMAGE_RESISTANT` 保护物品自身。伤害匹配支持 R196 的 damageType、*、#fire、#melee、#projectile、#explosion 和 #absolute。
+- `EQUIPPABLE` 使用 `net.minecraft.world.item.equipment.Equippable`。R196 有主手和四个护甲槽。穿戴检查实体范围、槽位、诅咒与扩展规则。swappable 控制对空穿戴和交换，dispensable 控制发射器，equipOnInteract 控制对生物穿戴，damageOnHurt 控制受击磨损。玩家原生护甲沿用 R196 的随机分配。生物装备和玩家的非原生护甲按格挡后、护甲减伤前伤害的四分之一向下取整，每件至少磨损 1 点。完全格挡和不可阻挡伤害不触发这项额外磨损。
+- `BLOCKS_ATTACKS` 使用 BlocksAttacks 配置延迟、方向、伤害减免、耐久消耗、音效和破盾时间。近战攻击物品具备 AXE_DIG 能力时，正数 disable_ticks 会中断格挡、设置组冷却并播放可选的 disabled_sound。`DAMAGE_RESISTANT` 保护物品自身，包括掉落物的提前转换与销毁。伤害匹配支持 R196 的 damageType、*、#fire、#melee、#projectile、#explosion 和 #absolute。
 - `DEATH_PROTECTION` 在吸收结算后检查致死伤害，消耗主手一件并恢复到 1 点生命，然后依次执行效果。绝对伤害和能伤害创造模式玩家的来源绕过保护。
-- `CAN_BREAK` 与 `CAN_PLACE_ON` 使用 AdventureModePredicate 匹配冒险模式下的目标方块。放置规则检查点击的支撑方块。
+- `CAN_BREAK` 与 `CAN_PLACE_ON` 使用 AdventureModePredicate 匹配冒险模式下的目标方块。禁止编辑时，缺少相应组件会拒绝破坏或放置。放置规则检查点击的支撑方块，独立的方块激活仍可执行。
 - `ATTRIBUTE_MODIFIERS` 替换物品默认修饰符，随后触发 `ItemAttributeModifierEvent`。每个属性、修饰符 ID 和槽位的组合必须唯一。
 - `WEAPON` 使用 `new Weapon(每次命中的耐久损耗, 近战伤害加成)`。攻击加成替换工具的基础攻击修饰符，额外的显式属性修饰符仍可叠加。
 - `REPAIRABLE` 使用维修材料的注册名列表。铁砧仍检查维修成本、技能和材料等级。空列表禁止材料维修和默认合并维修。
@@ -160,11 +166,13 @@ stack.applyComponents(DataComponentPatch.builder()
 
 - Food 参数依次为营养、饱食和是否允许饱食时使用。Consumable 指定持续刻数及是否饮用，false 表示进食。Nutrients 依次指定蛋白质、脂肪、植物营养素、糖和胰岛素。数值仍经过物品与玩家扩展。
 - `Consumable`、`UseRemainder`、`UseCooldown` 和下述特殊内容值位于 net.minecraft.world.item.component。Consumable 可指定音效、粒子和有序 ConsumeEffect，支持施加、移除或清空状态效果、播放声音及随机传送。时长 0 表示立即完成。
-- USE_REMAINDER 从物品栈保存注册名、数量、子类型与组件补丁。单件用尽后替换手持栈，仍有余量时入包，放不下时掉落。创造模式不额外返还。USE_COOLDOWN 的单位为刻，可通过第二个参数 Optional.of(groupId) 共享组，省略时按物品注册名分组。服务端向持有者同步剩余时间。
-- DYED_COLOR 使用 24 位 RGB，PROFILE 使用 R196 头颅拥有者名称。MAP_ID 使用 net.minecraft.world.level.saveddata.maps.MapId，范围 0 到 32767。MapDecorations 使用字符串 ID 到 Entry(type, x, z, rot) 的映射。
-- PotionContents 的基础配方来自 R196 药水子类型，附加效果使用带注册名的 StatusEffect，颜色可单独覆盖。喷溅仍由原版子类型决定。
-- WritableBookContent 与 WrittenBookContent 互斥。原生书页最多 100 页，每页最多 256 字符。签名服务端填写作者。抄写保留原书并增加副本代数，第二代不能继续复制。
-- Fireworks 保存飞行时长和爆炸列表，FireworkExplosion 保存形状、颜色、淡出颜色、拖尾及闪烁。原版编辑器和合成逻辑通过对应的 R196 标签读写这些值。
+- USE_REMAINDER 从物品栈保存注册名、数量、子类型与组件补丁。单件用尽后替换手持栈，仍有余量时入包，放不下时掉落。创造模式不额外返还。USE_COOLDOWN 的单位为刻，可通过第二个参数 Optional.of(groupId) 共享组，省略时按物品注册名分组。服务端向持有者同步总时长与剩余时间。切槽不清除冷却，换维度保留进度，死亡重生后清除。
+- FOOD 只提供营养。使用 Item.Properties.food 同时设置 FOOD 和 CONSUMABLE，或分别设置两者。使用期间切槽或修改消耗行为、营养、药水、返还模板、格挡或冷却组会中断使用。
+- 服务端先处理 LivingEntityUseItemEvent.Tick，再调用 onUseTick。取消 Tick 或把剩余时间设为非正值会中止使用。成功发射原版箭矢或扣减数量后自动结算释放行为。自定义蓄力物品可通过 IItemExtension.didReleaseUsing 声明其他成功释放条件。
+- DYED_COLOR 使用 24 位 RGB，PROFILE 使用 R196 头颅拥有者名称。MAP_ID 使用 net.minecraft.world.level.saveddata.maps.MapId，范围 0 到 32767。MapDecorations 使用字符串 ID 到 Entry(type, x, z, rot) 的映射。复制整份物品组件补丁。地图地形按 ID 共享，标记只在生成该栈的地图更新包期间合入。
+- PotionContents 的基础配方来自 R196 药水子类型，附加效果使用带注册名的 StatusEffect，颜色可单独覆盖。喷溅仍由原版子类型决定。原版酿造台要求有基础配方，保留自定义颜色和效果。飞行中的投射物持有独立快照。其他可消耗物品也能在完成消耗时应用药水效果。
+- WritableBookContent 与 WrittenBookContent 互斥。原生书页最多 100 页，每页最多 256 字符。每批最多 25 页，服务端收齐后更新同一槽位的原书。签名时服务端填写作者并重置代数，已签名的相同书籍可堆叠 16 本。完整组件补丁仍受 65535 字节限制。抄写保留原书并增加副本代数，第二代不能继续复制。
+- Fireworks 保存飞行时长和爆炸列表，FireworkExplosion 保存形状、颜色、淡出颜色、拖尾及闪烁。无烟花星配方也按火药数写入飞行时长。发射时独立复制一枚火箭，空颜色列表仅在渲染时回落到黑色。
 - ENTITY_DATA 在刷怪蛋生成时支持 CustomName、CustomNameVisible、Age 和羊的 Color、Sheared。BLOCK_STATE 使用 Name 与 Properties，放置时按方块注册的扩展属性恢复。BLOCK_ENTITY_DATA 允许普通玩家恢复 CustomName、告示牌文字和箱子战利品表，其他字段要求二级命令权限，始终保留方块实体类型和坐标。
 - CONTAINER 使用 ItemContainerContents，最多 256 格，网络嵌套最多 16 层。放置到 IInventory 时按槽位恢复，容量、物品数量和槽位限制必须同时满足。放置前会检查目标容器，拒绝无法容纳内容的放置。
 
@@ -190,7 +198,16 @@ stack.applyComponents(DataComponentPatch.builder()
 
 ### 原版默认值和世界对象
 
-默认组件修改事件使用子类型 0 作为物品原型。物品栈按实际子类型计算堆叠上限、食物、营养、使用动作、返还物和燃烧时间，切换子类型时保留显式覆盖和移除。可通过 ModifyDefaultComponentsEvent.nativeValues(stack) 查询该栈的原版基准。喷溅药水不继承饮用动作。
+默认组件修改事件使用子类型 0 作为物品原型。物品栈按实际子类型计算堆叠上限、食物、营养、使用动作、返还物、燃烧时间和药水内容。可以通过 `ModifyDefaultComponentsEvent.nativeValues(stack)` 查询该栈的原版基准。喷溅药水默认不继承饮用动作。
+
+对具有子类型的物品，以上七项采用以下规则。
+
+- 在物品声明或默认组件事件中设置的值适用于所有子类型。事件中移除某项也会阻止其他子类型重新提供该项。登录时会核对这些继承规则。
+- 栈上调用 `set` 会固定该值，即使它正好等于当前默认值。`remove` 会持续禁用该项，即使当前子类型没有它。两种操作都会使 `hasNonDefault` 返回 true，复制、存档和网络传输均保留这种区别。继承规则不同的栈不能合并。
+- 用 `resetComponent(type)` 恢复对当前子类型的继承。用 `restoreComponents(patch)` 替换整份差异时，补丁未包含的子类型也会恢复默认。批量写入子类型和其他组件时，按目标子类型校验整个组合。
+- 固定默认值的组件仍会合并与默认值等价的写入。地图编号由 `MAP_ID` 单独维护。
+
+采集速度和损耗按当前手持栈计算。TOOL 的方块列表为空时沿用原版目标判断，指定列表时还会检查采集等级。移除原生 TOOL 后工具强度为零，玩家仍可按徒手规则挖掘。
 
 TOOL 的 damage_per_block 为 -1 时使用 R196 针对目标方块计算的损耗，0 表示无损耗。可通过物品栈的 getHarvestWear、getAttackWear 和 getFoodValues 查询实际值。移除 FOOD 会取消营养收益，移除 CONSUMABLE 会禁止原生食用动作。
 
@@ -205,7 +222,7 @@ Entity 和 TileEntity 实现 MutableDataComponentHolder。显式持久组件保�
 
 #### 放置、回收和选取
 
-带 CONTAINER 的物品放置后启用整箱回收。玩家采集时，只有与原方块匹配的单件掉落物成功生成才接收库存。已有内容或待生成战利品的掉落物不会被覆盖。没有合适的掉落物时散落内容，拆除被拒绝时恢复库存。方块破坏上下文中的 copy_components 跳过库存，避免与回收重复。显式移除的组件也会随方块实体保存并在回收时恢复移除标记。
+方块实体接收允许转移的模组默认值、栈覆盖值与显式移除。原生物品默认属性和子类型不随放置写入方块实体。带 CONTAINER 的物品放置后启用整箱回收。玩家采集时，只有与原方块匹配的单件掉落物成功生成才接收库存。已有内容或待生成战利品的掉落物不会被覆盖。没有合适的掉落物时散落内容，拆除被拒绝时恢复库存。方块破坏上下文中的 copy_components 跳过库存，避免与回收重复。显式移除的组件也会随方块实体保存并在回收时恢复移除标记。
 
 机器模组应使用方块实体的 harvestWithComponents 包裹完整的拆除和掉落过程。方块实体可通过 carryInventory 按 PLAYER、MACHINE 和 EXPLOSION 决定是否携带库存。默认爆炸沿用原版散落行为。
 

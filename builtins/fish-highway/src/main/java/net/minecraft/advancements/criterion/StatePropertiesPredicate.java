@@ -1,8 +1,8 @@
 package net.minecraft.advancements.criterion;
 
+import net.minecraft.core.component.predicates.PredicateCodecs;
 import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -39,7 +39,7 @@ public record StatePropertiesPredicate(List<PropertyMatcher> matchers) {
     }
 
     public record RangedMatcher(Optional<String> min, Optional<String> max) implements ValueMatcher {
-        public static final Codec<RangedMatcher> CODEC = RecordCodecBuilder.create(i -> i.group(
+        public static final Codec<RangedMatcher> CODEC = PredicateCodecs.record(i -> i.group(
                 Codec.STRING.optionalFieldOf("min").forGetter(RangedMatcher::min),
                 Codec.STRING.optionalFieldOf("max").forGetter(RangedMatcher::max)
         ).apply(i, RangedMatcher::new));

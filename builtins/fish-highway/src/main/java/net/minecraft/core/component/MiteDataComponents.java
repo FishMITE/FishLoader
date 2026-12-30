@@ -66,22 +66,21 @@ public final class MiteDataComponents {
             }, EnumQuality::name))
             .networkSynchronized(ByteBufCodecs.stringUtf8(32).map(EnumQuality::valueOf, EnumQuality::name)).build();
 
-    static void bootstrap() {
-        var registry = BuiltInRegistries.DATA_COMPONENT_TYPE;
-        Registry.register(registry, "mite:nutrition", NUTRITION);
-        Registry.register(registry, "mite:material", MATERIAL);
-        Registry.register(registry, "mite:harvest_level", HARVEST_LEVEL);
-        Registry.register(registry, "mite:harvest_requirements", HARVEST_REQUIREMENTS);
-        Registry.register(registry, "mite:crafting_skill", CRAFTING_SKILL);
-        Registry.register(registry, "mite:repair_skill", REPAIR_SKILL);
-        Registry.register(registry, "mite:repair_amount", REPAIR_AMOUNT);
-        Registry.register(registry, "mite:furnace_fuel", FURNACE_FUEL);
-        Registry.register(registry, "mite:minimum_heat", MINIMUM_HEAT);
-        Registry.register(registry, "mite:smelting_ticks", SMELTING_TICKS);
-        Registry.register(registry, "mite:crafting_difficulty", CRAFTING_DIFFICULTY);
-        Registry.register(registry, "mite:component_difficulty", COMPONENT_DIFFICULTY);
-        Registry.register(registry, "mite:quality", QUALITY);
-        Registry.register(registry, "mite:artifact", ARTIFACT);
-        Registry.register(registry, "mite:subtype", SUBTYPE);
+    static void definitions(java.util.function.BiConsumer<String, DataComponentType<?>> define) {
+        define.accept("mite:nutrition", NUTRITION);
+        define.accept("mite:material", MATERIAL);
+        define.accept("mite:harvest_level", HARVEST_LEVEL);
+        define.accept("mite:harvest_requirements", HARVEST_REQUIREMENTS);
+        define.accept("mite:crafting_skill", CRAFTING_SKILL);
+        define.accept("mite:repair_skill", REPAIR_SKILL);
+        define.accept("mite:repair_amount", REPAIR_AMOUNT);
+        define.accept("mite:furnace_fuel", FURNACE_FUEL);
+        define.accept("mite:minimum_heat", MINIMUM_HEAT);
+        define.accept("mite:smelting_ticks", SMELTING_TICKS);
+        define.accept("mite:crafting_difficulty", CRAFTING_DIFFICULTY);
+        define.accept("mite:component_difficulty", COMPONENT_DIFFICULTY);
+        define.accept("mite:quality", QUALITY);
+        define.accept("mite:artifact", ARTIFACT);
+        define.accept("mite:subtype", SUBTYPE);
     }
 }

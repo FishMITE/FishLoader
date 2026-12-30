@@ -1,7 +1,7 @@
 package net.minecraft.advancements.criterion;
 
+import net.minecraft.core.component.predicates.PredicateCodecs;
 import com.mojang.serialization.Codec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
 import net.minecraft.ItemStack;
 import net.minecraft.core.HolderLookup;
@@ -10,7 +10,7 @@ import net.minecraft.world.item.enchantment.EnchantmentHelper;
 
 /** Full 26.4 enchantment predicate: optional enchantment holder set (ids or #tag) and level bounds. */
 public record EnchantmentPredicate(Optional<PredicateTargets> enchantments, MinMaxBounds.Ints level) {
-    public static final Codec<EnchantmentPredicate> CODEC = RecordCodecBuilder.create(i -> i.group(
+    public static final Codec<EnchantmentPredicate> CODEC = PredicateCodecs.record(i -> i.group(
             PredicateTargets.CODEC.optionalFieldOf("enchantments").forGetter(EnchantmentPredicate::enchantments),
             MinMaxBounds.Ints.CODEC.optionalFieldOf("levels", MinMaxBounds.Ints.ANY).forGetter(EnchantmentPredicate::level)
     ).apply(i, EnchantmentPredicate::new));

@@ -3,6 +3,7 @@ package net.neoforged.neoforge.event;
 import java.util.*;
 import net.minecraft.Item;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponentMap;
 import net.neoforged.bus.api.Event;
@@ -50,6 +51,12 @@ public final class ModifyDefaultComponentsEvent extends Event implements IModBus
     private static volatile Map<Item, DataComponentMap> bound;
     private static volatile Map<Item, DataComponentMap> nativeValues = Map.of();
 
+    private static volatile Map<Item, Set<DataComponentType<?>>> declarations = Map.of();
+
+    public static boolean inheritsVariant(Item item, DataComponentType<?> type) {
+        return !declarations.getOrDefault(item, Set.of()).contains(type);
+    }
+
     public interface Variant {
         DataComponentMap highway$nativeDefaults();
     }
@@ -75,11 +82,15 @@ public final class ModifyDefaultComponentsEvent extends Event implements IModBus
         if (bound != null) throw new IllegalStateException("Defaults already bound");
         var defaults = new IdentityHashMap<Item, DataComponentMap>();
         var nativeMap = new IdentityHashMap<Item, DataComponentMap>();
+        var declared = new IdentityHashMap<Item, Set<DataComponentType<?>>>();
         for (Item item : ITEM) {
             var base = DataComponents.defaults(item, DataComponentMap.EMPTY);
             nativeMap.put(item, base);
-            defaults.put(item, DataComponentMap.builder().addAll(base).addAll(item.getComponents()).build());
+            var values = item.getComponents();
+            declared.put(item, Set.copyOf(values.keySet()));
+            defaults.put(item, DataComponentMap.builder().addAll(base).addAll(values).build());
         }
+        declarations = declared;
         nativeValues = nativeMap;
         bound = defaults;
         var rules = new Rules();
@@ -89,13 +100,15 @@ public final class ModifyDefaultComponentsEvent extends Event implements IModBus
             rules.closed = true;
         }
         var result = new IdentityHashMap<Item, DataComponentMap>();
+        var overrides = new IdentityHashMap<Item, Set<DataComponentType<?>>>();
         for (Item item : ITEM) {
             var current = defaults.get(item);
+            var writes = new HashSet<>(declared.get(item));
             for (var group : List.of(rules.direct.getOrDefault(item, List.of()), rules.matching)) {
                 for (Rule rule : group) {
                     try {
                         if (!rule.predicate.test(item, current)) continue;
-                        var builder = DataComponentMap.builder().addAll(current);
+                        var builder = DataComponentMap.builder().addAll(current).onWrite(writes::add);
                         rule.patch.run(builder, lookup, item);
                         current = builder.build();
                         for (var type : current.keySet())
@@ -112,8 +125,10 @@ public final class ModifyDefaultComponentsEvent extends Event implements IModBus
             } catch (RuntimeException ex) {
                 throw new IllegalStateException("Invalid defaults for " + ITEM.getKey(item), ex);
             }
+            overrides.put(item, Set.copyOf(writes));
             result.put(item, current);
         }
+        declarations = overrides;
         bound = result;
     }
 }

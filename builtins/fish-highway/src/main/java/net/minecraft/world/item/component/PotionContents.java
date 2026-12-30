@@ -35,4 +35,18 @@ public record PotionContents(Optional<Integer> potion, Optional<Integer> customC
     public boolean isBase(int subtype) {
         return potion.orElse(-1) == subtype && customColor.isEmpty() && customEffects.isEmpty();
     }
+
+    /** R196 stores the delivery mode on the bottle. A formula override must not turn a drink into a projectile. */
+    public int brewingValue(int subtype) {
+        return (potion.orElse(0) & ~0x4000) | (subtype & 0x4000);
+    }
+
+    public int color() {
+        return customColor.orElseGet(() -> net.minecraft.PotionHelper.calcPotionLiquidColor(effects()));
+    }
+
+    public boolean hasInstantEffect() {
+        for (var effect : effects()) if (net.minecraft.Potion.potionTypes[effect.getPotionID()].isInstant()) return true;
+        return false;
+    }
 }

@@ -248,56 +248,72 @@ public final class DataComponents {
                 .networkSynchronized(ItemEnchantments.STREAM_CODEC).build();
     }
 
+    static void definitions(java.util.function.BiConsumer<String, DataComponentType<?>> define) {
+        define.accept("minecraft:attribute_modifiers", ATTRIBUTE_MODIFIERS);
+        define.accept("minecraft:enchantable", ENCHANTABLE);
+        define.accept("minecraft:equippable", EQUIPPABLE);
+        define.accept("minecraft:damage_resistant", DAMAGE_RESISTANT);
+        define.accept("minecraft:blocks_attacks", BLOCKS_ATTACKS);
+        define.accept("minecraft:death_protection", DEATH_PROTECTION);
+        define.accept("minecraft:can_break", CAN_BREAK);
+        define.accept("minecraft:can_place_on", CAN_PLACE_ON);
+        define.accept("minecraft:weapon", WEAPON);
+        define.accept("minecraft:potion_contents", POTION_CONTENTS);
+        define.accept("minecraft:writable_book_content", WRITABLE_BOOK_CONTENT);
+        define.accept("minecraft:written_book_content", WRITTEN_BOOK_CONTENT);
+        define.accept("minecraft:fireworks", FIREWORKS);
+        define.accept("minecraft:firework_explosion", FIREWORK_EXPLOSION);
+        define.accept("minecraft:map_decorations", MAP_DECORATIONS);
+        define.accept("minecraft:entity_data", ENTITY_DATA);
+        define.accept("minecraft:block_entity_data", BLOCK_ENTITY_DATA);
+        define.accept("minecraft:block_state", BLOCK_STATE);
+        define.accept("minecraft:food", FOOD);
+        define.accept("minecraft:consumable", CONSUMABLE);
+        define.accept("minecraft:use_remainder", USE_REMAINDER);
+        define.accept("minecraft:use_cooldown", USE_COOLDOWN);
+        define.accept("minecraft:map_id", MAP_ID);
+        define.accept("minecraft:dyed_color", DYED_COLOR);
+        define.accept("minecraft:profile", PROFILE);
+        define.accept("minecraft:lore", LORE);
+        define.accept("minecraft:rarity", RARITY);
+        define.accept("minecraft:tooltip_display", TOOLTIP_DISPLAY);
+        define.accept("minecraft:tooltip_style", TOOLTIP_STYLE);
+        define.accept("minecraft:item_model", ITEM_MODEL);
+        define.accept("minecraft:custom_model_data", CUSTOM_MODEL_DATA);
+        define.accept("minecraft:tool", TOOL);
+        define.accept("minecraft:cooking_fuel", COOKING_FUEL);
+        define.accept("minecraft:repairable", REPAIRABLE);
+        define.accept("minecraft:custom_data", CUSTOM_DATA);
+        define.accept("minecraft:custom_name", CUSTOM_NAME);
+        define.accept("minecraft:item_name", ITEM_NAME);
+        define.accept("minecraft:max_stack_size", MAX_STACK_SIZE);
+        define.accept("minecraft:max_damage", MAX_DAMAGE);
+        define.accept("minecraft:damage", DAMAGE);
+        define.accept("minecraft:repair_cost", REPAIR_COST);
+        define.accept("minecraft:unbreakable", UNBREAKABLE);
+        define.accept("minecraft:enchantment_glint_override", ENCHANTMENT_GLINT_OVERRIDE);
+        define.accept("minecraft:enchantments", ENCHANTMENTS);
+        define.accept("minecraft:stored_enchantments", STORED_ENCHANTMENTS);
+        define.accept("minecraft:container_loot", CONTAINER_LOOT);
+        define.accept("minecraft:container", CONTAINER);
+        MiteDataComponents.definitions(define);
+    }
+
+    private static final class Names {
+        static final java.util.Map<DataComponentType<?>, Identifier> IDS = new java.util.IdentityHashMap<>();
+        static {
+            definitions((id, type) -> IDS.put(type, Identifier.parse(id)));
+        }
+    }
+
+    public static Identifier nameOf(DataComponentType<?> type) {
+        if (type.declaredId() != null) return type.declaredId();
+        var builtin = Names.IDS.get(type);
+        return builtin != null ? builtin : BuiltInRegistries.DATA_COMPONENT_TYPE.getKey(type);
+    }
+
     public static void bootstrap() {
-        var registry = BuiltInRegistries.DATA_COMPONENT_TYPE;
-        Registry.register(registry, "minecraft:attribute_modifiers", ATTRIBUTE_MODIFIERS);
-        Registry.register(registry, "minecraft:enchantable", ENCHANTABLE);
-        Registry.register(registry, "minecraft:equippable", EQUIPPABLE);
-        Registry.register(registry, "minecraft:damage_resistant", DAMAGE_RESISTANT);
-        Registry.register(registry, "minecraft:blocks_attacks", BLOCKS_ATTACKS);
-        Registry.register(registry, "minecraft:death_protection", DEATH_PROTECTION);
-        Registry.register(registry, "minecraft:can_break", CAN_BREAK);
-        Registry.register(registry, "minecraft:can_place_on", CAN_PLACE_ON);
-        Registry.register(registry, "minecraft:weapon", WEAPON);
-        Registry.register(registry, "minecraft:potion_contents", POTION_CONTENTS);
-        Registry.register(registry, "minecraft:writable_book_content", WRITABLE_BOOK_CONTENT);
-        Registry.register(registry, "minecraft:written_book_content", WRITTEN_BOOK_CONTENT);
-        Registry.register(registry, "minecraft:fireworks", FIREWORKS);
-        Registry.register(registry, "minecraft:firework_explosion", FIREWORK_EXPLOSION);
-        Registry.register(registry, "minecraft:map_decorations", MAP_DECORATIONS);
-        Registry.register(registry, "minecraft:entity_data", ENTITY_DATA);
-        Registry.register(registry, "minecraft:block_entity_data", BLOCK_ENTITY_DATA);
-        Registry.register(registry, "minecraft:block_state", BLOCK_STATE);
-        Registry.register(registry, "minecraft:food", FOOD);
-        Registry.register(registry, "minecraft:consumable", CONSUMABLE);
-        Registry.register(registry, "minecraft:use_remainder", USE_REMAINDER);
-        Registry.register(registry, "minecraft:use_cooldown", USE_COOLDOWN);
-        Registry.register(registry, "minecraft:map_id", MAP_ID);
-        Registry.register(registry, "minecraft:dyed_color", DYED_COLOR);
-        Registry.register(registry, "minecraft:profile", PROFILE);
-        Registry.register(registry, "minecraft:lore", LORE);
-        Registry.register(registry, "minecraft:rarity", RARITY);
-        Registry.register(registry, "minecraft:tooltip_display", TOOLTIP_DISPLAY);
-        Registry.register(registry, "minecraft:tooltip_style", TOOLTIP_STYLE);
-        Registry.register(registry, "minecraft:item_model", ITEM_MODEL);
-        Registry.register(registry, "minecraft:custom_model_data", CUSTOM_MODEL_DATA);
-        Registry.register(registry, "minecraft:tool", TOOL);
-        Registry.register(registry, "minecraft:cooking_fuel", COOKING_FUEL);
-        Registry.register(registry, "minecraft:repairable", REPAIRABLE);
-        Registry.register(registry, "minecraft:custom_data", CUSTOM_DATA);
-        Registry.register(registry, "minecraft:custom_name", CUSTOM_NAME);
-        Registry.register(registry, "minecraft:item_name", ITEM_NAME);
-        Registry.register(registry, "minecraft:max_stack_size", MAX_STACK_SIZE);
-        Registry.register(registry, "minecraft:max_damage", MAX_DAMAGE);
-        Registry.register(registry, "minecraft:damage", DAMAGE);
-        Registry.register(registry, "minecraft:repair_cost", REPAIR_COST);
-        Registry.register(registry, "minecraft:unbreakable", UNBREAKABLE);
-        Registry.register(registry, "minecraft:enchantment_glint_override", ENCHANTMENT_GLINT_OVERRIDE);
-        Registry.register(registry, "minecraft:enchantments", ENCHANTMENTS);
-        Registry.register(registry, "minecraft:stored_enchantments", STORED_ENCHANTMENTS);
-        Registry.register(registry, "minecraft:container_loot", CONTAINER_LOOT);
-        Registry.register(registry, "minecraft:container", CONTAINER);
-        MiteDataComponents.bootstrap();
+        definitions((id, type) -> Registry.register(BuiltInRegistries.DATA_COMPONENT_TYPE, id, type));
     }
 
     public static DataComponentMap defaults(Item item, DataComponentMap declared) {
@@ -305,6 +321,8 @@ public final class DataComponents {
                 .set(REPAIR_COST, !item.isChainMail() && item.hasRepairCost() ? item.getRepairCost() : 0).set(ENCHANTMENTS, ItemEnchantments.EMPTY);
         if (item instanceof net.minecraft.ItemArmor armor)
             builder.set(EQUIPPABLE, new Equippable(EquipmentSlot.fromArmorType(armor.armorType)));
+        else if (item == Item.skull || net.minecraft.Block.pumpkin != null && item.itemID == net.minecraft.Block.pumpkin.blockID)
+            builder.set(EQUIPPABLE, new Equippable(EquipmentSlot.HEAD));
         if (item.getItemEnchantability() > 0) builder.set(ENCHANTABLE, item.getItemEnchantability());
         if (item.isDamageable())
             builder.set(MAX_DAMAGE, item.getMaxDamage(EnumQuality.average)).set(DAMAGE, 0);
@@ -322,6 +340,10 @@ public final class DataComponents {
             builder.set(WEAPON, new Weapon(0, item.getMeleeDamageBonus()));
         return builder.addAll(declared).build();
     }
+
+    /** Only these defaults are recomputed when an R196 stack changes subtype. */
+    public static final java.util.Set<DataComponentType<?>> VARIANT_COMPONENTS = java.util.Set.of(
+            MAX_STACK_SIZE, FOOD, CONSUMABLE, MiteDataComponents.NUTRITION, USE_REMAINDER, COOKING_FUEL, POTION_CONTENTS);
 
     public static void addVariantDefaults(DataComponentMap.Builder builder, Item item, net.minecraft.ItemStack sample, int subtype) {
         if (item instanceof net.minecraft.ItemPotion) builder.set(POTION_CONTENTS, PotionContents.base(subtype));
@@ -357,6 +379,8 @@ public final class DataComponents {
         if (color < 0 || color > 0xffffff) throw new IllegalArgumentException("Invalid color");
         if (map.has(USE_REMAINDER) && BuiltInRegistries.ITEM.getValue(map.get(USE_REMAINDER).id()) == null)
             throw new IllegalArgumentException("Unknown use remainder " + map.get(USE_REMAINDER));
+        if (item instanceof net.minecraft.ItemMap && map.has(MiteDataComponents.SUBTYPE))
+            throw new IllegalArgumentException("Map subtype is represented by map_id");
         if (map.has(MAP_ID) && !(item instanceof net.minecraft.ItemMap))
             throw new IllegalArgumentException("Map id on non-map");
         if (map.has(WRITTEN_BOOK_CONTENT) && map.has(WRITABLE_BOOK_CONTENT))
