@@ -25,7 +25,7 @@ class ModifierPacksTest {
     }
 
     private void write(String mod, String path, String json) throws IOException {
-        var file = root.resolve(mod).resolve(path + ".json");
+        var file = root.resolve(mod).resolve("data").resolve(path + ".json");
         Files.createDirectories(file.getParent());
         Files.writeString(file, json);
     }
@@ -48,6 +48,20 @@ class ModifierPacksTest {
         assertTrue(lines.stream().anyMatch(line -> line.contains("overridden")));
         assertTrue(lines.stream().anyMatch(line -> line.contains("condition_false")));
         assertThrows(IllegalArgumentException.class, () -> report.query("inspect", "a:absent"));
+    }
+
+    @Test void overriddenJsonIsNotParsedOrEvaluated() throws IOException {
+        write("a", "a/loot_modifiers/drop", "{broken");
+        write("b", "a/loot_modifiers/drop", ADD_TABLE);
+        var snapshot = load("a", "b");
+        assertNotNull(snapshot.loot().getModifier(Identifier.parse("a:drop")));
+        var lines = new ModifierReport(snapshot).query("inspect", "a:drop");
+        assertEquals(4, lines.size());
+        assertTrue(lines.get(0).contains("overridden"));
+        assertTrue(lines.get(1).startsWith("mod/a data/a/loot_modifiers/drop.json "));
+        assertTrue(lines.get(2).contains("active"));
+        assertTrue(lines.get(3).startsWith("mod/b data/a/loot_modifiers/drop.json "));
+        assertThrows(IOException.class, () -> load("a"));
     }
 
     @Test void globalLootModifiersUsePriorityAndWinningFile() throws IOException {

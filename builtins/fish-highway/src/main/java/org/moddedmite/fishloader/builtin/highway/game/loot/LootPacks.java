@@ -28,7 +28,6 @@ import org.moddedmite.fishloader.builtin.highway.api.diagnostics.ConditionDiagno
 import org.moddedmite.fishloader.builtin.highway.game.Highway;
 import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
 import org.moddedmite.fishloader.builtin.highway.game.reload.modifier.ModifierPacks;
-import org.moddedmite.fishloader.builtin.highway.game.resources.DataFiles;
 import org.moddedmite.fishloader.builtin.highway.game.resources.HighwayResourceManager;
 import static net.minecraft.core.registries.BuiltInRegistries.*;
 
@@ -119,19 +118,12 @@ public final class LootPacks {
         var rawTables = new TreeMap<Identifier, LootTable>();
         var origins = new HashMap<Identifier, String>();
 
-        for (var file : resources.list("loot_table")) {
-            var id = file.id("loot_table");
+        for (var file : resources.data().winners("loot_table")) {
+            var id = file.id();
             var origin = file.origin();
             try {
-                var json = file.readJson();
-                var body = report == null ? condOps.filter(json)
-                        : report.filter(condOps, json, file.sourcePackId(), "loot_table", id, origin);
-                file.recordCondition(body.isPresent());
-                if (body.isEmpty()) {
-                    rawTables.remove(id);
-                    origins.remove(id);
-                    continue;
-                }
+                var body = file.filter(file.readJson(), condOps, report);
+                if (body.isEmpty()) continue;
                 var parsed = LootTable.DIRECT_CODEC.parse(ops, body.get()).getOrThrow();
                 parsed.setLootTableId(id);
                 rawTables.put(id, parsed);
@@ -144,20 +136,12 @@ public final class LootPacks {
         // Load standalone predicate/*.json
         var predicates = new TreeMap<Identifier, LootItemCondition>();
         var predicateRegistry = new MappedRegistry<LootItemCondition>(Registries.PREDICATE);
-        for (var file : resources.list("predicate")) {
-            var id = file.id("predicate");
+        for (var file : resources.data().winners("predicate")) {
+            var id = file.id();
             var origin = file.origin();
-            try (var reader = file.reader()) {
-                var json = DataFiles.readJson(reader);
-                var body = json.isJsonObject()
-                        ? (report == null ? condOps.filter(json)
-                                : report.filter(condOps, json, file.sourcePackId(), "predicate", id, origin))
-                        : Optional.of(json);
-                file.recordCondition(body.isPresent());
-                if (body.isEmpty()) {
-                    predicates.remove(id);
-                    continue;
-                }
+            try {
+                var body = file.filter(file.readJson(), condOps, report);
+                if (body.isEmpty()) continue;
                 var parsed = LootItemCondition.DIRECT_CODEC.parse(ops, body.get()).getOrThrow();
                 predicates.put(id, parsed);
             } catch (RuntimeException error) {
@@ -170,20 +154,12 @@ public final class LootPacks {
         // Load standalone item_modifier/*.json (supports single object or array -> SequenceFunction)
         var itemModifiers = new TreeMap<Identifier, LootItemFunction>();
         var itemModifierRegistry = new MappedRegistry<LootItemFunction>(Registries.ITEM_MODIFIER);
-        for (var file : resources.list("item_modifier")) {
-            var id = file.id("item_modifier");
+        for (var file : resources.data().winners("item_modifier")) {
+            var id = file.id();
             var origin = file.origin();
-            try (var reader = file.reader()) {
-                var json = DataFiles.readJson(reader);
-                var body = json.isJsonObject()
-                        ? (report == null ? condOps.filter(json)
-                                : report.filter(condOps, json, file.sourcePackId(), "item_modifier", id, origin))
-                        : Optional.of(json);
-                file.recordCondition(body.isPresent());
-                if (body.isEmpty()) {
-                    itemModifiers.remove(id);
-                    continue;
-                }
+            try {
+                var body = file.filter(file.readJson(), condOps, report);
+                if (body.isEmpty()) continue;
                 var element = body.get();
                 LootItemFunction parsed = element.isJsonArray()
                         ? SequenceFunction.of(LootItemFunctions.TYPED_CODEC.listOf().parse(ops, element).getOrThrow())

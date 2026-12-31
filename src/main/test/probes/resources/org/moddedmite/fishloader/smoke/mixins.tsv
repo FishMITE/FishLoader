@@ -1,5 +1,6 @@
 scope	mixin	target	detail
 fish-resource-client	org.moddedmite.fishloader.builtin.resource.game.mixin.LanguageLoaderTrans	net.minecraft.Locale	applied
+fish-resource-client	org.moddedmite.fishloader.builtin.resource.game.mixin.LanguageManagerMixin	net.minecraft.LanguageManager	applied
 fish-fixes	org.moddedmite.fishloader.builtin.fixes.game.mixin.MinecraftServerTrans	net.minecraft.server.MinecraftServer	applied
 fish-debug	org.moddedmite.fishloader.builtin.debug.game.mixin.MinecraftTrans	net.minecraft.Minecraft	applied
 fish-resource-client	org.moddedmite.fishloader.builtin.resource.game.mixin.DefaultResourcePackMixin	net.minecraft.DefaultResourcePack	applied

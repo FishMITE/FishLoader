@@ -189,7 +189,7 @@ public final class LaunchProbe {
             if (!FishLoader.isServer()) {
                 checkGameClass("net.xiaoyu233.fml.video.VideoScreen");
                 checkGameClass("net.neoforged.neoforge.client.gui.IConfigScreenFactory");
-                checkGameClass("net.xiaoyu233.fml.reload.utils.ModResourcePack");
+                checkGameClass("org.moddedmite.fishloader.builtin.resource.game.ModResourcePack");
             }
         }
 

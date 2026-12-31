@@ -53,7 +53,7 @@ public final class AdvancementPacks {
         var values = new TreeMap<Identifier, AdvancementDefinition>();
         var inventory = new IdentityHashMap<Item,List<Goal>>();
         var crafted = new HashMap<Identifier,List<Goal>>();
-        resources.definitions("advancement", enabled, report, context, (id, origin, json) -> {
+        resources.data().definitions("advancement", enabled, report, context, ignored -> false, (id, origin, json) -> {
             var codec = AdvancementDefinition.CODEC;
             var value = codec.parse(JsonOps.INSTANCE, json).getOrThrow();
             // A hand-written display may explicitly specify the defaults omitted by DFU.

@@ -35,11 +35,10 @@ record DatapackRegistryReport(Map<String, Table> tables) {
     }
 
     static Table describe(String key, String owner, boolean reloadable, boolean synced, int size,
-                          String directory, HighwayResourceManager resources, Table previous) {
-        var winners = new TreeMap<String, HighwayResourceManager.FileResource>();
-        for (var file : resources.list(directory)) winners.put(file.id(directory).toString(), file);
+                          String directory, HighwayResourceManager resources, Table previous) throws java.io.IOException {
         var selected = new TreeMap<String, Source>();
-        winners.forEach((id, file) -> selected.put(id, new Source(file.origin(), file.digest(), file.decision())));
+        for (var file : resources.data().winners(directory))
+            selected.put(file.id().toString(), new Source(file.origin(), file.digest(), file.decision()));
         var effective = reloadable || previous == null ? Collections.unmodifiableMap(selected) : previous.effective;
         var pending = new TreeSet<>(effective.keySet());
         pending.addAll(selected.keySet());

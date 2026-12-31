@@ -1,4 +1,4 @@
-package net.xiaoyu233.fml.reload.utils;
+package org.moddedmite.fishloader.builtin.resource.game;
 
 import net.minecraft.MetadataSection;
 import net.minecraft.MetadataSerializer;
@@ -24,14 +24,15 @@ import java.util.Set;
 
 /** Register each source with the game's per-domain fallback manager once per reload. */
 public final class ModResourcePack implements ResourcePack {
-    private static volatile Map<String, List<ModResourcePack>> verificationIndex = Map.of();
     private final String name;
-    private final Path assets;
+    private final Path root;
     private final Map<String, Path> domains = new LinkedHashMap<>();
 
-    private ModResourcePack(String name, Path assets, Set<String> registered) {
+    private ModResourcePack(String name, Path root, Set<String> registered) {
         this.name = name;
-        this.assets = assets;
+        this.root = root;
+        Path assets = root.resolve("assets");
+        if (!Files.isDirectory(assets)) return;
         try (var children = Files.list(assets)) {
             children.filter(Files::isDirectory).sorted().forEach(path -> {
                 String domain = path.getFileName().toString();
@@ -42,36 +43,20 @@ public final class ModResourcePack implements ResourcePack {
         }
     }
 
-    public Path assets() { return assets; }
+    public Path root() { return root; }
 
     public static List<ModResourcePack> discover() {
         var registered = Set.copyOf(ModResourceManager.getNamespaces());
         List<ModResourcePack> result = new ArrayList<>();
-        for (var mod : ModResourceManager.assetRoots().entrySet()) {
-            for (Path assets : mod.getValue()) {
-                var pack = new ModResourcePack(mod.getKey(), assets, registered);
-                if (!pack.domains.isEmpty()) result.add(pack);
+        for (var mod : ModResourceManager.packRoots().entrySet()) {
+            // Native packs mount low to high. The first classpath root has priority.
+            for (Path root : mod.getValue().reversed()) {
+                var pack = new ModResourcePack(mod.getKey(), root, registered);
+                // A filter can hide lower resources without contributing a namespace.
+                if (!pack.domains.isEmpty() || Files.isRegularFile(root.resolve("pack.mcmeta"))) result.add(pack);
             }
         }
-        Map<String, List<ModResourcePack>> index = new LinkedHashMap<>();
-        for (var pack : result) {
-            for (String domain : pack.domains.keySet()) {
-                index.computeIfAbsent(domain, ignored -> new ArrayList<>()).add(pack);
-            }
-        }
-        verificationIndex = Map.copyOf(index);
         return result;
-    }
-
-    public static void clearVerificationIndex() {
-        verificationIndex = Map.of();
-    }
-
-    public static boolean contains(ResourceLocation location) {
-        for (var pack : verificationIndex.getOrDefault(location.getResourceDomain(), List.of())) {
-            if (pack.resourceExists(location)) return true;
-        }
-        return false;
     }
 
     private Path find(ResourceLocation location) {

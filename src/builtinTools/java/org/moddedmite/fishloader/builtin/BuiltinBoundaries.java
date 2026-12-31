@@ -127,6 +127,16 @@ final class BuiltinBoundaries {
             if (source.module.id().equals("fish-resource")) {
                 String owner = source.reader.getClassName();
                 if (name.startsWith("com.mojang.serialization.")) return null;
+                if (owner.equals("net/minecraft/world/flag/FeatureFlagSet") && name.equals("it.unimi.dsi.fastutil.HashCommon")) return null;
+                // RecordCodecBuilder groups one field for the filter section and two for each pattern.
+                if (owner.equals("net/minecraft/server/packs/resources/ResourceFilterSection")
+                        || owner.equals("net/minecraft/util/IdentifierPattern")) {
+                    if (name.equals("com.mojang.datafixers.Products")
+                            || name.equals("com.mojang.datafixers.kinds.App")
+                            || name.equals("com.mojang.datafixers.kinds.Applicative")
+                            || name.equals(owner.endsWith("ResourceFilterSection")
+                                    ? "com.mojang.datafixers.Products$P1" : "com.mojang.datafixers.Products$P2")) return null;
+                }
                 if (owner.startsWith("net/minecraft/util/StringRepresentable$")
                         && name.equals("com.mojang.datafixers.util.Pair")) return null;
                 if ((owner.equals("org/moddedmite/fishloader/builtin/resource/api/ResourceCodecs")
@@ -139,7 +149,7 @@ final class BuiltinBoundaries {
                                  "com.mojang.datafixers.util.Pair", "com.mojang.datafixers.util.Either" -> true;
                             default -> false;
                         }) return null;
-                // The shared language reader consumes StrictJsonParser's tree. Its public signature stays JDK-only.
+                // The shared language reader consumes StrictJsonParser's tree. Only shared resource types and JDK collections cross the boundary.
                 if (owner.equals("org/moddedmite/fishloader/builtin/resource/api/LanguageFile")
                         && (name.equals("com.google.gson.JsonElement") || name.equals("com.google.gson.JsonObject"))) return null;
                 if ((owner.equals("net/minecraft/util/StrictJsonParser")
@@ -176,7 +186,6 @@ final class BuiltinBoundaries {
                 if (owner.equals("net/minecraft/core/Holder$Reference")
                         && (name.equals("it.unimi.dsi.fastutil.objects.ReferenceSet")
                         || name.equals("it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet"))) return null;
-                if (owner.equals("net/minecraft/world/flag/FeatureFlagSet") && name.equals("it.unimi.dsi.fastutil.HashCommon")) return null;
                 if (owner.startsWith("net/minecraft/tags/TagNetworkSerialization")
                         && name.startsWith("it.unimi.dsi.fastutil.ints.")) return null;
                 if (owner.equals("net/minecraft/tags/TagKey")

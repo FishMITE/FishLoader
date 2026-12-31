@@ -363,7 +363,7 @@ public final class WorldgenPacks<S> {
         }
     }
 
-    /** Mod roots from FishLoader.dataRoots() share priority. Save pack roots are ordered low to high. */
+    /** Mod data directories share priority. Save pack roots are ordered low to high. */
     public static List<Pack> discover(Map<String,List<Path>> roots, Set<String> enabled, List<Path> savePacks) {
         var packs = new ArrayList<Pack>();
         for (String mod : new TreeSet<>(enabled)) {

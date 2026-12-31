@@ -3,7 +3,7 @@ package org.moddedmite.fishloader.builtin.resource.game.mixin;
 import net.minecraft.Locale;
 import net.minecraft.ResourceManager;
 import net.minecraft.StatCollector;
-import net.xiaoyu233.fml.reload.utils.LanguageLoader;
+import org.moddedmite.fishloader.builtin.resource.game.language.LanguageLoader;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -19,8 +19,9 @@ public abstract class LanguageLoaderTrans {
     @Shadow Map<String, String> field_135032_a;
     @Shadow private void checkUnicode() { throw new AssertionError(); }
 
-    @Inject(method = "loadLocaleDataFiles", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "loadLocaleDataFiles", at = @At("HEAD"), cancellable = true, require = 1)
     private void loadLanguages(ResourceManager manager, List<String> languages, CallbackInfo ci) {
+        if (!(manager instanceof org.moddedmite.fishloader.builtin.resource.api.ClientPackSource)) return;
         LanguageLoader.load(manager, languages, field_135032_a);
         checkUnicode();
         ci.cancel();

@@ -115,11 +115,15 @@ public final class DatapackRegistries {
         return result;
     }
 
-    DatapackRegistryReport report(HighwayResourceManager resources, HolderLookup.Provider lookup, DatapackRegistryReport prior) {
+    DatapackRegistryReport report(HighwayResourceManager resources, HolderLookup.Provider lookup, DatapackRegistryReport prior) throws IOException {
         var rows = new TreeMap<String, DatapackRegistryReport.Table>();
-        tables.forEach((path, table) -> rows.put(path, DatapackRegistryReport.describe(
-                table.key.identifier().toString(), table.owner, table.reloadable, table.network != null,
-                lookup.registryOrThrow(table.key).size(), path, resources, prior.tables().get(path))));
+        for (var entry : tables.entrySet()) {
+            var path = entry.getKey();
+            var table = entry.getValue();
+            rows.put(path, DatapackRegistryReport.describe(table.key.identifier().toString(), table.owner,
+                    table.reloadable, table.network != null, lookup.registryOrThrow(table.key).size(),
+                    path, resources, prior.tables().get(path)));
+        }
         return new DatapackRegistryReport(Collections.unmodifiableMap(rows));
     }
 
@@ -328,18 +332,13 @@ public final class DatapackRegistries {
         }
 
         Pending<T> select(String path, HighwayResourceManager resources, ConditionalOps<JsonElement> ops) throws IOException {
-            var selected = new TreeMap<Identifier, HighwayResourceManager.FileResource>();
-            for (var file : resources.list(path)) selected.put(file.id(path), file);
             var inputs = new LinkedHashMap<Identifier, Input>();
-            for (var entry : selected.entrySet()) {
-                var file = entry.getValue();
-                try (var reader = file.reader()) {
-                    var json = DataFiles.readJson(reader);
-                    var body = json.isJsonObject() ? ops.filter(json) : Optional.of(json);
-                    file.recordCondition(body.isPresent());
-                    body.ifPresent(value -> inputs.put(entry.getKey(), new Input(file.origin(), value)));
+            for (var file : resources.data().winners(path)) {
+                try {
+                    file.filter(file.readJson(), ops, null).ifPresent(value ->
+                            inputs.put(file.id(), new Input(file.origin(), value)));
                 } catch (IOException | RuntimeException error) {
-                    throw invalid(entry.getKey(), file.origin(), error);
+                    throw invalid(file.id(), file.origin(), error);
                 }
             }
             return prepare(inputs);

@@ -55,6 +55,7 @@ fish.options.pack.available=Available
 fish.options.pack.selected=Selected
 fish.options.pack.search=Search...
 fish.options.pack.empty=No available packs
+fish.options.pack.mods=Mod Resources
 fish.options.pack.builtin=Built-in
 fish.options.pack.default.desc=The default look of Minecraft & MITE
 fish.options.pack.default.tip=Base Minecraft and MITE resources (fixed at bottom).

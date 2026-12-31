@@ -30,7 +30,7 @@ final class SoundChecks {
                 throw new AssertionError("Sound resolution " + sound);
             var translations = new HashMap<String, String>();
             var languages = i == 0 ? List.of("en_US") : List.of("en_US", "zh_CN");
-            net.xiaoyu233.fml.reload.utils.LanguageLoader.load(manager, languages, translations);
+            org.moddedmite.fishloader.builtin.resource.game.language.LanguageLoader.load(manager, languages, translations);
             String subtitle = translations.get(ClientSounds.select("example:copper").subtitle());
             if (!(i == 0 ? "Copper clinks" : "铜锭碰撞").equals(subtitle))
                 throw new AssertionError("Sound subtitle for " + languages + ": " + subtitle);

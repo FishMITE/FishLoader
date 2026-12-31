@@ -16,6 +16,7 @@ import org.moddedmite.fishloader.builtin.highway.game.resources.DataFiles;
 import org.moddedmite.fishloader.builtin.highway.game.resources.StartupTags;
 
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.data.loading.DatagenModLoader;
 import net.neoforged.neoforge.common.NeoForgeEventHandler;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.TagsUpdatedEvent;
@@ -261,19 +262,15 @@ public final class RegistryBootstrap {
         }
     }
 
-    private static volatile boolean runningDataGen;
-
-    public static boolean isRunningDataGen() { return runningDataGen; }
-
     /** Called in Knot after discovery, before any mod entrypoint or generator runs. */
     public static void beginDataGeneration() {
         beginDataGeneration(() -> {});
     }
 
     public static void beginDataGeneration(Runnable registerListeners) {
-        if (runningDataGen || Loader.getInstance().getLifecyclePhase() != LifecyclePhase.READY)
+        if (Loader.getInstance().getLifecyclePhase() != LifecyclePhase.READY)
             throw new IllegalStateException("Data generation requires a fresh loader");
-        runningDataGen = true;
+        DatagenModLoader.beginDataGeneration();
         BuiltInRegistries.bootStrap();
         net.xiaoyu233.fml.relaunch.ModEntrypoints.initializeData();
         registerListeners.run();
@@ -282,7 +279,7 @@ public final class RegistryBootstrap {
 
     /** Called only at the two game startup boundaries, never on arbitrary StatList calls. */
     public static void finish() {
-        if (runningDataGen) throw new IllegalStateException("Game startup during data generation");
+        if (DatagenModLoader.isRunningDataGen()) throw new IllegalStateException("Game startup during data generation");
         if (frozen()) return;
         begin();
     }
@@ -318,11 +315,11 @@ public final class RegistryBootstrap {
             RuntimeStates.initialize();
             net.neoforged.neoforge.common.crafting.RecipePropertySetManager.init();
             state = State.FROZEN;
-            if (!runningDataGen) startGame(report);
+            if (!DatagenModLoader.isRunningDataGen()) startGame(report);
             if (client) Client.initializeRegistries();
             RegistrationDiagnostics.finish(state.name(), null);
         } catch (RuntimeException | Error error) {
-            if (!runningDataGen) DataFiles.REPORT.finish(error, new com.google.gson.Gson()::toJson);
+            if (!DatagenModLoader.isRunningDataGen()) DataFiles.REPORT.finish(error, new com.google.gson.Gson()::toJson);
             RegistrationDiagnostics.finish(state.name(), error);
             fail(error);
             throw error;

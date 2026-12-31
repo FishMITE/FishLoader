@@ -103,9 +103,13 @@ class ServerListenersTest {
                 assertNull(ore.getData(cost));
                 var stack = resources.getResourceStack(FILE);
                 assertEquals(List.of("file/a", "file/z"), stack.stream().map(Resource::sourcePackId).toList());
-                assertThrows(UnsupportedOperationException.class, stack::clear);
-                assertEquals(stack, resources.listResourceStacks("rules", id -> true).get(FILE));
-                assertSame(stack.getLast(), resources.listResources("rules", FILE::equals).get(FILE));
+                var listed = resources.listResourceStacks("rules", id -> true).get(FILE);
+                assertEquals(stack.stream().map(Resource::sourcePackId).toList(), listed.stream().map(Resource::sourcePackId).toList());
+                var winner = resources.listResources("rules", FILE::equals).get(FILE);
+                assertSame(stack.getLast().source(), winner.source());
+                assertEquals(stack.getLast().readAllAsString(), winner.readAllAsString());
+                listed.clear();
+                assertEquals(2, resources.getResourceStack(FILE).size());
                 assertTrue(resources.listResources("rule", id -> true).isEmpty());
                 assertEquals(1, net.minecraft.util.StrictJsonParser.parse(stack.getFirst().readAllAsString()).getAsJsonObject().get("value").getAsInt());
                 order.add(C);

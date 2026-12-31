@@ -4,11 +4,13 @@
   "package": "org.moddedmite.fishloader.builtin.resource.game.mixin",
   "client": [
     "LanguageLoaderTrans",
+    "LanguageManagerMixin",
     "TextureMapMixin",
     "DefaultResourcePackMixin",
     "FolderPackAccess",
     "ZipPackAccess",
     "ResourceLocationMixin",
+    "ClientRepositoryMixin",
     "SimpleResourceManagerMixin"
   ],
   "injectors": {

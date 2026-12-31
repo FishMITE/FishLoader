@@ -28,12 +28,12 @@ public class FixedPathPackResources implements PackResources {
     private final Optional<KnownPack> knownPackInfo;
     private final ResourceMetadata builtInMetadata;
     private ResourceMetadata resourceMetadata;
-    private final Set<String> namespaces;
+    private final Map<PackType, Set<String>> namespaces;
     private final List<Path> rootPaths;
     private final Map<PackType, List<Path>> pathsForType;
 
     private FixedPathPackResources(
-        String packId, Optional<KnownPack> knownPackInfo, ResourceMetadata metadata, Set<String> namespaces, List<Path> rootPaths, Map<PackType, List<Path>> pathsForType
+        String packId, Optional<KnownPack> knownPackInfo, ResourceMetadata metadata, Map<PackType, Set<String>> namespaces, List<Path> rootPaths, Map<PackType, List<Path>> pathsForType
     ) {
         this.packId = packId;
         this.knownPackInfo = knownPackInfo;
@@ -73,7 +73,7 @@ public class FixedPathPackResources implements PackResources {
     @Override
     public void listResources(PackType type, String namespace, String directory, PackResources.ResourceOutput output) {
         if (!FileUtil.isValidPathSegment(namespace)) return;
-        FileUtil.decomposePath(directory).ifSuccess(decomposedPath -> {
+        (directory.isEmpty() ? com.mojang.serialization.DataResult.success(List.<String>of()) : FileUtil.decomposePath(directory)).ifSuccess(decomposedPath -> {
             List<Path> paths = this.pathsForType.get(type);
             int pathsSize = paths.size();
             if (pathsSize == 1) {
@@ -123,7 +123,7 @@ public class FixedPathPackResources implements PackResources {
 
     @Override
     public Set<String> getNamespaces(PackType type) {
-        return this.namespaces;
+        return this.namespaces.get(type);
     }
 
     @Override
@@ -162,7 +162,7 @@ public class FixedPathPackResources implements PackResources {
         private final Set<Path> rootPaths = new LinkedHashSet<>();
         private final Map<PackType, Set<Path>> pathsForType = new EnumMap<>(PackType.class);
         private ResourceMetadata metadata = ResourceMetadata.EMPTY;
-        private final Set<String> namespaces = new HashSet<>();
+        private final Map<PackType, Set<String>> namespaces = new EnumMap<>(PackType.class);
 
         private static boolean validateDirPath(Path path) {
             if (!Files.exists(path)) {
@@ -191,16 +191,25 @@ public class FixedPathPackResources implements PackResources {
         }
 
         public void exposeNamespace(Collection<String> namespaces) {
-            this.namespaces.addAll(namespaces);
+            for (var type : PackType.values()) exposeNamespace(type, namespaces);
+        }
+
+        // A mounted Mod can span multiple classpath roots and supply different namespaces per tree.
+        public void exposeNamespace(PackType type, Collection<String> namespaces) {
+            this.namespaces.computeIfAbsent(type, ignored -> new HashSet<>()).addAll(namespaces);
         }
 
         public FixedPathPackResources build(String packId, Optional<KnownPack> knownPackInfo) {
             var paths = new EnumMap<PackType, List<Path>>(PackType.class);
-            for (var type : PackType.values()) paths.put(type, copyAndReverse(this.pathsForType.getOrDefault(type, Set.of())));
+            var exposed = new EnumMap<PackType, Set<String>>(PackType.class);
+            for (var type : PackType.values()) {
+                paths.put(type, copyAndReverse(this.pathsForType.getOrDefault(type, Set.of())));
+                exposed.put(type, Set.copyOf(this.namespaces.getOrDefault(type, Set.of())));
+            }
             return new FixedPathPackResources(
                 packId, knownPackInfo,
                 this.metadata,
-                Set.copyOf(this.namespaces),
+                exposed,
                 copyAndReverse(this.rootPaths),
                 paths
             );

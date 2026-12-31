@@ -16,7 +16,6 @@ import net.minecraft.server.packs.*;
 import net.minecraft.server.packs.repository.KnownPack;
 import net.minecraft.server.packs.resources.IoSupplier;
 import net.minecraft.util.FileUtil;
-import net.xiaoyu233.fml.reload.utils.ModResourcePack;
 import org.moddedmite.fishloader.api.Loader;
 import org.moddedmite.fishloader.builtin.resource.game.mixin.FolderPackAccess;
 import org.moddedmite.fishloader.builtin.resource.game.mixin.ZipPackAccess;
@@ -34,6 +33,7 @@ public final class ClientPackResources extends AbstractPackMetadataResources imp
     private final Map<String, List<Identifier>> external = new HashMap<>();
 
     public static List<PackResources> wrap(List<ResourcePack> packs) {
+        net.minecraft.SharedConstants.tryDetectVersion();
         var layers = new ArrayList<PackResources>();
         var ids = new HashSet<String>();
         for (var pack : packs) {
@@ -45,7 +45,7 @@ public final class ClientPackResources extends AbstractPackMetadataResources imp
         return List.copyOf(layers);
     }
 
-    private ClientPackResources(String id, ResourcePack pack) {
+    ClientPackResources(String id, ResourcePack pack) {
         super(id, pack instanceof DefaultResourcePack ? Optional.of(KnownPack.vanilla("core")) : Optional.empty());
         this.pack = pack;
         var domains = new HashSet<String>();
@@ -54,7 +54,7 @@ public final class ClientPackResources extends AbstractPackMetadataResources imp
         }
         namespaces = Set.copyOf(domains);
         root = switch (pack) {
-            case ModResourcePack mod -> mod.assets().getParent();
+            case ModResourcePack mod -> mod.root();
             case FolderResourcePack folder -> ((FolderPackAccess) folder).fishloader$packFile().toPath();
             default -> null;
         };
@@ -86,6 +86,10 @@ public final class ClientPackResources extends AbstractPackMetadataResources imp
     @Override
     public IoSupplier<InputStream> getRootResource(String... path) {
         FileUtil.validatePath(path);
+        if (pack instanceof DefaultResourcePack && path.length == 1 && PACK_META.equals(path[0])) {
+            return Loader.getInstance().getModContainer("minecraft").orElseThrow().findPath(PACK_META)
+                    .map(IoSupplier::create).orElse(null);
+        }
         return file(String.join("/", path));
     }
 
@@ -106,8 +110,27 @@ public final class ClientPackResources extends AbstractPackMetadataResources imp
     @Override
     public IoSupplier<InputStream> getResource(PackType type, Identifier id) {
         if (!getNamespaces(type).contains(id.getNamespace()) || FileUtil.decomposePath(id.getPath()).isError()) return null;
-        if (root != null || pack instanceof FileResourcePack) return file("assets/" + id.getNamespace() + "/" + id.getPath());
-        var location = new ResourceLocation(id.getNamespace(), id.getPath(), false);
+        var result = lookup(id.getNamespace(), id.getPath());
+        if (result != null || !id.getPath().startsWith("lang/")) return result;
+        // R196 filenames are case-sensitive. Keep the filter and lookup identifier lowercase.
+        String path = id.getPath();
+        int suffix = path.lastIndexOf('.');
+        if (suffix <= 5 || !(path.endsWith(".lang") || path.endsWith(".json"))) return null;
+        String code = path.substring(5, suffix);
+        String legacy = legacyCode(code);
+        return legacy.equals(code) ? null : lookup(id.getNamespace(), "lang/" + legacy + path.substring(suffix));
+    }
+
+    public static String legacyCode(String code) {
+        if (code.equals("mite")) return "MITE";
+        int split = code.indexOf('_');
+        if (split <= 0 || code.length() != split + 3) return code;
+        return code.substring(0, split + 1) + code.substring(split + 1).toUpperCase(Locale.ROOT);
+    }
+
+    private IoSupplier<InputStream> lookup(String namespace, String path) {
+        if (root != null || pack instanceof FileResourcePack) return file("assets/" + namespace + "/" + path);
+        var location = new ResourceLocation(namespace, path, false);
         return pack.resourceExists(location) ? () -> pack.getInputStream(location) : null;
     }
 

@@ -22,8 +22,14 @@ record NativeOre(Identifier id, int block, int target, int size, int count, int 
         }
         private static Map<Identifier,JsonObject> read(HighwayResourceManager resources, String path) throws IOException {
             var result = new HashMap<Identifier,JsonObject>();
-            resources.layers(path, (id, origin, json) -> result.put(id,json),
-                        DataFiles.conditions(true), null, (id, origin) -> result.remove(id));
+            var ops = DataFiles.conditions(true);
+            for (var file : resources.data().winners(path)) {
+                try {
+                    file.filter(file.readJson(), ops, null).ifPresent(body -> result.put(file.id(), body.getAsJsonObject()));
+                } catch (RuntimeException error) {
+                    throw new IOException("Invalid " + path + " " + file.origin(), error);
+                }
+            }
             return result;
         }
         NativeOre get(Identifier key) {

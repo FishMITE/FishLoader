@@ -215,7 +215,7 @@ public final class HighwayProbe {
                         "net.minecraft.client.particle.ClientParticles", "net.minecraft.client.particle.ParticleResources",
                         "net.minecraft.client.particle.ParticleDescription", "example.HighwayClient",
                         "net.minecraft.client.core.registries.BuiltInClientRegistries",
-                        "net.xiaoyu233.fml.reload.utils.LanguageLoader",
+                        "org.moddedmite.fishloader.builtin.resource.game.language.LanguageLoader",
                         "net.minecraft.LanguageManager",
                         "net.minecraft.GuiAchievements",
                         "net.minecraft.GuiAchievement",
@@ -241,6 +241,8 @@ public final class HighwayProbe {
         MiteMapChecks.verify();
         SmeltingChecks.technology();
         var languageKey = "item.example.copper_ingot";
+        if (!"Assets only".equals(net.minecraft.StatCollector.translateToLocal("probe.only_assets")))
+            throw new AssertionError("Missing server locale from asset-only mod");
         if (!"Copper Ingot".equals(net.minecraft.StatCollector.translateToLocal(languageKey)))
             throw new AssertionError("Missing dedicated server mod language");
         var save = Path.of("world-a");
@@ -322,6 +324,10 @@ public final class HighwayProbe {
                 || definition.effects().size() != 1) throw new AssertionError("World enchantment");
         if (!HighwayResourceReload.requiresTagSync() || !handle.contains(zinc) || handle.contains(tin)
                 || zinc.getData(MiteDataMaps.FUEL).burnTime() != 432) throw new AssertionError("Missing save overlay");
+        var diagnostics = org.moddedmite.fishloader.builtin.highway.api.diagnostics.ReloadDiagnostics.of(net.minecraft.Packet.class);
+        // The first line is session status and changes on every successful reload.
+        var mapDetails = diagnostics.execute("explain", "data_maps mite:item/fuel").stream().skip(1).toList();
+        var tagDetails = diagnostics.execute("explain", "tags/item probe:reload").stream().skip(1).toList();
         Files.writeString(tag, "{\"values\":[]}");
         Files.writeString(map, """
                 {"values":{"#probe:reload":{"burn_time":555,"heat_level":2}}}
@@ -334,6 +340,9 @@ public final class HighwayProbe {
         Files.delete(save.resolve("fish-datapacks.json"));
         if (ReloadableServerResources.current() != first) throw new AssertionError("Rebuilt listeners during map-only reload");
         if (zinc.getData(MiteDataMaps.FUEL).burnTime() != 555) throw new AssertionError("Map-only reload");
+        if (mapDetails.isEmpty() || tagDetails.isEmpty() || mapDetails.equals(diagnostics.execute("explain", "data_maps mite:item/fuel").stream().skip(1).toList())
+                || !tagDetails.equals(diagnostics.execute("explain", "tags/item probe:reload").stream().skip(1).toList()))
+            throw new AssertionError("Map-only diagnostics did not follow the committed resources");
         var wire = HighwayResourceReload.class.getDeclaredMethod("wire");
         wire.setAccessible(true);
         var original = wire.invoke(null);
@@ -625,7 +634,7 @@ public final class HighwayProbe {
         var resources = new net.minecraft.SimpleReloadableResourceManager(null);
         resources.reloadResourcePack(new TestPack(generated));
         var translations = new java.util.HashMap<String,String>();
-        net.xiaoyu233.fml.reload.utils.LanguageLoader.load(resources, java.util.List.of("en_US", "zh_CN"), translations);
+        org.moddedmite.fishloader.builtin.resource.game.language.LanguageLoader.load(resources, java.util.List.of("en_US", "zh_CN"), translations);
         if (!"基础".equals(translations.get("example.base"))
                 || !"铜锭".equals(translations.get("item.example.copper_ingot"))
                 || !"铜矿石".equals(translations.get("block.example.copper_ore"))
@@ -636,7 +645,7 @@ public final class HighwayProbe {
                 {"example.format":"%1$s %2$d %.2f %%","menu.custom_options.title":"override",
                  "menu.custom_screen_info":"override"}
                 """)));
-        net.xiaoyu233.fml.reload.utils.LanguageLoader.load(resources, java.util.List.of("en_US", "zh_CN"), translations);
+        org.moddedmite.fishloader.builtin.resource.game.language.LanguageLoader.load(resources, java.util.List.of("en_US", "zh_CN"), translations);
         if (!"%1$s %2$s %s %%".equals(translations.get("example.format"))
                 || "override".equals(translations.get("menu.custom_options.title"))
                 || "override".equals(translations.get("menu.custom_screen_info")))
@@ -650,6 +659,12 @@ public final class HighwayProbe {
                 {"item.example.copper_ingot":"铜锭","block.example.copper_ore":"铜矿","entity.example.shared_type":"铜弹"}
                 """);
         var manager = new net.minecraft.SimpleReloadableResourceManager(null);
+        var assets = Files.createTempDirectory(Path.of("."), "language-assets");
+        try {
+            manager.reloadResourcePack(new net.minecraft.DefaultResourcePack(assets.toFile()));
+        } finally {
+            Files.delete(assets);
+        }
         manager.reloadResourcePack(new TestPack(base));
         manager.reloadResourcePack(new TestPack(java.util.Map.of("lang/zh_CN.lang", "block.example.copper_ore=铜矿石\n")));
         var language = new net.minecraft.LanguageManager(null, "zh_CN");
@@ -697,16 +712,25 @@ public final class HighwayProbe {
             if (excluded.getResource(Identifier.parse("example:recipe/peer.json")).isPresent())
                 throw new AssertionError("Generation target exposed its old pack");
         }
-        var assets = net.xiaoyu233.fml.ModResourceManager.assetRoots();
-        var data = net.xiaoyu233.fml.FishLoader.dataRoots();
-        if (!assets.containsKey("only_assets") || assets.containsKey("only_data")
-                || !data.containsKey("only_data") || data.containsKey("only_assets")
-                || !assets.containsKey("fishloader") || !data.containsKey("fish-highway"))
-            throw new AssertionError("Wrong resource roots on " + side + ": " + assets + " / " + data);
+        var repository = new net.minecraft.server.packs.repository.PackRepository(
+                ResourcePackLoader.buildPackFinder(net.xiaoyu233.fml.ModResourceManager.packRoots(), PackType.SERVER_DATA));
+        repository.reload();
+        if (!java.util.List.copyOf(repository.getSelectedIds()).equals(java.util.List.of(ResourcePackLoader.MOD_DATA_ID))
+                || repository.isAvailable("mod/minecraft")) throw new AssertionError("Invalid visible mod packs");
+        try (var dataPacks = new MultiPackResourceManager(PackType.SERVER_DATA, repository.openAllSelected())) {
+            var borrowed = new MultiPackResourceManager(PackType.CLIENT_RESOURCES, dataPacks.listPacks().toList());
+            if (!dataPacks.getResourceOrThrow(Identifier.parse("only_data:hidden.json")).sourcePackId().equals("mod/only_data")
+                    || !borrowed.getResourceOrThrow(Identifier.parse("only_assets:sounds.json")).sourcePackId().equals("mod/only_assets"))
+                throw new AssertionError("Runtime discovery lost a single-tree mod on " + side);
+        }
+        var roots = net.xiaoyu233.fml.ModResourceManager.packRoots();
+        if (!roots.keySet().containsAll(java.util.List.of("only_assets", "only_data", "fishloader", "fish-highway"))
+                || roots.get("only_assets").stream().noneMatch(root -> Files.isDirectory(root.resolve("assets")))
+                || roots.get("only_data").stream().noneMatch(root -> Files.isDirectory(root.resolve("data"))))
+            throw new AssertionError("Wrong pack roots on " + side + ": " + roots);
         var order = net.xiaoyu233.fml.ModResourceManager.resourceSources().stream()
-                .map(mod -> mod.getMetadata().getId()).toList();
-        if (!order.stream().filter(assets::containsKey).toList().equals(java.util.List.copyOf(assets.keySet()))
-                || !order.stream().filter(data::containsKey).toList().equals(java.util.List.copyOf(data.keySet())))
+                .map(mod -> mod.getMetadata().getId()).filter(roots::containsKey).toList();
+        if (!order.equals(java.util.List.copyOf(roots.keySet())))
             throw new AssertionError("Resource priority changed on " + side);
         if (!net.neoforged.neoforge.data.loading.DatagenModLoader.isRunningDataGen()
                 || !RegistryBootstrap.frozen() || HighwayResourceReload.game() != null
@@ -1067,6 +1091,13 @@ public final class HighwayProbe {
 
     static void checkLoaders() throws ClassNotFoundException {
         ClassLoader game = HighwayProbe.class.getClassLoader();
+        for (var type : java.util.List.of(MultiPackResourceManager.class,
+                net.minecraft.server.packs.resources.ResourceFilterSection.class,
+                net.minecraft.util.IdentifierPattern.class,
+                net.neoforged.neoforge.data.loading.DatagenModLoader.class)) {
+            if (type.getClassLoader() != HighwayExports.class.getClassLoader())
+                throw new AssertionError("Resource API must be shared with the loader: " + type);
+        }
         for (String name : HighwayExports.names().toList()) {
             var type = Class.forName(name, false, game);
             ClassLoader expected = HighwayExports.PARENT.contains(name) ? HighwayExports.class.getClassLoader() : game;

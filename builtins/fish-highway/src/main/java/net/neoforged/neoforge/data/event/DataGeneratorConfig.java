@@ -67,7 +67,7 @@ public final class DataGeneratorConfig implements AutoCloseable {
         this.clientResourceManager = createResourceManager(PackType.CLIENT_RESOURCES, existingPacks, vanillaClientAssets);
         try {
             this.serverResourceManager = createResourceManager(PackType.SERVER_DATA, existingPacks,
-                    sink -> ResourcePackLoader.openVanillaPack(PackType.SERVER_DATA).ifPresent(sink));
+                    sink -> ResourcePackLoader.openVanillaPack().ifPresent(sink));
         } catch (RuntimeException | Error failure) {
             closeAfterFailure(clientResourceManager, failure);
             throw failure;

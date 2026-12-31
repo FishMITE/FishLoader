@@ -82,11 +82,19 @@ class LaunchTest {
 
     @Test
     void registryServerData(@TempDir Path dir) throws Exception {
+        var assets = dir.resolve("only_assets");
+        Files.createDirectories(assets.resolve("assets/only_assets/lang"));
+        Files.writeString(assets.resolve("fish.mod.json"), """
+                {"schemaVersion":1,"id":"only_assets","version":"1.0.0"}
+                """);
+        Files.writeString(assets.resolve("assets/only_assets/lang/en_us.json"), """
+                {"probe.only_assets":"Assets only"}
+                """);
         var modPack = Files.createDirectories(dir.resolve("mod-pack/data/probe/tags/item"));
         Files.writeString(modPack.resolve("reload.json"), "{\"values\":[\"example:tin\"]}");
         String mods = System.getProperty("probe.eventPeer") + File.pathSeparator + System.getProperty("probe.highwayMod");
         run(dir.resolve("game"), classpath("server"), Map.of("minecraft.path", GAME,
-                "fabric.addMods", mods + File.pathSeparator + FIXTURES.resolve("data-maps"),
+                "fabric.addMods", mods + File.pathSeparator + assets + File.pathSeparator + FIXTURES.resolve("data-maps"),
                 "fish.debug.disableModIds", "fish-legacy",
                 "probe.packRoot", dir.resolve("mod-pack")), "smoke.HighwayProbe", "server")
                 .expect("Archery verified", "MITE data maps verified", "Technology chain verified", "Server data sessions verified", "Peer reload dependency verified",
@@ -341,10 +349,20 @@ class LaunchTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"client", "server"})
-    void highwayBeforeGameWithoutLegacy(String side) throws Exception {
+    void highwayBeforeGameWithoutLegacy(String side, @TempDir Path dir) throws Exception {
+        var mods = System.getProperty("probe.highwayMod");
+        if (side.equals("client")) {
+            Files.writeString(dir.resolve("fish.mod.json"), """
+                    {"schemaVersion":1,"id":"filter_only","version":"1.0.0"}
+                    """);
+            Files.writeString(dir.resolve("pack.mcmeta"), """
+                    {"filter":{"block":[{"namespace":"example","path":"textures/hidden[.]png"}]}}
+                    """);
+            mods += File.pathSeparator + dir;
+        }
         var output = run(BUILD.resolve("smoke/highway").resolve(side), classpath(side), Map.of(
                 "minecraft.path", GAME, "fish.debug.disableModIds", "fish-legacy",
-                "fabric.addMods", System.getProperty("probe.highwayMod")
+                "fabric.addMods", mods, "probe.filterOnly", side.equals("client")
         ), "smoke.HighwayProbe", side);
         if (side.equals("client")) output.expect("Unified achievements verified 62 dual 1");
         output.expect("EVENT_SETUP_COMPLETE", "CONDITIONAL_DATA_VERIFIED peer=false",

@@ -2,16 +2,11 @@ package org.moddedmite.fishloader.builtin.resource.game;
 
 import net.minecraft.ResourceLocation;
 import net.minecraft.ResourceManager;
-import net.minecraft.ResourcePack;
-
-import java.util.List;
+import net.minecraft.resources.Identifier;
+import org.moddedmite.fishloader.builtin.resource.api.ClientPackSource;
 
 /** Select a sprite path before R196 looks up the image and its matching animation metadata. */
 public final class AtlasTextures {
-    public interface PackSource {
-        List<ResourcePack> fishloader$atlasPacks(String domain);
-    }
-
     private AtlasTextures() {}
 
     public static ResourceLocation sprite(String name, boolean verify) {
@@ -22,18 +17,26 @@ public final class AtlasTextures {
 
     public static ResourceLocation resolve(ResourceManager manager, ResourceLocation original) {
         String domain = original.getResourceDomain();
-        if ("minecraft".equals(domain) || !(manager instanceof PackSource source)) return original;
+        if (!(manager instanceof ClientPackSource source)) return original;
         String path = original.getResourcePath();
         String modern;
         if (path.startsWith("textures/items/")) modern = "textures/item/" + path.substring("textures/items/".length());
         else if (path.startsWith("textures/blocks/")) modern = "textures/block/" + path.substring("textures/blocks/".length());
         else return original;
 
-        var candidate = new ResourceLocation(domain, modern, false);
-        for (var pack : source.fishloader$atlasPacks(domain)) {
-            if (pack.resourceExists(candidate)) return candidate;
-            if (pack.resourceExists(original)) return original;
+        var modernId = Identifier.tryBuild(domain, modern);
+        if (modernId == null) return original;
+        var resources = source.fishloader$clientResources();
+        var candidate = resources.getResource(modernId);
+        if (candidate.isEmpty()) return original;
+        var legacy = resources.getResource(modernId.withPath(path));
+        // Both paths have already passed their own filters. Prefer modern only on a tie.
+        if (legacy.isPresent() && candidate.get().source() != legacy.get().source()) {
+            for (var pack : resources.listPacks().toList()) {
+                if (pack == candidate.get().source()) return original;
+                if (pack == legacy.get().source()) break;
+            }
         }
-        return original;
+        return new ResourceLocation(domain, modern, false);
     }
 }

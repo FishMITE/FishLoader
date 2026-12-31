@@ -9,11 +9,21 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.BiFunction;
 import java.util.function.Function;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 import net.minecraft.util.Util;
 
 /** Registry-independent portion of ExtraCodecs shared by pack versions and Highway. */
 public final class ResourceCodecs {
     private ResourceCodecs() {}
+
+    public static final Codec<Pattern> PATTERN = Codec.STRING.comapFlatMap(pattern -> {
+        try {
+            return DataResult.success(Pattern.compile(pattern));
+        } catch (PatternSyntaxException e) {
+            return DataResult.error(() -> "Invalid regex pattern '" + pattern + "': " + e.getMessage());
+        }
+    }, Pattern::pattern);
 
     public static final Codec<Integer> NON_NEGATIVE_INT = intRangeWithMessage(0, Integer.MAX_VALUE, n -> "Value must be non-negative: " + n);
 

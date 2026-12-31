@@ -1,5 +1,7 @@
 # 阶段 5 设计 · 客户端资源生成与加载
 
+客户端、服务端和 Datagen 的包发现、过滤、语言加载及 R196 限制见[资源加载审计 R0–R8](RESOURCE_LOADING_AUDIT.md)。
+
 **5.0 已接入客户端包栈，5.1 已完成声音生成和 R196 可执行部分。5.2 已接通图集生成、包栈和 R196 拼接，物品模型类型表受烘焙接口阻塞。5.3 已接通粒子描述生成和帧集重载。5.4 已接通基础模板、材质、普通模型收集器、条件解析、资源发现、覆盖校验和 ItemBlock 自动补全，完整状态与物品定义仍受烘焙接口阻塞。5.5 已接入纯文本生成、客户端翻译和独立服务端英文重载，完整组件和字幕显示未接入。5.6 已完成仓库内清理和示例装包验证。** 本文细化[迁移计划第 6 节](DATAGEN_MIGRATION.md#6-客户端资源)。对照 FishLoader 的 `b9becab4` 和本地 NeoForge 26.4.x 的 Minecraft 26.4.1 补丁后源码。保留 R196 游戏包名和 `ItemBlock`。新 API 以基准的类型、方法、泛型、可见性和行为为准，删除对应旧入口和调用。阶段 5 不改映射、不重写游戏渲染器、不改阶段 4 的服务端数据重载。
 
 本阶段要让一个真实 Mod 只注册一次内容，生成客户端资源，装包后在游戏里直接消费。示例使用铜矿的两种亮度状态、铜锭、火花粒子、敲击声和两种语言。切换覆盖包再撤下，逐项检查结果。**生成成功、读回成功、游戏实际生效分别记账**。某层缺少宿主能力时，保留已验证的上游实现，明确停在哪一层，继续独立项。不能为通过示例手写同名简版类、空方法或替代格式。
@@ -22,7 +24,7 @@
 
 ### 5.0 实施记录
 
-[SimpleResourceManagerMixin](../fish-resource/src/main/java/org/moddedmite/fishloader/builtin/resource/game/mixin/SimpleResourceManagerMixin.java) 在追加包和清空时失效缓存。[ClientPackResources](../fish-resource/src/main/java/org/moddedmite/fishloader/builtin/resource/game/ClientPackResources.java) 逐包适配目录、借用的 ZIP、Mod 根、原版和外置文件索引。[ClientResources.of](src/main/java/org/moddedmite/fishloader/builtin/highway/game/client/ClientResources.java) 经 fish-resource 的 ClientPackSource 首次构造本轮 MultiPackResourceManager。普通 R196 ResourcePack 只提供存在性查询和打开流，缺少枚举来源时给出警告。入口要求传入带有该 Mixin 的原生管理器。
+[SimpleResourceManagerMixin](../fish-resource/src/main/java/org/moddedmite/fishloader/builtin/resource/game/mixin/SimpleResourceManagerMixin.java) 在追加包和清空时失效缓存。[ClientPackResources](../fish-resource/src/main/java/org/moddedmite/fishloader/builtin/resource/game/ClientPackResources.java) 逐包适配目录、借用的 ZIP、Mod 根、原版和外置文件索引。[ClientResources.of](src/main/java/org/moddedmite/fishloader/builtin/highway/game/client/ClientResources.java) 通过 `ClientPackSource` 获取本轮视图。fish-resource 在首次请求时构造 `MultiPackResourceManager`，调用方只借用它。普通 R196 ResourcePack 只提供存在性查询和打开流，缺少枚举来源时给出警告。入口要求传入带有该 Mixin 的原生管理器。
 
 声音读取已切换到这一视图。打开 Paulscode URL 时按当前包栈重新查询，避免继续持有撤下的 ZIP。5.1 已将 sounds.json 切换为逐层读取。下面的读取表列出后续各消费者的目标。
 
@@ -31,11 +33,17 @@
 ### 来源与边界
 
 - **生成端**沿用 `DataMain`、`GatherDataEvent.Client`、`PackOutput` 和阶段 2 的 `CLIENT_RESOURCES` 管理器。使用注册完成后的同一对象和 lookup。分清实际容器 `highway_example` 与输出命名空间 `example`。保留目标 Mod 排除、原始输入和依赖包可见性。禁止读取上次生成目录。服务端生成不加载客户端模型、音频、粒子工厂或 GL。
-- **游戏端**以 [SimpleResourceManagerMixin](../fish-resource/src/main/java/org/moddedmite/fishloader/builtin/resource/game/mixin/SimpleResourceManagerMixin.java) 记录的本轮包列表为准。`fishloader$getPacks()` 从低到高，`fishloader$atlasPacks(domain)` 已反转，只适用于优先命中查询。沿用原版、Mod 和用户选择包的实际顺序。`ResourcePackLoader.openModPacks` 有生成目标排除和 `pack.mcmeta` 筛选，不能用它重新发现客户端已启用的包。
-- **复用位置**见[资源审计](RESOURCE_LOADING_AUDIT.md)。fish-resource 的 API 保留 `PackResources`、`ResourceManager`、路径和元数据接口。其游戏侧掌握 R196 的包实例、打开流、目录或 ZIP 条目及原生纹理路径。Highway 的游戏侧用现有 `MultiPackResourceManager(PackType.CLIENT_RESOURCES, ...)`、`FileToIdConverter` 和条件 Codec。适配只放在这两个模块的游戏侧，不让父加载器或 fish-resource 反向引用 Highway。
-- **包与路径**优先让有真实根的包提供现有 `PathPackResources` 或 `FixedPathPackResources` 视图。`ModResourcePack` 保留每个根、已公开命名空间和顺序。`assetRoots()` 指到 `assets/`，不能直接当作包根。目录、ZIP、内置、外置资产分别核实可枚举来源。借用 R196 包的适配器按包读，不能把合并后的 `manager.getResource` 复制到每一层。重复包名需要在诊断中区分来源。
+- **游戏端**以 [SimpleResourceManagerMixin](../fish-resource/src/main/java/org/moddedmite/fishloader/builtin/resource/game/mixin/SimpleResourceManagerMixin.java) 记录的本轮包列表为准。`fishloader$clientResources().listPacks()` 从低到高。原生纹理查找和存在性检查使用同一视图，具体规则见[资源加载 R7](RESOURCE_LOADING_AUDIT.md)。沿用原版、Mod 和用户选择包的实际顺序。`ResourcePackLoader.openModPacks` 有生成目标排除和 `pack.mcmeta` 筛选，不能用它重新发现客户端已启用的包。
+- **复用位置**见[资源审计](RESOURCE_LOADING_AUDIT.md)。fish-resource 的 API 保留 `PackResources`、`ResourceManager`、路径和元数据接口。其游戏侧掌握 R196 的包实例、打开流、目录或 ZIP 条目及原生纹理路径。fish-resource 负责从 R196 已挂载的包构造 `MultiPackResourceManager(PackType.CLIENT_RESOURCES, ...)`。Highway 的游戏侧使用 `FileToIdConverter` 和条件 Codec 消费资源。适配只放在这两个模块的游戏侧，不让父加载器或 fish-resource 反向引用 Highway。
+- **包与路径**优先让有真实根的包提供现有 `PathPackResources` 或 `FixedPathPackResources` 视图。`ModResourcePack` 保留每个根、已公开命名空间和顺序。`packRoots()` 提供包根，读取 assets 时再拼接目录。目录、ZIP、内置、外置资产分别核实可枚举来源。借用 R196 包的适配器按包读，不能把合并后的 `manager.getResource` 复制到每一层。重复包名需要在诊断中区分来源。
 - **无法枚举的包**仍可按已知路径查询文件和资源栈。`DirectoryLister`、未知文件发现和任意命名的物品定义必须能列举真实条目。只有 `resourceExists` 和 `getInputStream` 时报告该包不支持枚举，不能从注册表猜文件清单。按已有规则检查越界路径、ZIP 和过滤元数据。对照单查、列举、栈、仅 filter 的包以及 PNG 与 `.mcmeta` 配对。
 - **生命周期**每次重载取一份包顺序，读取期间不重新扫描 Mod。只关闭自己打开的流和自有包，不能关闭其他监听器借用的包。播放 URL、延迟纹理加载要验证重载后的有效期。若音频后端仍在读取旧流，先结束对应播放或保留该代资源至释放。沿用 [ModelAtlasMixin](src/main/java/org/moddedmite/fishloader/builtin/highway/game/mixin/ModelAtlasMixin.java) 的单图集准备、拼接、发布和失败恢复。没有跨所有监听器的原子回滚保证。
+
+### R0 用户资源包重载
+
+R196 的 `SimpleReloadableResourceManager.reloadResources` 会清空入参，只放回 Default 和可选的 MITE 包。`SimpleResourceManagerMixin` 为这一步提供独立列表，保留本次调用的选择，在宿主开始清理旧资源前恢复用户选择。后续 [R3](RESOURCE_LOADING_AUDIT.md#r3-客户端选择与挂载) 已改用仓库统一展开 Mod 和内置包，删除在 Default 挂载后递归注入 Mod 的逻辑。最终顺序从低到高为 Default、Mod、MITE（如存在）、用户包。用户包按仓库顺序挂载，界面最上方优先。`ResourceLocation.exists()` 也检查已挂载目录包和 ZIP。
+
+[ClientPackChecks](../../src/main/test/probes/java/smoke/ClientPackChecks.java) 从临时 `config/fish-resourcepacks.json` 恢复目录包和 ZIP，经 `Minecraft.refreshResources()` 验证原生查询和现代视图，覆盖交换顺序、撤包回退、移除后存在性检查以及无 MITE 包的情形。探针使用无窗口客户端，未操作图形界面。
 
 ### 读取规则
 
@@ -190,15 +198,15 @@ ModelBaker 直接引用 ResolvedModel、MaterialBaker 和 BakedQuad.MaterialInfo
 
 - [LanguageProvider](src/main/java/net/neoforged/neoforge/common/data/LanguageProvider.java) 使用公开构造器 `LanguageProvider(PackOutput, String)`，从输出取得 Mod ID，保留 locale 大小写。Fish 仍校验路径段。示例显式传入 `en_us` 和 `zh_cn`。空表不写文件，重复键抛 `IllegalStateException`。与 26.4 一样，实例保留已经添加的翻译，另起一轮生成应新建 Provider。
 - 现有 datagen 编译视图已包含增强后的游戏类。已接入 Block、Item、EntityType、TagKey 及 Supplier 重载，使用对象的 getDescriptionId 或 [Tags.getTagTranslationKey](src/api/java/net/neoforged/neoforge/common/Tags.java)。addBiome 使用 ResourceKey<Biome>，addKey 直接调用标识符的 toLanguageKey。配置翻译从 getSpec() 读取键与注释，未指定翻译键时跳过。删除三参构造、add(Object, String)、addSubtitle 和按 Identifier 猜键的入口。
-- [LanguageLoader](../fish-resource/src/main/java/net/xiaoyu233/fml/reload/utils/LanguageLoader.java) 保留语言顺序、逐包覆盖、旧 .lang、MITE 和 languageReload 入口。JSON 文本沿用 26.4 的数字格式转换，保留参数序号和 %% 。对非原版 JSON 拒绝 menu.custom_options、menu.custom_screen_info 前缀。DefaultResourcePack 识别方式与 ClientPackResources 一致，无法辨认来源的合并视图不授予原版权限。旧 .lang 文件保持原行为。
+- [LanguageLoader](../fish-resource/src/main/java/org/moddedmite/fishloader/builtin/resource/game/language/LanguageLoader.java) 保留语言顺序、逐包覆盖、旧 .lang、MITE 和 languageReload 入口。JSON 文本沿用 26.4 的数字格式转换，保留参数序号和 %% 。对非原版 JSON 拒绝 menu.custom_options、menu.custom_screen_info 前缀。通过 KnownPack.isVanilla 判断原版来源。客户端和独立服务器使用 LanguageFile.appendFrom 读取过滤后的 JSON 栈，详见[资源加载 R5](RESOURCE_LOADING_AUDIT.md)。旧 .lang 文件保持原行为。
 - [ContentProviderTest](src/test/java/net/minecraft/data/ContentProviderTest.java) 检查实际文件名、空表、重复键和路径越界。[Datagen264Test](src/test/java/net/minecraft/data/Datagen264Test.java) 检查多级自定义标签、注册键及配置翻译。[HighwayProbe](../../src/main/test/probes/java/smoke/HighwayProbe.java) 从生成包读取中文方块、物品、实体和字幕，覆盖英文回退、数字参数、菜单保护、重载和旧名称回退。[SoundChecks](../../src/main/test/probes/java/smoke/SoundChecks.java) 使用实际选出的音效字幕键查两种语言的字符串表。
 
 **当前缺口**。生成端只编码字符串。客户端遇到结构化翻译仍会拒绝该文件。没有引入 Component 替身或字幕 HUD。R196 的 Potion.getName() 缺少 MobEffect.getDescriptionId() 契约，Fluid 缺少 getExtendedProperties().getDescriptionId()，宿主也没有对应的 Level、GameRule<?> 和 GameRuleCategory 翻译接口。这些重载暂缺。
 
 ### 5.5.2 独立服务端英文翻译
 
-- [HighwayResourceManager](src/main/java/org/moddedmite/fishloader/builtin/highway/game/resources/HighwayResourceManager.java) 在独立服务端首次发现与完整重载时，从已选 Mod 数据根的同级 assets、额外资源包、存档目录包和 ZIP 包索引 `assets/<namespace>/lang/en_us.json` 及包元数据。使用原来的启用顺序，只有 assets 而没有参与服务端数据选择的 Mod 不会额外加入。不会扫描其他语言或将资源混入 data 索引。语言文件上限 8 MiB，元数据 1 MiB，二者合计上限 128 MiB。
-- [ServerLanguages](src/main/java/org/moddedmite/fishloader/builtin/highway/game/reload/ServerLanguages.java) 按 26.4 LanguageHook 的方式，用原包列表建立 CLIENT_RESOURCES 视图，经 MultiPackResourceManager 应用过滤规则，逐命名空间从低到高读取，不关闭借用的包。两端共用 fish-resource 的 [LanguageFile](../fish-resource/src/api/java/org/moddedmite/fishloader/builtin/resource/api/LanguageFile.java)，跳过无法解码的文件。模块检查仅为该读取类放行 Gson 的 JsonElement 和 JsonObject，公开签名只使用 JDK 类型。
+- [HighwayResourceManager](src/main/java/org/moddedmite/fishloader/builtin/highway/game/resources/HighwayResourceManager.java) 在独立服务端首次发现与完整重载时，从已选 Mod 包、事件包、存档目录包和 ZIP 包索引 `assets/<namespace>/lang/en_us.json` 及包元数据。使用 SERVER_DATA 仓库的启用顺序，只有 assets 的 Mod 也作为 mod_data 子包参与。不会扫描其他语言或将资源混入 data 索引。语言文件上限 8 MiB，元数据 1 MiB，二者合计上限 128 MiB。
+- [ServerLanguages](src/main/java/org/moddedmite/fishloader/builtin/highway/game/reload/ServerLanguages.java) 按 26.4 LanguageHook 的方式，用原包列表建立 CLIENT_RESOURCES 视图，经 MultiPackResourceManager 应用过滤规则，逐命名空间从低到高读取，不关闭借用的包。两端共用 fish-resource 的 [LanguageFile](../fish-resource/src/api/java/org/moddedmite/fishloader/builtin/resource/api/LanguageFile.java)，跳过无法解码的文件。模块检查仅为该读取类放行 Gson 的 JsonElement 和 JsonObject，公开签名使用 JDK 和 fish-resource 共享的资源类型。
 - [HighwayResourceReload](src/main/java/org/moddedmite/fishloader/builtin/highway/game/reload/HighwayResourceReload.java) 在准备阶段得到不可变翻译表，成功提交后才写入 StringTranslate，StatCollector 直接消费。数据映射单独重载时沿用现有表。物理客户端的集成服务器不改写用户语言。
 - **与 26.4 的差异**。宿主以原生 MITE.lang 和 en_US.lang 为底表。26.4 通过 putAll 叠加，旧键可能残留。这里在原生实例锁下先恢复本模块上一轮覆盖的键，再应用本轮翻译，退出存档恢复启动快照。服务端只接入字符串，未移植组件表和 FML I18nManager。
 - [HighwayProbe](../../src/main/test/probes/java/smoke/HighwayProbe.java) 验证原生格式化、仅加载英文、目录与 ZIP 覆盖、过滤和停用资源包、失败回滚、删除旧键及关档恢复，并检查服务端没有加载客户端语言类。

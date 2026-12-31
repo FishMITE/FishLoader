@@ -22,8 +22,10 @@ import java.util.function.Consumer;
 import net.minecraft.core.*;
 import net.minecraft.tags.TagLoader;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.component.DataComponentInitializers;
 import net.neoforged.neoforge.event.DefaultDataComponentsBoundEvent;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.FileToIdConverter;
 import net.neoforged.neoforge.registries.RegistrySnapshot;
 import net.neoforged.neoforge.registries.RegistryManager;
 import net.neoforged.neoforge.registries.datamaps.builtin.NeoForgeDataMaps;
@@ -52,7 +54,8 @@ public final class HighwayResourceReload {
     private record Snapshot(MappedRegistry.DataMaps.Batch batch, DataMapReport diagnostics,
                             List<HighwayResourceManager.Root> selection, long version, boolean changedTags,
                             ReloadableServerResources listeners, GameData game, ReloadWire.Snapshot wire, DatapackRegistries.Remote remote,
-                            DatapackRegistryReport tables, Map<String, String> translations) {}
+                            DatapackRegistryReport tables, Map<String, String> translations,
+                            Map<DataFiles.Source, String> files) {}
     private Snapshot local() { return storage.state(); }
 
     public static ReloadableServerResources serverResources() {
@@ -73,7 +76,7 @@ public final class HighwayResourceReload {
             var game = GameData.prepare(resources, DataFiles.REPORT, null, maps.lookup, null);
             var old = maps.local();
             var next = new Snapshot(old.batch, old.diagnostics, old.selection, old.version,
-                    old.changedTags, old.listeners, game, null, null, old.tables, old.translations);
+                    old.changedTags, old.listeners, game, null, null, old.tables, old.translations, old.files);
             NativeRecipes.switchTo(null, game.recipes(), () -> maps.storage.publish(old.batch, next));
             maps.baseline = next;
             ModifierReport.install();
@@ -166,7 +169,7 @@ public final class HighwayResourceReload {
             if (existing.definitions().equals(advancements.definitions())) advancements = existing;
             var g = base.game;
             var game = new GameData(g.loot(),g.biomes(),g.generation(),g.structures(),g.report(),recipes,advancements);
-            return new Snapshot(decoded,base.diagnostics,base.selection,payload.version().number(),maps.changed(updates),null,game,payload,remote,DatapackRegistryReport.EMPTY,Map.of());
+            return new Snapshot(decoded,base.diagnostics,base.selection,payload.version().number(),maps.changed(updates),null,game,payload,remote,DatapackRegistryReport.EMPTY,Map.of(),Map.of());
         });
         var defaults = NativeItemDefaults.prepare(new ReloadConditions(updates, next.remote.lookup(), id -> false).registries());
         NativeRecipes.switchTo(maps.local().game.recipes(), next.game.recipes(), () -> {
@@ -232,6 +235,7 @@ public final class HighwayResourceReload {
             post(NeoForge.EVENT_BUS::post, new DataMapsUpdatedEvent(view, registry, cause));
     }
     private final HolderLookup.Provider lookup;
+    private final DataComponentInitializers initializers;
     private final List<DataMapType<?, ?>> types;
     private List<DataMapType<?, ?>> dynamicTypes = List.of();
     private final SortedMap<Identifier, MappedRegistry<?>> registries = new TreeMap<>();
@@ -275,6 +279,12 @@ public final class HighwayResourceReload {
     }
 
     HighwayResourceReload(HolderLookup.Provider lookup, List<DataMapType<?, ?>> types, List<MappedRegistry<?>> tagged) {
+        this(lookup, types, tagged, new DataComponentInitializers());
+    }
+
+    private HighwayResourceReload(HolderLookup.Provider lookup, List<DataMapType<?, ?>> types,
+                                  List<MappedRegistry<?>> tagged, DataComponentInitializers initializers) {
+        this.initializers = initializers;
         this.tagged = List.copyOf(tagged);
         tagged.forEach(this::capture);
         this.lookup = lookup;
@@ -294,7 +304,8 @@ public final class HighwayResourceReload {
         var lookup = HolderLookup.Provider.builtins();
         var all = RegistryBootstrap.dataMaps().values().stream().flatMap(m -> m.values().stream()).toList();
         DataMapLayers.bindDynamic(all.stream().filter(t -> lookup.lookupRegistry(t.registryKey()).isEmpty() && !DatapackRegistries.INSTANCE.contains(t.registryKey())).toList());
-        var maps = new HighwayResourceReload(lookup, all.stream().filter(t -> lookup.lookupRegistry(t.registryKey()).isPresent()).toList(), tags.registries());
+        var maps = new HighwayResourceReload(lookup, all.stream().filter(t -> lookup.lookupRegistry(t.registryKey()).isPresent()).toList(),
+                tags.registries(), BuiltInRegistries.DATA_COMPONENT_INITIALIZERS);
         if (org.moddedmite.fishloader.api.Loader.getInstance().getEnvironmentType() == net.fabricmc.api.EnvType.SERVER)
             maps.languages = new ServerLanguages();
         maps.dynamicTypes = all.stream().filter(t -> DatapackRegistries.INSTANCE.contains(t.registryKey())).toList();
@@ -334,7 +345,6 @@ public final class HighwayResourceReload {
         }
         active.attempt = 0;
         active.failure = "";
-        active.report = Map.of();
         active.sessionId = UUID.randomUUID();
         active.session = new Session(server, save, Thread.currentThread());
         try {
@@ -350,7 +360,6 @@ public final class HighwayResourceReload {
     public static synchronized void close(Object server) {
         if (active == null || active.session == null || active.session.server != server) return;
         active.session = null;
-        active.report = Map.of();
         ReloadSync.clear();
         boolean previous = active.loading.getAndSet(true);
         try { active.restore(NeoForge.EVENT_BUS::post); }
@@ -372,7 +381,6 @@ public final class HighwayResourceReload {
 
     private long attempt;
     private String failure = "";
-    private Map<String,String> report = Map.of();
 
     private static synchronized List<String> command(String action, String argument) throws IOException {
         var maps = active;
@@ -384,7 +392,7 @@ public final class HighwayResourceReload {
         switch (action) {
             case "run" -> {
                 long start = System.nanoTime();
-                var old = maps.report;
+                var old = current.files;
                 long number = ++maps.attempt;
                 try { reloadAll(maps.session.server); }
                 catch (IOException | RuntimeException e) {
@@ -393,8 +401,8 @@ public final class HighwayResourceReload {
                             + " ms=" + (System.nanoTime()-start)/1000000 + " " + maps.failure, e);
                 }
                 var files = new HashSet<>(old.keySet());
-                files.addAll(maps.report.keySet());
-                long changed = files.stream().filter(k -> !Objects.equals(old.get(k), maps.report.get(k))).count();
+                files.addAll(maps.local().files.keySet());
+                long changed = files.stream().filter(k -> !Objects.equals(old.get(k), maps.local().files.get(k))).count();
                 lines.add("attempt=" + number + " version=" + maps.version() + " ms=" + (System.nanoTime()-start)/1000000
                         + " changed=" + changed + " restart=" + (maps.local().game.report().pendingCount() + maps.local().tables.pendingCount())
                         + " syncing=" + ReloadSync.count());
@@ -406,8 +414,10 @@ public final class HighwayResourceReload {
                 var parts = argument.split(" +",2);
                 if (parts.length != 2) throw new IllegalArgumentException("Expected directory and resource ID");
                 var id = Identifier.parse(parts[1]);
-                var path = " data/" + id.getNamespace() + "/" + parts[0] + "/" + id.getPath() + ".json";
-                maps.report.forEach((name, value) -> { if (name.endsWith(path)) lines.add(name + " " + value); });
+                var path = FileToIdConverter.json(parts[0]).idToFile(id);
+                current.files.forEach((source, value) -> {
+                    if (source.location().equals(path)) lines.add(source + " " + value);
+                });
                 if ("recipe".equals(parts[0]) && current.listeners.recipeDetails().containsKey(id.toString()))
                     lines.add(current.listeners.recipeDetails().get(id.toString()));
                 current.tables.explain(parts[0], id.toString(), lines);
@@ -417,7 +427,7 @@ public final class HighwayResourceReload {
                 var file = java.nio.file.Files.createDirectories(Path.of("debug/reload")).resolve("current.json");
                 var data = Map.of("version",current.version, "attempt",maps.attempt, "failure",maps.failure,
                         "packs",current.selection.stream().map(HighwayResourceManager.Root::pack).distinct().toList(),
-                        "listeners",current.listeners.listenerOrder(),"resources",maps.report,
+                        "listeners",current.listeners.listenerOrder(),"resources",current.files,
                         "recipeCounts",current.listeners.getRecipeManager().countsByType(),
                         "recipes",current.listeners.recipeDetails(), "registries",current.tables.tables());
                 java.nio.file.Files.writeString(file,new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(data));
@@ -457,7 +467,6 @@ public final class HighwayResourceReload {
                     () -> {
                         if (session != current) throw new IllegalStateException("Save closed during reload");
                     }, NeoForge.EVENT_BUS::post);
-            if (tags) report = resources.report();
         } finally {
             loading.set(false);
         }
@@ -497,7 +506,7 @@ public final class HighwayResourceReload {
                         beforeTags == null ? types : visible, candidate);
                 ReloadableServerResources listeners;
                 if (beforeTags != null) {
-                    var defaults = BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.build(updated);
+                    var defaults = initializers.build(updated);
                     var loader = new DataMapLoader(maps, registries -> {
                         storage.publish(batch);
                         notifyMaps(registries, true, notify);
@@ -527,9 +536,18 @@ public final class HighwayResourceReload {
                 // A data-map-only update keeps the currently published language table.
                 var translations = previous != null && beforeTags == null ? previous.translations
                         : languages == null ? Map.<String, String>of() : languages.loadModLanguages(resources);
+                Map<DataFiles.Source, String> files;
+                if (beforeTags != null) files = resources.data().report();
+                else if (previous == null) files = Map.of();
+                else {
+                    var converter = FileToIdConverter.json(DataMapLoader.PATH);
+                    var refreshed = new HashSet<Identifier>();
+                    for (var type : types) refreshed.add(converter.idToFile(DataMapLayers.path(type)));
+                    files = resources.data().report(previous.files, converter.prefix(), refreshed::contains);
+                }
                 return new Snapshot(batch, diagnostics, resources.selection(), previous == null ? 0 : previous.version + 1,
                         changed(updates), listeners, game, session == null || game == null ? null :
-                        ReloadWire.encode(sessionId, previous.version + 1, tagged, wire, game, projection, updates), null, tables, translations);
+                        ReloadWire.encode(sessionId, previous.version + 1, tagged, wire, game, projection, updates), null, tables, translations, files);
             } finally {
                 conditions.clear();
             }
@@ -544,23 +562,22 @@ public final class HighwayResourceReload {
                            List<DataMapType<?, ?>> selected, HolderLookup.Provider candidate) throws IOException {
         var layers = new TreeMap<Identifier, Layer<?, ?>>();
         for (var type : selected) add(layers, type, candidate);
-        for (var file : resources.list(DataMapLoader.PATH)) {
-            var id = file.id(DataMapLoader.PATH);
+        for (var stack : resources.data().stacks(DataMapLoader.PATH)) {
+            var id = stack.getLast().id();
             if (!layers.containsKey(id) && dynamicTypes.stream().anyMatch(t -> DataMapLayers.path(t).equals(id))) continue;
-            String origin = file.origin();
-            try (var reader = file.reader()) {
-                var json = DataFiles.readObject(reader);
-                var body = report == null ? ops.filter(json)
-                        : report.filter(ops, json, file.sourcePackId(), DataMapLoader.PATH, id, origin);
-                file.recordCondition(body.isPresent());
-                if (body.isEmpty()) continue;
-                var layer = layers.get(id);
-                if (layer != null) layer.apply(ops, body.get(), change -> diagnostics.record(
-                        DataMapSync.name(layer.type()), file.sourcePackId(), origin, change));
-                else if (DataMapLayers.dynamic().stream().noneMatch(t -> DataMapLayers.path(t).equals(id)))
-                    System.getLogger("fish-highway").log(System.Logger.Level.WARNING, "Unknown data map " + origin);
-            } catch (IOException | RuntimeException error) {
-                throw new IOException("Invalid data_maps " + origin + ": " + error.getMessage(), error);
+            for (var file : stack) {
+                String origin = file.origin();
+                try {
+                    var body = file.filter(file.readJson().getAsJsonObject(), ops, report);
+                    if (body.isEmpty()) continue;
+                    var layer = layers.get(id);
+                    if (layer != null) layer.apply(ops, body.get(), change -> diagnostics.record(
+                            DataMapSync.name(layer.type()), file.sourcePackId(), origin, change));
+                    else if (DataMapLayers.dynamic().stream().noneMatch(t -> DataMapLayers.path(t).equals(id)))
+                        System.getLogger("fish-highway").log(System.Logger.Level.WARNING, "Unknown data map " + origin);
+                } catch (IOException | RuntimeException error) {
+                    throw new IOException("Invalid data_maps " + origin + ": " + error.getMessage(), error);
+                }
             }
         }
         layers.values().forEach(layer -> layer.stage(batch));

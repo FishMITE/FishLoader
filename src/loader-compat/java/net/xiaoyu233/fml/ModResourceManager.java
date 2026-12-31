@@ -74,27 +74,6 @@ public class ModResourceManager {
         return Collections.unmodifiableMap(result);
     }
 
-    public static Map<String, List<Path>> assetRoots() {
-        return roots("assets");
-    }
-
-    static Map<String, List<Path>> dataRoots() {
-        return roots("data");
-    }
-
-    // Both consumers add packs from low to high priority. The first classpath root wins.
-    private static Map<String, List<Path>> roots(String kind) {
-        var result = new LinkedHashMap<String, List<Path>>();
-        for (var entry : packRoots().entrySet()) {
-            String id = entry.getKey();
-            if (kind.equals("data") && id.equals(Constants.MOD_ID)) continue;
-            var paths = entry.getValue().reversed().stream().map(root -> root.resolve(kind))
-                    .filter(Files::isDirectory).toList();
-            if (!paths.isEmpty()) result.put(id, paths);
-        }
-        return Collections.unmodifiableMap(result);
-    }
-
     /**
      * @deprecated FishLoader automatically registers the mod ID from {@code fish.mod.json}.
      * Place resources under {@code assets/<modid>/}.

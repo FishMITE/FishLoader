@@ -29,7 +29,7 @@ class ConditionalTagsTest {
     private void write(String mod, String file, String json) throws IOException {
         var path = root.resolve(mod);
         packs.put(mod, List.of(path));
-        Files.writeString(Files.createDirectories(path.resolve("test/tags/item")).resolve(file + ".json"), json);
+        Files.writeString(Files.createDirectories(path.resolve("data/test/tags/item")).resolve(file + ".json"), json);
     }
 
     private List<String> members(String tag) throws IOException {
@@ -65,7 +65,7 @@ class ConditionalTagsTest {
         generator.run();
         var data = root.resolve("generated/data");
         assertTrue(Files.isRegularFile(data.resolve("demo/tags/example/magic/basic.json")));
-        var resources = HighwayResourceManager.read(java.util.Map.of("demo", List.of(data)), List.of(), null);
+        var resources = HighwayResourceManager.read(java.util.Map.of("demo", List.of(data.getParent())), List.of(), null);
         assertEquals("ice", StartupTags.read(second, resources, null).get(secondKey).getFirst().value());
         assertEquals("fire", StartupTags.read(registry, resources, null).get(key).getFirst().value());
     }

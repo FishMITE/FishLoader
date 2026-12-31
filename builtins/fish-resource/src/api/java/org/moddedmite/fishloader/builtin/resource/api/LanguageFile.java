@@ -5,6 +5,10 @@ import java.io.Reader;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.regex.Pattern;
+import java.util.function.BiConsumer;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.util.StrictJsonParser;
 
 /** Plain translations shared by the legacy client and dedicated server. */
@@ -17,7 +21,25 @@ public final class LanguageFile {
         return NUMBER_FORMAT.matcher(value).replaceAll("%$1s");
     }
 
-    public static Map<String, String> read(Reader input) throws IOException {
+    /** Both sides borrow the mounted client view. Decode a complete file before publishing any key. */
+    public static void appendFrom(ResourceManager manager, String namespace, String languageCode,
+                                  BiConsumer<Resource, Map<String, String>> append) {
+        var id = Identifier.tryBuild(namespace, "lang/" + languageCode + ".json");
+        if (id == null) return;
+        for (var resource : manager.getResourceStack(id)) {
+            Map<String, String> entries;
+            try (var reader = resource.openAsReader()) {
+                entries = read(reader);
+            } catch (IOException | RuntimeException ex) {
+                System.getLogger("fish-resource").log(System.Logger.Level.WARNING,
+                        "Skipped " + id + " from " + resource.sourcePackId(), ex);
+                continue;
+            }
+            append.accept(resource, entries);
+        }
+    }
+
+    private static Map<String, String> read(Reader input) throws IOException {
         var entries = new HashMap<String, String>();
         for (var entry : StrictJsonParser.parse(input).getAsJsonObject().entrySet()) {
             if (!entry.getValue().isJsonPrimitive()) throw new IOException("Invalid translation " + entry.getKey());

@@ -41,7 +41,7 @@ class HighwayResourceReloadTest {
     private void write(String mod, String json) throws IOException {
         var dir = root.resolve(mod);
         packs.put(mod, List.of(dir));
-        Files.writeString(Files.createDirectories(dir.resolve("test/data_maps/test/magic")).resolve("effects.json"), json);
+        Files.writeString(Files.createDirectories(dir.resolve("data/test/data_maps/test/magic")).resolve("effects.json"), json);
     }
 
     private void load(HighwayResourceReload loader) throws IOException {
@@ -99,7 +99,7 @@ class HighwayResourceReloadTest {
         var ops = new ConditionalOps<>(JsonOps.INSTANCE, provider, new ReloadConditions(provider, packs::containsKey));
         var loader = new HighwayResourceReload(provider, List.of(cost, type));
         write("a", "{\"values\":{}}");
-        var file = Files.createDirectories(root.resolve("a/test/data_maps/item")).resolve("cost.json");
+        var file = Files.createDirectories(root.resolve("a/data/test/data_maps/item")).resolve("cost.json");
         Files.writeString(file, "{\"values\":{\"test:wand\":1}}");
         loader.load(packs, ops, null, events::add);
         Files.writeString(file, "{\"values\":{\"test:wand\":2}}");

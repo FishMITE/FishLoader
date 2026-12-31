@@ -5,6 +5,9 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import net.minecraft.*;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.resources.ResourceManager;
+import org.moddedmite.fishloader.builtin.highway.game.client.ClientResources;
 import org.moddedmite.fishloader.builtin.highway.api.AdvancementDefinition.Frame;
 import org.lwjgl.opengl.GL11;
 
@@ -13,6 +16,7 @@ final class AdvancementSprites extends Gui {
     private static final ResourceLocation ACHIEVEMENTS = new ResourceLocation("textures/gui/achievement/achievement_background.png", false);
     private static final ResourceLocation TABS = new ResourceLocation("textures/gui/container/creative_inventory/tabs.png", false);
     private final Minecraft mc;
+    private ResourceManager resources;
     private final Map<String, Optional<ResourceLocation>> textures = new HashMap<>();
 
     AdvancementSprites(Minecraft mc) {
@@ -25,10 +29,15 @@ final class AdvancementSprites extends Gui {
     }
 
     private ResourceLocation texture(String namespace, String name) {
+        var current = ClientResources.of(mc.getResourceManager());
+        if (current != resources) {
+            textures.clear();
+            resources = current;
+        }
         return textures.computeIfAbsent(namespace + ":" + name, ignored -> {
-            var path = new ResourceLocation(namespace, "textures/" + name + ".png", false);
-            try (var input = mc.getResourceManager().getResource(path).getInputStream()) {
-                return input.read() == 137 ? Optional.of(path) : Optional.empty();
+            var id = Identifier.fromNamespaceAndPath(namespace, "textures/" + name + ".png");
+            try (var input = current.open(id)) {
+                return input.read() == 137 ? Optional.of(new ResourceLocation(namespace, id.getPath(), false)) : Optional.empty();
             } catch (IOException missing) {
                 return Optional.empty();
             }

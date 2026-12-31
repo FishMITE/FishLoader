@@ -68,7 +68,8 @@ public final class HighwayNetworkProbe {
             defaults = DataComponentMap.builder().set(owner, Boolean.getBoolean("probe.otherDefaults") ? "B" : "A").build();
         }
 
-        @Override public DataComponentMap getComponents() { return defaults; }
+        // Item constructs preview stacks during super(), before Pick can assign its defaults.
+        @Override public DataComponentMap getComponents() { return defaults == null ? DataComponentMap.EMPTY : defaults; }
     }
 
     private static final class ProbeMap extends ItemMap {

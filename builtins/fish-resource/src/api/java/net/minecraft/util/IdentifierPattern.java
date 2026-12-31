@@ -6,12 +6,13 @@ import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import net.minecraft.resources.Identifier;
+import org.moddedmite.fishloader.builtin.resource.api.ResourceCodecs;
 
 public class IdentifierPattern {
     public static final Codec<IdentifierPattern> CODEC = RecordCodecBuilder.create(
         i -> i.group(
-                ExtraCodecs.PATTERN.optionalFieldOf("namespace").forGetter(o -> o.namespacePattern),
-                ExtraCodecs.PATTERN.optionalFieldOf("path").forGetter(o -> o.pathPattern)
+                ResourceCodecs.PATTERN.optionalFieldOf("namespace").forGetter(o -> o.namespacePattern),
+                ResourceCodecs.PATTERN.optionalFieldOf("path").forGetter(o -> o.pathPattern)
             )
             .apply(i, IdentifierPattern::new)
     );

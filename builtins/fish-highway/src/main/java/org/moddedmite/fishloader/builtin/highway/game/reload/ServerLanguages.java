@@ -1,9 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.reload;
 
-import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.MultiPackResourceManager;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -19,15 +17,7 @@ final class ServerLanguages {
         var assets = new MultiPackResourceManager(PackType.CLIENT_RESOURCES, resources.listPacks().toList());
         var translations = new HashMap<String, String>();
         for (var namespace : assets.getNamespaces()) {
-            var id = Identifier.fromNamespaceAndPath(namespace, "lang/en_us.json");
-            for (var resource : assets.getResourceStack(id)) {
-                try (var reader = resource.openAsReader()) {
-                    translations.putAll(LanguageFile.read(reader));
-                } catch (IOException | RuntimeException ex) {
-                    System.getLogger("fish-highway").log(System.Logger.Level.WARNING,
-                            "Skipped " + id + " from " + resource.sourcePackId(), ex);
-                }
-            }
+            LanguageFile.appendFrom(assets, namespace, "en_us", (resource, entries) -> translations.putAll(entries));
         }
         return Map.copyOf(translations);
     }

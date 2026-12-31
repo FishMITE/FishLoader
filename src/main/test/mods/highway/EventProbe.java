@@ -74,8 +74,19 @@ public final class EventProbe {
     @SubscribeEvent
     static void findPacks(net.neoforged.neoforge.event.AddPackFindersEvent event) {
         String root = System.getProperty("probe.packRoot");
-        if (root != null) event.addRepositorySource(Identifier.parse("probe:extra"), java.nio.file.Path.of(root),
-                net.neoforged.neoforge.event.AddPackFindersEvent.Position.TOP);
+        if (root != null && event.getPackType() == net.minecraft.server.packs.PackType.SERVER_DATA) {
+            event.addRepositorySource(accept -> {
+                var supplier = net.neoforged.neoforge.resource.ResourcePackLoader.createPackForMod(
+                        java.util.List.of(java.nio.file.Path.of(root)));
+                try {
+                    accept.accept(net.neoforged.neoforge.resource.ResourcePackLoader.readWithOptionalMeta(
+                            "probe:extra", supplier, event.getPackType(), new net.minecraft.server.packs.PackSelectionConfig(
+                                    true, net.minecraft.server.packs.repository.Pack.Position.TOP, false)));
+                } catch (java.io.IOException e) {
+                    throw new java.io.UncheckedIOException(e);
+                }
+            });
+        }
     }
 
     private static final ListenerKey<ReloadIndex> RELOAD_INDEX = ListenerKey.create(Identifier.parse("example:reload_index"));

@@ -10,7 +10,6 @@ import java.util.Optional;
 import org.moddedmite.fishloader.builtin.resource.api.ResourceCodecs;
 import java.util.List;
 import java.util.regex.Pattern;
-import java.util.regex.PatternSyntaxException;
 import java.util.function.BiFunction;
 import com.mojang.serialization.Codec.ResultFunction;
 import com.mojang.datafixers.util.Pair;
@@ -106,13 +105,7 @@ public class ExtraCodecs {
             return id == null ? DataResult.error(() -> "Element with unknown id: " + e) : DataResult.success(id);
         });
     }
-    public static final Codec<Pattern> PATTERN = Codec.STRING.comapFlatMap(pattern -> {
-        try {
-            return DataResult.success(Pattern.compile(pattern));
-        } catch (PatternSyntaxException e) {
-            return DataResult.error(() -> "Invalid regex pattern '" + pattern + "': " + e.getMessage());
-        }
-    }, Pattern::pattern);
+    public static final Codec<Pattern> PATTERN = ResourceCodecs.PATTERN;
     public static final Codec<Integer> NON_NEGATIVE_INT = ResourceCodecs.NON_NEGATIVE_INT;
 
     public static Codec<Integer> intRange(int minInclusive, int maxInclusive) {

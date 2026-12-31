@@ -17,7 +17,11 @@ import net.minecraft.resources.*;
 import net.minecraft.tags.TagKey;
 import net.neoforged.bus.api.Event;
 import net.neoforged.neoforge.common.conditions.*;
-import net.neoforged.neoforge.event.AddPackFindersEvent.*;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.PackSelectionConfig;
+import net.minecraft.server.packs.repository.RepositorySource;
+import net.minecraft.server.packs.repository.Pack.Position;
+import net.neoforged.neoforge.resource.ResourcePackLoader;
 import net.neoforged.neoforge.event.TagsUpdatedEvent;
 import net.neoforged.neoforge.event.AddServerReloadListenersEvent;
 import net.neoforged.neoforge.registries.datamaps.*;
@@ -173,18 +177,89 @@ class ServerDataReloadTest {
         assertNull(axe.getData(cost));
     }
 
+    private RepositorySource source(String id, String root, Position position) {
+        return accept -> {
+            try {
+                var supplier = ResourcePackLoader.createPackForMod(List.of(save.resolve(root)));
+                accept.accept(ResourcePackLoader.readWithOptionalMeta(id, supplier, PackType.SERVER_DATA,
+                        new PackSelectionConfig(true, position, false)));
+            } catch (IOException error) {
+                throw new java.io.UncheckedIOException(error);
+            }
+        };
+    }
+
+    @Test void filtersApplyToBusinessLayersAndReopenedPacks() throws IOException {
+        write("base/data/" + TAG, "{}");
+        write("base/data/test/raw/value.bin", "raw");
+        var id = Identifier.parse("test:tags/item/tools.json");
+        var roots = Map.of("base", List.of(save.resolve("base")));
+        var previous = HighwayResourceManager.read(roots, List.of(), save);
+        assertTrue(previous.getResource(id).isPresent());
+        Files.createDirectories(save.resolve("datapacks/filter/data"));
+        write("datapacks/filter/pack.mcmeta", """
+                {"filter":{"block":[{"namespace":"test","path":"tags/.*"}]}}
+                """);
+        var filtered = HighwayResourceManager.read(roots, List.of(), save);
+        for (var resources : List.of(filtered, HighwayResourceManager.reopen(filtered.selection()))) {
+            assertTrue(resources.getResource(id).isEmpty());
+            assertTrue(resources.getResourceStack(id).isEmpty());
+            assertFalse(resources.listResourceStacks("tags", key -> true).containsKey(id));
+            assertTrue(resources.data().winners("tags/item").isEmpty());
+            assertTrue(resources.data().report().keySet().stream().noneMatch(key -> key.toString().contains(TAG)));
+            assertTrue(resources.getResource(Identifier.parse("test:raw/value.bin")).isPresent());
+            assertTrue(resources.data().winners("raw").isEmpty());
+        }
+        write("datapacks/filter/data/" + TAG, "{}");
+        var reopened = HighwayResourceManager.reopen(filtered.selection());
+        assertEquals("file/filter", reopened.data().winners("tags/item").getFirst().sourcePackId());
+        assertEquals(1, reopened.getResourceStack(id).size());
+        assertTrue(filtered.getResource(id).isEmpty());
+        assertTrue(previous.getResource(id).isPresent());
+    }
+
+    @Test void reopeningRechecksModPaths() throws IOException {
+        write("base/data/" + TAG, "{}");
+        var original = HighwayResourceManager.read(Map.of("base", List.of(save.resolve("base"))), List.of(), save);
+        Files.createSymbolicLink(save.resolve("base/data/linked"), save);
+        assertThrows(IOException.class, () -> HighwayResourceManager.reopen(original.selection()));
+        assertEquals(1, original.data().winners("tags/item").size());
+    }
+
+    @Test void archiveOverlaysAreOneLayerAndCanBeReplaced() throws IOException {
+        var path = Files.createDirectories(save.resolve("datapacks")).resolve("layer.zip");
+        try (var output = new ZipOutputStream(Files.newOutputStream(path))) {
+            output.putNextEntry(new ZipEntry("pack.mcmeta"));
+            output.write("""
+                    {"overlays":{"entries":[{"directory":"extra","min_format":129,"max_format":129}]}}
+                    """.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            output.putNextEntry(new ZipEntry("data/" + TAG));
+            output.write("{}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            output.putNextEntry(new ZipEntry("extra/data/" + TAG));
+            output.write("{\"extra\":true}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        var original = read();
+        var stack = original.data().winners("tags/item");
+        assertEquals(1, stack.size());
+        assertTrue(stack.getFirst().readJson().getAsJsonObject().has("extra"));
+        Files.delete(path);
+        zip("layer.zip", "data/" + TAG, "{}");
+        assertFalse(read().data().winners("tags/item").getFirst().readJson().getAsJsonObject().has("extra"));
+        assertTrue(stack.getFirst().readJson().getAsJsonObject().has("extra"));
+    }
+
     @Test void priorityAndSelection() throws IOException {
         for (String name : List.of("before", "base", "after", "datapacks/a"))
             write(name + "/data/" + TAG, "{}");
         var archive = zip("z.zip", "data/" + TAG, "{}");
         var id = Identifier.parse("test:tags/item/tools.json");
-        var sources = List.of(new Source(Identifier.parse("test:top"), save.resolve("after"), Position.TOP),
-                new Source(Identifier.parse("test:bottom"), save.resolve("before"), Position.BOTTOM));
-        var roots = Map.of("base", List.of(save.resolve("base/data")));
+        var sources = List.of(source("test:top", "after", Position.TOP),
+                source("test:bottom", "before", Position.BOTTOM));
+        var roots = Map.of("base", List.of(save.resolve("base")));
         var packs = HighwayResourceManager.read(roots, sources, save);
-        assertEquals(List.of("test:bottom", "base", "test:top", "file/a", "file/z.zip"),
+        assertEquals(List.of("test:bottom", "mod/base", "test:top", "file/a", "file/z.zip"),
                 packs.getResourceStack(id).stream().map(resource -> resource.sourcePackId()).toList());
-        assertThrows(IOException.class, () -> HighwayResourceManager.read(roots, List.of(sources.getFirst(), sources.getFirst()), save));
+
         write("fish-datapacks.json", "{\"enabled\":[\"z.zip\",\"a\"]}");
         assertEquals("file/a", read().getResource(id).orElseThrow().sourcePackId());
         Files.delete(archive);
@@ -205,7 +280,7 @@ class ServerDataReloadTest {
         zip("bad.zip", "data/" + TAG, "x".repeat((8 << 20) + 1));
         assertThrows(IOException.class, this::read);
         zip("bad.zip", "data/" + TAG, "{}");
-        assertEquals(1, read().list("tags/item").size());
+        assertEquals(1, read().data().winners("tags/item").size());
         var link = Files.createDirectories(save.resolve("datapacks/dir/data")).resolve("test");
         Files.createSymbolicLink(link, save);
         assertThrows(IOException.class, this::read);

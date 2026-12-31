@@ -263,7 +263,8 @@ public final class HighwayLegacyProbe {
                     || BLOCK.getValue(oreId) != ore || ore.builtInRegistryHolder() != BLOCK.get(oreId).orElseThrow()
                     || BLOCK.getOptional(Identifier.parse("compat:second")).isEmpty()
                     || !(ITEM.getValue(oreId) instanceof ItemBlock form) || form.getBlock() != ore
-                    || (!BuiltInRegistries.isFrozen() && ITEM.getKey(unnamed) != null)
+                    || (!BuiltInRegistries.isFrozen() && (ITEM.getKeyOrNull(unnamed) != null
+                        || !ITEM.getDefaultKey().equals(ITEM.getKey(unnamed))))
                     || ITEM.containsKey(Identifier.parse("compat:shared_texture"))
                     || Item.itemsList[6000] != unnamed || !"compat".equals(((IItem) ingot).getNamespace())
                     || !"compat".equals(((IItemStack) (Object) new ItemStack(ore)).getNamespace())) {

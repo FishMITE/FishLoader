@@ -55,6 +55,7 @@ fish.options.pack.available=可用
 fish.options.pack.selected=已选
 fish.options.pack.search=搜索...
 fish.options.pack.empty=没有可用的资源包
+fish.options.pack.mods=模组资源
 fish.options.pack.builtin=内置
 fish.options.pack.default.desc=Minecraft 与 MITE 默认材质
 fish.options.pack.default.tip=Minecraft 与 MITE 基础资源包（固定在最底层）。

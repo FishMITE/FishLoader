@@ -64,15 +64,17 @@ public final class ModifierReport {
                                 Registry<?> registry, Map<String, Active> active) throws IOException {
         var path = Registries.elementsDirPath(registry.key());
         var origins = new HashMap<Identifier, String>();
-        for (var file : resources.list(path)) {
-            var id = file.id(path);
-            origins.put(id, file.origin());
-            var body = switch (file.decision()) {
-                case "active" -> file.readJson();
-                case "condition_false" -> null;
-                default -> new com.google.gson.JsonObject();
-            };
-            sources.add(ModifierPacks.Source.of(path, id, file.origin(), body));
+        for (var stack : resources.data().stacks(path)) {
+            for (var file : stack) {
+                var id = file.id();
+                origins.put(id, file.origin());
+                var body = switch (file.decision()) {
+                    case "active" -> file.readJson().getAsJsonObject();
+                    case "condition_false" -> null;
+                    default -> new com.google.gson.JsonObject();
+                };
+                sources.add(ModifierPacks.Source.of(path, id, file.origin(), body));
+            }
         }
         int order = 0;
         for (var holder : registry.listElements().toList()) {

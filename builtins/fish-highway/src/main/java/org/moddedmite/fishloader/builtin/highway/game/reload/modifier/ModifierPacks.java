@@ -65,34 +65,23 @@ public final class ModifierPacks {
         return new Snapshot(drops, List.copyOf(sources));
     }
 
-    private record File(String origin, JsonObject body) {}
-
     private static LootModifierManager readLoot(HighwayResourceManager roots, ConditionalOps<JsonElement> ops,
             ConditionDiagnostics report, List<Source> sources) throws IOException {
-        var files = collect("loot_modifiers", roots, ops, report, sources);
-        var modifiers = new LinkedHashMap<Identifier, IGlobalLootModifier>();
-        for (var entry : files.entrySet()) {
-            var file = entry.getValue();
-            if (file.body == null) continue;
+        var modifiers = new TreeMap<Identifier, IGlobalLootModifier>();
+        String directory = "loot_modifiers";
+        for (var stack : roots.data().stacks(directory)) {
+            var winner = stack.getLast();
+            for (var lower : stack.subList(0, stack.size() - 1))
+                sources.add(new Source(directory, lower.id(), lower.origin(), false, "", Map.of()));
             try {
-                modifiers.put(entry.getKey(), IGlobalLootModifier.DIRECT_CODEC.parse(ops, file.body).getOrThrow());
+                var body = winner.filter(winner.readJson(), ops, report);
+                sources.add(Source.of(directory, winner.id(), winner.origin(), body.map(JsonElement::getAsJsonObject).orElse(null)));
+                if (body.isPresent()) modifiers.put(winner.id(),
+                        IGlobalLootModifier.DIRECT_CODEC.parse(ops, body.get()).getOrThrow());
             } catch (RuntimeException e) {
-                throw new IOException(file.origin + " [" + entry.getKey() + "] " + e.getMessage(), e);
+                throw new IOException(winner.origin() + " [" + winner.id() + "] " + e.getMessage(), e);
             }
         }
         return new LootModifierManager(modifiers);
-    }
-
-    private static Map<Identifier, File> collect(String directory, HighwayResourceManager roots,
-            ConditionalOps<JsonElement> ops, ConditionDiagnostics report, List<Source> sources) throws IOException {
-        var files = new TreeMap<Identifier, File>();
-        roots.layers(directory, (id, origin, body) -> {
-            sources.add(Source.of(directory, id, origin, body));
-            files.put(id, new File(origin, body));
-        }, ops, report, (id, origin) -> {
-            sources.add(Source.of(directory, id, origin, null));
-            files.put(id, new File(origin, null));
-        });
-        return files;
     }
 }

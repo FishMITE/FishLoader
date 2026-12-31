@@ -87,7 +87,7 @@ public class PathPackResources extends AbstractPackMetadataResources implements 
 
     public static void listResources(Path topPath, String namespace, String directory, PackResources.ResourceOutput output) {
         if (!FileUtil.isValidPathSegment(namespace)) return;
-        FileUtil.decomposePath(directory).ifSuccess(decomposedPath -> {
+        (directory.isEmpty() ? com.mojang.serialization.DataResult.success(List.<String>of()) : FileUtil.decomposePath(directory)).ifSuccess(decomposedPath -> {
             Path namespaceDir = topPath.resolve(namespace);
             listPath(namespace, namespaceDir, decomposedPath, output);
         }).ifError(error -> LOGGER.log(System.Logger.Level.ERROR, "Invalid path {0}: {1}", directory, error.message()));

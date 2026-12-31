@@ -8,13 +8,15 @@ import net.minecraft.GuiScreen;
 import net.minecraft.GuiScreenTemporaryResourcePackSelect;
 import net.minecraft.GuiTextField;
 import net.minecraft.I18n;
-import net.minecraft.PackMetadataSection;
 import net.minecraft.ResourceLocation;
-import net.minecraft.ResourcePack;
+import net.minecraft.PackMetadataSection;
 import net.minecraft.ResourcePackRepository;
 import net.minecraft.ResourcePackRepositoryEntry;
-import net.minecraft.TextureManager;
 import net.minecraft.Util;
+import net.minecraft.client.gui.screens.packs.PackSelectionModel;
+import net.minecraft.client.gui.screens.packs.PackSelectionModel.Entry;
+import net.minecraft.server.packs.repository.PackRepository;
+import net.neoforged.neoforge.resource.ResourcePackLoader;
 import org.moddedmite.fishloader.builtin.highway.game.events.ScreenHooks;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
@@ -22,15 +24,12 @@ import org.lwjgl.input.Mouse;
 import java.awt.Desktop;
 import java.io.File;
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
 /**
- * Minecraft 26.1-style dual-pane Resource Pack selection screen with live search,
+ * Minecraft 26.4-style dual-pane Resource Pack selection screen with live search,
  * transferable Available / Selected lists, top-to-bottom priority ordering via
  * icon overlay arrows and double-click, fixed Default/MITE base entry,
  * auto-refreshing pack folder watching, and config/fish-resourcepacks.json persistence.
@@ -50,14 +49,13 @@ public final class ResourcePackScreen extends GuiScreenTemporaryResourcePackSele
     private final GameSettings settings;
     private final ModernChrome chrome = new ModernChrome();
     private ResourcePackRepository repository;
+    private final ResourceLocation modsIcon = new ResourceLocation("fishloader", "icon.png", false);
     private ResourceLocation defaultPackIcon;
+    private String defaultDescription;
 
-    // Draft lists: available (unselected) and selected (highest priority at index 0)
-    private final List<ResourcePackRepositoryEntry> available = new ArrayList<>();
-    private final List<ResourcePackRepositoryEntry> selected = new ArrayList<>();
-    private final List<String> initialOrder = new ArrayList<>();
-    private ResourcePackRepositoryEntry miteBuiltinEntry;
-    private boolean draftInitialized;
+    private PackSelectionModel model;
+    private Map<String, ResourcePackRepositoryEntry> files;
+    private String modDescription;
 
     private GuiTextField searchField;
     private String searchQuery = "";
@@ -80,7 +78,7 @@ public final class ResourcePackScreen extends GuiScreenTemporaryResourcePackSele
 
     private int refreshTicks = 20;
     private long lastClickTime;
-    private ResourcePackRepositoryEntry lastClickEntry;
+    private String lastClickEntry;
 
     public ResourcePackScreen(GuiScreen parent, GameSettings settings) {
         super(parent, settings);
@@ -103,12 +101,23 @@ public final class ResourcePackScreen extends GuiScreenTemporaryResourcePackSele
 
         repository = mc.getResourcePackRepository();
         repository.updateRepositoryEntriesAll();
-        if (!draftInitialized) {
-            loadDraftFromRepository();
-            draftInitialized = true;
+        if (model == null) {
+            var packs = ResourcePackStore.selection(repository);
+            defaultDescription = OptionsScreen.tr("fish.options.pack.default.desc", "The default look of Minecraft & MITE");
+            try {
+                if (repository.rprDefaultResourcePack.getPackMetadata(repository.rprMetadataSerializer, "pack")
+                        instanceof PackMetadataSection meta && meta.getPackDescription() != null && !meta.getPackDescription().isEmpty())
+                    defaultDescription = meta.getPackDescription();
+            } catch (Exception ignored) {
+                // Some R196 installations have no embedded pack.mcmeta.
+            }
+            modDescription = String.join(", ", packs.getPack(ResourcePackLoader.MOD_RESOURCES_ID).getChildren()
+                    .stream().map(pack -> pack.getId().substring("mod/".length())).toList());
+            model = new PackSelectionModel(entry -> clampScrolls(), packs, this::applySelection);
         } else {
-            syncDiskEntriesIntoDraft();
+            model.findNewPacks();
         }
+        files = ResourcePackStore.entries(repository);
 
         computeLayout();
 
@@ -146,120 +155,47 @@ public final class ResourcePackScreen extends GuiScreenTemporaryResourcePackSele
         paneListBottom = chrome.listBottom - 4;
     }
 
-    private void loadDraftFromRepository() {
-        available.clear();
-        selected.clear();
-        initialOrder.clear();
-        miteBuiltinEntry = null;
-
-        List<ResourcePackRepositoryEntry> all = new ArrayList<>();
-        for (Object obj : repository.getRepositoryEntriesAll()) {
-            if (obj instanceof ResourcePackRepositoryEntry entry) {
-                if (ResourcePackStore.isBuiltinMitePack(entry.getResourcePackName())) {
-                    miteBuiltinEntry = entry;
-                } else {
-                    all.add(entry);
-                }
-            }
-        }
-
-        // Repository stores low-to-high; right pane displays high-to-low (top = highest priority).
-        List<ResourcePackRepositoryEntry> activeLowToHigh = new ArrayList<>();
-        for (Object obj : repository.getRepositoryEntries()) {
-            if (obj instanceof ResourcePackRepositoryEntry entry && !ResourcePackStore.isBuiltinMitePack(entry.getResourcePackName())) {
-                activeLowToHigh.add(entry);
-            }
-        }
-        for (int i = activeLowToHigh.size() - 1; i >= 0; i--) {
-            ResourcePackRepositoryEntry entry = activeLowToHigh.get(i);
-            selected.add(entry);
-            initialOrder.add(entry.getResourcePackName());
-        }
-        for (ResourcePackRepositoryEntry entry : all) {
-            if (!containsByName(selected, entry.getResourcePackName())) {
-                available.add(entry);
-            }
-        }
+    private ResourcePackRepositoryEntry file(Entry entry) {
+        if (entry.getId().equals("mite")) return files.get("file/" + net.minecraft.Minecraft.MITE_resource_pack.getPackName());
+        return files.get(entry.getId());
     }
 
-    private void syncDiskEntriesIntoDraft() {
-        if (repository == null) return;
-        miteBuiltinEntry = null;
-        Map<String, ResourcePackRepositoryEntry> diskByName = new LinkedHashMap<>();
-        for (Object obj : repository.getRepositoryEntriesAll()) {
-            if (obj instanceof ResourcePackRepositoryEntry entry) {
-                if (ResourcePackStore.isBuiltinMitePack(entry.getResourcePackName())) {
-                    miteBuiltinEntry = entry;
-                } else {
-                    diskByName.put(entry.getResourcePackName(), entry);
-                }
-            }
-        }
-
-        List<ResourcePackRepositoryEntry> updatedSelected = new ArrayList<>();
-        for (ResourcePackRepositoryEntry entry : selected) {
-            ResourcePackRepositoryEntry fresh = diskByName.remove(entry.getResourcePackName());
-            if (fresh != null) {
-                updatedSelected.add(fresh);
-            }
-        }
-        selected.clear();
-        selected.addAll(updatedSelected);
-
-        List<ResourcePackRepositoryEntry> updatedAvailable = new ArrayList<>();
-        for (ResourcePackRepositoryEntry entry : available) {
-            ResourcePackRepositoryEntry fresh = diskByName.remove(entry.getResourcePackName());
-            if (fresh != null) {
-                updatedAvailable.add(fresh);
-            }
-        }
-        // Append newly dropped packs to available list
-        updatedAvailable.addAll(diskByName.values());
-        available.clear();
-        available.addAll(updatedAvailable);
-        clampScrolls();
+    private String title(Entry entry) {
+        return switch (entry.getId()) {
+            case "vanilla" -> "Default";
+            case "mite" -> net.minecraft.Minecraft.MITE_resource_pack.getPackName();
+            case ResourcePackLoader.MOD_RESOURCES_ID -> OptionsScreen.tr("fish.options.pack.mods", "Mod Resources");
+            default -> file(entry).getResourcePackName();
+        };
     }
 
-    private static boolean containsByName(List<ResourcePackRepositoryEntry> list, String name) {
-        for (ResourcePackRepositoryEntry e : list) {
-            if (e.getResourcePackName().equals(name)) return true;
-        }
-        return false;
+    private String description(Entry entry) {
+        if (entry.getId().equals(ResourcePackLoader.MOD_RESOURCES_ID)) return modDescription;
+        if (entry.getId().equals("vanilla")) return defaultDescription;
+        return file(entry) == null ? "" : file(entry).getTexturePackDescription();
     }
 
-    private List<ResourcePackRepositoryEntry> filteredAvailable() {
-        return filterEntries(available);
+    private List<Entry> filteredAvailable() {
+        return filterEntries(model.getUnselected());
     }
 
-    private List<ResourcePackRepositoryEntry> filteredSelected() {
-        return filterEntries(selected);
+    private List<Entry> filteredSelected() {
+        return filterEntries(model.getSelected());
     }
 
-    private List<ResourcePackRepositoryEntry> filterEntries(List<ResourcePackRepositoryEntry> source) {
-        String q = searchQuery == null ? "" : searchQuery.trim().toLowerCase(Locale.ROOT);
-        if (q.isEmpty()) return source;
-        List<ResourcePackRepositoryEntry> out = new ArrayList<>();
-        for (ResourcePackRepositoryEntry entry : source) {
-            String name = entry.getResourcePackName();
-            String desc = entry.getTexturePackDescription();
-            if ((name != null && name.toLowerCase(Locale.ROOT).contains(q))
-                    || (desc != null && desc.toLowerCase(Locale.ROOT).contains(q))) {
-                out.add(entry);
-            }
-        }
-        return out;
+    private List<Entry> filterEntries(java.util.stream.Stream<Entry> entries) {
+        String query = searchQuery.trim().toLowerCase(Locale.ROOT);
+        if (query.isEmpty()) return entries.toList();
+        return entries.filter(entry -> title(entry).toLowerCase(Locale.ROOT).contains(query)
+                || java.util.Objects.toString(description(entry), "").toLowerCase(Locale.ROOT).contains(query)).toList();
     }
 
     private int leftContentHeight() {
         return filteredAvailable().size() * ENTRY_H + 6;
     }
 
-    private int fixedSelectedCount() {
-        return miteBuiltinEntry != null ? 2 : 1; // MITE pack (if present) + Default
-    }
-
     private int rightContentHeight() {
-        return (filteredSelected().size() + fixedSelectedCount()) * ENTRY_H + 6;
+        return filteredSelected().size() * ENTRY_H + 6;
     }
 
     private int maxScroll(int contentH) {
@@ -275,54 +211,25 @@ public final class ResourcePackScreen extends GuiScreenTemporaryResourcePackSele
         return Math.max(min, Math.min(max, v));
     }
 
-    private void selectPack(ResourcePackRepositoryEntry entry) {
-        available.remove(entry);
-        selected.remove(entry);
-        selected.add(0, entry);
-        clampScrolls();
-    }
-
-    private void unselectPack(ResourcePackRepositoryEntry entry) {
-        selected.remove(entry);
-        if (!available.contains(entry)) {
-            available.add(0, entry);
+    private void applySelection(PackRepository packs) {
+        try {
+            ResourcePackStore.apply(repository, packs, mc::refreshResources);
+        } catch (IOException | RuntimeException failure) {
+            System.getLogger("fish-highway").log(System.Logger.Level.WARNING, "Cannot apply resource packs", failure);
+            subtitle = I18n.getString("fish.config.failed") + "  " + ResourcePackStore.configFile(repository).getName();
+            return;
         }
-        clampScrolls();
-    }
-
-    private void moveSelected(ResourcePackRepositoryEntry entry, int delta) {
-        int idx = selected.indexOf(entry);
-        if (idx < 0) return;
-        int next = idx + delta;
-        if (next < 0 || next >= selected.size()) return;
-        Collections.swap(selected, idx, next);
-    }
-
-    private void commitAndClose() {
-        List<String> currentOrder = new ArrayList<>(selected.size());
-        for (ResourcePackRepositoryEntry entry : selected) {
-            currentOrder.add(entry.getResourcePackName());
-        }
-        if (!currentOrder.equals(initialOrder)) {
-            // Reverse right-pane high-to-low into repository low-to-high
-            List<ResourcePackRepositoryEntry> orderedLowToHigh = new ArrayList<>(selected.size());
-            for (int i = selected.size() - 1; i >= 0; i--) {
-                orderedLowToHigh.add(selected.get(i));
-            }
-            var file = ResourcePackStore.configFile(repository).toPath();
-            try {
-                ResourcePackStore.write(file, currentOrder.reversed());
-            } catch (IOException ex) {
-                System.getLogger("fish-highway").log(System.Logger.Level.WARNING, "Cannot save " + file, ex);
-                subtitle = I18n.getString("fish.config.failed") + "  " + file.getFileName();
-                return;
-            }
-            repository.setRepositoryEntries(orderedLowToHigh.toArray(new ResourcePackRepositoryEntry[0]));
-            settings.skin = selected.isEmpty() ? "Default" : selected.get(0).getResourcePackName();
-            settings.saveOptions();
-            mc.refreshResources();
-        }
+        var selected = repository.getRepositoryEntries();
+        settings.skin = selected.isEmpty() ? "Default" : ((ResourcePackRepositoryEntry) selected.getLast()).getResourcePackName();
+        settings.saveOptions();
         mc.displayGuiScreen(parent);
+    }
+
+    private void rescan() {
+        repository.updateRepositoryEntriesAll();
+        model.findNewPacks();
+        files = ResourcePackStore.entries(repository);
+        clampScrolls();
     }
 
     @Override
@@ -333,8 +240,7 @@ public final class ResourcePackScreen extends GuiScreenTemporaryResourcePackSele
         }
         refreshTicks--;
         if (refreshTicks <= 0 && repository != null) {
-            repository.updateRepositoryEntriesAll();
-            syncDiskEntriesIntoDraft();
+            rescan();
             refreshTicks = 20;
         }
     }
@@ -345,7 +251,8 @@ public final class ResourcePackScreen extends GuiScreenTemporaryResourcePackSele
         if (button.id == ID_OPEN_FOLDER) {
             openResourcePackFolder();
         } else if (button.id == ID_DONE) {
-            commitAndClose();
+            rescan();
+            model.commit();
         }
     }
 
@@ -436,39 +343,39 @@ public final class ResourcePackScreen extends GuiScreenTemporaryResourcePackSele
     }
 
     private void handleLeftPaneClick(int mouseX, int mouseY) {
-        List<ResourcePackRepositoryEntry> list = filteredAvailable();
+        List<Entry> list = filteredAvailable();
         int relY = mouseY - paneListTop + (int) Math.round(leftScrollY);
         if (relY < 0) return;
         int idx = relY / ENTRY_H;
         if (idx < 0 || idx >= list.size()) return;
 
-        ResourcePackRepositoryEntry entry = list.get(idx);
+        Entry entry = list.get(idx);
         int rowY = paneListTop + idx * ENTRY_H - (int) Math.round(leftScrollY);
         int iconX = leftPaneX + 3;
         int iconY = rowY + 3;
 
         boolean clickedIcon = mouseX >= iconX && mouseX < iconX + 32 && mouseY >= iconY && mouseY < iconY + 32;
         long now = System.currentTimeMillis();
-        boolean doubleClick = (entry == lastClickEntry && now - lastClickTime < 350L);
-        lastClickEntry = entry;
+        boolean doubleClick = (entry.getId().equals(lastClickEntry) && now - lastClickTime < 350L);
+        lastClickEntry = entry.getId();
         lastClickTime = now;
 
         if (clickedIcon || doubleClick) {
             mc.sndManager.playSoundFX("random.click", 1.0F, 1.0F);
-            selectPack(entry);
+            entry.select();
             lastClickEntry = null;
         }
     }
 
     private void handleRightPaneClick(int mouseX, int mouseY) {
-        List<ResourcePackRepositoryEntry> list = filteredSelected();
+        List<Entry> list = filteredSelected();
         int relY = mouseY - paneListTop + (int) Math.round(rightScrollY);
         if (relY < 0) return;
         int idx = relY / ENTRY_H;
-        if (idx < 0 || idx >= list.size()) return; // Default entry at list.size() is fixed
+        if (idx < 0 || idx >= list.size()) return;
 
-        ResourcePackRepositoryEntry entry = list.get(idx);
-        int realIndex = selected.indexOf(entry);
+        Entry entry = list.get(idx);
+        if (!entry.canUnselect()) return;
         int rowY = paneListTop + idx * ENTRY_H - (int) Math.round(rightScrollY);
         int iconX = rightPaneX + 3;
         int iconY = rowY + 3;
@@ -478,19 +385,19 @@ public final class ResourcePackScreen extends GuiScreenTemporaryResourcePackSele
             int localY = mouseY - iconY;
             if (localX < 16) {
                 mc.sndManager.playSoundFX("random.click", 1.0F, 1.0F);
-                unselectPack(entry);
+                entry.unselect();
                 lastClickEntry = null;
                 return;
             }
-            if (localY < 16 && realIndex > 0) {
+            if (localY < 16 && entry.canMoveUp()) {
                 mc.sndManager.playSoundFX("random.click", 1.0F, 1.0F);
-                moveSelected(entry, -1);
+                entry.moveUp();
                 lastClickEntry = null;
                 return;
             }
-            if (localY >= 16 && realIndex >= 0 && realIndex < selected.size() - 1) {
+            if (localY >= 16 && entry.canMoveDown()) {
                 mc.sndManager.playSoundFX("random.click", 1.0F, 1.0F);
-                moveSelected(entry, 1);
+                entry.moveDown();
                 lastClickEntry = null;
                 return;
             }
@@ -498,12 +405,12 @@ public final class ResourcePackScreen extends GuiScreenTemporaryResourcePackSele
         }
 
         long now = System.currentTimeMillis();
-        boolean doubleClick = (entry == lastClickEntry && now - lastClickTime < 350L);
-        lastClickEntry = entry;
+        boolean doubleClick = (entry.getId().equals(lastClickEntry) && now - lastClickTime < 350L);
+        lastClickEntry = entry.getId();
         lastClickTime = now;
         if (doubleClick) {
             mc.sndManager.playSoundFX("random.click", 1.0F, 1.0F);
-            unselectPack(entry);
+            entry.unselect();
             lastClickEntry = null;
         }
     }
@@ -619,7 +526,7 @@ public final class ResourcePackScreen extends GuiScreenTemporaryResourcePackSele
     }
 
     private String drawAvailablePane(int mouseX, int mouseY, String hoveredTooltip) {
-        List<ResourcePackRepositoryEntry> list = filteredAvailable();
+        List<Entry> list = filteredAvailable();
         int scroll = (int) Math.round(leftScrollY);
         boolean inPane = mouseX >= leftPaneX && mouseX < leftPaneX + paneW && mouseY >= paneListTop && mouseY < paneListBottom;
 
@@ -629,11 +536,11 @@ public final class ResourcePackScreen extends GuiScreenTemporaryResourcePackSele
             int rowY = paneListTop + i * ENTRY_H - scroll;
             if (rowY + ENTRY_H < paneListTop || rowY > paneListBottom) continue;
 
-            ResourcePackRepositoryEntry entry = list.get(i);
+            Entry entry = list.get(i);
             boolean hovered = inPane && mouseY >= rowY && mouseY < rowY + ENTRY_H - 2;
-            drawPackCard(leftPaneX, rowY, entry, false, hovered, false, false, false, mouseX, mouseY);
+            drawPackCard(leftPaneX, rowY, file(entry), false, hovered, false, false, false, mouseX, mouseY);
             if (hovered) {
-                hoveredTooltip = buildTooltip(entry.getResourcePackName(), entry.getTexturePackDescription());
+                hoveredTooltip = buildTooltip(title(entry), description(entry));
             }
         }
         if (list.isEmpty()) {
@@ -645,41 +552,25 @@ public final class ResourcePackScreen extends GuiScreenTemporaryResourcePackSele
     }
 
     private String drawSelectedPane(int mouseX, int mouseY, String hoveredTooltip) {
-        List<ResourcePackRepositoryEntry> list = filteredSelected();
+        List<Entry> list = filteredSelected();
         int scroll = (int) Math.round(rightScrollY);
         boolean inPane = mouseX >= rightPaneX && mouseX < rightPaneX + paneW && mouseY >= paneListTop && mouseY < paneListBottom;
 
         drawRect(rightPaneX, paneListTop, rightPaneX + paneW, paneListBottom, 0x44000000);
         chrome.beginScissor(rightPaneX, paneListTop, paneW, paneListBottom - paneListTop);
-        int userCount = list.size();
-        int miteIndex = miteBuiltinEntry != null ? userCount : -1;
-        int defaultIndex = userCount + (miteBuiltinEntry != null ? 1 : 0);
-        int total = defaultIndex + 1;
-        for (int i = 0; i < total; i++) {
+        for (int i = 0; i < list.size(); i++) {
             int rowY = paneListTop + i * ENTRY_H - scroll;
             if (rowY + ENTRY_H < paneListTop || rowY > paneListBottom) continue;
 
             boolean hovered = inPane && mouseY >= rowY && mouseY < rowY + ENTRY_H - 2;
-            if (i == miteIndex && miteBuiltinEntry != null) {
-                drawBuiltinEntryCard(rightPaneX, rowY, miteBuiltinEntry, hovered);
-                if (hovered) {
-                    hoveredTooltip = buildTooltip(miteBuiltinEntry.getResourcePackName(), miteBuiltinEntry.getTexturePackDescription());
-                }
-            } else if (i == defaultIndex) {
-                drawDefaultCard(rightPaneX, rowY, hovered);
-                if (hovered) {
-                    hoveredTooltip = OptionsScreen.tr("fish.options.pack.default.tip", "Base Minecraft and MITE resources (fixed at bottom).");
-                }
+            var entry = list.get(i);
+            if (entry.isFixedPosition()) {
+                drawBuiltinEntryCard(rightPaneX, rowY, entry, hovered);
             } else {
-                ResourcePackRepositoryEntry entry = list.get(i);
-                int realIdx = selected.indexOf(entry);
-                boolean canUp = realIdx > 0;
-                boolean canDown = realIdx >= 0 && realIdx < selected.size() - 1;
-                drawPackCard(rightPaneX, rowY, entry, true, hovered, true, canUp, canDown, mouseX, mouseY);
-                if (hovered) {
-                    hoveredTooltip = buildTooltip(entry.getResourcePackName(), entry.getTexturePackDescription());
-                }
+                drawPackCard(rightPaneX, rowY, file(entry), true, hovered, entry.canUnselect(),
+                        entry.canMoveUp(), entry.canMoveDown(), mouseX, mouseY);
             }
+            if (hovered) hoveredTooltip = buildTooltip(title(entry), description(entry));
         }
         chrome.endScissor();
         return hoveredTooltip;
@@ -735,15 +626,34 @@ public final class ResourcePackScreen extends GuiScreenTemporaryResourcePackSele
         }
     }
 
-    private void drawBuiltinEntryCard(int x, int rowY, ResourcePackRepositoryEntry entry, boolean hovered) {
+    private void drawBuiltinEntryCard(int x, int rowY, Entry entry, boolean hovered) {
         int cardH = ENTRY_H - 2;
         drawRect(x, rowY, x + paneW, rowY + cardH, hovered ? 0x77000000 : 0x55000000);
         drawFrame(x, rowY, paneW, cardH, 0x55ffffff);
-
         int iconX = x + 3;
         int iconY = rowY + 2;
-        entry.bindTexturePackIcon(mc.getTextureManager());
-        ModernChrome.drawIconQuad(iconX, iconY, 32, 32);
+        var textures = mc.getTextureManager();
+        if (file(entry) != null) {
+            file(entry).bindTexturePackIcon(textures);
+            ModernChrome.drawIconQuad(iconX, iconY, 32, 32);
+        } else if (entry.getId().equals("vanilla")) {
+            if (defaultPackIcon == null) {
+                try {
+                    defaultPackIcon = textures.getDynamicTextureLocation("texturepackicon",
+                            new DynamicTexture(repository.rprDefaultResourcePack.getPackImage()));
+                } catch (Exception ignored) { }
+            }
+            if (defaultPackIcon != null) {
+                textures.bindTexture(defaultPackIcon);
+                ModernChrome.drawIconQuad(iconX, iconY, 32, 32);
+            }
+        } else if (entry.getId().equals(ResourcePackLoader.MOD_RESOURCES_ID)) {
+            textures.bindTexture(modsIcon);
+            ModernChrome.drawIconQuad(iconX, iconY, 32, 32);
+        } else {
+            drawRect(iconX, iconY, iconX + 32, iconY + 32, 0xff284659);
+            drawCenteredString(fontRenderer, "MITE", iconX + 16, iconY + 12, 0xffa3daff);
+        }
 
         int textX = iconX + 36;
         String badge = OptionsScreen.tr("fish.options.pack.builtin", "Built-in");
@@ -751,52 +661,13 @@ public final class ResourcePackScreen extends GuiScreenTemporaryResourcePackSele
         drawString(fontRenderer, badge, x + paneW - badgeW - 5, rowY + 4, 0x80c8ff);
 
         int maxNameW = Math.max(20, paneW - 44 - badgeW - 6);
-        drawString(fontRenderer, ModernChrome.fit(fontRenderer, entry.getResourcePackName(), maxNameW), textX, rowY + 4, ModernChrome.TEXT_WHITE);
-        String desc = entry.getTexturePackDescription();
+        drawString(fontRenderer, ModernChrome.fit(fontRenderer, title(entry), maxNameW), textX, rowY + 4, ModernChrome.TEXT_WHITE);
+        String desc = description(entry);
         if (desc != null && !desc.isEmpty()) {
             List<String> lines = fontRenderer.listFormattedStringToWidth(desc, paneW - 42);
             for (int l = 0; l < Math.min(2, lines.size()); l++) {
                 drawString(fontRenderer, lines.get(l), textX, rowY + 15 + l * 10, ModernChrome.TEXT_MUTED);
             }
-        }
-    }
-
-    private void drawDefaultCard(int x, int rowY, boolean hovered) {
-        int cardH = ENTRY_H - 2;
-        drawRect(x, rowY, x + paneW, rowY + cardH, hovered ? 0x77000000 : 0x55000000);
-        drawFrame(x, rowY, paneW, cardH, 0x55ffffff);
-
-        int iconX = x + 3;
-        int iconY = rowY + 2;
-        String description = OptionsScreen.tr("fish.options.pack.default.desc", "The default look of Minecraft & MITE");
-        TextureManager textures = mc.getTextureManager();
-        if (repository != null) {
-            ResourcePack defaultPack = repository.rprDefaultResourcePack;
-            try {
-                PackMetadataSection meta = (PackMetadataSection) defaultPack.getPackMetadata(repository.rprMetadataSerializer, "pack");
-                if (meta != null && meta.getPackDescription() != null && !meta.getPackDescription().isEmpty()) {
-                    description = meta.getPackDescription();
-                }
-                if (defaultPackIcon == null) {
-                    defaultPackIcon = textures.getDynamicTextureLocation("texturepackicon", new DynamicTexture(defaultPack.getPackImage()));
-                }
-            } catch (Exception ignored) { }
-        }
-        if (defaultPackIcon != null) {
-            textures.bindTexture(defaultPackIcon);
-            ModernChrome.drawIconQuad(iconX, iconY, 32, 32);
-        }
-
-        int textX = iconX + 36;
-        String badge = OptionsScreen.tr("fish.options.pack.builtin", "Built-in");
-        int badgeW = fontRenderer.getStringWidth(badge);
-        drawString(fontRenderer, badge, x + paneW - badgeW - 5, rowY + 4, 0x80c8ff);
-
-        int maxNameW = Math.max(20, paneW - 44 - badgeW - 6);
-        drawString(fontRenderer, ModernChrome.fit(fontRenderer, "Default", maxNameW), textX, rowY + 4, ModernChrome.TEXT_WHITE);
-        List<String> lines = fontRenderer.listFormattedStringToWidth(description, paneW - 42);
-        for (int l = 0; l < Math.min(2, lines.size()); l++) {
-            drawString(fontRenderer, lines.get(l), textX, rowY + 15 + l * 10, ModernChrome.TEXT_MUTED);
         }
     }
 

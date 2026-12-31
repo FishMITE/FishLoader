@@ -7,6 +7,8 @@ import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 import net.minecraft.ResourcePackRepository;
 import net.minecraft.ResourcePackRepositoryEntry;
+import net.minecraft.server.packs.repository.PackRepository;
+import org.moddedmite.fishloader.builtin.resource.api.ClientPackRepository;
 
 import java.io.File;
 import java.io.IOException;
@@ -29,12 +31,6 @@ public final class ResourcePackStore {
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
 
     private ResourcePackStore() {}
-
-    public static boolean isBuiltinMitePack(String name) {
-        if (name == null) return false;
-        return name.equalsIgnoreCase("MITE Resource Pack 1.6.4.zip")
-                || name.equalsIgnoreCase("MITE Resource Pack 1.6.4");
-    }
 
     public static File configFile(ResourcePackRepository repository) {
         File packDir = repository.getDirResourcepacks();
@@ -92,48 +88,68 @@ public final class ResourcePackStore {
         }
     }
 
-    @SuppressWarnings("unchecked")
+    public static PackRepository selection(ResourcePackRepository repository) {
+        var packs = ((ClientPackRepository) repository).fishloader$createPackRepository();
+        packs.reload();
+        List<String> ids = new ArrayList<>();
+        for (var entry : repository.getRepositoryEntries())
+            ids.add("file/" + ((ResourcePackRepositoryEntry) entry).getResourcePackName());
+        packs.setSelected(ids);
+        return packs;
+    }
+
+    static Map<String, ResourcePackRepositoryEntry> entries(ResourcePackRepository repository) {
+        var result = new LinkedHashMap<String, ResourcePackRepositoryEntry>();
+        for (var obj : repository.getRepositoryEntriesAll()) {
+            var entry = (ResourcePackRepositoryEntry) obj;
+            result.put("file/" + entry.getResourcePackName(), entry);
+        }
+        return result;
+    }
+
+    private static ResourcePackRepositoryEntry[] resolve(ResourcePackRepository repository, PackRepository packs) {
+        var entries = entries(repository);
+        return packs.getSelectedIds().stream().filter(id -> id.startsWith("file/")).map(entries::get)
+                .map(java.util.Objects::requireNonNull).toArray(ResourcePackRepositoryEntry[]::new);
+    }
+
     public static void restore(ResourcePackRepository repository) {
+        var packs = selection(repository);
         Path file = configFile(repository).toPath();
-        if (Files.notExists(file)) {
-            // First run without multi-pack config: filter out MITE's auto-loaded pack if vanilla selected it.
-            List<ResourcePackRepositoryEntry> existing = repository.getRepositoryEntries();
-            List<ResourcePackRepositoryEntry> cleaned = new ArrayList<>();
-            for (ResourcePackRepositoryEntry entry : existing) {
-                if (!isBuiltinMitePack(entry.getResourcePackName())) {
-                    cleaned.add(entry);
-                }
+        if (Files.exists(file)) {
+            try {
+                packs.setSelected(read(file).stream().map(name -> "file/" + name).toList());
+            } catch (IOException | IllegalStateException ex) {
+                System.getLogger("fish-highway").log(System.Logger.Level.WARNING, "Keeping current resource packs, cannot read " + file, ex);
             }
-            if (cleaned.size() != existing.size()) {
-                repository.setRepositoryEntries(cleaned.toArray(new ResourcePackRepositoryEntry[0]));
-            }
-            return;
         }
+        repository.setRepositoryEntries(resolve(repository, packs));
+    }
 
-        List<String> saved;
+    // R196 compares both old and new entries against the current file timestamp. Even when
+    // the IDs are unchanged a replaced ZIP can still have an open handle to the old file.
+    @SuppressWarnings("unchecked")
+    public static void apply(ResourcePackRepository repository, PackRepository packs, Runnable refresh) throws IOException {
+        var next = resolve(repository, packs);
+        List<ResourcePackRepositoryEntry> previous = List.copyOf(repository.getRepositoryEntries());
+        var names = java.util.Arrays.stream(next).map(ResourcePackRepositoryEntry::getResourcePackName).toList();
+        var file = configFile(repository).toPath();
+        boolean unchanged = names.equals(previous.stream().map(ResourcePackRepositoryEntry::getResourcePackName).toList());
+        if (unchanged && names.isEmpty()) return;
+        for (var entry : previous) entry.closeResourcePack();
+        repository.setRepositoryEntries(next);
         try {
-            saved = read(file);
-        } catch (IOException | IllegalStateException ex) {
-            System.getLogger("fish-highway").log(System.Logger.Level.WARNING, "Keeping current resource packs, cannot read " + file, ex);
-            return;
-        }
-
-        Map<String, ResourcePackRepositoryEntry> availableByName = new LinkedHashMap<>();
-        for (Object obj : repository.getRepositoryEntriesAll()) {
-            if (obj instanceof ResourcePackRepositoryEntry entry) {
-                if (!isBuiltinMitePack(entry.getResourcePackName())) {
-                    availableByName.put(entry.getResourcePackName(), entry);
-                }
+            refresh.run();
+            if (!unchanged) write(file, names);
+        } catch (IOException | RuntimeException failure) {
+            for (var entry : next) entry.closeResourcePack();
+            repository.setRepositoryEntries(previous.toArray(ResourcePackRepositoryEntry[]::new));
+            try {
+                refresh.run();
+            } catch (RuntimeException rollback) {
+                if (rollback != failure) failure.addSuppressed(rollback);
             }
+            throw failure;
         }
-
-        List<ResourcePackRepositoryEntry> resolved = new ArrayList<>();
-        for (String name : saved) {
-            ResourcePackRepositoryEntry entry = availableByName.remove(name);
-            if (entry != null) {
-                resolved.add(entry);
-            }
-        }
-        repository.setRepositoryEntries(resolved.toArray(new ResourcePackRepositoryEntry[0]));
     }
 }

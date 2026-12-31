@@ -6,7 +6,6 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.data.*;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.server.packs.PackType;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.neoforge.data.event.DataGeneratorConfig;
 import net.neoforged.neoforge.resource.ResourcePackLoader;
@@ -87,7 +86,7 @@ public final class DataMain {
         var lookupFuture = CompletableFuture.completedFuture(lookup);
         var workers = new LinkedHashMap<Path, WorkerOutput>();
         try (var config = new DataGeneratorConfig(selected, root, inputs, lookupFuture, dev, reports, check,
-                flat, null, existing, sink -> ResourcePackLoader.openVanillaPack(PackType.CLIENT_RESOURCES).ifPresent(sink))) {
+                flat, null, existing, sink -> ResourcePackLoader.openVanillaPack().ifPresent(sink))) {
             for (var entry : owners.entrySet()) {
                 String id = entry.getKey();
                 if (!targets.contains(id)) continue;

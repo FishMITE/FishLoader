@@ -189,7 +189,7 @@ public final class CraftingPacks {
         Registry.register(INGREDIENT_TYPES, "neoforge:intersection", IntersectionIngredient.TYPE);
     }
 
-    public static boolean deferred(JsonObject json) {
+    private static boolean deferred(JsonObject json) {
         return json.has("type") && !"fish:remove".equals(json.get("type").getAsString()) && json.get("type").isJsonPrimitive()
                 && !NATIVE.contains(json.get("type").getAsString());
     }
@@ -246,7 +246,7 @@ public final class CraftingPacks {
         var disabled = new TreeSet<Identifier>();
         var priorities = RecipePriorityManager.load(resources);
         var recipes = new TreeMap<Identifier, String>(priorities.order());
-        resources.definitions("recipe", enabled, report, ops, session == null && !remote, (id, origin, json) -> {
+        resources.data().definitions("recipe", enabled, report, ops, input -> session == null && !remote && deferred(input), (id, origin, json) -> {
             limit(json, 0, new int[1]);
             if (!json.has("type")) throw new IllegalArgumentException("Missing recipe type for " + id);
             String type = json.get("type").getAsString();

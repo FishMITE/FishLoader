@@ -184,11 +184,6 @@ public final class FishLoader {
       return Optional.empty();
    }
 
-   /** Common data sources, independent of client asset discovery. Lowest priority first. */
-   public static Map<String, List<Path>> dataRoots() {
-      return ModResourceManager.dataRoots();
-   }
-
    public static List<ModContainer> eventMods() {
       return List.copyOf(mods.registrationOrder());
    }

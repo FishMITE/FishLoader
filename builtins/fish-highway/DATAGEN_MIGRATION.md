@@ -1,5 +1,7 @@
 # Fish Highway 数据生成对齐 NeoForge 26.4
 
+客户端、服务端和 Datagen 的包发现、过滤、语言加载及 R196 限制见[资源加载审计 R0–R8](RESOURCE_LOADING_AUDIT.md)。
+
 阶段 3 已按 R196 现有能力收尾。配方、独立进度和战利品表已通过注册表生成，运行时已验证合成、进度、掉落和配方优先级。第 4.4 节记录验收范围和差异。阶段 2 的 Mod 生成、校验和发布流程已接入。完整 26.4 分层与原版资源入口仍受宿主限制，未通过全量对齐验收。基准取工作区 `NeoForge-26.4.x`，其 `gradle.properties` 标注 Minecraft 26.4.1、NeoForm 1、Java 25。以下路径以各自仓库根目录为起点。对照时使用已打补丁的 `projects/neoforge` 和 `src`，不要拿 `projects/base` 或旧快照的文档推断行为。
 
 ### 实施进度
@@ -22,7 +24,7 @@
 
 - 资源加载 R1 已完成。`fish-resource` 现在双端启用，五个客户端 Mixin 仍只在客户端应用。`fish-highway` 显式依赖它。[ModResourceManager](../../src/loader-compat/java/net/xiaoyu233/fml/ModResourceManager.java) 按 Loader、已启用内置模块、外部 Mod 的注册顺序记录来源，再分别筛选 `assets` 和 `data`。服务端取消按 Mod ID 排序和 Highway 特判。同一 Mod 的多个根按类路径逆序交给读取方。Loader 共享目录只提供 assets，内置模块的私有目录位于 `META-INF/fishloader/builtins/<id>/`。
 - 资源加载 R2 的公共接口已迁入 [fish-resource](../fish-resource/src/api/java)，保留包名。Identifier、KnownPack、StreamCodec 与 PackResources、Resource、ResourceProvider、ResourceManager、CloseableResourceManager 一起由父加载器导出。Utf8String 和 VarInt 复用 R196 的 DataInput、DataOutput 与严格解码检查，ByteBufCodecs 仍归 Highway。fish-legacy 直接依赖 fish-resource 以使用 Identifier。
-- R3 已移植 [FallbackResourceManager](../fish-resource/src/api/java/net/minecraft/server/packs/resources/FallbackResourceManager.java) 和 [MultiPackResourceManager](src/main/java/net/minecraft/server/packs/resources/MultiPackResourceManager.java)。前者使用 JDK 集合和 System.Logger。后者与 ResourceFilterSection、IdentifierPattern 留在 Highway 游戏侧，直接调用 DatagenModLoader 和 ExtraCodecs，避免 fish-resource 反向依赖。保留 NeoForge 对同一条过滤规则同时匹配命名空间和路径的修正。[测试](src/test/java/net/minecraft/server/packs/resources/MultiPackResourceManagerTest.java) 覆盖过滤包、覆盖顺序、单文件与资源栈的元数据差异及关闭行为。
+- R3 已移植 [FallbackResourceManager](../fish-resource/src/api/java/net/minecraft/server/packs/resources/FallbackResourceManager.java) 和 [MultiPackResourceManager](../fish-resource/src/api/java/net/minecraft/server/packs/resources/MultiPackResourceManager.java)。客户端资源重构 R1 已将二者及 ResourceFilterSection、IdentifierPattern 统一放入 fish-resource 的共享 API。依赖处理见[资源审计](RESOURCE_LOADING_AUDIT.md#r1-共享资源管理器)。保留 NeoForge 对同一条过滤规则同时匹配命名空间和路径的修正。[测试](src/test/java/net/minecraft/server/packs/resources/MultiPackResourceManagerTest.java) 覆盖过滤包、覆盖顺序、单文件与资源栈的元数据差异及关闭行为。
 - R4 部分完成。[FileUtil](../fish-resource/src/api/java/net/minecraft/util/FileUtil.java) 的资源路径方法和 [OverlayedPackResources](../fish-resource/src/api/java/net/minecraft/server/packs/OverlayedPackResources.java) 位于 fish-resource。服务端 JSON 索引在加入资源时用 decomposePath 校验路径段。覆盖包将后声明的覆盖层排在前面，单文件查找与列举采用相同顺序，根文件和包元数据由主包提供。资源管理器只看到一个包。游戏重载仍使用原读取器。生成流程在 R5 接入。
 - R4 的 PackType 已实现 [StringRepresentable](../fish-resource/src/api/java/net/minecraft/util/StringRepresentable.java)，普通序列化使用名称，压缩模式使用数字 ID。fromEnum 按枚举序号编码，fromValues 按提供的数组顺序编码。Util.createIndexLookup 使用 JDK HashMap。上游 ExtraCodecs.idResolverCodec 和 orCompressed 的 Codec 实现暂时私有化到 StringRepresentableCodec，避免引入 Highway 的 HolderSet 依赖。包来源装饰随聊天系统暂缓。保留 R196 的 EnumChatFormatting 映射。
 - 按[资源加载审计](RESOURCE_LOADING_AUDIT.md)第 1 步，fish-resource 已提取 PackMetadataResources 和 AbstractPackMetadataResources，按需读取并缓存 pack.mcmeta。实现了 [PathPackResources](../fish-resource/src/api/java/net/minecraft/server/packs/PathPackResources.java)，借用目录或 Loader 已挂载的文件系统。目录版保留 MC_DEBUG_ENABLED、MC_DEBUG_VALIDATE_RESOURCE_PATH_CASE 开关，以 fabric.development 判断开发环境，非法路径记录日志，不触发 IDE 暂停。另对目录命名空间及传给 listPath 的路径段做校验。

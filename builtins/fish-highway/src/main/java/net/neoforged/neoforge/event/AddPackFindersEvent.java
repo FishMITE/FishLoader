@@ -1,27 +1,44 @@
 package net.neoforged.neoforge.event;
 
-import java.nio.file.Path;
-import java.util.Objects;
 import java.util.function.Consumer;
-import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.repository.Pack;
+import net.minecraft.server.packs.repository.RepositorySource;
 import net.neoforged.bus.api.Event;
 import net.neoforged.fml.event.IModBusEvent;
 
-/** Fish server-data subset. A source is a directory containing data/ or a ZIP pack. */
-public final class AddPackFindersEvent extends Event implements IModBusEvent {
-    public enum Position { BOTTOM, TOP }
-    public record Source(Identifier id, Path root, Position position) {
-        public Source {
-            Objects.requireNonNull(id);
-            Objects.requireNonNull(root);
-            Objects.requireNonNull(position);
-        }
+public class AddPackFindersEvent extends Event implements IModBusEvent {
+    private final PackType packType;
+    private final Consumer<RepositorySource> sources;
+    private final boolean trusted;
+
+    public AddPackFindersEvent(PackType packType, Consumer<RepositorySource> sources, boolean trusted) {
+        this.packType = packType;
+        this.sources = sources;
+        this.trusted = trusted;
     }
 
-    private final Consumer<Source> sources;
-    public AddPackFindersEvent(Consumer<Source> sources) { this.sources = sources; }
+    /**
+     * Adds a new source to the list of pack finders.
+     *
+     * <p>Sources are processed in the order that they are added to the event.
+     * Use {@link Pack.Position#TOP} to add high priority packs,
+     * and {@link Pack.Position#BOTTOM} to add low priority packs.
+     *
+     * @param source the pack finder
+     */
+    public void addRepositorySource(RepositorySource source) {
+        sources.accept(source);
+    }
 
-    public void addRepositorySource(Identifier id, Path root, Position position) {
-        sources.accept(new Source(id, root, position));
+    /**
+     * @return the {@link PackType} of the pack repository being constructed.
+     */
+    public PackType getPackType() {
+        return packType;
+    }
+
+    public boolean isTrusted() {
+        return trusted;
     }
 }
