@@ -178,6 +178,7 @@
     "runtime.ExplosionLootMixin",
     "runtime.BiomeOreMixin",
     "runtime.BiomeSpawnsMixin",
+    "runtime.GenLayerBiomeMixin",
     "runtime.SpawnWeightAccessor",
     "runtime.BlockLootMixin",
     "runtime.LootCaptureMixin",

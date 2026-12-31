@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.registry;
 
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.biome.OverworldBiomes;
 import org.moddedmite.fishloader.builtin.highway.game.Highway;
 import org.moddedmite.fishloader.builtin.highway.game.attachment.AttachmentReport;
 import org.moddedmite.fishloader.builtin.highway.game.block.state.RuntimeStates;
@@ -447,6 +448,7 @@ public final class RegistryBootstrap {
             LegacyBindings.of(Block.class).applyConfigured();
             LegacyBindings.of(Item.class).applyConfigured();
             state = State.FREEZING;
+            OverworldBiomes.freeze();
             closeLegacy();
             HolderLookup.Provider.builtins().listRegistries().forEach(registry -> {
                 if (registry instanceof net.minecraft.core.MappedRegistry<?> mapped && !mapped.isFrozen()) mapped.bindAllTagsToEmpty();

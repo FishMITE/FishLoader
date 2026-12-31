@@ -145,6 +145,7 @@ public final class WorldServerRoundTripTest implements ModInitializer {
     private int terrainCalls;
     private static int digEvents,useEvents;
     public void onInitialize() {
+        OverworldBiomeTest.register();
         ActivityTimelineHostTest.register();
         if (!"live".equals(PASS)) {
             // Enable the optional menu channel without constructing a client screen.
@@ -206,6 +207,7 @@ public final class WorldServerRoundTripTest implements ModInitializer {
                     if (Dimensions.layout().keys().get(id).equals(KEY)) verify(world);
                     else verifyNoise(world);
                 }
+                OverworldBiomeTest.verify(event.getServer().worldServerForDimension(0));
                 verifyTransactions(event.getServer().worldServerForDimension(0));
                 verifyBlockHooks(event.getServer().worldServerForDimension(0));
                 verifyOrdinarySites(event.getServer().worldServerForDimension(0));

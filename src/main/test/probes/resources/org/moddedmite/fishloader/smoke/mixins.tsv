@@ -183,6 +183,7 @@ fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.EntityD
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.EntitySpawnMixin	net.minecraft.NetClientHandler	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.BiomeOreMixin	net.minecraft.BiomeDecorator	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.BiomeSpawnsMixin	net.minecraft.ChunkProviderGenerate	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.GenLayerBiomeMixin	net.minecraft.GenLayerBiome	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.BlockLootMixin	net.minecraft.Block	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.LootCaptureMixin	net.minecraft.World	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.EntityLootMixin	net.minecraft.EntityLivingBase	applied

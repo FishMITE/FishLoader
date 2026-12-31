@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.resources;
 
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.biome.OverworldBiomes;
 import com.google.gson.JsonObject;
 import com.google.gson.stream.JsonReader;
 import java.io.*;
@@ -114,7 +115,9 @@ public final class HighwayResourceManager implements ResourceManager {
 
     private void defaults() throws IOException {
         var biomes = new com.google.gson.JsonArray();
-        for (var name : OVERWORLD_BIOMES) {
+        var names = new ArrayList<>(OVERWORLD_BIOMES);
+        OverworldBiomes.registered().keySet().forEach(id -> names.add(id.toString()));
+        for (var name : names) {
             biomes.add(name);
             var id = Identifier.parse(name);
             var value = new JsonObject();

@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.serialization;
 
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.biome.OverworldBiomes;
 import net.minecraft.Curse;
 import net.minecraft.NBTTagCompound;
 import net.minecraft.NBTTagInt;
@@ -71,6 +72,10 @@ record RegistrySnapshot(List<String> blocks, List<String> items,
         tables.setTag(table(MATERIAL), strings(materials));
         format.setCompoundTag(TABLES, tables);
         format.setInteger(CHECKSUM, checksum(true));
+        // R196 stores only a byte per column. Never reinterpret an old slot as another biome.
+        var slots = new NBTTagCompound();
+        OverworldBiomes.registered().forEach((id, biome) -> slots.setInteger(id.toString(), biome.biomeID));
+        if (!slots.getTags().isEmpty()) format.setCompoundTag("OverworldBiomes", slots);
     }
 
     private static NBTTagList strings(List<String> keys) {
@@ -80,6 +85,17 @@ record RegistrySnapshot(List<String> blocks, List<String> items,
     }
 
     static RegistrySnapshot read(NBTTagCompound format) {
+        if (format.hasKey("OverworldBiomes")) {
+            if (!(format.getTag("OverworldBiomes") instanceof NBTTagCompound slots))
+                throw new RegistrySerializationException("Invalid overworld biome slots");
+            for (var value : slots.getTags()) {
+                if (!(value instanceof NBTTagInt slot))
+                    throw new RegistrySerializationException("Invalid overworld biome slot");
+                var biome = OverworldBiomes.registered().get(RegistrySerialization.parse(slot.getName()));
+                if (biome == null || biome.biomeID != slot.data)
+                    throw new MissingRegistryEntryException("Expected overworld biome " + slot.getName() + " in slot " + slot.data);
+            }
+        }
         boolean extended = format.getInteger("DataVersion") >= 10;
         int expectedTables = extended ? 8 : 6;
         if (!(format.getTag(TABLES) instanceof NBTTagCompound tables) || tables.getTags().size() != expectedTables) {

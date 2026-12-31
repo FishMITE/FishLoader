@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.worldgen.modifier;
 
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.biome.OverworldBiomes;
 import org.moddedmite.fishloader.builtin.highway.game.entity.EntityBindings;
 import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
 import net.minecraft.core.Holder;
@@ -57,6 +58,8 @@ public final class BiomeRules {
         if (biome == null) return null;
         var mapped = LEGACY_IDS.get(biome);
         if (mapped != null) return mapped;
+        var custom = OverworldBiomes.idOf(biome);
+        if (custom != null) return custom;
         return biome.biomeName == null ? null
                 : Identifier.tryParse("minecraft:" + biome.biomeName.toLowerCase(java.util.Locale.ROOT).replace(' ', '_'));
     }
@@ -81,11 +84,12 @@ public final class BiomeRules {
         var names = org.moddedmite.fishloader.builtin.highway.game.resources.HighwayResourceManager.OVERWORLD_BIOMES;
         var result = new LinkedHashMap<Identifier,BiomeGenBase>();
         for (int i=0;i<bases.size();i++) result.put(Identifier.parse(names.get(i)),bases.get(i));
+        result.putAll(OverworldBiomes.registered());
         return Collections.unmodifiableMap(result);
     }
 
     public BiomeRules(HighwayResourceManager resources, RegistryAccess access) throws IOException {
-        legacy.putAll(LEGACY_IDS);
+        legacyBiomes().forEach((id, biome) -> legacy.put(biome, id));
         this.registry = access.registryOrThrow(Registries.BIOME);
         var modifierRegistry = access.registryOrThrow(NeoForgeRegistries.Keys.BIOME_MODIFIERS);
         var modifiers = modifierRegistry.stream().toList();

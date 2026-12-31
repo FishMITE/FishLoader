@@ -160,7 +160,7 @@ final class WorldgenData {
                                     DensityFunctionData.constant(1),
                                     DensityFunctionData.constant(0),
                                     DensityFunctionData.constant(0),
-                                    DensityFunctionData.constant(0)))));
+                                    DensityFunctionData.constant(0))), false));
         });
 
         event.add(FEATURE.key(), ctx -> {

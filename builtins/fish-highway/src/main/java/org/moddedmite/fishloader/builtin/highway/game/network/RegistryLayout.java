@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.network;
 
+import org.moddedmite.fishloader.builtin.highway.game.worldgen.biome.OverworldBiomes;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.Entity;
 import net.minecraft.core.component.DataComponents;
@@ -171,6 +172,7 @@ public final class RegistryLayout {
             var biome = net.minecraft.BiomeGenBase.biomeList[i];
             text(hash, biome == null ? "" : i+"/"+biome.biomeName);
         }
+        if (!OverworldBiomes.layout().isEmpty()) names(hash, OverworldBiomes.layout());
         var menus = net.minecraft.core.registries.BuiltInRegistries.MENU;
         for (var id : new TreeSet<>(menus.keySet()))
             hash.update(("menu/" + id + "/" + menus.getValue(id).extended() + ";").getBytes(StandardCharsets.UTF_8));
