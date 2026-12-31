@@ -36,7 +36,7 @@ public interface StringRepresentable {
     static <T extends StringRepresentable> Codec<T> fromValues(Supplier<T[]> values) {
         T[] valueArray = values.get();
         Function<String, T> lookupFunction = createNameLookup(valueArray);
-        ToIntFunction<T> indexLookup = Util.createIndexLookup(Arrays.asList(valueArray));
+        ToIntFunction<T> indexLookup = FishUtil.createIndexLookup(Arrays.asList(valueArray));
         return new StringRepresentable.StringRepresentableCodec<>(valueArray, lookupFunction, indexLookup);
     }
 

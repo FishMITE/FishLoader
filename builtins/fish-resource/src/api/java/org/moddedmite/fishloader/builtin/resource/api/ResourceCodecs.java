@@ -11,7 +11,7 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
-import net.minecraft.util.Util;
+import net.minecraft.util.FishUtil;
 
 /** Registry-independent portion of ExtraCodecs shared by pack versions and Highway. */
 public final class ResourceCodecs {
@@ -48,7 +48,7 @@ public final class ResourceCodecs {
         Function<I, P> getMin,
         Function<I, P> getMax
     ) {
-        Codec<I> arrayCodec = Codec.list(pointCodec).comapFlatMap(list -> Util.fixedSize((List<P>)list, 2).flatMap(l -> {
+        Codec<I> arrayCodec = Codec.list(pointCodec).comapFlatMap(list -> FishUtil.fixedSize((List<P>)list, 2).flatMap(l -> {
             P min = l.get(0);
             P max = l.get(1);
             return makeInterval.apply(min, max);

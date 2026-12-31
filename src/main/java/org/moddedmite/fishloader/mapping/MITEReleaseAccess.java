@@ -11,6 +11,7 @@ public class MITEReleaseAccess {
         var loader = MITEReleaseAccess.class.getClassLoader();
         var resource = loader.getResource("net/minecraft/Minecraft.class");
         if (resource == null) resource = loader.getResource("net/minecraft/client/MinecraftClient.class");
+        if (resource == null) resource = loader.getResource("net/minecraft/client/Minecraft.class");
         if (resource == null) resource = loader.getResource("atv.class");
         if (resource == null) throw new IllegalStateException("Missing MITE game class for release detection");
         try (var input = resource.openStream()) {

@@ -16,7 +16,7 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.util.ExtraCodecs;
-import net.minecraft.util.Util;
+import net.minecraft.util.FishUtil;
 import net.minecraft.ItemStack;
 
 public final class ShapedRecipePattern {
@@ -80,7 +80,7 @@ public final class ShapedRecipePattern {
         this.ingredients = ingredients;
         this.data = data;
         this.ingredientCount = (int)ingredients.stream().flatMap(Optional::stream).count();
-        this.symmetrical = Util.isSymmetrical(width, height, ingredients);
+        this.symmetrical = FishUtil.isSymmetrical(width, height, ingredients);
     }
 
     private static ShapedRecipePattern createFromNetwork(Integer width, Integer height, List<Optional<Ingredient>> ingredients) {

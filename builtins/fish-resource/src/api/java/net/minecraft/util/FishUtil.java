@@ -7,7 +7,7 @@ import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 import java.util.function.Supplier;
 
-public class Util {
+public class FishUtil {
     public static <T> ToIntFunction<T> createIndexLookup(List<T> values) {
         int size = values.size();
         if (size < 8) {

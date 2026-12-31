@@ -48,7 +48,7 @@ public record BuiltinExports(String module, boolean parent) {
                 "net.neoforged.neoforge.common.extensions.PackMetadataResourcesExtension",
                 "net.minecraft.util.StrictJsonParser",
                 "net.minecraft.util.FileUtil",
-                "net.minecraft.util.Util",
+                "net.minecraft.util.FishUtil",
                 "net.minecraft.util.StringRepresentable",
                 "net.minecraft.WorldVersion",
                 "net.minecraft.SharedConstants",

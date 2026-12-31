@@ -2,7 +2,7 @@ package net.minecraft.core;
 
 import java.util.Objects;
 import com.mojang.serialization.Codec;
-import net.minecraft.util.Util;
+import net.minecraft.util.FishUtil;
 import java.util.stream.IntStream;
 import net.minecraft.EnumDirection;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -12,7 +12,7 @@ import net.minecraft.network.codec.StreamCodec;
 public final class BlockPos extends Vec3i {
     public static final BlockPos ZERO = new BlockPos(0, 0, 0);
     public static final Codec<BlockPos> CODEC = Codec.INT_STREAM.<BlockPos>comapFlatMap(
-            input -> Util.fixedSize(input.limit(4).boxed().toList(), 3).map(coords -> new BlockPos(coords.get(0), coords.get(1), coords.get(2))),
+            input -> FishUtil.fixedSize(input.limit(4).boxed().toList(), 3).map(coords -> new BlockPos(coords.get(0), coords.get(1), coords.get(2))),
             pos -> IntStream.of(pos.getX(), pos.getY(), pos.getZ())).stable();
     public static BlockPos containing(double x, double y, double z) {
         return new BlockPos((int)Math.floor(x), (int)Math.floor(y), (int)Math.floor(z));

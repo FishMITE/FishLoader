@@ -5,7 +5,7 @@ import com.mojang.serialization.Codec;
 import java.util.List;
 import java.util.function.Predicate;
 import net.minecraft.util.StringRepresentable;
-import net.minecraft.util.Util;
+import net.minecraft.util.FishUtil;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -19,13 +19,13 @@ public record CombinedCondition(CombinedCondition.Operation operation, List<Cond
         AND("AND") {
             @Override
             public <V> Predicate<V> apply(List<Predicate<V>> terms) {
-                return Util.allOf(terms);
+                return FishUtil.allOf(terms);
             }
         },
         OR("OR") {
             @Override
             public <V> Predicate<V> apply(List<Predicate<V>> terms) {
-                return Util.anyOf(terms);
+                return FishUtil.anyOf(terms);
             }
         };
 

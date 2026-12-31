@@ -125,7 +125,7 @@ dependencies {
         }
     }
 
-    vulkanLibraries(libs.joml) { transitive = false }
+    lwjgl3CompileOnly(libs.joml) { transitive = false }
     def shaderc = "org.lwjgl:lwjgl-shaderc:${libs.versions.lwjgl3.get()}"
     shaderCompilerImplementation shaderc
     lwjgl3Platforms.each { platform -> shaderNatives "${shaderc}:natives-${platform}" }

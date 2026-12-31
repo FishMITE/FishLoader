@@ -22,7 +22,7 @@ import net.minecraft.data.CachedOutput;
 import net.minecraft.data.DataProvider;
 import net.minecraft.data.PackOutput;
 import net.minecraft.resources.Identifier;
-import net.minecraft.util.Util;
+import net.minecraft.util.FishUtil;
 
 public abstract class ParticleDescriptionProvider implements DataProvider {
     private final PackOutput.PathProvider particlesPath;
@@ -84,7 +84,7 @@ public abstract class ParticleDescriptionProvider implements DataProvider {
                     var textures = new JsonArray();
                     entry.getValue().forEach(textures::add);
                     return DataProvider.saveStable(cache,
-                            Util.make(new JsonObject(), obj -> obj.add("textures", textures)),
+                            FishUtil.make(new JsonObject(), obj -> obj.add("textures", textures)),
                             this.particlesPath.json(entry.getKey()));
                 }).toArray(CompletableFuture[]::new));
     }

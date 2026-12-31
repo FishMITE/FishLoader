@@ -15,11 +15,13 @@ public record MappedGame(Path jar, boolean cacheHit) {
         if (namespace == RuntimeNamespace.NAMED) {
             String release = MITEReleaseReader.fromJar(source);
             try (var jar = new JarFile(source.toFile())) {
+                boolean hasNamedClient = jar.getJarEntry("net/minecraft/client/MinecraftClient.class") != null
+                        || jar.getJarEntry("net/minecraft/client/Minecraft.class") != null;
                 // With identity mappings Loom names R196 classes using the intermediary layout.
                 boolean flatLayout = (data || Boolean.getBoolean("fish.gametest")) && "196".equals(release)
                         && jar.getJarEntry("net/minecraft/Minecraft.class") != null
-                        && jar.getJarEntry("net/minecraft/client/MinecraftClient.class") == null;
-                if ((!flatLayout && jar.getJarEntry("net/minecraft/client/MinecraftClient.class") == null)
+                        && !hasNamedClient;
+                if ((!flatLayout && !hasNamedClient)
                         || jar.getJarEntry("net/minecraft/server/MinecraftServer.class") == null
                         || jar.getJarEntry("atv.class") != null || (!flatLayout && jar.getJarEntry("net/minecraft/Minecraft.class") != null)
                         || !Set.of("195", "196").contains(release)

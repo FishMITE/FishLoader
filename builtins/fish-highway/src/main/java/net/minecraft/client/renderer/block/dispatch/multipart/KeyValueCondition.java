@@ -13,7 +13,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
 import net.minecraft.util.ExtraCodecs;
-import net.minecraft.util.Util;
+import net.minecraft.util.FishUtil;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
@@ -28,7 +28,7 @@ public record KeyValueCondition(Map<String, KeyValueCondition.Terms> tests) impl
     public <O> Predicate<BlockState> instantiate(StateDefinition<O, BlockState> definition) {
         List<Predicate<BlockState>> predicates = new ArrayList<>(this.tests.size());
         this.tests.forEach((key, valueTest) -> predicates.add(instantiate(definition, key, valueTest)));
-        return Util.allOf(predicates);
+        return FishUtil.allOf(predicates);
     }
 
     private static <O> Predicate<BlockState> instantiate(StateDefinition<O, BlockState> definition, String key, KeyValueCondition.Terms valueTest) {
@@ -95,7 +95,7 @@ public record KeyValueCondition(Map<String, KeyValueCondition.Terms> tests) impl
         }
 
         public <O, T extends Comparable<T>> Predicate<BlockState> instantiate(O owner, Property<T> property) {
-            Predicate<T> allowedValueTest = Util.anyOf(Lists.transform(this.entries, t -> this.instantiate(owner, property, t)));
+            Predicate<T> allowedValueTest = FishUtil.anyOf(Lists.transform(this.entries, t -> this.instantiate(owner, property, t)));
             List<T> allowedValues = new ArrayList<>(property.getPossibleValues());
             int allValuesCount = allowedValues.size();
             allowedValues.removeIf(allowedValueTest.negate());

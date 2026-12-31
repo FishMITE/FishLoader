@@ -75,6 +75,22 @@ public final class FishMappingResolver implements MappingResolver {
         return mapped(tree.getMethod(owner.replace('.', '/'), name, descriptor, namespace(namespace)), name);
     }
 
+    public String mapClassName(String from, String to, String internalName) {
+        return tree.mapClassName(internalName, namespace(from), namespace(to));
+    }
+
+    public String mapFieldName(String from, String to, String owner, String name, String descriptor) {
+        var field = tree.getField(owner, name, descriptor, namespace(from));
+        String mapped = field == null ? null : field.getName(namespace(to));
+        return mapped != null ? mapped : name;
+    }
+
+    public String mapMethodName(String from, String to, String owner, String name, String descriptor) {
+        var method = tree.getMethod(owner, name, descriptor, namespace(from));
+        String mapped = method == null ? null : method.getName(namespace(to));
+        return mapped != null ? mapped : name;
+    }
+
     private String mapped(MappingTreeView.MemberMappingView member, String fallback) {
         return member == null || member.getName(target) == null ? fallback : member.getName(target);
     }

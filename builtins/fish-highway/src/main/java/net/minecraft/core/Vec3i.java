@@ -3,12 +3,12 @@ package net.minecraft.core;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import java.util.stream.IntStream;
-import net.minecraft.util.Util;
+import net.minecraft.util.FishUtil;
 
 public class Vec3i implements Comparable<Vec3i> {
     public static final Codec<Vec3i> CODEC = Codec.INT_STREAM
         .comapFlatMap(
-            input -> Util.fixedSize(input.limit(4).boxed().toList(), 3).map(ints -> new Vec3i(ints.get(0), ints.get(1), ints.get(2))), pos -> IntStream.of(pos.getX(), pos.getY(), pos.getZ())
+            input -> FishUtil.fixedSize(input.limit(4).boxed().toList(), 3).map(ints -> new Vec3i(ints.get(0), ints.get(1), ints.get(2))), pos -> IntStream.of(pos.getX(), pos.getY(), pos.getZ())
         );
     public static final Vec3i ZERO = new Vec3i(0, 0, 0);
     protected final int x;

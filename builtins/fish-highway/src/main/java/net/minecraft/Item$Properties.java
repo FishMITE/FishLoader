@@ -34,7 +34,7 @@ public final class Item$Properties {
     private Identifier texture;
     private boolean layeredBow;
     private boolean fireResistant;
-    ItemStackTemplate craftingRemainingItem;
+    public ItemStackTemplate craftingRemainingItem;
 
     public Item$Properties craftRemainder(Item craftingRemainingItem) {
         return this.craftRemainder(new ItemStackTemplate(craftingRemainingItem));
@@ -46,7 +46,7 @@ public final class Item$Properties {
     }
 
     // Numeric R196 items declare their container after construction via setContainerItem.
-    static ItemStackTemplate craftingRemainder(Item item, ItemStackTemplate declared) {
+    public static ItemStackTemplate craftingRemainder(Item item, ItemStackTemplate declared) {
         if (declared != null) return declared;
         return item.hasContainerItem() ? new ItemStackTemplate(item.getContainerItem()) : null;
     }
@@ -112,7 +112,7 @@ public final class Item$Properties {
         return componentInitializer;
     }
 
-    DataComponentMap buildComponents() {
+    public DataComponentMap buildComponents() {
         BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.add(itemIdOrThrow(), finalizeInitializer());
         return components.build();
     }
@@ -140,7 +140,7 @@ public final class Item$Properties {
         return this;
     }
 
-    String descriptionId() {
+    public String descriptionId() {
         return description != null ? description : descriptionPrefix + ConstructionContext.defaultName();
     }
 
@@ -174,7 +174,7 @@ public final class Item$Properties {
         return this;
     }
 
-    String validate() {
+    public String validate() {
         Identifier name = ConstructionContext.currentName();
         if (id == null) id = ResourceKey.create(Registries.ITEM, name);
         if (!id.identifier().equals(name)) {
@@ -183,7 +183,7 @@ public final class Item$Properties {
         return texture == null ? null : texture.toString();
     }
 
-    Material archeryMaterial(boolean arrow) {
+    public Material archeryMaterial(boolean arrow) {
         validate();
         Material result = material != null ? material : arrow ? Material.flint : Material.wood;
         if (arrow && ItemArrow.getArrowIndex(result) < 0)
@@ -191,7 +191,7 @@ public final class Item$Properties {
         return result;
     }
 
-    void apply(Item item) {
+    public void apply(Item item) {
         if (!delayedTypes.isEmpty())
             org.moddedmite.fishloader.builtin.highway.game.item.NativeItemDefaults.declareDelayed(item, delayedTypes);
         if (item instanceof ItemBlock form) {

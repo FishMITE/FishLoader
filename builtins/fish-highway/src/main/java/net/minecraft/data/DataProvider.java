@@ -28,13 +28,13 @@ import net.minecraft.core.HolderGetter;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.util.GsonHelper;
-import net.minecraft.util.Util;
+import net.minecraft.util.FishUtil;
 
 public interface DataProvider {
     /// Neo: Allows changing the indentation width used by [#saveStable].
     java.util.concurrent.atomic.AtomicInteger INDENT_WIDTH = new java.util.concurrent.atomic.AtomicInteger(2);
 
-    ToIntFunction<String> FIXED_ORDER_FIELDS = Util.make(new Object2IntOpenHashMap<>(), m -> {
+    ToIntFunction<String> FIXED_ORDER_FIELDS = FishUtil.make(new Object2IntOpenHashMap<>(), m -> {
         // Neo: conditions go first
         m.put(ConditionalOps.DEFAULT_CONDITIONS_KEY, -1);
         m.put("neoforge:definition_type", 0);
