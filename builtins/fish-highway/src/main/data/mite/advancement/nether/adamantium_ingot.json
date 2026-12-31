@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "mite:adamantium_ingot"
+    },
+    "title": {
+      "translate": "achievement.adamantiumIngot"
+    },
+    "description": {
+      "translate": "achievement.adamantiumIngot.desc"
+    }
+  },
+  "parent": "mite:nether/netherrack_furnace",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "nether/adamantium_ingot"
+      }
+    }
+  }
+}

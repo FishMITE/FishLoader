@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:diamond"
+    },
+    "title": {
+      "translate": "achievement.diamonds"
+    },
+    "description": {
+      "translate": "achievement.diamonds.desc"
+    }
+  },
+  "parent": "mite:story/mithril_ingot",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "story/diamonds"
+      }
+    }
+  }
+}

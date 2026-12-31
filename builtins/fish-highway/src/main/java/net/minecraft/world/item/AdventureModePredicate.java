@@ -3,7 +3,7 @@ package net.minecraft.world.item;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
-import net.minecraft.advancements.criterion.BlockPredicate;
+import net.minecraft.advancements.predicates.BlockPredicate;
 
 public record AdventureModePredicate(List<BlockPredicate> predicates) {
     public static final Codec<AdventureModePredicate> CODEC = RecordCodecBuilder.create(i -> i.group(

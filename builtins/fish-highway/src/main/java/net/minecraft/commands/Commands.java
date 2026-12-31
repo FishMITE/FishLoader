@@ -134,6 +134,7 @@ public class Commands {
         reload.then(literal("explain").then(argument("resource", StringArgument.greedyString())
                 .executes(ctx -> reload(ctx.getSource(), "explain", StringArgument.getString(ctx, "resource")))));
         dispatcher.register(reload);
+        net.minecraft.server.commands.AdvancementCommands.register(dispatcher);
         dispatcher.register(literal("fish").requires(hasPermission(LEVEL_ADMINS))
                 .then(reload).then(maps).then(attachments).then(caps).then(transfer).then(payload).then(config).then(modifier));
         EffectCommands.register(dispatcher);

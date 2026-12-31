@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:bone"
+    },
+    "title": {
+      "translate": "achievement.killEnemy"
+    },
+    "description": {
+      "translate": "achievement.killEnemy.desc"
+    }
+  },
+  "parent": "mite:adventure/build_club",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "adventure/kill_enemy"
+      }
+    }
+  }
+}

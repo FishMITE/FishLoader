@@ -5,10 +5,10 @@ import com.mojang.serialization.*;
 import java.util.*;
 
 /** Immutable text tree. The R196 display tag only receives its plain-text projection. */
-public final class Component {
-    private final JsonObject content;
+public class Component {
+    final JsonObject content;
 
-    private Component(JsonObject content) { this.content = content; }
+    Component(JsonObject content) { this.content = content; }
 
     public static Component translatable(String key) {
         var text = new JsonObject();
@@ -21,6 +21,16 @@ public final class Component {
         text.addProperty("text", Objects.requireNonNull(value));
         return new Component(text);
     }
+
+    public static MutableComponent translatable(String key, Object... arguments) {
+        var result = translatable(key).copy();
+        var args = new JsonArray();
+        for (var arg : arguments) args.add(arg instanceof Component text ? text.content.deepCopy() : literal(String.valueOf(arg)).content);
+        result.content.add("with", args);
+        return result;
+    }
+
+    public MutableComponent copy() { return new MutableComponent(content.deepCopy()); }
 
     private static final Codec<Component> TREE = Codec.PASSTHROUGH.comapFlatMap(value -> {
         try {
@@ -62,6 +72,11 @@ public final class Component {
             text.add(key, children);
         }
         return text;
+    }
+
+    public String getString(java.util.function.UnaryOperator<String> translate) {
+        if (content.has("translate")) return translate.apply(content.get("translate").getAsString());
+        return getString();
     }
 
     public String getString() {

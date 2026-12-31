@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "mite:mithril_ingot"
+    },
+    "title": {
+      "translate": "achievement.mithrilIngot"
+    },
+    "description": {
+      "translate": "achievement.mithrilIngot.desc"
+    }
+  },
+  "parent": "mite:story/obsidian_furnace",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "story/mithril_ingot"
+      }
+    }
+  }
+}

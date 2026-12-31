@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:leather_chestplate"
+    },
+    "title": {
+      "translate": "achievement.wearLeather"
+    },
+    "description": {
+      "translate": "achievement.wearLeather.desc"
+    }
+  },
+  "parent": "mite:husbandry/kill_cow",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "husbandry/wear_leather"
+      }
+    }
+  }
+}

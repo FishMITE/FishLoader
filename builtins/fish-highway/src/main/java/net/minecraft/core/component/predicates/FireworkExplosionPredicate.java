@@ -3,8 +3,9 @@ package net.minecraft.core.component.predicates;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
-import net.minecraft.advancements.criterion.*;
-import net.minecraft.advancements.criterion.MinMaxBounds.*;
+import net.minecraft.advancements.predicates.*;
+import net.minecraft.advancements.predicates.entity.*;
+import net.minecraft.advancements.predicates.MinMaxBounds.*;
 import net.minecraft.core.component.*;
 import net.minecraft.world.item.component.*;
 

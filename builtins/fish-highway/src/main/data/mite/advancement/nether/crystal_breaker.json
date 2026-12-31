@@ -1,0 +1,23 @@
+{
+  "display": {
+    "icon": {
+      "id": "mite:adamantium_pickaxe"
+    },
+    "title": {
+      "translate": "achievement.crystalBreaker"
+    },
+    "description": {
+      "translate": "achievement.crystalBreaker.desc"
+    },
+    "frame": "challenge"
+  },
+  "parent": "mite:nether/adamantium_ingot",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:crafted_item",
+      "conditions": {
+        "tool": "mithril"
+      }
+    }
+  }
+}

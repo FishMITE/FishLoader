@@ -1,7 +1,7 @@
 package net.neoforged.neoforge.common.crafting;
 
 import net.minecraft.world.item.crafting.display.SlotDisplay;
-import net.minecraft.advancements.criterion.DataComponentMatchers;
+import net.minecraft.advancements.predicates.DataComponentMatchers;
 import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
 import net.minecraft.Item;
 import net.minecraft.ItemStack;

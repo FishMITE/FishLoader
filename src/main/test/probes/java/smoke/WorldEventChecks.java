@@ -83,6 +83,41 @@ final class WorldEventChecks {
         @Override public void sendPacketToPlayer(Packet packet) {}
     }
 
+    static final class OfflinePlayer extends ServerPlayer {
+        String name;
+        void initStats() {
+            dataWatcher = new DataWatcher();
+            dataWatcher.addObject(18, 0);
+            rand = new java.util.Random(196);
+        }
+        ItemStack dropped;
+        @Override public EntityItem dropPlayerItem(ItemStack stack) { dropped = stack.copy(); return null; }
+        @Override public void onItemPickup(Entity item, int count) {}
+        @Override public void addStat(StatBase stat, int count) {
+            if (stat instanceof Achievement) super.addStat(stat, count);
+        }
+        @Override public String getEntityName() { return name; }
+        private OfflinePlayer() { super(null, null, "probe", null); }
+        @Override public void sendPacket(Packet packet) {}
+    }
+
+    static ServerPlayer serverPlayer() throws Exception {
+        var player = shell(OfflinePlayer.class);
+        var name = EntityPlayer.class.getDeclaredField("username");
+        name.setAccessible(true);
+        name.set(player, "probe");
+        player.name = "probe";
+        player.initStats();
+        player.capabilities = new PlayerCapabilities(player);
+        player.stats = new java.util.HashMap<>();
+        var level = shell(Level.class);
+        level.init();
+        player.worldObj = level;
+        player.playerNetServerHandler = shell(Offline.class);
+        player.inventory = new InventoryPlayer(player);
+        return player;
+    }
+
     static void verify() throws Exception {
         var level = shell(Level.class);
         level.init();

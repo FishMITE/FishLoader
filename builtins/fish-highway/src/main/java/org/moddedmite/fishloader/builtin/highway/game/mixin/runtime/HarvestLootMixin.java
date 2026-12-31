@@ -3,6 +3,10 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.Block;
+import net.minecraft.ServerPlayer;
+import net.minecraft.StatBase;
+import net.minecraft.AchievementList;
+import org.moddedmite.fishloader.builtin.highway.game.advancements.MiteAdvancements;
 import net.minecraft.core.BlockPos;
 import org.moddedmite.fishloader.builtin.highway.game.block.HarvestExperience;
 import net.minecraft.BlockBreakInfo;
@@ -13,6 +17,13 @@ import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(ItemInWorldManager.class)
 public abstract class HarvestLootMixin {
+    @WrapOperation(method = "tryHarvestBlock", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/ServerPlayer;triggerAchievement(Lnet/minecraft/StatBase;)V"))
+    private void highway$mantle(ServerPlayer player, StatBase stat, Operation<Void> original) {
+        if (stat == AchievementList.portalToNether) MiteAdvancements.mantleExposed(player);
+        else original.call(player, stat);
+    }
+
     @WrapOperation(method = "tryHarvestBlock", at = {
             @At(value = "INVOKE", target = "Lnet/minecraft/Block;dropBlockAsItself(Lnet/minecraft/BlockBreakInfo;)I"),
             @At(value = "INVOKE", target = "Lnet/minecraft/Block;dropBlockAsEntityItem(Lnet/minecraft/BlockBreakInfo;)I")})

@@ -5,6 +5,8 @@
 
 package net.neoforged.neoforge.event;
 
+import net.neoforged.neoforge.event.entity.player.AdvancementEvent;
+
 import net.minecraft.Enchantment;
 import net.minecraft.ItemStack;
 import net.minecraft.core.Holder;
@@ -40,5 +42,14 @@ public class EventHooks {
         var event = new GetEnchantmentLevelEvent(stack, mutableEnchantments, null, lookup);
         NeoForge.EVENT_BUS.post(event);
         return mutableEnchantments.toImmutable();
+    }
+
+    public static void onAdvancementEarnedEvent(net.minecraft.ServerPlayer player, net.minecraft.advancements.AdvancementHolder earned) {
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new AdvancementEvent.AdvancementEarnEvent(player, earned));
+    }
+
+    public static void onAdvancementProgressedEvent(net.minecraft.ServerPlayer player, net.minecraft.advancements.AdvancementHolder holder,
+            net.minecraft.advancements.AdvancementProgress progress, String name, AdvancementEvent.AdvancementProgressEvent.ProgressType type) {
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new AdvancementEvent.AdvancementProgressEvent(player, holder, progress, name, type));
     }
 }

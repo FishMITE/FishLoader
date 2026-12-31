@@ -4,7 +4,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
 import java.util.function.BiPredicate;
-import net.minecraft.advancements.criterion.MinMaxBounds.Ints;
+import net.minecraft.advancements.predicates.MinMaxBounds.Ints;
 
 /** Each contains clause is existential. Counts are independent and include every matching entry. */
 public record CollectionPredicate<P>(List<P> contains, List<Count<P>> count, Ints size) {

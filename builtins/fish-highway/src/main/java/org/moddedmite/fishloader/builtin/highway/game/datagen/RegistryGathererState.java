@@ -118,6 +118,13 @@ public final class RegistryGathererState {
 
     public HolderLookup.Provider build(HolderLookup.Provider parent) {
         if (codecs.isEmpty()) return parent;
+        if (codecs.containsKey(Registries.ADVANCEMENT) && parent.lookup(Registries.DAMAGE_TYPE).isEmpty()) {
+            var damage = new MappedRegistry<>(Registries.DAMAGE_TYPE);
+            net.minecraft.world.damagesource.DamageTypes.builtins().forEach((key, message) ->
+                    Registry.register(damage, key, new net.minecraft.world.damagesource.DamageType(message,
+                            net.minecraft.world.damagesource.DamageScaling.WHEN_CAUSED_BY_LIVING_NON_PLAYER, 0)));
+            parent = HolderLookup.Provider.create(damage.freeze()).withFallback(parent);
+        }
 
         // A subpack extending an existing table needs a patch. Its inherited entries
         // are available for references but do not belong to the subpack output.

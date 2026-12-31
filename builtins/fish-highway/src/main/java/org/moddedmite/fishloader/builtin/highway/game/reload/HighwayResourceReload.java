@@ -2,7 +2,7 @@ package org.moddedmite.fishloader.builtin.highway.game.reload;
 
 import org.moddedmite.fishloader.builtin.highway.game.resources.ReloadConditions;
 
-import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementPacks;
+import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementData;
 import org.moddedmite.fishloader.builtin.highway.game.crafting.CraftingPacks;
 import org.moddedmite.fishloader.builtin.highway.game.crafting.NativeRecipes;
 import org.moddedmite.fishloader.builtin.highway.game.registry.RegistryBootstrap;
@@ -120,7 +120,7 @@ public final class HighwayResourceReload {
         return !current.recipes().properties().equals(baseline.recipes().properties())
                 || !current.recipes().priorities().equals(baseline.recipes().priorities())
                 || !current.recipes().manifest().equals(baseline.recipes().manifest())
-                || !current.advancements().definitions().equals(baseline.advancements().definitions());
+                || !current.advancements().entries().equals(baseline.advancements().entries());
     }
 
     private UUID sessionId;
@@ -163,11 +163,9 @@ public final class HighwayResourceReload {
             var conditions = new ReloadConditions(
                     updates, remote.lookup(), DataFiles.conditions(remote.lookup(), true).conditionContext()::isModLoaded);
             var recipes = CraftingPacks.receive(resources, remote.lookup(), json.getAsJsonObject("recipe_properties"), conditions);
-            var advancements = AdvancementPacks.prepare(resources, null, recipes,
-                    new ConditionalOps<>(com.mojang.serialization.JsonOps.INSTANCE, conditions.registries(), conditions));
-            var existing = maps.local().game.advancements();
-            if (existing.definitions().equals(advancements.definitions())) advancements = existing;
             var g = base.game;
+            var advancements = AdvancementData.prepare(resources, null, recipes, g.loot().holder().lookup().withFallback(remote.lookup()),
+                    new ConditionalOps<>(com.mojang.serialization.JsonOps.INSTANCE, conditions.registries(), conditions));
             var game = new GameData(g.loot(),g.biomes(),g.generation(),g.structures(),g.report(),recipes,advancements);
             return new Snapshot(decoded,base.diagnostics,base.selection,payload.version().number(),maps.changed(updates),null,game,payload,remote,DatapackRegistryReport.EMPTY,Map.of(),Map.of());
         });

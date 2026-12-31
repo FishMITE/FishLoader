@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:emerald"
+    },
+    "title": {
+      "translate": "achievement.emeralds"
+    },
+    "description": {
+      "translate": "achievement.emeralds.desc"
+    }
+  },
+  "parent": "mite:story/build_better_pickaxe",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "story/emeralds"
+      }
+    }
+  }
+}

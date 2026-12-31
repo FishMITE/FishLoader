@@ -37,6 +37,8 @@ import net.minecraft.core.DefaultedRegistry;
 import net.minecraft.core.particles.ParticleType;
 
 public final class BuiltInRegistries {
+    public static final Registry<net.minecraft.advancements.triggers.CriterionTrigger<?>> TRIGGER_TYPES =
+            new GameRegistry<>(Registries.TRIGGER_TYPE) {};
     public static final DataComponentInitializers DATA_COMPONENT_INITIALIZERS = new DataComponentInitializers();
     public static final Registry<net.minecraft.world.attribute.EnvironmentAttribute<?>> ENVIRONMENT_ATTRIBUTE = new GameRegistry<>(Registries.ENVIRONMENT_ATTRIBUTE) {};
     public static final Registry<net.minecraft.world.attribute.AttributeType<?>> ATTRIBUTE_TYPE = new GameRegistry<>(Registries.ATTRIBUTE_TYPE) {};

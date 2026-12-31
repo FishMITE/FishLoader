@@ -1,6 +1,6 @@
 package net.neoforged.neoforge.fluids.crafting;
 
-import net.minecraft.advancements.criterion.DataComponentMatchers;
+import net.minecraft.advancements.predicates.DataComponentMatchers;
 import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
 
 import net.minecraft.world.item.crafting.display.SlotDisplay;

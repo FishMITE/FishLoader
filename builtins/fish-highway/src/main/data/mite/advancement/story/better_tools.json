@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:crafting_table"
+    },
+    "title": {
+      "translate": "achievement.betterTools"
+    },
+    "description": {
+      "translate": "achievement.betterTools.desc"
+    }
+  },
+  "parent": "mite:story/nuggets",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "story/better_tools"
+      }
+    }
+  }
+}

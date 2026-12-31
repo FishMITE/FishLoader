@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:bed"
+    },
+    "title": {
+      "translate": "achievement.wellRested"
+    },
+    "description": {
+      "translate": "achievement.wellRested.desc"
+    }
+  },
+  "parent": "mite:story/build_work_bench",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "adventure/well_rested"
+      }
+    }
+  }
+}

@@ -208,7 +208,7 @@ public final class EnchantmentHelper {
 
     /** Spend the R196 power budget on up to three compatible definitions. */
     public static ItemStack roll(HolderLookup.Provider lookup, ItemStack input, int power, java.util.Random random,
-                                 java.util.Optional<net.minecraft.advancements.criterion.PredicateTargets> options) {
+                                 java.util.Optional<net.minecraft.advancements.predicates.PredicateTargets> options) {
         var definitions = lookup.lookupRegistry(Registries.ENCHANTMENT).orElse(null);
         if (definitions == null || input.stackSize != 1 || power <= 0) return null;
         boolean book = input.getItem() == Item.book;

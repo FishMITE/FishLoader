@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:iron_chestplate"
+    },
+    "title": {
+      "translate": "achievement.wearAllPlateArmor"
+    },
+    "description": {
+      "translate": "achievement.wearAllPlateArmor.desc"
+    }
+  },
+  "parent": "mite:story/build_chain_mail",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "story/wear_all_plate_armor"
+      }
+    }
+  }
+}

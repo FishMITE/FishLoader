@@ -8,16 +8,16 @@ import java.nio.file.Files;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.component.MiteDataComponents;
 import net.minecraft.core.component.predicates.DataComponentPredicates;
-import net.minecraft.advancements.criterion.DataComponentMatchers;
-import net.minecraft.advancements.criterion.MinMaxBounds;
-import net.minecraft.advancements.criterion.PredicateTargets;
+import net.minecraft.advancements.predicates.DataComponentMatchers;
+import net.minecraft.advancements.predicates.MinMaxBounds;
+import net.minecraft.advancements.predicates.PredicateTargets;
 import net.minecraft.data.recipes.ComponentData;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.neoforged.neoforge.common.crafting.IntersectionIngredient;
 import net.neoforged.neoforge.fluids.crafting.CompoundFluidIngredient;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.crafting.FluidIngredient;
-import net.minecraft.world.item.component.PotionContents;
+import net.minecraft.world.item.alchemy.PotionContents;
 import org.moddedmite.fishloader.builtin.highway.game.network.BookEdit;
 import java.nio.file.Path;
 import net.minecraft.world.level.chunk.*;
@@ -215,6 +215,7 @@ public final class WorldServerRoundTripTest implements ModInitializer {
                 verifyBlockHooks(event.getServer().worldServerForDimension(0));
                 verifyOrdinarySites(event.getServer().worldServerForDimension(0));
                 EventHostTest.verify(event.getServer().worldServerForDimension(0));
+                verifyAdvancements(event.getServer().worldServerForDimension(-2));
                 Files.createFile(Path.of(PASS+".passed"));
             } catch (Throwable failure) {
                 failure.printStackTrace();
@@ -1187,6 +1188,116 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         for (int dx=0; dx<=3; dx++) world.setBlock(x+dx,y,z,0,0,0);
     }
 
+    private static boolean action(ServerPlayer player, String name) {
+        var holder = player.mcServer.getAdvancements().get(Identifier.parse("worldgen_probe:actions"));
+        return player.getAdvancements().getOrStartProgress(holder).getCriterion(name).isDone();
+    }
+
+    private static boolean completed(ServerPlayer player, String path) {
+        var holder = player.mcServer.getAdvancements().get(Identifier.parse("mite:" + path));
+        return player.getAdvancements().getOrStartProgress(holder).isDone();
+    }
+
+    private static void takeResult(ServerPlayer player, ItemStack output) {
+        var input = new InventoryBasic("input", false, 1);
+        input.setInventorySlotContents(0, new ItemStack(Item.stick));
+        var slot = new SlotCrafting(player, input, new InventoryBasic("result", false, 1), 0, 0, 0);
+        slot.crafting_result = new CraftingResult(output, 1, null, null).setConsumption(1);
+        slot.onPickupFromSlot(player, output);
+        check(input.getStackInSlot(0) == null, "result must consume input");
+    }
+
+    private static void verifyPersonalProgress(ServerPlayer first, ServerPlayer second) {
+        var world = first.worldObj;
+        first.inventory.setInventorySlotContents(0, new ItemStack(Item.leather));
+        check(!completed(first, "husbandry/kill_cow"), "inventory transfer is not pickup");
+        var leather = new EntityItem(world, first.posX, first.posY, first.posZ, new ItemStack(Item.leather));
+        leather.delayBeforeCanPickup = 0;
+        leather.onCollideWithPlayer(first);
+        check(leather.isDead && completed(first, "husbandry/kill_cow"), "leather pickup");
+        takeResult(first, new ItemStack(Item.pickaxeCopper));
+        check(!completed(first, "story/build_better_pickaxe"), "copper tool");
+        takeResult(first, new ItemStack(Item.pickaxeAdamantium));
+        check(completed(first, "story/build_better_pickaxe") && completed(first, "nether/crystal_breaker")
+                && (world.getWorldInfo().getVillageConditions() & 16) != 0, "advanced tool and village");
+        takeResult(first, new ItemStack(Block.enchantmentTable));
+        takeResult(second, new ItemStack(Block.enchantmentTableEmerald));
+        check(completed(first, "story/enchantments") && completed(second, "story/enchantments"), "table variants");
+        var info = world.getWorldInfo();
+        if ("reopen".equals(PASS)) check(info.hasAchievementUnlocked(AchievementList.bookcase)
+                && !completed(first, "story/bookcase"), "restore world first separately");
+        takeResult(first, new ItemStack(Block.bookShelf));
+        check(info.hasAchievementUnlocked(AchievementList.bookcase) && !completed(second, "story/bookcase"), "shared library");
+        takeResult(second, new ItemStack(Block.bookShelf));
+        check(completed(second, "story/bookcase")
+                && first.getEntityName().equals(info.getWorldAchievement(AchievementList.bookcase).username), "keep first owner");
+    }
+
+    private void verifyAdvancements(WorldServer world) throws Exception {
+        check(world.isUnderworld(), "mantle dimension");
+        var miner = new ServerPlayer(world.getMinecraftServer(), world, "Miner", new ItemInWorldManager(world));
+        new NetServerHandler(world.getMinecraftServer(), new Endpoint().network, miner);
+        miner.theItemInWorldManager.setGameType(EnumGameType.SURVIVAL);
+        var viewer = new ServerPlayer(world.getMinecraftServer(), world, "Viewer", new ItemInWorldManager(world));
+        new NetServerHandler(world.getMinecraftServer(), new Endpoint().network, viewer);
+        viewer.theItemInWorldManager.setGameType(EnumGameType.SURVIVAL);
+        var holder = world.getMinecraftServer().getAdvancements().get(Identifier.parse("mite:nether/portal_to_nether"));
+        var mined = miner.getAdvancements().getOrStartProgress(holder);
+        var seen = viewer.getAdvancements().getOrStartProgress(holder);
+        int x = 38, z = 38;
+        // R196 randomizes its vision ray. Enclose the eye position on all sides below Y=5.
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int y = 1; y <= 4; y++) {
+            boolean inside = dx == 0 && dz == 0 && (y == 2 || y == 3);
+            world.setBlock(x + dx, y, z + dz, inside ? 0 : Block.mantleOrCore.blockID, 0, 2);
+        }
+        miner.setPosition(x + .5, 2, z + .5);
+        viewer.setPosition(x + .5, 2, z + .5);
+        miner.dimension = viewer.dimension = world.getDimensionId();
+        var view = (WorldBlockStateAccess)(Object)world;
+        view.setBlock(new BlockPos(x + 1, 2, z), ((BlockStateAccess)(Object)marker).defaultBlockState(), 0);
+        check(miner.theItemInWorldManager.tryHarvestBlock(x + 1, 2, z), "mantle harvest");
+        check(mined.isDone() && mined.getCriterion("mined").isDone() && !seen.isDone(), "mantle mining path");
+        world.setBlock(x + 1, 2, z, Block.mantleOrCore.blockID, 0, 2);
+        verifyPersonalProgress(miner, viewer);
+        viewer.ticksExisted = 20;
+        viewer.onUpdate();
+        check(action(viewer, "tick") && action(viewer, "location"), "player tick criteria");
+        check(seen.isDone() && seen.getCriterion("visible").isDone(), "mantle vision path");
+        viewer.mountEntity(new EntityPig(world));
+        check(action(viewer, "started_riding"), "mounted player");
+        viewer.mountEntity(null);
+        viewer.setHeldItemStack(new ItemStack(Item.bread));
+        viewer.getHeldItemStack().onItemUseFinish(world, viewer);
+        check(action(viewer, "consume_item"), "food consumption");
+        viewer.tryToSleepInBedAt(x, 2, z);
+        check(!action(viewer, "slept_in_bed"), "failed sleep attempt");
+        var surface = world.getMinecraftServer().worldServerForDimension(0);
+        var sleeper = new ServerPlayer(world.getMinecraftServer(), surface, "Sleeper", new ItemInWorldManager(surface));
+        new NetServerHandler(world.getMinecraftServer(), new Endpoint().network, sleeper);
+        sleeper.dimension = 0;
+        for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++) for (int y = 210; y <= 214; y++) {
+            boolean wall = Math.abs(dx) == 3 || Math.abs(dz) == 3 || y == 210 || y == 214;
+            surface.setBlock(x + dx, y, z + dz, wall ? Block.stone.blockID : 0, 0, 2);
+        }
+        surface.setBlock(x, 211, z, Block.bed.blockID, 0, 2);
+        surface.setBlock(x, 211, z + 1, Block.bed.blockID, 8, 2);
+        sleeper.setPosition(x + .5, 211, z + .5);
+        check(sleeper.isEntityAlive() && !sleeper.inBed(), "sleeper state");
+        long time = surface.getTotalWorldTime();
+        long day = time - Math.floorMod(time, 24000L);
+        try {
+            surface.setTotalWorldTime(day + 6000);
+            sleeper.tryToSleepInBedAt(x, 211, z + 1);
+            check(!sleeper.inBed() && !action(sleeper, "slept_in_bed"), "daytime sleep");
+            surface.setTotalWorldTime(day + 18000);
+            sleeper.tryToSleepInBedAt(x, 211, z + 1);
+            check(sleeper.inBed() && action(sleeper, "slept_in_bed"), "nighttime sleep");
+        } finally {
+            surface.setTotalWorldTime(time);
+        }
+        System.out.println("Advancement mantle paths verified");
+    }
+
     private void verifyBlockHooks(WorldServer world) throws Exception {
         var player = net.neoforged.neoforge.common.util.FakePlayerFactory.get(world,UUID.randomUUID(),"BlockProbe");
         int x=42, y=200, z=42;
@@ -1430,6 +1541,10 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         stand.setBrewTime(1);
         stand.updateEntity();
         var brewed = stand.getStackInSlot(0);
+        check(!action(observer.player, "brewed_potion"), "brewing without taking output");
+        var menu = new ContainerBrewingStand(observer.player, stand);
+        menu.getSlot(0).onPickupFromSlot(observer.player, brewed);
+        check(action(observer.player, "brewed_potion"), "claimed brew");
         var contents = brewed.get(DataComponents.POTION_CONTENTS);
         var projectile = new EntityPotion(observer.world, 0, 64, 0, brewed);
         brewed.stackSize = 0;

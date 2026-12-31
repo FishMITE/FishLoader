@@ -1,0 +1,23 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:book"
+    },
+    "title": {
+      "translate": "achievement.enlightenment"
+    },
+    "description": {
+      "translate": "achievement.enlightenment.desc"
+    },
+    "frame": "challenge"
+  },
+  "parent": "mite:story/bookcase",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "story/enlightenment"
+      }
+    }
+  }
+}

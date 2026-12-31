@@ -42,7 +42,7 @@ public final class HighwayConstructors {
     private HighwayConstructors() {}
 
     public static boolean targets(String name) {
-        return name.equals("net.minecraft.BlockCake") || name.equals("net.minecraft.Potion")
+        return name.equals("net.minecraft.server.MinecraftServer") || name.equals("net.minecraft.BlockCake") || name.equals("net.minecraft.Potion")
                 || name.equals("net.minecraft.ItemBlock") || name.equals("net.minecraft.ItemBow") || name.equals("net.minecraft.ItemArrow")
                 || name.equals("net.minecraft.Enchantment") || name.equals("net.minecraft.Material") || name.equals("net.minecraft.Curse")
                 || name.equals("net.minecraft.EntityPlayer") || name.equals("net.minecraft.ServerPlayer") || name.equals("net.minecraft.DamageSource")
@@ -114,6 +114,25 @@ public final class HighwayConstructors {
         if (node.name.equals(ITEM + "Bow") || node.name.equals(ITEM + "Arrow")) {
             addArcheryConstructor(node);
             return;
+        }
+        if (node.name.equals("net/minecraft/server/MinecraftServer")) {
+            var getter = new MethodNode(ACC_PUBLIC, "getAdvancements", "()Lnet/minecraft/server/ServerAdvancementManager;", null, null);
+            String data = "org/moddedmite/fishloader/builtin/highway/game/advancements/AdvancementData";
+            getter.visitMethodInsn(INVOKESTATIC, data, "current", "()L" + data + ";", false);
+            getter.visitMethodInsn(INVOKEVIRTUAL, data, "manager", getter.desc, false);
+            getter.visitInsn(ARETURN);
+            getter.visitMaxs(1, 1);
+            node.methods.add(getter);
+            return;
+        }
+        if (node.name.equals("net/minecraft/ServerPlayer")) {
+            // EntityPlayer's runtime mixin owns the instance, including NBT and respawn hooks.
+            var getter = new MethodNode(ACC_PUBLIC, "getAdvancements", "()Lnet/minecraft/server/PlayerAdvancements;", null, null);
+            getter.visitVarInsn(ALOAD, 0);
+            getter.visitMethodInsn(INVOKEVIRTUAL, node.name, "highway$advancementTracker", getter.desc, false);
+            getter.visitInsn(ARETURN);
+            getter.visitMaxs(1, 1);
+            node.methods.add(getter);
         }
         String extension = switch (node.name) {
             case "net/minecraft/EntityLivingBase" -> "net/neoforged/neoforge/common/extensions/ILivingEntityExtension";
@@ -761,7 +780,7 @@ public final class HighwayConstructors {
     private static void enhance(Path input, Path output) throws IOException {
         var missing = new HashSet<>(Set.of(BLOCK + ".class", BLOCK + "Cake.class", "net/minecraft/Potion.class", ITEM + ".class", ITEM + "Stack.class", ITEM + "Block.class", ITEM + "Bow.class", ITEM + "Arrow.class",
                 "net/minecraft/EntityLivingBase.class", "net/minecraft/DamageSource.class", "net/minecraft/Enchantment.class",
-                "net/minecraft/Material.class", "net/minecraft/Curse.class", "net/minecraft/ServerPlayer.class", "net/minecraft/EntityPlayer.class",
+                "net/minecraft/Material.class", "net/minecraft/Curse.class", "net/minecraft/server/MinecraftServer.class", "net/minecraft/ServerPlayer.class", "net/minecraft/EntityPlayer.class",
                 "net/minecraft/World.class", "net/minecraft/Chunk.class", "net/minecraft/Entity.class", "net/minecraft/TileEntity.class"));
         try (var in = new ZipInputStream(Files.newInputStream(input));
              var out = new ZipOutputStream(Files.newOutputStream(output))) {

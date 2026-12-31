@@ -19,7 +19,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 
 public interface IItemStackExtension extends ItemInstanceExtension {
-    default boolean matchesComponents(net.minecraft.advancements.criterion.DataComponentMatchers matchers,
+    default boolean matchesComponents(net.minecraft.advancements.predicates.DataComponentMatchers matchers,
                                       HolderLookup.Provider lookup) {
         return matchers.test(stack(), lookup);
     }

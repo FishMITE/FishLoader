@@ -24,17 +24,17 @@ import net.minecraft.client.data.models.model.TextureMapping;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.neoforged.neoforge.client.data.SpriteSourceProvider;
 import net.neoforged.neoforge.common.data.SoundDefinitionsProvider;
-import org.moddedmite.fishloader.builtin.highway.api.AdvancementDefinition;
-import org.moddedmite.fishloader.builtin.highway.api.AdvancementDefinition.Criterion;
-import org.moddedmite.fishloader.builtin.highway.api.AdvancementDefinition.Display;
-import org.moddedmite.fishloader.builtin.highway.api.AdvancementDefinition.Frame;
+import net.minecraft.advancements.*;
+import net.minecraft.advancements.triggers.*;
+import net.minecraft.network.chat.Component;
+import net.minecraft.core.HolderSet;
 import net.neoforged.neoforge.common.data.SoundDefinition;
 import net.minecraft.data.loot.*;
 import java.util.stream.Stream;
 import net.minecraft.client.data.models.*;
 import net.minecraft.client.data.models.blockstates.PropertyValueList;
 import net.minecraft.client.data.models.BlockModelGenerators.Variant;
-import net.minecraft.advancements.criterion.ItemPredicate;
+import net.minecraft.advancements.predicates.ItemPredicate;
 import net.minecraft.world.level.storage.loot.LootPool;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.entries.EmptyLootItem;
@@ -101,7 +101,7 @@ public final class ExampleData implements DataEntrypoint {
     }
 
     private static final class ExampleAdvancements extends AdvancementSubProvider {
-        ExampleAdvancements(net.minecraft.data.worldgen.BootstrapContext<AdvancementDefinition> output) {
+        ExampleAdvancements(net.minecraft.data.worldgen.BootstrapContext<Advancement> output) {
             super(output);
         }
 
@@ -110,23 +110,31 @@ public final class ExampleData implements DataEntrypoint {
             var token = Identifier.parse("event_peer:token");
             var root = Identifier.parse("example:copper");
             var shaped = Identifier.parse("example:shaped");
-            output.register(ResourceKey.create(Registries.ADVANCEMENT, peer),
-                    new AdvancementDefinition(Optional.of(root),
-                            new Display("Peer token", "Find a token", Optional.empty(), Optional.empty(),
-                                    Frame.TASK, true, true, true),
-                            Map.of("token", Criterion.inventory(token)), List.of(List.of("token"))),
-                    modLoaded("event_peer"), new SpellRegistered(Identifier.parse("event_peer:ice")));
-            output.register(ResourceKey.create(Registries.ADVANCEMENT, root), new AdvancementDefinition(Optional.empty(),
-                    new Display("Copper", "Obtain a copper ingot", Optional.of(Identifier.parse("minecraft:iron_ingot")),
-                            Optional.of(Identifier.parse("example:block/copper_ore")), Frame.GOAL, true, false, false),
-                    Map.of("custom", Criterion.inventory(ExampleContent.INGOT),
-                            "native", Criterion.inventory(Identifier.parse("mite:copper_ingot"))),
-                    List.of(List.of("custom", "native"))));
-            output.register(ResourceKey.create(Registries.ADVANCEMENT, Identifier.parse("example:craft")), new AdvancementDefinition(Optional.of(root),
-                    new Display("Copper work", "Craft both copper recipes", Optional.of(Identifier.parse("minecraft:diamond")),
-                            Optional.empty(), Frame.CHALLENGE, false, true, true),
-                    Map.of("first", Criterion.crafted(shaped), "second", Criterion.crafted(Identifier.parse("example:shapeless"))),
-                    List.of(List.of("first"), List.of("second"))));
+            var items = output.lookup(Registries.ITEM);
+            var recipes = output.lookup(Registries.RECIPE);
+            var copper = Advancement.Builder.advancement()
+                    .rootDisplay(new net.minecraft.world.item.ItemStackTemplate(items.getOrThrow(ResourceKey.create(Registries.ITEM, Identifier.parse("minecraft:iron_ingot")))),
+                            Component.literal("Copper"), Component.literal("Obtain a copper ingot"), Identifier.parse("example:block/copper_ore"),
+                            AdvancementType.GOAL, true, false, false)
+                    .addCriterion("custom", InventoryChangeTrigger.TriggerInstance.hasItems(ItemPredicate.Builder.item().of(
+                            HolderSet.direct(items.getOrThrow(ResourceKey.create(Registries.ITEM, ExampleContent.INGOT))))))
+                    .addCriterion("native", InventoryChangeTrigger.TriggerInstance.hasItems(ItemPredicate.Builder.item().of(
+                            HolderSet.direct(items.getOrThrow(ResourceKey.create(Registries.ITEM, Identifier.parse("mite:copper_ingot")))))))
+                    .requirements(AdvancementRequirements.Strategy.OR).save(output, root);
+            Advancement.Builder.advancement().parent(copper)
+                    .display(new net.minecraft.world.item.ItemStackTemplate(items.getOrThrow(ResourceKey.create(Registries.ITEM, token))),
+                            Component.literal("Peer token"), Component.literal("Find a token"), AdvancementType.TASK, true, true, true)
+                    .addCriterion("token", InventoryChangeTrigger.TriggerInstance.hasItems(ItemPredicate.Builder.item().of(
+                            HolderSet.direct(items.getOrThrow(ResourceKey.create(Registries.ITEM, token))))))
+                    .save(output, peer, modLoaded("event_peer"), new SpellRegistered(Identifier.parse("event_peer:ice")));
+            Advancement.Builder.advancement().parent(copper)
+                    .display(new net.minecraft.world.item.ItemStackTemplate(items.getOrThrow(ResourceKey.create(Registries.ITEM, Identifier.parse("minecraft:diamond")))),
+                            Component.literal("Copper work"), Component.literal("Craft both copper recipes"), AdvancementType.CHALLENGE, false, true, true)
+                    .addCriterion("first", RecipeCraftedTrigger.TriggerInstance.craftedItem(
+                            HolderSet.direct(recipes.getOrThrow(ResourceKey.create(Registries.RECIPE, shaped)))))
+                    .addCriterion("second", RecipeCraftedTrigger.TriggerInstance.craftedItem(
+                            HolderSet.direct(recipes.getOrThrow(ResourceKey.create(Registries.RECIPE, Identifier.parse("example:shapeless"))))))
+                    .save(output, Identifier.parse("example:craft"));
         }
     }
 
@@ -157,7 +165,7 @@ public final class ExampleData implements DataEntrypoint {
                                         .setRolls(ConstantValue.exactly(1.0F))
                                         .add(NestedLootTable.lootTableReference(lootKey))
                                         .when(BlockMetadataCondition.hasMetadata(0))
-                                        .when(MatchTool.toolMatches(ItemPredicate.item().of(net.minecraft.core.HolderSet.direct(
+                                        .when(MatchTool.toolMatches(ItemPredicate.Builder.item().of(net.minecraft.core.HolderSet.direct(
                                                 provider.lookup(Registries.ITEM).getOrThrow(ResourceKey.create(Registries.ITEM, Identifier.parse("stick")))))))
                                         .when(ExplosionCondition.survivesExplosion())));
                             }

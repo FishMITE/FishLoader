@@ -350,6 +350,7 @@ public final class RegistryBootstrap {
         net.minecraft.world.entity.ai.sensing.SensorType.bootstrap();
         addRegistry(BuiltInRegistries.ACTIVITY);
         net.minecraft.world.entity.schedule.Activity.bootstrap();
+        org.moddedmite.fishloader.builtin.highway.game.advancements.MiteAdvancements.bootstrap();
         addRegistry(BuiltInRegistries.POINT_OF_INTEREST_TYPE);
         net.minecraft.world.entity.ai.village.poi.PoiTypes.registerBuiltins();
         addRegistry(BuiltInRegistries.ATTRIBUTE_TYPE);
@@ -370,6 +371,7 @@ public final class RegistryBootstrap {
         addRegistry(BuiltInRegistries.CUSTOM_STAT);
         addRegistry(BuiltInRegistries.RECIPE_TYPE);
         addRegistry(BuiltInRegistries.RECIPE_SERIALIZER);
+        addRegistry(BuiltInRegistries.TRIGGER_TYPES);
         addRegistry(BuiltInRegistries.LOOT_POOL_ENTRY_TYPE);
         addRegistry(BuiltInRegistries.LOOT_CONDITION_TYPE);
         addRegistry(BuiltInRegistries.LOOT_FUNCTION_TYPE);

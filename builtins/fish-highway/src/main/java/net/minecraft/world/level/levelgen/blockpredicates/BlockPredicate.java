@@ -3,7 +3,7 @@ package net.minecraft.world.level.levelgen.blockpredicates;
 import com.mojang.serialization.Codec;
 import java.util.List;
 import java.util.function.BiPredicate;
-import net.minecraft.advancements.criterion.StatePropertiesPredicate;
+import net.minecraft.advancements.predicates.StatePropertiesPredicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Directional;

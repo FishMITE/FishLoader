@@ -14,6 +14,15 @@ public final class ValidationContext {
     private final String context;
     private final Map<Identifier, LootTable> inlineTables;
 
+    public ValidationContext(net.minecraft.util.ProblemReporter reporter, ContextKeySet params) {
+        this(new ArrayList<>() {
+            @Override public boolean add(String message) {
+                reporter.reportError(() -> message);
+                return super.add(message);
+            }
+        }, params, HolderLookup.Provider.builtins(), Set.of(), "", Map.of());
+    }
+
     public ValidationContext(ContextKeySet params, HolderLookup.Provider resolver) {
         this(new ArrayList<>(), params, resolver, new LinkedHashSet<>(), "", Map.of());
     }

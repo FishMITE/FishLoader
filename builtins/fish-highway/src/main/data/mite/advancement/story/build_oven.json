@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "mite:clay_furnace"
+    },
+    "title": {
+      "translate": "achievement.buildOven"
+    },
+    "description": {
+      "translate": "achievement.buildOven.desc"
+    }
+  },
+  "parent": "mite:story/open_inventory",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "story/build_oven"
+      }
+    }
+  }
+}

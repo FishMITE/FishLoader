@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:book"
+    },
+    "title": {
+      "translate": "achievement.openInventory"
+    },
+    "description": {
+      "translate": "achievement.openInventory.desc"
+    },
+    "background": "minecraft:gui/advancements/backgrounds/stone"
+  },
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "story/open_inventory"
+      }
+    }
+  }
+}

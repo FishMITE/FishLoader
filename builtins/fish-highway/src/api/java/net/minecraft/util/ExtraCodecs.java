@@ -26,6 +26,49 @@ import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 public class ExtraCodecs {
+    @SuppressWarnings("unchecked")
+    public static <K, V> MapCodec<V> dispatchOptionalValue(
+        String typeKey,
+        String valueKey,
+        Codec<K> typeCodec,
+        Function<? super V, ? extends K> typeGetter,
+        Function<? super K, ? extends Codec<? extends V>> valueCodec
+    ) {
+        return new MapCodec<V>() {
+            @Override
+            public <T> Stream<T> keys(DynamicOps<T> ops) {
+                return Stream.of(ops.createString(typeKey), ops.createString(valueKey));
+            }
+
+            @Override
+            public <T> DataResult<V> decode(DynamicOps<T> ops, MapLike<T> input) {
+                T typeName = input.get(typeKey);
+                return typeName == null
+                    ? DataResult.error(() -> "Missing \"" + typeKey + "\" in: " + input)
+                    : typeCodec.decode(ops, typeName).flatMap(type -> {
+                        T value = Objects.requireNonNullElseGet(input.get(valueKey), ops::emptyMap);
+                        return valueCodec.apply(type.getFirst()).decode(ops, value).map(Pair::getFirst);
+                    });
+            }
+
+            @Override
+            public <T> RecordBuilder<T> encode(V input, DynamicOps<T> ops, RecordBuilder<T> builder) {
+                K type = (K)typeGetter.apply(input);
+                builder.add(typeKey, typeCodec.encodeStart(ops, type));
+                DataResult<T> parameters = this.encode((Codec<? extends V>)valueCodec.apply(type), input, ops);
+                if (parameters.result().isEmpty() || !Objects.equals(parameters.result().get(), ops.emptyMap())) {
+                    builder.add(valueKey, parameters);
+                }
+
+                return builder;
+            }
+
+            private <T, V2 extends V> DataResult<T> encode(Codec<V2> codec, V input, DynamicOps<T> ops) {
+                return codec.encodeStart(ops, (V2)input);
+            }
+        };
+    }
+
     public static final Codec<Vector3fc> RGB_COLOR_VEC3_CODEC = Codec.withAlternative(
             Codec.FLOAT.listOf(3, 3).<Vector3fc>xmap(v -> new Vector3f(v.get(0), v.get(1), v.get(2)), v -> List.of(v.x(), v.y(), v.z())),
             Codec.INT, ARGB::vector3fFromRGB24);

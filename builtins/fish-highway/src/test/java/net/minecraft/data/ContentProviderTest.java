@@ -1,7 +1,7 @@
 package net.minecraft.data;
 
-import net.minecraft.advancements.criterion.DataComponentMatchers;
-import net.minecraft.advancements.criterion.MinMaxBounds.Ints;
+import net.minecraft.advancements.predicates.DataComponentMatchers;
+import net.minecraft.advancements.predicates.MinMaxBounds.Ints;
 import net.minecraft.core.component.predicates.*;
 
 import com.google.gson.JsonParser;
@@ -101,7 +101,7 @@ class ContentProviderTest {
         var rules = DataComponentMatchers.builder()
                 .matching(DataComponentPredicates.HARVEST_LEVEL, Ints.atLeast(2))
                 .matching(DataComponentPredicates.REPAIR_AMOUNT, Ints.atLeast(1)).build();
-        var targets = net.minecraft.advancements.criterion.PredicateTargets.ofId(a);
+        var targets = net.minecraft.advancements.predicates.PredicateTargets.ofId(a);
         var data = new ComponentData();
         var item = data.itemPredicate(targets, Ints.exactly(2), rules);
         var fluid = data.fluidIngredient(targets, rules, true);
@@ -114,12 +114,12 @@ class ContentProviderTest {
         var key = new ComponentData.Key<>(a, com.mojang.serialization.Codec.INT);
         var type = key.type(builder -> builder);
         var rule = DataComponentMatchers.builder().exact(type, 7).build();
-        var json = new ComponentData().itemPredicate(net.minecraft.advancements.criterion.PredicateTargets.EMPTY, Ints.ANY, rule);
+        var json = new ComponentData().itemPredicate(net.minecraft.advancements.predicates.PredicateTargets.EMPTY, Ints.ANY, rule);
         assertEquals(7, json.getAsJsonObject("components").get(a.toString()).getAsInt());
         assertFalse(json.has("predicates"));
         assertThrows(IllegalArgumentException.class, () -> DataComponentMatchers.builder()
                 .partial(DataComponentPredicates.REPAIR_AMOUNT, DataComponentPredicates.HARVEST_LEVEL.matching(Ints.atLeast(1))));
-        assertTrue(net.minecraft.advancements.criterion.MinMaxBounds.Doubles.exactly(0.1).matches(0.1f));
+        assertTrue(net.minecraft.advancements.predicates.MinMaxBounds.Doubles.exactly(0.1).matches(0.1f));
         assertTrue(DataComponentMatchers.PREDICATES.parse(JsonOps.INSTANCE,
                 JsonParser.parseString("{\"minecraft:use_remainder\":{\"coutn\":2}}")).error().isPresent());
     }

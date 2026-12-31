@@ -122,7 +122,9 @@ public final class Registries {
     public static final ResourceKey<Registry<Identifier>> CUSTOM_STAT =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("custom_stat"));
 
-    public static final ResourceKey<Registry<org.moddedmite.fishloader.builtin.highway.api.AdvancementDefinition>> ADVANCEMENT =
+    public static final ResourceKey<Registry<net.minecraft.advancements.triggers.CriterionTrigger<?>>> TRIGGER_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("trigger_type"));
+    public static final ResourceKey<Registry<net.minecraft.advancements.Advancement>> ADVANCEMENT =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("advancement"));
     public static final ResourceKey<Registry<net.minecraft.world.level.storage.loot.LootTable>> LOOT_TABLE =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("loot_table"));

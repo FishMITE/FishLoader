@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "mite:copper_fishing_rod"
+    },
+    "title": {
+      "translate": "achievement.fishingRod"
+    },
+    "description": {
+      "translate": "achievement.fishingRod.desc"
+    }
+  },
+  "parent": "mite:story/better_tools",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "husbandry/fishing_rod"
+      }
+    }
+  }
+}

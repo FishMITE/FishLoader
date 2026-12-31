@@ -125,9 +125,9 @@ final class ReloadWire {
         });
         json.add("recipe_properties", properties);
         var advancements = new JsonObject();
-        game.advancements().definitions().forEach((id, def) -> advancements.add(id.toString(),
-                org.moddedmite.fishloader.builtin.highway.api.AdvancementDefinition.CODEC
-                        .encodeStart(com.mojang.serialization.JsonOps.INSTANCE, def).getOrThrow()));
+        game.advancements().entries().forEach((id, def) -> advancements.add(id.toString(),
+                net.minecraft.advancements.Advancement.CODEC
+                        .encodeStart(game.advancements().registries().jsonOps(), def).getOrThrow()));
         json.add("advancement", advancements);
         var bytes = encodeBody(json, new ClientboundUpdateTagsPacket(tags));
         if (bytes.length > LIMIT) throw new IllegalArgumentException("Server data exceeds 24 MiB");

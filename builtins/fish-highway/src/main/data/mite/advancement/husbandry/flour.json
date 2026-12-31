@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "mite:flour"
+    },
+    "title": {
+      "translate": "achievement.flour"
+    },
+    "description": {
+      "translate": "achievement.flour.desc"
+    }
+  },
+  "parent": "mite:husbandry/build_hoe",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "husbandry/flour"
+      }
+    }
+  }
+}

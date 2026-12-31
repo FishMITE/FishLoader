@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:crafting_table"
+    },
+    "title": {
+      "translate": "achievement.buildWorkBench"
+    },
+    "description": {
+      "translate": "achievement.buildWorkBench.desc"
+    }
+  },
+  "parent": "mite:story/mine_wood",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "story/build_work_bench"
+      }
+    }
+  }
+}

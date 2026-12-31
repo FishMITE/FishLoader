@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:furnace"
+    },
+    "title": {
+      "translate": "achievement.buildFurnace"
+    },
+    "description": {
+      "translate": "achievement.buildFurnace.desc"
+    }
+  },
+  "parent": "mite:story/build_pickaxe",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "story/build_furnace"
+      }
+    }
+  }
+}

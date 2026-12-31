@@ -1,6 +1,6 @@
 package smoke;
 
-import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementPacks;
+import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementData;
 import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementSync;
 import org.moddedmite.fishloader.builtin.highway.game.crafting.CraftingPacks;
 import org.moddedmite.fishloader.builtin.highway.game.crafting.NativeRecipes;
@@ -230,6 +230,31 @@ final class ReloadChecks {
         reload(owner);
         if (manager.size() != current.size() + 1) throw new AssertionError("Expanded alternatives");
         Files.delete(broken);
+        var reaction = file(data, "example/advancement/reaction");
+        Files.writeString(reaction, """
+                {"criteria":{"tool":{"trigger":"example:signal","conditions":{"name":"mite:nether/crystal_breaker"}}}}
+                """);
+        var reward = file(data, "example/advancement/reward");
+        var loot = file(data, "example/loot_table/reward");
+        var tool = file(data, "mite/advancement/story/build_better_pickaxe");
+        Files.writeString(reward, """
+                {"criteria":{"signal":{"trigger":"example:signal","conditions":{"name":"ready"}}},
+                 "rewards":{"experience":5,"loot":["example:reward"]}}
+                """);
+        Files.writeString(loot, """
+                {"type":"minecraft:advancement_reward","pools":[{"rolls":1,
+                 "entries":[{"type":"minecraft:item","name":"mite:copper_ingot",
+                    "functions":[{"function":"minecraft:set_count","count":3}]}]}]}
+                """);
+        Files.writeString(tool, """
+                {"criteria":{"complete":{"trigger":"minecraft:impossible"}}}
+                """);
+        reload(owner);
+        AdvancementChecks.rewards();
+        Files.delete(tool);
+        Files.delete(loot);
+        Files.delete(reward);
+        Files.delete(reaction);
         reload(owner);
         current = List.copyOf(manager);
         currentSlots = Map.copyOf(furnace);
@@ -240,22 +265,23 @@ final class ReloadChecks {
         if (!current.equals(manager) || !currentSlots.equals(furnace) || !HighwayResourceReload.requiresTagSync())
             throw new AssertionError("Failed advancement validation changed recipes or tags");
 
-        var progress = new AdvancementPacks.Progress();
-        var other = new AdvancementPacks.Progress();
+        var playerOne = AdvancementChecks.player();
+        var progress = AdvancementChecks.progress(playerOne);
+        var other = AdvancementChecks.progress(AdvancementChecks.player());
         var client = new AdvancementSync();
         var second = new AdvancementSync();
         var messages = new ArrayList<String>();
         var copper = Identifier.parse("example:copper");
-        progress.obtained(Item.ingotCopper, messages::add);
+        playerOne.inventory.setInventorySlotContents(0, new ItemStack(Item.ingotCopper));
         var craft = Identifier.parse("example:craft");
         var first = Identifier.parse("example:shaped");
         var oldRecipe = manager.stream().filter(r -> first.equals(CraftingPacks.recipeId(r))).findFirst().orElseThrow();
-        progress.crafted(oldRecipe, messages::add);
+        AdvancementChecks.craft(playerOne, first);
         progress.flush(client::receive);
         other.flush(second::receive);
         if (!client.completed(copper) || second.completed(copper)) throw new AssertionError("Mixed player progress");
         var hidden = new ArrayList<Path>();
-        for (var id : AdvancementPacks.order())
+        for (var id : AdvancementData.current().ids())
             hidden.add(Files.writeString(file(data, id.getNamespace() + "/advancement/" + id.getPath()), OFF));
         var zombie = file(data, "example/loot_table/entities/zombie");
         Files.writeString(zombie, OFF);
@@ -310,7 +336,7 @@ final class ReloadChecks {
         reload(owner);
         progress.flush(client::receive);
         other.flush(second::receive);
-        if (!AdvancementPacks.order().isEmpty() || client.count(copper) != 0 || client.pollToast() != null
+        if (!AdvancementData.current().ids().isEmpty() || client.count(copper) != 0 || client.pollToast() != null
                 || second.visibilityRevision() == 0 || !HighwayResourceReload.requiresDefinitionSync()
                 || CraftingPacks.result(Identifier.parse("example:shaped")) != null)
             throw new AssertionError("Deleted recipes or advancement progress still visible");
@@ -387,23 +413,22 @@ final class ReloadChecks {
         Files.delete(zombie);
         Files.delete(shaped);
         reload(owner);
-        progress.obtained(Item.ingotCopper, messages::add);
+        playerOne.inventory.setInventorySlotContents(0, new ItemStack(Item.ingotCopper));
         progress.flush(client::receive);
         other.flush(second::receive);
-        if (!client.completed(copper) || second.completed(copper) || client.pollToast() != null || !messages.isEmpty()
+        if (!client.completed(copper) || second.completed(copper) || !copper.equals(client.pollToast())
                 || !rollZombie() || !plainSpawns(plain).getMobsToSpawn(MobCategory.CREATURE).unwrap().isEmpty()
                 || !startupDefinitions.equals(CraftingPacks.manifest())
                 || !net.minecraft.world.item.crafting.RecipePropertySet.current(
                         net.minecraft.world.item.crafting.RecipePropertySet.BREWING_INPUT).test(new ItemStack(Item.potion)))
             throw new AssertionError("History, loot binding or spawn cache not restored");
-        if (client.count(craft) != 1 || CraftingPacks.recipeId(oldRecipe) != null
+        if (client.count(craft) != 0 || CraftingPacks.recipeId(oldRecipe) != null
                 || !StructureRules.spawns(index, 2, 2, 2, "animal", List.of()).isEmpty())
             throw new AssertionError("Stale structure or recipe index");
         var secondRecipe = Identifier.parse("example:shapeless");
-        progress.crafted(manager.stream().filter(r -> secondRecipe.equals(CraftingPacks.recipeId(r))).findFirst().orElseThrow(),
-                messages::add);
+        AdvancementChecks.craft(playerOne, secondRecipe);
         progress.flush(client::receive);
-        if (!client.completed(craft) || !messages.equals(List.of("Copper work"))) throw new AssertionError("Retained criterion");
+        if (client.completed(craft) || client.count(craft) != 1) throw new AssertionError("Removed criterion restored");
         HighwayResourceReload.close(owner);
         HighwayResourceReload.open(owner, save);
         if (!BiomeEdits.plan(plain).features().isEmpty()) throw new AssertionError("Generation plan persisted after reopen");

@@ -1,5 +1,6 @@
 package net.minecraft.core.component;
 
+import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.saveddata.maps.MapId;
 

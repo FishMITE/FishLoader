@@ -11,7 +11,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.effect.MobEffectInstance;
 
 public class Potion {
-    public static final Codec<Holder<Potion>> CODEC = BuiltInRegistries.POTION.holderByNameCodec();
+    public static final Codec<Holder<Potion>> CODEC = Codec.lazyInitialized(() -> BuiltInRegistries.POTION.holderByNameCodec());
     public static final StreamCodec<RegistryFriendlyByteBuf, Holder<Potion>> STREAM_CODEC = ByteBufCodecs.holderRegistry(Registries.POTION);
     private final String name;
     private final List<MobEffectInstance> effects;

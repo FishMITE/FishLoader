@@ -2,7 +2,7 @@ package net.neoforged.neoforge.common.crafting;
 
 import com.mojang.serialization.*;
 import java.util.*;
-import net.minecraft.advancements.criterion.DataComponentMatchers;
+import net.minecraft.advancements.predicates.DataComponentMatchers;
 import net.minecraft.core.component.*;
 import net.minecraft.core.component.predicates.DataComponentPredicate;
 import net.minecraft.network.RegistryFriendlyByteBuf;

@@ -2,6 +2,8 @@
 
 客户端、服务端和 Datagen 的包发现、过滤、语言加载及 R196 限制见[资源加载审计 R0–R8](RESOURCE_LOADING_AUDIT.md)。
 
+**进度 API 以 [Advancement 设计](ADVANCEMENT_MIGRATION.md) 为准。** 直接对齐 NeoForge 26.4，删除 `AdvancementDefinition` 和所有 Highway 旧进度入口，不保留兼容层。下文阶段 3 的实现与验收记录描述切换前的状态。
+
 阶段 3 已按 R196 现有能力收尾。配方、独立进度和战利品表已通过注册表生成，运行时已验证合成、进度、掉落和配方优先级。第 4.4 节记录验收范围和差异。阶段 2 的 Mod 生成、校验和发布流程已接入。完整 26.4 分层与原版资源入口仍受宿主限制，未通过全量对齐验收。基准取工作区 `NeoForge-26.4.x`，其 `gradle.properties` 标注 Minecraft 26.4.1、NeoForm 1、Java 25。以下路径以各自仓库根目录为起点。对照时使用已打补丁的 `projects/neoforge` 和 `src`，不要拿 `projects/base` 或旧快照的文档推断行为。
 
 ### 实施进度
@@ -17,7 +19,7 @@
 - [ShapedRecipe](src/main/java/net/minecraft/world/item/crafting/ShapedRecipe.java)、ShapelessRecipe 与 SmeltingRecipe 直接使用 Ingredient 和 ItemStackTemplate，运行时已移除 RecipeDefinition 依赖。数据包在加载索引时检查结果栈。ShapedRecipePattern 保留 26.4 符号解析、裁边和镜像匹配。R196 的输入保留完整网格以维持修理和余料槽位，匹配时枚举偏移。宿主保留 CraftingRecipe 原生包装、工作台等级、熔炼热量及原生子类型，未实现烹饪时间和经验。
 - R196 不使用配方解锁。已删除进度中的配方奖励、引用校验和玩家解锁记录接口。普通进度仍支持获得物品和完成合成两类触发器。
 - [LootTableProvider](src/main/java/net/minecraft/data/loot/LootTableProvider.java) 通过 SingleRegistryBootstrap 注册。LootTableSubProvider.Factory 创建子生成器，Context.accept 返回 Holder.Reference。Builder 和 Context 的条件一同写入注册表补丁。生成和运行统一使用 ContextKey 与 ContextKeySet。必需表通过前向引用校验，整组表完成绑定后检查递归、参数使用和资源引用。每张表生成 random_sequence，使用与 26.4 相同的 UTF-8 MD5 全部 128 位检查种子冲突。R196 的 LootContext 仍从世界随机源或调用方取随机数，缺少按世界持久化的 RandomSequence。子表引用仍使用键或内联表，未支持 26.4 的表集合。方块和实体子生成器缺少 FeatureFlagSet 和完整原版辅助方法。
-- [AdvancementProvider](src/main/java/net/minecraft/data/advancements/AdvancementProvider.java) 通过 event.advancement 注册，使用现有 AdvancementDefinition。父子关系在注册表收齐后检查，图标、背景、合成目标等引用沿用输出条件。已删除旧 ConditionalOutput 接口。R196 缺少 26.4 完整 Advancement、DisplayInfo、触发器注册表、伤害类型谓词等模型，无法直接编译依赖这些类型的上游源码。
+- [AdvancementProvider](src/main/java/net/minecraft/data/advancements/AdvancementProvider.java) 通过 event.advancement 注册，使用 AdvancementSubProvider 和 Advancement.Builder。父子关系在注册表收齐后检查，图标、背景、合成目标等引用沿用输出条件。已删除旧 ConditionalOutput 接口。R196 缺少 26.4 完整 Advancement、DisplayInfo、触发器注册表、伤害类型谓词等模型，无法直接编译依赖这些类型的上游源码。
 - 阶段 3 的宿主限制。旧 SimpleCookingRecipeBuilder 和 BrewingRecipeBuilder 已删除。当前直接注册 SmeltingRecipe、BrewingRecipe，R196 缺少 26.4 的烹饪时间、经验、药水注册表和容器转换体系。未实现这些 Builder、锻造、切石、方块族等依赖宿主的入口。ComponentData 暂用于战利品、流体谓词和组件注册，配方不再依赖它。第 4.2 节保留上游 Builder 清单用于后续对照。
 
 本轮范围及重构决策见[迁移范围审计](DATAGEN_SCOPE_AUDIT.md)。
@@ -364,7 +366,7 @@ static void client(GatherDataEvent.Client event) {
 
 [RecipeProvider](src/main/java/net/minecraft/data/recipes/RecipeProvider.java) 通过注册表生成。其他 bootstrap 可以按注册键查到配方，统一由 DatapackBuiltinEntriesProvider 写盘。
 
-R196 与 26.4 的明确差异是配方不需要解锁。生成配方只用 `Registries.RECIPE`。独立进度可以用 `minecraft:recipe_crafted` 记录合成行为，完成进度不会改变可用配方。旧数据包中的 `rewards.recipes` 需要移除。
+R196 的配方不需要解锁。生成配方只用 `Registries.RECIPE`。独立进度通过 `minecraft:recipe_crafted` 的 `recipes` 和可选 `ingredients` 记录合成行为。进度模型、Builder 和 Codec 按 26.4 提供 `rewards.recipes`。宿主无法执行配方解锁时，在加载阶段明确报告，完成进度不会改变可用配方。
 
 - `RecipeProvider` 构造器接收 `BootstrapContext<Recipe<?>>`，另一个重载增加可空的 `String defaultModId` 与 `ICondition... conditions`。保留受保护字段 `output` 和无参 `buildRecipes()`。
 - `DatapackRegistryGatherer.recipe(...)` 通过 `RecipeProvider.asBootstrap` 注册单个配方注册表的 bootstrap。
@@ -422,7 +424,7 @@ final class ExampleRecipes extends RecipeProvider {
 | 条件 | 注册键为 `neoforge:condition_codecs`。内置的 always、never、mod_loaded、registered、tag_empty、and、or、not 统一使用 neoforge 命名空间。第三方类型保留注册名。旧资源包需重新生成或更新条件字段和内置类型 ID。R196 有 FeatureFlagSet，但缺少 FeatureFlags 注册表、Codec 和世界启用状态，未注册 feature_flags_enabled。 |
 | 生成结果 | `runData` 和 `checkGeneratedResources` 通过。检查 60 份数据 JSON，其中有 4 条 example 配方、2 条 workshop 配方、6 张战利品表和 3 个独立进度。条件字段排在对应对象首位。战利品表的 random_sequence 与表 ID 相同，进度没有配方奖励。 |
 | 运行时 | 68 个定向单元测试和 9 个启动用例通过，覆盖双端注册、条件、重载、组件模板、实际合成、优先级切换、进度同步和战利品表。没有进行跨仓库同源码全量编译。 |
-| 未通过完整 26.4 验收的部分 | 烹饪、酿造、切石、锻造、转换配方和完整方块族仍依赖缺失的游戏类型或行为。配方网络同步沿用 R196 公开清单，独立进度使用 AdvancementDefinition，战利品子表和世界随机序列仍有上文列出的差异。配方解锁已明确排除。 |
+| 未通过完整 26.4 验收的部分 | 烹饪、酿造、切石、锻造、转换配方和完整方块族仍依赖缺失的游戏类型或行为。配方网络同步沿用 R196 公开清单，独立进度的 API 差异见 [签名验收](ADVANCEMENT_MIGRATION.md)，战利品子表和世界随机序列仍有上文列出的差异。配方解锁已明确排除。 |
 
 ## 5. 三类修改器
 
@@ -737,7 +739,7 @@ public void registerSounds() {
 | --- | --- | --- |
 | 1 | 保留游戏包名，落实真实游戏对象、Loader 与 Loom 分端启动、注册阶段拆分、真实 Mod 夹具 | 两端独立启动。原版、MITE、目标 Mod 和依赖 Mod 对象身份正确。组件绑定时点符合第 1.4 节。无 setup、窗口和重复注册。正常游戏启动回归通过。 |
 | 2 | RegistrySetBuilder、世界与可重载层、条件、资源管理器、生成器及子包 | 多 Mod 查询、输出过滤、跨层拒绝、前向引用、未绑定失败、子包隔离、缓存清理与两端合并通过。 |
-| 3 | 配方、进度、战利品表、配方优先级及运行时读取 | 配方按第 4.1 节排除解锁接口，其余按第 1.1 节处理 import 后在两侧编译。对照 Builder 的文件、条件和失败行为，验证实际合成、独立进度和优先级覆盖。 |
+| 3 | 配方、进度、战利品表、配方优先级及运行时读取 | 进度按 [Advancement 设计](ADVANCEMENT_MIGRATION.md) 第 6 节使用同一份 Mod 源码在两侧编译。配方解锁行为见第 4.1 节，其余按第 1.1 节处理 import。对照 Builder 的文件、条件和失败行为，验证实际合成、独立进度和优先级覆盖。 |
 | 4 | 世界修改器、战利品修改器及执行路径 | 覆盖全部内置类型和各一个第三方 Codec。无索引加载、修改顺序、子表只执行一次、重建无叠加。 |
 | [5](DATAGEN_CLIENT_RESOURCES.md) | 客户端包栈、音效、图集、粒子、模型、语言 | 使用生成的包启动实际客户端资源加载。分别核对生成、加载与后端行为，按宿主能力列出未完成项。 |
 | 6 | 外部 Mod、发布物、示例与旧代码清理 | 在无旧生成目录、无依赖清单的环境重复运行，比较输出、发布 API 和实际消费结果。 |

@@ -1,0 +1,27 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:enchanting_table"
+    },
+    "title": {
+      "translate": "achievement.enchantments"
+    },
+    "description": {
+      "translate": "achievement.enchantments.desc"
+    }
+  },
+  "parent": "mite:story/diamonds",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:crafted_item",
+      "conditions": {
+        "item": {
+          "items": [
+            "minecraft:enchanting_table",
+            "mite:emerald_enchanting_table"
+          ]
+        }
+      }
+    }
+  }
+}

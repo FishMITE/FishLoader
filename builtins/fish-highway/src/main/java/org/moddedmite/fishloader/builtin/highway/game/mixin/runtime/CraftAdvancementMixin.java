@@ -1,7 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
 import net.minecraft.*;
-import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementPacks;
+import net.minecraft.advancements.triggers.CriteriaTriggers;
 import org.moddedmite.fishloader.builtin.highway.game.crafting.CraftingPacks;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -36,10 +36,30 @@ public abstract class CraftAdvancementMixin implements CraftingPacks.ResultSlot 
                 && !recipe.matches(menu.craft_matrix, player.worldObj)) result.setReturnValue(false);
     }
 
-    @Inject(method = "onPickupFromSlot", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/InventoryPlayer;addItemStackToInventoryOrDropIt(Lnet/minecraft/ItemStack;)V",
-            ordinal = 0, shift = At.Shift.AFTER))
+    @Unique private net.minecraft.resources.Identifier highway$recipe;
+    @Unique private final java.util.List<ItemStack> highway$inputs = new java.util.ArrayList<>();
+
+    @Inject(method = "onPickupFromSlot", at = @At("HEAD"))
+    private void highway$begin(EntityPlayer player, ItemStack stack, CallbackInfo ci) {
+        highway$inputs.clear();
+        highway$recipe = CraftingPacks.recipeId(crafting_result);
+    }
+
+    @com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "onPickupFromSlot",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/IInventory;decrStackSize(II)Lnet/minecraft/ItemStack;"))
+    private ItemStack highway$consume(IInventory grid, int index, int amount,
+            com.llamalad7.mixinextras.injector.wrapoperation.Operation<ItemStack> original) {
+        var consumed = original.call(grid, index, amount);
+        if (consumed != null) highway$inputs.add(consumed.copy());
+        return consumed;
+    }
+
+    @Inject(method = "onPickupFromSlot", at = @At("RETURN"))
     private void highway$crafted(EntityPlayer player, ItemStack stack, CallbackInfo ci) {
-        if (crafting_result != null) AdvancementPacks.crafted(player, crafting_result.recipe);
+        if (player instanceof ServerPlayer server)
+            org.moddedmite.fishloader.builtin.highway.game.advancements.MiteAdvancements.crafted(server, stack);
+        if (player instanceof ServerPlayer server && highway$recipe != null)
+            CriteriaTriggers.RECIPE_CRAFTED.trigger(server, net.minecraft.resources.ResourceKey.create(
+                    net.minecraft.core.registries.Registries.RECIPE, highway$recipe), java.util.List.copyOf(highway$inputs));
     }
 }

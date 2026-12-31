@@ -6,7 +6,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
 import net.minecraft.Item;
 import net.minecraft.ItemStack;
-import net.minecraft.advancements.criterion.PredicateTargets;
+import net.minecraft.advancements.predicates.PredicateTargets;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.enchantment.EnchantmentDefinition;

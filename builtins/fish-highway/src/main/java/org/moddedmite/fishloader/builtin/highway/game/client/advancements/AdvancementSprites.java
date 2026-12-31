@@ -8,7 +8,7 @@ import net.minecraft.*;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import org.moddedmite.fishloader.builtin.highway.game.client.ClientResources;
-import org.moddedmite.fishloader.builtin.highway.api.AdvancementDefinition.Frame;
+import net.minecraft.advancements.AdvancementType;
 import org.lwjgl.opengl.GL11;
 
 /** Resolve individual GUI sprites on R196, which has no GUI sprite atlas. */
@@ -149,11 +149,11 @@ final class AdvancementSprites extends Gui {
         finish();
     }
 
-    void frame(int x, int y, boolean obtained, Frame frame) {
-        if (sprite(frame.key() + "_frame_" + (obtained ? "obtained" : "unobtained"), x, y, 26, 26)) return;
+    void frame(int x, int y, boolean obtained, AdvancementType frame) {
+        if (sprite(frame.getSerializedName() + "_frame_" + (obtained ? "obtained" : "unobtained"), x, y, 26, 26)) return;
         bind(ACHIEVEMENTS);
         if (obtained) GL11.glColor4f(1, 0.78f, 0.22f, 1);
-        if (frame == Frame.GOAL) {
+        if (frame == AdvancementType.GOAL) {
             // Round off the task rim with a stepped outer ring.
             int rim = obtained ? 0xffffce52 : 0xffc6c6c6;
             drawRect(x + 6, y, x + 20, y + 26, 0xff000000);
@@ -163,7 +163,7 @@ final class AdvancementSprites extends Gui {
             drawRect(x + 6, y + 1, x + 20, y + 25, rim);
             drawRect(x + 3, y + 3, x + 23, y + 23, rim);
             drawRect(x + 1, y + 6, x + 25, y + 20, rim);
-        } else drawTexturedModalRect(x, y, frame == Frame.CHALLENGE ? 26 : 0, 202, 26, 26);
+        } else drawTexturedModalRect(x, y, frame == AdvancementType.CHALLENGE ? 26 : 0, 202, 26, 26);
         // Recess the icon into the native rim so pale items keep a contrasting silhouette.
         int light = obtained ? 0xffffe383 : 0xffe2e2e2;
         int shade = obtained ? 0xff75440c : 0xff525252;

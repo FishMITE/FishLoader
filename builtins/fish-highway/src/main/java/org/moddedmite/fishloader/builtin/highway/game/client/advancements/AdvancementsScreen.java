@@ -5,7 +5,7 @@ import java.util.function.*;
 import net.minecraft.*;
 import org.lwjgl.opengl.GL11;
 import org.lwjglx.opengl.Display;
-import org.moddedmite.fishloader.builtin.highway.api.AdvancementDefinition.Frame;
+import net.minecraft.advancements.AdvancementType;
 import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementSync;
 import org.moddedmite.fishloader.builtin.highway.game.client.advancements.AdvancementTab.Node;
 
@@ -194,8 +194,7 @@ public final class AdvancementsScreen extends Gui {
 
     private void drawTree(AdvancementTab tab, int ox, int oy, int mx, int my) {
         counts.clear();
-        for (var n : tab.nodes()) counts.put(n, n.legacy() != null ? (unlocked.test(n.legacy()) ? 1 : 0)
-                : progress == null ? 0 : progress.count(n.id()));
+        for (var n : tab.nodes()) counts.put(n, count(n));
         int px = ox + pan().x, py = oy + pan().y;
         hover = null;
         double sx = (double)(Display.isVulkan() ? Display.getWidth() : Display.getFramebufferWidth()) / width;
@@ -271,13 +270,24 @@ public final class AdvancementsScreen extends Gui {
         }
     }
 
+    private int count(Node node) {
+        if (node.legacy() != null && GuiAchievements.view_mode == GuiAchievements.view_mode_this_world)
+            return unlocked.test(node.legacy()) ? node.total() : 0;
+        return progress == null ? 0 : progress.count(node.id());
+    }
+
+    private boolean reachable(Node node) {
+        if (node.parents().isEmpty()) return true;
+        return node.parents().stream().anyMatch(parent -> count(parent) == parent.total() && reachable(parent));
+    }
+
     private List<String> description(Node node) {
         var lines = new ArrayList<String>();
-        if (node.legacy() != null && !done(node) && !available.test(node.legacy())) {
+        if (node.legacy() != null && !done(node) && !reachable(node)) {
             for (var parent : node.parents()) {
                 var target = parent;
-                while (!available.test(target.legacy()) && !target.parents().isEmpty()) target = target.parents().getFirst();
-                if (!unlocked.test(target.legacy())) {
+                while (!reachable(target) && !target.parents().isEmpty()) target = target.parents().getFirst();
+                if (count(target) != target.total()) {
                     String hint = I18n.getStringParams("gui.achievement.see", target.title());
                     if (hint.equals("gui.achievement.see")) hint = (chinese ? "前置进度 " : "Requires ") + target.title();
                     if (!lines.contains(hint)) lines.add(hint);
@@ -353,7 +363,7 @@ public final class AdvancementsScreen extends Gui {
         if (fill > w - 2) fill = w;
         sprites.box("box_obtained", x, y, w, bar, 0, fill);
         sprites.box("box_unobtained", x, y, w, bar, fill, w);
-        int color = node.frame() == Frame.CHALLENGE ? 0xffaa00aa : 0xff55ff55;
+        int color = node.frame() == AdvancementType.CHALLENGE ? 0xffaa00aa : 0xff55ff55;
         int textY = above ? boxY + 7 : y + bar;
         for (String line : bodyLines) {
             drawString(font, line, x + 5, textY, color);

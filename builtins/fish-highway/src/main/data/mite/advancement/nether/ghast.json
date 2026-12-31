@@ -1,0 +1,23 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:ghast_tear"
+    },
+    "title": {
+      "translate": "achievement.ghast"
+    },
+    "description": {
+      "translate": "achievement.ghast.desc"
+    },
+    "frame": "challenge"
+  },
+  "parent": "mite:nether/portal_to_nether",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "nether/ghast"
+      }
+    }
+  }
+}

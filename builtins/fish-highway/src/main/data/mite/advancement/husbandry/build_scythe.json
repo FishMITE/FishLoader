@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "mite:copper_scythe"
+    },
+    "title": {
+      "translate": "achievement.buildScythe"
+    },
+    "description": {
+      "translate": "achievement.buildScythe.desc"
+    }
+  },
+  "parent": "mite:husbandry/build_hoe",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "husbandry/build_scythe"
+      }
+    }
+  }
+}

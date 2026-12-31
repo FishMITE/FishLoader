@@ -1,0 +1,23 @@
+{
+  "display": {
+    "icon": {
+      "id": "mite:adamantium_chestplate"
+    },
+    "title": {
+      "translate": "achievement.wearAllAdamantiumPlateArmor"
+    },
+    "description": {
+      "translate": "achievement.wearAllAdamantiumPlateArmor.desc"
+    },
+    "frame": "challenge"
+  },
+  "parent": "mite:story/wear_all_plate_armor",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "story/wear_all_adamantium_plate_armor"
+      }
+    }
+  }
+}

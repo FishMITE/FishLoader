@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:egg"
+    },
+    "title": {
+      "translate": "achievement.eggs"
+    },
+    "description": {
+      "translate": "achievement.eggs.desc"
+    }
+  },
+  "parent": "mite:husbandry/seeds",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "husbandry/eggs"
+      }
+    }
+  }
+}

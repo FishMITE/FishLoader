@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:iron_pickaxe"
+    },
+    "title": {
+      "translate": "achievement.buildBetterPickaxe"
+    },
+    "description": {
+      "translate": "achievement.buildBetterPickaxe.desc"
+    }
+  },
+  "parent": "mite:story/acquire_iron",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:crafted_item",
+      "conditions": {
+        "tool": "obsidian"
+      }
+    }
+  }
+}

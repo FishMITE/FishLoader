@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "mite:netherrack_furnace"
+    },
+    "title": {
+      "translate": "achievement.netherrackFurnace"
+    },
+    "description": {
+      "translate": "achievement.netherrackFurnace.desc"
+    }
+  },
+  "parent": "mite:nether/blaze_rod",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "nether/netherrack_furnace"
+      }
+    }
+  }
+}

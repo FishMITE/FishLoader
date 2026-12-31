@@ -15,10 +15,10 @@ public final class AdvancementSync {
     private final Map<Identifier,Integer> progress = new HashMap<>();
     private final Queue<Identifier> toasts = new ArrayDeque<>();
     private int visibilityRevision;
-    private AdvancementPacks.State version = AdvancementPacks.state();
+    private AdvancementData version = AdvancementData.current();
 
     private void refresh() {
-        var next = AdvancementPacks.state();
+        var next = AdvancementData.current();
         if (version == next) return;
         version = next;
         progress.clear();
@@ -27,11 +27,11 @@ public final class AdvancementSync {
     }
 
     // Distinct from every valid batch (one or more 8-byte entries), even for an empty tree.
-    static void reset(Consumer<Packet250CustomPayload> send) {
+    public static void reset(Consumer<Packet250CustomPayload> send) {
         send.accept(new Packet250CustomPayload(CHANNEL, ByteBuffer.allocate(4).putInt(-1).array()));
     }
 
-    static void send(List<Identifier> order, Collection<Identifier> ids, ToIntFunction<Identifier> count, Set<Identifier> toasts,
+    public static void send(List<Identifier> order, Collection<Identifier> ids, ToIntFunction<Identifier> count, Set<Identifier> toasts,
                      Consumer<Packet250CustomPayload> send) {
         var it = ids.iterator();
         for (int remaining = ids.size(); remaining > 0; remaining -= BATCH) {
@@ -59,7 +59,7 @@ public final class AdvancementSync {
         if (bytes == null || bytes.length == 0 || bytes.length > BATCH * 8 || bytes.length % 8 != 0)
             throw new IllegalArgumentException("Invalid advancement payload");
         var buffer = ByteBuffer.wrap(bytes);
-        var order = version.order();
+        var order = version.ids();
         var batch = new HashMap<Identifier,Integer>();
         var pending = new ArrayList<Identifier>();
         boolean changed = false;
@@ -68,14 +68,14 @@ public final class AdvancementSync {
             int count = encoded & Integer.MAX_VALUE;
             if (index < 0 || index >= order.size()) throw new IllegalArgumentException("Invalid advancement index");
             var id = order.get(index);
-            var def = version.definitions().get(id);
+            var def = version.entries().get(id);
             int total = def.requirements().size();
             if (count > total || batch.put(id, count) != null
-                    || (encoded < 0 && (count != total || !def.display().showToast())))
+                    || (encoded < 0 && (count != total || !def.display().map(net.minecraft.advancements.DisplayInfo::showToast).orElse(false))))
                 throw new IllegalArgumentException("Invalid progress for " + id);
             boolean wasDone = progress.getOrDefault(id, 0) == total;
             if (encoded < 0 && !wasDone) pending.add(id);
-            if (def.display().hidden() && wasDone != (count == total)) changed = true;
+            if (def.display().map(net.minecraft.advancements.DisplayInfo::hidden).orElse(false) && wasDone != (count == total)) changed = true;
         }
         progress.putAll(batch);
         toasts.addAll(pending);
@@ -87,7 +87,7 @@ public final class AdvancementSync {
     public synchronized Identifier pollToast() { refresh(); return toasts.poll(); }
     public synchronized boolean completed(Identifier id) {
         refresh();
-        var definition = version.definitions().get(id);
+        var definition = version.entries().get(id);
         return definition != null && progress.getOrDefault(id, 0) == definition.requirements().size();
     }
     public synchronized int count(Identifier id) { refresh(); return progress.getOrDefault(id, 0); }

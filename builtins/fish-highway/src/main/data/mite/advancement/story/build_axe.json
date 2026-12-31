@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "mite:flint_axe"
+    },
+    "title": {
+      "translate": "achievement.buildAxe"
+    },
+    "description": {
+      "translate": "achievement.buildAxe.desc"
+    }
+  },
+  "parent": "mite:story/build_work_bench",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "story/build_axe"
+      }
+    }
+  }
+}

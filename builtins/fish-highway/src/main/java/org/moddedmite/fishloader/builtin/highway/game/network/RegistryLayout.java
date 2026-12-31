@@ -21,7 +21,6 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import org.moddedmite.fishloader.builtin.highway.api.RegistryHandshake;
 import org.moddedmite.fishloader.builtin.highway.game.Highway;
 import org.moddedmite.fishloader.builtin.highway.game.crafting.CraftingPacks;
-import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementPacks;
 import org.moddedmite.fishloader.builtin.highway.game.registry.RuntimeSlots;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.StatSerialization;
 
@@ -168,7 +167,6 @@ public final class RegistryLayout {
         number(hash, synchronizedNames.size());
         names(hash, synchronizedNames);
         if (!CraftingPacks.manifest().isEmpty()) names(hash, CraftingPacks.manifest());
-        if (!AdvancementPacks.order().isEmpty()) names(hash, AdvancementPacks.manifest());
         text(hash, "fish-dimensions/2");
         // Custom chunks carry R196 biome slots unchanged. Reject different slot layouts.
         for (int i=0;i<255;i++) {

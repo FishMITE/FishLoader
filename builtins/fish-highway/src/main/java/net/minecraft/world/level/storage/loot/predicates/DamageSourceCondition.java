@@ -4,7 +4,7 @@ import net.minecraft.util.context.ContextKey;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
-import net.minecraft.advancements.criterion.DamageSourcePredicate;
+import net.minecraft.advancements.predicates.DamageSourcePredicate;
 import net.minecraft.world.level.storage.loot.*;
 import net.minecraft.world.level.storage.loot.parameters.*;
 

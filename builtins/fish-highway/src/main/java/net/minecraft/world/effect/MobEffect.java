@@ -15,7 +15,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.component.ItemAttributeModifiers.Operation;
 
 public class MobEffect implements net.neoforged.neoforge.common.extensions.IMobEffectExtension {
-    public static final Codec<Holder<MobEffect>> CODEC = BuiltInRegistries.MOB_EFFECT.holderByNameCodec();
+    public static final Codec<Holder<MobEffect>> CODEC = Codec.lazyInitialized(() -> BuiltInRegistries.MOB_EFFECT.holderByNameCodec());
     public static final StreamCodec<RegistryFriendlyByteBuf, Holder<MobEffect>> STREAM_CODEC =
             ByteBufCodecs.holderRegistry(Registries.MOB_EFFECT);
 

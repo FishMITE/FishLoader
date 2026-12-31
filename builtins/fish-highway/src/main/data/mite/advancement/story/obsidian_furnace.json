@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "mite:obsidian_furnace"
+    },
+    "title": {
+      "translate": "achievement.obsidianFurnace"
+    },
+    "description": {
+      "translate": "achievement.obsidianFurnace.desc"
+    }
+  },
+  "parent": "mite:story/build_better_pickaxe",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "story/obsidian_furnace"
+      }
+    }
+  }
+}

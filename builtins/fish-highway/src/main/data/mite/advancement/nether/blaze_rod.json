@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:blaze_rod"
+    },
+    "title": {
+      "translate": "achievement.blazeRod"
+    },
+    "description": {
+      "translate": "achievement.blazeRod.desc"
+    }
+  },
+  "parent": "mite:nether/portal_to_nether",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "nether/blaze_rod"
+      }
+    }
+  }
+}

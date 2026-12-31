@@ -1,0 +1,24 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:bookshelf"
+    },
+    "title": {
+      "translate": "achievement.bookcase"
+    },
+    "description": {
+      "translate": "achievement.bookcase.desc"
+    }
+  },
+  "parent": "mite:story/enchantments",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:crafted_item",
+      "conditions": {
+        "item": {
+          "items": "minecraft:bookshelf"
+        }
+      }
+    }
+  }
+}

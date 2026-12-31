@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:cake"
+    },
+    "title": {
+      "translate": "achievement.bakeCake"
+    },
+    "description": {
+      "translate": "achievement.bakeCake.desc"
+    }
+  },
+  "parent": "mite:husbandry/flour",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "husbandry/bake_cake"
+      }
+    }
+  }
+}

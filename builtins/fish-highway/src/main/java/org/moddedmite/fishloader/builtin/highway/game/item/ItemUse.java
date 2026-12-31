@@ -141,6 +141,8 @@ public final class ItemUse {
             if (potion != null && !(before.getItem() instanceof ItemPotion))
                 potion.applyToLivingEntity(player, 1F);
             for (var effect : food.onConsumeEffects()) effect.apply(player);
+            if (player instanceof ServerPlayer server)
+                net.minecraft.advancements.triggers.CriteriaTriggers.CONSUME_ITEM.trigger(server, before);
         }
         var cooldown = before.get(USE_COOLDOWN);
         if (cooldown != null) cooldown.apply(before, player);

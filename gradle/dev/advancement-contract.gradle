@@ -1,0 +1,16 @@
+gradle.projectsEvaluated {
+    if (!gradle.rootProject.findProject(":neoforge")) return
+    def neo = gradle.rootProject.project(':neoforge')
+    def checkout = new File(System.getProperty('fishloader.root'))
+    def contract = new File(checkout, 'src/main/test/mods/highway/AdvancementContract.java')
+    def tests = gradle.rootProject.project(':tests')
+    tests.tasks.named('compileJunitJava', JavaCompile) {
+        source contract, new File(checkout, 'gradle/dev/AdvancementCodecTest.java')
+    }
+    neo.tasks.register('checkAdvancementContract', JavaCompile) {
+        source contract
+        classpath = neo.sourceSets.main.output.classesDirs + neo.tasks.compileJava.classpath
+        destinationDirectory = neo.layout.buildDirectory.dir("advancement-contract")
+        options.release = 25
+    }
+}

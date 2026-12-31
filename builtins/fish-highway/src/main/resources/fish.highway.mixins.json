@@ -188,6 +188,7 @@
     "runtime.CraftAdvancementMixin",
     "runtime.RecipeContainerMixin",
     "runtime.PlayerAdvancementMixin",
+    "runtime.MiteAchievementMixin",
     "runtime.InventoryAdvancementMixin",
     "runtime.FurnaceRecipeMixin",
     "runtime.FurnaceProgressMixin",

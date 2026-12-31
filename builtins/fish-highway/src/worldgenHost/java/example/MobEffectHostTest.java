@@ -6,7 +6,7 @@ import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.component.predicates.PotionsPredicate;
 import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.alchemy.Potions;
-import net.minecraft.world.item.component.PotionContents;
+import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.crafting.BrewingRecipe;
 import net.minecraft.world.item.crafting.PotionIngredient;
 import net.minecraft.world.item.crafting.RecipeManager;
@@ -101,9 +101,9 @@ final class MobEffectHostTest {
         var lookup = HolderLookup.Provider.builtins();
         var ops = RegistryOps.forLookup(lookup);
         verifyPackets();
-        var contents = new net.minecraft.world.item.component.PotionContents(net.minecraft.world.item.alchemy.Potions.TURTLE_MASTER)
+        var contents = new net.minecraft.world.item.alchemy.PotionContents(net.minecraft.world.item.alchemy.Potions.TURTLE_MASTER)
                 .withEffectAdded(new MobEffectInstance(pulse, -1, 1, false, false, false));
-        var codec = net.minecraft.world.item.component.PotionContents.CODEC;
+        var codec = net.minecraft.world.item.alchemy.PotionContents.CODEC;
         var decoded = codec.parse(ops, codec.encodeStart(ops, contents).getOrThrow()).getOrThrow();
         check(decoded.equals(contents) && decoded.potion().orElseThrow().value().getEffects().size() == 2
                 && !decoded.customEffects().getFirst().showIcon(), "multi-effect potion contents");
@@ -161,7 +161,7 @@ final class MobEffectHostTest {
         check(!api.addEffect(new MobEffectInstance(pulse, 5)) && !api.hasEffect(pulse), "application veto");
         var healing = new MobEffectInstance(MobEffects.INSTANT_HEALTH, 1);
         float injured = mob.getHealth();
-        net.minecraft.world.item.component.PotionContents.applyToLivingEntity(mob, healing);
+        net.minecraft.world.item.alchemy.PotionContents.applyToLivingEntity(mob, healing);
         check(mob.getHealth() > injured && !api.hasEffect(MobEffects.INSTANT_HEALTH), "instant effect");
         var template = new ItemStackTemplate(Item.potion, DataComponentPatch.builder()
                 .set(DataComponents.POTION_CONTENTS, contents).build());

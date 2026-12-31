@@ -5,7 +5,8 @@ import com.mojang.serialization.*;
 import java.util.*;
 import net.minecraft.core.component.*;
 import net.minecraft.resources.Identifier;
-import net.minecraft.advancements.criterion.*;
+import net.minecraft.advancements.predicates.*;
+import net.minecraft.advancements.predicates.entity.*;
 import net.neoforged.neoforge.common.crafting.IngredientComponents;
 
 /** Named keys and codecs allow generation without loading the game or a registry. */

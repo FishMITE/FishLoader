@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "mite:copper_nugget"
+    },
+    "title": {
+      "translate": "achievement.nuggets"
+    },
+    "description": {
+      "translate": "achievement.nuggets.desc"
+    }
+  },
+  "parent": "mite:story/build_shovel",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "story/nuggets"
+      }
+    }
+  }
+}

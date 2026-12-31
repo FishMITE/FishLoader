@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:mycelium"
+    },
+    "title": {
+      "translate": "achievement.makeMycelium"
+    },
+    "description": {
+      "translate": "achievement.makeMycelium.desc"
+    }
+  },
+  "parent": "mite:husbandry/soil_enrichment",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "husbandry/make_mycelium"
+      }
+    }
+  }
+}

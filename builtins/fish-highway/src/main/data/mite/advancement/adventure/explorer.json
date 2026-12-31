@@ -1,0 +1,23 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:leather_boots"
+    },
+    "title": {
+      "translate": "achievement.explorer"
+    },
+    "description": {
+      "translate": "achievement.explorer.desc"
+    },
+    "frame": "challenge"
+  },
+  "parent": "mite:story/open_inventory",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "adventure/explorer"
+      }
+    }
+  }
+}

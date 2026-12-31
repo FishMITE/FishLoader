@@ -23,6 +23,8 @@ import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 public final class LootTable {
     public static final LootTable EMPTY = new LootTable(LootContextParamSets.EMPTY, Optional.empty(), List.of(), List.of());
 
+    public static final Codec<net.minecraft.core.HolderSet<LootTable>> LIST_CODEC =
+            net.minecraft.core.registries.codec.RegistryCodecs.holderSet(net.minecraft.core.registries.Registries.LOOT_TABLE);
     public static final Codec<LootTable> DIRECT_CODEC = RecordCodecBuilder.create(i -> i.group(
             LootContextParamSets.CODEC.optionalFieldOf("type", LootContextParamSets.ALL_PARAMS).forGetter(LootTable::getParamSet),
             Identifier.CODEC.optionalFieldOf("random_sequence").forGetter(t -> t.randomSequence),

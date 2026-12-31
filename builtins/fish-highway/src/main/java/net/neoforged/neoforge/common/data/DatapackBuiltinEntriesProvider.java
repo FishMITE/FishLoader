@@ -12,7 +12,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.data.*;
 import net.minecraft.resources.*;
 import net.minecraft.world.clock.WorldClock;
-import org.moddedmite.fishloader.builtin.highway.api.AdvancementDefinition;
+import net.minecraft.advancements.Advancement;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.ValidationContext;
 import net.minecraft.world.level.storage.loot.entries.*;
@@ -40,9 +40,7 @@ public final class DatapackBuiltinEntriesProvider implements DataProvider {
             Codec<?> codec = type.codec();
             map.put(type.key(), () -> codec);
         }
-        map.put(Registries.ADVANCEMENT, () -> AdvancementDefinition.CODEC);
-        map.put(Registries.LOOT_TABLE, () -> LootTable.DIRECT_CODEC);
-        map.put(Registries.RECIPE, () -> Recipe.DIRECT_CODEC);
+        for (var type : RegistryDataLoader.RELOADABLE_REGISTRIES) map.put(type.key(), type::elementCodec);
         map.put(Registries.WORLD_CLOCK, () -> WorldClock.DIRECT_CODEC);
         map.put(Registries.TIMELINE, () -> Timeline.DIRECT_CODEC);
         map.put(Registries.DAMAGE_TYPE, () -> DamageType.DIRECT_CODEC);
@@ -99,9 +97,7 @@ public final class DatapackBuiltinEntriesProvider implements DataProvider {
         for (var type : WorldgenRegistries.TYPES) {
             addType(type);
         }
-        addIfAbsent(Registries.ADVANCEMENT, AdvancementDefinition.CODEC);
-        addIfAbsent(Registries.LOOT_TABLE, LootTable.DIRECT_CODEC);
-        addIfAbsent(Registries.RECIPE, Recipe.DIRECT_CODEC);
+        for (var type : RegistryDataLoader.RELOADABLE_REGISTRIES) type.runWithArguments(this::addIfAbsent);
         addIfAbsent(Registries.WORLD_CLOCK, WorldClock.DIRECT_CODEC);
         addIfAbsent(Registries.TIMELINE, Timeline.DIRECT_CODEC);
         addIfAbsent(Registries.DAMAGE_TYPE, DamageType.DIRECT_CODEC);
@@ -114,8 +110,8 @@ public final class DatapackBuiltinEntriesProvider implements DataProvider {
         addIfAbsent(type.key(), type.codec());
     }
 
-    private <T> void addIfAbsent(ResourceKey<Registry<T>> key, Codec<T> codec) {
-        entries.putIfAbsent(key, new Entry<>(key, codec));
+    private <T> void addIfAbsent(ResourceKey<? extends Registry<T>> key, Codec<T> codec) {
+        entries.putIfAbsent(key, new Entry<>(ResourceKey.createRegistryKey(key.identifier()), codec));
     }
 
     public <T> DatapackBuiltinEntriesProvider add(ResourceKey<Registry<T>> key, Codec<T> codec) {
@@ -143,9 +139,17 @@ public final class DatapackBuiltinEntriesProvider implements DataProvider {
             }
             if (entries.containsKey(Registries.ADVANCEMENT)) {
                 provider.lookup(Registries.ADVANCEMENT).ifPresent(registry -> {
-                    var definitions = new LinkedHashMap<Identifier, AdvancementDefinition>();
+                    var definitions = new LinkedHashMap<Identifier, Advancement>();
                     registry.listElements().forEach(holder -> definitions.put(holder.key().identifier(), holder.value()));
-                    AdvancementDefinition.validate(definitions);
+                    for (var start : definitions.keySet()) {
+                        var path = new LinkedHashSet<Identifier>();
+                        for (var id = start; id != null;) {
+                            if (!path.add(id)) throw new IllegalArgumentException("Advancement cycle " + path + " -> " + id);
+                            var value = definitions.get(id);
+                            if (value == null) throw new IllegalArgumentException("Missing advancement parent " + path);
+                            id = value.parent().orElse(null);
+                        }
+                    }
                 });
             }
             if (entries.containsKey(Registries.LOOT_TABLE)) validateLootTables(provider);
@@ -156,15 +160,20 @@ public final class DatapackBuiltinEntriesProvider implements DataProvider {
         });
     }
 
-    private static void validateAdvancement(CachedOutput cache, Identifier id, AdvancementDefinition value) {
-        value.display().background().filter(texture -> !texture.getNamespace().equals("minecraft"))
-                .ifPresent(texture -> cache.file(id, "display.background", Path.of("assets", texture.getNamespace(),
-                        "textures", texture.getPath() + ".png")));
-        value.display().icon().ifPresent(icon -> cache.item(id, "display.icon.id", icon));
-        value.criteria().forEach((name,c) -> {
-            String field = "criteria." + name + ".conditions.";
-            if (c.trigger().equals("minecraft:recipe_crafted")) cache.file(id, field + "recipe_id", recipe(c.target()));
-            else cache.item(id, field + "items[0].items", c.target());
+    private static void validateAdvancement(CachedOutput cache, Identifier id, Advancement value) {
+        value.display().ifPresent(display -> {
+            display.background().map(net.minecraft.core.ClientAsset::id).filter(texture -> !texture.getNamespace().equals("minecraft"))
+                    .ifPresent(texture -> cache.file(id, "display.background", Path.of("assets", texture.getNamespace(),
+                            "textures", texture.getPath() + ".png")));
+            display.icon().item().unwrapKey().ifPresent(key -> cache.item(id, "display.icon.id", key.identifier()));
+        });
+        value.criteria().forEach((name, criterion) -> {
+            var field = "criteria." + name + ".conditions.";
+            if (criterion.triggerInstance() instanceof net.minecraft.advancements.triggers.RecipeCraftedTrigger.TriggerInstance crafted)
+                crafted.recipes().forEach(holder -> holder.unwrapKey().ifPresent(key -> cache.file(id, field + "recipes", recipe(key.identifier()))));
+            if (criterion.triggerInstance() instanceof net.minecraft.advancements.triggers.InventoryChangeTrigger.TriggerInstance inventory)
+                inventory.items().forEach(item -> item.items().ifPresent(items -> items.forEach(holder ->
+                        holder.unwrapKey().ifPresent(key -> cache.item(id, field + "items", key.identifier())))));
         });
     }
 
@@ -227,7 +236,7 @@ public final class DatapackBuiltinEntriesProvider implements DataProvider {
                     .getOrThrow(error -> new IllegalArgumentException(entry.key + " [" + name + "]: " + error));
             var guards = conditions.getOrDefault(entryKey, List.of());
             var tracked = sink.withConditions(guards);
-            if (holder.value() instanceof AdvancementDefinition advancement) {
+            if (holder.value() instanceof Advancement advancement) {
                 validateAdvancement(tracked, name, advancement);
             } else if (holder.value() instanceof LootTable table) {
                 validateReferences(tracked, name, table);

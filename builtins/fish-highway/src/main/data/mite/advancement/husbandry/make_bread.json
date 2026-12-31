@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:bread"
+    },
+    "title": {
+      "translate": "achievement.makeBread"
+    },
+    "description": {
+      "translate": "achievement.makeBread.desc"
+    }
+  },
+  "parent": "mite:husbandry/flour",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "husbandry/make_bread"
+      }
+    }
+  }
+}

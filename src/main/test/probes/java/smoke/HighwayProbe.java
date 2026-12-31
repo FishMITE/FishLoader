@@ -1094,7 +1094,7 @@ public final class HighwayProbe {
         checkRecipes(ingot);
         SmeltingChecks.verify();
         LootChecks.verify();
-        AdvancementChecks.verify(ingot);
+        try { AdvancementChecks.verify(ingot); } catch (Exception e) { throw new AssertionError(e); }
         BuiltInRegistries.ENTITY_TYPE.freeze();
         BuiltInRegistries.BLOCK_ENTITY_TYPE.freeze();
         reject(() -> new ProbeItem(6001));

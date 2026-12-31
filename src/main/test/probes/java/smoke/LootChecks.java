@@ -200,7 +200,7 @@ final class LootChecks {
                 || contents.copyStackInSlot(0).stackSize != 3)
             throw new AssertionError("Set/ModifyContainerContents failed");
 
-        var nested = net.minecraft.advancements.criterion.DataComponentMatchers.PREDICATES.parse(
+        var nested = net.minecraft.advancements.predicates.DataComponentMatchers.PREDICATES.parse(
                 com.mojang.serialization.JsonOps.INSTANCE, com.google.gson.JsonParser.parseString("""
                     {"minecraft:container":{"items":{"size":1,"contains":[{"count":{"min":3}}],"count":[{"test":{"count":3},"count":1}]}}}
                     """)).getOrThrow();
@@ -335,12 +335,12 @@ final class LootChecks {
             throw new AssertionError("SetItemCountFunction / stack splitter failed: " + splitDrops);
 
         // EntityPredicate periodicTick(0) must safely return false (no ArithmeticException)
-        var zeroTickPred = net.minecraft.advancements.criterion.EntityPredicate.entity().periodicTick(0).build();
+        var zeroTickPred = net.minecraft.advancements.predicates.entity.EntityPredicate.entity().periodicTick(0).build();
         if (zeroTickPred.matches(null, origin, new EntityItem(null), holder.lookup()))
             throw new AssertionError("EntityPredicate periodicTick(0) should return false");
 
         // EnchantRandomlyFunction & EnchantWithLevelsFunction (with options filter)
-        var fortuneOnly = net.minecraft.advancements.criterion.PredicateTargets.ofId(Identifier.withDefaultNamespace("fortune"));
+        var fortuneOnly = net.minecraft.advancements.predicates.PredicateTargets.ofId(Identifier.withDefaultNamespace("fortune"));
         var randBook = EnchantRandomlyFunction.randomEnchantment(fortuneOnly, true)
                 .build().apply(new ItemStack(Item.book), ctx);
         if (randBook.getItem() != Item.enchantedBook || randBook.getStoredEnchantmentTagList() == null

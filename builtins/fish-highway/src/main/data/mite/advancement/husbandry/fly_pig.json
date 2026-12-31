@@ -1,0 +1,23 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:saddle"
+    },
+    "title": {
+      "translate": "achievement.flyPig"
+    },
+    "description": {
+      "translate": "achievement.flyPig.desc"
+    },
+    "frame": "challenge"
+  },
+  "parent": "mite:husbandry/kill_cow",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "husbandry/fly_pig"
+      }
+    }
+  }
+}

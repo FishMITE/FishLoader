@@ -6,7 +6,7 @@ import java.util.*;
 import java.util.function.Supplier;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.*;
-import net.minecraft.advancements.criterion.MinMaxBounds.*;
+import net.minecraft.advancements.predicates.MinMaxBounds.*;
 import net.minecraft.core.component.predicates.DataComponentPredicate.Type;
 import net.minecraft.resources.Identifier;
 import static net.minecraft.core.registries.BuiltInRegistries.*;

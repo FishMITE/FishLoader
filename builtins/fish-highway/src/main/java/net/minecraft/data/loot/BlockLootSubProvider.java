@@ -3,10 +3,10 @@ package net.minecraft.data.loot;
 import java.util.*;
 import net.minecraft.Block;
 import net.minecraft.Item;
-import net.minecraft.advancements.criterion.DataComponentMatchers;
-import net.minecraft.advancements.criterion.EnchantmentPredicate;
-import net.minecraft.advancements.criterion.ItemPredicate;
-import net.minecraft.advancements.criterion.MinMaxBounds;
+import net.minecraft.advancements.predicates.DataComponentMatchers;
+import net.minecraft.advancements.predicates.EnchantmentPredicate;
+import net.minecraft.advancements.predicates.ItemPredicate;
+import net.minecraft.advancements.predicates.MinMaxBounds;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
@@ -74,7 +74,7 @@ public abstract class BlockLootSubProvider implements LootTableSubProvider {
     }
 
     protected final LootItemCondition.Builder hasSilkTouch() {
-        return MatchTool.toolMatches(ItemPredicate.item().withComponents(
+        return MatchTool.toolMatches(ItemPredicate.Builder.item().withComponents(
                 DataComponentMatchers.builder()
                         .enchantments(List.of(new EnchantmentPredicate(SILK_TOUCH, MinMaxBounds.Ints.atLeast(1))))
                         .build()));

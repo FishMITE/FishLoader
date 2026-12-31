@@ -2,7 +2,7 @@ package example;
 
 import net.minecraft.core.component.predicates.DataComponentPredicate;
 import net.minecraft.core.component.DataComponentGetter;
-import net.minecraft.advancements.criterion.DataComponentMatchers;
+import net.minecraft.advancements.predicates.DataComponentMatchers;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.JsonOps;
@@ -10,7 +10,7 @@ import net.neoforged.neoforge.common.conditions.ConditionContext;
 import net.neoforged.neoforge.common.conditions.ConditionalOps;
 import net.neoforged.neoforge.common.conditions.ICondition;
 import org.moddedmite.fishloader.api.Loader;
-import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementPacks;
+import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementData;
 import org.moddedmite.fishloader.builtin.highway.game.crafting.CraftingPacks;
 import org.moddedmite.fishloader.builtin.highway.game.loot.LootPacks;
 import net.minecraft.world.level.storage.loot.LootParams;
@@ -106,6 +106,11 @@ public final class EventProbe {
         var tag = net.minecraft.tags.TagKey.create(Registries.ITEM, Identifier.parse("probe:reload"));
         if (!event.getConditionContext().isTagLoaded(tag)) throw new AssertionError("Candidate tags unavailable");
         event.addRetainedListener(RELOAD_INDEX, new ReloadIndex());
+    }
+
+    @SubscribeEvent
+    static void onAdvancement(net.neoforged.neoforge.event.entity.player.AdvancementEvent.AdvancementEarnEvent event) {
+        AdvancementContract.onEarn(event);
     }
 
     @SubscribeEvent
@@ -207,6 +212,7 @@ public final class EventProbe {
     private static boolean configLoaded;
 
     static void verify() {
+        AdvancementContract.verifyCodec();
         var builder = new net.neoforged.neoforge.common.ModConfigSpec.Builder();
         var cost = builder.defineInRange("cutting.cost", 2, 1, 64);
         var spec = builder.build();
@@ -283,6 +289,7 @@ public final class EventProbe {
 
     @SubscribeEvent
     static void register(RegisterEvent event) {
+        AdvancementContract.register(event);
         event.register(Registries.DATA_COMPONENT_PREDICATE_TYPE, Identifier.parse("example:minimum_size"), () -> MINIMUM_SIZE);
         event.register(Registries.FLUID, Identifier.parse("example:oil"), () -> OIL);
         event.register(Registries.DATA_COMPONENT_TYPE, Identifier.parse("example:tank"), () -> TANK);
@@ -520,7 +527,7 @@ public final class EventProbe {
         var plainTag = net.minecraft.tags.TagKey.create(Registries.ITEM, Identifier.parse("example:without_peer"));
         if (!conditions.isTagLoaded(peerTag) || conditions.getTag(peerTag).size() != (peer ? 1 : 0)
                 || conditions.getTag(plainTag).size() != 1
-                || (CraftingPacks.result(id) != null) != peer || AdvancementPacks.definitions().containsKey(id) != peer
+                || (CraftingPacks.result(id) != null) != peer || AdvancementData.current().entries().containsKey(id) != peer
                 || drops.isPresent() != peer || peer && drops.get().getFirst().getItem() !=
                 BuiltInRegistries.ITEM.getValueOrThrow(Identifier.parse("event_peer:token")))
             throw new AssertionError("Optional data mismatch for event_peer=" + peer);
@@ -550,6 +557,7 @@ public final class EventProbe {
                 Registries.DENSITY_FUNCTION_TYPE, Registries.FEATURE_TYPE, Registries.MATERIAL_CONDITION_TYPE,
                 Registries.PLACEMENT_MODIFIER_TYPE, Registries.STRUCTURE_PLACEMENT, Registries.STRUCTURE_PROCESSOR,
                 Registries.SOUND_EVENT, Registries.CUSTOM_STAT, Registries.RECIPE_TYPE, Registries.RECIPE_SERIALIZER,
+                Registries.TRIGGER_TYPE,
                 Registries.LOOT_POOL_ENTRY_TYPE, Registries.LOOT_CONDITION_TYPE,
                 Registries.LOOT_FUNCTION_TYPE, Registries.LOOT_NUMBER_PROVIDER_TYPE,
                 NeoForgeRegistries.Keys.BIOME_MODIFIER_SERIALIZERS, NeoForgeRegistries.Keys.STRUCTURE_MODIFIER_SERIALIZERS,

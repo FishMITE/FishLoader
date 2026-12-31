@@ -1152,7 +1152,6 @@ public final class HighwayMod implements ModInitializer {
             net.xiaoyu233.fml.ModResourceManager.addResourcePackDomain("example");
         Highway.preserveOnItem(COPPER_ORE, CopperOre.LIT);
         COPPER_INGOT.setCraftingDifficultyAsComponent(10.0F);
-        org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementPacks.enable("highway_example");
         org.moddedmite.fishloader.builtin.highway.game.crafting.CraftingPacks.enable("highway_example");
         var numericBlock = new LegacyNumericBlock(3000);
         var numericItem = new LegacyNumericItem(3000);
@@ -1471,7 +1470,7 @@ public final class HighwayMod implements ModInitializer {
         var potionStack = new ItemStack(Item.potion);
         var effect = new net.minecraft.world.effect.MobEffectInstance(
                 net.minecraft.world.effect.MobEffects.SPEED, 100, 1, false, true, true);
-        potionStack.set(DataComponents.POTION_CONTENTS, new net.minecraft.world.item.component.PotionContents(
+        potionStack.set(DataComponents.POTION_CONTENTS, new net.minecraft.world.item.alchemy.PotionContents(
                 java.util.Optional.empty(), java.util.Optional.of(0x456789), java.util.List.of(effect), java.util.Optional.empty()));
         if (Item.potion.getEffects(potionStack).size() != 1 || Item.potion.getColorFromItemStack(potionStack, 0) != 0x456789)
             throw new AssertionError("Native potion access");
@@ -1554,7 +1553,7 @@ public final class HighwayMod implements ModInitializer {
                 || copy.get(DataComponents.CONTAINER).copyStackInSlot(0).stackSize != 3
                 || !copy.getComponentsPatch().equals(stack.getComponentsPatch()))
             throw new AssertionError("Consumable persistence");
-        var predicateCodec = net.minecraft.advancements.criterion.DataComponentMatchers.CODEC.codec();
+        var predicateCodec = net.minecraft.advancements.predicates.DataComponentMatchers.CODEC.codec();
         var rules = predicateCodec.parse(com.mojang.serialization.JsonOps.INSTANCE, com.google.gson.JsonParser.parseString("""
             {"components":{"minecraft:use_cooldown":{"seconds":2},
                            "minecraft:use_remainder":{"id":"minecraft:stick","count":2,"components":{"minecraft:custom_name":"Returned"}},

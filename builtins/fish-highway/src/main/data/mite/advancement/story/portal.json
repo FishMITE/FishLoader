@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:obsidian"
+    },
+    "title": {
+      "translate": "achievement.portal"
+    },
+    "description": {
+      "translate": "achievement.portal.desc"
+    }
+  },
+  "parent": "mite:story/build_better_pickaxe",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "story/portal"
+      }
+    }
+  }
+}

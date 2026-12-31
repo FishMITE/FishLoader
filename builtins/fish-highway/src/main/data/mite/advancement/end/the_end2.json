@@ -1,0 +1,23 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:dragon_egg"
+    },
+    "title": {
+      "translate": "achievement.theEnd2"
+    },
+    "description": {
+      "translate": "achievement.theEnd2.desc"
+    },
+    "frame": "challenge"
+  },
+  "parent": "mite:end/the_end",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "end/the_end2"
+      }
+    }
+  }
+}

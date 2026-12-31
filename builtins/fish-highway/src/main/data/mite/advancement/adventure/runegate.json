@@ -1,0 +1,23 @@
+{
+  "display": {
+    "icon": {
+      "id": "mite:mithril_runestone"
+    },
+    "title": {
+      "translate": "achievement.runegate"
+    },
+    "description": {
+      "translate": "achievement.runegate.desc"
+    },
+    "frame": "challenge"
+  },
+  "parent": "mite:story/portal",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "adventure/runegate"
+      }
+    }
+  }
+}

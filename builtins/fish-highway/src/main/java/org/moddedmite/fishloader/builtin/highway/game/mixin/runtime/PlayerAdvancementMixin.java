@@ -5,22 +5,26 @@ import org.moddedmite.fishloader.builtin.highway.game.network.EnvironmentSync;
 import net.minecraft.EntityPlayer;
 import net.minecraft.ServerPlayer;
 import net.minecraft.NBTTagCompound;
-import org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementPacks;
+import net.minecraft.server.PlayerAdvancements;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(EntityPlayer.class)
-public abstract class PlayerAdvancementMixin implements AdvancementPacks.Holder {
+public abstract class PlayerAdvancementMixin {
     @Unique private final EnvironmentSync.Sender highway$environment = new EnvironmentSync.Sender();
-    @Unique private final AdvancementPacks.Progress highway$progress = new AdvancementPacks.Progress();
-    public AdvancementPacks.Progress highway$progress() { return highway$progress; }
+    @Unique private PlayerAdvancements highway$advancements;
+
+    public PlayerAdvancements highway$advancementTracker() {
+        if (highway$advancements == null) highway$advancements = new PlayerAdvancements((ServerPlayer)(Object)this);
+        return highway$advancements;
+    }
 
     @Inject(method = "readEntityFromNBT", at = @At("RETURN"))
-    private void highway$read(NBTTagCompound tag, CallbackInfo ci) { highway$progress.read(tag); }
+    private void highway$read(NBTTagCompound tag, CallbackInfo ci) { if ((Object)this instanceof ServerPlayer player) player.getAdvancements().read(tag); }
 
     @Inject(method = "writeEntityToNBT", at = @At("RETURN"))
-    private void highway$write(NBTTagCompound tag, CallbackInfo ci) { highway$progress.write(tag); }
+    private void highway$write(NBTTagCompound tag, CallbackInfo ci) { if ((Object)this instanceof ServerPlayer player) player.getAdvancements().write(tag); }
 
     @Inject(method = "clonePlayer", at = @At("RETURN"))
     private void highway$clone(EntityPlayer old, boolean keep, CallbackInfo ci) {
@@ -29,8 +33,8 @@ public abstract class PlayerAdvancementMixin implements AdvancementPacks.Holder 
         if (keep) net.minecraft.world.item.ItemCooldowns.of((EntityPlayer)(Object)this).copyFrom(net.minecraft.world.item.ItemCooldowns.of(old));
         ((net.neoforged.neoforge.common.extensions.IEntityExtension)this).copyAttachmentsFrom(old, !keep);
         var tag = new NBTTagCompound();
-        ((AdvancementPacks.Holder)old).highway$progress().write(tag);
-        highway$progress.read(tag);
+        if (old instanceof ServerPlayer previous) previous.getAdvancements().write(tag);
+        if ((Object)this instanceof ServerPlayer player) player.getAdvancements().read(tag);
     }
 
     @Inject(method = "onUpdate", at = @At("RETURN"))
@@ -39,8 +43,7 @@ public abstract class PlayerAdvancementMixin implements AdvancementPacks.Holder 
                 && player.playerNetServerHandler.netManager instanceof org.moddedmite.fishloader.builtin.highway.api.BuiltinPayloadSender sender) {
             if (ReloadSync.tick(player)) return;
             highway$environment.tick(player);
-            AdvancementPacks.scan(player);
-            highway$progress.flush(packet -> {
+            player.getAdvancements().flush(packet -> {
                 if (ReloadSync.progress(player.playerNetServerHandler.netManager, packet.data)) return;
                 if (!sender.highway$sendBuiltin(packet.channel, packet.data)) player.sendPacket(packet);
             });

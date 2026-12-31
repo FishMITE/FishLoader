@@ -5,7 +5,7 @@ import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
 import net.minecraft.ItemStack;
-import net.minecraft.advancements.criterion.NbtPredicate;
+import net.minecraft.advancements.predicates.NbtPredicate;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.component.MutableDataComponentHolder;
 import net.minecraft.world.item.component.CustomData;

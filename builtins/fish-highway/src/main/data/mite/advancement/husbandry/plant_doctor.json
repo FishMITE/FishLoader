@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:dye"
+    },
+    "title": {
+      "translate": "achievement.plantDoctor"
+    },
+    "description": {
+      "translate": "achievement.plantDoctor.desc"
+    }
+  },
+  "parent": "mite:husbandry/build_hoe",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "husbandry/plant_doctor"
+      }
+    }
+  }
+}

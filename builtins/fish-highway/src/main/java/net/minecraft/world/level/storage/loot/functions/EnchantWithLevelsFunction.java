@@ -4,7 +4,7 @@ import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
 import net.minecraft.ItemStack;
-import net.minecraft.advancements.criterion.PredicateTargets;
+import net.minecraft.advancements.predicates.PredicateTargets;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.storage.loot.*;
 import net.minecraft.util.context.ContextKey;

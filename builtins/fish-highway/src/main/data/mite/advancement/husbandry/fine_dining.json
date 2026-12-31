@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "mite:bowl_salad"
+    },
+    "title": {
+      "translate": "achievement.fineDining"
+    },
+    "description": {
+      "translate": "achievement.fineDining.desc"
+    }
+  },
+  "parent": "mite:story/build_work_bench",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "husbandry/fine_dining"
+      }
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "mite:manure"
+    },
+    "title": {
+      "translate": "achievement.soilEnrichment"
+    },
+    "description": {
+      "translate": "achievement.soilEnrichment.desc"
+    }
+  },
+  "parent": "mite:husbandry/build_hoe",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "husbandry/soil_enrichment"
+      }
+    }
+  }
+}

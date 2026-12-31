@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:wheat_seeds"
+    },
+    "title": {
+      "translate": "achievement.seeds"
+    },
+    "description": {
+      "translate": "achievement.seeds.desc"
+    }
+  },
+  "parent": "mite:story/open_inventory",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "husbandry/seeds"
+      }
+    }
+  }
+}

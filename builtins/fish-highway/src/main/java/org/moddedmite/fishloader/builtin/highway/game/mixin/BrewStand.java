@@ -162,8 +162,8 @@ public abstract class BrewStand implements org.moddedmite.fishloader.builtin.hig
         var key = net.minecraft.core.component.DataComponents.POTION_CONTENTS;
         var contents = stack.get(key);
         if (!stack.hasNonDefault(key) && contents.isBase(stack.getItemSubtype())) return stack.setItemSubtype(value);
-        var brewed = new net.minecraft.world.item.component.PotionContents(
-                net.minecraft.world.item.component.PotionContents.base(value).potion(),
+        var brewed = new net.minecraft.world.item.alchemy.PotionContents(
+                net.minecraft.world.item.alchemy.PotionContents.base(value).potion(),
                 contents.customColor(), contents.customEffects(), contents.customName());
         stack.applyComponents(net.minecraft.core.component.DataComponentPatch.builder()
                 .set(net.minecraft.core.component.MiteDataComponents.SUBTYPE, value).set(key, brewed).build());

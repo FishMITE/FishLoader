@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "mite:flint_hatchet"
+    },
+    "title": {
+      "translate": "achievement.cuttingEdge"
+    },
+    "description": {
+      "translate": "achievement.cuttingEdge.desc"
+    }
+  },
+  "parent": "mite:story/stick_picker",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "story/cutting_edge"
+      }
+    }
+  }
+}

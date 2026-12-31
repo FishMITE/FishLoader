@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "mite:copper_pickaxe"
+    },
+    "title": {
+      "translate": "achievement.buildPickaxe"
+    },
+    "description": {
+      "translate": "achievement.buildPickaxe.desc"
+    }
+  },
+  "parent": "mite:story/better_tools",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "story/build_pickaxe"
+      }
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:ender_eye"
+    },
+    "title": {
+      "translate": "achievement.theEnd"
+    },
+    "description": {
+      "translate": "achievement.theEnd.desc"
+    },
+    "frame": "challenge"
+  },
+  "parent": "mite:nether/blaze_rod",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "end/the_end"
+      }
+    }
+  }
+}

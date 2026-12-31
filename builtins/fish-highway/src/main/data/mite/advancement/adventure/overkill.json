@@ -1,0 +1,23 @@
+{
+  "display": {
+    "icon": {
+      "id": "mite:mithril_sword"
+    },
+    "title": {
+      "translate": "achievement.overkill"
+    },
+    "description": {
+      "translate": "achievement.overkill.desc"
+    },
+    "frame": "challenge"
+  },
+  "parent": "mite:story/enchantments",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "adventure/overkill"
+      }
+    }
+  }
+}

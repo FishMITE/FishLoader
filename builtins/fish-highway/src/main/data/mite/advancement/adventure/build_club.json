@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "mite:wood_club"
+    },
+    "title": {
+      "translate": "achievement.buildClub"
+    },
+    "description": {
+      "translate": "achievement.buildClub.desc"
+    }
+  },
+  "parent": "mite:story/build_work_bench",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "adventure/build_club"
+      }
+    }
+  }
+}

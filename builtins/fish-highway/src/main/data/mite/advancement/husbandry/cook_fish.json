@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:cooked_fish"
+    },
+    "title": {
+      "translate": "achievement.cookFish"
+    },
+    "description": {
+      "translate": "achievement.cookFish.desc"
+    }
+  },
+  "parent": "mite:husbandry/fishing_rod",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "husbandry/cook_fish"
+      }
+    }
+  }
+}

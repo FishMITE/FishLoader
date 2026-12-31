@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:chainmail_chestplate"
+    },
+    "title": {
+      "translate": "achievement.buildChainMail"
+    },
+    "description": {
+      "translate": "achievement.buildChainMail.desc"
+    }
+  },
+  "parent": "mite:story/better_tools",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "story/build_chain_mail"
+      }
+    }
+  }
+}

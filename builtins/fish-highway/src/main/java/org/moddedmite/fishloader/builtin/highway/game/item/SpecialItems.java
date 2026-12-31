@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.item;
 
+import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.effect.MobEffectInstance;

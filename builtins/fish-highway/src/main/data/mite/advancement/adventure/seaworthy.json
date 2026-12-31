@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:oak_boat"
+    },
+    "title": {
+      "translate": "achievement.seaworthy"
+    },
+    "description": {
+      "translate": "achievement.seaworthy.desc"
+    }
+  },
+  "parent": "mite:story/build_work_bench",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "adventure/seaworthy"
+      }
+    }
+  }
+}

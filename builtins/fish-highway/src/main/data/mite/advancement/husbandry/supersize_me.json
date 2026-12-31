@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:brown_mushroom_block"
+    },
+    "title": {
+      "translate": "achievement.supersizeMe"
+    },
+    "description": {
+      "translate": "achievement.supersizeMe.desc"
+    }
+  },
+  "parent": "mite:husbandry/make_mycelium",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "husbandry/supersize_me"
+      }
+    }
+  }
+}

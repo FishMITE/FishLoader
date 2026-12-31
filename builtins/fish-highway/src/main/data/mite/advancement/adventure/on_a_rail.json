@@ -1,0 +1,23 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:rail"
+    },
+    "title": {
+      "translate": "achievement.onARail"
+    },
+    "description": {
+      "translate": "achievement.onARail.desc"
+    },
+    "frame": "challenge"
+  },
+  "parent": "mite:story/acquire_iron",
+  "criteria": {
+    "complete": {
+      "trigger": "mite:action",
+      "conditions": {
+        "action": "adventure/on_a_rail"
+      }
+    }
+  }
+}

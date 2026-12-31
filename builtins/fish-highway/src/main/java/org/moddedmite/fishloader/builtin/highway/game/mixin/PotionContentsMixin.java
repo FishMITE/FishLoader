@@ -16,7 +16,7 @@ abstract class PotionContentsMixin {
     @Redirect(method = "onItemUseFinish", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/EntityPlayer;addPotionEffect(Lnet/minecraft/PotionEffect;)V"))
     private void highway$drink(EntityPlayer player, PotionEffect effect) {
-        net.minecraft.world.item.component.PotionContents.applyToLivingEntity(player, effect);
+        net.minecraft.world.item.alchemy.PotionContents.applyToLivingEntity(player, effect);
     }
 
     @Inject(method="getEffects(Lnet/minecraft/ItemStack;)Ljava/util/List;", at=@At("HEAD"), cancellable=true)

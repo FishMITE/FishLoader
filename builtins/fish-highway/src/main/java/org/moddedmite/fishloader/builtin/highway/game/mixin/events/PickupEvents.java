@@ -28,7 +28,11 @@ public abstract class PickupEvents {
         var item = (EntityItem)(Object)this;
         var old = stack.copy();
         boolean result = insert.call(inventory,stack);
-        if (stack.stackSize < old.stackSize) EVENT_BUS.post(new ItemEntityPickupEvent.Post(player,item,old));
+        if (stack.stackSize < old.stackSize) {
+            if (player instanceof ServerPlayer server)
+                org.moddedmite.fishloader.builtin.highway.game.advancements.MiteAdvancements.pickedUp(server, old, old.stackSize - stack.stackSize);
+            EVENT_BUS.post(new ItemEntityPickupEvent.Post(player,item,old));
+        }
         return result;
     }
 }

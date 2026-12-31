@@ -22,6 +22,10 @@ public abstract class BrewBottles {
                 && stand.fish$claim(slot.slotNumber,stack)) {
             var copy = stack.copy();
             copy.stackSize = 1;
+            if (player instanceof ServerPlayer server) {
+                var potion = copy.get(net.minecraft.core.component.DataComponents.POTION_CONTENTS);
+                if (potion != null) net.minecraft.advancements.triggers.CriteriaTriggers.BREWED_POTION.trigger(server, potion);
+            }
             EVENT_BUS.post(new PlayerBrewedPotionEvent(player,copy));
         }
     }
