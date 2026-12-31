@@ -48,6 +48,10 @@ class BuiltinDataAlignmentTest {
         assertFalse(overworldBed.destroyOnUse());
         assertFalse(overworldBed.destroyOnLeave());
         assertTrue(overworld.attributes().applyModifier(EnvironmentAttributes.NETHER_PORTAL_SPAWNS_PIGLINS, false));
+        assertEquals(128.0f, overworld.attributes().applyModifier(EnvironmentAttributes.CLOUD_HEIGHT, 0f));
+        assertFalse(overworld.attributes().contains(EnvironmentAttributes.SKY_COLOR));
+        assertFalse(overworld.attributes().contains(EnvironmentAttributes.FOG_COLOR));
+        assertFalse(overworld.attributes().contains(EnvironmentAttributes.CLOUD_COLOR));
 
         var netherJson = readJson("minecraft/dimension_type/the_nether.json");
         var netherAttrs = netherJson.getAsJsonObject("attributes");
@@ -57,6 +61,9 @@ class BuiltinDataAlignmentTest {
         assertEquals(DimensionType.Skybox.NONE, nether.skybox());
         assertTrue(nether.attributes().applyModifier(EnvironmentAttributes.WATER_EVAPORATES, false));
         assertTrue(nether.attributes().applyModifier(EnvironmentAttributes.RESPAWN_ANCHOR_WORKS, false));
+        assertFalse(nether.attributes().contains(EnvironmentAttributes.FOG_START_DISTANCE));
+        assertFalse(nether.attributes().contains(EnvironmentAttributes.FOG_END_DISTANCE));
+        assertFalse(nether.attributes().contains(EnvironmentAttributes.SKY_LIGHT_FACTOR));
         var netherBed = nether.attributes().applyModifier(EnvironmentAttributes.BED_RULE, BedRule.CAN_SLEEP_WHEN_DARK);
         assertEquals(BedRule.Rule.NEVER, netherBed.canSleep());
         assertEquals(BedRule.Rule.NEVER, netherBed.canSetSpawn());
@@ -68,6 +75,8 @@ class BuiltinDataAlignmentTest {
                 .getOrThrow();
         assertEquals(DimensionType.Skybox.END, end.skybox());
         assertEquals(Identifier.withDefaultNamespace("the_end"), end.defaultClock().orElseThrow());
+        assertFalse(end.hasSkyLight());
+        assertFalse(end.attributes().contains(EnvironmentAttributes.SKY_LIGHT_FACTOR));
         var endBed = end.attributes().applyModifier(EnvironmentAttributes.BED_RULE, BedRule.CAN_SLEEP_WHEN_DARK);
         assertEquals(BedRule.Rule.NEVER, endBed.canSleep());
         assertEquals(BedRule.Rule.NEVER, endBed.canSetSpawn());
@@ -85,6 +94,44 @@ class BuiltinDataAlignmentTest {
         assertFalse(underworldBed.destroyOnUse());
         assertFalse(underworldBed.destroyOnLeave());
         assertTrue(underworldBed.errorMessage().isPresent());
+    }
+
+    @Test
+    void builtinTimelinesMatchMiteCycle() throws IOException {
+        var dayTracks = readJson("minecraft/timeline/day.json").getAsJsonObject("tracks");
+        var burnFrames = dayTracks.getAsJsonObject("minecraft:gameplay/monsters_burn").getAsJsonArray("keyframes");
+        assertEquals(2, burnFrames.size());
+        assertEquals(13000, burnFrames.get(0).getAsJsonObject().get("ticks").getAsInt());
+        assertFalse(burnFrames.get(0).getAsJsonObject().get("value").getAsBoolean());
+        assertEquals(23001, burnFrames.get(1).getAsJsonObject().get("ticks").getAsInt());
+        assertTrue(burnFrames.get(1).getAsJsonObject().get("value").getAsBoolean());
+        for (String removed : List.of(
+                "minecraft:visual/sky_color",
+                "minecraft:visual/fog_color",
+                "minecraft:visual/cloud_color",
+                "minecraft:visual/sky_light_factor",
+                "minecraft:visual/sunrise_sunset_color")) {
+            assertFalse(dayTracks.has(removed), "Unexpected override in day.json: " + removed);
+        }
+
+        var moonTracks = readJson("minecraft/timeline/moon.json").getAsJsonObject("tracks");
+        var phaseFrames = moonTracks.getAsJsonObject("minecraft:visual/moon_phase").getAsJsonArray("keyframes");
+        assertEquals(8, phaseFrames.size());
+        assertEquals(0, phaseFrames.get(0).getAsJsonObject().get("ticks").getAsInt());
+        assertEquals("waning_gibbous", phaseFrames.get(0).getAsJsonObject().get("value").getAsString());
+        assertEquals(72000, phaseFrames.get(3).getAsJsonObject().get("ticks").getAsInt());
+        assertEquals("new_moon", phaseFrames.get(3).getAsJsonObject().get("value").getAsString());
+        assertEquals(168000, phaseFrames.get(7).getAsJsonObject().get("ticks").getAsInt());
+        assertEquals("full_moon", phaseFrames.get(7).getAsJsonObject().get("value").getAsString());
+
+        var slimeFrames = moonTracks.getAsJsonObject("minecraft:gameplay/surface_slime_spawn_chance").getAsJsonArray("keyframes");
+        assertEquals(8, slimeFrames.size());
+        assertEquals(0, slimeFrames.get(0).getAsJsonObject().get("ticks").getAsInt());
+        assertEquals(0.375, slimeFrames.get(0).getAsJsonObject().get("value").getAsDouble(), 1e-6);
+        assertEquals(72000, slimeFrames.get(3).getAsJsonObject().get("ticks").getAsInt());
+        assertEquals(0.0, slimeFrames.get(3).getAsJsonObject().get("value").getAsDouble(), 1e-6);
+        assertEquals(168000, slimeFrames.get(7).getAsJsonObject().get("ticks").getAsInt());
+        assertEquals(0.5, slimeFrames.get(7).getAsJsonObject().get("value").getAsDouble(), 1e-6);
     }
 
     @Test

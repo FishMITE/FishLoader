@@ -10,11 +10,8 @@
   "has_fixed_time": true,
   "timelines": "#minecraft:in_nether",
   "attributes": {
-    "minecraft:visual/fog_start_distance": 10.0,
-    "minecraft:visual/fog_end_distance": 96.0,
     "minecraft:visual/sky_light_color": "#7a7aff",
     "minecraft:gameplay/sky_light_level": 4.0,
-    "minecraft:visual/sky_light_factor": 0.0,
     "minecraft:visual/ambient_light_color": "#302821",
     "minecraft:visual/default_dripstone_particle": {
       "type": "minecraft:dripping_dripstone_lava"

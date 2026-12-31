@@ -7,35 +7,35 @@
       "keyframes": [
         {
           "ticks": 0,
-          "value": 0.5
+          "value": 0.375
         },
         {
           "ticks": 24000,
-          "value": 0.375
+          "value": 0.25
         },
         {
           "ticks": 48000,
-          "value": 0.25
+          "value": 0.125
         },
         {
           "ticks": 72000,
-          "value": 0.125
-        },
-        {
-          "ticks": 96000,
           "value": 0.0
         },
         {
-          "ticks": 120000,
+          "ticks": 96000,
           "value": 0.125
         },
         {
-          "ticks": 144000,
+          "ticks": 120000,
           "value": 0.25
         },
         {
-          "ticks": 168000,
+          "ticks": 144000,
           "value": 0.375
+        },
+        {
+          "ticks": 168000,
+          "value": 0.5
         }
       ],
       "modifier": "maximum"
@@ -44,35 +44,35 @@
       "keyframes": [
         {
           "ticks": 0,
-          "value": "full_moon"
-        },
-        {
-          "ticks": 24000,
           "value": "waning_gibbous"
         },
         {
-          "ticks": 48000,
+          "ticks": 24000,
           "value": "third_quarter"
         },
         {
-          "ticks": 72000,
+          "ticks": 48000,
           "value": "waning_crescent"
         },
         {
-          "ticks": 96000,
+          "ticks": 72000,
           "value": "new_moon"
         },
         {
-          "ticks": 120000,
+          "ticks": 96000,
           "value": "waxing_crescent"
         },
         {
-          "ticks": 144000,
+          "ticks": 120000,
           "value": "first_quarter"
         },
         {
-          "ticks": 168000,
+          "ticks": 144000,
           "value": "waxing_gibbous"
+        },
+        {
+          "ticks": 168000,
+          "value": "full_moon"
         }
       ]
     }

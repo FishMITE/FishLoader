@@ -11,11 +11,8 @@
   "timelines": "#minecraft:in_overworld",
   "default_clock": "minecraft:overworld",
   "attributes": {
-    "minecraft:visual/fog_color": "#c0d8ff",
-    "minecraft:visual/sky_color": "#78a7ff",
     "minecraft:visual/ambient_light_color": "#0a0a0a",
-    "minecraft:visual/cloud_color": "#ccffffff",
-    "minecraft:visual/cloud_height": 192.33,
+    "minecraft:visual/cloud_height": 128.0,
     "minecraft:visual/has_sky_occluder": true,
     "minecraft:audio/background_music": {
       "default": {

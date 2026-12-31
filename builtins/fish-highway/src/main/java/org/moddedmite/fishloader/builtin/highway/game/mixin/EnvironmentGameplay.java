@@ -98,7 +98,8 @@ abstract class EnvironmentSnow {
         Boolean melts = ((TimelineReload.Access)golem.worldObj).highway$timelines().overrideAt(SNOW_GOLEM_MELTS,
                 golem.getBlockPosX(), golem.getBlockPosY(), golem.getBlockPosZ(), null);
         if (melts == null) return temperature;
-        if (melts) golem.attackEntityFrom(new Damage(DamageSource.melt, 1f));
+        if (melts && golem.getTicksExistedWithOffset() % 100 == 0)
+            golem.attackEntityFrom(new Damage(DamageSource.melt, 1f));
         // Bypass only the old temperature-dependent damage interval. Keep wet damage and snow trails.
         return 0f;
     }
