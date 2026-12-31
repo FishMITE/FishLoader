@@ -42,8 +42,11 @@ class BuiltinDataAlignmentTest {
                 .getOrThrow();
         assertEquals(DimensionType.Skybox.OVERWORLD, overworld.skybox());
         assertEquals(Identifier.withDefaultNamespace("overworld"), overworld.defaultClock().orElseThrow());
-        assertEquals(BedRule.CAN_SLEEP_WHEN_DARK,
-                overworld.attributes().applyModifier(EnvironmentAttributes.BED_RULE, BedRule.DESTROY_ON_USE));
+        var overworldBed = overworld.attributes().applyModifier(EnvironmentAttributes.BED_RULE, BedRule.DESTROY_ON_USE);
+        assertEquals(BedRule.Rule.ALWAYS, overworldBed.canSleep());
+        assertEquals(BedRule.Rule.ALWAYS, overworldBed.canSetSpawn());
+        assertFalse(overworldBed.destroyOnUse());
+        assertFalse(overworldBed.destroyOnLeave());
         assertTrue(overworld.attributes().applyModifier(EnvironmentAttributes.NETHER_PORTAL_SPAWNS_PIGLINS, false));
 
         var netherJson = readJson("minecraft/dimension_type/the_nether.json");
@@ -54,16 +57,34 @@ class BuiltinDataAlignmentTest {
         assertEquals(DimensionType.Skybox.NONE, nether.skybox());
         assertTrue(nether.attributes().applyModifier(EnvironmentAttributes.WATER_EVAPORATES, false));
         assertTrue(nether.attributes().applyModifier(EnvironmentAttributes.RESPAWN_ANCHOR_WORKS, false));
+        var netherBed = nether.attributes().applyModifier(EnvironmentAttributes.BED_RULE, BedRule.CAN_SLEEP_WHEN_DARK);
+        assertEquals(BedRule.Rule.NEVER, netherBed.canSleep());
+        assertEquals(BedRule.Rule.NEVER, netherBed.canSetSpawn());
+        assertFalse(netherBed.destroyOnUse());
+        assertFalse(netherBed.destroyOnLeave());
+        assertTrue(netherBed.errorMessage().isPresent());
 
         var end = DimensionType.DIRECT_CODEC.parse(JsonOps.INSTANCE, readJson("minecraft/dimension_type/the_end.json"))
                 .getOrThrow();
         assertEquals(DimensionType.Skybox.END, end.skybox());
         assertEquals(Identifier.withDefaultNamespace("the_end"), end.defaultClock().orElseThrow());
+        var endBed = end.attributes().applyModifier(EnvironmentAttributes.BED_RULE, BedRule.CAN_SLEEP_WHEN_DARK);
+        assertEquals(BedRule.Rule.NEVER, endBed.canSleep());
+        assertEquals(BedRule.Rule.NEVER, endBed.canSetSpawn());
+        assertFalse(endBed.destroyOnUse());
+        assertFalse(endBed.destroyOnLeave());
+        assertTrue(endBed.errorMessage().isPresent());
 
         var underworld = DimensionType.DIRECT_CODEC.parse(JsonOps.INSTANCE, readJson("mite/dimension_type/underworld.json"))
                 .getOrThrow();
         assertEquals(DimensionType.Skybox.NONE, underworld.skybox());
         assertEquals(Identifier.withDefaultNamespace("universal"), underworld.timelines().left().orElseThrow().location());
+        var underworldBed = underworld.attributes().applyModifier(EnvironmentAttributes.BED_RULE, BedRule.CAN_SLEEP_WHEN_DARK);
+        assertEquals(BedRule.Rule.NEVER, underworldBed.canSleep());
+        assertEquals(BedRule.Rule.NEVER, underworldBed.canSetSpawn());
+        assertFalse(underworldBed.destroyOnUse());
+        assertFalse(underworldBed.destroyOnLeave());
+        assertTrue(underworldBed.errorMessage().isPresent());
     }
 
     @Test

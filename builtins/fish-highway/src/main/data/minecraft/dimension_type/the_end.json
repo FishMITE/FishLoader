@@ -35,7 +35,10 @@
     "minecraft:gameplay/bed_rule": {
       "can_sleep": "never",
       "can_set_spawn": "never",
-      "destroy_on_use": true
+      "destroy_on_use": false,
+      "error_message": {
+        "translate": "tile.bed.mobsDigging"
+      }
     },
     "minecraft:gameplay/straw_bed_rule": {
       "can_sleep": "never",

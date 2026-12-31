@@ -8,5 +8,15 @@
   "ambient_light": 0.0,
   "skybox": "none",
   "has_fixed_time": false,
-  "timelines": "#minecraft:universal"
+  "timelines": "#minecraft:universal",
+  "attributes": {
+    "minecraft:gameplay/bed_rule": {
+      "can_sleep": "never",
+      "can_set_spawn": "never",
+      "destroy_on_use": false,
+      "error_message": {
+        "translate": "tile.bed.mobsDigging"
+      }
+    }
+  }
 }

@@ -1,8 +1,14 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+import com.mojang.serialization.JsonOps;
 import net.minecraft.*;
+import net.minecraft.world.attribute.BedRule;
 import org.moddedmite.fishloader.builtin.highway.game.reload.TimelineReload;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.*;
 import static net.minecraft.world.attribute.EnvironmentAttributes.*;
 
@@ -22,7 +28,8 @@ abstract class EnvironmentBed {
     private boolean highway$bed(WorldProvider provider, World world, int x, int y, int z, EntityPlayer player,
                                EnumFace face, float hitX, float hitY, float hitZ) {
         var rule = ((TimelineReload.Access)world).highway$timelines().overrideAt(BED_RULE,x,y,z,null);
-        return rule == null ? provider.canRespawnHere() : !rule.destroyOnUse();
+        if (rule == null) return provider.canRespawnHere();
+        return !rule.destroyOnUse() && (rule.canSleep() != BedRule.Rule.NEVER || rule.canSetSpawn() != BedRule.Rule.NEVER);
     }
 }
 
@@ -30,10 +37,33 @@ abstract class EnvironmentBed {
 abstract class EnvironmentSleep {
     @Redirect(method="tryToSleepInBedAt", at=@At(value="INVOKE", target="Lnet/minecraft/WorldProvider;isSurfaceWorld()Z"))
     private boolean highway$sleep(WorldProvider provider, int x, int y, int z) {
-        var world = ((ServerPlayer)(Object)this).worldObj;
+        var player = (ServerPlayer)(Object)this;
+        var world = player.worldObj;
         var rule = ((TimelineReload.Access)world).highway$timelines().overrideAt(BED_RULE,x,y,z,null);
         if (rule == null) return provider.isSurfaceWorld();
-        return !rule.destroyOnUse() && rule.canSleep(world);
+        if (!rule.destroyOnUse() && rule.canSleep(world)) return true;
+        if (!rule.destroyOnUse()) {
+            if (rule.canSetSpawn(world)) player.setSpawnChunk(new ChunkCoordinates(x, y, z), false);
+            highway$sendBedError(player, rule);
+        }
+        return false;
+    }
+
+    @Unique
+    private static void highway$sendBedError(ServerPlayer player, BedRule rule) {
+        if (rule.errorMessage().isEmpty()) return;
+        JsonElement element = rule.errorMessage().get().convert(JsonOps.INSTANCE).getValue();
+        if (element instanceof JsonObject obj) {
+            if (obj.get("translate") instanceof JsonPrimitive p && p.isString()) {
+                String key = p.getAsString();
+                if ("block.minecraft.bed.no_sleep".equals(key)) key = "tile.bed.noSleep";
+                player.addChatMessage(key);
+            } else if (obj.get("text") instanceof JsonPrimitive p && p.isString()) {
+                player.sendChatToPlayer(ChatMessageComponent.createFromText(p.getAsString()));
+            }
+        } else if (element instanceof JsonPrimitive p && p.isString()) {
+            player.sendChatToPlayer(ChatMessageComponent.createFromText(p.getAsString()));
+        }
     }
 }
 
