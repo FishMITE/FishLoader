@@ -16,7 +16,7 @@ public final class SharedRegistries {
     public static final ResourceKey<Registry<HolderSetType>> HOLDER_SET_TYPES_KEY =
             ResourceKey.createRegistryKey(Identifier.parse("neoforge:holder_set_type"));
     public static final ResourceKey<Registry<AttachmentType<?>>> ATTACHMENT_TYPES_KEY =
-            ResourceKey.createRegistryKey(Identifier.parse("fish:attachment_types"));
+            ResourceKey.createRegistryKey(Identifier.parse("neoforge:attachment_types"));
     public static final ResourceKey<Registry<MapCodec<? extends ICondition>>> CONDITION_SERIALIZERS_KEY =
             ResourceKey.createRegistryKey(Identifier.parse("neoforge:condition_codecs"));
 

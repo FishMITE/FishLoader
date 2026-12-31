@@ -402,9 +402,9 @@ public final class EventProbe {
         var restored = new net.minecraft.TileEntityFurnace();
         restored.readFromNBT(tag);
         if (restored.getData(ENERGY) != 42 || new net.minecraft.Packet132TileEntityData(1,2,3,1,tag)
-                .data.getTag("fish:attachments") != null || tag.getTag("fish:attachments") == null)
+                .data.getTag("neoforge:attachments") != null || tag.getTag("neoforge:attachments") == null)
             throw new AssertionError("Attachment persistence or packet privacy");
-        var attachmentFields = tag.getCompoundTag("fish:attachments");
+        var attachmentFields = tag.getCompoundTag("neoforge:attachments");
         attachmentFields.setString("missing:original", "secret");
         attachmentFields.getCompoundTag("example:energy").setString("value", "broken");
         var damaged = new net.minecraft.TileEntityFurnace();
@@ -412,13 +412,13 @@ public final class EventProbe {
         if (damaged.getData(ENERGY) != 100) throw new AssertionError("Failed decode default");
         damaged.setData(UNSTABLE, 71);
         damaged.writeToNBT(tag);
-        attachmentFields = tag.getCompoundTag("fish:attachments");
+        attachmentFields = tag.getCompoundTag("neoforge:attachments");
         if (!"broken".equals(attachmentFields.getCompoundTag("example:energy").getString("value"))
                 || !"secret".equals(attachmentFields.getString("missing:original"))) throw new AssertionError("Raw NBT lost");
         damaged.setData(UNSTABLE, -1);
         damaged.setData(ENERGY, 17);
         damaged.writeToNBT(tag);
-        attachmentFields = tag.getCompoundTag("fish:attachments");
+        attachmentFields = tag.getCompoundTag("neoforge:attachments");
         if (attachmentFields.getCompoundTag("example:energy").getInteger("value") != 17
                 || attachmentFields.getCompoundTag("example:unstable").getInteger("value") != 71)
             throw new AssertionError("Write isolation");
@@ -442,7 +442,7 @@ public final class EventProbe {
         damaged.setData(UNSTABLE, 0);
         damaged.removeData(ENERGY);
         damaged.writeToNBT(tag);
-        attachmentFields = tag.getCompoundTag("fish:attachments");
+        attachmentFields = tag.getCompoundTag("neoforge:attachments");
         if (attachmentFields.getTag("example:energy") != null || attachmentFields.getTag("example:unstable") != null)
             throw new AssertionError("Stale attachment");
         var entityLabel = EntityCapability.createVoid(CAP_ID, String.class);
@@ -561,7 +561,7 @@ public final class EventProbe {
             expected.add(key.identifier().toString());
         if (org.moddedmite.fishloader.api.Loader.getInstance().getEnvironmentType() == net.fabricmc.api.EnvType.CLIENT)
             expected.addAll(java.util.Set.of("minecraft:menu_screen", "minecraft:entity_renderer",
-                    "minecraft:block_entity_renderer", "minecraft:particle_provider", "minecraft:sprite_source_type", "fish:unbaked_model_loader", "example:visual"));
+                    "minecraft:block_entity_renderer", "minecraft:particle_provider", "minecraft:sprite_source_type", "neoforge:unbaked_model_loader", "example:visual"));
         var extra = new java.util.TreeSet<>(observedRegistries);
         extra.removeAll(expected);
         expected.removeAll(observedRegistries);

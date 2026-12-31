@@ -13,8 +13,8 @@ import org.moddedmite.fishloader.builtin.highway.api.diagnostics.CapabilityDiagn
 
 /** Query current views without calling insert/extract or traversing nested inventories. */
 final class TransferReport {
-    static final Set<String> IDS = Set.of("fish:item_handler", "fish:item_handler_automation",
-            "fish:fluid_handler", "fish:energy_handler");
+    static final Set<String> IDS = Set.of("neoforge:item_handler", "neoforge:item_handler_automation",
+            "neoforge:fluid_handler", "neoforge:energy_handler");
 
     static List<String> inspect(Object target) {
         var rows = new ArrayList<String>();

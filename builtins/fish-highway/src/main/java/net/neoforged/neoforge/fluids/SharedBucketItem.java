@@ -11,7 +11,7 @@ import net.neoforged.neoforge.transfer.fluid.FluidDispenser;
 
 /** One filled item per empty bucket. The item texture is a white liquid surface on transparency. */
 public class SharedBucketItem extends Item {
-    private static final String KEY = "fish:bucket_fluid";
+    private static final String KEY = "neoforge:bucket_fluid";
     public final Supplier<? extends Item> empty;
 
     public SharedBucketItem(Supplier<? extends Item> empty, Item$Properties properties) {

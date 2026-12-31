@@ -52,7 +52,7 @@ public final class Capabilities {
     }
 
     private static Identifier create(String path) {
-        return Identifier.fromNamespaceAndPath("fish", path);
+        return Identifier.fromNamespaceAndPath("neoforge", path);
     }
 
     private Capabilities() {}
