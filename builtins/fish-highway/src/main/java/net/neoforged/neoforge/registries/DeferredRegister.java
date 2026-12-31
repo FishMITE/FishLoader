@@ -11,7 +11,6 @@ import net.minecraft.Item$Properties;
 import net.minecraft.ItemBlock;
 import net.minecraft.MapColor;
 import net.minecraft.Material;
-import net.minecraft.Potion;
 import net.minecraft.Enchantment;
 import net.minecraft.Curse;
 import net.minecraft.Entity;
@@ -261,7 +260,6 @@ public class DeferredRegister<T> {
 
     public static Entities createEntities(String namespace) { return new Entities(namespace); }
     public static BlockEntities createBlockEntities(String namespace) { return new BlockEntities(namespace); }
-    public static MobEffects createMobEffects(String namespace) { return new MobEffects(namespace); }
     public static NativeEnchantments createNativeEnchantments(String namespace) { return new NativeEnchantments(namespace); }
     public static Materials createMaterials(String namespace) { return new Materials(namespace); }
     public static Curses createCurses(String namespace) { return new Curses(namespace); }
@@ -341,19 +339,6 @@ public class DeferredRegister<T> {
             var targets = List.of(blocks);
             return register(name, id -> BlockEntityType.Builder.of(factory,
                     targets.stream().map(Supplier::get).toArray(Block[]::new)).build(Highway.blockEntityTypeKey(id), type));
-        }
-    }
-
-    public static final class MobEffects extends DeferredRegister<Potion> {
-        private MobEffects(String namespace) { super(Registries.MOB_EFFECT, namespace); }
-
-        public <E extends Potion> DeferredHolder<Potion, E> registerMobEffect(String name, IntFunction<E> factory) {
-            Objects.requireNonNull(factory);
-            var id = id(name);
-            return declare(this.<E>createHolder(Registries.MOB_EFFECT, id), registry -> {
-                if (registry.containsKey(id)) throw new IllegalArgumentException("Already registered " + id);
-                Highway.registerMobEffect(id, factory);
-            });
         }
     }
 

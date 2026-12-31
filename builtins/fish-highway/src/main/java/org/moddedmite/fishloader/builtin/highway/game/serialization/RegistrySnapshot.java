@@ -141,7 +141,8 @@ record RegistrySnapshot(List<String> blocks, List<String> items,
         collectMissing(missing, table(ITEM), items, current.items);
         collectMissing(missing, table(ENTITY_TYPE), entities, current.entities);
         collectMissing(missing, table(BLOCK_ENTITY_TYPE), blockEntities, current.blockEntities);
-        collectMissing(missing, table(MOB_EFFECT), mobEffects, current.mobEffects);
+        collectMissing(missing, table(MOB_EFFECT), mobEffects.stream()
+                .map(name -> MOB_EFFECT.resolve(Identifier.parse(name)).toString()).toList(), current.mobEffects);
         collectMissing(missing, table(NATIVE_ENCHANTMENT), enchantments, current.enchantments);
         collectMissing(missing, table(CURSE), curses, current.curses);
         collectMissing(missing, table(MATERIAL), materials, current.materials);

@@ -31,6 +31,37 @@ abstract class SplashPotion {
         ((EntityPotion)(Object)this).getDataWatcher().updateObject(8, potionType);
     }
 
+    // Let infinite effects pass the native minimum-duration check, then restore -1.
+    @Redirect(method = "onImpact", at = @At(value = "INVOKE", target = "Lnet/minecraft/PotionEffect;getDuration()I"))
+    private int highway$duration(PotionEffect effect) {
+        return effect.getDuration() == -1 ? Integer.MAX_VALUE : effect.getDuration();
+    }
+
+    @Redirect(method = "onImpact", at = @At(value = "NEW", target = "(III)Lnet/minecraft/PotionEffect;"))
+    private PotionEffect highway$splash(int id, int duration, int amplifier,
+            @com.llamalad7.mixinextras.sugar.Local PotionEffect original) {
+        var effect = net.minecraft.world.effect.MobEffectInstance.fromNative(original);
+        return new net.minecraft.world.effect.MobEffectInstance(effect.getEffect(),
+                effect.isInfiniteDuration() ? -1 : duration, amplifier, effect.isAmbient(), effect.isVisible(), effect.showIcon());
+    }
+
+    @Redirect(method = "onImpact", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/EntityLivingBase;addPotionEffect(Lnet/minecraft/PotionEffect;)V"))
+    private void highway$apply(EntityLivingBase target, PotionEffect effect) {
+        var projectile = (EntityPotion)(Object)this;
+        var owner = projectile.getThrower();
+        ((net.neoforged.neoforge.common.extensions.ILivingEntityExtension)target)
+                .addEffect(net.minecraft.world.effect.MobEffectInstance.fromNative(effect), owner == null ? projectile : owner);
+    }
+
+    @Redirect(method = "onImpact", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/Potion;affectEntity(Lnet/minecraft/EntityLivingBase;Lnet/minecraft/EntityLivingBase;ID)V"))
+    private void highway$instant(Potion type, EntityLivingBase owner, EntityLivingBase target, int amplifier, double scale) {
+        if (target.worldObj instanceof WorldServer level)
+            net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT.byId(type.id)
+                    .applyInstantaneousEffect(level, (EntityPotion)(Object)this, owner, target, amplifier, scale);
+    }
+
     // Effect 2002 has one int. Native potion IDs are non-negative shorts.
     @ModifyArg(method="onImpact", at=@At(value="INVOKE", target="Lnet/minecraft/World;playAuxSFX(IIIII)V"), index=4)
     private int highway$particles(int subtype) {

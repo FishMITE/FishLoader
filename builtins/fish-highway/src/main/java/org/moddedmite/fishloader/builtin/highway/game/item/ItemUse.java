@@ -139,7 +139,7 @@ public final class ItemUse {
             var potion = before.get(POTION_CONTENTS);
             // ItemPotion already applies its effects in the native finish callback.
             if (potion != null && !(before.getItem() instanceof ItemPotion))
-                for (var effect : potion.effects()) player.addPotionEffect(effect);
+                potion.applyToLivingEntity(player, 1F);
             for (var effect : food.onConsumeEffects()) effect.apply(player);
         }
         var cooldown = before.get(USE_COOLDOWN);

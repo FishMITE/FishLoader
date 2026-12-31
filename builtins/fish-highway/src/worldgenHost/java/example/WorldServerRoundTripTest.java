@@ -147,6 +147,7 @@ public final class WorldServerRoundTripTest implements ModInitializer {
     public void onInitialize() {
         OverworldBiomeTest.register();
         ActivityTimelineHostTest.register();
+        MobEffectHostTest.register();
         if (!"live".equals(PASS)) {
             // Enable the optional menu channel without constructing a client screen.
             var menus = net.neoforged.neoforge.registries.DeferredRegister.create(
@@ -203,6 +204,7 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         }
         NeoForge.EVENT_BUS.addListener(ServerStartedEvent.class,event -> {
             try {
+                MobEffectHostTest.verify(event.getServer().worldServerForDimension(0));
                 for (int id : Dimensions.layout().ids()) {
                     var world=event.getServer().worldServerForDimension(id);
                     if (Dimensions.layout().keys().get(id).equals(KEY)) verify(world);
@@ -1415,7 +1417,7 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         tint.setInteger("CustomPotionColor", 0x778899);
         tinted.setTagCompound(tint);
         var formula = tinted.get(DataComponents.POTION_CONTENTS);
-        check(formula.color() == 0x778899 && formula.potion().orElseThrow().unwrapKey().orElseThrow().identifier().equals(Identifier.parse("minecraft:swiftness")), "native potion tint");
+        check(formula.getColor() == 0x778899 && formula.potion().orElseThrow().unwrapKey().orElseThrow().identifier().equals(Identifier.parse("minecraft:swiftness")), "native potion tint");
         var potion = new ItemStack(Item.potion);
         potion.set(DataComponents.POTION_CONTENTS, new PotionContents(formula.potion(), Optional.of(0x445566), List.of(), Optional.empty()));
         check(!ItemPotion.isBottleOfWater(potion), "custom potion treated as water");
@@ -1434,6 +1436,6 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         check(projectile.getItemStack().stackSize == 1
                 && contents.equals(projectile.getItemStack().get(DataComponents.POTION_CONTENTS)), "thrown potion snapshot");
         check(ItemPotion.isSplash(brewed.getItemSubtype()) && contents.potion().equals(formula.potion())
-                && contents.color() == 0x445566 && !contents.effects().isEmpty(), "brewed splash contents");
+                && contents.getColor() == 0x445566 && contents.hasEffects(), "brewed splash contents");
     }
 }

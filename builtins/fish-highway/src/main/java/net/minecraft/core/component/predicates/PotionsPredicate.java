@@ -18,22 +18,29 @@ public record PotionsPredicate(Optional<HolderSet<Potion>> potions, Optional<Col
             CollectionPredicate.codec(MobEffectsPredicate.CODEC).optionalFieldOf("effects").forGetter(PotionsPredicate::effects)
     ).apply(i, PotionsPredicate::new));
 
+    public static final net.minecraft.network.codec.StreamCodec<net.minecraft.network.RegistryFriendlyByteBuf, PotionsPredicate> STREAM_CODEC =
+            net.minecraft.network.codec.ByteBufCodecs.fromCodecWithRegistries(CODEC);
+
+    public static PotionsPredicate ofPotions(HolderSet<Potion> potions) {
+        return new PotionsPredicate(Optional.of(potions), Optional.empty());
+    }
+
+    public static PotionsPredicate ofPotion(net.minecraft.core.Holder<Potion> potion) {
+        return ofPotions(HolderSet.direct(potion));
+    }
+
     @Override public DataComponentType<PotionContents> componentType() { return DataComponents.POTION_CONTENTS; }
 
     public boolean matches(PotionContents value) {
         if (potions.isPresent() && value.potion().filter(potions.get()::contains).isEmpty()) return false;
         if (effects.isEmpty()) return true;
-        var all = new ArrayList<StatusEffect>();
-        value.potion().ifPresent(potion -> {
-            var base = net.minecraft.PotionHelper.getPotionEffects(potion.value().formula(), false);
-            if (base != null) for (Object effect : base) all.add(StatusEffect.of((net.minecraft.PotionEffect)effect));
-        });
-        all.addAll(value.customEffects());
+        var all = new ArrayList<net.minecraft.world.effect.MobEffectInstance>();
+        value.getAllEffects().forEach(all::add);
         return effects.get().test(all, (predicate, effect) -> predicate.effectMap().entrySet().stream().allMatch(entry -> {
             var test = entry.getValue();
-            return entry.getKey().equals(effect.id()) && test.amplifier().matches(effect.amplifier())
-                    && test.duration().matches(effect.duration()) && test.ambient().orElse(effect.ambient()) == effect.ambient()
-                    && test.visible().orElse(effect.showParticles()) == effect.showParticles();
+            return entry.getKey().equals(net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT.getKey(effect.getEffect().value())) && test.amplifier().matches(effect.getAmplifier())
+                    && test.duration().matches(effect.getDuration()) && test.ambient().orElse(effect.isAmbient()) == effect.isAmbient()
+                    && test.visible().orElse(effect.isVisible()) == effect.isVisible();
         }));
     }
 }

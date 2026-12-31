@@ -10,6 +10,12 @@ public final class Component {
 
     private Component(JsonObject content) { this.content = content; }
 
+    public static Component translatable(String key) {
+        var text = new JsonObject();
+        text.addProperty("translate", Objects.requireNonNull(key));
+        return new Component(text);
+    }
+
     public static Component literal(String value) {
         var text = new JsonObject();
         text.addProperty("text", Objects.requireNonNull(value));

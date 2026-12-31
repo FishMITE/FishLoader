@@ -1,6 +1,9 @@
 package org.moddedmite.fishloader.builtin.highway.game.item;
 
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.effect.MobEffectInstance;
+import static net.minecraft.core.registries.BuiltInRegistries.POTION;
 import net.minecraft.server.network.Filterable;
 import java.util.*;
 import net.minecraft.*;
@@ -61,20 +64,23 @@ final class SpecialItems {
             out.set(MAP_DECORATIONS, new MapDecorations(markers));
         }
         if (root.hasKey("CustomPotionEffects") || root.hasKey("HighwayPotion") || root.hasKey("CustomPotionColor")) {
-            var effects = new ArrayList<StatusEffect>();
+            var effects = new ArrayList<MobEffectInstance>();
             for (var tag : entries(root, "CustomPotionEffects", NBTTagCompound.class, 256)) {
-                var potion = MOB_EFFECT.byId(tag.getByte("Id") & 255);
+                int slot = tag.getByte("Id") & 255;
+                var potion = tag.hasKey("id") ? MOB_EFFECT.getValueOrThrow(Identifier.parse(tag.getString("id")))
+                        : slot <= 23 ? MOB_EFFECT.byId(slot) : null;
                 if (potion == null) throw new IllegalArgumentException("Unknown potion effect");
-                effects.add(new StatusEffect(MOB_EFFECT.getKey(potion), tag.getInteger("Duration"),
+                effects.add(new MobEffectInstance(MOB_EFFECT.wrapAsHolder(potion), tag.getInteger("Duration"),
                         tag.getByte("Amplifier") & 255, tag.getBoolean("Ambient"),
                         !tag.hasKey("ShowParticles") || tag.getBoolean("ShowParticles"),
                         !tag.hasKey("ShowIcon") || tag.getBoolean("ShowIcon")));
             }
             // Native CustomPotionEffects replaces the recipe. A tint alone leaves the bottle's recipe intact.
-            var formula = number(root, "HighwayPotion");
-            if (formula.isEmpty() && potionSubtype >= 0 && !root.hasKey("CustomPotionEffects"))
-                formula = Optional.of(potionSubtype);
-            out.set(POTION_CONTENTS, new PotionContents(formula.map(net.minecraft.world.item.alchemy.Potion::fromNative),
+            var base = root.getTag("HighwayPotion") instanceof NBTTagString name
+                    ? Optional.of(POTION.wrapAsHolder(POTION.getValueOrThrow(Identifier.parse(name.data))))
+                    : NativePotions.fromNative(number(root, "HighwayPotion").orElse(
+                            root.hasKey("CustomPotionEffects") ? -1 : potionSubtype));
+            out.set(POTION_CONTENTS, new PotionContents(base,
                     number(root,"CustomPotionColor"), effects, root.hasKey("HighwayPotionName")
                     ? Optional.of(root.getString("HighwayPotionName")) : Optional.empty()));
         }
@@ -144,14 +150,15 @@ final class SpecialItems {
         }
         var potion = map.get(POTION_CONTENTS);
         if (potion != null && !potion.isBase(potionSubtype)) {
-            potion.potion().ifPresent(v -> root.setInteger("HighwayPotion", v.value().formula()));
+            potion.potion().ifPresent(v -> root.setString("HighwayPotion", POTION.getKey(v.value()).toString()));
             potion.customName().ifPresent(name -> root.setString("HighwayPotionName", name));
             potion.customColor().ifPresent(v -> root.setInteger("CustomPotionColor", v));
             var list = new NBTTagList("CustomPotionEffects");
             for (var effect : potion.customEffects()) {
-                var tag = effect.create().writeCustomPotionEffectToNBT(new NBTTagCompound());
-                tag.setInteger("Duration", effect.duration());
-                tag.setBoolean("ShowParticles", effect.showParticles());
+                var tag = effect.writeCustomPotionEffectToNBT(new NBTTagCompound());
+                tag.setString("id", MOB_EFFECT.getKey(effect.getEffect().value()).toString());
+                tag.setInteger("Duration", effect.getDuration());
+                tag.setBoolean("ShowParticles", effect.isVisible());
                 tag.setBoolean("ShowIcon", effect.showIcon());
                 list.appendTag(tag);
             }

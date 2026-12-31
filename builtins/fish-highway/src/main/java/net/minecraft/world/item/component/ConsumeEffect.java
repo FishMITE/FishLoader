@@ -1,5 +1,6 @@
 package net.minecraft.world.item.component;
 
+import net.minecraft.world.effect.MobEffectInstance;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
@@ -7,10 +8,10 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.EntityLivingBase;
 import static net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT;
 
-public record ConsumeEffect(Kind type, List<StatusEffect> effects, List<Identifier> remove, float probability, String sound, int diameter) {
+public record ConsumeEffect(Kind type, List<MobEffectInstance> effects, List<Identifier> remove, float probability, String sound, int diameter) {
     public static final Codec<ConsumeEffect> CODEC = RecordCodecBuilder.create(i -> i.group(
             Codec.STRING.xmap(s -> Kind.valueOf(s.toUpperCase(Locale.ROOT)), k -> k.name().toLowerCase(Locale.ROOT)).fieldOf("type").forGetter(ConsumeEffect::type),
-            StatusEffect.CODEC.listOf(0, 64).optionalFieldOf("effects", List.of()).forGetter(ConsumeEffect::effects),
+            MobEffectInstance.CODEC.listOf(0, 64).optionalFieldOf("effects", List.of()).forGetter(ConsumeEffect::effects),
             Identifier.CODEC.listOf(0, 64).optionalFieldOf("remove", List.of()).forGetter(ConsumeEffect::remove),
             Codec.floatRange(0, 1).optionalFieldOf("probability", 1f).forGetter(ConsumeEffect::probability),
             Codec.string(0, 256).optionalFieldOf("sound", "").forGetter(ConsumeEffect::sound),
@@ -33,8 +34,9 @@ public record ConsumeEffect(Kind type, List<StatusEffect> effects, List<Identifi
         var world = user.worldObj;
         if (world.isRemote || probability < 1 && world.rand.nextFloat() >= probability) return;
         switch (type) {
-            case APPLY_EFFECTS -> effects.forEach(effect -> user.addPotionEffect(effect.create()));
-            case REMOVE_EFFECTS -> remove.forEach(id -> user.removePotionEffect(MOB_EFFECT.getValueOrThrow(id).id));
+            case APPLY_EFFECTS -> effects.forEach(effect -> user.addPotionEffect(new MobEffectInstance(effect)));
+            case REMOVE_EFFECTS -> remove.forEach(id -> ((net.neoforged.neoforge.common.extensions.ILivingEntityExtension)user)
+                    .removeEffect(MOB_EFFECT.get(id).orElseThrow()));
             case CLEAR_ALL_EFFECTS -> user.clearActivePotions();
             case PLAY_SOUND -> world.playSoundAtEntity(user, sound, 1, 1);
             case TELEPORT_RANDOMLY -> {
@@ -57,7 +59,6 @@ public record ConsumeEffect(Kind type, List<StatusEffect> effects, List<Identifi
     }
 
     public void validate() {
-        for (var effect : effects) MOB_EFFECT.getValueOrThrow(effect.id());
         for (var id : remove) MOB_EFFECT.getValueOrThrow(id);
     }
 }

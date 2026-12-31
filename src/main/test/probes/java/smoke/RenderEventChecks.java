@@ -111,7 +111,7 @@ final class RenderEventChecks extends GuiContainer {
             }
         };
         var effectExt = new IClientMobEffectExtensions() {
-            @Override public boolean isVisibleInInventory(PotionEffect effect) { return false; }
+            @Override public boolean isVisibleInInventory(net.minecraft.world.effect.MobEffectInstance effect) { return false; }
         };
         var texture = Identifier.parse("test:textures/gui/border.png");
         var itemExt = new IClientItemExtensions() {
@@ -121,12 +121,12 @@ final class RenderEventChecks extends GuiContainer {
         if (extensions.isItemRegistered(item.getItem())) throw new AssertionError("Already registered");
         extensions.registerItem(itemExt, Holder.direct(item.getItem()));
         extensions.registerBlock(blockExt, Block.stone);
-        extensions.registerMobEffect(effectExt, Potion.moveSpeed);
+        extensions.registerMobEffect(effectExt, net.minecraft.world.effect.MobEffects.SPEED);
         extensions.registerFluid(fluidExt, Holder.direct(fluid));
         if (!extensions.isFluidRegistered(fluid) || !extensions.isItemRegistered(item.getItem())
-                || !extensions.isBlockRegistered(Block.stone) || !extensions.isMobEffectRegistered(Potion.moveSpeed)
+                || !extensions.isBlockRegistered(Block.stone) || !extensions.isMobEffectRegistered(net.minecraft.world.effect.MobEffects.SPEED.value())
                 || IClientFluidExtensions.of(fluid.defaultFluidState()) != fluidExt || IClientItemExtensions.of(item) != itemExt
-                || IClientBlockExtensions.of(Block.stone) != blockExt || IClientMobEffectExtensions.of(Potion.moveSpeed) != effectExt)
+                || IClientBlockExtensions.of(Block.stone) != blockExt || IClientMobEffectExtensions.of(net.minecraft.world.effect.MobEffects.SPEED.value()) != effectExt)
             throw new AssertionError("Client extension lookup");
         try {
             extensions.registerItem(itemExt, item.getItem());

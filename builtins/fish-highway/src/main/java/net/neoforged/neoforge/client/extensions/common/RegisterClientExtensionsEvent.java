@@ -4,7 +4,7 @@ import java.util.IdentityHashMap;
 import java.util.Objects;
 import net.minecraft.Block;
 import net.minecraft.Item;
-import net.minecraft.Potion;
+import net.minecraft.world.effect.MobEffect;
 import net.minecraft.core.Holder;
 import net.minecraft.world.level.material.Fluid;
 import net.neoforged.bus.api.Event;
@@ -26,7 +26,7 @@ public final class RegisterClientExtensionsEvent extends Event implements IModBu
 
     static final Registry<Block, IClientBlockExtensions> BLOCKS = new Registry<>(new IClientBlockExtensions() {});
     static final Registry<Item, IClientItemExtensions> ITEMS = new Registry<>(new IClientItemExtensions() {});
-    static final Registry<Potion, IClientMobEffectExtensions> MOBEFFECTS = new Registry<>(new IClientMobEffectExtensions() {});
+    static final Registry<MobEffect, IClientMobEffectExtensions> MOBEFFECTS = new Registry<>(new IClientMobEffectExtensions() {});
     static final Registry<Fluid, IClientFluidExtensions> FLUIDS = new Registry<>(new IClientFluidExtensions() {});
 
     public void registerBlock(IClientBlockExtensions extension, Block... values) {
@@ -51,16 +51,16 @@ public final class RegisterClientExtensionsEvent extends Event implements IModBu
 
     public boolean isItemRegistered(Item value) { return ITEMS.contains(value); }
 
-    public void registerMobEffect(IClientMobEffectExtensions extension, Potion... values) {
+    public void registerMobEffect(IClientMobEffectExtensions extension, MobEffect... values) {
         for (var value : values) MOBEFFECTS.register(value, extension);
     }
 
     @SafeVarargs
-    public final void registerMobEffect(IClientMobEffectExtensions extension, Holder<Potion>... holders) {
+    public final void registerMobEffect(IClientMobEffectExtensions extension, Holder<MobEffect>... holders) {
         for (var holder : holders) MOBEFFECTS.register(holder.value(), extension);
     }
 
-    public boolean isMobEffectRegistered(Potion value) { return MOBEFFECTS.contains(value); }
+    public boolean isMobEffectRegistered(MobEffect value) { return MOBEFFECTS.contains(value); }
 
     public void registerFluid(IClientFluidExtensions extension, Fluid... values) {
         for (var value : values) FLUIDS.register(value, extension);

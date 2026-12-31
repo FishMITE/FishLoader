@@ -7,8 +7,8 @@ import java.util.List;
 import net.minecraft.Damage;
 import net.minecraft.Entity;
 import net.minecraft.EntityLivingBase;
-import net.minecraft.Potion;
-import net.minecraft.PotionEffect;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.Registry;
@@ -131,7 +131,7 @@ final class EntityEffects {
         return lo + (hi - lo) * c.random().nextFloat();
     }
 
-    record ApplyMobEffect(HolderSet<Potion> effects, LevelBasedValue minDuration, LevelBasedValue maxDuration,
+    record ApplyMobEffect(HolderSet<MobEffect> effects, LevelBasedValue minDuration, LevelBasedValue maxDuration,
                           LevelBasedValue minAmplifier, LevelBasedValue maxAmplifier) implements EnchantmentEntityEffect {
         static final MapCodec<ApplyMobEffect> TYPE = RecordCodecBuilder.mapCodec(i -> i.group(
                 RegistryCodecs.holderSet(Registries.MOB_EFFECT).fieldOf("to_apply").forGetter(ApplyMobEffect::effects),
@@ -143,10 +143,11 @@ final class EntityEffects {
         public MapCodec<ApplyMobEffect> codec() { return TYPE; }
         public void apply(EnchantmentContext c, Entity target) {
             if (!(target instanceof EntityLivingBase living) || effects.size() == 0) return;
-            var potion = effects.get(c.random().nextInt(effects.size())).value();
+            var potion = effects.get(c.random().nextInt(effects.size()));
             int ticks = Math.round(between(c, minDuration, maxDuration) * 20);
             int amplifier = Math.clamp(Math.round(between(c, minAmplifier, maxAmplifier)), 0, 255);
-            if (ticks > 0) living.addPotionEffect(new PotionEffect(potion.id, ticks, amplifier, false));
+            if (ticks > 0) ((net.neoforged.neoforge.common.extensions.ILivingEntityExtension)living)
+                    .addEffect(new MobEffectInstance(potion, ticks, amplifier), c.owner());
         }
     }
 

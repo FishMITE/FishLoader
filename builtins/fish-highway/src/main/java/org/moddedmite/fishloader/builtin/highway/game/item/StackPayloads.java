@@ -156,7 +156,5 @@ public final class StackPayloads {
         if (consumable != null) for (var effect : consumable.onConsumeEffects()) effect.validate();
         var protection = map.get(DEATH_PROTECTION);
         if (protection != null) for (var effect : protection.deathEffects()) effect.validate();
-        var potion = map.get(POTION_CONTENTS);
-        if (potion != null) for (var effect : potion.customEffects()) effect.create();
     }
 }

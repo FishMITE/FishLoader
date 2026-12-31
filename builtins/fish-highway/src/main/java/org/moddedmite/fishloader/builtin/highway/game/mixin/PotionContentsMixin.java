@@ -8,13 +8,28 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(ItemPotion.class)
 abstract class PotionContentsMixin {
+    @Redirect(method = "onItemUseFinish", at = @At(value = "NEW", target = "(Lnet/minecraft/PotionEffect;)Lnet/minecraft/PotionEffect;"))
+    private PotionEffect highway$copy(PotionEffect original) {
+        return new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffectInstance.fromNative(original));
+    }
+
+    @Redirect(method = "onItemUseFinish", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/EntityPlayer;addPotionEffect(Lnet/minecraft/PotionEffect;)V"))
+    private void highway$drink(EntityPlayer player, PotionEffect effect) {
+        net.minecraft.world.item.component.PotionContents.applyToLivingEntity(player, effect);
+    }
+
     @Inject(method="getEffects(Lnet/minecraft/ItemStack;)Ljava/util/List;", at=@At("HEAD"), cancellable=true)
     private void highway$effects(ItemStack stack, CallbackInfoReturnable<java.util.List<PotionEffect>> ci) {
         var contents = stack.get(DataComponents.POTION_CONTENTS);
         if (contents == null) {
             if (org.moddedmite.fishloader.builtin.highway.game.item.NativeItemDefaults.nativeValues(stack).has(DataComponents.POTION_CONTENTS))
                 ci.setReturnValue(java.util.List.of());
-        } else if (!contents.isBase(stack.getItemSubtype())) ci.setReturnValue(contents.effects());
+        } else if (contents.potion().isPresent() || !contents.isBase(stack.getItemSubtype())) {
+            var effects = new java.util.ArrayList<PotionEffect>();
+            contents.forEachEffect(effects::add, 1F);
+            ci.setReturnValue(effects);
+        }
     }
 
     @Inject(method="getColorFromItemStack", at=@At("HEAD"), cancellable=true)
@@ -24,7 +39,7 @@ abstract class PotionContentsMixin {
         if (contents == null) {
             if (org.moddedmite.fishloader.builtin.highway.game.item.NativeItemDefaults.nativeValues(stack).has(DataComponents.POTION_CONTENTS))
                 ci.setReturnValue(PotionHelper.calcPotionLiquidColor(java.util.List.of()));
-        } else if (!contents.isBase(stack.getItemSubtype())) ci.setReturnValue(contents.color());
+        } else if (contents.potion().isPresent() || !contents.isBase(stack.getItemSubtype())) ci.setReturnValue(contents.getColor());
     }
 
     @Inject(method="isBottleOfWater", at=@At("HEAD"), cancellable=true)
@@ -40,6 +55,6 @@ abstract class PotionContentsMixin {
     private int highway$display(ItemStack stack) {
         var contents = stack.get(DataComponents.POTION_CONTENTS);
         int value = contents == null ? 0 : contents.brewingValue(stack.getItemSubtype());
-        return value == 0 && contents != null && !contents.customEffects().isEmpty() ? 1 : value;
+        return value < 0 ? 1 : value == 0 && contents != null && !contents.customEffects().isEmpty() ? 1 : value;
     }
 }

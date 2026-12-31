@@ -147,3 +147,6 @@ fish.config.up=上移
 fish.config.down=下移
 fish.config.back=返回
 fish.config.resetGroup=重置分类
+
+effect.minecraft.levitation=飘浮
+effect.minecraft.slow_falling=缓降

@@ -174,6 +174,17 @@ final class LiveClient {
                 if (!system.getValue(EnvironmentAttributes.CAN_PILLAGER_PATROL_SPAWN, pos))
                     throw new AssertionError("Server-only early_game track leaked into client");
                 System.out.println("Verified client environment after reload, sky light " + light);
+                var active = (net.neoforged.neoforge.common.extensions.ILivingEntityExtension)(Object)mc.thePlayer;
+                var type = MobEffectHostTest.pulse;
+                var effect = new net.minecraft.world.effect.MobEffectInstance(type, 40000, 255, true, false, false);
+                int playerId = mc.thePlayer.entityId;
+                mc.getNetHandler().handleEntityEffect(new Packet41EntityEffect(playerId, effect));
+                if (!effect.equals(active.getEffect(type)) || active.getEffect(type).showIcon()) throw new AssertionError("Signed effect amplifier");
+                mc.getNetHandler().handleEntityEffect(new Packet41EntityEffect(playerId, effect.setAmplifier(0)));
+                if (active.getEffect(type).getAmplifier() != 0) throw new AssertionError("Stale stronger effect");
+                mc.getNetHandler().handleRemoveEntityEffect(new Packet42RemoveEntityEffect(playerId, effect));
+                if (active.hasEffect(type)) throw new AssertionError("Effect removal");
+                System.out.println("Verified client mob effect updates");
                 closingServer = mc.getIntegratedServer().thread;
                 mc.theWorld.sendQuittingDisconnectingPacket();
                 mc.loadWorld(null);

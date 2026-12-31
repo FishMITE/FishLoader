@@ -20,7 +20,6 @@ import net.minecraft.TileEntity;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.Item;
 import net.minecraft.ItemBlock;
-import net.minecraft.Potion;
 import net.minecraft.Enchantment;
 import net.minecraft.Curse;
 import net.minecraft.Material;
@@ -118,10 +117,6 @@ public final class Highway {
         return ResourceKey.create(Registries.BLOCK_ENTITY_TYPE, name);
     }
 
-    public static ResourceKey<Potion> mobEffectKey(Identifier name) {
-        return ResourceKey.create(Registries.MOB_EFFECT, name);
-    }
-
     public static ResourceKey<Enchantment> nativeEnchantmentKey(Identifier name) {
         return ResourceKey.create(Registries.NATIVE_ENCHANTMENT, name);
     }
@@ -138,12 +133,6 @@ public final class Highway {
     public static <T extends Material> T registerMaterial(Identifier name, T material) {
         BuiltInRegistries.bootStrap();
         return Registry.register(BuiltInRegistries.MATERIAL, materialKey(name), Objects.requireNonNull(material));
-    }
-
-    /** The MITE constructor must already have placed the value in its legacy numeric array. */
-    public static Potion registerMobEffect(Identifier name, Potion potion) {
-        BuiltInRegistries.bootStrap();
-        return Registry.register(BuiltInRegistries.MOB_EFFECT, mobEffectKey(name), Objects.requireNonNull(potion));
     }
 
     /** The MITE constructor must already have placed the value in its legacy numeric array. */
@@ -171,21 +160,6 @@ public final class Highway {
             return Registry.register(BuiltInRegistries.CURSE, curseKey(name), curse);
         }
         throw new IllegalStateException("No free MITE curse slot for " + name);
-    }
-
-    /** Allocates a free legacy slot before invoking the MITE constructor factory. */
-    public static <T extends Potion> T registerMobEffect(Identifier name, IntFunction<T> factory) {
-        BuiltInRegistries.bootStrap();
-        Objects.requireNonNull(factory);
-        for (int id = 24; id < Potion.potionTypes.length; id++) {
-            if (Potion.potionTypes[id] != null) continue;
-            T potion = Objects.requireNonNull(factory.apply(id), "Potion factory returned null for " + name);
-            if (potion.getId() != id || Potion.potionTypes[id] != potion) {
-                throw new IllegalStateException("Potion factory did not claim allocated slot " + id + " for " + name);
-            }
-            return Registry.register(BuiltInRegistries.MOB_EFFECT, mobEffectKey(name), potion);
-        }
-        throw new IllegalStateException("No free MITE potion slot for " + name);
     }
 
     /** Allocates a free legacy slot before invoking the MITE constructor factory. */

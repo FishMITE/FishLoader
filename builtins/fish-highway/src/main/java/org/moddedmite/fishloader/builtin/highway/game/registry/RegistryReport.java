@@ -55,7 +55,12 @@ final class RegistryReport {
         var report = new RegistryReport();
         report.check("block", BLOCK, Block.blocksList, block -> block.blockID);
         report.check("item", ITEM, Item.itemsList, item -> item.itemID);
-        report.check("mob_effect", MOB_EFFECT, Potion.potionTypes, Potion::getId);
+        for (int slot = 1; slot < Potion.potionTypes.length; slot++) {
+            var potion = Potion.potionTypes[slot];
+            var effect = MOB_EFFECT.byId(slot);
+            if ((potion == null) != (effect == null) || potion != null && (potion.id != slot || MOB_EFFECT.getId(effect) != slot))
+                throw new IllegalStateException("Mismatched mob effect in slot " + slot);
+        }
         report.check("native_enchantment", NATIVE_ENCHANTMENT, Enchantment.enchantmentsList, enchantment -> enchantment.effectId);
         report.check("curse", CURSE, Curse.cursesList, curse -> curse.id);
         report.checkMaterials();

@@ -12,7 +12,7 @@ import net.minecraft.world.level.block.WorkbenchTier;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.Enchantment;
-import net.minecraft.Potion;
+import net.minecraft.world.effect.MobEffect;
 import net.minecraft.Curse;
 import net.minecraft.Material;
 import net.minecraft.Block;
@@ -84,7 +84,7 @@ public final class Registries {
     public static final ResourceKey<Registry<BlockEntityType<?>>> BLOCK_ENTITY_TYPE =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("block_entity_type"));
 
-    public static final ResourceKey<Registry<Potion>> MOB_EFFECT =
+    public static final ResourceKey<Registry<MobEffect>> MOB_EFFECT =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("mob_effect"));
     public static final ResourceKey<Registry<net.minecraft.world.item.alchemy.Potion>> POTION =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("potion"));

@@ -27,8 +27,8 @@ abstract class EquipmentOverlay {
     @Unique private static void highway$effects(Minecraft mc, GuiIngame gui) {
         int right = 0, x = 0, y = 2;
         for (Object value : mc.thePlayer.getActivePotionEffects()) {
-            var effect = (PotionEffect)value;
-            if (!IClientMobEffectExtensions.isRegistered(effect)) continue;
+            var effect = (net.minecraft.world.effect.MobEffectInstance)value;
+            if (!effect.showIcon()) continue;
             var ext = IClientMobEffectExtensions.of(effect);
             if (!ext.isVisibleInGui(effect)) continue;
             if (right == 0) {

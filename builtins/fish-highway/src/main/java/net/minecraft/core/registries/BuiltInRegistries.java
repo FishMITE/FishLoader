@@ -18,7 +18,7 @@ import net.minecraft.Block;
 import net.minecraft.Item;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.level.material.Fluid;
-import net.minecraft.Potion;
+import net.minecraft.world.effect.MobEffect;
 import net.minecraft.Enchantment;
 import net.minecraft.Curse;
 import net.minecraft.Material;
@@ -214,14 +214,9 @@ public final class BuiltInRegistries {
 
     public static final Registry<net.minecraft.world.item.alchemy.Potion> POTION = new GameRegistry<>(Registries.POTION) {};
 
-    public static final Registry<Potion> MOB_EFFECT = new GameRegistry<>(Registries.MOB_EFFECT) {
-        @Override
-        protected int idForRegistration(Potion potion) {
-            int id = potion.getId();
-            if (id < 0 || id >= Potion.potionTypes.length || Potion.potionTypes[id] != potion) {
-                throw new IllegalArgumentException("Not the registered MITE potion in slot " + id);
-            }
-            return id;
+    public static final Registry<MobEffect> MOB_EFFECT = new GameRegistry<>(Registries.MOB_EFFECT) {
+        @Override protected int idForRegistration(MobEffect effect) {
+            return net.minecraft.world.effect.NativeMobEffect.bind(effect);
         }
     };
 

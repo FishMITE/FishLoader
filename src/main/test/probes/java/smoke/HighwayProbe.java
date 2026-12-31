@@ -142,7 +142,7 @@ public final class HighwayProbe {
                     || BuiltInRegistries.ITEM.getId(item) != 5000) {
                 throw new AssertionError("Incorrect custom item slot");
             }
-            var potion = Highway.registerMobEffect(Identifier.parse("probe:effect"), ProbePotion::new);
+            var potion = net.minecraft.core.Registry.register(BuiltInRegistries.MOB_EFFECT, Identifier.parse("probe:effect"), new ProbePotion());
             var enchantment = Highway.registerNativeEnchantment(Identifier.parse("probe:enchantment"), ProbeEnchantment::new);
             var curse = Highway.registerCurse(Identifier.parse("probe:curse"), id -> new net.minecraft.Curse(id, "probe.curse"));
             var material = Highway.registerMaterial(Identifier.parse("probe:alloy"), new net.minecraft.Material("probe.alloy").setDurability(12));
@@ -529,19 +529,19 @@ public final class HighwayProbe {
 
     private static void checkBuiltinEffects() {
         var swiftness = BuiltInRegistries.POTION.get(Identifier.parse("minecraft:swiftness")).orElseThrow();
-        if (swiftness.value().formula() != 8194 || BuiltInRegistries.POTION.containsKey(Identifier.parse("minecraft:speed")))
+        if (!swiftness.value().getEffects().getFirst().getEffect().equals(net.minecraft.world.effect.MobEffects.SPEED) || BuiltInRegistries.POTION.containsKey(Identifier.parse("minecraft:speed")))
             throw new AssertionError("Potion formulas and mob effects must have distinct keys");
         var effectNames = java.util.List.of("speed", "slowness", "haste", "mining_fatigue", "strength",
                 "instant_health", "instant_damage", "jump_boost", "nausea");
         for (int slot = 1; slot <= effectNames.size(); slot++) {
             var name = Identifier.withDefaultNamespace(effectNames.get(slot - 1));
-            if (BuiltInRegistries.MOB_EFFECT.getValueOrThrow(name) != Potion.potionTypes[slot])
+            if (BuiltInRegistries.MOB_EFFECT.getValueOrThrow(name) != BuiltInRegistries.MOB_EFFECT.byId(slot))
                 throw new AssertionError("Wrong mob effect slot for " + name);
         }
         var speed = BuiltInRegistries.MOB_EFFECT.getValueOrThrow(Identifier.parse("minecraft:speed"));
         var drink = BuiltInRegistries.CURSE.getValueOrThrow(Identifier.parse("mite:cannot_drink"));
         var iron = BuiltInRegistries.MATERIAL.getValueOrThrow(Identifier.parse("mite:iron"));
-        if (speed != Potion.moveSpeed || BuiltInRegistries.MOB_EFFECT.byId(speed.getId()) != speed
+        if (speed != net.minecraft.world.effect.MobEffects.SPEED.value() || BuiltInRegistries.MOB_EFFECT.byId(Potion.moveSpeed.id) != speed
                 || BuiltInRegistries.NATIVE_ENCHANTMENT.getValueOrThrow(Identifier.parse("minecraft:sharpness")) != Enchantment.sharpness
                 || drink != net.minecraft.Curse.cannot_drink || BuiltInRegistries.CURSE.byId(drink.id) != drink
                 || iron != net.minecraft.Material.iron
@@ -553,8 +553,8 @@ public final class HighwayProbe {
         }
     }
 
-    private static final class ProbePotion extends Potion {
-        private ProbePotion(int id) { super(id, false, 0x123456); setPotionName("potion.probe"); }
+    private static final class ProbePotion extends net.minecraft.world.effect.MobEffect {
+        private ProbePotion() { super(net.minecraft.world.effect.MobEffectCategory.BENEFICIAL, 0x123456); }
     }
 
     private static final class ProbeEnchantment extends Enchantment {

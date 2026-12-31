@@ -149,7 +149,8 @@ public final class RegistryLayout {
         for (String bucket : net.neoforged.neoforge.transfer.fluid.BucketResourceHandler.layout()) text(hash,bucket);
         fixedIds(hash, net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT);
         var potions = net.minecraft.core.registries.BuiltInRegistries.POTION;
-        names(hash, potions.keySet().stream().map(id -> id + "=" + potions.getValueOrThrow(id).formula()).sorted().toList());
+        names(hash, potions.keySet().stream().map(id -> id + "=" + potions.getValueOrThrow(id).name() + net.minecraft.world.effect.MobEffectInstance.CODEC.listOf()
+                .encodeStart(com.mojang.serialization.JsonOps.INSTANCE, potions.getValueOrThrow(id).getEffects()).getOrThrow()).sorted().toList());
         fixedIds(hash, net.minecraft.core.registries.BuiltInRegistries.NATIVE_ENCHANTMENT);
         fixedIds(hash, net.minecraft.core.registries.BuiltInRegistries.CURSE);
         names(hash, net.minecraft.core.registries.BuiltInRegistries.MATERIAL.keySet().stream().map(Object::toString).sorted().toList());

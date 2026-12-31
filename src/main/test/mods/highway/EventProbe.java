@@ -121,8 +121,8 @@ public final class EventProbe {
         var drops = new java.util.ArrayList<net.minecraft.ItemStack>();
         bus.post(new net.neoforged.neoforge.event.entity.player.ItemFishedEvent(null,null,rod,drops,1,1));
         if (drops.size() != 1 || rod.getAllEnchantments(BuiltInRegistries.NATIVE_ENCHANTMENT).getLevel(BuiltInRegistries.NATIVE_ENCHANTMENT.wrapAsHolder(treasure)) != 1) throw new AssertionError("Treasure");
-        var input = new net.minecraft.world.item.crafting.BrewingRecipe.Input(new net.minecraft.ItemStack(Item.potion,1,0),drops.getFirst());
-        var brew = resources.getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.BrewingRecipe.TYPE,input,null)
+        var input = new net.minecraft.world.item.crafting.BrewingInput(new net.minecraft.ItemStack(Item.potion,1,0),drops.getFirst());
+        var brew = resources.getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.BREWING,input,null)
                 .orElseThrow().value();
         var repair = bus.post(new net.neoforged.neoforge.event.AnvilUpdateEvent(null,rod.copy(),brew.assemble(input),
                 "",null,null,0,null));

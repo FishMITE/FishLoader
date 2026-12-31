@@ -15,8 +15,8 @@ public final class RecipePropertySetManager {
 
     public static void init() {
         var map = new LinkedHashMap<ResourceKey<RecipePropertySet>, RecipeManager.IngredientExtractor>();
-        map.put(BREWING_INPUT, r -> r instanceof BrewingRecipe b ? Optional.of(b.bottle()) : Optional.empty());
-        map.put(BREWING_REAGENTS, r -> r instanceof BrewingRecipe b ? Optional.of(b.ingredient()) : Optional.empty());
+        map.put(BREWING_INPUT, r -> r instanceof BrewingRecipe b ? Optional.of(b.getInput().ingredient()) : Optional.empty());
+        map.put(BREWING_REAGENTS, r -> r instanceof BrewingRecipe b ? Optional.of(b.getReagent().ingredient()) : Optional.empty());
         ModEvents.broadcast(() -> new RegisterRecipePropertiesEvent((key, extractor) -> {
             if (!key.isFor(Registries.RECIPE_PROPERTY_SET) || key.equals(FURNACE_INPUT)
                     || map.putIfAbsent(key, Objects.requireNonNull(extractor)) != null)

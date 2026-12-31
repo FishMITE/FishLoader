@@ -5,7 +5,6 @@ import net.minecraft.Enchantment;
 import net.minecraft.MapColor;
 import net.minecraft.Material;
 import net.minecraft.MaterialLiquid;
-import net.minecraft.Potion;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.Identifier;
 
@@ -14,6 +13,7 @@ import java.lang.reflect.Modifier;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -24,10 +24,6 @@ import static net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT;
 
 /** Bind the already-created R196 effect objects without changing their numeric slots. */
 final class VanillaEffectBindings {
-    private static final Set<String> VANILLA_EFFECTS = Set.of("move_speed", "move_slowdown", "dig_speed",
-            "dig_slowdown", "damage_boost", "heal", "harm", "jump", "confusion", "regeneration",
-            "resistance", "fire_resistance", "water_breathing", "invisibility", "blindness", "night_vision",
-            "hunger", "weakness", "poison", "wither");
     private static final Set<String> VANILLA_ENCHANTMENTS = Set.of("protection", "fire_protection",
             "feather_falling", "blast_protection", "projectile_protection", "respiration", "aqua_affinity",
             "thorns", "sharpness", "smite", "bane_of_arthropods", "knockback", "fire_aspect", "looting",
@@ -37,8 +33,12 @@ final class VanillaEffectBindings {
 
     static void bootstrap() {
         bindMaterials();
-        net.minecraft.world.item.alchemy.Potion.bootstrap();
-        bindArray(Potion.class, Potion.potionTypes, MOB_EFFECT, "mob_effect", VANILLA_EFFECTS);
+        net.minecraft.world.effect.MobEffects.bootstrap();
+        net.minecraft.world.item.alchemy.Potions.bootstrap();
+        // The three obfuscated R196 fields were previously written under mite: in saved components.
+        for (String path : List.of("health_boost", "absorption", "saturation")) {
+            MOB_EFFECT.addAlias(Identifier.fromNamespaceAndPath("mite", path), Identifier.withDefaultNamespace(path));
+        }
         bindArray(Enchantment.class, Enchantment.enchantmentsList, NATIVE_ENCHANTMENT, "enchantment", VANILLA_ENCHANTMENTS);
         bindArray(Curse.class, Curse.cursesList, CURSE, "curse", Set.of());
     }
@@ -68,28 +68,14 @@ final class VanillaEffectBindings {
             if (value == null || numericId(value) != id || !seen.add(value)) continue;
             String fieldName = fields.get(value);
             String rawName = canonicalField(fieldName);
-            if (rawName == null && value instanceof Potion potion) rawName = pathFromName(potion.getName(), "potion.");
             if (rawName == null && value instanceof Enchantment enchantment) rawName = pathFromName(enchantment.getName(), "enchantment.");
             if (rawName == null) rawName = fallbackPrefix + "_" + id;
             String namespace = vanillaNames.contains(rawName) ? "minecraft" : "mite";
-            if (value instanceof Potion) rawName = switch (rawName) {
-                case "move_speed" -> "speed";
-                case "move_slowdown" -> "slowness";
-                case "dig_speed" -> "haste";
-                case "dig_slowdown" -> "mining_fatigue";
-                case "damage_boost" -> "strength";
-                case "heal" -> "instant_health";
-                case "harm" -> "instant_damage";
-                case "jump" -> "jump_boost";
-                case "confusion" -> "nausea";
-                default -> rawName;
-            };
             Registry.register(registry, Identifier.fromNamespaceAndPath(namespace, rawName), value);
         }
     }
 
     private static int numericId(Object value) {
-        if (value instanceof Potion potion) return potion.getId();
         if (value instanceof Enchantment enchantment) return enchantment.effectId;
         return ((Curse) value).id;
     }

@@ -286,6 +286,7 @@ public record BuiltinExports(String module, boolean parent) {
                 "net.minecraft.data.loot.LootTableProvider", "net.minecraft.data.loot.LootTableSubProvider",
                 "net.minecraft.data.loot.BlockLootSubProvider", "net.minecraft.data.loot.EntityLootSubProvider",
                 "net.minecraft.data.recipes.SpecialRecipeBuilder", "net.minecraft.data.recipes.CustomCraftingRecipeBuilder",
+                "net.minecraft.data.recipes.BrewingRecipeBuilder",
                 "net.minecraft.data.recipes.RecipeBuilder", "net.minecraft.data.recipes.RecipeOutput",
                 "net.minecraft.data.recipes.ShapedRecipeBuilder", "net.minecraft.data.recipes.ShapelessRecipeBuilder",
                 "net.minecraft.data.recipes.RecipeProvider", "net.minecraft.data.recipes.RecipeCategory",

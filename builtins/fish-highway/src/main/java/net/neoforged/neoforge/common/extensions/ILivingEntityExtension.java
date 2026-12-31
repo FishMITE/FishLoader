@@ -2,12 +2,34 @@ package net.neoforged.neoforge.common.extensions;
 
 import net.minecraft.*;
 import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.effect.*;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.level.material.*;
 import net.minecraft.world.entity.ai.Brain;
 import java.util.*;
 
 public interface ILivingEntityExtension {
+    default MobEffectInstance getEffect(Holder<MobEffect> effect) {
+        return (MobEffectInstance) self().getActivePotionEffect(BuiltInRegistries.MOB_EFFECT.getId(effect.value()));
+    }
+    default boolean hasEffect(Holder<MobEffect> effect) { return getEffect(effect) != null; }
+    @SuppressWarnings("unchecked")
+    default Collection<MobEffectInstance> getActiveEffects() { return self().getActivePotionEffects(); }
+    default boolean canBeAffected(MobEffectInstance instance) {
+        return self().isPotionApplicable(instance) && instance.getEffect().value().canAffectEntity(instance, self());
+    }
+    default boolean addEffect(MobEffectInstance instance) { return addEffect(instance, null); }
+    boolean addEffect(MobEffectInstance instance, Entity source);
+    default float getEffectBlendFactor(Holder<MobEffect> effect, float partialTicks) {
+        var instance = getEffect(effect);
+        return instance == null ? 0 : instance.getBlendFactor(self(), partialTicks);
+    }
+    void forceAddEffect(MobEffectInstance instance, Entity source);
+    MobEffectInstance removeEffectNoUpdate(Holder<MobEffect> effect);
+    boolean removeEffect(Holder<MobEffect> effect);
+    boolean removeAllEffects();
+
     /** Query without constructing a brain. */
     default java.util.Optional<Brain<?>> getBrainIfPresent() { return java.util.Optional.empty(); }
 

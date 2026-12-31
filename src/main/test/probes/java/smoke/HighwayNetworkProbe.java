@@ -428,8 +428,8 @@ public final class HighwayNetworkProbe {
                 var peer = new ArrayList<>(signatures);
                 peer.removeAll(optional);
                 check(hello.accepts(peer), "Optional MITE maps required");
-                peer.set(1, sig.replace("/20/", "/19/"));
-                check(sig.startsWith("fish-highway/20/") && !hello.accepts(peer), "Protocol version");
+                peer.set(1, sig.replace("/21/", "/20/"));
+                check(sig.startsWith("fish-highway/21/") && !hello.accepts(peer), "Protocol version");
                 peer.set(1, sig + "0");
                 check(!hello.accepts(peer), "Malformed handshake");
                 peer.remove(1);
@@ -597,13 +597,13 @@ public final class HighwayNetworkProbe {
                 RegistryLayout.local().write(new DataOutputStream(layout));
                 byte[] bad = layout.toByteArray();
                 check(bad.length == RegistryLayout.local().size(), "Layout size");
-                // Protocol 20 uses a big-endian magic followed by the raw 32-byte handshake digest.
+                // Protocol 21 uses a big-endian magic followed by the raw 32-byte handshake digest.
                 var oldHeader = new ByteArrayOutputStream();
                 var legacy = new DataOutputStream(oldHeader);
-                legacy.writeInt(0x46485714);
+                legacy.writeInt(0x46485715);
                 String signature = RegistryHandshake.of(Packet.class).signature();
                 legacy.write(java.util.HexFormat.of().parseHex(signature.substring(signature.lastIndexOf('/') + 1)));
-                check(java.util.Arrays.equals(oldHeader.toByteArray(), java.util.Arrays.copyOf(bad, 36)), "Protocol 20 header");
+                check(java.util.Arrays.equals(oldHeader.toByteArray(), java.util.Arrays.copyOf(bad, 36)), "Protocol 21 header");
                 for (int length : new int[]{0, 3, 4, 35, bad.length - 1}) {
                     reject(java.util.Arrays.copyOf(bad, length));
                 }

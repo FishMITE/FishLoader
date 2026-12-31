@@ -60,7 +60,6 @@ import net.minecraft.CompressedStreamTools;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.TileEntity;
 import net.minecraft.World;
-import net.minecraft.Potion;
 import net.minecraft.Enchantment;
 import net.minecraft.EnumRarity;
 import net.minecraft.CreativeTabs;
@@ -814,7 +813,7 @@ public final class HighwayMod implements ModInitializer {
         var components = DeferredRegister.createDataComponents("example");
         var entities = DeferredRegister.createEntities("example");
         var tiles = DeferredRegister.createBlockEntities("example");
-        var potions = DeferredRegister.createMobEffects("example");
+        var potions = DeferredRegister.create(Registries.MOB_EFFECT, "example");
         var enchants = DeferredRegister.createNativeEnchantments("example");
         var level = components.<Integer>registerComponentType("deferred_level", b -> b.persistent(Codec.INT));
         var firstBuild = new java.util.concurrent.atomic.AtomicBoolean(true);
@@ -864,7 +863,7 @@ public final class HighwayMod implements ModInitializer {
                 net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.STRUCTURE_MODIFIER_SERIALIZERS, "example");
         structureSerializers.register("whole_structure", () -> WholeStructure.CODEC);
         structureSerializers.register(bus);
-        var potion = potions.registerMobEffect("new_potion", SamplePotion::new);
+        var potion = potions.register("new_potion", SamplePotion::new);
         var treasure = enchants.registerNativeEnchantment("treasure", Treasure::new);
         var salt = items.registerSimpleItem("salt_crystal", p -> p.texture(Identifier.parse("example:shared")));
         var tabs = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, "example");
@@ -1010,7 +1009,7 @@ public final class HighwayMod implements ModInitializer {
                     || rock.asItem() != rockItem.get() || rockItem.get().getBlock() != rock.get()
                     || Highway.getEntityType(DeferredShot.class).orElseThrow() != shot.get()
                     || Highway.getBlockEntityType(ore.get()).orElseThrow() != tile.get()
-                    || Potion.potionTypes[potion.get().getId()] != potion.get()
+                    || net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT.getId(potion.get()) < 24
                     || Enchantment.enchantmentsList[enchant.get().effectId] != enchant.get()
                     || net.minecraft.core.registries.BuiltInRegistries.MATERIAL.getValueOrThrow(Identifier.parse("example:titanium")) != titanium.get()
                     || titanium.get().getDamageVsEntity() != 7.0f
@@ -1028,8 +1027,8 @@ public final class HighwayMod implements ModInitializer {
         });
     }
 
-    private static final class SamplePotion extends Potion {
-        private SamplePotion(int ignoredId) { super(ignoredId, false, 0x123456); setPotionName("potion.example.sample"); }
+    private static final class SamplePotion extends net.minecraft.world.effect.MobEffect {
+        private SamplePotion() { super(net.minecraft.world.effect.MobEffectCategory.BENEFICIAL, 0x123456); }
     }
 
     private static final class RiverRod extends Item implements net.minecraft.IDamageableItem {
@@ -1171,13 +1170,12 @@ public final class HighwayMod implements ModInitializer {
         if (!reference.isBound() || reference != BLOCK.get(numericKey).orElseThrow()
                 || !itemReference.isBound() || itemReference != ITEM.get(numericKey).orElseThrow())
             throw new AssertionError("Registration replaced the block holder");
-        int requestedPotionId = 250;
-        var samplePotion = Highway.registerMobEffect(Identifier.parse("example:sample"), ignored -> new SamplePotion(requestedPotionId));
+        var samplePotion = net.minecraft.core.Registry.register(net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT, Identifier.parse("example:sample"), new SamplePotion());
         int requestedEnchantmentId = 1;
         var sampleEnchantment = Highway.registerNativeEnchantment(Identifier.parse("example:sample"), ignored -> new SampleEnchantment(requestedEnchantmentId));
         int requestedCurseId = 1;
         var sampleCurse = Highway.registerCurse(Identifier.parse("example:sample"), ignored -> new net.minecraft.Curse(requestedCurseId, "example.sample"));
-        if (samplePotion.getId() == requestedPotionId || sampleEnchantment.effectId == requestedEnchantmentId
+        if (sampleEnchantment.effectId == requestedEnchantmentId
                 || sampleCurse.id == requestedCurseId
                 || net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT.getResourceKeyOrThrow(samplePotion).identifier()
                 .equals(Identifier.parse("example:sample")) == false
@@ -1471,8 +1469,8 @@ public final class HighwayMod implements ModInitializer {
 
     private static void verifyConsumables(Item chip) {
         var potionStack = new ItemStack(Item.potion);
-        var effect = new net.minecraft.world.item.component.StatusEffect(
-                net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT.getKey(Potion.potionTypes[1]), 100, 1, false, true, true);
+        var effect = new net.minecraft.world.effect.MobEffectInstance(
+                net.minecraft.world.effect.MobEffects.SPEED, 100, 1, false, true, true);
         potionStack.set(DataComponents.POTION_CONTENTS, new net.minecraft.world.item.component.PotionContents(
                 java.util.Optional.empty(), java.util.Optional.of(0x456789), java.util.List.of(effect), java.util.Optional.empty()));
         if (Item.potion.getEffects(potionStack).size() != 1 || Item.potion.getColorFromItemStack(potionStack, 0) != 0x456789)

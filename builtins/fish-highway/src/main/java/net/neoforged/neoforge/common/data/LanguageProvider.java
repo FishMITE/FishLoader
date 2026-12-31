@@ -90,6 +90,14 @@ public abstract class LanguageProvider implements DataProvider {
         add(key.getDescriptionId(), name);
     }
 
+    public void addEffect(Supplier<? extends net.minecraft.world.effect.MobEffect> key, String name) {
+        add(key.get(), name);
+    }
+
+    public void add(net.minecraft.world.effect.MobEffect effect, String name) {
+        add(effect.getDescriptionId(), name);
+    }
+
     public void addTag(Supplier<? extends TagKey<?>> key, String name) {
         add(key.get(), name);
     }

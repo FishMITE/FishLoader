@@ -11,6 +11,7 @@ import net.minecraft.GuiContainer;
 import net.minecraft.GuiContainerCreative;
 import net.minecraft.InventoryEffectRenderer;
 import net.minecraft.PotionEffect;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.extensions.common.IClientMobEffectExtensions;
 import net.neoforged.neoforge.common.NeoForge;
@@ -30,7 +31,7 @@ public abstract class CreativeEffectsMixin extends GuiContainer {
 
     @Unique private boolean highway$customLabel;
     @Unique private ScreenEvent.RenderInventoryMobEffects highway$layout;
-    @Unique private Collection<PotionEffect> highway$effects;
+    @Unique private Collection<MobEffectInstance> highway$effects;
 
     @WrapMethod(method = "drawScreen")
     private void highway$frame(int x, int y, float tick, Operation<Void> draw) {
@@ -51,7 +52,7 @@ public abstract class CreativeEffectsMixin extends GuiContainer {
 
     @WrapOperation(method = "initGui", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/EntityClientPlayerMP;getActivePotionEffects()Ljava/util/Collection;"))
-    private Collection<PotionEffect> highway$initialEffects(EntityClientPlayerMP player, Operation<Collection<PotionEffect>> get) {
+    private Collection<MobEffectInstance> highway$initialEffects(EntityClientPlayerMP player, Operation<Collection<MobEffectInstance>> get) {
         return get.call(player).stream()
                 .filter(effect -> IClientMobEffectExtensions.of(effect).isVisibleInInventory(effect)).toList();
     }
@@ -59,7 +60,7 @@ public abstract class CreativeEffectsMixin extends GuiContainer {
     // R196 queries once for spacing and again to draw. Both need the same filtered snapshot.
     @WrapOperation(method = "displayDebuffEffects", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/EntityClientPlayerMP;getActivePotionEffects()Ljava/util/Collection;"), require = 2)
-    private Collection<PotionEffect> highway$visible(EntityClientPlayerMP player, Operation<Collection<PotionEffect>> get) {
+    private Collection<MobEffectInstance> highway$visible(EntityClientPlayerMP player, Operation<Collection<MobEffectInstance>> get) {
         if (highway$effects == null) {
             highway$effects = get.call(player).stream()
                     .filter(effect -> IClientMobEffectExtensions.of(effect).isVisibleInInventory(effect)).toList();
@@ -134,8 +135,9 @@ public abstract class CreativeEffectsMixin extends GuiContainer {
             @com.llamalad7.mixinextras.sugar.Local(index = 8) PotionEffect effect,
             @com.llamalad7.mixinextras.sugar.Local(index = 1) int x,
             @com.llamalad7.mixinextras.sugar.Local(index = 2) int y) {
-        var ext = IClientMobEffectExtensions.of(effect);
-        highway$customLabel = !highway$layout.isCompact() && ext.extractInventoryText(effect, this, x + 28, y + 6, 100, -1);
-        return !ext.extractInventoryIcon(effect, this, x + 6, y + 7, 18, 18, -1) && original.call(potion);
+        var instance = (MobEffectInstance)effect;
+        var ext = IClientMobEffectExtensions.of(instance);
+        highway$customLabel = !highway$layout.isCompact() && ext.extractInventoryText(instance, this, x + 28, y + 6, 100, -1);
+        return instance.showIcon() && !ext.extractInventoryIcon(instance, this, x + 6, y + 7, 18, 18, -1) && original.call(potion);
     }
 }

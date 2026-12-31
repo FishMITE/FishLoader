@@ -66,6 +66,10 @@ public abstract class WorldEvents implements PoiManager.Access {
 
     @Inject(method="onEntityRemoved", at=@At("RETURN"))
     private void fish$leave(Entity entity, CallbackInfo ci) {
+        if (entity instanceof EntityLivingBase living && (Object)this instanceof WorldServer level) {
+            var extension = (net.neoforged.neoforge.common.extensions.ILivingEntityExtension)living;
+            for (var effect : java.util.List.copyOf(extension.getActiveEffects())) effect.onMobRemoved(level, living);
+        }
         if (entity instanceof EntityLiving mob && (Object)this instanceof WorldServer world) {
             var runtime = ((BrainAccess) mob).highway$peekBrainRuntime();
             if (runtime != null) runtime.detach(world, mob);

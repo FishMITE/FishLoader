@@ -2,6 +2,8 @@
 
 世界的环境属性、时间轴、镜头插值及 R196 消费范围见[环境属性](ENVIRONMENT_ATTRIBUTES.md)。
 
+状态效果的注册、实体生命周期、存档、同步与酿造边界见 [状态效果使用方式与审计](MOB_EFFECT_AUDIT.md)。
+
 开发环境和运行时都给游戏类注入 `net.neoforged.neoforge.common.extensions` 下的接口。Mod 在方块或物品子类上覆写行为，调用者通过世界中的实际状态或堆栈查询。
 
 | 对象 | 扩展 | 游戏调用点 |

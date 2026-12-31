@@ -4,7 +4,6 @@ import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceRelo
 
 import net.minecraft.*;
 import net.minecraft.world.item.crafting.*;
-import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
 
 public record BrewingBatch(ItemStack[] outputs, int time, String[] keys) {
     public NBTTagCompound signature(ItemStack[] inputs) {
@@ -32,9 +31,9 @@ public record BrewingBatch(ItemStack[] outputs, int time, String[] keys) {
         if (stack == null) return false;
         if (manager == null) return RecipePropertySet.current(catalyst ? RecipePropertySet.BREWING_REAGENTS
                 : RecipePropertySet.BREWING_INPUT).test(stack);
-        for (var holder : manager.getAllRecipesFor(BrewingRecipe.TYPE)) {
+        for (var holder : manager.getAllRecipesFor(RecipeType.BREWING)) {
             var recipe = holder.value();
-            if (catalyst ? recipe.ingredient().test(stack) : recipe.accepts(stack)) return true;
+            if (catalyst ? recipe.getReagent().test(stack) : recipe.getInput().test(stack)) return true;
         }
         return false;
     }
@@ -42,29 +41,25 @@ public record BrewingBatch(ItemStack[] outputs, int time, String[] keys) {
     public static BrewingBatch plan(RecipeManager manager, ItemStack[] slots, World world) {
         if (manager == null || slots[3] == null || slots[3].stackSize <= 0) return null;
         String[] keys = new String[3];
-        BrewingRecipe first = null;
         ItemStack[] out = null;
         for (int i = 0; i < 3; i++) {
-            if (slots[i] == null) continue;
-            var input = new BrewingRecipe.Input(slots[i],slots[3]);
-            var match = manager.getRecipeFor(BrewingRecipe.TYPE,input,world);
+            if (slots[i] == null || slots[i].stackSize != 1) continue;
+            var input = new BrewingInput(slots[i],slots[3]);
+            var match = manager.getRecipeFor(RecipeType.BREWING,input,world);
             if (match.isEmpty()) continue;
             var recipe = match.get().value();
-            if (first == null) {
-                first = recipe;
+            if (out == null) {
                 out = copy(slots);
-                if (recipe.remainder().isPresent()) {
+                var remainder = recipe.remainingItem(input, 1);
+                if (remainder != null) {
                     if (slots[3].stackSize != 1) return null;
-                    out[3] = new ItemStack(ITEM.getValueOrThrow(recipe.remainder().get()));
+                    out[3] = remainder;
                 } else if (--out[3].stackSize == 0) out[3] = null;
             }
-            if (recipe.time() == first.time() && recipe.remainder().equals(first.remainder()))
-            {
-                keys[i] = match.get().id().toString();
-                out[i] = recipe.assemble(input);
-            }
+            keys[i] = match.get().id().toString();
+            out[i] = recipe.assemble(input);
         }
-        return first == null ? null : new BrewingBatch(out,first.time(),keys);
+        return out == null ? null : new BrewingBatch(out, 400, keys);
     }
 
     public static ItemStack[] copy(ItemStack[] slots) {

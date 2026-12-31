@@ -40,7 +40,8 @@ public record MobEffectsPredicate(Map<Identifier, MobEffectInstancePredicate> ef
             if (!p.amplifier.matches(effect.getAmplifier())) return false;
             if (!p.duration.matches(effect.getDuration())) return false;
             if (p.ambient.isPresent() && p.ambient.get() != effect.getIsAmbient()) return false;
-            return true;
+            boolean visible = !(effect instanceof net.minecraft.world.effect.MobEffectInstance instance) || instance.isVisible();
+            return p.visible.isEmpty() || p.visible.get() == visible;
         }
 
         static boolean matches(MobEffectsPredicate p, Entity entity) {
@@ -48,7 +49,7 @@ public record MobEffectsPredicate(Map<Identifier, MobEffectInstancePredicate> ef
             for (var entry : p.effectMap.entrySet()) {
                 var potion = BuiltInRegistries.MOB_EFFECT.getValue(entry.getKey());
                 if (potion == null) return false;
-                var inst = living.getActivePotionEffect(potion);
+                var inst = living.getActivePotionEffect(BuiltInRegistries.MOB_EFFECT.getId(potion));
                 if (!entry.getValue().matches(inst)) return false;
             }
             return true;

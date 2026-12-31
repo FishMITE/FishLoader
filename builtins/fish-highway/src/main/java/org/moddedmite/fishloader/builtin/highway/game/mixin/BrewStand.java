@@ -142,7 +142,7 @@ public abstract class BrewStand implements org.moddedmite.fishloader.builtin.hig
     private int highway$input(ItemStack stack) {
         if (stack.getItem() == Item.potion) {
             var contents = stack.get(net.minecraft.core.component.DataComponents.POTION_CONTENTS);
-            if (contents == null || contents.potion().isEmpty()) return -1;
+            if (contents == null || (contents.potion().isEmpty() && !contents.isBase(stack.getItemSubtype())) || contents.brewingValue(stack.getItemSubtype()) < 0) return -1;
         }
         return stack.itemID;
     }

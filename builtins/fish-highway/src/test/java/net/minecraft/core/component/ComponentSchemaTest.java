@@ -64,12 +64,6 @@ class ComponentSchemaTest {
     }
 
     @Test void specialItems() {
-        var effect = roundTrip(PotionContents.CODEC, """
-                {"custom_effects":[{"id":"minecraft:speed","duration":-1,"show_particles":false}]}
-                """).customEffects().getFirst();
-        assertFalse(effect.showIcon());
-        assertEquals(-1, effect.duration());
-        reject(PotionContents.CODEC, "{\"potion\":8194}");
         roundTrip(MapDecorations.CODEC, "{\"home\":{\"type\":\"minecraft:frame\",\"x\":1,\"z\":2,\"rotation\":45}}");
         roundTrip(Fireworks.CODEC, "{\"flight_duration\":255}");
         reject(Fireworks.CODEC, "{\"flight_duration\":256}");

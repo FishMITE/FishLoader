@@ -13,8 +13,7 @@ public abstract class BrewProgress implements BrewingBatch.Menu {
     @Unique private final java.util.BitSet fish$catalysts = new java.util.BitSet();
     @Unique private Object fish$recipes;
     @Shadow private TileEntityBrewingStand tileBrewingStand;
-    @Unique private int fish$total = -1, fish$remaining = -1, fish$bottle;
-    @Unique private final java.util.Map<Integer,java.util.Set<Integer>> fish$values = new java.util.HashMap<>();
+    @Unique private int fish$total = -1, fish$remaining = -1;
 
     public int getBrewingDuration() { return fish$total; }
     public int getBrewingRemaining() { return fish$remaining; }
@@ -25,8 +24,7 @@ public abstract class BrewProgress implements BrewingBatch.Menu {
         // Only project item identities. Subtype, component and tag predicates are enforced on the server.
         if (!menu.world.isRemote) return BrewingBatch.accepts(stack,catalyst);
         if (catalyst) return fish$catalysts.get(stack.itemID);
-        var values = fish$values.get(stack.itemID);
-        return fish$bottles.get(stack.itemID) && (values == null || values.contains(stack.getItemSubtype()));
+        return fish$bottles.get(stack.itemID);
     }
 
     @Inject(method="detectAndSendChanges",at=@At("RETURN"))
@@ -40,23 +38,14 @@ public abstract class BrewProgress implements BrewingBatch.Menu {
         var recipes = HighwayResourceReload.currentRecipes();
         if (recipes == fish$recipes) return;
         fish$recipes = recipes;
-        fish$values.clear();
         fish$bottles.clear();
         fish$catalysts.clear();
-        if (recipes != null) for (var holder : recipes.getAllRecipesFor(net.minecraft.world.item.crafting.BrewingRecipe.TYPE)) {
-            holder.value().bottle().items().forEach(h -> {
-                int id = h.value().itemID;
-                fish$bottles.set(id);
-                fish$values.computeIfAbsent(id,k -> new java.util.HashSet<>()).add(holder.value().subtype());
-            });
-            holder.value().ingredient().items().forEach(h -> fish$catalysts.set(h.value().itemID));
+        if (recipes != null) for (var holder : recipes.getAllRecipesFor(net.minecraft.world.item.crafting.RecipeType.BREWING)) {
+            holder.value().getInput().ingredient().items().forEach(h -> fish$bottles.set(h.value().itemID));
+            holder.value().getReagent().ingredient().items().forEach(h -> fish$catalysts.set(h.value().itemID));
         }
         player.sendProgressBarUpdate(menu,1,0);
-        fish$bottles.stream().forEach(id -> {
-            player.sendProgressBarUpdate(menu,2,id);
-            var values = fish$values.get(id);
-            if (!values.contains(-1)) for (int value : values) player.sendProgressBarUpdate(menu,6,value);
-        });
+        fish$bottles.stream().forEach(id -> player.sendProgressBarUpdate(menu,2,id));
         fish$catalysts.stream().forEach(id -> player.sendProgressBarUpdate(menu,3,id));
     }
 
@@ -64,9 +53,7 @@ public abstract class BrewProgress implements BrewingBatch.Menu {
     private void fish$receive(int key,int value,CallbackInfo ci) {
         if (key == 4) fish$total = value;
         if (key == 5) fish$remaining = value;
-        if (key == 2) fish$bottle = value & 65535;
-        if (key == 6) fish$values.computeIfAbsent(fish$bottle,k -> new java.util.HashSet<>()).add(value);
-        if (key == 1) { fish$values.clear(); fish$bottles.clear(); fish$catalysts.clear(); }
+        if (key == 1) { fish$bottles.clear(); fish$catalysts.clear(); }
         if (key == 2 || key == 3) (key == 2 ? fish$bottles : fish$catalysts).set(value & 65535);
     }
 

@@ -147,3 +147,6 @@ fish.config.up=Up
 fish.config.down=Down
 fish.config.back=Back
 fish.config.resetGroup=Reset group
+
+effect.minecraft.levitation=Levitation
+effect.minecraft.slow_falling=Slow Falling

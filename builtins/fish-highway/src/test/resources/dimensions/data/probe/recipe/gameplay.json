@@ -1,8 +1,15 @@
 {
-  "type": "fish:brewing",
-  "bottle": "minecraft:potion",
-  "subtype": 0,
-  "ingredient": "minecraft:stick",
-  "result": "minecraft:iron_ingot",
-  "time": 2
+  "type": "minecraft:brewing",
+  "input": {
+    "item": "minecraft:potion",
+    "potion_contents": {
+      "potions": "minecraft:water"
+    }
+  },
+  "reagent": {
+    "item": "minecraft:stick"
+  },
+  "output": {
+    "id": "minecraft:iron_ingot"
+  }
 }

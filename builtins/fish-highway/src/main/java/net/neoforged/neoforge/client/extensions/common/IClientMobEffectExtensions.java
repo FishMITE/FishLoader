@@ -1,24 +1,20 @@
 package net.neoforged.neoforge.client.extensions.common;
 
-import net.minecraft.Potion;
-import net.minecraft.PotionEffect;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectInstance;
 
 public interface IClientMobEffectExtensions {
-    static IClientMobEffectExtensions of(PotionEffect instance) { return of(Potion.potionTypes[instance.getPotionID()]); }
-    static IClientMobEffectExtensions of(Potion value) { return RegisterClientExtensionsEvent.MOBEFFECTS.get(value); }
+    static IClientMobEffectExtensions of(MobEffectInstance instance) { return of(instance.getEffect().value()); }
+    static IClientMobEffectExtensions of(MobEffect value) { return RegisterClientExtensionsEvent.MOBEFFECTS.get(value); }
 
-    default boolean isVisibleInInventory(PotionEffect instance) { return true; }
+    default boolean isVisibleInInventory(MobEffectInstance instance) { return true; }
 
-    default boolean extractInventoryIcon(PotionEffect effect, net.minecraft.GuiContainer screen,
+    default boolean extractInventoryIcon(MobEffectInstance effect, net.minecraft.GuiContainer screen,
             int x, int y, int width, int height, int color) { return false; }
-    default boolean extractInventoryText(PotionEffect effect, net.minecraft.GuiContainer screen,
+    default boolean extractInventoryText(MobEffectInstance effect, net.minecraft.GuiContainer screen,
             int x, int y, int width, int color) { return false; }
 
-    /** Only effects with registered extensions participate in the R196 HUD strip. */
-    default boolean isVisibleInGui(PotionEffect instance) { return true; }
-    default boolean extractHudIcon(PotionEffect instance, net.minecraft.GuiIngame gui, int x, int y,
+    default boolean isVisibleInGui(MobEffectInstance instance) { return true; }
+    default boolean extractHudIcon(MobEffectInstance instance, net.minecraft.GuiIngame gui, int x, int y,
             int width, int height, int color) { return false; }
-    static boolean isRegistered(PotionEffect instance) {
-        return RegisterClientExtensionsEvent.MOBEFFECTS.contains(Potion.potionTypes[instance.getPotionID()]);
-    }
 }

@@ -199,7 +199,11 @@ public abstract class LivingEvents {
         fish$hit.setNewDamage(result.getAmountOfHealthLost());
         var post = new LivingDamageEvent.Post(self, fish$hit);
         if (result.entityLostHealth()) ((net.neoforged.neoforge.common.extensions.ILivingEntityExtension)self).onDamageTaken(fish$hit);
-        if (!self.worldObj.isRemote && result.entityLostHealth()) EnchantmentHooks.afterHit(self, damage);
+        if (self.worldObj instanceof WorldServer level && result.entityLostHealth()) {
+            for (var effect : java.util.List.copyOf(((net.neoforged.neoforge.common.extensions.ILivingEntityExtension)self).getActiveEffects()))
+                effect.onMobHurt(level, self, damage.getSource(), result.getAmountOfHealthLost());
+            EnchantmentHooks.afterHit(self, damage);
+        }
         EVENT_BUS.post(post);
     }
 

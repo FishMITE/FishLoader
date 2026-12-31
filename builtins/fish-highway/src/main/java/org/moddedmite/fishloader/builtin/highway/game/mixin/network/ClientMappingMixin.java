@@ -31,6 +31,20 @@ import java.util.List;
 
 @Mixin(NetClientHandler.class)
 public abstract class ClientMappingMixin implements AdvancementSync.Connection, SessionData.Provider {
+    // A server update is authoritative even when the new amplifier or duration is smaller.
+    @Redirect(method = "handleEntityEffect", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/EntityLivingBase;addPotionEffect(Lnet/minecraft/PotionEffect;)V"))
+    private void highway$effect(EntityLivingBase living, PotionEffect ignored, Packet41EntityEffect packet) {
+        var update = ((net.minecraft.network.protocol.game.ClientboundUpdateMobEffectPacket.Access)packet).highway$update();
+        var instance = update.instance();
+        ((net.neoforged.neoforge.common.extensions.ILivingEntityExtension)living).forceAddEffect(instance, null);
+        if (!update.shouldBlend()) instance.skipBlending();
+    }
+
+    @ModifyArg(method = "handleRemoveEntityEffect", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/EntityLivingBase;removePotionEffectClient(I)V"), index = 0)
+    private int highway$removeEffect(int slot) { return slot & 255; }
+
     @Unique private final ClientAttachmentFile highway$session = new ClientAttachmentFile();
     public SessionData getSessionData() { return highway$session.get(); }
 
