@@ -1,7 +1,11 @@
 {
-  "type": "ore",
-  "state": "minecraft:gold_block",
-  "target": "minecraft:stone",
-  "air": "minecraft:air",
-  "size": 6
+  "type": "minecraft:ore",
+  "targets": [
+    {
+      "target": {"predicate_type": "minecraft:block_match", "block": "minecraft:stone"},
+      "state": "minecraft:gold_block"
+    }
+  ],
+  "size": 6,
+  "discard_chance_on_air_exposure": 0.0
 }

@@ -32,6 +32,9 @@ public final class MiteDataComponents {
     public static final DataComponentType<Integer> FURNACE_FUEL = DataComponents.integer(0, Byte.MAX_VALUE);
     public static final DataComponentType<Integer> MINIMUM_HEAT = DataComponents.integer(1, Byte.MAX_VALUE);
     public static final DataComponentType<Integer> SMELTING_TICKS = DataComponents.integer(1, Short.MAX_VALUE);
+    public static final DataComponentType<Float> MELEE_DAMAGE_BONUS = DataComponentType.<Float>builder()
+            .persistent(Codec.floatRange(-Float.MAX_VALUE, Float.MAX_VALUE))
+            .networkSynchronized(ByteBufCodecs.INT.map(Float::intBitsToFloat, Float::floatToIntBits)).build();
     public static final DataComponentType<Float> CRAFTING_DIFFICULTY = difficulty();
     public static final DataComponentType<Float> COMPONENT_DIFFICULTY = difficulty();
 
@@ -44,8 +47,8 @@ public final class MiteDataComponents {
         if (map.has(MATERIAL)) key(map.get(MATERIAL));
         if (map.getOrDefault(HARVEST_LEVEL, 0) < 0 || map.getOrDefault(HARVEST_REQUIREMENTS, 0) < 0
                 || map.getOrDefault(CRAFTING_SKILL, 0) < 0 || map.getOrDefault(REPAIR_SKILL, 0) < 0
-                || map.getOrDefault(REPAIR_AMOUNT, 0) < 0 || map.getOrDefault(DataComponents.COOKING_FUEL, 0) < 0)
-            throw new IllegalArgumentException("Negative tool, skill, repair or fuel value");
+                || map.getOrDefault(REPAIR_AMOUNT, 0) < 0)
+            throw new IllegalArgumentException("Negative tool, skill or repair value");
         int heat = map.getOrDefault(FURNACE_FUEL, 0);
         int minimum = map.getOrDefault(MINIMUM_HEAT, 1);
         int ticks = map.getOrDefault(SMELTING_TICKS, 1);
@@ -58,6 +61,8 @@ public final class MiteDataComponents {
     }
 
     public static final DataComponentType<Unit> ARTIFACT = DataComponents.flag();
+    public static final DataComponentType<Identifier> SPAWN_EGG_ENTITY = DataComponentType.<Identifier>builder()
+            .persistent(Identifier.CODEC).networkSynchronized(Identifier.STREAM_CODEC).build();
     public static final DataComponentType<Integer> SUBTYPE = DataComponents.integer(0, Short.MAX_VALUE);
     public static final DataComponentType<EnumQuality> QUALITY = DataComponentType.<EnumQuality>builder()
             .persistent(Codec.STRING.comapFlatMap(name -> {
@@ -67,6 +72,7 @@ public final class MiteDataComponents {
             .networkSynchronized(ByteBufCodecs.stringUtf8(32).map(EnumQuality::valueOf, EnumQuality::name)).build();
 
     static void definitions(java.util.function.BiConsumer<String, DataComponentType<?>> define) {
+        define.accept("mite:melee_damage_bonus", MELEE_DAMAGE_BONUS);
         define.accept("mite:nutrition", NUTRITION);
         define.accept("mite:material", MATERIAL);
         define.accept("mite:harvest_level", HARVEST_LEVEL);
@@ -81,6 +87,7 @@ public final class MiteDataComponents {
         define.accept("mite:component_difficulty", COMPONENT_DIFFICULTY);
         define.accept("mite:quality", QUALITY);
         define.accept("mite:artifact", ARTIFACT);
+        define.accept("mite:spawn_egg_entity", SPAWN_EGG_ENTITY);
         define.accept("mite:subtype", SUBTYPE);
     }
 }

@@ -18,13 +18,13 @@ import java.util.Map;
 import java.util.Set;
 
 import static net.minecraft.core.registries.BuiltInRegistries.CURSE;
-import static net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT;
+import static net.minecraft.core.registries.BuiltInRegistries.NATIVE_ENCHANTMENT;
 import static net.minecraft.core.registries.BuiltInRegistries.MATERIAL;
-import static net.minecraft.core.registries.BuiltInRegistries.POTION;
+import static net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT;
 
 /** Bind the already-created R196 effect objects without changing their numeric slots. */
 final class VanillaEffectBindings {
-    private static final Set<String> VANILLA_POTIONS = Set.of("move_speed", "move_slowdown", "dig_speed",
+    private static final Set<String> VANILLA_EFFECTS = Set.of("move_speed", "move_slowdown", "dig_speed",
             "dig_slowdown", "damage_boost", "heal", "harm", "jump", "confusion", "regeneration",
             "resistance", "fire_resistance", "water_breathing", "invisibility", "blindness", "night_vision",
             "hunger", "weakness", "poison", "wither");
@@ -37,8 +37,9 @@ final class VanillaEffectBindings {
 
     static void bootstrap() {
         bindMaterials();
-        bindArray(Potion.class, Potion.potionTypes, POTION, "potion", VANILLA_POTIONS);
-        bindArray(Enchantment.class, Enchantment.enchantmentsList, ENCHANTMENT, "enchantment", VANILLA_ENCHANTMENTS);
+        net.minecraft.world.item.alchemy.Potion.bootstrap();
+        bindArray(Potion.class, Potion.potionTypes, MOB_EFFECT, "mob_effect", VANILLA_EFFECTS);
+        bindArray(Enchantment.class, Enchantment.enchantmentsList, NATIVE_ENCHANTMENT, "enchantment", VANILLA_ENCHANTMENTS);
         bindArray(Curse.class, Curse.cursesList, CURSE, "curse", Set.of());
     }
 
@@ -71,8 +72,19 @@ final class VanillaEffectBindings {
             if (rawName == null && value instanceof Enchantment enchantment) rawName = pathFromName(enchantment.getName(), "enchantment.");
             if (rawName == null) rawName = fallbackPrefix + "_" + id;
             String namespace = vanillaNames.contains(rawName) ? "minecraft" : "mite";
-            T canonical = value;
-            Registry.register(registry, Identifier.fromNamespaceAndPath(namespace, rawName), canonical);
+            if (value instanceof Potion) rawName = switch (rawName) {
+                case "move_speed" -> "speed";
+                case "move_slowdown" -> "slowness";
+                case "dig_speed" -> "haste";
+                case "dig_slowdown" -> "mining_fatigue";
+                case "damage_boost" -> "strength";
+                case "heal" -> "instant_health";
+                case "harm" -> "instant_damage";
+                case "jump" -> "jump_boost";
+                case "confusion" -> "nausea";
+                default -> rawName;
+            };
+            Registry.register(registry, Identifier.fromNamespaceAndPath(namespace, rawName), value);
         }
     }
 

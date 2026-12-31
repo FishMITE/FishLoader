@@ -21,8 +21,8 @@ public record FluidState(Fluid getType, int metadata) implements net.minecraft.c
     }
     private int level(IBlockAccess world,BlockPos pos) {
         var neighbor=read(world,pos);
-        if (neighbor.is(getType)) return neighbor.getAmount();
-        if (neighbor.isEmpty() && read(world,pos.below()).is(getType)) return -1;
+        if (neighbor.getType.isSame(getType)) return neighbor.getAmount();
+        if (neighbor.isEmpty() && read(world,pos.below()).getType.isSame(getType)) return -1;
         return getAmount();
     }
 
@@ -36,7 +36,7 @@ public record FluidState(Fluid getType, int metadata) implements net.minecraft.c
     public int getAmount() { return isEmpty() ? 0 : isFalling() ? 8 : 8-metadata; }
     public float getOwnHeight() { return getAmount()/9f; }
     public float getHeight(IBlockAccess world, BlockPos pos) {
-        return !isEmpty() && read(world,pos.above()).is(getType) ? 1 : getOwnHeight();
+        return !isEmpty() && read(world,pos.above()).getType.isSame(getType) ? 1 : getOwnHeight();
     }
     public static FluidState of(Block block, int meta) {
         if (block instanceof LiquidBlock liquid) return liquid.fluid.state(meta);
@@ -51,8 +51,8 @@ public record FluidState(Fluid getType, int metadata) implements net.minecraft.c
     }
     public BlockState createLegacyBlock() {
         if (isEmpty()) return BlockState.AIR;
-        if (is(Fluids.WATER)) return BlockState.of(Block.waterMoving,metadata);
-        if (is(Fluids.LAVA)) return BlockState.of(Block.lavaMoving,metadata);
+        if (getType.isSame(Fluids.WATER)) return BlockState.of(Block.waterMoving,metadata);
+        if (getType.isSame(Fluids.LAVA)) return BlockState.of(Block.lavaMoving,metadata);
         if (getType instanceof FlowingFluid f) return BlockState.of(f.block(),metadata);
         throw new IllegalStateException("Storage-only fluid");
     }

@@ -28,6 +28,10 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.core.particles.ParticleType;
 
 public final class Registries {
+    public static final ResourceKey<Registry<net.minecraft.world.item.component.CookingFuel.Constant<Integer>>> CONTEXT_INT_PROVIDER =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("context_int_provider"));
+    public static final ResourceKey<Registry<net.minecraft.world.item.component.CookingFuel.Constant<Float>>> CONTEXT_FLOAT_PROVIDER =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("context_float_provider"));
     public static final ResourceKey<Registry<net.minecraft.world.level.biome.Biome>> BIOME =
             ResourceKey.createRegistryKey(Identifier.parse("worldgen/biome"));
     public static final ResourceKey<Registry<net.minecraft.world.level.dimension.DimensionType>> DIMENSION_TYPE =
@@ -44,8 +48,8 @@ public final class Registries {
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("world_clock"));
     public static final ResourceKey<Registry<net.minecraft.world.entity.ai.village.poi.PoiType>> POINT_OF_INTEREST_TYPE =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("point_of_interest_type"));
-    public static final ResourceKey<Registry<EnchantmentDefinition>> ENCHANTMENT_DEFINITION =
-            ResourceKey.createRegistryKey(Identifier.parse("fish:enchantment"));
+    public static final ResourceKey<Registry<EnchantmentDefinition>> ENCHANTMENT =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("enchantment"));
     public static final ResourceKey<Registry<DataComponentType<?>>> ENCHANTMENT_EFFECT_COMPONENT_TYPE =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("enchantment_effect_component_type"));
     public static final ResourceKey<Registry<MapCodec<? extends LevelBasedValue>>> ENCHANTMENT_LEVEL_BASED_VALUE_TYPE =
@@ -56,8 +60,6 @@ public final class Registries {
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("enchantment_entity_effect_type"));
     public static final ResourceKey<Registry<MapCodec<? extends EnchantmentLocationBasedEffect>>> ENCHANTMENT_LOCATION_BASED_EFFECT_TYPE =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("enchantment_location_based_effect_type"));
-    public static final ResourceKey<Registry<MapCodec<? extends EnchantmentCondition>>> ENCHANTMENT_CONDITION_TYPE =
-            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("enchantment_condition_type"));
     public static final ResourceKey<Registry<MapCodec<? extends EnchantmentProvider>>> ENCHANTMENT_PROVIDER_TYPE =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("enchantment_provider_type"));
     public static final ResourceKey<Registry<net.minecraft.world.entity.schedule.Activity>> ACTIVITY =
@@ -82,10 +84,12 @@ public final class Registries {
     public static final ResourceKey<Registry<BlockEntityType<?>>> BLOCK_ENTITY_TYPE =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("block_entity_type"));
 
-    public static final ResourceKey<Registry<Potion>> POTION =
+    public static final ResourceKey<Registry<Potion>> MOB_EFFECT =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("mob_effect"));
+    public static final ResourceKey<Registry<net.minecraft.world.item.alchemy.Potion>> POTION =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("potion"));
-    public static final ResourceKey<Registry<Enchantment>> ENCHANTMENT =
-            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("enchantment"));
+    public static final ResourceKey<Registry<Enchantment>> NATIVE_ENCHANTMENT =
+            ResourceKey.createRegistryKey(Identifier.parse("mite:native_enchantment"));
     public static final ResourceKey<Registry<Curse>> CURSE =
             ResourceKey.createRegistryKey(Identifier.parse("mite:curse"));
 

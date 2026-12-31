@@ -27,7 +27,7 @@ public final class TeleportCommand {
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         var node = dispatcher.register(Commands.literal("teleport")
-                .requires(Commands.hasPermission(Commands.LEVEL_DEV))
+                .requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
                 .then(Commands.argument("location", Vec3Argument.vec3())
                         .executes(ctx -> teleportToPos(
                                 ctx.getSource(),
@@ -83,7 +83,7 @@ public final class TeleportCommand {
                                         EntityArgument.getEntity(ctx, "destination")
                                 )))));
         dispatcher.register(Commands.literal("tp")
-                .requires(Commands.hasPermission(Commands.LEVEL_DEV))
+                .requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
                 .redirect(node));
     }
 
@@ -178,7 +178,7 @@ public final class TeleportCommand {
             if (entity instanceof ServerPlayer player) {
                 if (targetLevel.provider instanceof Dimensions.Provider || player.worldObj.provider instanceof Dimensions.Provider) {
                     var task = PlayerTravel.teleportCommand(player,targetLevel,new PlayerTravel.Position(x,y,z),
-                            () -> Commands.hasPermission(Commands.LEVEL_DEV).test(source));
+                            () -> Commands.hasPermission(Commands.LEVEL_OWNERS).test(source));
                     if (task.result().isEmpty()) {
                         source.sendSuccess(
                                 () -> ChatMessageComponent.createFromTranslationWithSubstitutions(

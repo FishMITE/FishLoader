@@ -71,10 +71,22 @@ class BuiltinDataAlignmentTest {
         for (var entry : DamageTypes.builtins().entrySet()) {
             var id = entry.getKey().identifier();
             var json = readJson(id.getNamespace() + "/damage_type/" + id.getPath() + ".json");
-            var decoded = DamageType.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
-            assertEquals(entry.getValue(), decoded.messageId(), "Mismatch for " + id);
+            var decoded = DamageType.DIRECT_CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+            for (String field : List.of("scaling", "exhaustion", "effects", "death_message_type"))
+                assertTrue(json.has(field), id + " missing " + field);
+            assertEquals(decoded, DamageType.DIRECT_CODEC.parse(JsonOps.INSTANCE,
+                    DamageType.DIRECT_CODEC.encodeStart(JsonOps.INSTANCE, decoded).getOrThrow()).getOrThrow());
+            assertEquals(entry.getValue(), decoded.msgId(), "Mismatch for " + id);
+        }
+        var minimal = JsonParser.parseString("{\"message_id\":\"example\"}");
+        assertEquals(new DamageType("example", 0), DamageType.DIRECT_CODEC.parse(JsonOps.INSTANCE, minimal).getOrThrow());
+        for (String field : List.of("scaling", "effects", "death_message_type")) {
+            var invalid = minimal.deepCopy().getAsJsonObject();
+            invalid.addProperty(field, "invalid");
+            assertTrue(DamageType.DIRECT_CODEC.parse(JsonOps.INSTANCE, invalid).error().isPresent());
         }
         for (String tag : List.of(
+                "c/tags/block/ores/copper.json", "c/tags/item/ingots/copper.json", "c/tags/item/ores/copper.json",
                 "minecraft/tags/damage_type/is_fire.json",
                 "minecraft/tags/damage_type/is_projectile.json",
                 "minecraft/tags/damage_type/is_explosion.json",

@@ -45,7 +45,7 @@ public final class EffectCommands {
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("effect")
-                .requires(Commands.hasPermission(Commands.LEVEL_DEV))
+                .requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
                 .then(Commands.literal("clear")
                         .executes(ctx -> clearEffects(ctx.getSource(), Collections.singleton(ctx.getSource().getEntityOrException())))
                         .then(Commands.argument("targets", EntityArgument.entities())

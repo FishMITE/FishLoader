@@ -32,7 +32,7 @@ public final class PredicateCodecs {
                     for (var entry : map.entries().toList()) {
                         var key = ops.getStringValue(entry.getFirst()).result();
                         if (key.isEmpty() || !names.contains(key.get()))
-                            return DataResult.error(() -> "Unexpected predicate field " + entry.getFirst());
+                            return DataResult.error(() -> "Unexpected field " + entry.getFirst());
                     }
                     return codec.decode(ops, map).map(value -> Pair.of(value, input));
                 });

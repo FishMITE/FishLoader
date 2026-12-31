@@ -17,7 +17,7 @@ public final class KillCommand {
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("kill")
-                .requires(Commands.hasPermission(Commands.LEVEL_DEV))
+                .requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
                 .executes(ctx -> kill(ctx.getSource(), Collections.singleton(ctx.getSource().getEntityOrException())))
                 .then(Commands.argument("targets", EntityArgument.entities())
                         .executes(ctx -> kill(ctx.getSource(), EntityArgument.getEntities(ctx, "targets")))));

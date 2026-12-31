@@ -1,25 +1,27 @@
 package net.minecraft.world.item.component;
 
 import com.mojang.serialization.Codec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.core.component.predicates.PredicateCodecs;
 import java.util.*;
 import net.minecraft.resources.Identifier;
 
-public record UseCooldown(int ticks, Optional<Identifier> cooldownGroup) {
-    public static final Codec<UseCooldown> CODEC = RecordCodecBuilder.create(i -> i.group(
-            Codec.intRange(1, Integer.MAX_VALUE).fieldOf("ticks").forGetter(UseCooldown::ticks),
+public record UseCooldown(float seconds, Optional<Identifier> cooldownGroup) {
+    public static final Codec<UseCooldown> CODEC = PredicateCodecs.record(i -> i.group(
+            Codec.floatRange(Float.MIN_VALUE, Float.MAX_VALUE).fieldOf("seconds").forGetter(UseCooldown::seconds),
             Identifier.CODEC.optionalFieldOf("cooldown_group").forGetter(UseCooldown::cooldownGroup)
     ).apply(i, UseCooldown::new));
 
     public UseCooldown {
-        if (ticks < 1) throw new IllegalArgumentException("Cooldown must be positive");
+        if (seconds <= 0 || !Float.isFinite(seconds)) throw new IllegalArgumentException("Cooldown must be positive");
         Objects.requireNonNull(cooldownGroup);
     }
-    public UseCooldown(int ticks) { this(ticks, Optional.empty()); }
+    public UseCooldown(float seconds) { this(seconds, Optional.empty()); }
+
+    public int ticks() { return (int)(seconds * 20); }
 
     public void apply(net.minecraft.ItemStack stack, net.minecraft.EntityPlayer player) {
         var tracker = net.minecraft.world.item.ItemCooldowns.of(player);
         tracker.addCooldown(cooldownGroup.orElseGet(() ->
-                net.minecraft.core.registries.BuiltInRegistries.ITEM.getResourceKeyOrThrow(stack.getItem()).identifier()), ticks);
+                net.minecraft.core.registries.BuiltInRegistries.ITEM.getResourceKeyOrThrow(stack.getItem()).identifier()), ticks());
     }
 }

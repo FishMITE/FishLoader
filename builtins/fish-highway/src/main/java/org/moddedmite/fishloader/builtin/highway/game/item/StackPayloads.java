@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.item;
 
+import net.minecraft.network.chat.Component;
 import net.minecraft.*;
 import net.minecraft.core.component.*;
 import net.minecraft.world.item.component.CustomData;
@@ -11,7 +12,7 @@ public final class StackPayloads {
     private StackPayloads() {}
 
     private static final Map<String, DataComponentType<CustomData>> COMPOUNDS = Map.of(
-            "EntityTag", ENTITY_DATA, "BlockEntityTag", BLOCK_ENTITY_DATA, BlockItemState.TAG, BLOCK_STATE);
+            "EntityTag", ENTITY_DATA, "BlockEntityTag", BLOCK_ENTITY_DATA);
     private static final List<DataComponentType<?>> TYPES = List.of(LORE, DYED_COLOR, PROFILE, FIREWORKS,
             FIREWORK_EXPLOSION, ENTITY_DATA, BLOCK_ENTITY_DATA, BLOCK_STATE, POTION_CONTENTS,
             MAP_DECORATIONS, WRITABLE_BOOK_CONTENT, WRITTEN_BOOK_CONTENT);
@@ -23,27 +24,49 @@ public final class StackPayloads {
             result.set(DYED_COLOR, root.getCompoundTag("display").getInteger("color") & 0xffffff);
         if (root.hasKey("display") && root.getCompoundTag("display").hasKey("Lore")) {
             var list = root.getCompoundTag("display").getTagList("Lore");
-            var lines = new ArrayList<String>();
+            var lines = new ArrayList<Component>();
             for (int i = 0; i < list.tagCount(); i++)
-                if (list.tagAt(i) instanceof NBTTagString line) lines.add(line.data);
+                if (list.tagAt(i) instanceof NBTTagString line) lines.add(Component.literal(line.data));
             result.set(LORE, new ItemLore(lines));
         }
         if (root.hasKey("SkullOwner")) result.set(PROFILE, root.getString("SkullOwner"));
         COMPOUNDS.forEach((key, type) -> {
             if (root.getTag(key) instanceof NBTTagCompound tag) result.set(type, CustomData.of(tag));
         });
+        if (root.getTag(BlockItemState.TAG) instanceof NBTTagCompound state) {
+            var properties = new LinkedHashMap<String, String>();
+            for (Object value : state.getCompoundTag("Properties").getTags()) {
+                if (!(value instanceof NBTTagString text)) throw new IllegalArgumentException("Invalid item property");
+                properties.put(text.getName(), text.data);
+            }
+            result.set(BLOCK_STATE, new net.minecraft.world.item.component.BlockItemStateProperties(properties));
+        }
         SpecialItems.read(root, result, potionSubtype);
         return result.build();
     }
 
+    // Native tags contain only display strings. An unrelated NBT edit must not erase styles or filtered text.
+    private static boolean unchanged(DataComponentType<?> type, DataComponentMap current, DataComponentMap nativeValues) {
+        if (Objects.equals(current.get(type), nativeValues.get(type))) return true;
+        if (!current.has(type) || !nativeValues.has(type)) return false;
+        if (type == LORE) return current.get(LORE).lines().stream().map(Component::getString).toList()
+                .equals(nativeValues.get(LORE).lines().stream().map(Component::getString).toList());
+        if (type == WRITABLE_BOOK_CONTENT || type == WRITTEN_BOOK_CONTENT) {
+            var projected = new NBTTagCompound();
+            SpecialItems.write(projected, DataComponentMap.builder().set(current.getTyped(type)).build(), -1);
+            return Objects.equals(read(projected, -1).get(type), nativeValues.get(type));
+        }
+        return false;
+    }
+
     public static boolean changed(DataComponentMap current, DataComponentMap nativeValues) {
-        for (var type : TYPES) if (!Objects.equals(current.get(type), nativeValues.get(type))) return true;
+        for (var type : TYPES) if (!unchanged(type, current, nativeValues)) return true;
         return false;
     }
 
     public static void importInto(DataComponentPatch.Builder patch, DataComponentMap current, DataComponentMap nativeValues) {
         for (var type : TYPES) {
-            if (Objects.equals(current.get(type), nativeValues.get(type))) continue;
+            if (unchanged(type, current, nativeValues)) continue;
             var entry = nativeValues.getTyped(type);
             if (entry == null) patch.remove(type);
             else patch.set(entry);
@@ -61,14 +84,15 @@ public final class StackPayloads {
         COMPOUNDS.forEach((key, type) -> {
             if (root.getTag(key) instanceof NBTTagCompound) root.removeTag(key);
         });
+        root.removeTag(BlockItemState.TAG);
         SpecialItems.strip(root);
     }
 
-    public static void write(NBTTagCompound root, DataComponentMap map, int potionSubtype) {
+    public static void write(NBTTagCompound root, DataComponentMap map, int potionSubtype, Item item) {
         if (map.has(LORE)) {
             var display = root.getCompoundTag("display");
             var list = new NBTTagList("Lore");
-            for (String line : map.get(LORE).lines()) list.appendTag(new NBTTagString("", line));
+            for (var line : map.get(LORE).lines()) list.appendTag(new NBTTagString("", line.getString()));
             display.setTag("Lore", list);
             root.setCompoundTag("display", display);
         }
@@ -81,6 +105,15 @@ public final class StackPayloads {
         COMPOUNDS.forEach((key, type) -> {
             if (map.has(type)) root.setCompoundTag(key, map.get(type).copyTag());
         });
+        if (map.has(BLOCK_STATE)) {
+            var state = new NBTTagCompound();
+            if (item instanceof ItemBlock form)
+                state.setString("Name", net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(form.getBlock()).toString());
+            var properties = new NBTTagCompound();
+            map.get(BLOCK_STATE).properties().forEach(properties::setString);
+            state.setCompoundTag("Properties", properties);
+            root.setCompoundTag(BlockItemState.TAG, state);
+        }
         SpecialItems.write(root, map, potionSubtype);
     }
 

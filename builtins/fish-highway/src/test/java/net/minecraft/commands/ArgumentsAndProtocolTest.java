@@ -92,7 +92,7 @@ class ArgumentsAndProtocolTest {
                 yaw,
                 pitch,
                 null,
-                PermissionSet.of(PermissionLevel.fromVanillaLevel(opLevel)),
+                PermissionSet.of(PermissionLevel.byId(opLevel)),
                 "Tester",
                 null,
                 null,
@@ -305,7 +305,7 @@ class ArgumentsAndProtocolTest {
         assertEquals("mite:mithril_ore", capturedTagOrRes.get().asPrintable());
 
         // Suggestions for #tag
-        SuggestionContext sugCtx = suggestionContext(PermissionSet.of(PermissionLevel.DEV), registries, null);
+        SuggestionContext sugCtx = suggestionContext(PermissionSet.of(PermissionLevel.OWNERS), registries, null);
         Suggestions tagSuggestions = commands.suggestionBox().parse("ore #", sugCtx).computeSuggestions().join();
         assertEquals(List.of("#mite:metals"), tagSuggestions.getList().stream().map(Suggestion::getText).toList());
 
@@ -343,7 +343,7 @@ class ArgumentsAndProtocolTest {
         });
 
         // 1. Serialize filtered command tree for an OP player and transfer via chunked Packet250CustomPayload
-        SuggestionContext opServerCtx = suggestionContext(PermissionSet.of(PermissionLevel.DEV), registries, null);
+        SuggestionContext opServerCtx = suggestionContext(PermissionSet.of(PermissionLevel.OWNERS), registries, null);
         ClientboundCommandsPacket treePacket = serverCommands.suggestionBox().toPacket(opServerCtx);
         List<Packet250CustomPayload> frames = CommandPayloadCodec.encodeCommandTree(treePacket);
         assertFalse(frames.isEmpty());

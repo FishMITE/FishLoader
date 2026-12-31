@@ -156,7 +156,7 @@ public final class CombatHooks {
 | 阶段 | R196 对应机制 |
 | --- | --- |
 | `INVULNERABILITY` | 无敌期内更强攻击扣除的上次伤害 |
-| `INNATE_RESISTANCE` | 实体天生防御 |
+| `INNATE_RESISTANCE` | R196 独立结算的天生防御，保留该项以支持单独调整 |
 | `ARMOR` | 装备本身的防御 |
 | `ENCHANTMENTS` | 含附魔防御与普通护甲防御的差额 |
 | `MOB_EFFECTS` | 药水效果提供的防御 |
@@ -171,3 +171,7 @@ R196 合并计算防御，再扣除穿透。FishHighway 将穿透优先分配给
 ## 玩家追踪实体
 
 `PlayerEvent.StartTracking` 在服务端将实体的初始数据发给观察者后触发。`PlayerEvent.StopTracking` 覆盖离开追踪范围、移除观察者和销毁追踪条目。重复检查同一追踪关系不会重复发事件。用 `getEntity()` 获取观察者 `ServerPlayer`，用 `getTarget()` 获取被追踪的实体。扩展高度世界仍需先确认客户端已接收对应区块。
+
+## 伤害类型数据
+
+`DamageType.DIRECT_CODEC` 读取定义，`DamageType.CODEC` 读取注册表引用。仅提供 `message_id` 时，`exhaustion` 默认为 0，`scaling` 默认为 `when_caused_by_living_non_player`，`effects` 默认为 `hurt`，`death_message_type` 默认为 `default`。内置定义显式填写这些字段。MITE 专有伤害沿用 0.3 的消耗值。R196 的难度、音效和死亡消息仍由宿主处理。`in_fire` 和 `lava` 保留在 `bypasses_armor`，与 R196 的 `isUnblockable()` 一致。

@@ -45,11 +45,11 @@ public final class DatapackBuiltinEntriesProvider implements DataProvider {
         map.put(Registries.RECIPE, () -> Recipe.DIRECT_CODEC);
         map.put(Registries.WORLD_CLOCK, () -> WorldClock.DIRECT_CODEC);
         map.put(Registries.TIMELINE, () -> Timeline.DIRECT_CODEC);
-        map.put(Registries.DAMAGE_TYPE, () -> DamageType.CODEC);
+        map.put(Registries.DAMAGE_TYPE, () -> DamageType.DIRECT_CODEC);
         map.put(NeoForgeRegistries.Keys.BIOME_MODIFIERS, () -> BiomeModifier.DIRECT_CODEC);
         map.put(NeoForgeRegistries.Keys.STRUCTURE_MODIFIERS, () -> StructureModifier.DIRECT_CODEC);
         // Lazy so headless datagen never loads R196 EnumRarity unless enchantment definitions are actually used.
-        map.put(Registries.ENCHANTMENT_DEFINITION, () -> EnchantmentDefinition.CODEC);
+        map.put(Registries.ENCHANTMENT, () -> EnchantmentDefinition.CODEC);
         return Collections.unmodifiableMap(map);
     }
 
@@ -92,7 +92,7 @@ public final class DatapackBuiltinEntriesProvider implements DataProvider {
     }
 
     public DatapackBuiltinEntriesProvider addEnchantments() {
-        return add(Registries.ENCHANTMENT_DEFINITION, EnchantmentDefinition.CODEC);
+        return add(Registries.ENCHANTMENT, EnchantmentDefinition.CODEC);
     }
 
     public DatapackBuiltinEntriesProvider addBuiltinRegistries() {
@@ -104,7 +104,7 @@ public final class DatapackBuiltinEntriesProvider implements DataProvider {
         addIfAbsent(Registries.RECIPE, Recipe.DIRECT_CODEC);
         addIfAbsent(Registries.WORLD_CLOCK, WorldClock.DIRECT_CODEC);
         addIfAbsent(Registries.TIMELINE, Timeline.DIRECT_CODEC);
-        addIfAbsent(Registries.DAMAGE_TYPE, DamageType.CODEC);
+        addIfAbsent(Registries.DAMAGE_TYPE, DamageType.DIRECT_CODEC);
         addIfAbsent(NeoForgeRegistries.Keys.BIOME_MODIFIERS, BiomeModifier.DIRECT_CODEC);
         addIfAbsent(NeoForgeRegistries.Keys.STRUCTURE_MODIFIERS, StructureModifier.DIRECT_CODEC);
         return this;
@@ -131,8 +131,8 @@ public final class DatapackBuiltinEntriesProvider implements DataProvider {
     public CompletableFuture<?> run(CachedOutput sink) {
         return lookup.thenCompose(provider -> {
             // Auto-add lazy enchantment definitions if present in lookup and not explicitly added.
-            if (!entries.containsKey(Registries.ENCHANTMENT_DEFINITION)
-                    && provider.lookup(Registries.ENCHANTMENT_DEFINITION).isPresent()) {
+            if (!entries.containsKey(Registries.ENCHANTMENT)
+                    && provider.lookup(Registries.ENCHANTMENT).isPresent()) {
                 addEnchantments();
             }
             for (var key : conditions.keySet()) {
@@ -266,13 +266,15 @@ public final class DatapackBuiltinEntriesProvider implements DataProvider {
 
     private static void dimension(CachedOutput sink, Identifier owner, JsonObject stem) {
         reference(sink, owner, "$.type", "dimension_type", stem.get("type"));
-        if (stem.has("structure_sets")) {
-            int idx = 0;
-            for (var set : stem.getAsJsonArray("structure_sets"))
-                reference(sink, owner, "$.structure_sets[" + (idx++) + "]", "worldgen/structure_set", set);
-        }
         var generator = stem.getAsJsonObject("generator");
         String genType = Identifier.parse(generator.get("type").getAsString()).toString();
+        if (genType.equals("minecraft:flat")) {
+            var settings = generator.getAsJsonObject("settings");
+            if (settings.has("biome")) reference(sink, owner, "$.generator.settings.biome", "worldgen/biome", settings.get("biome"));
+            if (settings.has("structure_overrides")) for (var set : settings.getAsJsonArray("structure_overrides"))
+                reference(sink, owner, "$.generator.settings.structure_overrides", "worldgen/structure_set", set);
+            return;
+        }
         if (!genType.equals("minecraft:noise")) return;
         reference(sink, owner, "$.generator.settings", "worldgen/noise_settings", generator.get("settings"));
         var source = generator.getAsJsonObject("biome_source");

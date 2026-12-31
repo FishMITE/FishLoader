@@ -41,8 +41,8 @@ class TagsCommandTest {
         });
         var root = commands.getDispatcher().getRoot().getChild("neoforge");
         assertNotNull(root.getChild("other"));
-        assertFalse(root.getChild("tags").canUse(source(PermissionLevel.EVERYONE)));
-        var op = source(PermissionLevel.DEV);
+        assertFalse(root.getChild("tags").canUse(source(PermissionLevel.ALL)));
+        var op = source(PermissionLevel.OWNERS);
         assertTrue(root.getChild("tags").canUse(op));
         var context = new ServerPlayerSuggestionContext(op, registries);
         java.util.function.Function<String, List<String>> suggest = suffix ->

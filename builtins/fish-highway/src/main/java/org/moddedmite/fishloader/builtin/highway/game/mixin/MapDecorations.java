@@ -24,7 +24,12 @@ abstract class MapDecorations {
         var previous = playersVisibleOnMap;
         playersVisibleOnMap = new LinkedHashMap(previous);
         try {
-            data.decorations().forEach((id, marker) -> func_82567_a(marker.type(), player.worldObj,
+            data.decorations().forEach((id, marker) -> func_82567_a(switch (marker.type().getPath()) {
+                case "player" -> 0;
+                case "frame" -> 1;
+                case "blue_marker" -> 3;
+                default -> 2;
+            }, player.worldObj,
                     "highway:marker/" + id, marker.x(), marker.z(), marker.rotation()));
             return original.call(stack, world, player);
         } finally {

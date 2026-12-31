@@ -41,6 +41,8 @@ public record FluidTemperature(int kelvin) {
 
     static void buildClientDefaults(BiConsumer<ResourceKey<Fluid>, FluidTemperature> appender) {
         appender.accept(ResourceKey.create(Registries.FLUID, Identifier.withDefaultNamespace("water")), new FluidTemperature(WATER_TEMPERATURE));
+        appender.accept(ResourceKey.create(Registries.FLUID, Identifier.withDefaultNamespace("flowing_water")), new FluidTemperature(WATER_TEMPERATURE));
         appender.accept(ResourceKey.create(Registries.FLUID, Identifier.withDefaultNamespace("lava")), new FluidTemperature(LAVA_TEMPERATURE));
+        appender.accept(ResourceKey.create(Registries.FLUID, Identifier.withDefaultNamespace("flowing_lava")), new FluidTemperature(LAVA_TEMPERATURE));
     }
 }

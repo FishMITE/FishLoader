@@ -7,7 +7,7 @@ import net.minecraft.world.level.levelgen.WorldgenRandom;
 public interface StructurePlacement {
     boolean isStructureChunk(long seed, int x, int z);
 
-    static StructurePlacement origin() { return (seed,x,z) -> x == 0 && z == 0; }
+    static StructurePlacement dimensionOrigin() { return (seed,x,z) -> x == 0 && z == 0; }
 
     static StructurePlacement randomSpread(int spacing, int separation, int salt, boolean triangular) {
         if (spacing <= separation || separation < 0 || spacing > 4096) throw new IllegalArgumentException("Spacing");

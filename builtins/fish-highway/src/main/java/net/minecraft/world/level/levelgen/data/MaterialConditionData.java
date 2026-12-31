@@ -32,7 +32,6 @@ public sealed interface MaterialConditionData {
         }
     }
     record Steep() implements MaterialConditionData {}
-    record Dry() implements MaterialConditionData {}
     record Hole() implements MaterialConditionData {}
     record AbovePreliminarySurface() implements MaterialConditionData {}
     record Not(MaterialConditionData invert) implements MaterialConditionData {
@@ -85,7 +84,6 @@ public sealed interface MaterialConditionData {
                     yield new Biome(ids);
                 }
                 case "minecraft:steep" -> new Steep();
-                case "fish:dry" -> new Dry();
                 case "minecraft:hole" -> new Hole();
                 case "minecraft:above_preliminary_surface" -> new AbovePreliminarySurface();
                 case "minecraft:not" -> new Not(decode(o.get("invert"), depth + 1).getOrThrow(IllegalArgumentException::new));
@@ -135,7 +133,6 @@ public sealed interface MaterialConditionData {
                     yield o;
                 }
                 case Steep ignored -> typed("minecraft:steep");
-                case Dry ignored -> typed("fish:dry");
                 case Hole ignored -> typed("minecraft:hole");
                 case AbovePreliminarySurface ignored -> typed("minecraft:above_preliminary_surface");
                 case Not n -> {
@@ -195,7 +192,6 @@ public sealed interface MaterialConditionData {
     }
     static Biome isBiome(Identifier... biomes) { return new Biome(List.of(biomes)); }
     static Steep steep() { return new Steep(); }
-    static Dry dry() { return new Dry(); }
     static Hole hole() { return new Hole(); }
     static AbovePreliminarySurface abovePreliminarySurface() { return new AbovePreliminarySurface(); }
     static Not not(MaterialConditionData invert) { return new Not(invert); }

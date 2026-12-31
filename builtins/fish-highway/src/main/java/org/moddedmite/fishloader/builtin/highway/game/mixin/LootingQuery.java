@@ -17,6 +17,6 @@ public abstract class LootingQuery {
         if (context == null || context.source() != (Object)this || context.victim().worldObj.isRemote) return;
         var event = new EnchantedEntityLootEvent(context.victim(),context.source(),ci.getReturnValueI());
         LootingContext.run(null,() -> EVENT_BUS.post(event));
-        ci.setReturnValue(Math.max(0,Math.min(32767,event.getEnchantmentLevel())));
+        ci.setReturnValue(Math.max(0,Math.min(255,event.getEnchantmentLevel())));
     }
 }

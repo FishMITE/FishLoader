@@ -71,65 +71,48 @@ class MitePermissionsTest {
 
     @Test
     void permissionLevelsOrderAndVanillaMappingWork() {
-        assertTrue(PermissionLevel.EVERYONE.isEqualOrHigherThan(PermissionLevel.EVERYONE));
-        assertFalse(PermissionLevel.EVERYONE.isEqualOrHigherThan(PermissionLevel.SERVER));
-        assertTrue(PermissionLevel.SERVER.isEqualOrHigherThan(PermissionLevel.EVERYONE));
-        assertTrue(PermissionLevel.SERVER.isEqualOrHigherThan(PermissionLevel.SERVER));
-        assertFalse(PermissionLevel.SERVER.isEqualOrHigherThan(PermissionLevel.DEV));
-        assertTrue(PermissionLevel.DEV.isEqualOrHigherThan(PermissionLevel.EVERYONE));
-        assertTrue(PermissionLevel.DEV.isEqualOrHigherThan(PermissionLevel.SERVER));
-        assertTrue(PermissionLevel.DEV.isEqualOrHigherThan(PermissionLevel.DEV));
-
-        // 26.4 numeric mapping: 0 -> EVERYONE, 1/3/4 -> SERVER, 2 -> DEV
-        assertEquals(PermissionLevel.EVERYONE, PermissionLevel.fromVanillaLevel(0));
-        assertEquals(PermissionLevel.SERVER, PermissionLevel.fromVanillaLevel(1));
-        assertEquals(PermissionLevel.DEV, PermissionLevel.fromVanillaLevel(2));
-        assertEquals(PermissionLevel.SERVER, PermissionLevel.fromVanillaLevel(3));
-        assertEquals(PermissionLevel.SERVER, PermissionLevel.fromVanillaLevel(4));
-
-        // CODEC round-trip + vanilla alias decoding
-        for (PermissionLevel level : PermissionLevel.values()) {
-            JsonElement encoded = PermissionLevel.CODEC.encodeStart(JsonOps.INSTANCE, level).getOrThrow();
-            assertEquals(level.getSerializedName(), encoded.getAsString());
-            assertEquals(level, PermissionLevel.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow());
+        assertTrue(PermissionLevel.ALL.isEqualOrHigherThan(PermissionLevel.ALL));
+        for (var level : PermissionLevel.values()) {
+            int id = level.ordinal();
+            assertEquals(level, PermissionLevel.byId(id));
+            assertEquals(level, PermissionLevel.INT_CODEC.parse(JsonOps.INSTANCE, new JsonPrimitive(id)).getOrThrow());
+            assertEquals(level, PermissionLevel.CODEC.parse(JsonOps.INSTANCE,
+                    new JsonPrimitive(level.name().toLowerCase(java.util.Locale.ROOT))).getOrThrow());
+            for (var required : PermissionLevel.values()) {
+                assertEquals(id >= required.ordinal(), level.isEqualOrHigherThan(required));
+                assertEquals(id >= required.ordinal(), PermissionSet.of(level).hasPermission(Permissions.forLevel(required)));
+            }
         }
-        assertEquals(PermissionLevel.EVERYONE, PermissionLevel.CODEC.parse(JsonOps.INSTANCE, new JsonPrimitive("all")).getOrThrow());
-        assertEquals(PermissionLevel.SERVER, PermissionLevel.CODEC.parse(JsonOps.INSTANCE, new JsonPrimitive("moderators")).getOrThrow());
-        assertEquals(PermissionLevel.DEV, PermissionLevel.CODEC.parse(JsonOps.INSTANCE, new JsonPrimitive("gamemasters")).getOrThrow());
-        assertEquals(PermissionLevel.SERVER, PermissionLevel.CODEC.parse(JsonOps.INSTANCE, new JsonPrimitive("admins")).getOrThrow());
-        assertEquals(PermissionLevel.SERVER, PermissionLevel.CODEC.parse(JsonOps.INSTANCE, new JsonPrimitive("owners")).getOrThrow());
-
-        // INT_CODEC
-        assertEquals(PermissionLevel.DEV, PermissionLevel.INT_CODEC.parse(JsonOps.INSTANCE, new JsonPrimitive(2)).getOrThrow());
-        assertEquals(PermissionLevel.SERVER, PermissionLevel.INT_CODEC.parse(JsonOps.INSTANCE, new JsonPrimitive(3)).getOrThrow());
+        assertEquals(PermissionLevel.ALL, PermissionLevel.byId(-1));
+        assertEquals(PermissionLevel.OWNERS, PermissionLevel.byId(5));
     }
 
     @Test
-    void levelBasedPermissionSetEnforcesTiersAndDevGrantsEverything() {
-        assertTrue(LevelBasedPermissionSet.EVERYONE.hasPermission(Permissions.EVERYONE));
-        assertFalse(LevelBasedPermissionSet.EVERYONE.hasPermission(Permissions.SERVER));
-        assertFalse(LevelBasedPermissionSet.EVERYONE.hasPermission(Permissions.DEV));
-        assertFalse(LevelBasedPermissionSet.EVERYONE.hasPermission(Permissions.COMMANDS_ENTITY_SELECTORS));
-        assertFalse(LevelBasedPermissionSet.EVERYONE.hasPermission(CUSTOM_ATOM));
+    void levelBasedPermissionsDoNotGrantArbitraryAtoms() {
+        assertTrue(LevelBasedPermissionSet.ALL.hasPermission(Permissions.ALL));
+        assertFalse(LevelBasedPermissionSet.ALL.hasPermission(Permissions.COMMANDS_ADMIN));
+        assertFalse(LevelBasedPermissionSet.ALL.hasPermission(Permissions.COMMANDS_OWNER));
+        assertFalse(LevelBasedPermissionSet.ALL.hasPermission(Permissions.COMMANDS_ENTITY_SELECTORS));
+        assertFalse(LevelBasedPermissionSet.ALL.hasPermission(CUSTOM_ATOM));
 
-        assertTrue(LevelBasedPermissionSet.SERVER.hasPermission(Permissions.EVERYONE));
-        assertTrue(LevelBasedPermissionSet.SERVER.hasPermission(Permissions.SERVER));
-        assertFalse(LevelBasedPermissionSet.SERVER.hasPermission(Permissions.DEV));
-        assertFalse(LevelBasedPermissionSet.SERVER.hasPermission(Permissions.COMMANDS_ENTITY_SELECTORS));
-        assertFalse(LevelBasedPermissionSet.SERVER.hasPermission(CUSTOM_ATOM));
+        assertTrue(LevelBasedPermissionSet.ADMIN.hasPermission(Permissions.ALL));
+        assertTrue(LevelBasedPermissionSet.ADMIN.hasPermission(Permissions.COMMANDS_ADMIN));
+        assertFalse(LevelBasedPermissionSet.ADMIN.hasPermission(Permissions.COMMANDS_OWNER));
+        assertTrue(LevelBasedPermissionSet.ADMIN.hasPermission(Permissions.COMMANDS_ENTITY_SELECTORS));
+        assertFalse(LevelBasedPermissionSet.ADMIN.hasPermission(CUSTOM_ATOM));
 
-        // DEV satisfies every level and every atom
-        assertTrue(LevelBasedPermissionSet.DEV.hasPermission(Permissions.EVERYONE));
-        assertTrue(LevelBasedPermissionSet.DEV.hasPermission(Permissions.SERVER));
-        assertTrue(LevelBasedPermissionSet.DEV.hasPermission(Permissions.DEV));
-        assertTrue(LevelBasedPermissionSet.DEV.hasPermission(Permissions.COMMANDS_ENTITY_SELECTORS));
-        assertTrue(LevelBasedPermissionSet.DEV.hasPermission(CUSTOM_ATOM));
+        // Owner level grants selectors but custom atoms require an explicit grant
+        assertTrue(LevelBasedPermissionSet.OWNER.hasPermission(Permissions.ALL));
+        assertTrue(LevelBasedPermissionSet.OWNER.hasPermission(Permissions.COMMANDS_ADMIN));
+        assertTrue(LevelBasedPermissionSet.OWNER.hasPermission(Permissions.COMMANDS_OWNER));
+        assertTrue(LevelBasedPermissionSet.OWNER.hasPermission(Permissions.COMMANDS_ENTITY_SELECTORS));
+        assertFalse(LevelBasedPermissionSet.OWNER.hasPermission(CUSTOM_ATOM));
 
         // Union combines SERVER + custom atom without elevating to DEV
-        PermissionSet combined = LevelBasedPermissionSet.SERVER.union(p -> p.equals(CUSTOM_ATOM));
-        assertTrue(combined.hasPermission(Permissions.SERVER));
+        PermissionSet combined = LevelBasedPermissionSet.ADMIN.union(p -> p.equals(CUSTOM_ATOM));
+        assertTrue(combined.hasPermission(Permissions.COMMANDS_ADMIN));
         assertTrue(combined.hasPermission(CUSTOM_ATOM));
-        assertFalse(combined.hasPermission(Permissions.DEV));
+        assertFalse(combined.hasPermission(Permissions.COMMANDS_OWNER));
     }
 
     @Test
@@ -148,7 +131,7 @@ class MitePermissionsTest {
         assertEquals(atom, Permission.CODEC.parse(JsonOps.INSTANCE, atomJson).getOrThrow());
 
         // HasCommandLevel codec
-        Permission dev = Permissions.DEV;
+        Permission dev = Permissions.COMMANDS_OWNER;
         JsonElement devJson = Permission.CODEC.encodeStart(JsonOps.INSTANCE, dev).getOrThrow();
         assertEquals(dev, Permission.CODEC.parse(JsonOps.INSTANCE, devJson).getOrThrow());
 
@@ -156,7 +139,7 @@ class MitePermissionsTest {
         JsonElement alwaysJson = PermissionCheck.CODEC.encodeStart(JsonOps.INSTANCE, PermissionCheck.AlwaysPass.INSTANCE).getOrThrow();
         assertSame(PermissionCheck.AlwaysPass.INSTANCE, PermissionCheck.CODEC.parse(JsonOps.INSTANCE, alwaysJson).getOrThrow());
 
-        PermissionCheck requireServer = new PermissionCheck.Require(Permissions.SERVER);
+        PermissionCheck requireServer = new PermissionCheck.Require(Permissions.COMMANDS_ADMIN);
         JsonElement requireJson = PermissionCheck.CODEC.encodeStart(JsonOps.INSTANCE, requireServer).getOrThrow();
         assertEquals(requireServer, PermissionCheck.CODEC.parse(JsonOps.INSTANCE, requireJson).getOrThrow());
     }
@@ -164,26 +147,26 @@ class MitePermissionsTest {
     @Test
     void resolverEnforcesOption1BAndOption2Server() {
         // Non-dev mode
-        assertEquals(PermissionLevel.EVERYONE, PermissionResolver.resolveLevel(false, false, true, false, false, false, false, false));
-        assertEquals(PermissionLevel.SERVER, PermissionResolver.resolveLevel(false, false, true, true, false, false, false, false));
-        assertEquals(PermissionLevel.SERVER, PermissionResolver.resolveLevel(false, false, true, false, true, false, false, false));
-        assertEquals(PermissionLevel.SERVER, PermissionResolver.resolveLevel(true, true, false, false, false, false, false, false));
-        assertEquals(PermissionLevel.EVERYONE, PermissionResolver.resolveLevel(true, false, true, false, false, false, false, false));
-        assertEquals(PermissionLevel.SERVER, PermissionResolver.resolveLevel(true, false, true, true, false, false, false, false));
-        assertEquals(PermissionLevel.EVERYONE, PermissionResolver.resolveLevel(true, false, true, true, true, true, false, false));
-        assertEquals(PermissionLevel.DEV, PermissionResolver.resolveLevel(true, false, true, false, false, false, true, false));
+        assertEquals(PermissionLevel.ALL, PermissionResolver.resolveLevel(false, false, true, false, false, false, false, false));
+        assertEquals(PermissionLevel.ADMINS, PermissionResolver.resolveLevel(false, false, true, true, false, false, false, false));
+        assertEquals(PermissionLevel.ADMINS, PermissionResolver.resolveLevel(false, false, true, false, true, false, false, false));
+        assertEquals(PermissionLevel.ADMINS, PermissionResolver.resolveLevel(true, true, false, false, false, false, false, false));
+        assertEquals(PermissionLevel.ALL, PermissionResolver.resolveLevel(true, false, true, false, false, false, false, false));
+        assertEquals(PermissionLevel.ADMINS, PermissionResolver.resolveLevel(true, false, true, true, false, false, false, false));
+        assertEquals(PermissionLevel.ALL, PermissionResolver.resolveLevel(true, false, true, true, true, true, false, false));
+        assertEquals(PermissionLevel.OWNERS, PermissionResolver.resolveLevel(true, false, true, false, false, false, true, false));
 
         // Dev mode on integrated server: all players + host + console get DEV
-        assertEquals(PermissionLevel.DEV, PermissionResolver.resolveLevel(false, false, true, false, false, false, false, true));
-        assertEquals(PermissionLevel.DEV, PermissionLevel.DEV.equals(
+        assertEquals(PermissionLevel.OWNERS, PermissionResolver.resolveLevel(false, false, true, false, false, false, false, true));
+        assertEquals(PermissionLevel.OWNERS, PermissionLevel.OWNERS.equals(
                 PermissionResolver.resolveLevel(false, false, true, false, true, false, false, true))
-                ? PermissionLevel.DEV : PermissionLevel.EVERYONE);
-        assertEquals(PermissionLevel.DEV, PermissionResolver.resolveLevel(false, true, false, false, false, false, false, true));
+                ? PermissionLevel.OWNERS : PermissionLevel.ALL);
+        assertEquals(PermissionLevel.OWNERS, PermissionResolver.resolveLevel(false, true, false, false, false, false, false, true));
 
         // Dev mode on dedicated server (Option 1.B): only console + OP get DEV; regular player stays EVERYONE
-        assertEquals(PermissionLevel.EVERYONE, PermissionResolver.resolveLevel(true, false, true, false, false, false, false, true));
-        assertEquals(PermissionLevel.DEV, PermissionResolver.resolveLevel(true, false, true, true, false, false, false, true));
-        assertEquals(PermissionLevel.DEV, PermissionResolver.resolveLevel(true, true, false, false, false, false, false, true));
+        assertEquals(PermissionLevel.ALL, PermissionResolver.resolveLevel(true, false, true, false, false, false, false, true));
+        assertEquals(PermissionLevel.OWNERS, PermissionResolver.resolveLevel(true, false, true, true, false, false, false, true));
+        assertEquals(PermissionLevel.OWNERS, PermissionResolver.resolveLevel(true, true, false, false, false, false, false, true));
     }
 
     @Test
@@ -195,7 +178,7 @@ class MitePermissionsTest {
                     .executes(ctx -> 99));
         });
 
-        var everyoneRoot = commands.suggestionBox().filteredRoot(suggestionContext(LevelBasedPermissionSet.EVERYONE));
+        var everyoneRoot = commands.suggestionBox().filteredRoot(suggestionContext(LevelBasedPermissionSet.ALL));
         assertNotNull(everyoneRoot.getChild("help"));
         assertNull(everyoneRoot.getChild("reload"));
         assertNull(everyoneRoot.getChild("fish"));
@@ -203,7 +186,7 @@ class MitePermissionsTest {
         assertNull(everyoneRoot.getChild("tp"));
         assertNull(everyoneRoot.getChild("custom_atom_cmd"));
 
-        var serverRoot = commands.suggestionBox().filteredRoot(suggestionContext(LevelBasedPermissionSet.SERVER));
+        var serverRoot = commands.suggestionBox().filteredRoot(suggestionContext(LevelBasedPermissionSet.ADMIN));
         assertNotNull(serverRoot.getChild("help"));
         assertNotNull(serverRoot.getChild("reload"));
         assertNotNull(serverRoot.getChild("fish"));
@@ -213,7 +196,7 @@ class MitePermissionsTest {
         assertNull(serverRoot.getChild("time"));
         assertNull(serverRoot.getChild("custom_atom_cmd"));
 
-        var devRoot = commands.suggestionBox().filteredRoot(suggestionContext(LevelBasedPermissionSet.DEV));
+        var devRoot = commands.suggestionBox().filteredRoot(suggestionContext(LevelBasedPermissionSet.OWNER));
         assertNotNull(devRoot.getChild("help"));
         assertNotNull(devRoot.getChild("reload"));
         assertNotNull(devRoot.getChild("fish"));
@@ -221,21 +204,21 @@ class MitePermissionsTest {
         assertNotNull(devRoot.getChild("tp"));
         assertNotNull(devRoot.getChild("gamemode"));
         assertNotNull(devRoot.getChild("time"));
-        assertNotNull(devRoot.getChild("custom_atom_cmd"));
+        assertNull(devRoot.getChild("custom_atom_cmd"));
 
         // Selector permissions
-        CommandSourceStack everyoneSrc = source(LevelBasedPermissionSet.EVERYONE, new ArrayList<>());
-        CommandSourceStack serverSrc = source(LevelBasedPermissionSet.SERVER, new ArrayList<>());
-        CommandSourceStack devSrc = source(LevelBasedPermissionSet.DEV, new ArrayList<>());
+        CommandSourceStack everyoneSrc = source(LevelBasedPermissionSet.ALL, new ArrayList<>());
+        CommandSourceStack serverSrc = source(LevelBasedPermissionSet.ADMIN, new ArrayList<>());
+        CommandSourceStack devSrc = source(LevelBasedPermissionSet.OWNER, new ArrayList<>());
         assertFalse(ParseContext.of(everyoneSrc, HolderLookup.Provider.EMPTY).allowsSelectors());
-        assertFalse(ParseContext.of(serverSrc, HolderLookup.Provider.EMPTY).allowsSelectors());
+        assertTrue(ParseContext.of(serverSrc, HolderLookup.Provider.EMPTY).allowsSelectors());
         assertTrue(ParseContext.of(devSrc, HolderLookup.Provider.EMPTY).allowsSelectors());
 
         // Execution check: permission-denied registered commands MUST NOT fall through to legacy
         List<String> everyoneMessages = new ArrayList<>();
         List<String> serverMessages = new ArrayList<>();
-        CommandSourceStack everyoneDenied = source(LevelBasedPermissionSet.EVERYONE, everyoneMessages);
-        CommandSourceStack serverDenied = source(LevelBasedPermissionSet.SERVER, serverMessages);
+        CommandSourceStack everyoneDenied = source(LevelBasedPermissionSet.ALL, everyoneMessages);
+        CommandSourceStack serverDenied = source(LevelBasedPermissionSet.ADMIN, serverMessages);
 
         assertEquals(OptionalInt.of(0), commands.tryPerformPrefixedCommand(everyoneDenied, "/custom_atom_cmd", input -> {
             fail("Must not fall through to legacy");
@@ -247,7 +230,8 @@ class MitePermissionsTest {
             fail("Must not fall through to legacy");
             return OptionalInt.of(1);
         }));
-        assertEquals(OptionalInt.of(99), commands.tryPerformPrefixedCommand(devSrc, "/custom_atom_cmd"));
+        assertEquals(OptionalInt.of(99), commands.tryPerformPrefixedCommand(
+                source(LevelBasedPermissionSet.OWNER.union(CUSTOM_ATOM::equals), new ArrayList<>()), "/custom_atom_cmd"));
 
         // SERVER cannot execute /give and it must NOT fall through to legacy CommandGive
         serverMessages.clear();
@@ -291,51 +275,51 @@ class MitePermissionsTest {
     @Test
     void legacyCommandPermissionsUnifyClassificationAndEnforcement() {
         // Classification
-        assertEquals(PermissionLevel.EVERYONE, LegacyCommandPermissions.requiredLevel("day", null, true));
-        assertEquals(PermissionLevel.EVERYONE, LegacyCommandPermissions.requiredLevel("xp", null, true));
-        assertEquals(PermissionLevel.EVERYONE, LegacyCommandPermissions.requiredLevel("help", null));
-        assertEquals(PermissionLevel.EVERYONE, LegacyCommandPermissions.requiredLevel("tell", null));
-        assertEquals(PermissionLevel.EVERYONE, LegacyCommandPermissions.requiredLevel("list", null));
+        assertEquals(PermissionLevel.ALL, LegacyCommandPermissions.requiredLevel("day", null, true));
+        assertEquals(PermissionLevel.ALL, LegacyCommandPermissions.requiredLevel("xp", null, true));
+        assertEquals(PermissionLevel.ALL, LegacyCommandPermissions.requiredLevel("help", null));
+        assertEquals(PermissionLevel.ALL, LegacyCommandPermissions.requiredLevel("tell", null));
+        assertEquals(PermissionLevel.ALL, LegacyCommandPermissions.requiredLevel("list", null));
 
-        assertEquals(PermissionLevel.SERVER, LegacyCommandPermissions.requiredLevel("op", null));
-        assertEquals(PermissionLevel.SERVER, LegacyCommandPermissions.requiredLevel("kick", null));
-        assertEquals(PermissionLevel.SERVER, LegacyCommandPermissions.requiredLevel("ban", null));
-        assertEquals(PermissionLevel.SERVER, LegacyCommandPermissions.requiredLevel("stop", null));
-        assertEquals(PermissionLevel.SERVER, LegacyCommandPermissions.requiredLevel("whitelist", null));
+        assertEquals(PermissionLevel.ADMINS, LegacyCommandPermissions.requiredLevel("op", null));
+        assertEquals(PermissionLevel.ADMINS, LegacyCommandPermissions.requiredLevel("kick", null));
+        assertEquals(PermissionLevel.ADMINS, LegacyCommandPermissions.requiredLevel("ban", null));
+        assertEquals(PermissionLevel.ADMINS, LegacyCommandPermissions.requiredLevel("stop", null));
+        assertEquals(PermissionLevel.ADMINS, LegacyCommandPermissions.requiredLevel("whitelist", null));
 
-        assertEquals(PermissionLevel.DEV, LegacyCommandPermissions.requiredLevel("weather", null));
-        assertEquals(PermissionLevel.DEV, LegacyCommandPermissions.requiredLevel("gamerule", null));
-        assertEquals(PermissionLevel.DEV, LegacyCommandPermissions.requiredLevel("clear", null));
-        assertEquals(PermissionLevel.DEV, LegacyCommandPermissions.requiredLevel("difficulty", null));
-        assertEquals(PermissionLevel.DEV, LegacyCommandPermissions.requiredLevel("playsound", null));
+        assertEquals(PermissionLevel.OWNERS, LegacyCommandPermissions.requiredLevel("weather", null));
+        assertEquals(PermissionLevel.OWNERS, LegacyCommandPermissions.requiredLevel("gamerule", null));
+        assertEquals(PermissionLevel.OWNERS, LegacyCommandPermissions.requiredLevel("clear", null));
+        assertEquals(PermissionLevel.OWNERS, LegacyCommandPermissions.requiredLevel("difficulty", null));
+        assertEquals(PermissionLevel.OWNERS, LegacyCommandPermissions.requiredLevel("playsound", null));
 
         // Custom CommandBase follows vanilla 5-tier -> MITE 3-tier mapping
-        assertEquals(PermissionLevel.EVERYONE, LegacyCommandPermissions.requiredLevel("mycmd0", stubLegacyCommand("mycmd0", 0)));
-        assertEquals(PermissionLevel.SERVER, LegacyCommandPermissions.requiredLevel("mycmd1", stubLegacyCommand("mycmd1", 1)));
-        assertEquals(PermissionLevel.DEV, LegacyCommandPermissions.requiredLevel("mycmd2", stubLegacyCommand("mycmd2", 2)));
-        assertEquals(PermissionLevel.SERVER, LegacyCommandPermissions.requiredLevel("mycmd3", stubLegacyCommand("mycmd3", 3)));
-        assertEquals(PermissionLevel.SERVER, LegacyCommandPermissions.requiredLevel("mycmd4", stubLegacyCommand("mycmd4", 4)));
+        assertEquals(PermissionLevel.ALL, LegacyCommandPermissions.requiredLevel("mycmd0", stubLegacyCommand("mycmd0", 0)));
+        assertEquals(PermissionLevel.MODERATORS, LegacyCommandPermissions.requiredLevel("mycmd1", stubLegacyCommand("mycmd1", 1)));
+        assertEquals(PermissionLevel.GAMEMASTERS, LegacyCommandPermissions.requiredLevel("mycmd2", stubLegacyCommand("mycmd2", 2)));
+        assertEquals(PermissionLevel.ADMINS, LegacyCommandPermissions.requiredLevel("mycmd3", stubLegacyCommand("mycmd3", 3)));
+        assertEquals(PermissionLevel.OWNERS, LegacyCommandPermissions.requiredLevel("mycmd4", stubLegacyCommand("mycmd4", 4)));
 
         ICommand kick = stubLegacyCommand("kick", 3);
         ICommand weather = stubLegacyCommand("weather", 2);
         ICommand raw = stubRawICommand("custom_raw");
 
         // SERVER can run /kick even when R196 fallback returns false (DedicatedServer.func_110455_j() == 0)
-        assertTrue(LegacyCommandPermissions.canUse(kick, LevelBasedPermissionSet.SERVER, () -> false));
+        assertTrue(LegacyCommandPermissions.canUse(kick, LevelBasedPermissionSet.ADMIN, () -> false));
         // SERVER cannot run /weather even when R196 fallback returns true
-        assertFalse(LegacyCommandPermissions.canUse(weather, LevelBasedPermissionSet.SERVER, () -> true));
+        assertFalse(LegacyCommandPermissions.canUse(weather, LevelBasedPermissionSet.ADMIN, () -> true));
         // EVERYONE cannot run /kick or /weather even when R196 fallback returns true (Option 1.B)
-        assertFalse(LegacyCommandPermissions.canUse(kick, LevelBasedPermissionSet.EVERYONE, () -> true));
-        assertFalse(LegacyCommandPermissions.canUse(weather, LevelBasedPermissionSet.EVERYONE, () -> true));
+        assertFalse(LegacyCommandPermissions.canUse(kick, LevelBasedPermissionSet.ALL, () -> true));
+        assertFalse(LegacyCommandPermissions.canUse(weather, LevelBasedPermissionSet.ALL, () -> true));
         // DEV can run everything even when fallback returns false
-        assertTrue(LegacyCommandPermissions.canUse(kick, LevelBasedPermissionSet.DEV, () -> false));
-        assertTrue(LegacyCommandPermissions.canUse(weather, LevelBasedPermissionSet.DEV, () -> false));
-        assertTrue(LegacyCommandPermissions.canUse(raw, LevelBasedPermissionSet.DEV, () -> false));
+        assertTrue(LegacyCommandPermissions.canUse(kick, LevelBasedPermissionSet.OWNER, () -> false));
+        assertTrue(LegacyCommandPermissions.canUse(weather, LevelBasedPermissionSet.OWNER, () -> false));
+        assertTrue(LegacyCommandPermissions.canUse(raw, LevelBasedPermissionSet.OWNER, () -> false));
         // Custom non-CommandBase ICommand respects fallback for non-DEV
-        assertFalse(LegacyCommandPermissions.canUse(raw, LevelBasedPermissionSet.EVERYONE, () -> false));
-        assertTrue(LegacyCommandPermissions.canUse(raw, LevelBasedPermissionSet.EVERYONE, () -> true));
-        assertFalse(LegacyCommandPermissions.canUse(raw, LevelBasedPermissionSet.SERVER, () -> false));
-        assertTrue(LegacyCommandPermissions.canUse(raw, LevelBasedPermissionSet.SERVER, () -> true));
+        assertFalse(LegacyCommandPermissions.canUse(raw, LevelBasedPermissionSet.ALL, () -> false));
+        assertTrue(LegacyCommandPermissions.canUse(raw, LevelBasedPermissionSet.ALL, () -> true));
+        assertFalse(LegacyCommandPermissions.canUse(raw, LevelBasedPermissionSet.ADMIN, () -> false));
+        assertTrue(LegacyCommandPermissions.canUse(raw, LevelBasedPermissionSet.ADMIN, () -> true));
     }
 
     @Test
@@ -350,7 +334,7 @@ class MitePermissionsTest {
 
         SuggestionBox combined = CommandBridge.buildCombinedSuggestionBox(commands, handler);
 
-        var everyoneRoot = combined.filteredRoot(suggestionContext(LevelBasedPermissionSet.EVERYONE));
+        var everyoneRoot = combined.filteredRoot(suggestionContext(LevelBasedPermissionSet.ALL));
         for (String name : List.of("day", "skills", "version", "mute", "skill", "learn", "abandon", "hunger", "pushout")) {
             assertNotNull(everyoneRoot.getChild(name), "EVERYONE should see " + name);
         }
@@ -360,7 +344,7 @@ class MitePermissionsTest {
             assertNull(everyoneRoot.getChild(name), "EVERYONE must not see " + name);
         }
 
-        var serverRoot = combined.filteredRoot(suggestionContext(LevelBasedPermissionSet.SERVER));
+        var serverRoot = combined.filteredRoot(suggestionContext(LevelBasedPermissionSet.ADMIN));
         assertNotNull(serverRoot.getChild("reload"));
         assertNotNull(serverRoot.getChild("fish"));
         assertNotNull(serverRoot.getChild("op"));
@@ -368,7 +352,7 @@ class MitePermissionsTest {
             assertNull(serverRoot.getChild(name), "SERVER must not see " + name);
         }
 
-        SuggestionContext devCtx = suggestionContext(LevelBasedPermissionSet.DEV);
+        SuggestionContext devCtx = suggestionContext(LevelBasedPermissionSet.OWNER);
         var devRoot = combined.filteredRoot(devCtx);
         assertNotNull(devRoot.getChild("night").getChild("vision"));
         assertNotNull(devRoot.getChild("spawn").getChild("mobs"));
@@ -417,12 +401,12 @@ class MitePermissionsTest {
                 CommandBridge.filterNonBrigadierCompletions(commands, List.of("give", "?", "kick", "time", "op", "help", "weather"))
         );
 
-        List<String> everyoneH = CommandBridge.collectHardcodedRootCompletions(commands, LevelBasedPermissionSet.EVERYONE, "h");
+        List<String> everyoneH = CommandBridge.collectHardcodedRootCompletions(commands, LevelBasedPermissionSet.ALL, "h");
         assertTrue(everyoneH.contains("hunger"));
         assertFalse(everyoneH.contains("heal"));
         assertFalse(everyoneH.contains("help"));
 
-        List<String> devH = CommandBridge.collectHardcodedRootCompletions(commands, LevelBasedPermissionSet.DEV, "h");
+        List<String> devH = CommandBridge.collectHardcodedRootCompletions(commands, LevelBasedPermissionSet.OWNER, "h");
         assertTrue(devH.contains("hunger"));
         assertTrue(devH.contains("heal"));
         assertTrue(devH.contains("health"));
@@ -430,7 +414,7 @@ class MitePermissionsTest {
         assertTrue(devH.contains("hostile"));
         assertFalse(devH.contains("help"));
 
-        List<String> devT = CommandBridge.collectHardcodedRootCompletions(commands, LevelBasedPermissionSet.DEV, "t");
+        List<String> devT = CommandBridge.collectHardcodedRootCompletions(commands, LevelBasedPermissionSet.OWNER, "t");
         assertTrue(devT.contains("tile"));
         assertTrue(devT.contains("timber"));
         assertFalse(devT.contains("time"));

@@ -1,5 +1,8 @@
 package net.neoforged.neoforge.common;
 
+import com.mojang.serialization.Codec;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.concurrent.ConcurrentHashMap;
@@ -7,6 +10,9 @@ import java.util.concurrent.ConcurrentHashMap;
 /** Interned action names. Mods should use namespaced names. */
 public final class ItemAbility {
     private static final ConcurrentHashMap<String, ItemAbility> ACTIONS = new ConcurrentHashMap<>();
+    public static final Codec<ItemAbility> CODEC = Codec.STRING.xmap(ItemAbility::get, ItemAbility::name);
+    public static final StreamCodec<StreamCodec.IO, ItemAbility> STREAM_CODEC =
+            ByteBufCodecs.STRING_UTF8.map(ItemAbility::get, ItemAbility::name);
     private final String name;
 
     private ItemAbility(String name) { this.name = name; }

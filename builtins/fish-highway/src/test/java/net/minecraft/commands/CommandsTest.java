@@ -178,8 +178,8 @@ class CommandsTest {
         });
 
         List<String> messages = new ArrayList<>();
-        CommandSourceStack player = testSource(PermissionLevel.EVERYONE, messages);
-        CommandSourceStack op = testSource(PermissionLevel.DEV, messages);
+        CommandSourceStack player = testSource(PermissionLevel.ALL, messages);
+        CommandSourceStack op = testSource(PermissionLevel.OWNERS, messages);
 
         // Execute direct command with leading slash
         assertEquals(OptionalInt.of(3), commands.tryPerformPrefixedCommand(player, "/greet Steve 3 true"));
@@ -249,12 +249,12 @@ class CommandsTest {
                                     return 1;
                                 }))));
 
-        CommandSourceStack source = testSource(PermissionLevel.EVERYONE, new ArrayList<>());
+        CommandSourceStack source = testSource(PermissionLevel.ALL, new ArrayList<>());
         assertEquals(OptionalInt.of(1), commands.tryPerformPrefixedCommand(source, "/lookup mite:mithril_ingot"));
         assertEquals("mithril", resolved.get());
 
         // Suggestions work via SuggestionBox with namespace-aware matching
-        SuggestionContext sugCtx = testSuggestionContext(PermissionLevel.EVERYONE, registries);
+        SuggestionContext sugCtx = testSuggestionContext(PermissionLevel.ALL, registries);
         Suggestions suggestions = commands.suggestionBox().parse("lookup iron", sugCtx).computeSuggestions().join();
         assertEquals(List.of("minecraft:iron_ingot"),
                 suggestions.getList().stream().map(Suggestion::getText).toList());
@@ -275,24 +275,24 @@ class CommandsTest {
                             .executes(ctx -> 1)));
         });
 
-        RootCommandNode<SuggestionContext> playerTree = commands.suggestionBox().filteredRoot(testSuggestionContext(PermissionLevel.EVERYONE, registries));
+        RootCommandNode<SuggestionContext> playerTree = commands.suggestionBox().filteredRoot(testSuggestionContext(PermissionLevel.ALL, registries));
         assertNotNull(playerTree.getChild("public_cmd"));
         assertNull(playerTree.getChild("admin_cmd"));
 
-        RootCommandNode<SuggestionContext> adminTree = commands.suggestionBox().filteredRoot(testSuggestionContext(PermissionLevel.SERVER, registries));
+        RootCommandNode<SuggestionContext> adminTree = commands.suggestionBox().filteredRoot(testSuggestionContext(PermissionLevel.ADMINS, registries));
         assertNotNull(adminTree.getChild("public_cmd"));
         assertNotNull(adminTree.getChild("admin_cmd"));
 
         // Boolean suggestions
         Suggestions boolSuggestions = commands.suggestionBox()
-                .parse("public_cmd ", testSuggestionContext(PermissionLevel.EVERYONE, registries))
+                .parse("public_cmd ", testSuggestionContext(PermissionLevel.ALL, registries))
                 .computeSuggestions().join();
         assertEquals(List.of("false", "true"),
                 boolSuggestions.getList().stream().map(Suggestion::getText).toList());
 
         // Custom suggestion provider wrapped explicitly via SuggestionProviders.serverOnly
         Suggestions customSuggestions = commands.suggestionBox()
-                .parse("admin_cmd ", testSuggestionContext(PermissionLevel.SERVER, registries))
+                .parse("admin_cmd ", testSuggestionContext(PermissionLevel.ADMINS, registries))
                 .computeSuggestions().join();
         assertEquals(List.of("Alpha", "Beta"),
                 customSuggestions.getList().stream().map(Suggestion::getText).toList());
@@ -355,19 +355,16 @@ class CommandsTest {
         assertNotNull(SerializableArgument.castOrThrow(StringArgument.word()));
         assertNotNull(CustomSuggestion.castOrThrow(SuggestionProviders.serverOnly((server, ctx, builder) -> Suggestions.empty())));
 
-        // Commands.LEVEL_* 26.4 aliases map cleanly onto MITE 3-tier checks
-        assertSame(Commands.LEVEL_EVERYONE, Commands.LEVEL_ALL);
-        assertSame(Commands.LEVEL_SERVER, Commands.LEVEL_MODERATORS);
-        assertSame(Commands.LEVEL_DEV, Commands.LEVEL_GAMEMASTERS);
-        assertSame(Commands.LEVEL_SERVER, Commands.LEVEL_ADMINS);
-        assertSame(Commands.LEVEL_SERVER, Commands.LEVEL_OWNERS);
+        assertNotSame(Commands.LEVEL_MODERATORS, Commands.LEVEL_GAMEMASTERS);
+        assertNotSame(Commands.LEVEL_GAMEMASTERS, Commands.LEVEL_ADMINS);
+        assertNotSame(Commands.LEVEL_ADMINS, Commands.LEVEL_OWNERS);
     }
 
     @Test
     void commandEventSelectsParsedOrLegacyExecutionExactlyOnce() {
         var registries = testRegistries();
         var messages = new ArrayList<String>();
-        var source = testSource(PermissionLevel.DEV, messages);
+        var source = testSource(PermissionLevel.OWNERS, messages);
         var commands = new Commands(CommandBuildContext.simple(registries), dispatcher -> {
             dispatcher.register(Commands.literal("go").executes(ctx -> 42));
             dispatcher.register(Commands.literal("old").executes(ctx -> fail("Ignored replacement")));
@@ -417,7 +414,7 @@ class CommandsTest {
         try {
             Commands commands = new Commands(Commands.CommandSelection.INTEGRATED, CommandBuildContext.simple(registries));
             assertEquals(Commands.CommandSelection.INTEGRATED, seenSelection.get());
-            assertEquals(OptionalInt.of(7), commands.tryPerformPrefixedCommand(testSource(PermissionLevel.EVERYONE, new ArrayList<>()), "/event_ping"));
+            assertEquals(OptionalInt.of(7), commands.tryPerformPrefixedCommand(testSource(PermissionLevel.ALL, new ArrayList<>()), "/event_ping"));
         } finally {
             NeoForge.EVENT_BUS.unregister(listener);
         }

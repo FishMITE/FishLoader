@@ -1,9 +1,10 @@
 package net.minecraft.world.item.component;
 
 import com.mojang.serialization.Codec;
-import com.mojang.datafixers.util.Either;
+import net.minecraft.world.level.saveddata.maps.MapId;
+import static net.minecraft.core.component.MiteDataComponents.*;
 import org.moddedmite.fishloader.builtin.highway.game.serialization.SpawnSerialization;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.core.component.predicates.PredicateCodecs;
 import java.util.*;
 import net.minecraft.resources.Identifier;
 import net.minecraft.ItemStack;
@@ -15,14 +16,12 @@ import net.minecraft.core.component.*;
 import net.neoforged.neoforge.common.crafting.IngredientComponents;
 import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
 
-public record UseRemainder(Identifier id, int count, int subtype, DataComponentPatch components) {
-    public static final Codec<UseRemainder> CODEC = RecordCodecBuilder.create(i -> i.group(
+public record UseRemainder(Identifier id, int count, DataComponentPatch components) {
+    public static final Codec<UseRemainder> CODEC = Codec.withAlternative(PredicateCodecs.record(i -> i.group(
             Identifier.CODEC.fieldOf("id").forGetter(UseRemainder::id),
             Codec.intRange(1, 99).optionalFieldOf("count", 1).forGetter(UseRemainder::count),
-            Codec.either(Codec.intRange(0, 32767), Identifier.CODEC)
-                    .optionalFieldOf("subtype", Either.left(0)).forGetter(UseRemainder::savedSubtype),
             IngredientComponents.CODEC.optionalFieldOf("components", DataComponentPatch.EMPTY).forGetter(UseRemainder::persistentComponents)
-    ).apply(i, UseRemainder::decode));
+    ).apply(i, UseRemainder::new)), Identifier.CODEC, UseRemainder::new);
 
     private DataComponentPatch persistentComponents() {
         var saved = components;
@@ -30,20 +29,16 @@ public record UseRemainder(Identifier id, int count, int subtype, DataComponentP
         return saved;
     }
 
-    private static boolean egg(Identifier id) {
-        return ITEM.getValue(id) instanceof net.minecraft.ItemMonsterPlacer;
-    }
-
-    private Either<Integer, Identifier> savedSubtype() {
-        return egg(id) ? Either.right(Identifier.parse(SpawnSerialization.entityKey(subtype))) : Either.left(subtype);
-    }
-
-    private static UseRemainder decode(Identifier id, int count, Either<Integer, Identifier> subtype,
-                                       DataComponentPatch components) {
-        if (egg(id) != subtype.right().isPresent())
-            throw new IllegalArgumentException("Spawn egg remainder requires an entity key");
-        return new UseRemainder(id, count, subtype.map(n -> n,
-                key -> (int) SpawnSerialization.entitySlot(key.toString())), components);
+    private static DataComponentPatch template(ItemStack stack) {
+        var patch = DataComponentPatch.builder().addAll(ItemStackSerialization.payload(stack));
+        int variant = stack.getItemSubtype();
+        if (stack.getItem() instanceof net.minecraft.ItemMonsterPlacer)
+            patch.set(SPAWN_EGG_ENTITY, Identifier.parse(SpawnSerialization.entityKey(variant)));
+        else if (variant != 0) {
+            if (stack.getItem() instanceof net.minecraft.ItemMap) patch.set(DataComponents.MAP_ID, new MapId(variant));
+            else patch.set(SUBTYPE, variant);
+        }
+        return patch.build();
     }
 
     private static final ScopedValue<Integer> DEPTH = ScopedValue.newInstance();
@@ -55,8 +50,6 @@ public record UseRemainder(Identifier id, int count, int subtype, DataComponentP
     public static final StreamCodec<StreamCodec.IO,UseRemainder> STREAM_CODEC = StreamCodec.of((io, value) -> {
         Identifier.STREAM_CODEC.encode(io, value.id);
         io.output().writeByte(value.count);
-        if (egg(value.id)) Identifier.STREAM_CODEC.encode(io, Identifier.parse(SpawnSerialization.entityKey(value.subtype)));
-        else io.output().writeShort(value.subtype);
         ScopedValue.where(DEPTH, nextDepth()).call(() -> {
             ComponentNetwork.write(io.output(), value.components);
             return null;
@@ -64,25 +57,28 @@ public record UseRemainder(Identifier id, int count, int subtype, DataComponentP
     }, io -> {
         var id = Identifier.STREAM_CODEC.decode(io);
         int count = io.input().readUnsignedByte();
-        int subtype = egg(id) ? SpawnSerialization.entitySlot(Identifier.STREAM_CODEC.decode(io).toString())
-                : io.input().readUnsignedShort();
-        return new UseRemainder(id, count, subtype,
+        return new UseRemainder(id, count,
                 ScopedValue.where(DEPTH, nextDepth()).call(() -> ComponentNetwork.read(io.input())));
     });
 
     public UseRemainder {
-        ItemStackSerialization.validateHeader(subtype, components);
         if (count < 1 || count > 99)
             throw new IllegalArgumentException("Invalid use remainder");
     }
-    public UseRemainder(Identifier id) { this(id, 1, 0, DataComponentPatch.EMPTY); }
+    public UseRemainder(Identifier id) { this(id, 1, DataComponentPatch.EMPTY); }
     public UseRemainder(ItemStack stack) {
         this(ITEM.getResourceKeyOrThrow(stack.getItem()).identifier(), stack.stackSize,
-                stack.getItemSubtype(), ItemStackSerialization.payload(stack));
+                template(stack));
     }
     public ItemStack create() {
-        var result = new ItemStack(ITEM.getValueOrThrow(id), count, subtype);
-        result.applyComponents(components);
+        var item = ITEM.getValueOrThrow(id);
+        var entity = components.get(SPAWN_EGG_ENTITY);
+        if (entity != null && (entity.isEmpty() || components.isPatched(SUBTYPE))
+                || (item instanceof net.minecraft.ItemMonsterPlacer) != (entity != null))
+            throw new IllegalArgumentException("Spawn egg remainder requires an entity key");
+        int variant = entity == null ? 0 : SpawnSerialization.entitySlot(entity.orElseThrow().toString());
+        var result = new ItemStack(item, count, variant);
+        result.applyComponents(components.without(SPAWN_EGG_ENTITY));
         if (result.stackSize > result.getMaxStackSize()) throw new IllegalArgumentException("Oversized remainder");
         return result;
     }

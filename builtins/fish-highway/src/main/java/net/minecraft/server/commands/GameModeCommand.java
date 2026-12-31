@@ -16,7 +16,7 @@ public final class GameModeCommand {
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("gamemode")
-                .requires(Commands.hasPermission(Commands.LEVEL_DEV))
+                .requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
                 .then(Commands.argument("gamemode", GameModeArgument.gameMode())
                         .executes(ctx -> setMode(
                                 ctx.getSource(),

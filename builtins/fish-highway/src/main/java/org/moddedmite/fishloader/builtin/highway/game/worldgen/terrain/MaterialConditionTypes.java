@@ -11,7 +11,7 @@ import net.minecraft.world.level.levelgen.material.condition.MaterialCondition;
 /** Local to a pack loader or datagen bootstrap. The same codec instance identifies a type on write. */
 public final class MaterialConditionTypes {
     private static final Set<String> BUILTINS = Set.of(
-            "minecraft:vertical_gradient", "minecraft:biome", "minecraft:steep", "fish:dry",
+            "minecraft:vertical_gradient", "minecraft:biome", "minecraft:steep",
             "minecraft:y_above", "minecraft:water", "minecraft:stone_depth",
             "minecraft:noise_threshold", "minecraft:not", "minecraft:above_preliminary_surface",
             "minecraft:hole");

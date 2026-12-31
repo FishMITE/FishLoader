@@ -37,7 +37,8 @@ public abstract class PlayerActions implements net.minecraft.world.item.ItemCool
     private void highway$useSound(ItemStack stack, int count, CallbackInfo ci) {
         var use = stack.get(net.minecraft.core.component.DataComponents.CONSUMABLE);
         if (use != null && !use.hasConsumeParticles()) {
-            String sound = !use.sound().isEmpty() ? use.sound() : use.drink() ? "random.drink" : "random.eat";
+            String sound = use.sound().map(s -> s.value().location().toString()).orElse(
+                    use.animation() == net.minecraft.world.item.ItemUseAnimation.DRINK ? "random.drink" : "random.eat");
             fish$self().playSound(sound, 1, 1);
             ci.cancel();
         }
@@ -46,7 +47,7 @@ public abstract class PlayerActions implements net.minecraft.world.item.ItemCool
             target="Lnet/minecraft/EntityPlayer;playSound(Ljava/lang/String;FF)V"), index=0)
     private String highway$sound(String original) {
         var use = itemInUse == null ? null : itemInUse.get(net.minecraft.core.component.DataComponents.CONSUMABLE);
-        return use == null || use.sound().isEmpty() ? original : use.sound();
+        return use == null ? original : use.sound().map(s -> s.value().location().toString()).orElse(original);
     }
 
     @Shadow protected ItemStack itemInUse;
@@ -383,7 +384,7 @@ public abstract class PlayerActions implements net.minecraft.world.item.ItemCool
     private void highway$blocking(CallbackInfoReturnable<Boolean> ci) {
         if (itemInUse != null && itemInUse.has(BLOCKS_ATTACKS))
             ci.setReturnValue(itemInUse == fish$self().getHeldItemStack() && highway$valid(itemInUse)
-                    && fish$self().getItemInUseDuration() >= itemInUse.get(BLOCKS_ATTACKS).delay()
+                    && fish$self().getItemInUseDuration() >= Math.round(itemInUse.get(BLOCKS_ATTACKS).blockDelaySeconds() * 20)
                     && itemInUse.getItemInUseAction(fish$self()) == EnumItemInUseAction.BLOCK);
     }
 

@@ -28,7 +28,7 @@ public interface ILivingEntityExtension {
 
     default EntityLivingBase self() { return (EntityLivingBase)this; }
     default boolean canBreatheUnderFluid(net.minecraft.world.level.material.Fluid fluid) {
-        return fluid == Fluids.WATER ? self().canBreatheUnderwater() : !fluid.settings.drowns();
+        return Fluids.WATER.isSame(fluid) ? self().canBreatheUnderwater() : !fluid.settings.drowns();
     }
     record FluidMovement(Fluid fluid, FluidState state, net.minecraft.core.BlockPos position,
                          double depth, FluidState.Flow flow, float strafe, float forward, double gravity) {}

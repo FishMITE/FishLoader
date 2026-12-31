@@ -110,9 +110,10 @@ public final class VerifyWorldgen {
                 var level = stems.getValueOrThrow(key);
                 var type = original.lookup().registryOrThrow(DIMENSION_TYPE.key()).getValueOrThrow(level.type());
                 var range = new HeightRange(type.minY(),type.height());
-                var noise = original.settings(level.generator().settings()).heights();
+                var noise = level.generator() instanceof net.minecraft.world.level.dimension.LevelStem.Configured generator
+                        ? original.settings(generator.settings()).heights() : range;
                 layouts.put(key,new DimensionManifest.Layout(range,noise,type.logicalHeight(),type.hasSkyLight(),
-                        type.hasCeiling(),range.minY(),"minecraft:noise",1,1,"0".repeat(64)));
+                        type.hasCeiling(),range.minY(),level.generator().type().toString(),1,1,"0".repeat(64)));
             }
             var plan = DimensionManifest.plan(save,layouts,Set.of(),Identifier::parse);
             plan.commit();

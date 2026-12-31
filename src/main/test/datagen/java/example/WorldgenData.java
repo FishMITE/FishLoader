@@ -95,7 +95,7 @@ final class WorldgenData {
         add(event, STRUCTURE, "post", new Structure(id("start"), id("paint"), 1, 0));
         add(event, SET, "posts", new SetDefinition(
                 List.of(new Weighted(id("post"), 1)),
-                StructurePlacementData.origin()));
+                StructurePlacementData.dimensionOrigin()));
 
         add(event, NOISE, "climate", NormalNoise.builder().setBaseOctave(-4).setOctaveCount(2).build());
 
@@ -130,7 +130,7 @@ final class WorldgenData {
             var generator = LevelStem.Generator.noise(id("ridge"), BiomeSourceData.fixed(id("plain")));
             ctx.register(ResourceKey.create(LEVEL_STEM.key(), id("basin")), new LevelStem(id("midnight"), generator));
             ctx.register(ResourceKey.create(LEVEL_STEM.key(), id("ridge")),
-                    new LevelStem(id("sky"), generator, List.of(id("posts"))), NeoForgeConditions.always());
+                    new LevelStem(id("sky"), generator), NeoForgeConditions.always());
         });
 
         event.add(SETTINGS.key(), ctx -> {
@@ -183,30 +183,13 @@ final class WorldgenData {
                                             BlockStateProviderData.simple(block("marker")))))));
 
             ctx.register(ResourceKey.create(FEATURE.key(), id("tree")),
-                    FeatureData.Tree.builder(
-                                    BlockStateProviderData.ruleBased(
-                                            BlockStateProviderData.simple(block("log")),
-                                            List.of(new BlockStateProviderData.Rule(
-                                                    BlockPredicateData.heightRange(VerticalAnchor.absolute(4), VerticalAnchor.absolute(4)),
-                                                    BlockStateProviderData.simple(block("leaf"))))),
-                                    BlockStateProviderData.weighted(List.of(
-                                            new BlockStateProviderData.Entry(block("leaf"), 1))),
-                                    BlockPredicateData.matchingBlocks(block("rock")),
-                                    BlockPredicateData.matchingBlocks(block("air")))
-                            .trunk(3, 0, 0)
-                            .foliage(1, 2)
-                            .roots(BlockStateProviderData.simple(block("rock")))
-                            .decorator(0, 0, 0,
-                                    BlockPredicateData.matchingBlocks(block("leaf")),
-                                    BlockStateProviderData.simple(block("log")))
-                            .build());
+                    new FeatureData.Tree(
+                            BlockStateProviderData.simple(block("log")), new FeatureData.StraightTrunk(3, 0, 0),
+                            BlockStateProviderData.simple(block("leaf")), new FeatureData.BlobFoliage(2, 0, 2),
+                            new FeatureData.TwoLayers(1, 0, 1), false, BlockStateProviderData.simple(block("rock"))));
 
             ctx.register(ResourceKey.create(FEATURE.key(), id("ore")),
-                    FeatureData.ore(
-                            BlockPredicateData.matchingBlocks(block("rock")),
-                            block("ore"),
-                            16,
-                            BlockPredicateData.matchingBlocks(block("air"))));
+                    new FeatureData.Ore(List.of(FeatureData.Replacement.block(id("rock"), block("ore"))), 16, 0, false));
         });
 
         event.add(PLACED.key(), ctx -> {

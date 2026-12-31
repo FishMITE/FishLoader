@@ -16,7 +16,7 @@ public record GameData(LootPacks.State loot, BiomeRules biomes, BiomeRules gener
                 ModifierReport report, CraftingPacks.State recipes, AdvancementPacks.State advancements) {
     static GameData prepare(HighwayResourceManager resources, ConditionDiagnostics report, BiomeRules generation,
                             net.minecraft.core.HolderLookup.Provider lookup, net.minecraft.server.ReloadableServerResources session) throws IOException {
-        if (session == null) lookup = DatapackRegistries.INSTANCE.startupWorldgen(resources, lookup);
+        if (session == null) lookup = DatapackRegistries.INSTANCE.startupRegistries(resources, lookup);
         var context = session == null
                 ? org.moddedmite.fishloader.builtin.highway.game.resources.DataFiles.conditions(lookup, true)
                 : new net.neoforged.neoforge.common.conditions.ConditionalOps<>(com.mojang.serialization.JsonOps.INSTANCE,

@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.events;
 
+import net.minecraft.resources.Identifier;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -26,7 +27,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import static net.neoforged.neoforge.client.gui.VanillaHudLayers.*;
+import static net.neoforged.neoforge.client.gui.VanillaGuiLayers.*;
 import static net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
 
 @Mixin(GuiIngame.class)
@@ -41,7 +42,7 @@ public abstract class HudEvents {
                 ? connection.highway$tabNames().format(username, fallback) : fallback;
     }
 
-    @Unique private static Map<String, List<RegisterHudLayersEvent.Entry>> fish$layers;
+    @Unique private static Map<Identifier, List<RegisterHudLayersEvent.Entry>> fish$layers;
     @Unique private HudFrame highway$frame;
 
     @WrapMethod(method = "renderGameOverlay")
@@ -52,7 +53,10 @@ public abstract class HudEvents {
         var previous = highway$frame;
         highway$frame = new HudFrame(gui, tick, fish$layers, entry -> highway$custom(entry, gui, tick));
         try {
-            highway$frame.draw(RegisterHudLayersEvent.VANILLA, () -> original.call(tick, screen, x, y));
+            highway$frame.draw(RegisterHudLayersEvent.VANILLA, () -> {
+                highway$frame.start(CAMERA_OVERLAYS);
+                original.call(tick, screen, x, y);
+            });
         } finally {
             highway$frame = previous;
         }
@@ -75,22 +79,22 @@ public abstract class HudEvents {
 
     @WrapOperation(method = "renderGameOverlay", at = @At(value = "INVOKE", target = "Lnet/minecraft/GuiIngame;renderVignette(FII)V"))
     private void highway$vignette(GuiIngame gui, float brightness, int w, int h, Operation<Void> draw) {
-        highway$frame.draw(VIGNETTE, () -> draw.call(gui, brightness, w, h));
+        if (highway$frame.visible()) draw.call(gui, brightness, w, h);
     }
 
     @WrapOperation(method = "renderGameOverlay", at = @At(value = "INVOKE", target = "Lnet/minecraft/GuiIngame;renderPumpkinBlur(II)V"))
     private void highway$pumpkin(GuiIngame gui, int w, int h, Operation<Void> draw) {
-        highway$frame.draw(PUMPKIN_BLUR, () -> draw.call(gui, w, h));
+        if (highway$frame.visible()) draw.call(gui, w, h);
     }
 
     @WrapOperation(method = "renderGameOverlay", at = @At(value = "INVOKE", target = "Lnet/minecraft/GuiIngame;renderVisionDim(IIF)V"))
     private void highway$dim(GuiIngame gui, int w, int h, float dim, Operation<Void> draw) {
-        highway$frame.draw(VISION_DIM, () -> draw.call(gui, w, h, dim));
+        if (highway$frame.visible()) draw.call(gui, w, h, dim);
     }
 
     @WrapOperation(method = "renderGameOverlay", at = @At(value = "INVOKE", target = "Lnet/minecraft/GuiIngame;renderRunegateEffect(II)V"))
     private void highway$runegate(GuiIngame gui, int w, int h, Operation<Void> draw) {
-        highway$frame.draw(RUNEGATE_EFFECT, () -> draw.call(gui, w, h));
+        if (highway$frame.visible()) draw.call(gui, w, h);
     }
 
     @WrapOperation(method = "renderGameOverlay", at = @At(value = "INVOKE",
@@ -100,7 +104,11 @@ public abstract class HudEvents {
     }
 
     @Inject(method = "renderGameOverlay", at = @At(value = "FIELD", target = "Lnet/minecraft/GuiIngame;widgetsTexPath:Lnet/minecraft/ResourceLocation;"))
-    private void highway$hotbar(CallbackInfo ci) { highway$frame.start(HOTBAR); }
+    private void highway$hotbar(CallbackInfo ci) {
+        highway$frame.finish();
+        highway$frame.draw(AFTER_CAMERA_DECORATIONS, () -> {});
+        highway$frame.start(HOTBAR);
+    }
 
     @Inject(method = "renderGameOverlay", at = @At(value = "FIELD", target = "Lnet/minecraft/GuiIngame;icons:Lnet/minecraft/ResourceLocation;", ordinal = 0))
     private void highway$crosshair(CallbackInfo ci) { highway$frame.crosshair(); }

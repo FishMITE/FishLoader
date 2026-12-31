@@ -1,3 +1,7 @@
 {
-  "message_id": "fall"
+  "message_id": "fall",
+  "scaling": "when_caused_by_living_non_player",
+  "exhaustion": 0.0,
+  "effects": "hurt",
+  "death_message_type": "fall_variants"
 }

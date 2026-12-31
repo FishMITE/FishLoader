@@ -390,7 +390,7 @@ class Command264AlignmentTest {
                             })));
         });
 
-        CommandSourceStack src = testSource(PermissionLevel.DEV, new ArrayList<>());
+        CommandSourceStack src = testSource(PermissionLevel.OWNERS, new ArrayList<>());
         assertEquals(OptionalInt.of(1), commands.tryPerformPrefixedCommand(src, "/mode safe_mode"));
         assertEquals(SampleMode.SAFE, capturedEnum.get());
         assertEquals(OptionalInt.of(1), commands.tryPerformPrefixedCommand(src, "/mode FAST"));
@@ -490,7 +490,7 @@ class Command264AlignmentTest {
                                     return 1;
                                 }))));
 
-        CommandSourceStack src = testSource(PermissionLevel.DEV, new ArrayList<>());
+        CommandSourceStack src = testSource(PermissionLevel.OWNERS, new ArrayList<>());
 
         // Plain item
         assertEquals(OptionalInt.of(1), commands.tryPerformPrefixedCommand(src, "/give_test minecraft:stick"));

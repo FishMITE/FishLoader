@@ -55,12 +55,11 @@ public final class EnchantmentEffectComponents {
 
     public static final DataComponentType<List<ConditionalEffect<EnchantmentValueEffect>>> DAMAGE =
             conditional(EnchantmentValueEffect.CODEC);
-    public static final DataComponentType<List<ConditionalEffect<EnchantmentValueEffect>>> INCOMING_DAMAGE =
+    public static final DataComponentType<List<ConditionalEffect<EnchantmentValueEffect>>> DAMAGE_PROTECTION =
             conditional(EnchantmentValueEffect.CODEC);
-    public static final DataComponentType<List<ConditionalEffect<EnchantmentEntityEffect>>> POST_ATTACK =
-            conditional(EnchantmentEntityEffect.CODEC);
-    public static final DataComponentType<List<ConditionalEffect<EnchantmentEntityEffect>>> POST_HURT =
-            conditional(EnchantmentEntityEffect.CODEC);
+    public static final DataComponentType<List<TargetedConditionalEffect<EnchantmentEntityEffect>>> POST_ATTACK =
+            DataComponentType.<List<TargetedConditionalEffect<EnchantmentEntityEffect>>>builder()
+                    .persistent(TargetedConditionalEffect.codec(EnchantmentEntityEffect.CODEC).listOf()).build();
     public static final DataComponentType<List<ConditionalEffect<EnchantmentEntityEffect>>> TICK =
             conditional(EnchantmentEntityEffect.CODEC);
 
@@ -70,9 +69,8 @@ public final class EnchantmentEffectComponents {
     public static void bootstrap() {
         var effects = BuiltInRegistries.ENCHANTMENT_EFFECT_COMPONENT_TYPE;
         Registry.register(effects, "minecraft:damage", DAMAGE);
-        Registry.register(effects, "fish:incoming_damage", INCOMING_DAMAGE);
+        Registry.register(effects, "minecraft:damage_protection", DAMAGE_PROTECTION);
         Registry.register(effects, "minecraft:post_attack", POST_ATTACK);
-        Registry.register(effects, "fish:post_hurt", POST_HURT);
         Registry.register(effects, "minecraft:tick", TICK);
         Registry.register(effects, "minecraft:location_changed", LOCATION_CHANGED);
         var levels = BuiltInRegistries.ENCHANTMENT_LEVEL_BASED_VALUE_TYPE;

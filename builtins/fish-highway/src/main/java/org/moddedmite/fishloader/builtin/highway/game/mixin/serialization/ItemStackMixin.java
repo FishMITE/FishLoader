@@ -160,11 +160,11 @@ public abstract class ItemStackMixin implements MutableDataComponentHolder, Nati
         quality = map.get(QUALITY);
         is_artifact = map.has(ARTIFACT);
         if (StackPayloads.changed(map, highway$payloads(map))
-                || !Objects.equals(map.get(CUSTOM_NAME), StackTags.name(stackTagCompound))
+                || !Objects.equals(map.get(CUSTOM_NAME), StackTags.name(stackTagCompound, map.get(CUSTOM_NAME)))
                 || !Objects.equals(map.get(CUSTOM_DATA), StackTags.data(stackTagCompound))
                 || highway$changed(map, ENCHANTMENTS, "ench") != null
                 || highway$changed(map, STORED_ENCHANTMENTS, "StoredEnchantments") != null)
-            stackTagCompound = StackTags.compose(map, Item.itemsList[itemID] instanceof net.minecraft.ItemPotion ? subtype : -1);
+            stackTagCompound = StackTags.compose(map, Item.itemsList[itemID] instanceof net.minecraft.ItemPotion ? subtype : -1, Item.itemsList[itemID]);
     }
 
     @Unique
@@ -186,7 +186,7 @@ public abstract class ItemStackMixin implements MutableDataComponentHolder, Nati
         var active = highway$changed(map, ENCHANTMENTS, "ench");
         var stored = highway$changed(map, STORED_ENCHANTMENTS, "StoredEnchantments");
         var data = StackTags.data(stackTagCompound);
-        var name = StackTags.name(stackTagCompound);
+        var name = StackTags.name(stackTagCompound, map.get(CUSTOM_NAME));
         var payloads = highway$payloads(map);
         if (!StackPayloads.changed(map, payloads) && active == null && stored == null && Objects.equals(data, map.get(CUSTOM_DATA))
                 && Objects.equals(name, map.get(CUSTOM_NAME))) return;
@@ -327,8 +327,8 @@ public abstract class ItemStackMixin implements MutableDataComponentHolder, Nati
     @Inject(method = "getDisplayName", at = @At("HEAD"), cancellable = true)
     private void highway$name(CallbackInfoReturnable<String> ci) {
         var map = highway$view();
-        String name = map.getOrDefault(CUSTOM_NAME, map.get(ITEM_NAME));
-        if (name != null) ci.setReturnValue(name);
+        var name = map.getOrDefault(CUSTOM_NAME, map.get(ITEM_NAME));
+        if (name != null) ci.setReturnValue(name.getString());
     }
 
     @Inject(method = "tryDamageItem(Lnet/minecraft/World;IZ)Lnet/minecraft/ItemDamageResult;",

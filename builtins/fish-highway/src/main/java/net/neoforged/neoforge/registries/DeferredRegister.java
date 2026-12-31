@@ -261,8 +261,8 @@ public class DeferredRegister<T> {
 
     public static Entities createEntities(String namespace) { return new Entities(namespace); }
     public static BlockEntities createBlockEntities(String namespace) { return new BlockEntities(namespace); }
-    public static Potions createPotions(String namespace) { return new Potions(namespace); }
-    public static Enchantments createEnchantments(String namespace) { return new Enchantments(namespace); }
+    public static MobEffects createMobEffects(String namespace) { return new MobEffects(namespace); }
+    public static NativeEnchantments createNativeEnchantments(String namespace) { return new NativeEnchantments(namespace); }
     public static Materials createMaterials(String namespace) { return new Materials(namespace); }
     public static Curses createCurses(String namespace) { return new Curses(namespace); }
 
@@ -344,28 +344,28 @@ public class DeferredRegister<T> {
         }
     }
 
-    public static final class Potions extends DeferredRegister<Potion> {
-        private Potions(String namespace) { super(Registries.POTION, namespace); }
+    public static final class MobEffects extends DeferredRegister<Potion> {
+        private MobEffects(String namespace) { super(Registries.MOB_EFFECT, namespace); }
 
-        public <E extends Potion> DeferredHolder<Potion, E> registerPotion(String name, IntFunction<E> factory) {
+        public <E extends Potion> DeferredHolder<Potion, E> registerMobEffect(String name, IntFunction<E> factory) {
             Objects.requireNonNull(factory);
             var id = id(name);
-            return declare(this.<E>createHolder(Registries.POTION, id), registry -> {
+            return declare(this.<E>createHolder(Registries.MOB_EFFECT, id), registry -> {
                 if (registry.containsKey(id)) throw new IllegalArgumentException("Already registered " + id);
-                Highway.registerPotion(id, factory);
+                Highway.registerMobEffect(id, factory);
             });
         }
     }
 
-    public static final class Enchantments extends DeferredRegister<Enchantment> {
-        private Enchantments(String namespace) { super(Registries.ENCHANTMENT, namespace); }
+    public static final class NativeEnchantments extends DeferredRegister<Enchantment> {
+        private NativeEnchantments(String namespace) { super(Registries.NATIVE_ENCHANTMENT, namespace); }
 
-        public <E extends Enchantment> DeferredHolder<Enchantment, E> registerEnchantment(String name, IntFunction<E> factory) {
+        public <E extends Enchantment> DeferredHolder<Enchantment, E> registerNativeEnchantment(String name, IntFunction<E> factory) {
             Objects.requireNonNull(factory);
             var id = id(name);
-            return declare(this.<E>createHolder(Registries.ENCHANTMENT, id), registry -> {
+            return declare(this.<E>createHolder(Registries.NATIVE_ENCHANTMENT, id), registry -> {
                 if (registry.containsKey(id)) throw new IllegalArgumentException("Already registered " + id);
-                Highway.registerEnchantment(id, factory);
+                Highway.registerNativeEnchantment(id, factory);
             });
         }
     }

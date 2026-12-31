@@ -79,16 +79,16 @@ public final class Item$Properties {
         return component(DataComponents.FOOD, food).component(DataComponents.CONSUMABLE, behavior);
     }
 
-    public Item$Properties food(DataComponents.Food food) { return food(food, new Consumable(32, false)); }
+    public Item$Properties food(DataComponents.Food food) { return food(food, new Consumable(1.6f, net.minecraft.world.item.ItemUseAnimation.EAT)); }
 
     public Item$Properties usingConvertsTo(ItemStack result) {
         return component(DataComponents.USE_REMAINDER, new UseRemainder(result));
     }
 
-    public Item$Properties useCooldown(int ticks) { return component(DataComponents.USE_COOLDOWN, new UseCooldown(ticks)); }
+    public Item$Properties useCooldown(float seconds) { return component(DataComponents.USE_COOLDOWN, new UseCooldown(seconds)); }
 
-    public Item$Properties useCooldown(int ticks, Identifier group) {
-        return component(DataComponents.USE_COOLDOWN, new UseCooldown(ticks, java.util.Optional.of(group)));
+    public Item$Properties useCooldown(float seconds, Identifier group) {
+        return component(DataComponents.USE_COOLDOWN, new UseCooldown(seconds, java.util.Optional.of(group)));
     }
 
     public Item$Properties equippable(EquipmentSlot slot) {

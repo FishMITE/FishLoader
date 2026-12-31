@@ -75,7 +75,7 @@ final class CreativeTabChecks {
         if (order.getFirst() != 13 || order.getLast() != 12) throw new AssertionError("Tab order " + order);
         Registry.register(registry, "test:cycle", CreativeModeTab.builder()
                 .title("cycle").icon(() -> new ItemStack(Item.stick))
-                .withTabsBefore(CreativeModeTabs.COMBAT).withTabsAfter(CreativeModeTabs.TOOLS).build());
+                .withTabsBefore(CreativeModeTabs.COMBAT).withTabsAfter(CreativeModeTabs.TOOLS_AND_UTILITIES).build());
         try {
             CreativeTabOrder.sort(registry);
             throw new AssertionError("Accepted cyclic tab order");

@@ -67,7 +67,7 @@ class WorldgenPipelineTest {
                 new ChunkTerrainBuilder.Palette<>("air","air","air","rock","rock"::equals,s -> false),
                 (x,y,z) -> "unused",ctx -> null);
         return new WorldgenPipeline<>(31,region,source,base,(x,z) -> List.of(),
-                List.of(new StructureSet<>(StructurePlacement.origin(),List.of(entry))),
+                List.of(new StructureSet<>(StructurePlacement.dimensionOrigin(),List.of(entry))),
                 new FeatureSorter<>(features.isEmpty() ? List.of() : List.of(new FeatureSorter.Step<>("plain",0,features))), 0);
     }
 
@@ -346,7 +346,7 @@ class WorldgenPipelineTest {
         for (int x = -8; x < 0; x++) for (int z = -8; z < 0; z++)
             if (grid.isStructureChunk(7,x,z)) count++;
         assertEquals(1,count);
-        assertFalse(grid.excluding(StructurePlacement.origin(),8).isStructureChunk(7,0,0));
+        assertFalse(grid.excluding(StructurePlacement.dimensionOrigin(),8).isStructureChunk(7,0,0));
         var rings = StructurePlacement.concentricRings(7,2,3,3);
         var hits = 0;
         for (int x = -12; x <= 12; x++) for (int z = -12; z <= 12; z++)

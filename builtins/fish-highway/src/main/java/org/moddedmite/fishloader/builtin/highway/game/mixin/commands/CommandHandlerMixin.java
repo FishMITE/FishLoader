@@ -61,7 +61,7 @@ public abstract class CommandHandlerMixin implements CommandsAccess {
     )
     private boolean fish$gateLegacyDevBranches(Operation<Boolean> original) {
         if (FISH_LEGACY_PERMISSIONS.isBound()) {
-            return FISH_LEGACY_PERMISSIONS.get().hasPermission(Permissions.DEV);
+            return FISH_LEGACY_PERMISSIONS.get().hasPermission(Permissions.COMMANDS_OWNER);
         }
         return original.call();
     }
@@ -84,7 +84,7 @@ public abstract class CommandHandlerMixin implements CommandsAccess {
     )
     private boolean fish$gateLegacyPrivilegedUser(Operation<Boolean> original) {
         if (FISH_LEGACY_PERMISSIONS.isBound()) {
-            return FISH_LEGACY_PERMISSIONS.get().hasPermission(Permissions.DEV);
+            return FISH_LEGACY_PERMISSIONS.get().hasPermission(Permissions.COMMANDS_OWNER);
         }
         return original.call();
     }

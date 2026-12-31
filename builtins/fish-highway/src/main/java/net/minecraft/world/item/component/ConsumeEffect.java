@@ -5,7 +5,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
 import net.minecraft.resources.Identifier;
 import net.minecraft.EntityLivingBase;
-import static net.minecraft.core.registries.BuiltInRegistries.POTION;
+import static net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT;
 
 public record ConsumeEffect(Kind type, List<StatusEffect> effects, List<Identifier> remove, float probability, String sound, int diameter) {
     public static final Codec<ConsumeEffect> CODEC = RecordCodecBuilder.create(i -> i.group(
@@ -34,7 +34,7 @@ public record ConsumeEffect(Kind type, List<StatusEffect> effects, List<Identifi
         if (world.isRemote || probability < 1 && world.rand.nextFloat() >= probability) return;
         switch (type) {
             case APPLY_EFFECTS -> effects.forEach(effect -> user.addPotionEffect(effect.create()));
-            case REMOVE_EFFECTS -> remove.forEach(id -> user.removePotionEffect(POTION.getValueOrThrow(id).id));
+            case REMOVE_EFFECTS -> remove.forEach(id -> user.removePotionEffect(MOB_EFFECT.getValueOrThrow(id).id));
             case CLEAR_ALL_EFFECTS -> user.clearActivePotions();
             case PLAY_SOUND -> world.playSoundAtEntity(user, sound, 1, 1);
             case TELEPORT_RANDOMLY -> {
@@ -57,7 +57,7 @@ public record ConsumeEffect(Kind type, List<StatusEffect> effects, List<Identifi
     }
 
     public void validate() {
-        for (var effect : effects) POTION.getValueOrThrow(effect.id());
-        for (var id : remove) POTION.getValueOrThrow(id);
+        for (var effect : effects) MOB_EFFECT.getValueOrThrow(effect.id());
+        for (var id : remove) MOB_EFFECT.getValueOrThrow(id);
     }
 }

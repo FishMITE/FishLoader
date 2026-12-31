@@ -1,0 +1,21 @@
+{
+  "description": "enchantment.game_example.probe",
+  "supported_items": "minecraft:iron_sword",
+  "exclusive_set": ["minecraft:sharpness"],
+  "weight": 10,
+  "min_cost": {"base": 1, "per_level_above_first": 1},
+  "max_cost": {"base": 120, "per_level_above_first": 1},
+  "anvil_cost": 1,
+  "max_level": 3,
+  "slots": ["mainhand"],
+  "effects": {
+    "minecraft:location_changed": [{"effect":{"type":"game_example:track"}}],
+    "minecraft:damage_protection": [{"effect": {"type": "game_example:measure", "value": 0}}],
+    "minecraft:post_attack": [{
+      "enchanted": "victim", "affected": "attacker",
+      "requirements": {"condition": "minecraft:random_chance", "chance": 1.0},
+      "effect": {"type": "game_example:record_target"}
+    }],
+    "minecraft:damage": [{"effect": {"type": "game_example:measure", "value": 1.5}}]
+  }
+}

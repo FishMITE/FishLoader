@@ -28,7 +28,6 @@ public final class RandomState {
 
     public long seed() { return seed; }
 
-    public boolean hasNoise(Identifier id) { return definitions.containsKey(id); }
 
     public Noise getOrCreateNoise(ResourceKey<NormalNoise> key) { return noise(key.identifier()); }
 

@@ -142,12 +142,12 @@ public final class HighwayProbe {
                     || BuiltInRegistries.ITEM.getId(item) != 5000) {
                 throw new AssertionError("Incorrect custom item slot");
             }
-            var potion = Highway.registerPotion(Identifier.parse("probe:effect"), ProbePotion::new);
-            var enchantment = Highway.registerEnchantment(Identifier.parse("probe:enchantment"), ProbeEnchantment::new);
+            var potion = Highway.registerMobEffect(Identifier.parse("probe:effect"), ProbePotion::new);
+            var enchantment = Highway.registerNativeEnchantment(Identifier.parse("probe:enchantment"), ProbeEnchantment::new);
             var curse = Highway.registerCurse(Identifier.parse("probe:curse"), id -> new net.minecraft.Curse(id, "probe.curse"));
             var material = Highway.registerMaterial(Identifier.parse("probe:alloy"), new net.minecraft.Material("probe.alloy").setDurability(12));
-            if (BuiltInRegistries.POTION.getResourceKeyOrThrow(potion).identifier().toString().equals("probe:effect") == false
-                    || BuiltInRegistries.ENCHANTMENT.getResourceKeyOrThrow(enchantment).identifier().toString().equals("probe:enchantment") == false
+            if (BuiltInRegistries.MOB_EFFECT.getResourceKeyOrThrow(potion).identifier().toString().equals("probe:effect") == false
+                    || BuiltInRegistries.NATIVE_ENCHANTMENT.getResourceKeyOrThrow(enchantment).identifier().toString().equals("probe:enchantment") == false
                     || BuiltInRegistries.CURSE.getResourceKeyOrThrow(curse).identifier().toString().equals("probe:curse") == false
                     || BuiltInRegistries.MATERIAL.getResourceKeyOrThrow(material).identifier().toString().equals("probe:alloy") == false) {
                 throw new AssertionError("Custom effect registry keys");
@@ -268,11 +268,13 @@ public final class HighwayProbe {
         Files.writeString(priorities, """
                 {"entries":{"probe:special_copper":8}}
                 """);
-        var definitions = Files.createDirectories(data.resolve("probe/fish/enchantment"));
+        var definitions = Files.createDirectories(data.resolve("probe/enchantment"));
         Files.writeString(definitions.resolve("sample.json"), """
                 {"description":"enchantment.probe.sample","supported_items":"#probe:reload",
-                 "exclusive_set":["minecraft:sharpness"],"rarity":"rare","difficulty":10,
-                 "max_level":3,"slots":["mainhand"],"effects":{"example:sample":[{"effect":2}]}}
+                 "exclusive_set":["minecraft:sharpness"],"weight":2,"min_cost":{"base":1,"per_level_above_first":10},
+                 "max_cost":{"base":100,"per_level_above_first":10},"anvil_cost":2,
+                 "max_level":3,"slots":["mainhand"],"effects":{"example:sample":[{"effect":2,
+                 "requirements":{"condition":"minecraft:random_chance","chance":1.0}}]}}
                 """);
         var server = new Object();
         // Pending lookups expose tag names. Holder membership changes only when tags are applied.
@@ -318,8 +320,12 @@ public final class HighwayProbe {
             throw new AssertionError("Ingredient did not resolve the current tag");
         var first = ReloadableServerResources.current();
         var id = Identifier.parse("probe:sample");
-        var definition = first.registries().registryOrThrow(Registries.ENCHANTMENT_DEFINITION)
+        var definition = first.registries().registryOrThrow(Registries.ENCHANTMENT)
                 .getValueOrThrow(id);
+        var sharpness = Identifier.parse("minecraft:sharpness");
+        if (!first.registries().registryOrThrow(Registries.ENCHANTMENT).containsKey(sharpness)
+                || net.minecraft.world.item.enchantment.EnchantmentHelper.compatible(first.registries(), id, sharpness))
+            throw new AssertionError("Native and pack definitions must share the enchantment registry");
         if (!definition.supportedItems().contains(zinc)
                 || definition.effects().size() != 1) throw new AssertionError("World enchantment");
         if (!HighwayResourceReload.requiresTagSync() || !handle.contains(zinc) || handle.contains(tin)
@@ -364,7 +370,7 @@ public final class HighwayProbe {
         SmeltingChecks.marked(false);
         Files.delete(marked);
         var active = HighwayResourceReload.currentRegistries();
-        if (active.registryOrThrow(Registries.ENCHANTMENT_DEFINITION).getValueOrThrow(id).maxLevel() != 2)
+        if (active.registryOrThrow(Registries.ENCHANTMENT).getValueOrThrow(id).maxLevel() != 2)
             throw new AssertionError("Stale enchantment definition");
         Files.writeString(english, "{\"probe.new_key\":\"success\"}");
         for (var invalid : java.util.List.of("{}", source.replace("#probe:reload", "#probe:missing"),
@@ -398,20 +404,20 @@ public final class HighwayProbe {
             var client = HighwayResourceReload.clientRegistries();
             var fixed = client.registryOrThrow(Registries.DAMAGE_TYPE);
             if (!localEvents.getLast().shouldUpdateStaticData()
-                    || !client.registryOrThrow(Registries.ENCHANTMENT_DEFINITION).getValueOrThrow(id).supportedItems().contains(zinc)
-                    || client.registryOrThrow(Registries.ENCHANTMENT_DEFINITION).getValueOrThrow(id).maxLevel() != 3)
+                    || !client.registryOrThrow(Registries.ENCHANTMENT).getValueOrThrow(id).supportedItems().contains(zinc)
+                    || client.registryOrThrow(Registries.ENCHANTMENT).getValueOrThrow(id).maxLevel() != 3)
                 throw new AssertionError("Initial sync");
             receive.invoke(null, connection, updated);
             SmeltingChecks.marked(false);
             client = HighwayResourceReload.clientRegistries();
             // The empty overlay has no replace flag, so the lower mod pack contributes tin.
-            var supported = client.registryOrThrow(Registries.ENCHANTMENT_DEFINITION).getValueOrThrow(id).supportedItems();
+            var supported = client.registryOrThrow(Registries.ENCHANTMENT).getValueOrThrow(id).supportedItems();
             if (supported.size() != 1 || supported.get(0) != tin || !tin.is(key) || zinc.is(key)
                     || client.registryOrThrow(Registries.DAMAGE_TYPE) != fixed
-                    || client.registryOrThrow(Registries.ENCHANTMENT_DEFINITION).getValueOrThrow(id).maxLevel() != 2)
+                    || client.registryOrThrow(Registries.ENCHANTMENT).getValueOrThrow(id).maxLevel() != 2)
                 throw new AssertionError("Client registry replacement");
             receive.invoke(null, connection, removed);
-            if (HighwayResourceReload.clientRegistries().registryOrThrow(Registries.ENCHANTMENT_DEFINITION).containsKey(id))
+            if (HighwayResourceReload.clientRegistries().registryOrThrow(Registries.ENCHANTMENT).containsKey(id))
                 throw new AssertionError("Client retained deleted entry");
         } finally {
             connection.close();
@@ -420,7 +426,7 @@ public final class HighwayProbe {
         var late = new DataMapSync(() -> lifecycle.add("remote search"));
         try {
             receive.invoke(null, late, updated);
-            if (HighwayResourceReload.clientRegistries().registryOrThrow(Registries.ENCHANTMENT_DEFINITION)
+            if (HighwayResourceReload.clientRegistries().registryOrThrow(Registries.ENCHANTMENT)
                     .getValueOrThrow(id).maxLevel() != 2) throw new AssertionError("Late join");
             try {
                 receive.invoke(null, connection, original);
@@ -429,7 +435,7 @@ public final class HighwayProbe {
                 if (!(expected.getCause() instanceof java.io.IOException)) throw expected;
             }
             receive.invoke(null, late, removed);
-            if (HighwayResourceReload.clientRegistries().registryOrThrow(Registries.ENCHANTMENT_DEFINITION).containsKey(id))
+            if (HighwayResourceReload.clientRegistries().registryOrThrow(Registries.ENCHANTMENT).containsKey(id))
                 throw new AssertionError("Late client retained deleted entry");
         } finally {
             late.close();
@@ -459,7 +465,7 @@ public final class HighwayProbe {
             if (!expected.getMessage().contains("fuel.json")) throw expected;
         }
         Files.delete(map);
-        var ingredient = Files.createDirectories(data.resolve("mite/tags/item/ingots")).resolve("copper.json");
+        var ingredient = Files.createDirectories(data.resolve("c/tags/item/ingots")).resolve("copper.json");
         Files.writeString(ingredient, "{\"values\":[\"example:zinc\"]}");
         ReloadChecks.verify(server, save, data, ingredient);
         var secondSave = Path.of("world-b");
@@ -483,7 +489,7 @@ public final class HighwayProbe {
                 || !"Copper Ingot".equals(net.minecraft.StatCollector.translateToLocal(languageKey)))
             throw new AssertionError("Disabled language pack retained");
         if (ReloadableServerResources.current().registries()
-                .registryOrThrow(Registries.ENCHANTMENT_DEFINITION).containsKey(id))
+                .registryOrThrow(Registries.ENCHANTMENT).containsKey(id))
             throw new AssertionError("Leaked world enchantment");
         if (ReloadableServerResources.current() == first) throw new AssertionError("Retained previous session");
         if (HighwayResourceReload.requiresTagSync() || !handle.contains(tin) || handle.contains(zinc))
@@ -493,16 +499,26 @@ public final class HighwayProbe {
     }
 
     private static void checkBuiltinEffects() {
-        var speed = BuiltInRegistries.POTION.getValueOrThrow(Identifier.parse("minecraft:move_speed"));
+        var swiftness = BuiltInRegistries.POTION.get(Identifier.parse("minecraft:swiftness")).orElseThrow();
+        if (swiftness.value().formula() != 8194 || BuiltInRegistries.POTION.containsKey(Identifier.parse("minecraft:speed")))
+            throw new AssertionError("Potion formulas and mob effects must have distinct keys");
+        var effectNames = java.util.List.of("speed", "slowness", "haste", "mining_fatigue", "strength",
+                "instant_health", "instant_damage", "jump_boost", "nausea");
+        for (int slot = 1; slot <= effectNames.size(); slot++) {
+            var name = Identifier.withDefaultNamespace(effectNames.get(slot - 1));
+            if (BuiltInRegistries.MOB_EFFECT.getValueOrThrow(name) != Potion.potionTypes[slot])
+                throw new AssertionError("Wrong mob effect slot for " + name);
+        }
+        var speed = BuiltInRegistries.MOB_EFFECT.getValueOrThrow(Identifier.parse("minecraft:speed"));
         var drink = BuiltInRegistries.CURSE.getValueOrThrow(Identifier.parse("mite:cannot_drink"));
         var iron = BuiltInRegistries.MATERIAL.getValueOrThrow(Identifier.parse("mite:iron"));
-        if (speed != Potion.moveSpeed || BuiltInRegistries.POTION.byId(speed.getId()) != speed
-                || BuiltInRegistries.ENCHANTMENT.getValueOrThrow(Identifier.parse("minecraft:sharpness")) != Enchantment.sharpness
+        if (speed != Potion.moveSpeed || BuiltInRegistries.MOB_EFFECT.byId(speed.getId()) != speed
+                || BuiltInRegistries.NATIVE_ENCHANTMENT.getValueOrThrow(Identifier.parse("minecraft:sharpness")) != Enchantment.sharpness
                 || drink != net.minecraft.Curse.cannot_drink || BuiltInRegistries.CURSE.byId(drink.id) != drink
                 || iron != net.minecraft.Material.iron
                 || BuiltInRegistries.MATERIAL.getValueOrThrow(Identifier.parse("mite:carpet")) != net.minecraft.Material.materialCarpet
                 || BuiltInRegistries.MATERIAL.getValue(Identifier.parse("fish:liquid")) == null
-                || BuiltInRegistries.POTION.size() < 20 || BuiltInRegistries.ENCHANTMENT.size() < 20
+                || BuiltInRegistries.MOB_EFFECT.size() < 20 || BuiltInRegistries.NATIVE_ENCHANTMENT.size() < 20
                 || BuiltInRegistries.CURSE.size() < 16 || BuiltInRegistries.MATERIAL.size() < 90) {
             throw new AssertionError("Incomplete Potion, Enchantment, Curse or Material registry");
         }
@@ -694,7 +710,7 @@ public final class HighwayProbe {
         try (var manager = new MultiPackResourceManager(PackType.SERVER_DATA,
                 ResourcePackLoader.openModPacks(PackType.SERVER_DATA, java.util.Set.of("highway_example")))) {
             var recipe = manager.getResourceOrThrow(Identifier.parse("example:recipe/peer.json"));
-            var copper = manager.getResourceOrThrow(Identifier.parse("mite:tags/item/ingots/copper.json"));
+            var copper = manager.getResourceOrThrow(Identifier.parse("c:tags/item/ingots/copper.json"));
             if (!recipe.sourcePackId().equals("mod/event_peer") || recipe.readAllAsString().isBlank()
                     || !copper.sourcePackId().equals("mod/fish-highway") || !copper.readAllAsString().contains("copper_ingot")
                     || manager.listPacks().anyMatch(pack -> pack.packId().equals("mod/only_data")))
@@ -856,7 +872,7 @@ public final class HighwayProbe {
             throw new AssertionError("Registry patch changed the unbound item template");
         var remainder = template.getCraftingRemainder();
         if (remainder == null || remainder.count() != 2 || remainder.typeHolder().areComponentsBound()
-                || !remainder.canPerformAction(net.neoforged.neoforge.common.ItemAbilities.ARROW_AMMO))
+                || !remainder.canPerformAction(net.minecraft.world.item.MiteItemAbilities.ARROW_AMMO))
             throw new AssertionError("Template queries must work before component binding");
         try {
             new ItemStackTemplate(airItem);
@@ -952,7 +968,7 @@ public final class HighwayProbe {
             var stone = net.minecraft.world.level.block.state.BlockState.of(Block.stone, 15);
             if (!states.decode(0).isAir() || !states.decode(states.encode(stone)).equals(stone))
                 throw new AssertionError("Frozen state ranges");
-            var copper = net.minecraft.tags.TagKey.create(BuiltInRegistries.BLOCK.key(), Identifier.parse("mite:ores/copper"));
+            var copper = net.neoforged.neoforge.common.Tags.Blocks.ORES_COPPER;
             if (!net.minecraft.world.level.block.state.BlockState.of(Block.oreCopper, 0).is(copper)
                     || states.decode(0).is(copper) || stone.is(copper)) throw new AssertionError("Block tags");
             checkGameSlots();
@@ -1037,7 +1053,11 @@ public final class HighwayProbe {
         RegistryBootstrap.finish();
         BuiltInRegistries.freeze();
         if (!BuiltInRegistries.isFrozen()) throw new AssertionError("Failed to freeze both registries");
-        var copper = net.minecraft.tags.TagKey.create(BuiltInRegistries.ITEM.key(), Identifier.parse("mite:ingots/copper"));
+        var flowing = net.minecraft.world.level.material.Fluids.FLOWING_LAVA;
+        if (flowing.getTemperature() != 1300 || !flowing.is(net.minecraft.tags.FluidTags.LAVA)
+                || !net.minecraft.world.level.material.Fluids.FLOWING_WATER.is(net.minecraft.tags.FluidTags.SWIMMABLE))
+            throw new AssertionError("Flowing fluid tags or temperatures");
+        var copper = net.neoforged.neoforge.common.Tags.Items.INGOTS_COPPER;
         if (BuiltInRegistries.ITEM.get(copper).orElseThrow().size() != 2
                 || !new net.minecraft.ItemStack(ingot).is(copper)
                 || !new net.minecraft.ItemStack(Item.ingotCopper).is(copper)

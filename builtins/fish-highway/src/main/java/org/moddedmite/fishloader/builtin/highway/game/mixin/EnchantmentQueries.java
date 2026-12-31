@@ -23,8 +23,8 @@ public abstract class EnchantmentQueries {
         if (ids.get(id)) return;
         ids.set(id);
         try {
-            if (BuiltInRegistries.ENCHANTMENT.getKey(enchantment) != null)
-                ci.setReturnValue(stack.getEnchantmentLevel(BuiltInRegistries.ENCHANTMENT.wrapAsHolder(enchantment)));
+            if (BuiltInRegistries.NATIVE_ENCHANTMENT.getKey(enchantment) != null)
+                ci.setReturnValue(stack.getEnchantmentLevel(BuiltInRegistries.NATIVE_ENCHANTMENT.wrapAsHolder(enchantment)));
         } finally {
             ids.clear(id);
             if (ids.isEmpty()) active.remove(stack);

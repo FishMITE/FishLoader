@@ -51,8 +51,6 @@ public final class BuiltInRegistries {
             new GameRegistry<>(Registries.ENCHANTMENT_ENTITY_EFFECT_TYPE) {};
     public static final Registry<MapCodec<? extends EnchantmentLocationBasedEffect>> ENCHANTMENT_LOCATION_BASED_EFFECT_TYPE =
             new GameRegistry<>(Registries.ENCHANTMENT_LOCATION_BASED_EFFECT_TYPE) {};
-    public static final Registry<MapCodec<? extends EnchantmentCondition>> ENCHANTMENT_CONDITION_TYPE =
-            new GameRegistry<>(Registries.ENCHANTMENT_CONDITION_TYPE) {};
     public static final Registry<MapCodec<? extends EnchantmentProvider>> ENCHANTMENT_PROVIDER_TYPE =
             new GameRegistry<>(Registries.ENCHANTMENT_PROVIDER_TYPE) {};
     public static final Registry<net.minecraft.world.entity.schedule.Activity> ACTIVITY = new GameRegistry<>(Registries.ACTIVITY) {};
@@ -99,8 +97,8 @@ public final class BuiltInRegistries {
         @Override public boolean doesSync() {
             var key = key();
             return key.equals(Registries.ENTITY_TYPE)
-                    || key.equals(Registries.CUSTOM_STAT) || key.equals(Registries.FLUID) || key.equals(Registries.POTION)
-                    || key.equals(Registries.ENCHANTMENT) || key.equals(Registries.CURSE);
+                    || key.equals(Registries.CUSTOM_STAT) || key.equals(Registries.FLUID) || key.equals(Registries.MOB_EFFECT) || key.equals(Registries.POTION)
+                    || key.equals(Registries.NATIVE_ENCHANTMENT) || key.equals(Registries.CURSE);
         }
 
         @Override
@@ -214,7 +212,9 @@ public final class BuiltInRegistries {
         }
     };
 
-    public static final Registry<Potion> POTION = new GameRegistry<>(Registries.POTION) {
+    public static final Registry<net.minecraft.world.item.alchemy.Potion> POTION = new GameRegistry<>(Registries.POTION) {};
+
+    public static final Registry<Potion> MOB_EFFECT = new GameRegistry<>(Registries.MOB_EFFECT) {
         @Override
         protected int idForRegistration(Potion potion) {
             int id = potion.getId();
@@ -225,7 +225,7 @@ public final class BuiltInRegistries {
         }
     };
 
-    public static final Registry<Enchantment> ENCHANTMENT = new GameRegistry<>(Registries.ENCHANTMENT) {
+    public static final Registry<Enchantment> NATIVE_ENCHANTMENT = new GameRegistry<>(Registries.NATIVE_ENCHANTMENT) {
         @Override
         protected int idForRegistration(Enchantment enchantment) {
             int id = enchantment.effectId;

@@ -75,8 +75,8 @@ final class ScreenEventChecks extends GuiScreen implements PreeditEvent.Handler 
         client.displayHeight = 480;
         client.gameSettings = new GameSettings();
         var screen = new ScreenEventChecks();
+        checkCreativeInput(client);
         client.currentScreen = screen;
-        checkCreativeInput();
         screen.check(client);
         RenderEventChecks.verify(client);
     }
@@ -85,14 +85,16 @@ final class ScreenEventChecks extends GuiScreen implements PreeditEvent.Handler 
         int tab;
         char typed;
         private CreativeProbe() { super(null); }
+        void attach(Minecraft client) { this.mc = client; client.currentScreen = this; }
         @Override public int getCurrentTabIndex() { return tab; }
         @Override protected void keyTyped(char c, int code) { if (c != 0) typed = c; }
     }
 
-    private static void checkCreativeInput() throws Exception {
+    private static void checkCreativeInput(Minecraft client) throws Exception {
         var ctor = sun.reflect.ReflectionFactory.getReflectionFactory()
                 .newConstructorForSerialization(CreativeProbe.class, Object.class.getDeclaredConstructor());
         var screen = (CreativeProbe) ctor.newInstance();
+        screen.attach(client);
         screen.allowUserInput = true;
         var right = new net.minecraft.KeyBinding("probe right", Keyboard.KEY_D);
         var sneak = new net.minecraft.KeyBinding("probe sneak", Keyboard.KEY_LSHIFT);

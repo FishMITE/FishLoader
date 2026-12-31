@@ -29,7 +29,7 @@ public final class LootEnchantments {
             if (info != null && info.world != null && !info.world.isRemote && info.getHarvester() != null) {
                 var event = NeoForge.EVENT_BUS.post(new EnchantedBlockLootEvent(
                         info, tool == null ? null : ItemStack.copyItemStack(tool), base));
-                return Math.clamp(event.getEnchantmentLevel(), 0, 32767);
+                return Math.clamp(event.getEnchantmentLevel(), 0, 255);
             }
         }
         return base;
@@ -52,7 +52,7 @@ public final class LootEnchantments {
             if (victim instanceof EntityLivingBase livingVictim && livingVictim.worldObj != null
                     && !livingVictim.worldObj.isRemote && source != null) {
                 var event = NeoForge.EVENT_BUS.post(new EnchantedEntityLootEvent(livingVictim, source, base));
-                return Math.clamp(event.getEnchantmentLevel(), 0, 32767);
+                return Math.clamp(event.getEnchantmentLevel(), 0, 255);
             }
         }
         return base;

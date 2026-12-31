@@ -36,8 +36,8 @@ import static net.minecraft.core.registries.BuiltInRegistries.BLOCK;
 import static net.minecraft.core.registries.BuiltInRegistries.BLOCK_ENTITY_TYPE;
 import static net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE;
 import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
-import static net.minecraft.core.registries.BuiltInRegistries.POTION;
-import static net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT;
+import static net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT;
+import static net.minecraft.core.registries.BuiltInRegistries.NATIVE_ENCHANTMENT;
 import static net.minecraft.core.registries.BuiltInRegistries.CURSE;
 import static net.minecraft.core.registries.BuiltInRegistries.MATERIAL;
 
@@ -55,8 +55,8 @@ final class RegistryReport {
         var report = new RegistryReport();
         report.check("block", BLOCK, Block.blocksList, block -> block.blockID);
         report.check("item", ITEM, Item.itemsList, item -> item.itemID);
-        report.check("potion", POTION, Potion.potionTypes, Potion::getId);
-        report.check("enchantment", ENCHANTMENT, Enchantment.enchantmentsList, enchantment -> enchantment.effectId);
+        report.check("mob_effect", MOB_EFFECT, Potion.potionTypes, Potion::getId);
+        report.check("native_enchantment", NATIVE_ENCHANTMENT, Enchantment.enchantmentsList, enchantment -> enchantment.effectId);
         report.check("curse", CURSE, Curse.cursesList, curse -> curse.id);
         report.checkMaterials();
         for (Block block : BLOCK) {
@@ -215,8 +215,9 @@ final class RegistryReport {
             Files.writeString(dir.resolve("entity_type.json"), gson.toJson(types(ENTITY_TYPE, EntityListAccessor.classes())));
             Files.writeString(dir.resolve("block_entity_type.json"), gson.toJson(types(BLOCK_ENTITY_TYPE, TileEntityAccessor.classes())));
             Files.writeString(dir.resolve("fluid.json"), gson.toJson(entries(net.minecraft.core.registries.BuiltInRegistries.FLUID)));
-            Files.writeString(dir.resolve("potion.json"), gson.toJson(entries(POTION)));
-            Files.writeString(dir.resolve("enchantment.json"), gson.toJson(entries(ENCHANTMENT)));
+            Files.writeString(dir.resolve("potion.json"), gson.toJson(entries(net.minecraft.core.registries.BuiltInRegistries.POTION)));
+            Files.writeString(dir.resolve("mob_effect.json"), gson.toJson(entries(MOB_EFFECT)));
+            Files.writeString(dir.resolve("native_enchantment.json"), gson.toJson(entries(NATIVE_ENCHANTMENT)));
             Files.writeString(dir.resolve("curse.json"), gson.toJson(entries(CURSE)));
             Files.writeString(dir.resolve("material.json"), gson.toJson(entries(MATERIAL)));
             Files.writeString(dir.resolve("unresolved.json"), gson.toJson(unresolved));

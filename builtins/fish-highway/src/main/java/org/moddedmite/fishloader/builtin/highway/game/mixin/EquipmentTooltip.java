@@ -39,14 +39,14 @@ abstract class EquipmentTooltip {
                               @Share("tooltip") LocalRef<TooltipContext> ref) {
         var stack = (ItemStack)(Object)this;
         var context = ref.get();
-        var data = net.minecraft.world.item.enchantment.EnchantmentHelper.definitionEntries(stack, stack.getItem() == Item.enchantedBook);
+        var data = net.minecraft.world.item.enchantment.EnchantmentHelper.nonNativeEntries(stack, stack.getItem() == Item.enchantedBook);
         if (context.shows(stack.getItem() == Item.enchantedBook ? STORED_ENCHANTMENTS : ENCHANTMENTS) && !data.levels().isEmpty()) {
             var registry = net.minecraft.world.item.enchantment.EnchantmentHelper.registries()
-                    .lookupRegistry(net.minecraft.core.registries.Registries.ENCHANTMENT_DEFINITION).orElse(null);
+                    .lookupRegistry(net.minecraft.core.registries.Registries.ENCHANTMENT).orElse(null);
             data.levels().forEach((id, level) -> {
                 var def = registry == null ? null : registry.getValue(id);
                 if (def == null) lines.add("§8" + id + " " + level);
-                else lines.add("§7" + Translator.get(def.description()) + (def.maxLevel() == 1 ? "" :
+                else lines.add("§7" + Translator.get(def.description().getString()) + (def.maxLevel() == 1 ? "" :
                         " " + Math.min(level, def.maxLevel())));
             });
         }

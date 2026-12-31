@@ -1,5 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin;
 
+import static net.minecraft.core.component.MiteDataComponents.MELEE_DAMAGE_BONUS;
+
 import static org.moddedmite.fishloader.builtin.highway.game.item.NativeItemDefaults.nativeValues;
 import net.minecraft.world.item.crafting.MiteRules;
 import static net.minecraft.core.component.DataComponents.*;
@@ -16,10 +18,10 @@ abstract class StackRules {
     @Inject(method="hasEnchantment", at=@At("HEAD"), cancellable=true)
     private void highway$has(Enchantment enchantment, boolean only, CallbackInfoReturnable<Boolean> ci) {
         var stack = (ItemStack)(Object)this;
-        var target = BuiltInRegistries.ENCHANTMENT.wrapAsHolder(enchantment);
+        var target = BuiltInRegistries.NATIVE_ENCHANTMENT.wrapAsHolder(enchantment);
         if (!only) ci.setReturnValue(stack.getEnchantmentLevel(target) > 0);
         else {
-            var levels = ((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)stack).getAllEnchantments(BuiltInRegistries.ENCHANTMENT);
+            var levels = ((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)stack).getAllEnchantments(BuiltInRegistries.NATIVE_ENCHANTMENT);
             ci.setReturnValue(levels.size() == 1 && levels.getLevel(target) > 0);
         }
     }
@@ -111,26 +113,26 @@ abstract class StackRules {
     @Inject(method="getAttributeModifiers", at=@At("RETURN"), cancellable=true)
     private void highway$attack(CallbackInfoReturnable<com.google.common.collect.Multimap<String, AttributeModifier>> ci) {
         var stack = (ItemStack)(Object)this;
-        var weapon = stack.get(net.minecraft.core.component.DataComponents.WEAPON);
+        var bonus = stack.get(MELEE_DAMAGE_BONUS);
         boolean override = stack.has(net.minecraft.core.component.DataComponents.ATTRIBUTE_MODIFIERS);
-        var base = nativeValues(stack).get(WEAPON);
-        if (!override && java.util.Objects.equals(weapon, base)) return;
+        var base = nativeValues(stack).get(MELEE_DAMAGE_BONUS);
+        if (!override && java.util.Objects.equals(bonus, base)) return;
         com.google.common.collect.Multimap<String, AttributeModifier> values = com.google.common.collect.HashMultimap.create();
         if (!override) values.putAll(ci.getReturnValue());
-        if (weapon != null || base != null) {
+        if (bonus != null || base != null) {
             var attack = SharedMonsterAttributes.attackDamage.getAttributeUnlocalizedName();
             values.get(attack).removeIf(modifier -> "Tool modifier".equals(modifier.getName()));
-            if (weapon != null) values.put(attack, new AttributeModifier(java.util.UUID.fromString("71c6b98e-3da8-4ef7-9d8b-9d6607f2f53d"),
-                    "Weapon modifier", weapon.meleeDamageBonus(), 0).setSaved(false));
+            if (bonus != null) values.put(attack, new AttributeModifier(java.util.UUID.fromString("71c6b98e-3da8-4ef7-9d8b-9d6607f2f53d"),
+                    "Weapon modifier", bonus, 0).setSaved(false));
         }
         ci.setReturnValue(values);
     }
 
     @Inject(method="getMeleeDamageBonus", at=@At("HEAD"), cancellable=true)
     private void highway$weaponBonus(CallbackInfoReturnable<Float> ci) {
-        var weapon = ((ItemStack)(Object)this).get(net.minecraft.core.component.DataComponents.WEAPON);
-        if (weapon != null) ci.setReturnValue(weapon.meleeDamageBonus());
-        else if (nativeValues(((ItemStack)(Object)this).getItem()).has(WEAPON)) ci.setReturnValue(0f);
+        var bonus = ((ItemStack)(Object)this).get(MELEE_DAMAGE_BONUS);
+        if (bonus != null) ci.setReturnValue(bonus);
+        else if (nativeValues(((ItemStack)(Object)this).getItem()).has(MELEE_DAMAGE_BONUS)) ci.setReturnValue(0f);
     }
 
     @Inject(method="hitEntity", at=@At("RETURN"))
@@ -159,7 +161,7 @@ abstract class StackRules {
         var use = stack.get(CONSUMABLE);
         if (use == null && stack.has(BLOCKS_ATTACKS)) { ci.setReturnValue(72000); return; }
         if (use != null && use.equals(nativeValues(stack).get(CONSUMABLE))) return;
-        if (use != null) ci.setReturnValue(use.ticks());
+        if (use != null) ci.setReturnValue(use.consumeTicks());
         else if (nativeValues(stack).has(CONSUMABLE)) ci.setReturnValue(0);
     }
 
@@ -169,7 +171,12 @@ abstract class StackRules {
         var use = stack.get(CONSUMABLE);
         if (use != null && use.equals(nativeValues(stack).get(CONSUMABLE))) return;
         if (use == null && stack.has(BLOCKS_ATTACKS)) { ci.setReturnValue(EnumItemInUseAction.BLOCK); return; }
-        if (use != null) ci.setReturnValue(use.drink() ? EnumItemInUseAction.DRINK : EnumItemInUseAction.EAT);
+        if (use != null) ci.setReturnValue(switch (use.animation()) {
+            case DRINK -> EnumItemInUseAction.DRINK;
+            case BLOCK -> EnumItemInUseAction.BLOCK;
+            case BOW -> EnumItemInUseAction.BOW;
+            default -> EnumItemInUseAction.EAT;
+        });
         else if (nativeValues(stack).has(CONSUMABLE)) ci.setReturnValue(null);
     }
 
@@ -186,7 +193,7 @@ abstract class StackRules {
     private void highway$always(CallbackInfoReturnable<Boolean> ci) {
         var stack = (ItemStack)(Object)this;
         var food = stack.get(FOOD);
-        if (food != null) ci.setReturnValue(food.alwaysEat());
+        if (food != null) ci.setReturnValue(food.canAlwaysEat());
         else if (stack.has(CONSUMABLE)) ci.setReturnValue(true);
     }
 }

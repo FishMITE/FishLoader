@@ -1,7 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin;
 
 import net.minecraft.*;
-import net.neoforged.neoforge.common.ItemAbilities;
 import net.neoforged.neoforge.common.extensions.IItemExtension;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -13,7 +12,7 @@ public abstract class BowUse {
     @Unique
     private boolean highway$isBow(ItemStack stack) {
         return stack != null && stack.getItem() == (Object)this
-                && ((IItemExtension)this).canPerformAction(stack, ItemAbilities.BOW_SHOOT);
+                && ((IItemExtension)this).canPerformAction(stack, net.minecraft.world.item.MiteItemAbilities.BOW_SHOOT);
     }
 
     @Inject(method="getMaxItemUseDuration", at=@At("HEAD"), cancellable=true)

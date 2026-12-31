@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Optional;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.dimension.DimensionType;
+import net.minecraft.world.level.dimension.LevelStem;
+import com.google.gson.JsonParser;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.VerticalAnchor;
 import net.minecraft.world.level.levelgen.heightproviders.*;
@@ -31,6 +33,39 @@ class WorldgenDataCodecTest {
         if (value instanceof HeightProvider || value instanceof WorldCarver) {
             assertEquals(encoded, codec.encodeStart(JsonOps.INSTANCE, decoded).getOrThrow());
         } else assertEquals(value, decoded);
+    }
+
+    @Test
+    void worldgenFormatsRejectLegacyFields() {
+        var stem = JsonParser.parseString("""
+                {"type":"test:demo","generator":{"type":"minecraft:flat",
+                "settings":{"layers":[{"height":2,"block":"minecraft:stone"}],"structure_overrides":[]}}}
+                """).getAsJsonObject();
+        roundTrip(LevelStem.CODEC, LevelStem.CODEC.parse(JsonOps.INSTANCE, stem).getOrThrow());
+        for (String field : List.of("structure_sets", "fish:seed_override")) {
+            var invalid = stem.deepCopy();
+            invalid.add(field, JsonParser.parseString(field.equals("structure_sets") ? "[]" : "42"));
+            assertTrue(LevelStem.CODEC.parse(JsonOps.INSTANCE, invalid).isError());
+        }
+        var generator = stem.getAsJsonObject("generator");
+        generator.add("config", generator.remove("settings"));
+        generator.addProperty("settings", "test:demo");
+        generator.add("biome_source", JsonParser.parseString("""
+                {"type":"minecraft:fixed","biome":"minecraft:plains"}
+                """));
+        assertTrue(LevelStem.CODEC.parse(JsonOps.INSTANCE, stem).isError());
+        for (var json : List.of(
+                """
+                {"type":"minecraft:template","template":"test:hut","rotation":"none"}
+                """,
+                """
+                {"type":"minecraft:ore","size":4,"target":{"type":"minecraft:true"},"state":"stone","air":{"type":"minecraft:true"}}
+                """,
+                """
+                {"type":"minecraft:tree","foliage_placer":{"type":"fish:rounded"},"decorators":[{"type":"fish:offset_block"}]}
+                """)) {
+            assertTrue(FeatureData.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(json)).isError());
+        }
     }
 
     @Test
@@ -129,11 +164,18 @@ class WorldgenDataCodecTest {
 
         var children = List.<FeatureData>of(
                 FeatureData.noOp(),
-                FeatureData.scatteredOre(BlockPredicateData.solid(), PILLAR, 6, 0.25f),
+                new FeatureData.Ore(List.of(FeatureData.Replacement.block(STONE.name(), PILLAR),
+                        FeatureData.Replacement.block(PILLAR.name(), STONE)), 6, 0.25f, true),
+                new FeatureData.Tree(BlockStateProviderData.simple(PILLAR), new FeatureData.StraightTrunk(4, 2, 1),
+                        BlockStateProviderData.simple(STONE), new FeatureData.BlobFoliage(2, 0, 3),
+                        new FeatureData.TwoLayers(1, 0, 1), true, BlockStateProviderData.simple(STONE)),
                 FeatureData.disk(BlockStateProviderData.simple(STONE), BlockPredicateData.solid(), 1, 3, 1),
                 FeatureData.blockColumn(List.of(new FeatureData.ColumnLayer(2, BlockStateProviderData.simple(PILLAR))),
                         "up", BlockPredicateData.replaceable(), true),
-                FeatureData.template(ID, ID, "none"));
+                new FeatureData.Template(List.of(
+                        new FeatureData.WeightedTemplate(new FeatureData.TemplateEntry(ID, List.of("none")), 1),
+                        new FeatureData.WeightedTemplate(new FeatureData.TemplateEntry(ID, List.of("180", "clockwise_90")), 3)),
+                        Optional.of(ID)));
         var placed = net.minecraft.core.HolderSet.direct(child -> net.minecraft.core.Holder.direct(
                 new PlacedFeature(net.minecraft.core.Holder.direct(child), List.of())), children);
         roundTrip(FeatureData.CODEC, new SequenceFeature(placed));
@@ -188,7 +230,7 @@ class WorldgenDataCodecTest {
         assertThrows(IllegalArgumentException.class, () -> BlockPredicateData.solid().withOffset(17, 0, 0));
         assertThrows(IllegalArgumentException.class, () -> new MaterialConditionData.StoneDepth(0, false, 0, "side"));
         assertThrows(IllegalArgumentException.class, () -> ClimateParameterListData.Span.of(1f, -1f));
-        assertThrows(IllegalArgumentException.class, () -> StructurePlacementData.origin().excluding(ID, 17));
-        assertThrows(IllegalArgumentException.class, () -> new FeatureData.Template(ID, Optional.empty(), "spin"));
+        assertThrows(IllegalArgumentException.class, () -> StructurePlacementData.dimensionOrigin().excluding(ID, 17));
+        assertThrows(IllegalArgumentException.class, () -> new FeatureData.TemplateEntry(ID, List.of("spin")));
     }
 }

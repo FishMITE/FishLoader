@@ -83,7 +83,7 @@ class WorldgenStage2Test {
     record DummyPlacement() implements WorldgenTypes.Placement {
         static final MapCodec<DummyPlacement> CODEC = MapCodec.unit(new DummyPlacement());
         @Override public MapCodec<DummyPlacement> codec() { return CODEC; }
-        @Override public StructurePlacement compile(long seed) { return StructurePlacement.origin(); }
+        @Override public StructurePlacement compile(long seed) { return StructurePlacement.dimensionOrigin(); }
     }
 
     record DummyGen() implements WorldgenTypes.Generator<String> {
@@ -120,7 +120,7 @@ class WorldgenStage2Test {
         f.data = data;
         f.prepare(0, 32, 0, 32, true);
         f.put("test/dimension/demo", """
-                {"type":"test:demo","structure_sets":["test:demo"],"generator":{"type":"test:gen",
+                {"type":"test:demo","generator":{"type":"test:gen",
                  "settings":"test:demo","biome_source":{"type":"test:bs","biome":"the_end"}}}
                 """);
         f.put("test/worldgen/noise_settings/demo", """
@@ -193,8 +193,8 @@ class WorldgenStage2Test {
     }
 
     @Test
-    void blockStatePropertiesSupportedInMaterialRulesFeaturesTemplatesAndFlat() throws Exception {
-        var states = List.of("air", "rock", "water", "lava", "rock[axis=x]", "water[level=2]", "ore[facing=north]", "log[axis=z]");
+    void blockStatePropertiesSupportedInMaterialRulesFeaturesAndTemplates() throws Exception {
+        var states = List.of("air", "rock", "water", "lava", "log", "rock[axis=x]", "water[level=2]", "ore[facing=north]", "log[axis=z]");
         var palette = new net.minecraft.world.level.levelgen.ChunkTerrainBuilder.Palette<>(
                 "air", "water", "lava", "rock", s -> s.startsWith("rock") || s.startsWith("log"), s -> false);
         var resolver = (java.util.function.BiFunction<Identifier, Map<String, String>, String>) (id, props) -> {
@@ -209,13 +209,11 @@ class WorldgenStage2Test {
         f.data = data;
         f.prepare(0, 32, 0, 32, true);
         f.put("test/dimension/demo", """
-                {"type":"test:demo","generator":{"type":"minecraft:flat","settings":"test:demo",
-                 "config":{"layers":[
-                   {"block":{"id":"rock","properties":{"axis":"x"}},"height":2},
+                {"type":"test:demo","generator":{"type":"minecraft:flat","settings":{"layers":[
+                   {"block":"rock","height":2},
                    {"block":"water","height":1},
-                   {"block":{"id":"log","properties":{"axis":"z"}},"height":1}
-                 ]},
-                 "biome_source":{"type":"fixed","biome":"the_end"}}}
+                   {"block":"log","height":1}
+                 ],"biome":"minecraft:the_end","structure_overrides":[]}}}
                 """);
         f.put("test/worldgen/noise_settings/demo", """
                 {"noise":{"min_y":0,"height":32},"sea_level":0,
@@ -225,8 +223,8 @@ class WorldgenStage2Test {
                  "final_density":1,"ridges":0,"temperature":0,"vegetation":0}}
                 """);
         f.put("test/worldgen/feature/ore_prop", """
-                {"type":"minecraft:ore","target":{"type":"minecraft:true"},"state":{"id":"ore","properties":{"facing":"north"}},
-                 "size":3,"air":{"type":"minecraft:matching_blocks","blocks":"air"}}
+                {"type":"minecraft:ore","targets":[{"target":{"predicate_type":"minecraft:always_true"},"state":{"id":"ore","properties":{"facing":"north"}}}],
+                 "size":3,"discard_chance_on_air_exposure":0.0}
                 """);
         f.put("test/fish/worldgen/template/tpl_prop", """
                 {"blocks":[{"x":0,"y":0,"z":0,"state":{"id":"log","properties":{"axis":"z"}}}]}
@@ -248,10 +246,10 @@ class WorldgenStage2Test {
             @Override public NBTTagCompound copy(NBTTagCompound tag) { throw new AssertionError(); }
             @Override public Feature.Pos position(NBTTagCompound tag) { throw new AssertionError(); }
         });
-        assertEquals("rock[axis=x]", proto.getBlockState(0, 0, 0));
-        assertEquals("rock[axis=x]", proto.getBlockState(5, 1, 5));
+        assertEquals("rock", proto.getBlockState(0, 0, 0));
+        assertEquals("rock", proto.getBlockState(5, 1, 5));
         assertEquals("water", proto.getBlockState(2, 2, 2));
-        assertEquals("log[axis=z]", proto.getBlockState(3, 3, 3));
+        assertEquals("log", proto.getBlockState(3, 3, 3));
 
         // Reject invalid keys and non-string property values
         f.put("test/worldgen/noise_settings/demo", """

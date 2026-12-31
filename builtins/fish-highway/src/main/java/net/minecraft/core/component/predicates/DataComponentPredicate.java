@@ -56,17 +56,11 @@ public interface DataComponentPredicate {
     }
 
     interface Type<T extends DataComponentPredicate> {
-        Codec<Type<?>> CODEC = Codec.STRING.flatXmap(DataComponentPredicates::decodeKey, DataComponentPredicates::encodeKey);
-        StreamCodec<RegistryFriendlyByteBuf, Type<?>> STREAM_CODEC = StreamCodec.of((buf, type) -> {
-            ByteBufCodecs.BOOL.encode(buf, type instanceof AnyValue.Type);
-            buf.writeIdentifier(DataComponentPredicates.name(type).getOrThrow(IOException::new));
-        }, buf -> {
-            boolean presence = ByteBufCodecs.BOOL.decode(buf);
-            var id = buf.readIdentifier();
-            var type = DataComponentPredicates.decodeKey((presence ? "?" : "") + id).getOrThrow(IOException::new);
-            if (!presence && type instanceof AnyValue.Type) throw new IOException("Unknown predicate " + id);
-            return type;
-        });
+        Codec<Type<?>> CODEC = Identifier.CODEC.flatXmap(DataComponentPredicates::resolve, DataComponentPredicates::name);
+
+        StreamCodec<RegistryFriendlyByteBuf, Type<?>> STREAM_CODEC = StreamCodec.of(
+                (buf, type) -> buf.writeIdentifier(DataComponentPredicates.name(type).getOrThrow(IOException::new)),
+                buf -> DataComponentPredicates.resolve(buf.readIdentifier()).getOrThrow(IOException::new));
 
         Codec<T> codec();
         boolean accepts(DataComponentPredicate predicate);

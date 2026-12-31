@@ -25,6 +25,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.structure.TemplateNbt;
 import net.minecraft.world.level.levelgen.material.condition.MaterialCondition;
 import java.io.IOException;
+import net.minecraft.world.level.dimension.LevelStem;
 import java.nio.file.*;
 import java.util.*;
 import java.util.function.*;
@@ -82,33 +83,25 @@ public final class WorldgenPacks<S> {
                               Map<Identifier,Terrain<S>> terrain, Map<Identifier,StructureSet<S,Identifier>> structureSets,
                               Map<Identifier,List<WorldCarver>> biomeCarvers,
                               Map<Identifier,ChunkGenerator<S,Identifier,NBTTagCompound>> generators,
-                              PlacementContext.BlockInfo<S> blockInfo,
-                              Map<Identifier,Snapshot<S>> seedOverrides) {
+                              PlacementContext.BlockInfo<S> blockInfo) {
         public Snapshot(HolderLookup.Provider lookup, DensityLibrary.Snapshot densities,
                         BiomeLibrary<Biome> biomes, FeatureSorter<S,Identifier> features,
                         Map<Identifier,Terrain<S>> terrain, Map<Identifier,StructureSet<S,Identifier>> structureSets,
                         Map<Identifier,List<WorldCarver>> biomeCarvers,
                         Map<Identifier,ChunkGenerator<S,Identifier,NBTTagCompound>> generators) {
-            this(lookup, densities, biomes, features, terrain, structureSets, biomeCarvers, generators, null, Map.of());
-        }
-        public Snapshot(HolderLookup.Provider lookup, DensityLibrary.Snapshot densities,
-                        BiomeLibrary<Biome> biomes, FeatureSorter<S,Identifier> features,
-                        Map<Identifier,Terrain<S>> terrain, Map<Identifier,StructureSet<S,Identifier>> structureSets,
-                        Map<Identifier,List<WorldCarver>> biomeCarvers,
-                        Map<Identifier,ChunkGenerator<S,Identifier,NBTTagCompound>> generators,
-                        PlacementContext.BlockInfo<S> blockInfo) {
-            this(lookup, densities, biomes, features, terrain, structureSets, biomeCarvers, generators, blockInfo, Map.of());
+            this(lookup, densities, biomes, features, terrain, structureSets, biomeCarvers, generators, null);
         }
         public List<StructureSet<S,Identifier>> structures() { return List.copyOf(structureSets.values()); }
         public List<StructureSet<S,Identifier>> structures(Identifier dimension) {
             var stem = lookup.registryOrThrow(LEVEL_STEM.key()).getValueOrThrow(dimension);
-            return stem.structureSets().stream().map(key -> require(structureSets,key)).toList();
+            if (stem.generator() instanceof LevelStem.Flat flat)
+                return flat.settings().structureOverrides().orElse(List.of()).stream()
+                        .map(key -> require(structureSets,key)).toList();
+            return stem.generator().type().equals(LevelStem.NOISE) ? structures() : List.of();
         }
 
         public ChunkGenerator<S,Identifier,NBTTagCompound> createGenerator(Identifier dimension,
                 List<S> states,ChunkTerrainBuilder.Palette<S> palette,int lavaLevel) {
-            var overridden = seedOverrides.get(dimension);
-            if (overridden != null) return overridden.createGenerator(dimension, states, palette, lavaLevel);
             var custom = generators.get(dimension);
             return custom!=null ? custom : new NoiseBasedChunkGenerator<>(this,dimension,states,palette,lavaLevel);
         }
@@ -129,11 +122,10 @@ public final class WorldgenPacks<S> {
 
         /** Extract on the owning thread. Audit extension callbacks separately before dispatch. */
         public PipelineInput<S> pipelineInput(Identifier dimension) {
-            var overridden = seedOverrides.get(dimension);
-            if (overridden != null) return overridden.pipelineInput(dimension);
             var stem = lookup.registryOrThrow(LEVEL_STEM.key()).getValueOrThrow(dimension);
             var type = lookup.registryOrThrow(DIMENSION_TYPE.key()).getValueOrThrow(stem.type());
-            var generator = stem.generator();
+            if (!(stem.generator() instanceof LevelStem.Configured generator))
+                throw new IllegalArgumentException("Flat terrain does not use the noise pipeline");
             return new PipelineInput<>(densities.randomState().seed(),new HeightRange(type.minY(),type.height()),
                     settings(generator.settings()),
                     biomes.decode(generator.biomeSource().toJson()),biomeCarvers,
@@ -148,7 +140,6 @@ public final class WorldgenPacks<S> {
             biomeCarvers = Map.copyOf(biomeCarvers);
             terrain = Map.copyOf(terrain);
             structureSets = Collections.unmodifiableMap(new LinkedHashMap<>(structureSets));
-            seedOverrides = Map.copyOf(seedOverrides);
         }
         public Terrain<S> settings(Identifier id) {
             var result = terrain.get(id);
@@ -478,6 +469,15 @@ public final class WorldgenPacks<S> {
         var tags = new TreeMap<Identifier,List<String>>();
         var files = new LinkedHashMap<Type<?>,Map<Identifier,Document>>();
         for (var type : TYPES) files.put(type,new TreeMap<>(Comparator.comparing(Identifier::toString)));
+        // Seed the lowest-priority entries before pack selection so snapshots include the effective parameters.
+        for (String name : List.of("surface", "surface_secondary")) {
+            String resource = "/META-INF/fishloader/builtins/fish-highway/data/minecraft/worldgen/noise/" + name + ".json";
+            try (var stream = WorldgenPacks.class.getResourceAsStream(resource)) {
+                if (stream == null) throw new IOException("Missing built-in noise " + resource);
+                var reader = new java.io.InputStreamReader(stream, java.nio.charset.StandardCharsets.UTF_8);
+                files.get(NOISE).put(Identifier.withDefaultNamespace(name), new Document(Path.of(resource), JsonParser.parseReader(reader)));
+            }
+        }
         var binary = new LinkedHashMap<Identifier,Path>();
         for (Pack pack : packs.stream().sorted(Comparator.comparingInt(Pack::priority)).toList()) {
             Path data = pack.data();
@@ -972,29 +972,12 @@ public final class WorldgenPacks<S> {
                                Map<Type<?>,Map<Identifier,Document>> files, Map<Identifier,TemplateSource<S>> binary,
                                Function<Identifier,BiomeEdits.Plan> biomePlans, ResourceManager tags) throws IOException {
         var lookup = lookup(files, tags);
-        var stemRegistry = lookup.registryOrThrow(LEVEL_STEM.key());
-        var stemIds = List.copyOf(files.get(LEVEL_STEM).keySet());
-        var seedOverrides = new LinkedHashMap<Identifier,Snapshot<S>>();
-        if (stemIds.size() == 1) {
-            var only = stemRegistry.getValueOrThrow(stemIds.getFirst());
-            if (only.seedOverride().isPresent()) seed = only.seedOverride().get();
-        } else {
-            for (var stemId : stemIds) {
-                var stem = stemRegistry.getValueOrThrow(stemId);
-                if (stem.seedOverride().isPresent() && stem.seedOverride().get() != seed) {
-                    var singleFiles = new LinkedHashMap<>(files);
-                    singleFiles.put(LEVEL_STEM, Map.of(stemId, files.get(LEVEL_STEM).get(stemId)));
-                    seedOverrides.put(stemId, decode(stem.seedOverride().get(), algorithm, singleFiles, binary, biomePlans, tags));
-                }
-            }
-        }
-        final long effectiveSeed = seed;
         var noises = sources(lookup,NOISE,files.get(NOISE));
         var functions = sources(lookup,DENSITY,files.get(DENSITY));
         var bindings = new LinkedHashMap<VerticalAnchor.Context,DensityLibrary.Snapshot>();
         // Validate unreferenced density functions even when the pack has no terrain settings.
         var shared = !files.get(SETTINGS).isEmpty() ? null
-                : new DensityLibrary(densityTypes).reload(effectiveSeed,algorithm,noises,functions);
+                : new DensityLibrary(densityTypes).reload(seed,algorithm,noises,functions);
         var savedRules = new LinkedHashMap<Identifier, JsonElement>();
         files.get(MATERIAL_RULE).forEach((id, doc) -> savedRules.put(id, doc.body()));
         var savedConditions = new LinkedHashMap<Identifier, JsonElement>();
@@ -1002,7 +985,7 @@ public final class WorldgenPacks<S> {
         var terrain = resolve(lookup,SETTINGS,files.get(SETTINGS),s -> {
             var graph = shared != null ? shared : bindings.computeIfAbsent(s.anchorContext(),context -> {
                 var registry = densityTypes.forRange(context);
-                return new DensityLibrary(registry).reload(effectiveSeed,algorithm,noises,functions);
+                return new DensityLibrary(registry).reload(seed,algorithm,noises,functions);
             });
             return terrain(s,graph,files.get(BIOME).keySet(),savedRules,savedConditions);
         });
@@ -1035,12 +1018,20 @@ public final class WorldgenPacks<S> {
         var dimensions = resolve(lookup,DIMENSION_TYPE,files.get(DIMENSION_TYPE),type -> {
             return type;
         });
-        var sets = structures(effectiveSeed,lookup,files,availableTemplates,processors);
+        var sets = structures(seed,lookup,files,availableTemplates,processors);
         var bound = resolve(lookup,LEVEL_STEM,files.get(LEVEL_STEM),stem -> {
-            checkReferences(sets,stem.structureSets(),"$.structure_sets");
             var type = dimensions.get(stem.type());
             if (type==null) throw new IllegalArgumentException("$.type Missing reference "+stem.type());
-            var generator = stem.generator();
+            if (stem.generator() instanceof LevelStem.Flat flat) {
+                var settings = flat.settings();
+                if (!biomes.containsKey(settings.biome())) throw new IllegalArgumentException("Unknown flat biome " + settings.biome());
+                if (settings.features() || settings.lakes() || !settings.structureOverrides().orElse(List.of()).isEmpty())
+                    throw new IllegalArgumentException("R196 flat generation only supports undecorated layers");
+                var range = new HeightRange(type.minY(), type.height());
+                return Optional.<ChunkGenerator<S,Identifier,NBTTagCompound>>of(
+                        new FlatLevelSource<>(type, range, Set.of(settings.biome()), settings.layers(), states));
+            }
+            var generator = (LevelStem.Configured) stem.generator();
             var config = terrain.get(generator.settings());
             if (config==null) throw new IllegalArgumentException("$.generator.settings Missing reference "+generator.settings());
             var physical = new HeightRange(type.minY(),type.height());
@@ -1056,16 +1047,7 @@ public final class WorldgenPacks<S> {
             catch (RuntimeException e) {
                 throw new IllegalArgumentException("$.generator.biome_source "+e.getMessage(),e);
             }
-            if (generator.type().equals(FlatLevelSource.TYPE)) {
-                if (!stem.structureSets().isEmpty()) throw new IllegalArgumentException("Flat terrain has no structures");
-                var body = generator.config().orElseThrow().json().getAsJsonObject();
-                checkKeys(body,"layers");
-                var layers = FlatLevelSource.LAYERS.parse(JsonOps.INSTANCE,body).getOrThrow(IllegalArgumentException::new);
-                return Optional.<ChunkGenerator<S,Identifier,NBTTagCompound>>of(
-                        new FlatLevelSource<>(type,range,resolved.possibleBiomes(),layers,templateStates));
-            }
-            if (generator.type().equals(Identifier.parse("minecraft:noise"))) {
-                if (generator.config().isPresent()) throw new IllegalArgumentException("Unexpected $.generator.config");
+            if (generator.type().equals(LevelStem.NOISE)) {
                 return Optional.<ChunkGenerator<S,Identifier,NBTTagCompound>>empty();
             }
             var body = generator.config().map(node -> node.json().getAsJsonObject()).orElseGet(JsonObject::new);
@@ -1073,7 +1055,7 @@ public final class WorldgenPacks<S> {
             body.addProperty("type",generator.type().toString());
             var definition = generatorTypes.parse(JsonOps.INSTANCE,body)
                     .getOrThrow(error -> new IllegalArgumentException("$.generator "+error));
-            var custom = Objects.requireNonNull(definition.compile(new WorldgenTypes.Context<>(effectiveSeed,physical,range,resolved,states)));
+            var custom = Objects.requireNonNull(definition.compile(new WorldgenTypes.Context<>(seed,physical,range,resolved,states)));
             if (!physical.equals(custom.getHeightAccessor()) || !range.equals(custom.getHeightAccessorForGeneration())
                     || custom.possibleBiomes().isEmpty() || !resolved.possibleBiomes().containsAll(custom.possibleBiomes()))
                 throw new IllegalArgumentException("$.generator invalid height or biome binding");
@@ -1086,7 +1068,7 @@ public final class WorldgenPacks<S> {
         catch (IllegalArgumentException e) {
             throw new IllegalArgumentException(e.getMessage() + " biomes=" + biomes + " modifiers=" + origins, e);
         }
-        return new Snapshot<>(lookup,density,library,sorter,terrain,sets,byBiome,generators,blockInfo,seedOverrides);
+        return new Snapshot<>(lookup,density,library,sorter,terrain,sets,byBiome,generators,blockInfo);
     }
 
     static Biome applyEdits(Identifier id, Biome original, BiomeEdits.Plan plan, Registry<PlacedFeature> placed,
@@ -1115,12 +1097,6 @@ public final class WorldgenPacks<S> {
         }
     }
 
-    private static void checkReferences(Map<Identifier,?> values, List<Identifier> ids, String field) {
-        for (int i = 0; i < ids.size(); i++)
-            if (!values.containsKey(ids.get(i)))
-                throw new IllegalArgumentException(field+"["+i+"] Missing reference "+ids.get(i));
-    }
-
     private static <T> T require(Map<Identifier,T> values, Identifier id) {
         if (!values.containsKey(id)) throw new IllegalArgumentException("Missing reference " + id);
         return values.get(id);
@@ -1141,17 +1117,16 @@ public final class WorldgenPacks<S> {
                             "infiniburn","monster_spawn_light_level","monster_spawn_block_light_limit",
                             "cardinal_light","has_ender_dragon_fight");
                     if (type == LEVEL_STEM) {
-                        var stem = json.getAsJsonObject();
-                        checkKeys(stem,"type","generator","structure_sets","fish:seed_override");
-                        var generator = field(stem,"generator").getAsJsonObject();
-                        checkKeys(generator,"type","biome_source","settings","config");
-                        var source = field(generator,"biome_source").getAsJsonObject();
-                        switch (Identifier.parse(field(source,"type").getAsString()).toString()) {
-                            case "minecraft:fixed" -> checkKeys(source,"type","biome");
-                            case "minecraft:multi_noise" -> checkKeys(source,"type","preset","biomes");
-                            case "minecraft:checkerboard" -> checkKeys(source,"type","biomes","scale");
-                            case "minecraft:the_end" -> checkKeys(source,"type");
-                            // Custom types validate their fields through the frozen codec during binding.
+                        var generator = field(json.getAsJsonObject(), "generator").getAsJsonObject();
+                        if (generator.has("biome_source")) {
+                            var source = field(generator, "biome_source").getAsJsonObject();
+                            switch (Identifier.parse(field(source,"type").getAsString()).toString()) {
+                                case "minecraft:fixed" -> checkKeys(source,"type","biome");
+                                case "minecraft:multi_noise" -> checkKeys(source,"type","preset","biomes");
+                                case "minecraft:checkerboard" -> checkKeys(source,"type","biomes","scale");
+                                case "minecraft:the_end" -> checkKeys(source,"type");
+                                // Custom types validate their own fields during binding.
+                            }
                         }
                     }
                     T value = type.codec().parse(ops, json).getOrThrow(IllegalArgumentException::new);
@@ -1206,14 +1181,8 @@ public final class WorldgenPacks<S> {
         var rs = d.randomState();
         var surfaceId = Identifier.parse("minecraft:surface");
         var secondaryId = Identifier.parse("minecraft:surface_secondary");
-        var surfaceNoise = rs.hasNoise(surfaceId) ? rs.noise(surfaceId)
-                : new net.minecraft.world.level.levelgen.synth.NormalNoise(-6, 3, 1.0,
-                        net.minecraft.world.level.levelgen.synth.NormalNoise.Normalization.ENABLED, List.of(1.0, 1.0, 1.0))
-                        .create(rs.getOrCreateRandomFactory(surfaceId).fromHashOf("minecraft:surface"));
-        var secondaryNoise = rs.hasNoise(secondaryId) ? rs.noise(secondaryId)
-                : new net.minecraft.world.level.levelgen.synth.NormalNoise(-6, 6, 1.0,
-                        net.minecraft.world.level.levelgen.synth.NormalNoise.Normalization.ENABLED, List.of(1.0, 1.0, 0.0, 1.0, 1.0, 1.0))
-                        .create(rs.getOrCreateRandomFactory(secondaryId).fromHashOf("minecraft:surface_secondary"));
+        var surfaceNoise = rs.noise(surfaceId);
+        var secondaryNoise = rs.noise(secondaryId);
         var surfaceRandom = rs.getOrCreateRandomFactory(surfaceId);
         var surfaceCtx = new ChunkTerrainBuilder.SurfaceContext() {
             @Override public int surfaceDepth(int x, int z) {
@@ -1321,7 +1290,6 @@ public final class WorldgenPacks<S> {
                 yield c -> ids.contains(c.biome());
             }
             case "minecraft:steep" -> MaterialRules.Context::steep;
-            case "fish:dry" -> MaterialRules.Context::dry;
             case "minecraft:hole" -> MaterialRules.Context::hole;
             case "minecraft:above_preliminary_surface" -> MaterialRules.Context::abovePreliminarySurface;
             case "minecraft:not" -> condition(field(o,"invert"),d,heights,biomes,savedConditions,condStack,depth+1).negate();
@@ -1513,11 +1481,12 @@ public final class WorldgenPacks<S> {
                 case FeatureData.NoOp ignored -> (level, random, pos) -> true;
                 case FeatureData.SimpleBlock f -> Feature.simpleBlock(provider(f.state()));
                 case FeatureData.ReplaceSingleBlock f -> Feature.replace(predicate(f.target()), provider(f.state()));
-                case FeatureData.Ore f -> new OreFeature<>(predicate(f.target()), resolveState(f.state(), "state"),
-                        f.size(), f.discardChanceOnAirExposure(), predicate(f.air()));
-                case FeatureData.ScatteredOre f -> new ScatteredOreFeature<>(predicate(f.target()),
-                        resolveState(f.state(), "state"), f.size(), f.discardChanceOnAirExposure(),
-                        f.air().map(WorldgenPacks.this::predicate).orElse(null));
+                case FeatureData.Ore f -> {
+                    var targets = f.targets().stream().map(entry -> new OreFeature.Target<S>(
+                            ruleTest(entry.target())::test, resolveState(entry.state(), "targets.state"))).toList();
+                    var ore = new OreFeature<>(targets, f.size(), f.discardChanceOnAirExposure());
+                    yield f.scattered() ? new ScatteredOreFeature<>(ore) : ore;
+                }
                 case FeatureData.Disk f -> new DiskFeature<>(provider(f.stateProvider()), predicate(f.target()),
                         f.minRadius(), f.maxRadius(), f.halfHeight());
                 case FeatureData.BlockColumn f -> new BlockColumnFeature<>(f.layers().stream()
@@ -1537,16 +1506,12 @@ public final class WorldgenPacks<S> {
                     try { air = states.apply(Identifier.parse("minecraft:air")); } catch (RuntimeException ignored) {}
                     yield new LakeFeature<>(provider(f.fluid()), f.barrier().map(WorldgenPacks.this::provider).orElse(null), air);
                 }
-                case FeatureData.Template f -> new TemplateFeature<>(require(availableTemplates, f.template()),
-                        f.processors().map(id -> require(processors, id)).orElse(List.of()),
-                        switch (f.rotation()) {
-                            case "random" -> -1;
-                            case "none" -> 0;
-                            case "clockwise_90" -> 1;
-                            case "180" -> 2;
-                            case "counterclockwise_90" -> 3;
-                            default -> throw new IllegalArgumentException("Invalid template rotation " + f.rotation());
-                        });
+                case FeatureData.Template f -> {
+                    var entries = f.templates().stream().map(entry -> new TemplateFeature.Entry<>(
+                            require(availableTemplates, entry.data().id()), entry.weight(),
+                            entry.data().rotations().stream().map(FeatureData.TemplateEntry.ROTATIONS::indexOf).toList())).toList();
+                    yield new TemplateFeature<>(entries, f.processors().map(id -> require(processors, id)).orElse(List.of()));
+                }
                 case FeatureData.Tree f -> tree(f);
                 case FeatureData.Custom f -> Objects.requireNonNull(featureTypes.parse(ops, f.raw())
                         .getOrThrow(error -> new IllegalArgumentException(f.type() + ": " + error))
@@ -1557,16 +1522,8 @@ public final class WorldgenPacks<S> {
     }
 
     private TreeFeature<S> tree(FeatureData.Tree tree) {
-        var decorators = new ArrayList<Feature<S>>();
-        for (var d : tree.decorators()) {
-            if (Math.max(Math.abs((long)d.x()), Math.abs((long)d.z())) > 16 || Math.abs((long)d.y()) > 4096)
-                throw new IllegalArgumentException("Decorator offset outside tree limits");
-            var place = Feature.replace(predicate(d.predicate()), provider(d.state()));
-            decorators.add((region, random, pos) -> place.place(region, random, pos.offset(d.x(), d.y(), d.z())));
-        }
-        return new TreeFeature<>(tree.baseHeight(), tree.heightRandA(), tree.foliageRadius(), predicate(tree.ground()),
-                predicate(tree.replaceable()), provider(tree.trunkProvider()), provider(tree.foliageProvider()),
-                tree.roots().map(this::provider).orElse(null), decorators, tree.heightRandB(), tree.foliageHeight());
+        return new TreeFeature<>(tree.trunkPlacer(), tree.foliagePlacer(), tree.minimumSize(), tree.ignoreVines(),
+                provider(tree.trunkProvider()), provider(tree.foliageProvider()), provider(tree.belowTrunkProvider()));
     }
 
     private static VerticalAnchor anchor(JsonObject o, String key) {
@@ -1824,7 +1781,7 @@ public final class WorldgenPacks<S> {
             var o = set.placement().toJson().getAsJsonObject();
             String type = Identifier.parse(string(field(o,"type"),"type")).toString();
             var placement = switch (type) {
-                case "minecraft:origin", "minecraft:dimension_origin" -> StructurePlacement.origin();
+                case "minecraft:dimension_origin" -> StructurePlacement.dimensionOrigin();
                 case "minecraft:random_spread" -> StructurePlacement.randomSpread(integer(o,"spacing"),
                         integer(o,"separation"),integer(o,"salt"),triangular(o));
                 case "minecraft:concentric_rings" -> StructurePlacement.concentricRings(seed,integer(o,"distance"),
@@ -1854,7 +1811,7 @@ public final class WorldgenPacks<S> {
             var o = set.placement().toJson().getAsJsonObject();
             String type = Identifier.parse(string(field(o,"type"),"type")).toString();
             var placement = switch (type) {
-                case "minecraft:origin", "minecraft:dimension_origin" -> StructurePlacement.origin();
+                case "minecraft:dimension_origin" -> StructurePlacement.dimensionOrigin();
                 case "minecraft:random_spread" -> StructurePlacement.randomSpread(integer(o,"spacing"),
                         integer(o,"separation"),integer(o,"salt"),triangular(o));
                 case "minecraft:concentric_rings" -> StructurePlacement.concentricRings(seed,integer(o,"distance"),

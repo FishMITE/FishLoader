@@ -9,7 +9,7 @@ import net.minecraft.ItemStack;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.component.MutableDataComponentHolder;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.component.BlockItemStateProperties;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.Property;
@@ -53,20 +53,19 @@ public final class CopyBlockState extends LootItemConditionalFunction {
             var def = StateDefinition.forBlock(state.getBlock());
             if (def == null) return stack;
             var wanted = new LinkedHashSet<>(requested);
-            var props = new net.minecraft.NBTTagCompound();
+            var props = new java.util.LinkedHashMap<String, String>();
             boolean any = false;
             for (var prop : def.getProperties()) {
                 if (wanted.contains(prop.getName())) {
-                    props.setString(prop.getName(), formatValue(state, prop));
+                    props.put(prop.getName(), formatValue(state, prop));
                     any = true;
                 }
             }
             if (!any) return stack;
             var holder = (MutableDataComponentHolder) stack;
-            var tag = new net.minecraft.NBTTagCompound();
-            tag.setString("Name", state.identifier().toString());
-            tag.setCompoundTag("Properties", props);
-            holder.set(DataComponents.BLOCK_STATE, CustomData.of(tag));
+            var existing = holder.get(DataComponents.BLOCK_STATE);
+            if (existing != null) existing.properties().forEach(props::putIfAbsent);
+            holder.set(DataComponents.BLOCK_STATE, new BlockItemStateProperties(props));
             return stack;
         }
 

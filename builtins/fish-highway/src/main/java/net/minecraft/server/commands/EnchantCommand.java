@@ -19,7 +19,6 @@ import net.minecraft.commands.arguments.IdentifierArgument;
 import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -51,14 +50,12 @@ public final class EnchantCommand {
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("enchant")
-                .requires(Commands.hasPermission(Commands.LEVEL_DEV))
+                .requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
                 .then(Commands.argument("targets", EntityArgument.entities())
                         .then(Commands.argument("enchantment", IdentifierArgument.id())
                                 .suggests(SuggestionProviders.serverOnly((server, ctx, builder) -> {
                                     var prefix = builder.getRemaining();
-                                    for (var id : BuiltInRegistries.ENCHANTMENT.keySet())
-                                        if (id.toString().startsWith(prefix) || id.getPath().startsWith(prefix)) builder.suggest(id.toString());
-                                    EnchantmentHelper.registries().lookupRegistry(Registries.ENCHANTMENT_DEFINITION).ifPresent(r -> {
+                                    EnchantmentHelper.registries().lookupRegistry(Registries.ENCHANTMENT).ifPresent(r -> {
                                         for (var id : r.keySet())
                                             if (id.toString().startsWith(prefix) || id.getPath().startsWith(prefix)) builder.suggest(id.toString());
                                     });
@@ -86,10 +83,9 @@ public final class EnchantCommand {
             int level
     ) throws CommandSyntaxException {
         var lookup = EnchantmentHelper.registries();
-        var enchantment = BuiltInRegistries.ENCHANTMENT.getValue(id);
-        var def = lookup.lookupRegistry(Registries.ENCHANTMENT_DEFINITION).map(r -> r.getValue(id)).orElse(null);
-        if (enchantment == null && def == null) throw ERROR_UNKNOWN.create(id);
-        int maxLevel = def != null ? def.maxLevel() : Math.max(1, enchantment.getNumLevels());
+        var def = lookup.lookupRegistry(Registries.ENCHANTMENT).map(r -> r.getValue(id)).orElse(null);
+        if (def == null) throw ERROR_UNKNOWN.create(id);
+        int maxLevel = def.maxLevel();
         if (level > maxLevel) {
             throw ERROR_LEVEL_TOO_HIGH.create(level, maxLevel);
         }
@@ -98,18 +94,7 @@ public final class EnchantCommand {
             if (entity instanceof EntityLivingBase living) {
                 ItemStack held = living.getHeldItemStack();
                 if (held != null) {
-                    if (def != null) {
-                        if (!EnchantmentHelper.apply(lookup, held, id, level)) continue;
-                    } else {
-                        var definitions = lookup.lookupRegistry(Registries.ENCHANTMENT_DEFINITION).orElse(null);
-                        if (definitions != null && EnchantmentHelper.getDataEnchantments(held,
-                                held.getItem() == net.minecraft.Item.enchantedBook).levels().keySet().stream()
-                                .filter(definitions::containsKey)
-                                .anyMatch(other -> !EnchantmentHelper.compatible(lookup, id, other))) continue;
-                        if (held.getItem() == net.minecraft.Item.enchantedBook)
-                            net.minecraft.Item.enchantedBook.addEnchantment(held, new net.minecraft.EnchantmentData(enchantment, level));
-                        else held.addEnchantment(enchantment, level);
-                    }
+                    if (!EnchantmentHelper.apply(lookup, held, id, level)) continue;
                     applied++;
                 }
             }

@@ -74,7 +74,7 @@ public interface IEntityExtension extends MutableDataComponentHolder, net.minecr
     default boolean isMultipartEntity() { return getParts() != null; }
     default boolean canTrample(BlockState state, BlockPos pos, float distance, World level) { return true; }
     default boolean isPushedByFluid(Fluid fluid) { return ((Entity)this).isPushedByWater(); }
-    default boolean canFluidExtinguish(Fluid fluid) { return fluid == Fluids.WATER || fluid.settings.extinguishes(); }
+    default boolean canFluidExtinguish(Fluid fluid) { return Fluids.WATER.isSame(fluid) || fluid.settings.extinguishes(); }
     default double getFluidMotionScale(Fluid fluid) { return fluid.settings.push(); }
     default Fluid getFirstEyeInFluid() { return getEyeInFluid(); }
     default boolean isEyeInFluid(Fluid fluid) { return !fluid.isEmpty() && getEyeInFluid() == fluid; }
@@ -109,6 +109,6 @@ public interface IEntityExtension extends MutableDataComponentHolder, net.minecr
     }
 
     default boolean dismountsUnderFluid(Fluid fluid, Entity rider) {
-        return this instanceof EntityLivingBase && (fluid == Fluids.WATER || fluid.settings.drowns());
+        return this instanceof EntityLivingBase && (Fluids.WATER.isSame(fluid) || fluid.settings.drowns());
     }
 }

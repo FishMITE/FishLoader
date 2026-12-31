@@ -1,3 +1,7 @@
 {
-  "message_id": "reverse_drown"
+  "message_id": "reverse_drown",
+  "scaling": "when_caused_by_living_non_player",
+  "exhaustion": 0.3,
+  "effects": "drowning",
+  "death_message_type": "default"
 }

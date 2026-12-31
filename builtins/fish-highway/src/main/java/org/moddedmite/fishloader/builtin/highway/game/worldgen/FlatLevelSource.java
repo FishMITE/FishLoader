@@ -1,10 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.worldgen;
 
-import net.minecraft.world.level.levelgen.data.BlockStateData;
-import com.mojang.serialization.Codec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.world.level.dimension.LevelStem.Layer;
 import java.util.*;
-import java.util.function.BiFunction;
 import java.util.function.Function;
 import net.minecraft.NBTTagCompound;
 import net.minecraft.resources.Identifier;
@@ -16,31 +13,6 @@ import org.moddedmite.fishloader.builtin.highway.api.worldgen.HeightRange;
 
 /** Fixed-biome layers, bottom first, starting at the generation range's absolute minimum Y. */
 public final class FlatLevelSource<S> implements ChunkGenerator<S, Identifier, NBTTagCompound> {
-    public static final Identifier TYPE = Identifier.parse("minecraft:flat");
-
-    public record Layer(Identifier block, Map<String, String> properties, int height) {
-        public Layer {
-            Objects.requireNonNull(block);
-            properties = properties.isEmpty() ? Map.of() : Collections.unmodifiableMap(new TreeMap<>(properties));
-        }
-
-        public Layer(Identifier block, int height) {
-            this(block, Map.of(), height);
-        }
-
-        private static final Codec<Layer> CODEC = RecordCodecBuilder.create(i -> i.group(
-                BlockStateData.CODEC.fieldOf("block").forGetter(l -> new BlockStateData(l.block, l.properties)),
-                Codec.intRange(1, 512).fieldOf("height").forGetter(Layer::height)
-        ).apply(i, (ref, height) -> new Layer(ref.name(), ref.properties(), height)));
-    }
-
-    public static final Codec<List<Layer>> LAYERS = Layer.CODEC.listOf().fieldOf("layers").codec();
-
-    public static WorldgenRegistries.Node configNode(List<Layer> layers) {
-        return new WorldgenRegistries.Node(LAYERS.encodeStart(com.mojang.serialization.JsonOps.INSTANCE, layers)
-                .getOrThrow(IllegalArgumentException::new));
-    }
-
     private final DimensionType type;
     private final HeightRange range;
     private final Identifier biome;
@@ -48,24 +20,15 @@ public final class FlatLevelSource<S> implements ChunkGenerator<S, Identifier, N
 
     public FlatLevelSource(DimensionType type, HeightRange range, Set<Identifier> biomes,
                            List<Layer> layers, Function<Identifier, S> states) {
-        this(type, range, biomes, layers, (id, props) -> {
-            if (!props.isEmpty()) throw new IllegalArgumentException("Unsupported properties for flat layer " + id);
-            return states.apply(id);
-        });
-    }
-
-    public FlatLevelSource(DimensionType type, HeightRange range, Set<Identifier> biomes,
-                           List<Layer> layers, BiFunction<Identifier, Map<String, String>, S> states) {
         if (biomes.size() != 1 || layers.isEmpty())
             throw new IllegalArgumentException("Flat terrain needs one biome and layers");
         this.type = type;
         this.range = range;
         this.biome = biomes.iterator().next();
         for (var layer : layers) {
-            if (layer.height() < 1 || layer.height() > range.height() - column.size())
+            if (layer.height() < 0 || layer.height() > range.height() - column.size())
                 throw new IllegalArgumentException("Flat layers outside generation height");
-            var state = Objects.requireNonNull(states.apply(layer.block(), layer.properties()),
-                    "Missing layer block " + layer.block());
+            var state = Objects.requireNonNull(states.apply(layer.block()), "Missing layer block " + layer.block());
             column.addAll(Collections.nCopies(layer.height(), state));
         }
     }

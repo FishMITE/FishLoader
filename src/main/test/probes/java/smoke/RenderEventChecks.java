@@ -9,13 +9,13 @@ import net.minecraft.world.level.material.Fluid;
 import net.neoforged.neoforge.client.extensions.common.*;
 import net.neoforged.neoforge.client.event.*;
 import net.neoforged.neoforge.client.extensions.IGuiContainerExtension;
-import net.neoforged.neoforge.client.gui.VanillaHudLayers;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import org.moddedmite.fishloader.api.event.ModEvents;
 import org.moddedmite.fishloader.builtin.highway.game.events.HudFrame;
 import org.moddedmite.fishloader.builtin.highway.game.events.ScreenHooks;
 import org.moddedmite.fishloader.builtin.highway.game.events.TooltipContext;
 
-import static net.neoforged.neoforge.client.gui.VanillaHudLayers.*;
+import static net.neoforged.neoforge.client.gui.VanillaGuiLayers.*;
 import static net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
 
 final class RenderEventChecks extends GuiContainer {
@@ -181,32 +181,32 @@ final class RenderEventChecks extends GuiContainer {
     }
 
     private void hud(GuiIngame gui) {
-        String root = RegisterHudLayersEvent.VANILLA;
+        Identifier root = RegisterHudLayersEvent.VANILLA;
         ModEvents.get("fishloader_lifecycle_probe").addListener(RegisterHudLayersEvent.class, e -> {
-            e.wrapLayer(VIGNETTE, original -> (g, t) -> {
+            e.wrapLayer(CAMERA_OVERLAYS, original -> (g, t) -> {
                 trace.add("before");
                 original.render(g, t);
                 trace.add("after");
             });
             e.replaceLayer(AIR_LEVEL, (g, t) -> trace.add("new air"));
-            e.registerBelow(PLAYER_HEALTH, "test:below", (g, t) -> trace.add("below"));
-            e.registerAbove(PLAYER_HEALTH, "test:above", (g, t) -> trace.add("above " + t));
-            e.wrapLayer("test:above", original -> (g, t) -> {
+            e.registerBelow(PLAYER_HEALTH, Identifier.parse("test:below"), (g, t) -> trace.add("below"));
+            e.registerAbove(PLAYER_HEALTH, Identifier.parse("test:above"), (g, t) -> trace.add("above " + t));
+            e.wrapLayer(Identifier.parse("test:above"), original -> (g, t) -> {
                 trace.add("wrapped");
                 original.render(g, t);
             });
-            e.registerAbove("test:above", "test:last", (g, t) -> { throw new AssertionError("Canceled layer"); });
+            e.registerAbove(Identifier.parse("test:above"), Identifier.parse("test:last"), (g, t) -> { throw new AssertionError("Canceled layer"); });
             try {
                 e.registerAboveAll(PLAYER_HEALTH, (g, t) -> {});
                 throw new AssertionError("Duplicate accepted");
             } catch (IllegalArgumentException expected) {}
         });
         var groups = RegisterHudLayersEvent.collectLayers();
-        if (groups.size() != VanillaHudLayers.ALL.size() + 1) throw new AssertionError("Missing anchor");
+        if (groups.size() != VanillaGuiLayers.ALL.size() + 1) throw new AssertionError("Missing anchor");
         EVENT_BUS.addListener(RenderHudLayerEvent.Pre.class, e -> {
             trace.add("+" + e.getName());
             if (e.getName().equals(root) || e.getName().equals(PLAYER_HEALTH) || e.getName().equals(HOTBAR)
-                    || e.getName().equals("test:last")) e.setCanceled(true);
+                    || e.getName().equals(Identifier.parse("test:last"))) e.setCanceled(true);
         });
         EVENT_BUS.addListener(RenderHudLayerEvent.Post.class, e -> trace.add("-" + e.getName()));
         EVENT_BUS.addListener(RenderHudEvent.Post.class, e -> trace.add("done"));
@@ -236,14 +236,14 @@ final class RenderEventChecks extends GuiContainer {
                 "+" + ARMOR_LEVEL, "-" + ARMOR_LEVEL, "+test:below", "below", "-test:below",
                 "+" + PLAYER_HEALTH, "+test:above", "wrapped", "above 0.5", "-test:above", "+test:last",
                 "+" + FOOD_LEVEL, "-" + FOOD_LEVEL, "+" + AIR_LEVEL, "new air", "-" + AIR_LEVEL);
-        for (var name : List.of(EXPERIENCE_BAR, EXPERIENCE_LEVEL, VEHICLE_HEALTH, JUMP_METER, PLAYER_LIST)) {
-            frame.section(switch (name) {
-                case EXPERIENCE_BAR -> "expBar";
-                case EXPERIENCE_LEVEL -> "expLevel";
-                case VEHICLE_HEALTH -> "mountHealth";
-                case JUMP_METER -> "jumpBar";
-                default -> "playerList";
-            });
+        for (var section : List.of("expBar", "jumpBar")) {
+            frame.section(section);
+            frame.finish();
+            expect("+" + CONTEXTUAL_INFO_BAR_BACKGROUND, "-" + CONTEXTUAL_INFO_BAR_BACKGROUND,
+                    "+" + CONTEXTUAL_INFO_BAR, "-" + CONTEXTUAL_INFO_BAR);
+        }
+        for (var name : List.of(EXPERIENCE_LEVEL, VEHICLE_HEALTH, TAB_LIST)) {
+            frame.section(name.equals(EXPERIENCE_LEVEL) ? "expLevel" : name.equals(VEHICLE_HEALTH) ? "mountHealth" : "playerList");
             frame.finish();
             expect("+" + name, "-" + name);
         }
@@ -253,9 +253,9 @@ final class RenderEventChecks extends GuiContainer {
         expect("+" + CHAT);
         frame.finish();
         expect("-" + CHAT);
-        for (var name : List.of(VIGNETTE, PUMPKIN_BLUR, VISION_DIM, RUNEGATE_EFFECT, SCOREBOARD_SIDEBAR)) {
+        for (var name : List.of(CAMERA_OVERLAYS, SCOREBOARD_SIDEBAR)) {
             frame.draw(name, () -> trace.add("draw"));
-            if (name.equals(VIGNETTE)) expect("+" + name, "before", "draw", "after", "-" + name);
+            if (name.equals(CAMERA_OVERLAYS)) expect("+" + name, "before", "draw", "after", "-" + name);
             else expect("+" + name, "draw", "-" + name);
         }
     }

@@ -197,7 +197,7 @@ Highway 的 [MappedRegistry](src/api/java/net/minecraft/core/MappedRegistry.java
 
 - ItemStack 和 ItemStackTemplate 通过 ItemInstance 共同继承 [ItemInstanceExtension](src/main/java/net/neoforged/neoforge/common/extensions/ItemInstanceExtension.java)。canPerformAction、getCraftingRemainder 和单项附魔查询直接传递当前实例。能力实现若要读取组件，仍需等到组件绑定。原生工具默认能力仍按 R196 物品类判断，宿主缺少上游对应的完整工具标签。
 - Item.Properties.craftRemainder 接收 Item 或 ItemStackTemplate。Item.getCraftingRemainder() 返回声明的模板，R196 数字构造物品通过原生容器字段提供余料。Recipe 和 CraftingPlan 在计算余料时调用 create()，保留数量与组件。R196 的空槽仍使用 null。
-- getTagEnchantments 读取 ENCHANTMENTS。单项查询接收 Holder<Enchantment>，批量查询接收 RegistryLookup<Enchantment>。EventHooks 使用 GetEnchantmentLevelEvent 和 ItemEnchantments.Mutable 分发单项及批量查询。这里的 Enchantment 为 R196 注册表中的原生类。宿主的数据包 EnchantmentDefinition 仍是另一张表，ItemEnchantments 持久化和同步仍按标识符保存，转换 Mutable 时保留未解析项。不能据此认为附魔存储与 26.4 已完全一致。
+- getTagEnchantments 读取 ENCHANTMENTS。单项查询接收 Holder<Enchantment>，批量查询接收 RegistryLookup<Enchantment>。EventHooks 使用 GetEnchantmentLevelEvent 和 ItemEnchantments.Mutable 分发单项及批量查询。这里的 Enchantment 为 R196 注册表中的原生类。游戏逻辑从 minecraft:enchantment 读取原生与数据包的 EnchantmentDefinition。ItemEnchantments 按标识符持久化和同步，转换 Mutable 时保留未解析项。
 - EnchantmentHelper.getTagEnchantmentLevel 只读生效附魔。getEnchantmentsForCrafting、setEnchantments 和 updateEnchantments 用 getComponentType 选择附魔书的 STORED_ENCHANTMENTS 或其他物品的 ENCHANTMENTS。附魔书默认声明空的 STORED_ENCHANTMENTS 和 ENCHANTMENT_GLINT_OVERRIDE。混合附魔书读写时验证未加载的标识符不会丢失。
 
 ### 1.5 注册生命周期
@@ -544,7 +544,20 @@ R196 没有区块升级与 Blender 过滤流程，沿用新生成区块的顶部
 
 26.4 的 PlacedFeature.feature 是 Holder<Feature>。R196 使用 Holder<FeatureData>，执行前还要解析方块状态、模板、处理器和子特征。PlacedFeature 的四种 Codec 已接入，群系生成设置已使用 LIST_OF_LISTS_CODEC，详见第 5.16 和 5.17 节。
 
-26.4 的 FeatureTypes 注册 59 个类型，R196 当前声明其中 18 个。即使标识符一致，字段也有差异。以 simple_block 为例，26.4 使用 BlockStateProvider.CODEC 读取 to_place，现有实现读取 state。矿石另需 RuleTest、BulkSectionAccess 等能力，树木另需 TrunkPlacer、FoliagePlacer 和 FeatureSize。
+26.4 的 FeatureTypes 注册 59 个类型，R196 当前声明其中 18 个。即使标识符一致，字段也有差异。以 simple_block 为例，26.4 使用 BlockStateProvider.CODEC 读取 to_place，现有实现读取 state。矿石替换使用宿主区域查询，树木支持下表中的组件。
+
+#### 3D 世界生成数据迁移
+
+重新运行数据生成器并更新存档内嵌的地形计划。旧版维度和特征文档不再兼容。26.4 的注册表路径仍为 `worldgen/feature`、`worldgen/carver` 和 `worldgen/block_state_provider`。
+
+| 数据 | 26.4 字段及 R196 执行范围 |
+| --- | --- |
+| 维度 | 只写 type 和 generator。噪声生成器使用宿主种子和已注册结构集。原点放置类型为 minecraft:dimension_origin。 |
+| 超平坦 | generator.settings 内写 layers、biome 和可选的 structure_overrides。层从维度最低 Y 开始，block 为方块 ID。宿主只生成无装饰层，拒绝启用湖泊、特征或非空结构覆盖。 |
+| 矿脉和散矿 | targets 内每项包含 target 和 state。按顺序执行 predicate_type 规则，另需 size 和 discard_chance_on_air_exposure。 |
+| 模板 | templates 内每项包含 weight 和 data。data.id 引用模板，data.rotations 可限制旋转。processors 可引用处理器列表。 |
+| 树 | trunk_placer 支持 straight_trunk_placer，foliage_placer 支持常量半径和偏移的 blob_foliage_placer，minimum_size 支持 two_layers_feature_size。提供 trunk_provider、foliage_provider、below_trunk_provider 和空 decorators。当前不支持根系和装饰器。 |
+| 地表噪声 | data/minecraft/worldgen/noise 下的 surface.json 和 surface_secondary.json 可由高优先级包覆盖。存档保存选中的参数，重载时使用该快照。 |
 
 ### 5.11 方块状态编解码
 

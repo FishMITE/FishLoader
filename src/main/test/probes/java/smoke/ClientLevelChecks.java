@@ -20,11 +20,12 @@ final class ClientLevelChecks {
 
     static void verify() throws Exception {
         var client = shell(Minecraft.class);
-        client.sndManager = shell(SoundManager.class);
         client.gameSettings = new GameSettings();
         var previous = Minecraft.theMinecraft;
         try {
             Minecraft.theMinecraft = client;
+            // loadWorld calls stopAllSounds, which needs the manager's initialized environment state.
+            client.sndManager = new SoundManager(null, client.gameSettings, new java.io.File("."));
             check(client);
         } finally {
             Minecraft.theMinecraft = previous;

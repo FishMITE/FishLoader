@@ -1,5 +1,6 @@
 package net.minecraft.world.level.storage.loot.functions;
 
+import net.minecraft.network.chat.Component;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -13,20 +14,20 @@ import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 
 public final class SetLoreFunction extends LootItemConditionalFunction {
     public static final MapCodec<SetLoreFunction> CODEC = RecordCodecBuilder.mapCodec(i -> commonFields(i).and(i.group(
-            Codec.STRING.listOf().fieldOf("lore").forGetter(f -> f.lore),
+            Component.CODEC.listOf().fieldOf("lore").forGetter(f -> f.lore),
             Codec.STRING.optionalFieldOf("mode", "append").forGetter(f -> f.mode),
             Codec.INT.optionalFieldOf("offset").forGetter(f -> f.offset),
             Codec.INT.optionalFieldOf("size").forGetter(f -> f.size),
             LootContext.EntityTarget.CODEC.optionalFieldOf("entity").forGetter(f -> f.resolutionContext)
     )).apply(i, SetLoreFunction::new));
 
-    private final List<String> lore;
+    private final List<Component> lore;
     private final String mode;
     private final Optional<Integer> offset;
     private final Optional<Integer> size;
     private final Optional<LootContext.EntityTarget> resolutionContext;
 
-    private SetLoreFunction(List<LootItemCondition> conditions, List<String> lore, String mode,
+    private SetLoreFunction(List<LootItemCondition> conditions, List<Component> lore, String mode,
                             Optional<Integer> offset, Optional<Integer> size,
                             Optional<LootContext.EntityTarget> resolutionContext) {
         super(conditions);
@@ -38,11 +39,11 @@ public final class SetLoreFunction extends LootItemConditionalFunction {
     }
 
     public static LootItemConditionalFunction.Builder<?> setLore(List<String> lore, String mode) {
-        return simpleBuilder(c -> new SetLoreFunction(c, lore, mode, Optional.empty(), Optional.empty(), Optional.empty()));
+        return simpleBuilder(c -> new SetLoreFunction(c, lore.stream().map(Component::literal).toList(), mode, Optional.empty(), Optional.empty(), Optional.empty()));
     }
 
     public static LootItemConditionalFunction.Builder<?> setLore(List<String> lore, String mode, int offset, Integer size) {
-        return simpleBuilder(c -> new SetLoreFunction(c, lore, mode, Optional.of(offset), Optional.ofNullable(size), Optional.empty()));
+        return simpleBuilder(c -> new SetLoreFunction(c, lore.stream().map(Component::literal).toList(), mode, Optional.of(offset), Optional.ofNullable(size), Optional.empty()));
     }
 
     @Override
@@ -58,13 +59,13 @@ public final class SetLoreFunction extends LootItemConditionalFunction {
     @Override public LootItemFunctionType<SetLoreFunction> getType() { return LootRegistries.SET_LORE; }
 
     private static final class Runtime {
-        static ItemStack run(ItemStack stack, List<String> addition, String mode,
+        static ItemStack run(ItemStack stack, List<Component> addition, String mode,
                              Optional<Integer> offsetOpt, Optional<Integer> sizeOpt) {
             if (stack == null) return null;
             var holder = (MutableDataComponentHolder) stack;
             var lore = holder.get(DataComponents.LORE);
-            List<String> lines = lore == null ? List.of() : lore.lines();
-            List<String> next;
+            List<Component> lines = lore == null ? List.of() : lore.lines();
+            List<Component> next;
             switch (mode) {
                 case "replace_all" -> next = new ArrayList<>(addition);
                 case "insert" -> {

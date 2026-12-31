@@ -41,9 +41,9 @@ abstract class BlockDamageEvents {
                 || !player.isBlocking() || !profile.equals(stack.get(BLOCKS_ATTACKS))) return true;
 
         var weapon = source.getItemAttackedWith();
-        boolean disable = profile.disableTicks() > 0 && source.isMelee() && weapon != null
-                && ((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)weapon)
-                        .canPerformAction(net.neoforged.neoforge.common.ItemAbilities.AXE_DIG);
+        var attack = source.isMelee() && weapon != null ? weapon.get(net.minecraft.core.component.DataComponents.WEAPON) : null;
+        int disableTicks = attack == null ? 0 : Math.round(attack.disableBlockingForSeconds() * profile.disableCooldownScale() * 20);
+        boolean disable = disableTicks > 0;
         int cost = event.shieldDamage() < 0 ? profile.wear(event.getBlockedDamage()) : event.shieldDamage();
         int before = stack.getItemDamage();
         var wear = cost == 0 ? null : stack.tryDamageItem(DamageSource.generic, cost, player);
@@ -52,10 +52,10 @@ abstract class BlockDamageEvents {
         event.setShieldDamage(Math.max(0, (broken ? stack.getMaxDamage() : stack.getItemDamage()) - before));
         hit.setBlockedDamage(event);
         amount = hit.getNewDamage();
-        if (!profile.blockSound().isEmpty()) player.worldObj.playSoundAtEntity(player, profile.blockSound(), 1, 1);
+        if (!profile.blockSound().isEmpty()) player.worldObj.playSoundAtEntity(player, profile.blockSound().get().value().location().toString(), 1, 1);
         if (disable && !broken) {
-            ItemCooldowns.of(player).addCooldown(stack, profile.disableTicks());
-            if (!profile.disabledSound().isEmpty()) player.worldObj.playSoundAtEntity(player, profile.disabledSound(), .8f, 1);
+            ItemCooldowns.of(player).addCooldown(stack, disableTicks);
+            if (!profile.disableSound().isEmpty()) player.worldObj.playSoundAtEntity(player, profile.disableSound().get().value().location().toString(), .8f, 1);
         }
         if (disable || broken || stack != player.getHeldItemStack()) EquipmentRules.interrupt(player, stack);
         return true;

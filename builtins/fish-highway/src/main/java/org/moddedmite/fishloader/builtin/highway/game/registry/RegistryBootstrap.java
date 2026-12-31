@@ -204,12 +204,15 @@ public final class RegistryBootstrap {
             Registry.register(BuiltInRegistries.FLUID, "minecraft:water", Fluids.WATER);
             Registry.register(BuiltInRegistries.FLUID, "minecraft:lava", Fluids.LAVA);
             Registry.register(BuiltInRegistries.FLUID, "neoforge:milk", Fluids.MILK);
+            Registry.register(BuiltInRegistries.FLUID, "minecraft:flowing_water", Fluids.FLOWING_WATER);
+            Registry.register(BuiltInRegistries.FLUID, "minecraft:flowing_lava", Fluids.FLOWING_LAVA);
+            Registry.register(BuiltInRegistries.FLUID, "neoforge:flowing_milk", Fluids.FLOWING_MILK);
             EntitySlots.attach(BuiltInRegistries.ENTITY_TYPE);
             LegacyEntityBindings.attach();
             checkWritable();
             HolderLookup.Provider.bindBuiltins(() -> HolderLookup.Provider.create(
                     BuiltInRegistries.MATERIAL, blocks, items, BuiltInRegistries.ENTITY_TYPE,
-                    BuiltInRegistries.BLOCK_ENTITY_TYPE, BuiltInRegistries.POTION, BuiltInRegistries.ENCHANTMENT,
+                    BuiltInRegistries.BLOCK_ENTITY_TYPE, BuiltInRegistries.MOB_EFFECT, BuiltInRegistries.POTION, BuiltInRegistries.NATIVE_ENCHANTMENT,
                     BuiltInRegistries.CURSE, BuiltInRegistries.DATA_COMPONENT_TYPE,
                     BuiltInRegistries.DATA_COMPONENT_PREDICATE_TYPE, BuiltInRegistries.FLUID));
             state = State.REGISTERING;
@@ -334,7 +337,6 @@ public final class RegistryBootstrap {
         addRegistry(BuiltInRegistries.ENCHANTMENT_VALUE_EFFECT_TYPE);
         addRegistry(BuiltInRegistries.ENCHANTMENT_ENTITY_EFFECT_TYPE);
         addRegistry(BuiltInRegistries.ENCHANTMENT_LOCATION_BASED_EFFECT_TYPE);
-        addRegistry(BuiltInRegistries.ENCHANTMENT_CONDITION_TYPE);
         addRegistry(BuiltInRegistries.ENCHANTMENT_PROVIDER_TYPE);
         net.minecraft.world.item.enchantment.EnchantmentEffectComponents.bootstrap();
         net.minecraft.core.component.DataComponents.bootstrap();
@@ -412,7 +414,7 @@ public final class RegistryBootstrap {
                 BuiltInRegistries.DATA_COMPONENT_TYPE, BuiltInRegistries.PARTICLE_TYPE, BuiltInRegistries.MATERIAL,
                 BuiltInRegistries.DATA_COMPONENT_PREDICATE_TYPE, BuiltInRegistries.FLUID, BuiltInRegistries.BLOCK,
                 BuiltInRegistries.ITEM, BuiltInRegistries.ENTITY_TYPE, BuiltInRegistries.BLOCK_ENTITY_TYPE,
-                BuiltInRegistries.POTION, BuiltInRegistries.ENCHANTMENT, BuiltInRegistries.CURSE,
+                BuiltInRegistries.MOB_EFFECT, BuiltInRegistries.POTION, BuiltInRegistries.NATIVE_ENCHANTMENT, BuiltInRegistries.CURSE,
                 NeoForgeRegistries.CONDITION_SERIALIZERS));
         custom.values().stream().filter(table -> !registries.contains(table)).forEach(registries::add);
         var commonRegistries = List.copyOf(registries);
@@ -466,8 +468,9 @@ public final class RegistryBootstrap {
             BuiltInRegistries.ENTITY_TYPE.freeze();
             BuiltInRegistries.BLOCK_ENTITY_TYPE.freeze();
             BuiltInRegistries.FLUID.freeze();
+            BuiltInRegistries.MOB_EFFECT.freeze();
             BuiltInRegistries.POTION.freeze();
-            BuiltInRegistries.ENCHANTMENT.freeze();
+            BuiltInRegistries.NATIVE_ENCHANTMENT.freeze();
             BuiltInRegistries.CURSE.freeze();
             NeoForgeRegistries.CONDITION_SERIALIZERS.freeze();
             custom.values().forEach(Registry::freeze);

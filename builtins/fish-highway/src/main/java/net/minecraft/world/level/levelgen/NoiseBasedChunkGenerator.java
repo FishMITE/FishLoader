@@ -1,5 +1,7 @@
 package net.minecraft.world.level.levelgen;
 
+import net.minecraft.world.level.dimension.LevelStem;
+
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.biome.BiomeLibrary;
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.MemoryRegion;
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.scheduler.PreparedTerrain;
@@ -60,8 +62,7 @@ public final class NoiseBasedChunkGenerator<S,T> implements ChunkGenerator<S,Ide
                                     List<S> states, ChunkTerrainBuilder.Palette<S> palette, int lavaLevel) {
         this.snapshot = snapshot;
         var stem = snapshot.lookup().registryOrThrow(LEVEL_STEM.key()).getValueOrThrow(dimension);
-        var generator = stem.generator();
-        if (!generator.type().equals(Identifier.parse("minecraft:noise")))
+        if (!(stem.generator() instanceof LevelStem.Configured generator) || !generator.type().equals(LevelStem.NOISE))
             throw new IllegalArgumentException("Not a noise dimension "+dimension);
         var type = snapshot.lookup().registryOrThrow(DIMENSION_TYPE.key()).getValueOrThrow(stem.type());
         this.dimension = dimension;
@@ -100,7 +101,7 @@ public final class NoiseBasedChunkGenerator<S,T> implements ChunkGenerator<S,Ide
 
     public Optional<TerrainWork<Integer>> prefetchWork(Identifier key, List<?> hostStates) {
         if (!dimension.equals(key) || !states.equals(hostStates)) return Optional.empty();
-        var generator = snapshot.lookup().registryOrThrow(LEVEL_STEM.key()).getValueOrThrow(dimension).generator();
+        var generator = (LevelStem.Configured) snapshot.lookup().registryOrThrow(LEVEL_STEM.key()).getValueOrThrow(dimension).generator();
         var type = generator.biomeSource().toJson().get("type");
         if (type==null || !Identifier.parse(type.getAsString()).equals(Identifier.parse("minecraft:fixed")))
             return Optional.empty();

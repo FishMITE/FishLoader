@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.item;
 
+import net.minecraft.network.chat.Component;
 import java.util.*;
 import net.neoforged.neoforge.common.extensions.IBlockEntityExtension;
 import net.neoforged.neoforge.common.extensions.IEntityExtension;
@@ -77,7 +78,7 @@ public final class WorldComponents {
 
     private void collectNative(DataComponentMap.Builder builder) {
         if (owner instanceof EntityLiving mob) {
-            if (mob.hasCustomNameTag()) builder.set(CUSTOM_NAME, mob.getCustomNameTag());
+            if (mob.hasCustomNameTag()) builder.set(CUSTOM_NAME, Component.literal(mob.getCustomNameTag()));
             var tag = new NBTTagCompound();
             tag.setBoolean("CustomNameVisible", mob.getAlwaysRenderNameTag());
             if (mob instanceof EntityAgeable animal) tag.setInteger("Age", animal.getGrowingAge());
@@ -87,7 +88,7 @@ public final class WorldComponents {
             }
             builder.set(ENTITY_DATA, CustomData.of(tag));
         }
-        if (owner instanceof TileEntity tile && tile.hasCustomName()) builder.set(CUSTOM_NAME, tile.getCustomInvName());
+        if (owner instanceof TileEntity tile && tile.hasCustomName()) builder.set(CUSTOM_NAME, Component.literal(tile.getCustomInvName()));
         if (owner instanceof TileEntitySign sign) {
             var tag = new NBTTagCompound();
             for (int i = 0; i < sign.signText.length; i++) tag.setString("Text" + (i + 1), sign.signText[i]);
@@ -117,14 +118,14 @@ public final class WorldComponents {
         if (owner instanceof TileEntity tile) applyTile(tile, map);
         if (owner instanceof EntityLiving mob) {
             applyMobData(mob, map.get(ENTITY_DATA));
-            String name = map.getOrDefault(CUSTOM_NAME, "");
+            String name = map.has(CUSTOM_NAME) ? map.get(CUSTOM_NAME).getString() : "";
             if (!name.equals(mob.getCustomNameTag())) mob.setCustomNameTag(name);
         }
         if (level instanceof WorldServer) Placement.afterCommit(level, this::publish);
     }
 
     private void applyTile(TileEntity tile, DataComponentMap map) {
-        tile.setCustomInvName(map.get(CUSTOM_NAME));
+        tile.setCustomInvName(map.has(CUSTOM_NAME) ? map.get(CUSTOM_NAME).getString() : null);
         if (tile instanceof TileEntitySign sign && map.has(BLOCK_ENTITY_DATA)) {
             var tag = map.get(BLOCK_ENTITY_DATA).copyTag();
             for (int i = 0; i < sign.signText.length; i++) {
@@ -464,7 +465,7 @@ public final class WorldComponents {
         if (tile == null || stack == null) return stack;
         var copy = stack.copy();
         if (privileged) ((Carrier)tile).highway$worldComponents().transfer(copy, true);
-        if (tile.hasCustomName()) copy.set(CUSTOM_NAME, tile.getCustomInvName());
+        if (tile.hasCustomName()) copy.set(CUSTOM_NAME, Component.literal(tile.getCustomInvName()));
         if (!privileged) return copy;
         var data = new NBTTagCompound();
         tile.writeToNBT(data);

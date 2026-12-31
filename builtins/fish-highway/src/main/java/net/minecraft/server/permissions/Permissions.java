@@ -1,27 +1,22 @@
 package net.minecraft.server.permissions;
 
 public final class Permissions {
-    // MITE 3-tier command permissions
-    public static final Permission EVERYONE = new Permission.HasCommandLevel(PermissionLevel.EVERYONE);
-    public static final Permission SERVER = new Permission.HasCommandLevel(PermissionLevel.SERVER);
-    public static final Permission DEV = new Permission.HasCommandLevel(PermissionLevel.DEV);
-
-    // Fine-grained atomic permissions
+    public static final Permission ALL = new Permission.HasCommandLevel(PermissionLevel.ALL);
+    public static final Permission COMMANDS_MODERATOR = new Permission.HasCommandLevel(PermissionLevel.MODERATORS);
+    public static final Permission COMMANDS_GAMEMASTER = new Permission.HasCommandLevel(PermissionLevel.GAMEMASTERS);
+    public static final Permission COMMANDS_ADMIN = new Permission.HasCommandLevel(PermissionLevel.ADMINS);
+    public static final Permission COMMANDS_OWNER = new Permission.HasCommandLevel(PermissionLevel.OWNERS);
     public static final Permission COMMANDS_ENTITY_SELECTORS = Permission.Atom.create("commands/entity_selectors");
-
-    // Minecraft 26.4 compatibility aliases mapped onto MITE tiers
-    public static final Permission COMMANDS_MODERATOR = SERVER;
-    public static final Permission COMMANDS_GAMEMASTER = DEV;
-    public static final Permission COMMANDS_ADMIN = SERVER;
-    public static final Permission COMMANDS_OWNER = SERVER;
 
     private Permissions() {}
 
     public static Permission forLevel(PermissionLevel level) {
         return switch (level) {
-            case EVERYONE -> EVERYONE;
-            case SERVER -> SERVER;
-            case DEV -> DEV;
+            case ALL -> ALL;
+            case MODERATORS -> COMMANDS_MODERATOR;
+            case GAMEMASTERS -> COMMANDS_GAMEMASTER;
+            case ADMINS -> COMMANDS_ADMIN;
+            case OWNERS -> COMMANDS_OWNER;
         };
     }
 

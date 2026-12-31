@@ -107,7 +107,7 @@ public final class HighwayWorldProbe {
             var tables = format.getCompoundTag("Registries");
             for (var registry : List.of(BuiltInRegistries.BLOCK, BuiltInRegistries.ITEM,
                     BuiltInRegistries.ENTITY_TYPE, BuiltInRegistries.BLOCK_ENTITY_TYPE,
-                    BuiltInRegistries.POTION, BuiltInRegistries.ENCHANTMENT,
+                    BuiltInRegistries.MOB_EFFECT, BuiltInRegistries.NATIVE_ENCHANTMENT,
                     BuiltInRegistries.CURSE, BuiltInRegistries.MATERIAL)) {
                 String key = registry.key().identifier().toString();
                 var list = tables.getTagList(key);

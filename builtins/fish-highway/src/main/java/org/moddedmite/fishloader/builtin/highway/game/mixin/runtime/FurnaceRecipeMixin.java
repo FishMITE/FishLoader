@@ -1,6 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import org.moddedmite.fishloader.builtin.highway.game.crafting.FurnaceSpeed;
 import net.minecraft.ItemStack;
 import net.minecraft.BlockFurnace;
 import org.spongepowered.asm.mixin.Unique;
@@ -18,7 +19,14 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(TileEntityFurnace.class)
-public abstract class FurnaceRecipeMixin {
+public abstract class FurnaceRecipeMixin implements FurnaceSpeed {
+    @Unique private float highway$fuelSpeed = 1;
+
+    @Override public float highway$speed() { return highway$fuelSpeed; }
+    @Override public void highway$setSpeed(float speed) {
+        highway$fuelSpeed = Float.isFinite(speed) && speed > 0 ? speed : 1;
+    }
+
     @ModifyReturnValue(method = "getItemBurnTime", at = @At("RETURN"))
     private int highway$burnTime(int original, ItemStack stack) {
         var fuel = MiteRules.fuel(stack);
@@ -46,6 +54,7 @@ public abstract class FurnaceRecipeMixin {
 
     @Inject(method = "writeToNBT", at = @At("TAIL"))
     private void highway$save(NBTTagCompound tag, CallbackInfo ci) {
+        tag.setFloat("speed_multiplier", highway$fuelSpeed);
         if (currentItemBurnTime > Short.MAX_VALUE || furnaceBurnTime > Short.MAX_VALUE) {
             tag.setInteger("fish:burn", furnaceBurnTime);
             tag.setInteger("fish:duration", currentItemBurnTime);
@@ -57,6 +66,7 @@ public abstract class FurnaceRecipeMixin {
 
     @Inject(method = "readFromNBT", at = @At("TAIL"))
     private void highway$load(NBTTagCompound tag, CallbackInfo ci) {
+        highway$setSpeed(tag.getFloat("speed_multiplier"));
         if (tag.hasKey("fish:duration") && tag.hasKey("fish:burn")) {
             furnaceBurnTime = tag.getInteger("fish:burn");
             currentItemBurnTime = tag.getInteger("fish:duration");
@@ -124,8 +134,9 @@ public abstract class FurnaceRecipeMixin {
 
     @Unique private int highway$duration() {
         var tile=(TileEntityFurnace)(Object)this;
-        return new SmeltingContext(getInputItemStack(),tile.heat_level,highway$block(),
+        int ticks = new SmeltingContext(getInputItemStack(),tile.heat_level,highway$block(),
                 getOutputItemStack(),getInventoryStackLimit()).cookingTicks();
+        return Math.clamp((int)Math.ceil(ticks / highway$fuelSpeed), 1, Short.MAX_VALUE);
     }
 
     @ModifyConstant(method="getCookProgressScaled",constant=@Constant(intValue=200))
@@ -140,6 +151,8 @@ public abstract class FurnaceRecipeMixin {
     @Inject(method="updateEntity",at=@At(value="FIELD",target="Lnet/minecraft/TileEntityFurnace;heat_level:I",
             opcode=org.objectweb.asm.Opcodes.PUTFIELD,ordinal=1))
     private void highway$beforeFuel(CallbackInfo ci,@Share("fuel") LocalRef<ItemStack> fuel) {
+        var profile = furnaceItemStacks[1].get(net.minecraft.core.component.DataComponents.COOKING_FUEL);
+        highway$setSpeed(profile == null ? 1 : profile.resolvedSpeedMultiplier());
         fuel.set(furnaceItemStacks[1].copy());
     }
 

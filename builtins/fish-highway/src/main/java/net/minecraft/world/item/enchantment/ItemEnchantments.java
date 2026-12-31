@@ -17,7 +17,7 @@ import java.util.function.Predicate;
 public record ItemEnchantments(Map<Identifier, Integer> levels) {
     public static final int LIMIT = 256;
     public static final ItemEnchantments EMPTY = new ItemEnchantments(Map.of());
-    public static final Codec<ItemEnchantments> CODEC = Codec.unboundedMap(Identifier.CODEC, Codec.intRange(1, Short.MAX_VALUE))
+    public static final Codec<ItemEnchantments> CODEC = Codec.unboundedMap(Identifier.CODEC, Codec.intRange(1, 255))
             .validate(map -> map.size() <= LIMIT ? DataResult.success(map) : DataResult.error(() -> "Too many enchantments"))
             .xmap(ItemEnchantments::new, ItemEnchantments::levels);
     public static final StreamCodec<StreamCodec.IO, ItemEnchantments> STREAM_CODEC = StreamCodec.of((io, value) -> {
@@ -33,14 +33,14 @@ public record ItemEnchantments(Map<Identifier, Integer> levels) {
         for (int i = 0; i < count; i++) {
             var id = Identifier.STREAM_CODEC.decode(io);
             int level = ByteBufCodecs.VAR_INT.decode(io);
-            if (level < 1 || level > Short.MAX_VALUE || levels.put(id, level) != null)
+            if (level < 1 || level > 255 || levels.put(id, level) != null)
                 throw new IOException("Invalid or duplicate enchantment " + id);
         }
         return new ItemEnchantments(levels);
     });
 
     public ItemEnchantments {
-        if (levels.size() > LIMIT || levels.values().stream().anyMatch(v -> v < 1 || v > Short.MAX_VALUE))
+        if (levels.size() > LIMIT || levels.values().stream().anyMatch(v -> v < 1 || v > 255))
             throw new IllegalArgumentException("Invalid enchantment levels");
         levels = Collections.unmodifiableMap(new TreeMap<>(levels));
     }
@@ -70,7 +70,7 @@ public record ItemEnchantments(Map<Identifier, Integer> levels) {
 
         public Mutable(ItemEnchantments enchantments) {
             enchantments.levels().forEach((id, level) -> {
-                var holder = BuiltInRegistries.ENCHANTMENT.get(id);
+                var holder = BuiltInRegistries.NATIVE_ENCHANTMENT.get(id);
                 if (holder.isPresent()) this.enchantments.put(holder.get(), level.intValue());
                 else unresolved.put(id, level);
             });

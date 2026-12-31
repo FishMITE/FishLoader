@@ -21,6 +21,12 @@ modBus.addListener(NewRegistryEvent.class, event -> event.create(
 - 使用 `withIntrusiveHolders()` 时，值在注册前要调用 `createIntrusiveHolder(value)`。Block 和 Item 已在根构造器中创建该引用。构造后必须在冻结前完成注册，仅写入数字槽位或随后清空槽位都会导致冻结失败。冻结后不允许临时构造物品。
 - `sync(true)` 同步自定义表的编号顺序与别名。两端需要有相同的条目名称。收到新编号时，先清理依赖旧编号的缓存，再按新顺序重放添加和冻结回调。断开连接时恢复本地表。原生方块、物品和实体的游戏槽位继续按连接进行转换。
 
+## 命令权限与物品动作
+
+命令等级依次为 `ALL`（0）、`MODERATORS`（1）、`GAMEMASTERS`（2）、`ADMINS`（3）、`OWNERS`（4）。数字通过 `PermissionLevel.byId` 转换。普通 OP 和控制台使用管理员等级，开发模式下获授权的发送者使用所有者等级。R196 开发命令要求所有者权限。选择器从等级 2 开始可用，自定义原子权限需要单独授予。
+
+工具默认动作集合由 `ItemAbilities` 提供。R196 拉弓和箭矢匹配使用 `net.minecraft.world.item.MiteItemAbilities` 中的 `BOW_SHOOT` 与 `ARROW_AMMO`，动作名分别是 `mite:bow_shoot` 与 `mite:arrow_ammo`。
+
 ## HolderSet
 
 `RegistryCodecs.holderSet(key)` 与 `ByteBufCodecs.holderSet(key)` 支持单项、列表、标签和嵌套集合。下面的表达式选出矿石标签中未被排除的条目。
@@ -38,7 +44,7 @@ modBus.addListener(NewRegistryEvent.class, event -> event.create(
 
 用 `TagKey.create(Registries.ITEM, id)` 创建键。原生物品栈和方块状态通过 `TypedInstance` 查询 `is(key)`、`tags()` 和 `typeHolder()`。按键获取当前集合，跨重载持有的旧集合不保证跟随新成员。标签文件支持 `values`、`replace` 和 `remove`。条件只能放在支持条件的消费端资源上。
 
-管理员可执行 `/neoforge tags minecraft:item list`、`/neoforge tags minecraft:item get mite:ingots/copper` 和 `/neoforge tags minecraft:item query example:copper_ingot`。每页八项，末尾可加从 1 开始的页码。命令参数不加井号。创造物品栏搜索使用 `#` 前缀。
+管理员可执行 `/neoforge tags minecraft:item list`、`/neoforge tags minecraft:item get c:ingots/copper` 和 `/neoforge tags minecraft:item query example:copper_ingot`。每页八项，末尾可加从 1 开始的页码。命令参数不加井号。创造物品栏搜索使用 `#` 前缀。
 
 协议 20 在登录和重载时传输注册表编号与二进制标签更新。客户端本地标签内容可与服务端不同。远程连接先完成编号映射和绑定，再通知 `TagsUpdatedEvent.ClientPacketReceived`。单人连接复用服务端已应用的表，客户端事件的 `shouldUpdateStaticData()` 为 false。
 
@@ -78,15 +84,15 @@ stack.applyComponents(DataComponentPatch.builder()
     .build());
 ```
 
-`minecraft:max_damage` 是品质修正前的基础值。`mite:quality` 使用 R196 枚举名。`mite:artifact` 和 `minecraft:unbreakable` 以 `Unit.INSTANCE` 表示存在，移除标记用 `remove`。附魔组件使用 `minecraft:enchantments` 和 `minecraft:stored_enchantments`，旧 fish 注册名已删除。
+`minecraft:max_damage` 是品质修正前的基础值。`mite:quality` 使用 R196 枚举名。`mite:artifact` 和 `minecraft:unbreakable`（JSON 为 `{}`）以 `Unit.INSTANCE` 表示存在，移除标记用 `remove`。附魔组件使用 `minecraft:enchantments` 和 `minecraft:stored_enchantments`，旧 fish 注册名已删除。
 
 物品栈通过组件控制堆叠上限、耐久、不可损坏、品质、神器、子类型及维修成本。品质影响实际耐久上限。锁链装备未指定正数维修成本时仍按材料分别计算。
 
-名称使用 R196 字符串。显示顺序为 `CUSTOM_NAME`、`ITEM_NAME`、原版名称。`CUSTOM_DATA` 提供其余物品标签的不可变快照，调用 `copyTag()` 后修改副本，再用 `CustomData.of(tag)` 写回。原版直接对标签的修改会在读取组件时同步。
+名称使用 `Component`，可写字符串或文本对象。R196 显示层取纯文本。显示顺序为 `CUSTOM_NAME`、`ITEM_NAME`、原版名称。`CUSTOM_DATA` 提供其余物品标签的不可变快照，调用 `copyTag()` 后修改副本，再用 `CustomData.of(tag)` 写回。原版直接对标签的修改会在读取组件时同步。
 
 存档的 components 只保存持久组件的差异，包括损耗、品质、神器标记、名称与自定义数据。运行时可以直接修改原版物品标签，保存时会合并这些修改，读取时再按默认值和差异重建标签。子类型和地图编号只在物品头中保存一次，显式移除保留在补丁中。刷怪蛋和使用返还中的刷怪蛋按实体注册名保存。
 
-Highway 协议 20 按长度传输组件。物品与流体的组件原料分别传输目标集合、补丁、严格标志和部分谓词，客户端和服务端必须同时更新。协议 17 增加了 fish:book_edit、药水投射物的物品栈追踪和自定义喷溅粒子颜色，两端需要同时升级。使用返还中的刷怪蛋通过实体注册名同步，普通物品仍使用数字子类型。
+Highway 协议 20 按长度传输组件。物品与流体的组件原料分别传输目标集合、补丁、严格标志和部分谓词，客户端和服务端必须同时更新。协议 17 增加了 fish:book_edit、药水投射物的物品栈追踪和自定义喷溅粒子颜色，两端需要同时升级。使用返还中的刷怪蛋通过实体注册名同步，其他变体通过 `components` 中的 `mite:subtype` 或 `minecraft:map_id` 传递。
 
 ## 类型化组件谓词与 Mod 扩展
 
@@ -117,9 +123,13 @@ static void register(RegisterEvent event) {
 
 直接创建谓词类型时使用 `new DataComponentPredicate.ConcreteType<>(MinimumStacks.class, codec)`，延迟注册可调用 `registerPredicate("minimum_stacks", MinimumStacks.class, codec)`。自定义 Type 实现需要提供 `accepts(predicate)` 校验实际的谓词类型和绑定。多个条件复用同一个 Java 类时，可以向 ConcreteType 传入第三个参数检查组件绑定。
 
-自定义单组件条件可实现 `SingleComponentItemPredicate<T>`，或使用 `ComponentValuePredicate.Type<P>` 将组件供应器、字段名、条件 Codec 与匹配函数绑定。多组件谓词可重写 `covers(type)`，只声明实际约束的组件。默认不放行额外组件。自定义 `DataComponentPredicate.Type` 可重写 `singleStreamCodec()` 传输单个条件，默认使用带注册表上下文的 Codec。每组最多声明 64 条部分谓词，存在条件与同名类型谓词可以并存。
+自定义单组件条件可实现 `SingleComponentItemPredicate<T>`，或使用 `ComponentValuePredicate.Type<P>` 将组件供应器、字段名、条件 Codec 与匹配函数绑定。多组件谓词可重写 `covers(type)`，只声明实际约束的组件。默认不放行额外组件。自定义 `DataComponentPredicate.Type` 可重写 `singleStreamCodec()` 传输单个条件，默认使用带注册表上下文的 Codec。每组最多声明 64 条部分谓词。
 
 ## 装备、武器与附魔组件
+
+附魔从 `data/<namespace>/enchantment/<path>.json` 加载。原生槽位提供默认定义，同名数据包条目覆盖默认值。`minecraft:enchantment` 同时用于附魔标签、互斥检查、命令和抽取。`mite:native_enchantment` 记录 R196 对象和数字槽位的映射。
+
+定义使用 `description`、`supported_items`、`weight`（1–1024）、`max_level`（1–255）、`min_cost`、`max_cost`、`anvil_cost` 和 `slots`。两个费用区间端点都按 `base + per_level_above_first × (等级 − 1)` 计算。铁砧沿用 R196 结算，保留非负的 `anvil_cost` 字段供读取。效果条件使用战利品条件。`minecraft:damage_protection` 每点减伤 4%，最多计 20 点。`minecraft:post_attack` 用 `enchanted` 指定附魔所在方，用 `affected` 指定效果目标。
 
 ```java
 var modifiers = ItemAttributeModifiers.builder()
@@ -129,19 +139,19 @@ var modifiers = ItemAttributeModifiers.builder()
 stack.applyComponents(DataComponentPatch.builder()
     .set(DataComponents.EQUIPPABLE, new Equippable(EquipmentSlot.HEAD))
     .set(DataComponents.ATTRIBUTE_MODIFIERS, modifiers)
-    .set(DataComponents.ENCHANTABLE, 12)
+    .set(DataComponents.ENCHANTABLE, new Enchantable(12))
     .set(DataComponents.REPAIRABLE, new Repairable(HolderSet.direct(ITEM.wrapAsHolder(Item.ingotCopper))))
     .build());
 ```
 
 - `EQUIPPABLE` 使用 `net.minecraft.world.item.equipment.Equippable`。R196 有主手和四个护甲槽。穿戴检查实体范围、槽位、诅咒与扩展规则。swappable 控制对空穿戴和交换，dispensable 控制发射器，equipOnInteract 控制对生物穿戴，damageOnHurt 控制受击磨损。玩家原生护甲沿用 R196 的随机分配。生物装备和玩家的非原生护甲按格挡后、护甲减伤前伤害的四分之一向下取整，每件至少磨损 1 点。完全格挡和不可阻挡伤害不触发这项额外磨损。
-- `BLOCKS_ATTACKS` 使用 BlocksAttacks 配置延迟、方向、伤害减免、耐久消耗、音效和破盾时间。近战攻击物品具备 AXE_DIG 能力时，正数 disable_ticks 会中断格挡、设置组冷却并播放可选的 disabled_sound。`DAMAGE_RESISTANT` 保护物品自身，包括掉落物的提前转换与销毁。伤害过滤通过伤害类型注册表解析，例如 `#minecraft:is_fire`。
+- `BLOCKS_ATTACKS` 使用 BlocksAttacks 配置延迟、方向、伤害减免、耐久消耗、音效和破盾时间。`block_delay_seconds` 是格挡延迟。武器的 `disable_blocking_for_seconds` 乘以盾牌的 `disable_cooldown_scale` 决定破盾秒数。`item_damage` 定义 threshold、base 和 factor。`DAMAGE_RESISTANT` 保护物品自身，包括掉落物的提前转换与销毁。伤害过滤通过伤害类型注册表解析，例如 `#minecraft:is_fire`。
 - `DEATH_PROTECTION` 在吸收结算后检查致死伤害，消耗主手一件并恢复到 1 点生命，然后依次执行效果。绝对伤害和能伤害创造模式玩家的来源绕过保护。
 - `CAN_BREAK` 与 `CAN_PLACE_ON` 使用 AdventureModePredicate 匹配冒险模式下的目标方块。禁止编辑时，缺少相应组件会拒绝破坏或放置。放置规则检查点击的支撑方块，独立的方块激活仍可执行。
 - `ATTRIBUTE_MODIFIERS` 替换物品默认修饰符，随后触发 `ItemAttributeModifierEvent`。每个属性、修饰符 ID 和槽位的组合必须唯一。
-- `WEAPON` 使用 `new Weapon(每次命中的耐久损耗, 近战伤害加成)`。攻击加成替换工具的基础攻击修饰符，额外的显式属性修饰符仍可叠加。
+- `WEAPON` 使用 `new Weapon(每次命中的耐久损耗, 破盾秒数)`。`mite:melee_damage_bonus` 的攻击加成替换工具的基础攻击修饰符，额外的显式属性修饰符仍可叠加。
 - `REPAIRABLE` 使用 `net.minecraft.world.item.enchantment.Repairable` 的 `HolderSet<Item>`。铁砧仍检查维修成本、技能和材料等级。空列表禁止材料维修和默认合并维修。
-- `ENCHANTABLE` 是整数附魔能力。附魔台沿用 MITE 分段衰减。原版特殊物品保留其专用处理。
+- `ENCHANTABLE` 采用 `{"value":12}`，值必须为正整数。附魔台沿用 MITE 分段衰减。原版特殊物品保留其专用处理。
 - `ENCHANTMENTS` 和 `STORED_ENCHANTMENTS` 都使用 `ItemEnchantments`，分别保存生效附魔与书本附魔。原版与数据驱动附魔均使用注册名。未加载的定义保留原始等级。直接写组件适合生成指定物品，调用 `EnchantmentHelper.apply` 则检查等级、适用性与冲突。
 - `ENCHANTMENT_GLINT_OVERRIDE` 可强制开关光效，移除后恢复自动判断。
 
@@ -162,7 +172,7 @@ stack.applyComponents(DataComponentPatch.builder()
 - `mite:material` 指定本栈的材质判定、维修材质及采集等级来源，按注册名存档。显式 `mite:harvest_level` 优先。
 - `mite:harvest_requirements`、`mite:crafting_skill`、`mite:repair_skill` 分别给采集工具、合成产物、维修对象附加 R196 技能位掩码。启用技能的世界要求玩家拥有全部指定技能。无玩家的预览不检查技能。
 - `mite:crafting_difficulty` 指定产物基础难度。`mite:component_difficulty` 指定原料贡献，按实际合成格计算差额，随后应用品质修正和既有扩展。维修使用 `mite:repair_amount` 指定本次恢复的耐久量。
-- `minecraft:cooking_fuel` 表示燃烧刻数，`mite:furnace_fuel` 表示热值等级。只指定燃烧时间时沿用已有热值，普通非燃料默认使用一级热。任一显式设为零会禁用燃料。燃料槽仍检查炉体最高热值。
+- `minecraft:cooking_fuel` 采用 `{"burn_time":600,"speed_multiplier":1.0}`，分别指定燃烧刻数和熔炼速度倍率。两者也可引用 context_int_provider 和 context_float_provider 中的常量，如 minecraft:cooking/time_coal 和 minecraft:cooking/speed_default。`mite:furnace_fuel` 表示热值等级。未指定热值时沿用已有热值，普通非燃料默认使用一级热。燃烧时间或热值为零会禁用燃料。燃料槽仍检查炉体最高热值。
 - 输入物品的 `mite:minimum_heat` 仅可提高原版和配方要求的最低炉温。`mite:smelting_ticks` 指定冶炼周期，范围为 1 至 32767 刻。热值最大为 127。
 
 ### 消耗品与特殊物品组件
@@ -170,22 +180,22 @@ stack.applyComponents(DataComponentPatch.builder()
 ```java
 stack.applyComponents(DataComponentPatch.builder()
     .set(DataComponents.FOOD, new DataComponents.Food(3, 4, true))
-    .set(DataComponents.CONSUMABLE, new Consumable(24, true))
+    .set(DataComponents.CONSUMABLE, new Consumable(1.2f, ItemUseAnimation.DRINK))
     .set(MiteDataComponents.NUTRITION, new DataComponents.Nutrients(1, 0, 2, 3, 0))
     .set(DataComponents.USE_REMAINDER, new UseRemainder(new ItemStack(Item.stick)))
-    .set(DataComponents.USE_COOLDOWN, new UseCooldown(40))
+    .set(DataComponents.USE_COOLDOWN, new UseCooldown(2f))
     .build());
 ```
 
-- Food 参数依次为营养、饱食和是否允许饱食时使用。Consumable 指定持续刻数及是否饮用，false 表示进食。Nutrients 依次指定蛋白质、脂肪、植物营养素、糖和胰岛素。数值仍经过物品与玩家扩展。
+- Food 使用 `nutrition`、浮点 `saturation` 和可选的 `can_always_eat`。Consumable 使用 `consume_seconds` 和 `animation`，默认 1.6 秒和 `eat`。Nutrients 依次指定蛋白质、脂肪、植物营养素、糖和胰岛素。数值仍经过物品与玩家扩展。
 - `Consumable`、`UseRemainder`、`UseCooldown` 和下述特殊内容值位于 net.minecraft.world.item.component。Consumable 可指定音效、粒子和有序 ConsumeEffect，支持施加、移除或清空状态效果、播放声音及随机传送。时长 0 表示立即完成。
-- USE_REMAINDER 从物品栈保存注册名、数量、子类型与组件补丁。单件用尽后替换手持栈，仍有余量时入包，放不下时掉落。创造模式不额外返还。USE_COOLDOWN 的单位为刻，可通过第二个参数 Optional.of(groupId) 共享组，省略时按物品注册名分组。服务端向持有者同步总时长与剩余时间。切槽不清除冷却，换维度保留进度，死亡重生后清除。
+- USE_REMAINDER 从物品栈保存注册名、数量与组件补丁。单件用尽后替换手持栈，仍有余量时入包，放不下时掉落。创造模式不额外返还。USE_COOLDOWN 的 `seconds` 单位为秒，可通过第二个参数 Optional.of(groupId) 共享组，省略时按物品注册名分组。服务端向持有者同步总时长与剩余时间。切槽不清除冷却，换维度保留进度，死亡重生后清除。
 - FOOD 只提供营养。使用 Item.Properties.food 同时设置 FOOD 和 CONSUMABLE，或分别设置两者。使用期间切槽或修改消耗行为、营养、药水、返还模板、格挡或冷却组会中断使用。
 - 服务端先处理 LivingEntityUseItemEvent.Tick，再调用 onUseTick。取消 Tick 或把剩余时间设为非正值会中止使用。成功发射原版箭矢或扣减数量后自动结算释放行为。自定义蓄力物品可通过 IItemExtension.didReleaseUsing 声明其他成功释放条件。
-- DYED_COLOR 使用 24 位 RGB，PROFILE 使用 R196 头颅拥有者名称。MAP_ID 使用 net.minecraft.world.level.saveddata.maps.MapId，范围 0 到 32767。MapDecorations 使用字符串 ID 到 Entry(type, x, z, rot) 的映射。复制整份物品组件补丁。地图地形按 ID 共享，标记只在生成该栈的地图更新包期间合入。
-- PotionContents 的基础配方来自 R196 药水子类型，附加效果使用带注册名的 StatusEffect，颜色可单独覆盖。喷溅仍由原版子类型决定。原版酿造台要求有基础配方，保留自定义颜色和效果。飞行中的投射物持有独立快照。其他可消耗物品也能在完成消耗时应用药水效果。
-- WritableBookContent 与 WrittenBookContent 互斥。原生书页最多 100 页，每页最多 256 字符。每批最多 25 页，服务端收齐后更新同一槽位的原书。签名时服务端填写作者并重置代数，已签名的相同书籍可堆叠 16 本。完整组件补丁仍受 65535 字节限制。抄写保留原书并增加副本代数，第二代不能继续复制。
-- Fireworks 保存飞行时长和爆炸列表，FireworkExplosion 保存形状、颜色、淡出颜色、拖尾及闪烁。无烟花星配方也按火药数写入飞行时长。发射时独立复制一枚火箭，空颜色列表仅在渲染时回落到黑色。
+- DYED_COLOR 使用 24 位 RGB，PROFILE 使用 R196 头颅拥有者名称。MAP_ID 使用 net.minecraft.world.level.saveddata.maps.MapId，范围 0 到 32767。MapDecorations 使用字符串 ID 到 Entry(type, x, z, rotation) 的直接映射，type 为注册名。复制整份物品组件补丁。地图地形按 ID 共享，标记只在生成该栈的地图更新包期间合入。
+- PotionContents 从 `minecraft:potion` 表读取基础配方，例如 `{"potion":"minecraft:swiftness"}`，附加效果引用 `minecraft:mob_effect` 表中的状态效果，例如 `minecraft:speed`，颜色可单独覆盖。喷溅仍由原版子类型决定。原版酿造台要求有基础配方，保留自定义颜色和效果。飞行中的投射物持有独立快照。其他可消耗物品也能在完成消耗时应用药水效果。
+- WritableBookContent 与 WrittenBookContent 互斥。可编辑书最多 100 页，每页最多 1024 字符。已签名书标题最多 32 字符，页面支持文本组件。标题和页面支持 `raw`、`filtered`。每批最多 25 页，服务端收齐后更新同一槽位的原书。签名时服务端填写作者并重置代数，已签名的相同书籍可堆叠 16 本。完整组件补丁仍受 65535 字节限制。抄写保留原书并增加副本代数，第二代不能继续复制。
+- Fireworks 保存 0 至 255 的飞行时长和爆炸列表，FireworkExplosion 保存形状、颜色、淡出颜色、拖尾及闪烁。无烟花星配方也按火药数写入飞行时长。发射时独立复制一枚火箭，空颜色列表仅在渲染时回落到黑色。
 - ENTITY_DATA 在刷怪蛋生成时支持 CustomName、CustomNameVisible、Age 和羊的 Color、Sheared。BLOCK_STATE 使用 Name 与 Properties，放置时按方块注册的扩展属性恢复。BLOCK_ENTITY_DATA 允许普通玩家恢复 CustomName、告示牌文字和箱子战利品表，其他字段要求二级命令权限，始终保留方块实体类型和坐标。
 - CONTAINER 使用 ItemContainerContents，最多 256 格，网络嵌套最多 16 层。放置到 IInventory 时按槽位恢复，容量、物品数量和槽位限制必须同时满足。放置前会检查目标容器，拒绝无法容纳内容的放置。
 
@@ -193,7 +203,7 @@ stack.applyComponents(DataComponentPatch.builder()
 
 ```java
 stack.applyComponents(DataComponentPatch.builder()
-    .set(DataComponents.LORE, new DataComponents.ItemLore(List.of("深海打捞物", "仅供收藏")))
+    .set(DataComponents.LORE, new DataComponents.ItemLore(List.of(Component.literal("深海打捞物"), Component.literal("仅供收藏"))))
     .set(DataComponents.RARITY, EnumRarity.rare)
     .set(DataComponents.TOOLTIP_DISPLAY, new DataComponents.TooltipDisplay(
         false, List.of(Identifier.parse("minecraft:attribute_modifiers"))))
@@ -204,7 +214,7 @@ stack.applyComponents(DataComponentPatch.builder()
     .build());
 ```
 
-- LORE 最多 256 行，使用 R196 格式字符串。原版 display.Lore 与组件双向同步，战利品 set_lore 直接修改此组件。RARITY 取 common、uncommon、rare 或 epic，缺省时沿用物品自身判定。
+- LORE 最多 256 行，使用文本组件。原版 display.Lore 与组件双向同步，战利品 set_lore 直接修改此组件。RARITY 取 common、uncommon、rare 或 epic，缺省时沿用物品自身判定。
 - TOOLTIP_DISPLAY 的 hide_tooltip 为 true 时跳过整个提示框。hidden_components 按注册名隐藏组件追加器和已接入的原版提示项，包括说明、染色、附魔、属性、耐久、药水、烟花、签名书和地图信息。独立事件自行添加的行由事件处理器控制。TOOLTIP_STYLE 是背景纹理的完整资源路径，RenderTooltipEvent.Texture 仍可覆盖它。
 - ITEM_MODEL 优先选择 ModelEvent.RegisterStandalone 注册的独立模型，其次查找已烘焙的物品模型。目标与原物品须使用同一图集。找不到资源时沿用本物品模型。选择条件仍读取原物品栈。
 - CUSTOM_MODEL_DATA 每组最多 256 项。模型 JSON 中使用属性 minecraft:custom_model_data 和从零开始的 index。range_dispatch 读取 floats，condition 读取 flags，select 读取 strings。缺少对应项时选择回退分支。Highway 模型按图层或 tintindex 读取 colors，缺省时调用物品自身的颜色方法。

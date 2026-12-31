@@ -199,7 +199,7 @@ Highway 的 `ByteBufCodecs.holderSet` 从当前连接查询注册表，通过 `a
 | 进度、谓词、附魔、世界生成 | 将 `advancements.criterion.TagPredicate` 迁入 MC `advancements.predicates`，字段 `id` 通过 HolderSet Codec 读写，按上游提供 lookup 与集合两组工厂。原有字符串匹配、硬编码伤害别名、独立 biome 和 structure 集合退出 | 修改标签后检查真实谓词、附魔判定和群系或结构选择。排除用于 NBT 的同名组件谓词 |
 | 命令和客户端 | 沿用 master 的 `ResourceOrTagArgument` 和序列化协议，使用 `RegisterCommandsEvent` 注册 Neo `server/command/TagsCommand`，在 `/neoforge tags <registry>` 下注册 `list`、`get`、`query`，保留权限、分页、补全、错误及翻译。核对语言键和创造搜索 | 两个注册表同名标签，分别查询成员和元素所属标签。重载后检查建议与搜索结果 |
 
-**注册表归属是前置条件。** 对照 MC `resources/RegistryDataLoader` 的 WORLD、DIMENSION、RELOADABLE 和 SYNCHRONIZED 清单及 Neo 注册钩子。逐表登记当前实现与目标层。重点处理现有静态附魔和独立附魔定义的双重身份、群系与结构投影、伤害类型以及配方、进度、战利品等可重载表。若仍仅由业务 Map 持有，先完成表注册、加载和生命周期迁移。禁止为标签查询另造只含 ID 的假表。
+**注册表归属是前置条件。** 对照 MC `resources/RegistryDataLoader` 的 WORLD、DIMENSION、RELOADABLE 和 SYNCHRONIZED 清单及 Neo 注册钩子。逐表登记当前实现与目标层。重点处理群系与结构投影、伤害类型以及配方、进度、战利品等可重载表。若仍仅由业务 Map 持有，先完成表注册、加载和生命周期迁移。禁止为标签查询另造只含 ID 的假表。
 
 ## 8. 交付顺序和验收
 
@@ -300,7 +300,7 @@ sh gradlew --offline launchTest --tests '*LaunchTest.registryServerData' --tests
 | 入口 | 当前实现 |
 | --- | --- |
 | 原生对象与战利品 | 栈、方块状态、实体和流体通过 TypedInstance 查询。战利品条目用 `{"type":"minecraft:tag","items":"#example:ores","expand":true}`。校验、展开和直接发放都读取物品集合 |
-| 配方、组件与附魔 | 见 [配方](RECIPES.md) 与 [组件](COMPONENT_MIGRATION.md)。附魔的 supported_items 和 primary_items 使用物品 HolderSet。原生附魔与数据定义仍分属 minecraft:enchantment 和 fish:enchantment，exclusive_set 保留跨表判定 |
+| 配方、组件与附魔 | 见 [配方](RECIPES.md) 与 [组件](COMPONENT_MIGRATION.md)。附魔的 supported_items 和 primary_items 使用物品 HolderSet。原生和数据包附魔共用 minecraft:enchantment，exclusive_set 可引用同表 ID 或标签 |
 | 世界生成与谓词 | 移除 WorldgenTags。BIOME 和 STRUCTURE 的实际值进入可重载表，群系同步至客户端，结构留在服务端。修饰器和位置谓词使用注册表解析。伤害谓词使用 advancements.predicates.TagPredicate |
 | 命令和界面 | [注册说明](REGISTRIES.md#标签重载和数据生成) 列出命令与搜索。R196 聊天仅显示分页文本，未实现现代悬浮和点击复制 |
 

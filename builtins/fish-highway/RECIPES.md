@@ -10,10 +10,10 @@ Mod 在注册阶段调用 `CraftingPacks.enable(modId)` 加载自带配方。世
 {
   "type": "minecraft:crafting_shapeless",
   "ingredients": [
-    "#mite:ingots/copper",
+    "#c:ingots/copper",
     {
       "neoforge:ingredient_type": "neoforge:components",
-      "items": "#mite:ingots/copper",
+      "items": "#c:ingots/copper",
       "components": { "example:maintenance": true }
     }
   ],
@@ -32,7 +32,7 @@ Mod 在注册阶段调用 `CraftingPacks.enable(modId)` 加载自带配方。世
 
 ## 产物组件与部分匹配
 
-有序合成、无序合成和熔炼都接受 `result.components`。下面的配方只接受模型数值中至少有一项达到 2 的铜锭，产物带有说明并移除默认自定义名称。
+有序合成、无序合成和熔炼都接受 `result.components`。下面的配方只接受模型浮点列表恰为 [2] 的铜锭，产物带有说明并移除默认自定义名称。
 
 ```json
 {
@@ -40,8 +40,8 @@ Mod 在注册阶段调用 `CraftingPacks.enable(modId)` 加载自带配方。世
   "ingredients": [{
     "neoforge:ingredient_type": "neoforge:components",
     "items": "mite:copper_ingot",
-    "predicates": {
-      "minecraft:custom_model_data": { "floats": { "contains": [{ "min": 2 }] } }
+    "components": {
+      "minecraft:custom_model_data": { "floats": [2] }
     }
   }],
   "result": {
@@ -55,9 +55,9 @@ Mod 在注册阶段调用 `CraftingPacks.enable(modId)` 加载自带配方。世
 ```
 
 - 原料的 `components` 精确比较所列值，`predicates` 额外检查部分字段，两者必须同时满足。`strict` 接受精确值和部分谓词覆盖的组件，拒绝其余组件，包括未声明的原型默认值。物品谓词和配方原料共用部分匹配规则。
-- `minecraft:container` 的 `items` 以及 `minecraft:custom_model_data` 的 `floats`、`flags`、`strings`、`colors` 可使用 `size`、`contains` 和 `count`。例如 `{"items":{"count":[{"test":{"count":{"min":3}},"count":1}]}}` 要求恰好一格至少有三件物品。空格不计入数量。
-- `predicates` 按谓词注册名解码。范围字段支持数值或含 min、max 的对象。书页、烟花爆炸、药水自定义效果、装备属性、地图标记、消耗效果及格挡减免使用集合条件。要比较完整列表，请在 `components` 里写完整组件值。
-- 仅检查组件存在时可以写 `"minecraft:custom_name": {}`。有同名专用谓词时用 `"?minecraft:enchantments": {}` 明确要求组件存在。生成器的 `any(type)` 统一写出带问号的存在条件，避免后续注册的同名谓词改变含义。实体、方块和物品条件的 `components` 与 `predicates` 位于同一层。
+- `minecraft:container` 的 `items` 可使用 `size`、`contains` 和 `count`。例如 `{"items":{"count":[{"test":{"count":{"min":3}},"count":1}]}}` 要求恰好一格至少有三件物品。空格不计入数量。
+- `predicates` 按谓词注册名解码。范围字段支持数值或含 min、max 的对象。书页、烟花爆炸、药水效果和装备属性使用集合条件。要比较完整列表，请在 `components` 里写完整组件值。
+- 未注册部分谓词的组件使用 `components` 精确匹配。实体、方块和物品条件的 `components` 与 `predicates` 位于同一层。
 - 产物从物品默认组件开始，一次应用全部改动。删除键的值须为 `{}`。同一组件不能同时设置与删除。数据合成和熔炼采用 `ItemStackTemplate`，JSON 数量范围为 1 至 99，默认值为 1。加载时还会检查成品实际堆叠上限。
 - 在注册表生成阶段使用 `DataComponentPatch.builder().set(type, value).remove(otherType).build()` 构造组件变更，再把补丁传入产物模板。构建配方时不创建运行时物品栈。
 
@@ -78,18 +78,17 @@ Mod 在注册阶段调用 `CraftingPacks.enable(modId)` 加载自带配方。世
 }
 ```
 
-在 `GatherDataRegistryEntriesEvent` 中调用 `event.recipe(ExampleRecipes::new)`。构造器接收 `BootstrapContext<Recipe<?>>`，调用 `super(context, "example")` 设置默认命名空间。下例放在 `buildRecipes()` 内，输入需要至少 10 刻的指定组冷却，产物设置为同组 25 刻。
+在 `GatherDataRegistryEntriesEvent` 中调用 `event.recipe(ExampleRecipes::new)`。构造器接收 `BootstrapContext<Recipe<?>>`，调用 `super(context, "example")` 设置默认命名空间。下例放在 `buildRecipes()` 内，输入需要指定组的 0.5 秒冷却，产物设置为同组 1.25 秒。
 
 ```java
 var group = Identifier.parse("example:drink");
 var rules = DataComponentMatchers.builder()
-        .partial(DataComponentPredicates.USE_COOLDOWN,
-                new UseCooldownPredicate(MinMaxBounds.Ints.atLeast(10), Optional.of(group)))
+        .exact(DataComponents.USE_COOLDOWN, new UseCooldown(0.5f, Optional.of(group)))
         .build();
 var small = items.getOrThrow(ResourceKey.create(Registries.ITEM, Identifier.parse("example:small_drink")));
 var large = items.getOrThrow(ResourceKey.create(Registries.ITEM, Identifier.parse("example:large_drink")));
 var patch = DataComponentPatch.builder()
-        .set(DataComponents.USE_COOLDOWN, new UseCooldown(25, Optional.of(group))).build();
+        .set(DataComponents.USE_COOLDOWN, new UseCooldown(1.25f, Optional.of(group))).build();
 shapeless(RecipeCategory.MISC, new ItemStackTemplate(large, 1, patch))
         .requires(DataComponentIngredient.of(rules, small.value()))
         .save(output);
@@ -119,7 +118,6 @@ var item = data.itemPredicate(PredicateTargets.EMPTY, MinMaxBounds.Ints.atLeast(
 ```java
 var key = new ComponentData.Key<>(Identifier.parse("example:heat"), Codec.INT);
 var heat = key.type(builder -> builder.networkSynchronized(ByteBufCodecs.VAR_INT));
-var present = DataComponentMatchers.builder().any(heat).build();
 var exact = DataComponentMatchers.builder().exact(heat, 3).build();
 ```
 

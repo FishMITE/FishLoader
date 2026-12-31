@@ -6,7 +6,7 @@ import org.moddedmite.fishloader.builtin.highway.game.serialization.RegistryPres
 
 import org.moddedmite.fishloader.builtin.highway.api.dimensions.DimensionEnvironment;
 import java.io.*;
-import org.moddedmite.fishloader.builtin.highway.game.worldgen.FlatLevelSource;
+import net.minecraft.world.level.dimension.LevelStem;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.world.level.block.state.BlockState;
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenTypes;
@@ -44,7 +44,7 @@ public final class Dimensions {
     private static final Map<Identifier,MapCodec<? extends WorldgenTypes.Generator<BlockState>>> generators = new LinkedHashMap<>();
     private static volatile boolean registriesBound;
     private static final Set<Identifier> BUILTINS = Set.of(Identifier.parse("minecraft:noise"),
-            FlatLevelSource.TYPE);
+            LevelStem.FLAT);
     private static final List<Source> sources = new ArrayList<>();
     private static final Map<Identifier,UpgradePolicy> policies = new HashMap<>();
     private static final Set<Integer> reserved = new HashSet<>();

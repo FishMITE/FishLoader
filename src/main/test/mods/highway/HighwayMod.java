@@ -100,7 +100,7 @@ import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import org.moddedmite.fishloader.builtin.highway.game.Highway;
 import static net.minecraft.core.registries.BuiltInRegistries.BLOCK;
 import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
-import static net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT;
+import static net.minecraft.core.registries.BuiltInRegistries.NATIVE_ENCHANTMENT;
 
 /** Compiled only against the packaged loader and the local enhanced game jar. */
 import net.minecraft.core.particles.*;
@@ -186,7 +186,7 @@ public final class HighwayMod implements ModInitializer {
 
     private static void verifyEquipmentComponents(Item chip) {
         var stack = new ItemStack(chip);
-        var key = net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT.getKey(net.minecraft.Enchantment.sharpness);
+        var key = net.minecraft.core.registries.BuiltInRegistries.NATIVE_ENCHANTMENT.getKey(net.minecraft.Enchantment.sharpness);
         var extra = Identifier.parse("example:unloaded");
         var mixed = ItemEnchantments.EMPTY.with(key, 2).with(extra, 4);
         var slot = net.minecraft.world.entity.EquipmentSlot.HEAD;
@@ -195,15 +195,16 @@ public final class HighwayMod implements ModInitializer {
                         3.0, net.minecraft.world.item.component.ItemAttributeModifiers.Operation.ADD_VALUE, slot).build();
         stack.set(DataComponents.ATTRIBUTE_MODIFIERS, modifiers);
         stack.set(DataComponents.EQUIPPABLE, new net.minecraft.world.item.equipment.Equippable(slot));
-        stack.set(DataComponents.ENCHANTABLE, 10);
-        stack.set(DataComponents.WEAPON, new net.minecraft.world.item.component.Weapon(2, 6));
+        stack.set(DataComponents.ENCHANTABLE, new net.minecraft.world.item.enchantment.Enchantable(10));
+        stack.set(DataComponents.WEAPON, new net.minecraft.world.item.component.Weapon(2, 0));
+        stack.set(MiteDataComponents.MELEE_DAMAGE_BONUS, 6f);
         stack.set(DataComponents.REPAIRABLE, new net.minecraft.world.item.enchantment.Repairable(
                 net.minecraft.core.HolderSet.direct(ITEM.wrapAsHolder(chip))));
         stack.set(DataComponents.ENCHANTMENTS, mixed);
         var saved = stack.writeToNBT(new NBTTagCompound());
         if (saved.getCompoundTag("tag").hasKey("ench")) throw new AssertionError("Duplicated native enchantments");
         var copy = ItemStack.loadItemStackFromNBT(saved);
-        if (copy.getEnchantmentLevel(ENCHANTMENT.wrapAsHolder(net.minecraft.Enchantment.sharpness)) != 2
+        if (copy.getEnchantmentLevel(NATIVE_ENCHANTMENT.wrapAsHolder(net.minecraft.Enchantment.sharpness)) != 2
                 || !mixed.equals(copy.get(DataComponents.ENCHANTMENTS))
                 || net.minecraft.EntityLiving.getEquipmentPosition(copy) != slot.index()
                 || copy.getMeleeDamageBonus() != 6 || copy.getAttributeModifiers().isEmpty()
@@ -219,7 +220,7 @@ public final class HighwayMod implements ModInitializer {
                 || !book.getOrDefault(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, false))
             throw new AssertionError("Enchanted book defaults");
         EnchantmentHelper.setEnchantments(book, mixed);
-        var sharpness = ENCHANTMENT.wrapAsHolder(net.minecraft.Enchantment.sharpness);
+        var sharpness = NATIVE_ENCHANTMENT.wrapAsHolder(net.minecraft.Enchantment.sharpness);
         var updated = EnchantmentHelper.updateEnchantments(book, levels -> levels.upgrade(sharpness, 3));
         if (!updated.equals(mixed.with(key, 3)) || !updated.equals(EnchantmentHelper.getEnchantmentsForCrafting(book))
                 || EnchantmentHelper.getTagEnchantmentLevel(sharpness, book) != 0)
@@ -248,7 +249,7 @@ public final class HighwayMod implements ModInitializer {
                 .set(MiteDataComponents.MATERIAL, Material.iron)
                 .set(MiteDataComponents.HARVEST_LEVEL, 25)
                 .set(MiteDataComponents.CRAFTING_DIFFICULTY, 123F)
-                .set(DataComponents.COOKING_FUEL, 43000)
+                .set(DataComponents.COOKING_FUEL, new net.minecraft.world.item.component.CookingFuel(43000, 1))
                 .set(MiteDataComponents.FURNACE_FUEL, 3)
                 .set(MiteDataComponents.SMELTING_TICKS, 42)
                 .set(MiteDataComponents.MINIMUM_HEAT, 3).build());
@@ -284,7 +285,7 @@ public final class HighwayMod implements ModInitializer {
                 || MiteRules.minimumHeat(copy, 1) != 3
                 || new net.minecraft.world.item.crafting.SmeltingContext(copy, 3, null, null, 64).cookingTicks() != 42)
             throw new AssertionError("Stack furnace properties");
-        copy.set(DataComponents.COOKING_FUEL, 0);
+        copy.set(DataComponents.COOKING_FUEL, new net.minecraft.world.item.component.CookingFuel(0, 1));
         if (furnace.getItemHeatLevel(copy) != 0 || furnace.getItemBurnTime(copy) != 0)
             throw new AssertionError("Disabled component fuel");
     }
@@ -297,7 +298,7 @@ public final class HighwayMod implements ModInitializer {
         var foodOnly = new ItemStack(chip);
         foodOnly.set(DataComponents.FOOD, new DataComponents.Food(1, 2, true));
         if (foodOnly.isIngestable()) throw new AssertionError("Nutrition enabled use without a consumable");
-        foodOnly.set(DataComponents.CONSUMABLE, new net.minecraft.world.item.component.Consumable(0, true));
+        foodOnly.set(DataComponents.CONSUMABLE, new net.minecraft.world.item.component.Consumable(0, net.minecraft.world.item.ItemUseAnimation.DRINK));
         if (!foodOnly.isIngestable() || foodOnly.getMaxItemUseDuration() != 0)
             throw new AssertionError("Instant drink did not activate");
         foodOnly.remove(DataComponents.CONSUMABLE);
@@ -312,7 +313,7 @@ public final class HighwayMod implements ModInitializer {
             throw new AssertionError("Native meal returned after component removal");
         var pick = new ItemStack(Item.pickaxeIron);
         if (!pick.has(DataComponents.TOOL) || !pick.has(DataComponents.WEAPON)) throw new AssertionError("Missing native tool");
-        pick.remove(DataComponents.WEAPON);
+        pick.remove(MiteDataComponents.MELEE_DAMAGE_BONUS);
         if (pick.getMeleeDamageBonus() != 0) throw new AssertionError("Native attack returned");
         var probe = new ItemStack(chip);
         if (probe.get(DataComponents.MAX_STACK_SIZE) != chip.getItemStackLimit(0, 0))
@@ -322,7 +323,7 @@ public final class HighwayMod implements ModInitializer {
         if (probe.getMaxStackSize() != 1 || probe.getMaxDamage() != 100 || probe.getItemDamage() != 20)
             throw new AssertionError("Component values not visible to R196");
         probe.setItemDamage(25);
-        probe.set(DataComponents.CUSTOM_NAME, "组件测试");
+        probe.set(DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("组件测试"));
         probe.set(DataComponents.UNBREAKABLE, net.minecraft.util.Unit.INSTANCE);
         probe.stackTagCompound.setInteger("nestedEdit", 42);
         var root = probe.writeToNBT(new NBTTagCompound());
@@ -400,16 +401,26 @@ public final class HighwayMod implements ModInitializer {
     static void verifyEnchantments() {
         var json = JsonParser.parseString("""
                 {"description":"enchantment.example.test","supported_items":"example:chip",
-                 "rarity":"rare","difficulty":10,"max_level":3,"slots":["mainhand"],
+                 "weight":2,"min_cost":{"base":1,"per_level_above_first":10},
+                 "max_cost":{"base":100,"per_level_above_first":10},"anvil_cost":2,"max_level":3,"slots":["mainhand"],
                  "effects":{"example:sample":[{"effect":{"type":"minecraft:linear","base":1,"per_level_above_first":2}}]}}
                 """);
         var codec = EnchantmentDefinition.CODEC;
         var ops = HolderLookup.Provider.create(net.minecraft.core.registries.BuiltInRegistries.ITEM).jsonOps();
         var def = codec.parse(ops, json).getOrThrow();
+        if (def.levelForCost(20) != 2 || def.levelForCost(21) != 3 || def.levelForCost(121) != 0
+                || def.anvilCost() != 2 || def.weight() != 2)
+            throw new AssertionError("Enchantment costs");
+        var invalid = json.deepCopy().getAsJsonObject();
+        invalid.addProperty("rarity", "rare");
+        if (codec.parse(ops, invalid).result().isPresent()) throw new AssertionError("Accepted legacy rarity");
+        invalid.remove("rarity");
+        invalid.addProperty("max_level", 256);
+        if (codec.parse(ops, invalid).result().isPresent()) throw new AssertionError("Accepted level 256");
         var encoded = codec.encodeStart(ops, def).getOrThrow();
         if (codec.parse(ops, encoded).getOrThrow().effects().get(SAMPLE).getFirst().effect().calculate(3) != 5)
             throw new AssertionError("Effect codec");
-        var registry = new net.minecraft.core.MappedRegistry<>(Registries.ENCHANTMENT_DEFINITION);
+        var registry = new net.minecraft.core.MappedRegistry<>(Registries.ENCHANTMENT);
         var id = Identifier.parse("example:test");
         Registry.register(registry, id, def);
         var lookup = HolderLookup.Provider.create(registry.freeze());
@@ -483,6 +494,11 @@ public final class HighwayMod implements ModInitializer {
         if (!throughWire(net.neoforged.neoforge.transfer.item.ItemResource.STREAM_CODEC, resource).matches(marked))
             throw new AssertionError("Item resource sync");
         var water = net.minecraft.world.level.material.Fluids.WATER;
+        if (water.state(1).getType() != Fluids.FLOWING_WATER || !water.isSame(Fluids.FLOWING_WATER)
+                || Fluids.FLOWING_WATER.defaultFluidState().isSource()
+                || Fluids.LAVA.state(8).getType() != Fluids.FLOWING_LAVA
+                || Fluids.MILK.state(1).getType() != Fluids.FLOWING_MILK)
+            throw new AssertionError("Flowing fluid states");
         var fluid = new net.neoforged.neoforge.fluids.FluidStack(water, 250);
         fluid.set(MAINTENANCE, true);
         var plain = new net.neoforged.neoforge.fluids.FluidStack(water, 250);
@@ -503,7 +519,7 @@ public final class HighwayMod implements ModInitializer {
         }
         if (Codec.class.getClassLoader() != Identifier.class.getClassLoader()) throw new AssertionError("Split DFU");
         var ops = RegistryOps.json(ITEM);
-        var json = JsonParser.parseString("{\"input\":\"#mite:ingots/copper\",\"count\":2}");
+        var json = JsonParser.parseString("{\"input\":\"#c:ingots/copper\",\"count\":2}");
         var codec = MaterialRequirement.CODEC.codec();
         var malformed = json.deepCopy().getAsJsonObject();
         malformed.remove("count");
@@ -661,7 +677,7 @@ public final class HighwayMod implements ModInitializer {
             bus.addListener(RegisterFluidBucketsEvent.class, e ->
                     e.register(Item.bucketIronEmpty,acid.get(),bucket.get()));
             bus.addListener(FMLCommonSetupEvent.class, e -> {
-                FluidInteractionRegistry.addInteraction(acid.get(), c -> c.other().is(Fluids.LAVA),
+                FluidInteractionRegistry.addInteraction(acid.get(), c -> c.other().getType().isSame(Fluids.LAVA),
                         BlockState.of(net.minecraft.Block.cobblestone,0));
                 var dry=BlockState.of(basin.get(),0);
                 var full=basin.get().withLiquid(dry,acid.get().getSource());
@@ -768,7 +784,7 @@ public final class HighwayMod implements ModInitializer {
         items.registerItem("river_arrow", net.minecraft.ItemArrow::new, p -> p.material(net.minecraft.Material.iron));
         items.registerItem("reed_bow", p -> new Item(p.layeredBow().stacksTo(1)) {
             @Override public boolean canPerformAction(ItemInstance stack, ItemAbility action) {
-                return action == ItemAbilities.BOW_SHOOT || super.canPerformAction(stack, action);
+                return action == net.minecraft.world.item.MiteItemAbilities.BOW_SHOOT || super.canPerformAction(stack, action);
             }
         });
         var reed = items.registerItem("reed_arrow", p -> new Item(p) {
@@ -778,7 +794,7 @@ public final class HighwayMod implements ModInitializer {
                 return stack;
             }
             @Override public boolean canPerformAction(ItemInstance stack, ItemAbility action) {
-                return action == ItemAbilities.ARROW_AMMO || super.canPerformAction(stack, action);
+                return action == net.minecraft.world.item.MiteItemAbilities.ARROW_AMMO || super.canPerformAction(stack, action);
             }
             @Override public net.minecraft.ItemArrow getArrowProjectile(ItemStack stack) {
                 return Item.arrowIron;
@@ -798,8 +814,8 @@ public final class HighwayMod implements ModInitializer {
         var components = DeferredRegister.createDataComponents("example");
         var entities = DeferredRegister.createEntities("example");
         var tiles = DeferredRegister.createBlockEntities("example");
-        var potions = DeferredRegister.createPotions("example");
-        var enchants = DeferredRegister.createEnchantments("example");
+        var potions = DeferredRegister.createMobEffects("example");
+        var enchants = DeferredRegister.createNativeEnchantments("example");
         var level = components.<Integer>registerComponentType("deferred_level", b -> b.persistent(Codec.INT));
         var firstBuild = new java.util.concurrent.atomic.AtomicBoolean(true);
         var chip = items.registerSimpleItem("new_chip", p -> p.stacksTo(16).component(level.get(), 1)
@@ -848,13 +864,13 @@ public final class HighwayMod implements ModInitializer {
                 net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.STRUCTURE_MODIFIER_SERIALIZERS, "example");
         structureSerializers.register("whole_structure", () -> WholeStructure.CODEC);
         structureSerializers.register(bus);
-        var potion = potions.registerPotion("new_potion", SamplePotion::new);
-        var treasure = enchants.registerEnchantment("treasure", Treasure::new);
+        var potion = potions.registerMobEffect("new_potion", SamplePotion::new);
+        var treasure = enchants.registerNativeEnchantment("treasure", Treasure::new);
         var salt = items.registerSimpleItem("salt_crystal", p -> p.texture(Identifier.parse("example:shared")));
         var tabs = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, "example");
         var machines = tabs.register("machines", () -> CreativeModeTab.builder()
                 .title("itemGroup.example.machines").icon(chip::toStack)
-                .withTabsBefore(CreativeModeTabs.TOOLS).withTabsAfter(CreativeModeTabs.COMBAT)
+                .withTabsBefore(CreativeModeTabs.TOOLS_AND_UTILITIES).withTabsAfter(CreativeModeTabs.COMBAT)
                 .displayItems((parameters, output) -> {
                     output.accept(chip.get());
                     output.accept(ore.get());
@@ -866,7 +882,7 @@ public final class HighwayMod implements ModInitializer {
                         output.accept(rockItem.get(), CreativeModeTab.TabVisibility.SEARCH_TAB_ONLY)).build());
         tabs.register(bus);
         bus.addListener(BuildCreativeModeTabContentsEvent.class, event -> {
-            if (event.getTabKey().equals(CreativeModeTabs.TOOLS)) event.accept(chip.get());
+            if (event.getTabKey().equals(CreativeModeTabs.TOOLS_AND_UTILITIES)) event.accept(chip.get());
             if (!event.getTabKey().equals(machines.key())) return;
             event.insertBefore(chip.toStack(), new ItemStack(Item.stick));
             event.insertAfter(chip.toStack(), new ItemStack(Item.redstone));
@@ -898,7 +914,7 @@ public final class HighwayMod implements ModInitializer {
             event.setMaterialCost(1);
             event.setRemainder(new ItemStack(Item.glassBottle));
         });
-        var enchant = enchants.registerEnchantment("new_enchant", SampleEnchantment::new);
+        var enchant = enchants.registerNativeEnchantment("new_enchant", SampleEnchantment::new);
         materials.register(bus);
         curses.register(bus);
         items.register(bus);
@@ -930,7 +946,7 @@ public final class HighwayMod implements ModInitializer {
             stack.set(MAINTENANCE, true);
             stack.addEnchantment(enchant.get(), 2);
             if (stack.getEnchantmentTagList() != null || stack.getEnchantmentLevel(enchant.getDelegate()) != 1
-                    || stack.getAllEnchantments(ENCHANTMENT).getLevel(enchant.getDelegate()) != 1 || copy.getEnchantmentLevel(enchant.getDelegate()) != 0
+                    || stack.getAllEnchantments(NATIVE_ENCHANTMENT).getLevel(enchant.getDelegate()) != 1 || copy.getEnchantmentLevel(enchant.getDelegate()) != 0
                     || stack.isCombineRepairable() || !copy.isCombineRepairable() || stack.getRepairCost() != 3)
                 throw new AssertionError("Dynamic enchantments or repair rules");
             if (stack.getEquipmentModifiers().modifiers().getFirst().create().isSaved()
@@ -956,10 +972,10 @@ public final class HighwayMod implements ModInitializer {
             var crafted = net.minecraft.world.item.crafting.CraftingPlan.remainder(created, null);
             if (crafted == null || crafted.getCount() != 2 || !crafted.get(MAINTENANCE)
                     || remainder == null || remainder != instance.getCraftingRemainder() || remainder.count() != 2
-                    || !remainder.canPerformAction(ItemAbilities.ARROW_AMMO) || !remainder.get(MAINTENANCE)
+                    || !remainder.canPerformAction(net.minecraft.world.item.MiteItemAbilities.ARROW_AMMO) || !remainder.get(MAINTENANCE)
                     || remainder.create().getItem() != reed.get())
                 throw new AssertionError("Template remainder or item ability");
-            var target = net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT.wrapAsHolder(enchant.get());
+            var target = net.minecraft.core.registries.BuiltInRegistries.NATIVE_ENCHANTMENT.wrapAsHolder(enchant.get());
             var enchanted = new ItemStackTemplate(stack.getItem(), DataComponentPatch.builder()
                     .set(MAINTENANCE, true).set(DataComponents.ENCHANTMENTS,
                             ItemEnchantments.EMPTY.with(target.unwrapKey().orElseThrow().identifier(), 2)).build());
@@ -1156,16 +1172,16 @@ public final class HighwayMod implements ModInitializer {
                 || !itemReference.isBound() || itemReference != ITEM.get(numericKey).orElseThrow())
             throw new AssertionError("Registration replaced the block holder");
         int requestedPotionId = 250;
-        var samplePotion = Highway.registerPotion(Identifier.parse("example:sample"), ignored -> new SamplePotion(requestedPotionId));
+        var samplePotion = Highway.registerMobEffect(Identifier.parse("example:sample"), ignored -> new SamplePotion(requestedPotionId));
         int requestedEnchantmentId = 1;
-        var sampleEnchantment = Highway.registerEnchantment(Identifier.parse("example:sample"), ignored -> new SampleEnchantment(requestedEnchantmentId));
+        var sampleEnchantment = Highway.registerNativeEnchantment(Identifier.parse("example:sample"), ignored -> new SampleEnchantment(requestedEnchantmentId));
         int requestedCurseId = 1;
         var sampleCurse = Highway.registerCurse(Identifier.parse("example:sample"), ignored -> new net.minecraft.Curse(requestedCurseId, "example.sample"));
         if (samplePotion.getId() == requestedPotionId || sampleEnchantment.effectId == requestedEnchantmentId
                 || sampleCurse.id == requestedCurseId
-                || net.minecraft.core.registries.BuiltInRegistries.POTION.getResourceKeyOrThrow(samplePotion).identifier()
+                || net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT.getResourceKeyOrThrow(samplePotion).identifier()
                 .equals(Identifier.parse("example:sample")) == false
-                || net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT.getResourceKeyOrThrow(sampleEnchantment).identifier()
+                || net.minecraft.core.registries.BuiltInRegistries.NATIVE_ENCHANTMENT.getResourceKeyOrThrow(sampleEnchantment).identifier()
                 .equals(Identifier.parse("example:sample")) == false
                 || net.minecraft.core.registries.BuiltInRegistries.CURSE.getResourceKeyOrThrow(sampleCurse).identifier()
                 .equals(Identifier.parse("example:sample")) == false) {
@@ -1199,6 +1215,11 @@ public final class HighwayMod implements ModInitializer {
         var first = new ItemStack(tool);
         var second = first.copy();
         first.set(MAINTENANCE, true);
+        if (!ItemAbilities.DEFAULT_AXE_ACTIONS.contains(ItemAbilities.AXE_STRIP)
+                || !ItemAbilities.DEFAULT_HOE_ACTIONS.contains(ItemAbilities.HOE_TILL)
+                || !ItemAbilities.DEFAULT_SHOVEL_ACTIONS.contains(ItemAbilities.SHOVEL_FLATTEN)
+                || !ItemAbilities.DEFAULT_SHIELD_ACTIONS.contains(ItemAbilities.SHIELD_BLOCK))
+            throw new AssertionError("Default item actions");
         if (!first.canPerformAction(ItemAbility.get("example:adjust"))
                 || first.canPerformAction(ItemAbilities.SHEARS_HARVEST)
                 || second.canPerformAction(ADJUST) || !second.canPerformAction(ItemAbilities.SHEARS_HARVEST)
@@ -1451,14 +1472,15 @@ public final class HighwayMod implements ModInitializer {
     private static void verifyConsumables(Item chip) {
         var potionStack = new ItemStack(Item.potion);
         var effect = new net.minecraft.world.item.component.StatusEffect(
-                net.minecraft.core.registries.BuiltInRegistries.POTION.getKey(Potion.potionTypes[1]), 100, 1, false);
+                net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT.getKey(Potion.potionTypes[1]), 100, 1, false, true, true);
         potionStack.set(DataComponents.POTION_CONTENTS, new net.minecraft.world.item.component.PotionContents(
-                java.util.Optional.empty(), java.util.Optional.of(0x456789), java.util.List.of(effect)));
+                java.util.Optional.empty(), java.util.Optional.of(0x456789), java.util.List.of(effect), java.util.Optional.empty()));
         if (Item.potion.getEffects(potionStack).size() != 1 || Item.potion.getColorFromItemStack(potionStack, 0) != 0x456789)
             throw new AssertionError("Native potion access");
         var written = new ItemStack(Item.writtenBook);
         written.set(DataComponents.WRITTEN_BOOK_CONTENT, new net.minecraft.world.item.component.WrittenBookContent(
-                "Title", "Author", 1, java.util.List.of("Page"), false));
+                net.minecraft.server.network.Filterable.passThrough("Title"), "Author", 1,
+                java.util.List.of(net.minecraft.server.network.Filterable.passThrough(net.minecraft.network.chat.Component.literal("Page"))), false));
         if (!net.minecraft.ItemEditableBook.validBookTagContents(written.stackTagCompound))
             throw new AssertionError("Invalid native book");
         var map = new ItemStack(Item.map, 1, 42);
@@ -1505,7 +1527,7 @@ public final class HighwayMod implements ModInitializer {
                     || !restored.isComponentsPatchEmpty()) throw new AssertionError("Variant restore");
         } catch (java.io.IOException failure) { throw new AssertionError(failure); }
         map.set(DataComponents.MAP_DECORATIONS, new net.minecraft.world.item.component.MapDecorations(
-                java.util.Map.of("home", new net.minecraft.world.item.component.MapDecorations.Entry(1, -3.5, 12, 45))));
+                java.util.Map.of("home", new net.minecraft.world.item.component.MapDecorations.Entry(Identifier.parse("minecraft:frame"), -3.5, 12, 45))));
         for (var special : java.util.List.of(potionStack, written, map, brewed)) {
             var loaded = ItemStack.loadItemStackFromNBT(special.writeToNBT(new NBTTagCompound()));
             if (!loaded.getComponentsPatch().equals(special.getComponentsPatch()))
@@ -1517,11 +1539,11 @@ public final class HighwayMod implements ModInitializer {
                 net.minecraft.world.item.component.FireworkExplosion.Shape.STAR, java.util.List.of(0x334455), java.util.List.of(0x556677), true, true);
         stack.set(DataComponents.FIREWORKS, new net.minecraft.world.item.component.Fireworks(1, java.util.List.of(star)));
         stack.set(DataComponents.FOOD, new DataComponents.Food(3, 4, true));
-        stack.set(DataComponents.CONSUMABLE, new net.minecraft.world.item.component.Consumable(17, true));
+        stack.set(DataComponents.CONSUMABLE, new net.minecraft.world.item.component.Consumable(.85f, net.minecraft.world.item.ItemUseAnimation.DRINK));
         var remaining = new ItemStack(Item.stick, 2);
-        remaining.set(DataComponents.CUSTOM_NAME, "Returned");
+        remaining.set(DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("Returned"));
         stack.set(DataComponents.USE_REMAINDER, new net.minecraft.world.item.component.UseRemainder(remaining));
-        stack.set(DataComponents.USE_COOLDOWN, new net.minecraft.world.item.component.UseCooldown(40));
+        stack.set(DataComponents.USE_COOLDOWN, new net.minecraft.world.item.component.UseCooldown(2));
         stack.set(MiteDataComponents.NUTRITION, new DataComponents.Nutrients(1,2,3,4,5));
         stack.set(DataComponents.CONTAINER, net.minecraft.world.item.component.ItemContainerContents.fromItems(
                 java.util.List.of(new ItemStack(Item.stick, 3))));
@@ -1536,10 +1558,10 @@ public final class HighwayMod implements ModInitializer {
             throw new AssertionError("Consumable persistence");
         var predicateCodec = net.minecraft.advancements.criterion.DataComponentMatchers.CODEC.codec();
         var rules = predicateCodec.parse(com.mojang.serialization.JsonOps.INSTANCE, com.google.gson.JsonParser.parseString("""
-            {"components":{"minecraft:use_cooldown":{"ticks":40}},
-             "predicates":{"minecraft:fireworks":{"flight_duration":2,"explosions":{"contains":[{"shape":"star","has_trail":true}]}},
-                           "minecraft:use_remainder":{"count":2,"components":{"minecraft:custom_name":"Returned"}},
-                           "minecraft:consumable":{"drink":true,"ticks":{"max":17}}}}
+            {"components":{"minecraft:use_cooldown":{"seconds":2},
+                           "minecraft:use_remainder":{"id":"minecraft:stick","count":2,"components":{"minecraft:custom_name":"Returned"}},
+                           "minecraft:consumable":{"animation":"drink","consume_seconds":0.85}},
+             "predicates":{"minecraft:fireworks":{"flight_duration":2,"explosions":{"contains":[{"shape":"star","has_trail":true}]}}}}
             """)).getOrThrow();
         if (!rules.test(copy) || !net.neoforged.neoforge.common.crafting.DataComponentIngredient.of(rules, chip).test(copy))
             throw new AssertionError("Typed component ingredient");
@@ -1561,7 +1583,7 @@ public final class HighwayMod implements ModInitializer {
         var stack = new ItemStack(chip);
         var hidden = new DataComponents.TooltipDisplay(false, java.util.List.of(Identifier.parse("minecraft:lore")));
         stack.applyComponents(DataComponentPatch.builder()
-                .set(DataComponents.LORE, new DataComponents.ItemLore(java.util.List.of("first")))
+                .set(DataComponents.LORE, new DataComponents.ItemLore(java.util.List.of(net.minecraft.network.chat.Component.literal("first"))))
                 .set(DataComponents.RARITY, net.minecraft.EnumRarity.epic)
                 .set(DataComponents.TOOLTIP_DISPLAY, hidden)
                 .set(DataComponents.TOOLTIP_STYLE, Identifier.parse("example:textures/gui/card.png"))
@@ -1575,7 +1597,7 @@ public final class HighwayMod implements ModInitializer {
         var copy = ItemStack.loadItemStackFromNBT(saved);
         if (copy.getRarity() != net.minecraft.EnumRarity.epic || hidden.shows(DataComponents.LORE)
                 || !hidden.shows(DataComponents.DAMAGE) || !copy.getComponentsPatch().equals(stack.getComponentsPatch())
-                || !copy.get(DataComponents.LORE).lines().equals(java.util.List.of("first", "second")))
+                || !copy.get(DataComponents.LORE).lines().stream().map(net.minecraft.network.chat.Component::getString).toList().equals(java.util.List.of("first", "second")))
             throw new AssertionError("Presentation persistence");
         try {
             var bytes = new java.io.ByteArrayOutputStream();

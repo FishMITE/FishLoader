@@ -1,7 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin;
 
 import net.minecraft.*;
-import net.neoforged.neoforge.common.ItemAbilities;
 import net.neoforged.neoforge.common.extensions.IItemExtension;
 import net.neoforged.neoforge.common.extensions.IItemStackExtension;
 import org.spongepowered.asm.mixin.Mixin;
@@ -17,7 +16,7 @@ public abstract class ArrowInventory {
         for (int i = 0; i < InventoryPlayer.getHotbarSize(); i++) {
             ItemStack stack = slots[i];
             if (stack != null && stack.stackSize > 0
-                    && ((IItemStackExtension)(Object)stack).canPerformAction(ItemAbilities.ARROW_AMMO)) {
+                    && ((IItemStackExtension)(Object)stack).canPerformAction(net.minecraft.world.item.MiteItemAbilities.ARROW_AMMO)) {
                 result.setReturnValue(i);
                 return;
             }

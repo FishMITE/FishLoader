@@ -20,7 +20,7 @@ public abstract class FortuneLoot {
         try {
             var tool = ItemStack.copyItemStack(info.getHarvesterItemStack());
             var event = EVENT_BUS.post(new EnchantedBlockLootEvent(info,tool,ci.getReturnValueI()));
-            ci.setReturnValue(Math.max(0,Math.min(32767,event.getEnchantmentLevel())));
+            ci.setReturnValue(Math.max(0,Math.min(255,event.getEnchantmentLevel())));
         } finally { fish$reading = false; }
     }
 }

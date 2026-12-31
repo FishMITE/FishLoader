@@ -26,13 +26,11 @@ public final class ChunkGeneratorFactory {
     private final Map<Identifier,BiomeGenBase> mapping;
     private final DimensionManifest.Layout layout;
     private final net.minecraft.world.level.dimension.DimensionType dimensionType;
-    private final Optional<Long> seedOverride;
     private final List<BlockState> states;
     private List<BlockState> activeStates;
     private ChunkGenerator<BlockState,Identifier,NBTTagCompound> source;
     private BiomeManager<Identifier> biomes;
     private long worldSeed;
-    private long seed;
     private Set<Identifier> readableBiomes;
 
     public ChunkGeneratorFactory(DimensionManifest.Layout layout,
@@ -40,7 +38,6 @@ public final class ChunkGeneratorFactory {
             Map<Identifier,BiomeGenBase> mapping,List<BlockState> states) {
         this.layout = Objects.requireNonNull(layout);
         this.dimensionType = null;
-        this.seedOverride = Optional.empty();
         var defaultStates = List.copyOf(states);
         if (defaultStates.isEmpty() || !defaultStates.getFirst().isAir())
             throw new IllegalArgumentException("Default state must be air");
@@ -51,15 +48,14 @@ public final class ChunkGeneratorFactory {
 
     ChunkGeneratorFactory(DimensionManifest.Layout layout, LongFunction<Bound> bind,
             Map<Identifier,BiomeGenBase> mapping, List<BlockState> baseStates, boolean dynamicPalette) {
-        this(layout, bind, mapping, baseStates, null, Optional.empty());
+        this(layout, bind, mapping, baseStates, null);
     }
 
     ChunkGeneratorFactory(DimensionManifest.Layout layout, LongFunction<Bound> bind,
             Map<Identifier,BiomeGenBase> mapping, List<BlockState> baseStates,
-            net.minecraft.world.level.dimension.DimensionType dimensionType, Optional<Long> seedOverride) {
+            net.minecraft.world.level.dimension.DimensionType dimensionType) {
         this.layout = Objects.requireNonNull(layout);
         this.dimensionType = dimensionType;
-        this.seedOverride = Objects.requireNonNull(seedOverride, "seedOverride");
         this.bind = Objects.requireNonNull(bind);
         this.mapping = Map.copyOf(mapping);
         this.states = List.copyOf(baseStates);
@@ -77,10 +73,9 @@ public final class ChunkGeneratorFactory {
 
     boolean acceptsBiome(Identifier key) { return readableBiomes.contains(key); }
 
-    void bind(long hostSeed, boolean hasHistory) {
+    void bind(long seed, boolean hasHistory) {
         if (source != null) throw new IllegalStateException("Generator already bound");
-        this.worldSeed = hostSeed;
-        this.seed = seedOverride.orElse(hostSeed);
+        this.worldSeed = seed;
         var bound = Objects.requireNonNull(bind.apply(seed));
         var next = Objects.requireNonNull(bound.generator());
         var boundStates = List.copyOf(Objects.requireNonNull(bound.states()));

@@ -6,6 +6,6 @@
     }
   ],
   "placement": {
-    "type": "origin"
+    "type": "minecraft:dimension_origin"
   }
 }

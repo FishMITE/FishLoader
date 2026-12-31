@@ -144,3 +144,10 @@ tasks.register('worldgenBaseline', JavaExec) {
 }
 
 apply from: 'worldgen-distribution.gradle'
+
+tasks.named('processTestResources') {
+    from('src/main/data') {
+        include 'minecraft/worldgen/noise/*.json'
+        into 'META-INF/fishloader/builtins/fish-highway/data'
+    }
+}

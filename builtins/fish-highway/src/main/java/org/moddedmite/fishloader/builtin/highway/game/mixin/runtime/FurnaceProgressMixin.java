@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
+import org.moddedmite.fishloader.builtin.highway.game.crafting.FurnaceSpeed;
 import net.minecraft.Container;
 import net.minecraft.ContainerFurnace;
 import net.minecraft.ICrafting;
@@ -32,17 +33,32 @@ public abstract class FurnaceProgressMixin extends Container {
         if (field == 16001) furnace.furnaceBurnTime = (high << 16) | (furnace.furnaceBurnTime & 65535);
         else if (field == 16002) furnace.currentItemBurnTime = (high << 16) | (furnace.currentItemBurnTime & 65535);
         else if (field == 16003) furnace.heat_level=high;
+        else if (field == 16004) highway$speedBits = high & 65535;
+        else if (field == 16005) ((FurnaceSpeed)furnace).highway$setSpeed(Float.intBitsToFloat((high << 16) | highway$speedBits));
         else return;
         ci.cancel();
     }
 
     @org.spongepowered.asm.mixin.Unique private int highway$lastHeat=-1;
+    @org.spongepowered.asm.mixin.Unique private int highway$speedBits;
+
+    @org.spongepowered.asm.mixin.Unique
+    private void highway$sendSpeed(ICrafting listener, int bits) {
+        listener.sendProgressBarUpdate((Container)(Object)this, 16004, bits & 65535);
+        listener.sendProgressBarUpdate((Container)(Object)this, 16005, bits >>> 16);
+    }
     @Inject(method="addCraftingToCrafters",at=@At("RETURN"))
     private void highway$initialHeat(ICrafting listener,CallbackInfo ci) {
         listener.sendProgressBarUpdate((Container)(Object)this,16003,furnace.heat_level);
+        highway$sendSpeed(listener, Float.floatToIntBits(((FurnaceSpeed)furnace).highway$speed()));
     }
     @Inject(method="detectAndSendChanges",at=@At("RETURN"))
     private void highway$heat(CallbackInfo ci) {
+        int bits = Float.floatToIntBits(((FurnaceSpeed)furnace).highway$speed());
+        if (bits != highway$speedBits) {
+            highway$speedBits = bits;
+            for (Object listener : crafters) highway$sendSpeed((ICrafting)listener, bits);
+        }
         if (highway$lastHeat==furnace.heat_level) return;
         highway$lastHeat=furnace.heat_level;
         var menu=(Container)(Object)this;

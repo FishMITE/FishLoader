@@ -114,21 +114,21 @@ NeoForge.EVENT_BUS.addListener(RenderTooltipEvent.Color.class, event -> {
 
 ## HUD 图层
 
-`net.neoforged.neoforge.client.gui.VanillaHudLayers` 定义了以下 18 个图层。挂在某个图层旁的回调只在游戏进入该绘制分支时运行，例如骑马时跳跃条可能取代经验条。部分分支即使没有像素可画也会触发事件。
+`net.neoforged.neoforge.client.gui.VanillaGuiLayers` 提供 24 个 `Identifier` 常量。下表列出 R196 已接入的绘制位置。没有对应绘制分支的图层仅提供注册名，不触发绘制回调。骑马时跳跃条与经验条共用上下文信息栏。
 
 | 内容 | 常量 |
 | --- | --- |
-| 暗角、南瓜头、视野变暗、符文门 | `VIGNETTE`、`PUMPKIN_BLUR`、`VISION_DIM`、`RUNEGATE_EFFECT` |
+| 暗角、南瓜头、视野变暗、符文门 | `CAMERA_OVERLAYS`，之后为 `AFTER_CAMERA_DECORATIONS` |
 | 快捷栏、准星、Boss 血条 | `HOTBAR`、`CROSSHAIR`、`BOSS_OVERLAY` |
 | 护甲、血量、食物、坐骑血量、氧气 | `ARMOR_LEVEL`、`PLAYER_HEALTH`、`FOOD_LEVEL`、`VEHICLE_HEALTH`、`AIR_LEVEL` |
-| 跳跃蓄力、经验条、等级数字 | `JUMP_METER`、`EXPERIENCE_BAR`、`EXPERIENCE_LEVEL` |
-| 侧边计分板、聊天、玩家列表 | `SCOREBOARD_SIDEBAR`、`CHAT`、`PLAYER_LIST` |
+| 跳跃蓄力、经验条、等级数字 | `CONTEXTUAL_INFO_BAR_BACKGROUND`、`CONTEXTUAL_INFO_BAR`、`EXPERIENCE_LEVEL` |
+| 侧边计分板、聊天、玩家列表 | `SCOREBOARD_SIDEBAR`、`CHAT`、`TAB_LIST` |
 
 在客户端初始化时向模组总线注册 `RegisterHudLayersEvent`，向游戏总线注册 `RenderHudLayerEvent`。以下示例用文字替换玩家血条。图层 ID 必须全局唯一，`registerAbove` 和 `registerBelow` 可以引用已经注册的模组图层。
 
 ```java
 modBus.addListener(RegisterHudLayersEvent.class, event ->
-    event.replaceLayer(VanillaHudLayers.PLAYER_HEALTH, (gui, tick) -> {
+    event.replaceLayer(VanillaGuiLayers.PLAYER_HEALTH, (gui, tick) -> {
         Minecraft mc = Minecraft.getMinecraft();
         mc.fontRenderer.drawStringWithShadow("HP " + mc.thePlayer.getHealth(), 8, 8, 0xFF6666);
     }));

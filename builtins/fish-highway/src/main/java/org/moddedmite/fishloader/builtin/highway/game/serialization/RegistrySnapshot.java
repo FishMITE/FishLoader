@@ -22,28 +22,28 @@ import static net.minecraft.core.registries.BuiltInRegistries.BLOCK;
 import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
 import static net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE;
 import static net.minecraft.core.registries.BuiltInRegistries.BLOCK_ENTITY_TYPE;
-import static net.minecraft.core.registries.BuiltInRegistries.POTION;
-import static net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT;
+import static net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT;
+import static net.minecraft.core.registries.BuiltInRegistries.NATIVE_ENCHANTMENT;
 import static net.minecraft.core.registries.BuiltInRegistries.CURSE;
 import static net.minecraft.core.registries.BuiltInRegistries.MATERIAL;
 
 /** A complete, deterministic list of primary keys. Air and secondary numeric slots have no entries. */
 record RegistrySnapshot(List<String> blocks, List<String> items,
                         List<String> entities, List<String> blockEntities,
-                        List<String> potions, List<String> enchantments,
+                        List<String> mobEffects, List<String> enchantments,
                         List<String> curses, List<String> materials) {
     private static final String TABLES = "Registries";
     private static final String CHECKSUM = "RegistryChecksum";
 
     static RegistrySnapshot capture() {
         return new RegistrySnapshot(keys(BLOCK), keys(ITEM), keys(ENTITY_TYPE), keys(BLOCK_ENTITY_TYPE),
-                keys(POTION), keys(ENCHANTMENT), keys(CURSE), keys(MATERIAL));
+                keys(MOB_EFFECT), keys(NATIVE_ENCHANTMENT), keys(CURSE), keys(MATERIAL));
     }
 
     RegistrySnapshot retain(RegistrySnapshot saved) {
         return new RegistrySnapshot(union(blocks,saved.blocks),union(items,saved.items),
                 union(entities,saved.entities),union(blockEntities,saved.blockEntities),
-                potions,enchantments,curses,materials);
+                mobEffects,enchantments,curses,materials);
     }
 
     private static List<String> union(List<String> live,List<String> saved) {
@@ -66,8 +66,8 @@ record RegistrySnapshot(List<String> blocks, List<String> items,
         tables.setTag(table(ITEM), strings(items));
         tables.setTag(table(ENTITY_TYPE), strings(entities));
         tables.setTag(table(BLOCK_ENTITY_TYPE), strings(blockEntities));
-        tables.setTag(table(POTION), strings(potions));
-        tables.setTag(table(ENCHANTMENT), strings(enchantments));
+        tables.setTag(table(MOB_EFFECT), strings(mobEffects));
+        tables.setTag(table(NATIVE_ENCHANTMENT), strings(enchantments));
         tables.setTag(table(CURSE), strings(curses));
         tables.setTag(table(MATERIAL), strings(materials));
         format.setCompoundTag(TABLES, tables);
@@ -106,8 +106,8 @@ record RegistrySnapshot(List<String> blocks, List<String> items,
                 readKeys(tables, ITEM, RuntimeSlots.ITEM_LIMIT),
                 readKeys(tables, ENTITY_TYPE, Integer.MAX_VALUE),
                 readKeys(tables, BLOCK_ENTITY_TYPE, Integer.MAX_VALUE),
-                readKeys(tables, POTION, Potion.potionTypes.length),
-                readKeys(tables, ENCHANTMENT, Enchantment.enchantmentsList.length),
+                readKeys(tables, MOB_EFFECT, Potion.potionTypes.length),
+                readKeys(tables, NATIVE_ENCHANTMENT, Enchantment.enchantmentsList.length),
                 extended ? readKeys(tables, CURSE, Curse.cursesList.length) : List.of(),
                 extended ? readKeys(tables, MATERIAL, Integer.MAX_VALUE) : List.of());
         if (!(format.getTag(CHECKSUM) instanceof NBTTagInt sum) || sum.data != snapshot.checksum(extended)) {
@@ -141,8 +141,8 @@ record RegistrySnapshot(List<String> blocks, List<String> items,
         collectMissing(missing, table(ITEM), items, current.items);
         collectMissing(missing, table(ENTITY_TYPE), entities, current.entities);
         collectMissing(missing, table(BLOCK_ENTITY_TYPE), blockEntities, current.blockEntities);
-        collectMissing(missing, table(POTION), potions, current.potions);
-        collectMissing(missing, table(ENCHANTMENT), enchantments, current.enchantments);
+        collectMissing(missing, table(MOB_EFFECT), mobEffects, current.mobEffects);
+        collectMissing(missing, table(NATIVE_ENCHANTMENT), enchantments, current.enchantments);
         collectMissing(missing, table(CURSE), curses, current.curses);
         collectMissing(missing, table(MATERIAL), materials, current.materials);
         return List.copyOf(missing);
@@ -161,8 +161,8 @@ record RegistrySnapshot(List<String> blocks, List<String> items,
     private int checksum(boolean extended) {
         var crc = new CRC32C();
         var groups = extended
-                ? List.of(blocks, items, entities, blockEntities, potions, enchantments, curses, materials)
-                : List.of(blocks, items, entities, blockEntities, potions, enchantments);
+                ? List.of(blocks, items, entities, blockEntities, mobEffects, enchantments, curses, materials)
+                : List.of(blocks, items, entities, blockEntities, mobEffects, enchantments);
         for (var keys : groups) {
             for (String name : keys) {
                 crc.update(name.getBytes(StandardCharsets.UTF_8));

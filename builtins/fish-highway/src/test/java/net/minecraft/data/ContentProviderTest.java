@@ -100,7 +100,7 @@ class ContentProviderTest {
     @Test void componentConditionsWithoutGameBootstrap() {
         var rules = DataComponentMatchers.builder()
                 .matching(DataComponentPredicates.HARVEST_LEVEL, Ints.atLeast(2))
-                .matching(DataComponentPredicates.LORE, CollectionPredicate.containing("Forged")).build();
+                .matching(DataComponentPredicates.REPAIR_AMOUNT, Ints.atLeast(1)).build();
         var targets = net.minecraft.advancements.criterion.PredicateTargets.ofId(a);
         var data = new ComponentData();
         var item = data.itemPredicate(targets, Ints.exactly(2), rules);
@@ -113,12 +113,12 @@ class ContentProviderTest {
     @Test void namedComponentMatchersWithoutBootstrap() {
         var key = new ComponentData.Key<>(a, com.mojang.serialization.Codec.INT);
         var type = key.type(builder -> builder);
-        var rule = DataComponentMatchers.builder().any(type).exact(type, 7).build();
+        var rule = DataComponentMatchers.builder().exact(type, 7).build();
         var json = new ComponentData().itemPredicate(net.minecraft.advancements.criterion.PredicateTargets.EMPTY, Ints.ANY, rule);
         assertEquals(7, json.getAsJsonObject("components").get(a.toString()).getAsInt());
-        assertTrue(json.getAsJsonObject("predicates").has("?" + a));
+        assertFalse(json.has("predicates"));
         assertThrows(IllegalArgumentException.class, () -> DataComponentMatchers.builder()
-                .partial(DataComponentPredicates.REPAIR_COST, DataComponentPredicates.MAX_DAMAGE.matching(Ints.atLeast(1))));
+                .partial(DataComponentPredicates.REPAIR_AMOUNT, DataComponentPredicates.HARVEST_LEVEL.matching(Ints.atLeast(1))));
         assertTrue(net.minecraft.advancements.criterion.MinMaxBounds.Doubles.exactly(0.1).matches(0.1f));
         assertTrue(DataComponentMatchers.PREDICATES.parse(JsonOps.INSTANCE,
                 JsonParser.parseString("{\"minecraft:use_remainder\":{\"coutn\":2}}")).error().isPresent());

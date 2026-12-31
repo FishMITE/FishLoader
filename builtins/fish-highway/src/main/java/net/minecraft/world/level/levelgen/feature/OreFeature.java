@@ -1,15 +1,33 @@
 package net.minecraft.world.level.levelgen.feature;
 
 import java.util.HashSet;
+import java.util.List;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.levelgen.blockpredicates.TerrainPredicate;
+import net.minecraft.world.level.levelgen.placement.PlacementContext;
 import org.moddedmite.fishloader.builtin.highway.api.worldgen.GenerationRegion;
 
-public record OreFeature<S>(TerrainPredicate<S> target, S ore, int size, float discardOnAirExposure,
-                            TerrainPredicate<S> air) implements Feature<S> {
+public record OreFeature<S>(List<Target<S>> targets, int size, float discardOnAirExposure) implements Feature<S> {
+    public interface Match<S> {
+        boolean test(GenerationRegion<S> region, RandomSource random, S state);
+    }
+    public record Target<S>(Match<S> match, S state) {}
+
     public OreFeature {
-        if (size < 1 || size > 64 || !(discardOnAirExposure >= 0 && discardOnAirExposure <= 1))
+        targets = List.copyOf(targets);
+        if (size < 0 || size > 64 || !(discardOnAirExposure >= 0 && discardOnAirExposure <= 1))
             throw new IllegalArgumentException("Invalid ore settings");
+    }
+
+    boolean replace(GenerationRegion<S> region, RandomSource random, Pos p) {
+        S existing = region.get(p.x(), p.y(), p.z());
+        for (var target : targets) {
+            if (!target.match.test(region, random, existing)) continue;
+            if (discardOnAirExposure > 0 && (discardOnAirExposure == 1 || random.nextFloat() < discardOnAirExposure)
+                    && exposed(region, p)) continue;
+            region.set(p.x(), p.y(), p.z(), target.state);
+            return true;
+        }
+        return false;
     }
 
     private record Sphere(double x, double y, double z, double radius) {}
@@ -33,20 +51,22 @@ public record OreFeature<S>(TerrainPredicate<S> target, S ore, int size, float d
                         double a = x+0.5-s.x, b = y+0.5-s.y, c = z+0.5-s.z;
                         if (a*a+b*b+c*c >= s.radius*s.radius) continue;
                         Pos p = new Pos(x,y,z);
-                        if (!p.writable(region) || !seen.add(p) || !target.test(region,p)) continue;
-                        if (discardOnAirExposure > 0 && (discardOnAirExposure == 1 || r.nextFloat() < discardOnAirExposure)
-                                && exposed(region,p)) continue;
-                        region.set(x,y,z,ore);
-                        placed = true;
+                        if (p.writable(region) && seen.add(p)) placed |= replace(region, r, p);
                     }
         }
         return placed;
     }
 
     private boolean exposed(GenerationRegion<S> region, Pos p) {
-        for (int d : new int[]{-1,1})
-            if (air.test(region,p.offset(d,0,0)) || air.test(region,p.offset(0,d,0))
-                    || air.test(region,p.offset(0,0,d))) return true;
+        var context = PlacementContext.of(region);
+        for (int d : new int[]{-1,1}) {
+            if (air(region, context, p.offset(d,0,0)) || air(region, context, p.offset(0,d,0))
+                    || air(region, context, p.offset(0,0,d))) return true;
+        }
         return false;
+    }
+
+    private boolean air(GenerationRegion<S> region, PlacementContext<S> context, Pos p) {
+        return p.writable(region) && context.isAir(region.get(p.x(), p.y(), p.z()));
     }
 }

@@ -28,7 +28,7 @@ public final class SummonCommand {
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("summon")
-                .requires(Commands.hasPermission(Commands.LEVEL_DEV))
+                .requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
                 .then(Commands.argument("entity", ResourceArgument.resource(ENTITY_TYPE_REGISTRY))
                         .executes(ctx -> spawnEntity(
                                 ctx.getSource(),

@@ -1,18 +1,25 @@
 package org.moddedmite.fishloader.builtin.highway.game.item;
 
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.network.Filterable;
 import java.util.*;
 import net.minecraft.*;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.world.item.component.*;
 import static net.minecraft.core.component.DataComponents.*;
-import static net.minecraft.core.registries.BuiltInRegistries.POTION;
+import static net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT;
 
 /** Native R196 editors and recipes mutate nested lists directly. Translate at the stack boundary. */
 final class SpecialItems {
     private SpecialItems() {}
+
+    private static final List<String> MARKERS = List.of("player", "frame", "red_marker", "blue_marker",
+            "target_x", "target_point", "player_off_map", "player_off_limits", "mansion", "monument",
+            "banner_white", "banner_orange", "banner_magenta", "banner_light_blue", "banner_yellow", "banner_lime");
+
     private static final List<String> BOOK = List.of("pages","title","author","generation","resolved");
     private static final List<String> KEYS = List.of("Fireworks","Explosion","CustomPotionEffects",
-            "CustomPotionColor","HighwayPotion","Decorations");
+            "CustomPotionColor","HighwayPotion","HighwayPotionName","Decorations");
 
     static void strip(NBTTagCompound root) {
         KEYS.forEach(root::removeTag);
@@ -33,38 +40,43 @@ final class SpecialItems {
 
     static void read(NBTTagCompound root, DataComponentMap.Builder out, int potionSubtype) {
         if (root.hasKey("pages")) {
-            var pages = entries(root, "pages", NBTTagString.class, 100).stream().map(s -> s.data).toList();
+            var pages = entries(root, "pages", NBTTagString.class, root.hasKey("author") ? Integer.MAX_VALUE : 100).stream().map(s -> s.data).toList();
             if (root.hasKey("title") || root.hasKey("author"))
-                out.set(WRITTEN_BOOK_CONTENT, new WrittenBookContent(root.getString("title"), root.getString("author"),
-                        root.getInteger("generation"), pages, root.getBoolean("resolved")));
-            else out.set(WRITABLE_BOOK_CONTENT, new WritableBookContent(pages));
+                out.set(WRITTEN_BOOK_CONTENT, new WrittenBookContent(Filterable.passThrough(root.getString("title")), root.getString("author"),
+                        root.getInteger("generation"), pages.stream().map(Component::literal).map(Filterable::passThrough).toList(), root.getBoolean("resolved")));
+            else out.set(WRITABLE_BOOK_CONTENT, new WritableBookContent(pages.stream().map(Filterable::passThrough).toList()));
         }
         if (root.hasKey("Fireworks")) {
             var rocket = root.getCompoundTag("Fireworks");
             var stars = entries(rocket, "Explosions", NBTTagCompound.class, 256).stream().map(SpecialItems::star).toList();
-            out.set(FIREWORKS, new Fireworks(rocket.getByte("Flight"), stars));
+            out.set(FIREWORKS, new Fireworks(rocket.getByte("Flight") & 255, stars));
         }
         if (root.hasKey("Explosion")) out.set(FIREWORK_EXPLOSION, star(root.getCompoundTag("Explosion")));
         if (root.hasKey("Decorations")) {
             var markers = new LinkedHashMap<String, MapDecorations.Entry>();
             for (var tag : entries(root, "Decorations", NBTTagCompound.class, 256))
-                markers.put(tag.getString("id"), new MapDecorations.Entry(tag.getByte("type") & 15,
-                        tag.getDouble("x"), tag.getDouble("z"), tag.getDouble("rot")));
+                markers.put(tag.getString("id"), new MapDecorations.Entry(net.minecraft.resources.Identifier.parse(tag.hasKey("marker")
+                        ? tag.getString("marker") : MARKERS.get(tag.getByte("type") & 15)),
+                        tag.getDouble("x"), tag.getDouble("z"), (float)tag.getDouble("rot")));
             out.set(MAP_DECORATIONS, new MapDecorations(markers));
         }
         if (root.hasKey("CustomPotionEffects") || root.hasKey("HighwayPotion") || root.hasKey("CustomPotionColor")) {
             var effects = new ArrayList<StatusEffect>();
             for (var tag : entries(root, "CustomPotionEffects", NBTTagCompound.class, 256)) {
-                var potion = POTION.byId(tag.getByte("Id") & 255);
+                var potion = MOB_EFFECT.byId(tag.getByte("Id") & 255);
                 if (potion == null) throw new IllegalArgumentException("Unknown potion effect");
-                effects.add(new StatusEffect(POTION.getKey(potion), tag.getInteger("Duration"),
-                        tag.getByte("Amplifier") & 255, tag.getBoolean("Ambient")));
+                effects.add(new StatusEffect(MOB_EFFECT.getKey(potion), tag.getInteger("Duration"),
+                        tag.getByte("Amplifier") & 255, tag.getBoolean("Ambient"),
+                        !tag.hasKey("ShowParticles") || tag.getBoolean("ShowParticles"),
+                        !tag.hasKey("ShowIcon") || tag.getBoolean("ShowIcon")));
             }
             // Native CustomPotionEffects replaces the recipe. A tint alone leaves the bottle's recipe intact.
             var formula = number(root, "HighwayPotion");
             if (formula.isEmpty() && potionSubtype >= 0 && !root.hasKey("CustomPotionEffects"))
                 formula = Optional.of(potionSubtype);
-            out.set(POTION_CONTENTS, new PotionContents(formula, number(root,"CustomPotionColor"), effects));
+            out.set(POTION_CONTENTS, new PotionContents(formula.map(net.minecraft.world.item.alchemy.Potion::fromNative),
+                    number(root,"CustomPotionColor"), effects, root.hasKey("HighwayPotionName")
+                    ? Optional.of(root.getString("HighwayPotionName")) : Optional.empty()));
         }
     }
 
@@ -95,10 +107,11 @@ final class SpecialItems {
         var editable = map.get(WRITABLE_BOOK_CONTENT);
         if (signed != null || editable != null) {
             var pages = new NBTTagList("pages");
-            for (String page : signed == null ? editable.pages() : signed.pages()) pages.appendTag(new NBTTagString("", page));
+            if (signed == null) editable.pages().forEach(page -> pages.appendTag(new NBTTagString("", page.raw())));
+            else signed.pages().forEach(page -> pages.appendTag(new NBTTagString("", page.raw().getString())));
             root.setTag("pages", pages);
             if (signed != null) {
-                root.setString("title", signed.title());
+                root.setString("title", signed.title().raw());
                 root.setString("author", signed.author());
                 root.setInteger("generation", signed.generation());
                 root.setBoolean("resolved", signed.resolved());
@@ -120,7 +133,8 @@ final class SpecialItems {
             markers.decorations().forEach((id, marker) -> {
                 var tag = new NBTTagCompound();
                 tag.setString("id", id);
-                tag.setByte("type", (byte)marker.type());
+                tag.setString("marker", marker.type().toString());
+                tag.setByte("type", (byte)Math.max(0, MARKERS.indexOf(marker.type().getPath())));
                 tag.setDouble("x", marker.x());
                 tag.setDouble("z", marker.z());
                 tag.setDouble("rot", marker.rotation());
@@ -130,11 +144,17 @@ final class SpecialItems {
         }
         var potion = map.get(POTION_CONTENTS);
         if (potion != null && !potion.isBase(potionSubtype)) {
-            potion.potion().ifPresent(v -> root.setInteger("HighwayPotion", v));
+            potion.potion().ifPresent(v -> root.setInteger("HighwayPotion", v.value().formula()));
+            potion.customName().ifPresent(name -> root.setString("HighwayPotionName", name));
             potion.customColor().ifPresent(v -> root.setInteger("CustomPotionColor", v));
             var list = new NBTTagList("CustomPotionEffects");
-            for (var effect : potion.customEffects())
-                list.appendTag(effect.create().writeCustomPotionEffectToNBT(new NBTTagCompound()));
+            for (var effect : potion.customEffects()) {
+                var tag = effect.create().writeCustomPotionEffectToNBT(new NBTTagCompound());
+                tag.setInteger("Duration", effect.duration());
+                tag.setBoolean("ShowParticles", effect.showParticles());
+                tag.setBoolean("ShowIcon", effect.showIcon());
+                list.appendTag(tag);
+            }
             root.setTag("CustomPotionEffects", list);
         }
     }

@@ -44,7 +44,7 @@ abstract class LivingEquipment implements EnchantmentHooks.Equipped {
         if (!same && !self.worldObj.isRemote) {
             // Reuse the native equipment comparison so unequipped mobs need no extra scans.
             if (next != null && !net.minecraft.world.item.enchantment.EnchantmentHelper
-                    .definitionEntries(next, false).levels().isEmpty()) fish$enchantedSlots |= 1 << index;
+                    .getDataEnchantments(next, false).levels().isEmpty()) fish$enchantedSlots |= 1 << index;
             else fish$enchantedSlots &= ~(1 << index);
             if (fish$changes == null) fish$changes = new ArrayList<>();
             fish$changes.add(new LivingEquipmentChangeEvent(self, EquipmentSlot.values()[index], old, next));

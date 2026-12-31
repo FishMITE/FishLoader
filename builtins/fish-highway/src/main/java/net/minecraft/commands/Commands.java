@@ -40,14 +40,11 @@ import org.moddedmite.fishloader.builtin.highway.game.commands.network.ServerCom
 
 public class Commands {
     public static final String COMMAND_PREFIX = "/";
-    public static final PermissionCheck LEVEL_EVERYONE = PermissionCheck.AlwaysPass.INSTANCE;
-    public static final PermissionCheck LEVEL_SERVER = new PermissionCheck.Require(Permissions.SERVER);
-    public static final PermissionCheck LEVEL_DEV = new PermissionCheck.Require(Permissions.DEV);
-    public static final PermissionCheck LEVEL_ALL = LEVEL_EVERYONE;
-    public static final PermissionCheck LEVEL_MODERATORS = LEVEL_SERVER;
-    public static final PermissionCheck LEVEL_GAMEMASTERS = LEVEL_DEV;
-    public static final PermissionCheck LEVEL_ADMINS = LEVEL_SERVER;
-    public static final PermissionCheck LEVEL_OWNERS = LEVEL_SERVER;
+    public static final PermissionCheck LEVEL_ALL = PermissionCheck.AlwaysPass.INSTANCE;
+    public static final PermissionCheck LEVEL_MODERATORS = new PermissionCheck.Require(Permissions.COMMANDS_MODERATOR);
+    public static final PermissionCheck LEVEL_GAMEMASTERS = new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER);
+    public static final PermissionCheck LEVEL_ADMINS = new PermissionCheck.Require(Permissions.COMMANDS_ADMIN);
+    public static final PermissionCheck LEVEL_OWNERS = new PermissionCheck.Require(Permissions.COMMANDS_OWNER);
     private final CommandBuildContext buildContext;
     private final CommandDispatcher<CommandSourceStack> dispatcher;
     private final SuggestionBox suggestionBox;
@@ -130,14 +127,14 @@ public class Commands {
             attachments.then(literal(action).executes(ctx -> attachments(ctx.getSource(), action, "")));
         attachments.then(literal("inspect").then(argument("target", StringArgument.greedyString())
                 .executes(ctx -> attachments(ctx.getSource(), "inspect", StringArgument.getString(ctx, "target")))));
-        var reload = literal("reload").requires(hasPermission(LEVEL_SERVER))
+        var reload = literal("reload").requires(hasPermission(LEVEL_ADMINS))
                 .executes(ctx -> reload(ctx.getSource(), "run", ""));
         for (String action : java.util.List.of("packs","listeners","registries","dump"))
             reload.then(literal(action).executes(ctx -> reload(ctx.getSource(), action, "")));
         reload.then(literal("explain").then(argument("resource", StringArgument.greedyString())
                 .executes(ctx -> reload(ctx.getSource(), "explain", StringArgument.getString(ctx, "resource")))));
         dispatcher.register(reload);
-        dispatcher.register(literal("fish").requires(hasPermission(LEVEL_SERVER))
+        dispatcher.register(literal("fish").requires(hasPermission(LEVEL_ADMINS))
                 .then(reload).then(maps).then(attachments).then(caps).then(transfer).then(payload).then(config).then(modifier));
         EffectCommands.register(dispatcher);
         EnchantCommand.register(dispatcher);
@@ -401,9 +398,11 @@ public class Commands {
 
     public static <T extends PermissionSetSupplier> PermissionProviderCheck<T> hasPermission(PermissionLevel level) {
         return hasPermission(switch (level) {
-            case EVERYONE -> LEVEL_EVERYONE;
-            case SERVER -> LEVEL_SERVER;
-            case DEV -> LEVEL_DEV;
+            case ALL -> LEVEL_ALL;
+            case MODERATORS -> LEVEL_MODERATORS;
+            case GAMEMASTERS -> LEVEL_GAMEMASTERS;
+            case ADMINS -> LEVEL_ADMINS;
+            case OWNERS -> LEVEL_OWNERS;
         });
     }
 

@@ -77,7 +77,7 @@ public record BuiltinExports(String module, boolean parent) {
                 "net.neoforged.neoforge.client.event.RegisterHudLayersEvent",
                 "net.neoforged.neoforge.client.event.ScreenEvent",
                 "net.neoforged.neoforge.client.event.RenderTooltipEvent",
-                "net.neoforged.neoforge.client.gui.VanillaHudLayers",
+                "net.neoforged.neoforge.client.gui.VanillaGuiLayers",
                 "net.neoforged.neoforge.client.extensions.IGuiContainerExtension",
                 "net.neoforged.neoforge.event.entity.player.ItemTooltipEvent",
                 "net.neoforged.neoforge.event.entity.player.PlayerXpEvent",

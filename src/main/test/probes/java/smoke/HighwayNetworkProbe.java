@@ -650,8 +650,8 @@ public final class HighwayNetworkProbe {
             var group = java.util.Optional.of(net.minecraft.resources.Identifier.parse("probe:shared"));
             var first = new ItemStack(Item.stick);
             var other = new ItemStack(Item.clay);
-            first.set(DataComponents.USE_COOLDOWN, new net.minecraft.world.item.component.UseCooldown(8, group));
-            other.set(DataComponents.USE_COOLDOWN, new net.minecraft.world.item.component.UseCooldown(4, group));
+            first.set(DataComponents.USE_COOLDOWN, new net.minecraft.world.item.component.UseCooldown(.4f, group));
+            other.set(DataComponents.USE_COOLDOWN, new net.minecraft.world.item.component.UseCooldown(.2f, group));
             var tracker = new net.minecraft.world.item.ItemCooldowns(WorldEventChecks.shell(ServerPlayer.class));
             tracker.addCooldown(first, 8);
             tracker.tick();

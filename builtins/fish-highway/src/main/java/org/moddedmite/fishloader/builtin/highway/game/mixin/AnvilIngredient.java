@@ -23,7 +23,7 @@ public abstract class AnvilIngredient {
     @Inject(method="isItemValid",at=@At("RETURN"),cancellable=true)
     private void fish$accept(ItemStack stack,CallbackInfoReturnable<Boolean> ci) {
         if (stack != null && !net.minecraft.world.item.enchantment.EnchantmentHelper
-                .definitionEntries(stack, false).levels().isEmpty()) {
+                .nonNativeEntries(stack, false).levels().isEmpty()) {
             ci.setReturnValue(false);
         }
     }

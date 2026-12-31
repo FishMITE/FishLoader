@@ -46,6 +46,24 @@ public class Fluid {
 
     public boolean isEmpty() { return this == Fluids.EMPTY; }
     public boolean is(TagKey<Fluid> tag) { return BuiltInRegistries.FLUID.wrapAsHolder(this).is(tag); }
-    public FluidState defaultFluidState() { return states[0]; }
-    public FluidState state(int metadata) { return states[metadata]; }
+    public boolean isSame(Fluid other) {
+        return this == other || other != null && source() == other.source();
+    }
+
+    private Fluid source() {
+        if (this == Fluids.FLOWING_WATER) return Fluids.WATER;
+        if (this == Fluids.FLOWING_LAVA) return Fluids.LAVA;
+        if (this == Fluids.FLOWING_MILK) return Fluids.MILK;
+        return this;
+    }
+
+    public FluidState defaultFluidState() { return states[source() == this ? 0 : 1]; }
+
+    public FluidState state(int metadata) {
+        if (metadata == 0) return source().states[0];
+        if (this == Fluids.WATER) return Fluids.FLOWING_WATER.states[metadata];
+        if (this == Fluids.LAVA) return Fluids.FLOWING_LAVA.states[metadata];
+        if (this == Fluids.MILK) return Fluids.FLOWING_MILK.states[metadata];
+        return states[metadata];
+    }
 }

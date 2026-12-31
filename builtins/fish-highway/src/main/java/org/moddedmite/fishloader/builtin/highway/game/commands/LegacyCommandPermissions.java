@@ -17,7 +17,7 @@ import net.minecraft.server.permissions.Permissions;
 
 /**
  * Single source of truth for classifying and enforcing MITE's 3-tier permissions
- * ({@link PermissionLevel#EVERYONE}, {@link PermissionLevel#SERVER}, {@link PermissionLevel#DEV})
+ * ({@link PermissionLevel#ALL}, {@link PermissionLevel#ADMINS}, {@link PermissionLevel#OWNERS})
  * on legacy {@link ICommand} and {@code EnumCommand} entries.
  */
 public final class LegacyCommandPermissions {
@@ -48,90 +48,90 @@ public final class LegacyCommandPermissions {
 
     private static final List<HardcodedCommand> HARDCODED_COMMANDS = List.of(
             // EVERYONE (6)
-            new HardcodedCommand("skill", PermissionLevel.EVERYONE, false, true, List.of()),
-            new HardcodedCommand("mute", PermissionLevel.EVERYONE, true, false, List.of()),
-            new HardcodedCommand("pushout", PermissionLevel.EVERYONE, true, false, List.of()),
-            new HardcodedCommand("learn", PermissionLevel.EVERYONE, false, true, List.of()),
-            new HardcodedCommand("abandon", PermissionLevel.EVERYONE, false, true, List.of()),
-            new HardcodedCommand("hunger", PermissionLevel.EVERYONE, true, false, List.of()),
+            new HardcodedCommand("skill", PermissionLevel.ALL, false, true, List.of()),
+            new HardcodedCommand("mute", PermissionLevel.ALL, true, false, List.of()),
+            new HardcodedCommand("pushout", PermissionLevel.ALL, true, false, List.of()),
+            new HardcodedCommand("learn", PermissionLevel.ALL, false, true, List.of()),
+            new HardcodedCommand("abandon", PermissionLevel.ALL, false, true, List.of()),
+            new HardcodedCommand("hunger", PermissionLevel.ALL, true, false, List.of()),
 
             // DEV single-word no-arg (31)
-            new HardcodedCommand("village", PermissionLevel.DEV, true, false, List.of()),
-            new HardcodedCommand("hour", PermissionLevel.DEV, true, false, List.of()),
-            new HardcodedCommand("grace", PermissionLevel.DEV, true, false, List.of()),
-            new HardcodedCommand("heal", PermissionLevel.DEV, true, false, List.of()),
-            new HardcodedCommand("nourish", PermissionLevel.DEV, true, false, List.of()),
-            new HardcodedCommand("starve", PermissionLevel.DEV, true, false, List.of()),
-            new HardcodedCommand("test", PermissionLevel.DEV, true, false, List.of()),
-            new HardcodedCommand("bolt", PermissionLevel.DEV, true, false, List.of()),
-            new HardcodedCommand("end", PermissionLevel.DEV, true, false, List.of()),
-            new HardcodedCommand("thirst", PermissionLevel.DEV, true, false, List.of()),
-            new HardcodedCommand("grow", PermissionLevel.DEV, true, false, List.of()),
-            new HardcodedCommand("tame", PermissionLevel.DEV, true, false, List.of()),
-            new HardcodedCommand("mobs", PermissionLevel.DEV, true, false, List.of()),
-            new HardcodedCommand("peaceful", PermissionLevel.DEV, true, false, List.of()),
-            new HardcodedCommand("hostile", PermissionLevel.DEV, true, false, List.of()),
-            new HardcodedCommand("malnourish", PermissionLevel.DEV, true, false, List.of()),
-            new HardcodedCommand("slaughter", PermissionLevel.DEV, true, false, List.of()),
-            new HardcodedCommand("spawning", PermissionLevel.DEV, true, false, List.of()),
-            new HardcodedCommand("killall", PermissionLevel.DEV, true, false, List.of()),
-            new HardcodedCommand("killmobs", PermissionLevel.DEV, true, false, List.of()),
-            new HardcodedCommand("nomobs", PermissionLevel.DEV, true, false, List.of()),
-            new HardcodedCommand("recall", PermissionLevel.DEV, true, false, List.of()),
-            new HardcodedCommand("corrupt", PermissionLevel.DEV, true, false, List.of()),
-            new HardcodedCommand("crash", PermissionLevel.DEV, true, false, List.of()),
-            new HardcodedCommand("books", PermissionLevel.DEV, true, false, List.of()),
-            new HardcodedCommand("noliquid", PermissionLevel.DEV, true, false, List.of()),
-            new HardcodedCommand("bb", PermissionLevel.DEV, true, false, List.of()),
-            new HardcodedCommand("cavern", PermissionLevel.DEV, true, false, List.of()),
-            new HardcodedCommand("cavern+", PermissionLevel.DEV, true, false, List.of()),
-            new HardcodedCommand("cavern!", PermissionLevel.DEV, true, false, List.of()),
-            new HardcodedCommand("drill", PermissionLevel.DEV, true, false, List.of()),
+            new HardcodedCommand("village", PermissionLevel.OWNERS, true, false, List.of()),
+            new HardcodedCommand("hour", PermissionLevel.OWNERS, true, false, List.of()),
+            new HardcodedCommand("grace", PermissionLevel.OWNERS, true, false, List.of()),
+            new HardcodedCommand("heal", PermissionLevel.OWNERS, true, false, List.of()),
+            new HardcodedCommand("nourish", PermissionLevel.OWNERS, true, false, List.of()),
+            new HardcodedCommand("starve", PermissionLevel.OWNERS, true, false, List.of()),
+            new HardcodedCommand("test", PermissionLevel.OWNERS, true, false, List.of()),
+            new HardcodedCommand("bolt", PermissionLevel.OWNERS, true, false, List.of()),
+            new HardcodedCommand("end", PermissionLevel.OWNERS, true, false, List.of()),
+            new HardcodedCommand("thirst", PermissionLevel.OWNERS, true, false, List.of()),
+            new HardcodedCommand("grow", PermissionLevel.OWNERS, true, false, List.of()),
+            new HardcodedCommand("tame", PermissionLevel.OWNERS, true, false, List.of()),
+            new HardcodedCommand("mobs", PermissionLevel.OWNERS, true, false, List.of()),
+            new HardcodedCommand("peaceful", PermissionLevel.OWNERS, true, false, List.of()),
+            new HardcodedCommand("hostile", PermissionLevel.OWNERS, true, false, List.of()),
+            new HardcodedCommand("malnourish", PermissionLevel.OWNERS, true, false, List.of()),
+            new HardcodedCommand("slaughter", PermissionLevel.OWNERS, true, false, List.of()),
+            new HardcodedCommand("spawning", PermissionLevel.OWNERS, true, false, List.of()),
+            new HardcodedCommand("killall", PermissionLevel.OWNERS, true, false, List.of()),
+            new HardcodedCommand("killmobs", PermissionLevel.OWNERS, true, false, List.of()),
+            new HardcodedCommand("nomobs", PermissionLevel.OWNERS, true, false, List.of()),
+            new HardcodedCommand("recall", PermissionLevel.OWNERS, true, false, List.of()),
+            new HardcodedCommand("corrupt", PermissionLevel.OWNERS, true, false, List.of()),
+            new HardcodedCommand("crash", PermissionLevel.OWNERS, true, false, List.of()),
+            new HardcodedCommand("books", PermissionLevel.OWNERS, true, false, List.of()),
+            new HardcodedCommand("noliquid", PermissionLevel.OWNERS, true, false, List.of()),
+            new HardcodedCommand("bb", PermissionLevel.OWNERS, true, false, List.of()),
+            new HardcodedCommand("cavern", PermissionLevel.OWNERS, true, false, List.of()),
+            new HardcodedCommand("cavern+", PermissionLevel.OWNERS, true, false, List.of()),
+            new HardcodedCommand("cavern!", PermissionLevel.OWNERS, true, false, List.of()),
+            new HardcodedCommand("drill", PermissionLevel.OWNERS, true, false, List.of()),
 
             // DEV single-word executable with optional args (2)
-            new HardcodedCommand("decoy", PermissionLevel.DEV, true, true, List.of()),
-            new HardcodedCommand("fill", PermissionLevel.DEV, true, true, List.of()),
+            new HardcodedCommand("decoy", PermissionLevel.OWNERS, true, true, List.of()),
+            new HardcodedCommand("fill", PermissionLevel.OWNERS, true, true, List.of()),
 
             // DEV single-word prefix-arg (11)
-            new HardcodedCommand("level", PermissionLevel.DEV, false, true, List.of()),
-            new HardcodedCommand("health", PermissionLevel.DEV, false, true, List.of()),
-            new HardcodedCommand("satiation", PermissionLevel.DEV, false, true, List.of()),
-            new HardcodedCommand("nutrition", PermissionLevel.DEV, false, true, List.of()),
-            new HardcodedCommand("metadata", PermissionLevel.DEV, false, true, List.of()),
-            new HardcodedCommand("timber", PermissionLevel.DEV, false, true, List.of()),
-            new HardcodedCommand("protein", PermissionLevel.DEV, false, true, List.of()),
-            new HardcodedCommand("phytonutrients", PermissionLevel.DEV, false, true, List.of()),
-            new HardcodedCommand("insulin", PermissionLevel.DEV, false, true, List.of()),
-            new HardcodedCommand("achievement", PermissionLevel.DEV, false, true, List.of()),
-            new HardcodedCommand("layermd", PermissionLevel.DEV, false, true, List.of()),
+            new HardcodedCommand("level", PermissionLevel.OWNERS, false, true, List.of()),
+            new HardcodedCommand("health", PermissionLevel.OWNERS, false, true, List.of()),
+            new HardcodedCommand("satiation", PermissionLevel.OWNERS, false, true, List.of()),
+            new HardcodedCommand("nutrition", PermissionLevel.OWNERS, false, true, List.of()),
+            new HardcodedCommand("metadata", PermissionLevel.OWNERS, false, true, List.of()),
+            new HardcodedCommand("timber", PermissionLevel.OWNERS, false, true, List.of()),
+            new HardcodedCommand("protein", PermissionLevel.OWNERS, false, true, List.of()),
+            new HardcodedCommand("phytonutrients", PermissionLevel.OWNERS, false, true, List.of()),
+            new HardcodedCommand("insulin", PermissionLevel.OWNERS, false, true, List.of()),
+            new HardcodedCommand("achievement", PermissionLevel.OWNERS, false, true, List.of()),
+            new HardcodedCommand("layermd", PermissionLevel.OWNERS, false, true, List.of()),
 
             // DEV single-word prefix-arg + literal subcommand (1)
-            new HardcodedCommand("layer", PermissionLevel.DEV, false, true, List.of(
-                    new SubLiteral("air", PermissionLevel.DEV, true, false)
+            new HardcodedCommand("layer", PermissionLevel.OWNERS, false, true, List.of(
+                    new SubLiteral("air", PermissionLevel.OWNERS, true, false)
             )),
 
             // DEV multi-word (6)
-            new HardcodedCommand("night", PermissionLevel.DEV, false, false, List.of(
-                    new SubLiteral("vision", PermissionLevel.DEV, true, false)
+            new HardcodedCommand("night", PermissionLevel.OWNERS, false, false, List.of(
+                    new SubLiteral("vision", PermissionLevel.OWNERS, true, false)
             )),
-            new HardcodedCommand("damage", PermissionLevel.DEV, false, false, List.of(
-                    new SubLiteral("armor", PermissionLevel.DEV, true, false),
-                    new SubLiteral("item", PermissionLevel.DEV, true, true)
+            new HardcodedCommand("damage", PermissionLevel.OWNERS, false, false, List.of(
+                    new SubLiteral("armor", PermissionLevel.OWNERS, true, false),
+                    new SubLiteral("item", PermissionLevel.OWNERS, true, true)
             )),
-            new HardcodedCommand("repair", PermissionLevel.DEV, false, false, List.of(
-                    new SubLiteral("item", PermissionLevel.DEV, true, false)
+            new HardcodedCommand("repair", PermissionLevel.OWNERS, false, false, List.of(
+                    new SubLiteral("item", PermissionLevel.OWNERS, true, false)
             )),
-            new HardcodedCommand("essential", PermissionLevel.DEV, false, false, List.of(
-                    new SubLiteral("fats", PermissionLevel.DEV, false, true)
+            new HardcodedCommand("essential", PermissionLevel.OWNERS, false, false, List.of(
+                    new SubLiteral("fats", PermissionLevel.OWNERS, false, true)
             )),
-            new HardcodedCommand("spawn", PermissionLevel.DEV, false, false, List.of(
-                    new SubLiteral("animals", PermissionLevel.DEV, true, false),
-                    new SubLiteral("squids", PermissionLevel.DEV, true, false),
-                    new SubLiteral("bats", PermissionLevel.DEV, true, false),
-                    new SubLiteral("mobs", PermissionLevel.DEV, true, false)
+            new HardcodedCommand("spawn", PermissionLevel.OWNERS, false, false, List.of(
+                    new SubLiteral("animals", PermissionLevel.OWNERS, true, false),
+                    new SubLiteral("squids", PermissionLevel.OWNERS, true, false),
+                    new SubLiteral("bats", PermissionLevel.OWNERS, true, false),
+                    new SubLiteral("mobs", PermissionLevel.OWNERS, true, false)
             )),
-            new HardcodedCommand("tile", PermissionLevel.DEV, false, false, List.of(
-                    new SubLiteral("entities", PermissionLevel.DEV, true, false)
+            new HardcodedCommand("tile", PermissionLevel.OWNERS, false, false, List.of(
+                    new SubLiteral("entities", PermissionLevel.OWNERS, true, false)
             ))
     );
 
@@ -143,25 +143,25 @@ public final class LegacyCommandPermissions {
 
     public static PermissionLevel requiredLevel(@Nullable String name, @Nullable ICommand command, boolean isEnumCommand) {
         if (isEnumCommand) {
-            return PermissionLevel.EVERYONE;
+            return PermissionLevel.ALL;
         }
         String lower = name == null ? "" : name.toLowerCase(Locale.ROOT);
         if (LEGACY_EVERYONE.contains(lower)) {
-            return PermissionLevel.EVERYONE;
+            return PermissionLevel.ALL;
         }
         if (LEGACY_SERVER.contains(lower)) {
-            return PermissionLevel.SERVER;
+            return PermissionLevel.ADMINS;
         }
         if (LEGACY_DEV.contains(lower)) {
-            return PermissionLevel.DEV;
+            return PermissionLevel.OWNERS;
         }
         if (command instanceof CommandXP) {
-            return PermissionLevel.DEV;
+            return PermissionLevel.OWNERS;
         }
         if (command instanceof CommandBase base) {
-            return PermissionLevel.fromVanillaLevel(base.getRequiredPermissionLevel());
+            return PermissionLevel.byId(base.getRequiredPermissionLevel());
         }
-        return PermissionLevel.EVERYONE;
+        return PermissionLevel.ALL;
     }
 
     public static PermissionLevel requiredLevel(@Nullable String name, @Nullable ICommand command) {
@@ -179,7 +179,7 @@ public final class LegacyCommandPermissions {
     }
 
     public static boolean canUse(ICommand command, PermissionSet permissions, BooleanSupplier fallbackCheck) {
-        if (permissions.hasPermission(Permissions.DEV)) {
+        if (permissions.hasPermission(Permissions.COMMANDS_OWNER)) {
             return true;
         }
         String name = command != null ? command.getCommandName() : null;

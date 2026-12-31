@@ -7,7 +7,6 @@ import java.util.*;
 import net.minecraft.Item;
 import net.minecraft.ItemStack;
 import net.minecraft.advancements.criterion.PredicateTargets;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.enchantment.EnchantmentDefinition;
@@ -45,49 +44,32 @@ public final class EnchantRandomlyFunction extends LootItemConditionalFunction {
     }
 
     private static final class Runtime {
-        private record Candidate(Identifier id, net.minecraft.Enchantment legacy, EnchantmentDefinition def) {}
+        private record Candidate(Identifier id, EnchantmentDefinition def) {}
 
         static ItemStack run(ItemStack stack, LootContext context,
                              Optional<PredicateTargets> options, boolean onlyCompatible) {
             if (stack == null) return null;
             boolean book = stack.getItem() == Item.book;
             var candidates = new ArrayList<Candidate>();
-            for (var ench : BuiltInRegistries.ENCHANTMENT) {
-                var key = BuiltInRegistries.ENCHANTMENT.getKey(ench);
-                if (options.isPresent() && !options.get().matches(BuiltInRegistries.ENCHANTMENT, key)) continue;
-                if (!onlyCompatible || book || ench.canEnchantItem(stack.getItem())) {
-                    candidates.add(new Candidate(key, ench, null));
-                }
-            }
             var lookup = context.getResolver();
-            var defs = lookup.lookupRegistry(Registries.ENCHANTMENT_DEFINITION).orElse(null);
+            var defs = lookup.lookupRegistry(Registries.ENCHANTMENT).orElse(null);
             if (defs != null) {
                 for (var key : defs.keySet()) {
                     var def = defs.getValue(key);
                     if (def == null) continue;
                     if (options.isPresent() && !options.get().matches(defs, key)) continue;
                     if (!onlyCompatible || book || EnchantmentHelper.supports(def, stack, false)) {
-                        candidates.add(new Candidate(key, null, def));
+                        candidates.add(new Candidate(key, def));
                     }
                 }
             }
             if (candidates.isEmpty()) return stack;
             var chosen = candidates.get(context.getRandom().nextInt(candidates.size()));
-            if (chosen.legacy != null) {
-                int level = chosen.legacy.hasLevels() ? 1 + context.getRandom().nextInt(chosen.legacy.getNumLevels()) : 1;
-                if (book) {
-                    ((IItemStackExtension) (Object) stack).changeItemPreservingComponents(Item.enchantedBook);
-                    Item.enchantedBook.addEnchantment(stack, new net.minecraft.EnchantmentData(chosen.legacy, level));
-                } else {
-                    stack.addEnchantment(chosen.legacy, level);
-                }
-            } else {
-                int level = chosen.def.maxLevel() > 1 ? 1 + context.getRandom().nextInt(chosen.def.maxLevel()) : 1;
-                if (book) {
-                    ((IItemStackExtension) (Object) stack).changeItemPreservingComponents(Item.enchantedBook);
-                }
-                EnchantmentHelper.apply(lookup, stack, chosen.id, level);
-            }
+            int level = 1 + context.getRandom().nextInt(chosen.def.maxLevel());
+            if (book) ((IItemStackExtension) (Object) stack).changeItemPreservingComponents(Item.enchantedBook);
+            if (onlyCompatible) EnchantmentHelper.apply(lookup, stack, chosen.id, level);
+            else EnchantmentHelper.setDataEnchantments(stack, book,
+                    EnchantmentHelper.getDataEnchantments(stack, book).with(chosen.id, level));
             return stack;
         }
     }

@@ -83,7 +83,25 @@ class WorldgenStage4Test {
     }
 
     @Test
-    void levelStemSeedOverrideDrivesGeneration() throws Exception {
+    void selectedSurfaceNoiseIsFrozenInEachSnapshot() throws Exception {
+        var f = new BiomeSourceBindingTest();
+        f.data = data;
+        f.prepare(0, 32, 0, 32, true);
+        f.source("{\"type\":\"minecraft:fixed\",\"biome\":\"the_end\"}");
+        var surface = Identifier.parse("minecraft:surface");
+        var defaults = f.loader.capture(f.packs(), DIM);
+        assertEquals(-6, defaults.get(WorldgenRegistries.NOISE, surface).baseOctave());
+        f.put("minecraft/worldgen/noise/surface", """
+                {"base_octave":-3,"octave_count":1}
+                """);
+        var selected = f.loader.capture(f.packs(), DIM);
+        assertEquals(-3, selected.get(WorldgenRegistries.NOISE, surface).baseOctave());
+        assertEquals(-6, defaults.get(WorldgenRegistries.NOISE, surface).baseOctave());
+        assertEquals(6, selected.get(WorldgenRegistries.NOISE, Identifier.parse("minecraft:surface_secondary")).octaveCount());
+    }
+
+    @Test
+    void hostSeedDrivesGenerationAcrossStems() throws Exception {
         var states = List.of("air", "rock", "water", "lava", "ore");
         var palette = new ChunkTerrainBuilder.Palette<>("air", "water", "lava", "rock",
                 s -> !s.equals("air") && !s.equals("water") && !s.equals("lava"), s -> false);
@@ -92,7 +110,7 @@ class WorldgenStage4Test {
         f.data = data;
         f.prepare(0, 32, 0, 32, true);
         f.put("test/dimension/demo", """
-                {"type":"test:demo","fish:seed_override":987654,
+                {"type":"test:demo",
                  "generator":{"type":"minecraft:noise","settings":"test:demo",
                  "biome_source":{"type":"fixed","biome":"the_end"}}}
                 """);
@@ -104,7 +122,7 @@ class WorldgenStage4Test {
                  "ridges":0,"temperature":0,"vegetation":0}}
                 """);
         f.put("test/worldgen/feature/v", """
-                {"type":"minecraft:scattered_ore","target":{"type":"minecraft:matching_blocks","blocks":["rock"]},"state":"ore","size":6,"discard_chance_on_air_exposure":0.0}
+                {"type":"minecraft:scattered_ore","targets":[{"target":{"predicate_type":"minecraft:block_match","block":"rock"},"state":"ore"}],"size":6,"discard_chance_on_air_exposure":0.0}
                 """);
         f.put("minecraft/worldgen/biome/the_end", """
                 {"carvers":[],"has_precipitation":false,"temperature":0.5,"downfall":0.5,"effects":{"water_color":"#3f76e4"},
@@ -116,21 +134,18 @@ class WorldgenStage4Test {
                 """);
 
         var saved = loader.capture(f.packs(), DIM);
-        var stem = saved.get(WorldgenRegistries.LEVEL_STEM, DIM);
-        assertEquals(Optional.of(987654L), stem.seedOverride());
-
         var snapA = loader.restore(111L, WorldgenRandom.Algorithm.LEGACY, saved);
         var snapB = loader.restore(222L, WorldgenRandom.Algorithm.LEGACY, saved);
-        assertEquals(987654L, snapA.densities().randomState().seed());
-        assertEquals(987654L, snapB.densities().randomState().seed());
+        assertEquals(111L, snapA.densities().randomState().seed());
+        assertEquals(222L, snapB.densities().randomState().seed());
 
         var chunkA = ProtoChunk.generate(snapA.createGenerator(DIM, states, palette, -64), 111L, 0, 0, states, NO_TAGS);
-        var chunkB = ProtoChunk.generate(snapB.createGenerator(DIM, states, palette, -64), 222L, 0, 0, states, NO_TAGS);
+        var replay = loader.restore(111L, WorldgenRandom.Algorithm.LEGACY, saved);
+        var chunkB = ProtoChunk.generate(replay.createGenerator(DIM, states, palette, -64), 111L, 0, 0, states, NO_TAGS);
         for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) for (int y = 0; y < 32; y++) {
             assertEquals(chunkA.getBlockState(x, y, z), chunkB.getBlockState(x, y, z));
         }
 
-        // Verify reload() path honors fish:seed_override for multiple stems
         f.put("test/dimension/other", """
                 {"type":"test:demo",
                  "generator":{"type":"minecraft:noise","settings":"test:demo",
@@ -141,7 +156,7 @@ class WorldgenStage4Test {
             reloaded = session.load(f.packs(), x -> {}).snapshot();
         }
         assertEquals(111L, reloaded.densities().randomState().seed());
-        assertEquals(987654L, reloaded.pipelineInput(DIM).seed());
+        assertEquals(111L, reloaded.pipelineInput(DIM).seed());
         assertEquals(111L, reloaded.pipelineInput(Identifier.parse("test:other")).seed());
     }
 

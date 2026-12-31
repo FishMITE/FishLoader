@@ -35,7 +35,7 @@ final class SmeltingChecks {
         Files.writeString(recipes.resolve("bench.json"), """
                 {"type":"minecraft:crafting_shapeless","ingredients":[
                  {"neoforge:ingredient_type":"neoforge:components","items":"example:titanium",
-                  "predicates":{"minecraft:custom_model_data":{"floats":{"contains":[{"min":2}]},"strings":{"contains":["metal"]}}}},
+                  "components":{"minecraft:custom_model_data":{"floats":[2.5],"strings":["metal"]}}},
                  "minecraft:stick"],
                  "result":{"id":"example:bench"}}
                 """);
@@ -60,6 +60,12 @@ final class SmeltingChecks {
             furnace.setInventorySlotContents(0, input);
             if (!furnace.canInsertItem(1, fuel, 2) || furnace.getItemHeatLevel(fuel) != 5
                     || furnace.getItemBurnTime(fuel) != 90000) throw new AssertionError("Fuel");
+            var namedFuel = net.minecraft.world.item.component.CookingFuel.CODEC.parse(
+                    com.mojang.serialization.JsonOps.INSTANCE, com.google.gson.JsonParser.parseString("""
+                    {"burn_time":"minecraft:cooking/time_coal","speed_multiplier":"minecraft:cooking/fast_speed_multiplier"}
+                    """)).getOrThrow();
+            if (namedFuel.resolvedBurnTime() != 1600 || namedFuel.resolvedSpeedMultiplier() != 2)
+                throw new AssertionError("Named cooking providers");
             furnace.smeltItem(4);
             furnace.smeltItem(6);
             if (furnace.getOutputItemStack() != null || input.stackSize != 1) throw new AssertionError("Heat limits");
@@ -67,7 +73,7 @@ final class SmeltingChecks {
             var metal = furnace.getOutputItemStack();
             if (metal == null || metal.getItem() != BuiltInRegistries.ITEM.getValueOrThrow(Identifier.parse("example:titanium")))
                 throw new AssertionError("Hot smelt");
-            if (!"Refined".equals(((MutableDataComponentHolder)metal).get(DataComponents.CUSTOM_NAME)))
+            if (!"Refined".equals(((MutableDataComponentHolder)metal).get(DataComponents.CUSTOM_NAME).getString()))
                 throw new AssertionError("Smelting stripped result components");
             var bench = (WorkbenchBlock)BuiltInRegistries.BLOCK.getValueOrThrow(Identifier.parse("example:bench"));
             var stick = new ItemStack(Item.stick);
@@ -103,7 +109,7 @@ final class SmeltingChecks {
             grid.setInventory(new ItemStack[]{metal, metal.copy(), null, null, stick, null, null, null, null});
             var crafted = net.minecraft.CraftingManager.getInstance().findMatchingRecipe(grid, null, null);
             if (crafted == null || crafted.recipe != recipe) throw new AssertionError("Workbench dispatch");
-            var expectedLore = new DataComponents.ItemLore(java.util.List.of("Forged"));
+            var expectedLore = new DataComponents.ItemLore(java.util.List.of(net.minecraft.network.chat.Component.literal("Forged")));
             var output = (MutableDataComponentHolder) crafted.item_stack;
             if (!expectedLore.equals(output.get(DataComponents.LORE)) || output.has(DataComponents.CUSTOM_NAME))
                 throw new AssertionError("Crafting stripped result components");

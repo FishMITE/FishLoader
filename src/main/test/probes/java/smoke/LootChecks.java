@@ -122,10 +122,10 @@ final class LootChecks {
 
         var modStack = ReferenceFunction.reference(modId).build().apply(new ItemStack(nugget), ctx);
         var modHolder = (MutableDataComponentHolder) modStack;
-        if (!"Named Nugget".equals(modHolder.get(DataComponents.CUSTOM_NAME)))
+        if (!"Named Nugget".equals(modHolder.get(DataComponents.CUSTOM_NAME).getString()))
             throw new AssertionError("ReferenceFunction did not apply set_name");
         var modData = modHolder.get(DataComponents.LORE);
-        if (modData == null || !modData.lines().equals(List.of("From item_modifier")))
+        if (modData == null || !modData.lines().stream().map(net.minecraft.network.chat.Component::getString).toList().equals(List.of("From item_modifier")))
             throw new AssertionError("ReferenceFunction did not apply set_lore");
 
         // SetLoreFunction modes: replace_all, append, insert, replace_section
@@ -134,7 +134,7 @@ final class LootChecks {
         SetLoreFunction.setLore(List.of("line1"), "insert", 1, null).build().apply(loreStack, ctx);
         SetLoreFunction.setLore(List.of("line3"), "append").build().apply(loreStack, ctx);
         SetLoreFunction.setLore(List.of("mid"), "replace_section", 1, 2).build().apply(loreStack, ctx);
-        var loreList = ((MutableDataComponentHolder) loreStack).get(DataComponents.LORE).lines();
+        var loreList = ((MutableDataComponentHolder) loreStack).get(DataComponents.LORE).lines().stream().map(net.minecraft.network.chat.Component::getString).toList();
         if (!loreList.equals(List.of("line0", "mid", "line3"))
                 || loreStack.stackTagCompound.getCompoundTag("display").getTagList("Lore").tagCount() != 3)
             throw new AssertionError("SetLoreFunction mode mismatch " + loreList);
@@ -144,7 +144,7 @@ final class LootChecks {
         var compStack = SetComponentsFunction
                 .setComponent(Identifier.withDefaultNamespace("custom_name"), new JsonPrimitive("CompName"))
                 .build().apply(new ItemStack(nugget), ctx);
-        if (!"CompName".equals(((MutableDataComponentHolder) compStack).get(DataComponents.CUSTOM_NAME)))
+        if (!"CompName".equals(((MutableDataComponentHolder) compStack).get(DataComponents.CUSTOM_NAME).getString()))
             throw new AssertionError("SetComponentsFunction failed");
 
         // SetEnchantmentsFunction + ApplyBonusCount + EnchantedCountIncreaseFunction + RandomChanceWithEnchantedBonus
@@ -166,6 +166,12 @@ final class LootChecks {
         SetEnchantmentsFunction.setEnchantments()
                 .withEnchantment(Identifier.withDefaultNamespace("looting"), ConstantValue.exactly(2))
                 .build().apply(lootingTool, ctx);
+        var lootingId = Identifier.withDefaultNamespace("looting");
+        var lootingDef = ctx.getResolver().registryOrThrow(Registries.ENCHANTMENT).getValueOrThrow(lootingId);
+        if (net.minecraft.world.item.enchantment.EnchantmentHelper.getLevel(ctx.getResolver(), lootingTool, lootingId) != 2)
+            throw new AssertionError("Looting level mismatch, max=" + lootingDef.maxLevel()
+                    + " supported=" + net.minecraft.world.item.enchantment.EnchantmentHelper.supports(lootingDef, lootingTool, false)
+                    + " raw=" + net.minecraft.world.item.enchantment.EnchantmentHelper.getDataEnchantments(lootingTool, false));
         var lootingParams = new LootParams.Builder(null)
                 .withParameter(LootContextParams.ORIGIN, origin)
                 .withParameter(LootContextParams.TOOL, lootingTool)
@@ -203,7 +209,7 @@ final class LootChecks {
         var portable = new TileEntityChest();
         WorldComponents.place(portable, box);
         portable.setCustomInvName("Cargo");
-        if (!"Cargo".equals(((MutableDataComponentHolder)portable).get(DataComponents.CUSTOM_NAME)))
+        if (!"Cargo".equals(((MutableDataComponentHolder)portable).get(DataComponents.CUSTOM_NAME).getString()))
             throw new AssertionError("Native chest name missing");
         var tracked = net.minecraft.core.component.DataComponentType.<Boolean>builder()
                 .networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.BOOL).syncToTracking().build();
@@ -253,7 +259,7 @@ final class LootChecks {
         // TileEntityChest (RandomizableContainer) NBT round-trip & unpack
         var chest = new TileEntityChest();
         var chestComponents = (MutableDataComponentHolder) chest;
-        chestComponents.set(DataComponents.CUSTOM_NAME, "Cache");
+        chestComponents.set(DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("Cache"));
         var rc = (RandomizableContainer) chest;
         rc.setLootTable(chestKey, 3L);
         var saved = new NBTTagCompound();
@@ -265,7 +271,7 @@ final class LootChecks {
         var loaded = new TileEntityChest();
         loaded.readFromNBT(saved);
         var loadedValues = (MutableDataComponentHolder) loaded;
-        if (!"Cache".equals(loadedValues.get(DataComponents.CUSTOM_NAME))
+        if (!"Cache".equals(loadedValues.get(DataComponents.CUSTOM_NAME).getString())
                 || loadedValues.get(DataComponents.CONTAINER_LOOT).seed() != 3L || loadedValues.has(DataComponents.CONTAINER))
             throw new AssertionError("Tile components or lazy loot lost");
         var loadedRc = (RandomizableContainer) loaded;
@@ -308,7 +314,7 @@ final class LootChecks {
             throw new AssertionError("ModifierDiagnostics explain missed GLM loot_table_id: " + explained);
 
         // TagEntry expand=true must apply entry functions
-        var copperTag = net.minecraft.tags.TagKey.create(Registries.ITEM, Identifier.parse("mite:ingots/copper"));
+        var copperTag = net.minecraft.tags.TagKey.create(Registries.ITEM, Identifier.parse("c:ingots/copper"));
         var expandTable = LootTable.lootTable()
                 .withPool(net.minecraft.world.level.storage.loot.LootPool.lootPool()
                         .add(net.minecraft.world.level.storage.loot.entries.TagEntry.expandTag(net.minecraft.core.registries.BuiltInRegistries.ITEM.getOrThrow(copperTag))
@@ -364,9 +370,9 @@ final class LootChecks {
                 var wantedProp = def.getProperties().getFirst().getName();
                 var copied = new ItemStack(Item.stick);
                 CopyBlockState.copyState(bid, List.of(wantedProp)).build().apply(copied, stateCtx);
-                var stateTag = ((MutableDataComponentHolder) copied).get(DataComponents.BLOCK_STATE).copyTag().getCompoundTag("Properties");
-                if (stateTag.getTags().size() != 1 || !stateTag.hasKey(wantedProp))
-                    throw new AssertionError("CopyBlockState did not filter properties: " + stateTag.getTags());
+                var stateTag = ((MutableDataComponentHolder) copied).get(DataComponents.BLOCK_STATE).properties();
+                if (stateTag.size() != 1 || !stateTag.containsKey(wantedProp))
+                    throw new AssertionError("CopyBlockState did not filter properties: " + stateTag);
                 break;
             }
         }

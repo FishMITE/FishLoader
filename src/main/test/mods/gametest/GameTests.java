@@ -31,6 +31,9 @@ public final class GameTests implements net.fabricmc.api.ModInitializer {
         var locations = DeferredRegister.create(Registries.ENCHANTMENT_LOCATION_BASED_EFFECT_TYPE, "game_example");
         locations.register("track", () -> Track.TYPE);
         locations.register(bus);
+        var entities = DeferredRegister.create(Registries.ENCHANTMENT_ENTITY_EFFECT_TYPE, "game_example");
+        entities.register("record_target", () -> RecordTarget.TYPE);
+        entities.register(bus);
         bus.addListener(RegisterGameTestsEvent.class,e->e.registerTest(Identifier.parse("game_example:stone"),
             new TestData(GameTestTemplate.empty(3,3,3,true),40),h->{
                 h.setBlock(1,1,1,Block.stone);
@@ -40,6 +43,14 @@ public final class GameTests implements net.fabricmc.api.ModInitializer {
 
     private static net.minecraft.EntityZombie nested;
     private static int defenses, hits, activated, retained, removed;
+
+    private static net.minecraft.Entity affected;
+
+    private record RecordTarget() implements EnchantmentEntityEffect {
+        static final MapCodec<RecordTarget> TYPE = MapCodec.unit(new RecordTarget());
+        public MapCodec<RecordTarget> codec() { return TYPE; }
+        public void apply(EnchantmentContext context, net.minecraft.Entity target) { affected = target; }
+    }
 
     private record Track() implements EnchantmentLocationBasedEffect {
         static final MapCodec<Track> TYPE = MapCodec.unit(new Track());
@@ -74,7 +85,7 @@ public final class GameTests implements net.fabricmc.api.ModInitializer {
     static void enchantments(GameTestHelper h) {
         var lookup = EnchantmentHelper.registries();
         var id = Identifier.parse("game_example:probe");
-        var def = lookup.registryOrThrow(Registries.ENCHANTMENT_DEFINITION).getValueOrThrow(id);
+        var def = lookup.registryOrThrow(Registries.ENCHANTMENT).getValueOrThrow(id);
         var sword = new ItemStack(Item.swordIron);
         var book = new ItemStack(Item.enchantedBook);
         h.assertTrue(EnchantmentHelper.apply(lookup, book, id, 1), "Store enchantment on book");
@@ -99,7 +110,7 @@ public final class GameTests implements net.fabricmc.api.ModInitializer {
                 .getOrDefault(marker, 0) == 42, "Book component preservation");
         var mixed = EnchantmentHelper.rollTable(lookup, new ItemStack(Item.swordIron), 100, random);
         h.assertTrue(mixed != null && mixed.getEnchantmentLevel(lookup, id) == 3
-                && mixed.getEnchantmentTagList() != null && mixed.getEnchantmentLevel(net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT.wrapAsHolder(net.minecraft.Enchantment.sharpness)) == 0,
+                && mixed.getEnchantmentTagList() != null && mixed.getEnchantmentLevel(net.minecraft.core.registries.BuiltInRegistries.NATIVE_ENCHANTMENT.wrapAsHolder(net.minecraft.Enchantment.sharpness)) == 0,
                 "Mixed rolls respect exclusions");
         h.assertTrue(rolled != null && rolled.getItem() == Item.enchantedBook
                 && EnchantmentHelper.getDataEnchantments(rolled, true).level(id) == 3, "Table book");
@@ -112,7 +123,8 @@ public final class GameTests implements net.fabricmc.api.ModInitializer {
         grid.setInventorySlotContents(1, sword.copy().setItemDamage(50));
         h.assertTrue(crafting.findMatchingRecipe(grid, h.getLevel(), player) == null, "Protect data enchantments during repair");
         var context = new EnchantmentContext(lookup, id, 2, h.getLevel(), upgraded,
-                net.minecraft.world.entity.EquipmentSlot.MAINHAND, player, java.util.Optional.empty(), player.getRNG());
+                net.minecraft.world.entity.EquipmentSlot.MAINHAND, player, java.util.Optional.empty(), player.getRNG(),
+                java.util.Optional.empty(), java.util.Optional.empty(), player);
         h.assertTrue(EnchantmentEffectComponents.process(def.effects(), EnchantmentEffectComponents.DAMAGE,
                 context, 4) == 7, "Registered effect");
         h.setBlock(1, 1, 1, Block.anvil);
@@ -133,7 +145,7 @@ public final class GameTests implements net.fabricmc.api.ModInitializer {
         anvil.updateRepairOutput();
         var combined = anvil.getSlot(2).getStack();
         h.assertTrue(combined != null && combined.getEnchantmentLevel(lookup, id) == 1
-                && combined.getEnchantmentLevel(net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT.wrapAsHolder(net.minecraft.Enchantment.baneOfArthropods)) == 1, "Native book on data sword");
+                && combined.getEnchantmentLevel(net.minecraft.core.registries.BuiltInRegistries.NATIVE_ENCHANTMENT.wrapAsHolder(net.minecraft.Enchantment.baneOfArthropods)) == 1, "Native book on data sword");
         var manager = h.getLevel().getMinecraftServer().getCommandManager();
         manager.executeCommand(player, "reload", true);
         h.assertTrue(EnchantmentHelper.registries() != lookup, "Full reload with an open anvil");
@@ -159,9 +171,12 @@ public final class GameTests implements net.fabricmc.api.ModInitializer {
         nested.setHeldItemStack(upgraded.copy());
         int before = hits;
         defenses = 0;
+        affected = null;
         victim.attackEntityFrom(new net.minecraft.Damage(net.minecraft.DamageSource.causePlayerDamage(player), 4));
         h.assertTrue(hits == before + 1, "Exactly one attack effect");
         h.assertTrue(defenses == 1, "Nested attack keeps the other entity's defense");
+        h.assertTrue(affected == player, "Victim-side post_attack targets the attacker");
+        affected = null;
         activated = retained = removed = 0;
         victim.setPosition(player.posX, player.posY, player.posZ);
         victim.setHeldItemStack(upgraded.copy());
@@ -193,7 +208,7 @@ public final class GameTests implements net.fabricmc.api.ModInitializer {
         var files = new java.util.HashMap<java.nio.file.Path, byte[]>();
         new net.neoforged.neoforge.common.data.DatapackBuiltinEntriesProvider(output, lookup, java.util.Set.of("game_example"))
                 .addEnchantments().run((path, bytes, hash) -> files.put(path, bytes)).join();
-        var path = output.getOutputFolder().resolve("data/game_example/fish/enchantment/probe.json");
+        var path = output.getOutputFolder().resolve("data/game_example/enchantment/probe.json");
         h.assertTrue(files.containsKey(path), "Enchantment data generation path");
         var json = com.google.gson.JsonParser.parseString(new String(files.get(path), java.nio.charset.StandardCharsets.UTF_8));
         var generated = EnchantmentDefinition.CODEC.parse(lookup.jsonOps(), json).getOrThrow();

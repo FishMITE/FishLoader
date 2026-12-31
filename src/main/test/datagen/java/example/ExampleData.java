@@ -272,7 +272,7 @@ public final class ExampleData implements DataEntrypoint {
             protected void addTags(HolderLookup.Provider provider) {
                 tag(TagKey.create(registryKey, peer)).addOptional(ResourceKey.create(registryKey, token));
                 tag(TagKey.create(registryKey, ExampleContent.COPPER)).addTag(TagKey.create(
-                        ResourceKey.createRegistryKey(Identifier.parse("item")), Identifier.parse("mite:ingots/copper")));
+                        ResourceKey.createRegistryKey(Identifier.parse("item")), Identifier.parse("c:ingots/copper")));
             }
         });
         event.addProvider((out, lookup) -> new net.neoforged.neoforge.common.data.RecipePrioritiesProvider(out, lookup) {

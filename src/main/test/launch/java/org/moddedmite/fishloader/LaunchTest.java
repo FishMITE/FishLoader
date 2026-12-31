@@ -424,7 +424,7 @@ class LaunchTest {
         assertTrue(Files.readString(report.resolve("item.json")).contains("\"compat:later\""));
         assertTrue(Files.readString(report.resolve("entity_type.json")).contains("HighwayMod$Projectile"));
         String tags = Files.readString(report.resolve("tags.json"));
-        assertTrue(tags.contains("mite:ingots/copper") && tags.contains("example:copper_ingot")
+        assertTrue(tags.contains("c:ingots/copper") && tags.contains("example:copper_ingot")
                 && tags.contains("mite:copper_ingot") && tags.contains("copper.json"));
         String tiles = Files.readString(report.resolve("block_entity_type.json"));
         assertTrue(tiles.contains("example:copper_ore"));

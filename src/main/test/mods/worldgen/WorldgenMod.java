@@ -146,7 +146,7 @@ public final class WorldgenMod implements ModInitializer {
         var entry = new StructureSet.Entry<String,String>("marker",1,0,false,
                 ctx -> List.of(template.piece(new Feature.Pos(4,ctx.column().apply(4,4).height(true),4),0,false)),List.of());
         var session = new WorldgenPipeline<>(42,destination,(x,y,z) -> "plain",terrain,(x,z) -> List.of(),
-                List.of(new StructureSet<>(StructurePlacement.origin(),List.of(entry))),
+                List.of(new StructureSet<>(StructurePlacement.dimensionOrigin(),List.of(entry))),
                 new FeatureSorter<>(List.of(new FeatureSorter.Step<>("plain",0,List.of(single)))), 0);
         session.request(List.of(new Chunk(0,0)),Stage.FEATURES);
         if (!destination.get(4,3,4).equals("marker") || !destination.get(4,2,4).equals("stone")

@@ -50,11 +50,16 @@ public final class DatapackRegistries {
             add("fish-highway", net.minecraft.core.registries.Registries.TIMELINE,
                     net.minecraft.world.timeline.Timeline.DIRECT_CODEC, net.minecraft.world.timeline.Timeline.NETWORK_CODEC, true,
                     net.minecraft.world.timeline.Timeline::validateRegistry, builder -> {});
+            // The server resolves fuel at ignition. The menu synchronizes the resulting duration and speed.
+            var integers = net.minecraft.world.item.component.CookingFuel.Constant.codec(Codec.INT);
+            var floats = net.minecraft.world.item.component.CookingFuel.Constant.codec(Codec.FLOAT);
+            add("fish-highway", Registries.CONTEXT_INT_PROVIDER, integers, null, true, (r, errors) -> {}, builder -> {});
+            add("fish-highway", Registries.CONTEXT_FLOAT_PROVIDER, floats, null, true, (r, errors) -> {}, builder -> {});
             var enchantments = net.minecraft.world.item.enchantment.EnchantmentDefinition.CODEC;
-            add("fish-highway", net.minecraft.core.registries.Registries.ENCHANTMENT_DEFINITION,
+            add("fish-highway", net.minecraft.core.registries.Registries.ENCHANTMENT,
                     enchantments, enchantments, true, net.minecraft.world.item.enchantment.EnchantmentDefinition::validate,
                     builder -> {});
-            var codec = net.minecraft.world.damagesource.DamageType.CODEC;
+            var codec = net.minecraft.world.damagesource.DamageType.DIRECT_CODEC;
             add("fish-highway", net.minecraft.core.registries.Registries.DAMAGE_TYPE, codec, codec, false,
                     (registry, errors) -> net.minecraft.world.damagesource.DamageTypes.builtins().keySet().forEach(key -> {
                         if (registry.get(key).isEmpty()) errors.put(key, new IllegalArgumentException("Missing " + key));
@@ -92,7 +97,7 @@ public final class DatapackRegistries {
         if (registering != Thread.currentThread()) throw new IllegalStateException("Datapack registration closed");
         if (!key.equals(ResourceKey.createRegistryKey(key.identifier()))) throw new IllegalArgumentException("Invalid key " + key);
         // Timeline holders are safe here because both timelines and clocks are replaced in the same batch.
-        if (network != null && reloadable && !key.equals(Registries.BIOME) && !key.equals(Registries.ENCHANTMENT_DEFINITION)
+        if (network != null && reloadable && !key.equals(Registries.BIOME) && !key.equals(Registries.ENCHANTMENT)
                 && !key.equals(Registries.WORLD_CLOCK) && !key.equals(Registries.TIMELINE))
             throw new IllegalArgumentException("Cannot sync " + key);
         var path = DataMapLoader.getFolderLocation(key.identifier());
@@ -105,10 +110,10 @@ public final class DatapackRegistries {
         directories.put(path, owner + " " + key);
     }
 
-    HolderLookup.Provider startupWorldgen(HighwayResourceManager resources, HolderLookup.Provider base) throws IOException {
+    HolderLookup.Provider startupRegistries(HighwayResourceManager resources, HolderLookup.Provider base) throws IOException {
         var ops = DataFiles.conditions(base, true);
         var pending = new ArrayList<Pending<?>>();
-        for (var key : List.of(Registries.BLOCK_STATE_PROVIDER, Registries.FEATURE, Registries.PLACED_FEATURE,
+        for (var key : List.of(Registries.ENCHANTMENT, Registries.BLOCK_STATE_PROVIDER, Registries.FEATURE, Registries.PLACED_FEATURE,
                 Registries.CARVER, Registries.BIOME, Registries.STRUCTURE, NeoForgeRegistries.Keys.BIOME_MODIFIERS,
                 NeoForgeRegistries.Keys.STRUCTURE_MODIFIERS)) {
             var path = DataMapLoader.getFolderLocation(key.identifier());
@@ -344,6 +349,9 @@ public final class DatapackRegistries {
                 } catch (IOException | RuntimeException error) {
                     throw invalid(file.id(), file.origin(), error);
                 }
+            }
+            if (key.equals(Registries.ENCHANTMENT)) {
+                NativeEnchantments.DEFAULTS.forEach((id, json) -> inputs.putIfAbsent(id, new Input("R196", json)));
             }
             return prepare(inputs);
         }

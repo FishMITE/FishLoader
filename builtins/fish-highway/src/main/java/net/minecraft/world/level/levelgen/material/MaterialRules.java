@@ -17,7 +17,6 @@ public final class MaterialRules {
                     3, 0.0, Integer.MIN_VALUE);
         }
         public boolean steep() { return Math.max(Math.abs(gradientX), Math.abs(gradientZ)) >= 4; }
-        public boolean dry() { return waterHeight == Integer.MIN_VALUE || y >= waterHeight; }
         public boolean hole() { return surfaceDepth <= 0; }
         public boolean abovePreliminarySurface() { return preliminarySurface != Integer.MIN_VALUE && y >= preliminarySurface; }
         public float sample(DensitySampler sampler) { return sampler.sampleValue(x,y,z); }

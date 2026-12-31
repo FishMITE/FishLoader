@@ -1311,22 +1311,22 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         var previous = player.getHeldItemStack();
         var book = new ItemStack(Item.writableBook);
         book.set(DataComponents.REPAIR_COST, 7);
-        var rule = DataComponentMatchers.builder().matching(DataComponentPredicates.REPAIR_COST,
-                MinMaxBounds.Ints.between(6, 8)).build();
-        check(rule.test(book), "book repair cost range");
+        var rule = DataComponentMatchers.builder().exact(DataComponents.REPAIR_COST, 7).build();
+        check(rule.test(book), "book repair cost");
         var water = new FluidStack(Fluids.WATER, 1000);
         var target = PredicateTargets.ofId(Identifier.parse("minecraft:water"));
         var json = new ComponentData().fluidIngredient(target, rule, true);
         var lookup = net.minecraft.core.HolderLookup.Provider.builtins();
         var ingredient = FluidIngredient.CODEC.parse(net.minecraft.resources.RegistryOps.forLookup(lookup), json).getOrThrow();
         var bytes = new java.io.ByteArrayOutputStream();
-        var mixed = DataComponentMatchers.builder().any(DataComponents.REPAIR_COST)
-                .matching(DataComponentPredicates.REPAIR_COST, MinMaxBounds.Ints.atLeast(3)).build();
+        book.set(MiteDataComponents.HARVEST_LEVEL, 3);
+        var mixed = DataComponentMatchers.builder().exact(DataComponents.REPAIR_COST, 7)
+                .matching(DataComponentPredicates.HARVEST_LEVEL, MinMaxBounds.Ints.atLeast(2)).build();
         DataComponentMatchers.STREAM_CODEC.encode(new net.minecraft.network.RegistryFriendlyByteBuf(
                 new java.io.DataOutputStream(bytes), lookup), mixed);
         var decoded = DataComponentMatchers.STREAM_CODEC.decode(new net.minecraft.network.RegistryFriendlyByteBuf(
                 new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes.toByteArray())), lookup));
-        check(decoded.equals(mixed) && decoded.test(book), "presence and range wire dispatch");
+        check(decoded.equals(mixed) && decoded.test(book), "exact and partial component wire dispatch");
         var input = net.neoforged.neoforge.common.crafting.DataComponentIngredient.of(mixed, Item.writableBook);
         var combined = IntersectionIngredient.of(input, Ingredient.of(Item.writableBook));
         bytes.reset();
@@ -1344,9 +1344,9 @@ public final class WorldServerRoundTripTest implements ModInitializer {
                 new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes.toByteArray())), lookup));
         check(!ingredient.test(water), "missing fluid component");
         water.set(DataComponents.REPAIR_COST, 7);
-        check(ingredient.test(water), "strict fluid range");
+        check(ingredient.test(water), "strict fluid value");
         water.set(DataComponents.REPAIR_COST, 9);
-        check(!ingredient.test(water), "fluid outside range");
+        check(!ingredient.test(water), "different fluid value");
         water.set(DataComponents.REPAIR_COST, 7);
         water.set(MiteDataComponents.HARVEST_LEVEL, 2);
         check(!ingredient.test(water), "unconstrained extra fluid component");
@@ -1363,9 +1363,25 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         var content = signed.get(DataComponents.WRITTEN_BOOK_CONTENT);
         check(signed.getItem() == Item.writtenBook && signed.getMaxStackSize() == 16
                 && content.author().equals(player.getCommandSenderName()) && content.pages().size() == 26
-                && content.pages().getLast().equals("last") && signed.get(DataComponents.REPAIR_COST) == 7,
+                && content.pages().getLast().raw().getString().equals("last") && signed.get(DataComponents.REPAIR_COST) == 7,
                 "signed book transfer");
         player.setHeldItemStack(previous);
+
+        var styled = net.minecraft.network.chat.Component.CODEC.parse(com.mojang.serialization.JsonOps.INSTANCE,
+                com.google.gson.JsonParser.parseString("""
+                {"text":"title","bold":true,"extra":["!"]}
+                """)).getOrThrow();
+        signed.set(DataComponents.CUSTOM_NAME, styled);
+        signed.set(DataComponents.LORE, new DataComponents.ItemLore(List.of(net.minecraft.network.chat.Component.literal("plain"), styled)));
+        signed.set(DataComponents.WRITTEN_BOOK_CONTENT, new net.minecraft.world.item.component.WrittenBookContent(
+                new net.minecraft.server.network.Filterable<>("private title", Optional.of("public")), content.author(), 0,
+                List.of(new net.minecraft.server.network.Filterable<>(styled, Optional.of(net.minecraft.network.chat.Component.literal("safe")))), true));
+        var persisted = ItemStack.loadItemStackFromNBT(signed.writeToNBT(new NBTTagCompound()));
+        check(persisted.get(DataComponents.CUSTOM_NAME).equals(styled)
+                && persisted.get(DataComponents.LORE).lines().getLast().equals(styled)
+                && persisted.get(DataComponents.WRITTEN_BOOK_CONTENT).title().get(true).equals("public")
+                && persisted.get(DataComponents.WRITTEN_BOOK_CONTENT).pages().getFirst().raw().equals(styled),
+                "rich text and filtered book persistence");
 
         var grid = new InventoryCrafting(player.inventoryContainer, 2, 2);
         grid.setInventory(new ItemStack[]{new ItemStack(Item.paper), new ItemStack(Item.gunpowder),
@@ -1380,6 +1396,13 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         var saved = ItemStack.loadItemStackFromNBT(tag.getCompoundTag("FireworksItem"));
         check(saved.stackSize == 1 && saved.get(DataComponents.FIREWORKS).flightDuration() == 2, "rocket snapshot");
 
+        saved.set(DataComponents.FIREWORKS, new net.minecraft.world.item.component.Fireworks(255, List.of()));
+        var highFlight = new NBTTagCompound();
+        new EntityFireworkRocket(observer.world, 0, 64, 0, saved).writeEntityToNBT(highFlight);
+        check(highFlight.getInteger("LifeTime") >= 2560 && ItemStack.loadItemStackFromNBT(
+                highFlight.getCompoundTag("FireworksItem")).get(DataComponents.FIREWORKS).flightDuration() == 255,
+                "unsigned flight duration");
+
         var map = new ItemStack(Item.map, 1, 37);
         map.set(DataComponents.REPAIR_COST, 5);
         grid.setInventory(new ItemStack[]{map, new ItemStack(Item.emptyMap), null, null});
@@ -1392,9 +1415,9 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         tint.setInteger("CustomPotionColor", 0x778899);
         tinted.setTagCompound(tint);
         var formula = tinted.get(DataComponents.POTION_CONTENTS);
-        check(formula.color() == 0x778899 && formula.potion().orElseThrow() == 8194, "native potion tint");
+        check(formula.color() == 0x778899 && formula.potion().orElseThrow().unwrapKey().orElseThrow().identifier().equals(Identifier.parse("minecraft:swiftness")), "native potion tint");
         var potion = new ItemStack(Item.potion);
-        potion.set(DataComponents.POTION_CONTENTS, new PotionContents(Optional.of(8194), Optional.of(0x445566), List.of()));
+        potion.set(DataComponents.POTION_CONTENTS, new PotionContents(formula.potion(), Optional.of(0x445566), List.of(), Optional.empty()));
         check(!ItemPotion.isBottleOfWater(potion), "custom potion treated as water");
         var stand = new TileEntityBrewingStand();
         stand.setWorldObj(observer.world);
@@ -1410,7 +1433,7 @@ public final class WorldServerRoundTripTest implements ModInitializer {
         brewed.stackSize = 0;
         check(projectile.getItemStack().stackSize == 1
                 && contents.equals(projectile.getItemStack().get(DataComponents.POTION_CONTENTS)), "thrown potion snapshot");
-        check(ItemPotion.isSplash(brewed.getItemSubtype()) && contents.potion().orElseThrow() == brewed.getItemSubtype()
+        check(ItemPotion.isSplash(brewed.getItemSubtype()) && contents.potion().equals(formula.potion())
                 && contents.color() == 0x445566 && !contents.effects().isEmpty(), "brewed splash contents");
     }
 }

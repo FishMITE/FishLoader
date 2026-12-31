@@ -4,11 +4,11 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.JsonOps;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.io.*;
-import org.moddedmite.fishloader.builtin.highway.game.worldgen.FlatLevelSource;
 import java.util.*;
 import net.minecraft.BiomeGenBase;
 import net.minecraft.Block;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.dimension.LevelStem;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.ChunkTerrainBuilder;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
@@ -150,9 +150,13 @@ public record DimensionDefinition(Identifier key, Settings settings, WorldgenPac
     DimensionManifest.Layout layout(String digest) {
         var stem = resources.get(LEVEL_STEM,key);
         var type = resources.get(DIMENSION_TYPE,stem.type());
-        var noise = resources.get(SETTINGS,stem.generator().settings()).noise();
+        var range = new HeightRange(type.minY(),type.height());
+        if (stem.generator() instanceof LevelStem.Configured generator) {
+            var noise = resources.get(SETTINGS,generator.settings()).noise();
+            range = new HeightRange(noise.minY(),noise.height());
+        }
         return new DimensionManifest.Layout(new HeightRange(type.minY(),type.height()),
-                new HeightRange(noise.minY(),noise.height()),type.logicalHeight(),type.hasSkyLight(),type.hasCeiling(),
+                range,type.logicalHeight(),type.hasSkyLight(),type.hasCeiling(),
                 settings.projectionY,stem.generator().type().toString(),settings.generationVersion,settings.configVersion,digest);
     }
 
@@ -167,12 +171,9 @@ public record DimensionDefinition(Identifier key, Settings settings, WorldgenPac
         var palette = new ChunkTerrainBuilder.Palette<>(BlockState.AIR,water,lava,rock,rock::equals,s -> false);
         var baseBlocks = new LinkedHashSet<>(List.of(BlockState.AIR, rock, water, lava));
         settings.extraBlocks.forEach(id -> baseBlocks.add(state(id)));
-        if (layout.generatorKey().equals("minecraft:flat")) {
-            var config = resources.get(LEVEL_STEM, key).generator().config().orElseThrow().json();
-            FlatLevelSource.LAYERS.parse(JsonOps.INSTANCE, config)
-                    .getOrThrow().forEach(layer -> baseBlocks.add(resolveState(layer.block(), layer.properties())));
-        }
         var stem = resources.get(LEVEL_STEM, key);
+        if (stem.generator() instanceof LevelStem.Flat flat)
+            flat.settings().layers().forEach(layer -> baseBlocks.add(state(layer.block())));
         var dimensionType = resources.get(DIMENSION_TYPE, stem.type());
         return new ChunkGeneratorFactory(layout, seed -> {
             try {
@@ -184,6 +185,6 @@ public record DimensionDefinition(Identifier key, Settings settings, WorldgenPac
             } catch (IOException failure) {
                 throw new UncheckedIOException("Cannot restore " + key, failure);
             }
-        }, mapping, List.copyOf(baseBlocks), dimensionType, stem.seedOverride());
+        }, mapping, List.copyOf(baseBlocks), dimensionType);
     }
 }

@@ -55,7 +55,6 @@ public record DataComponentMatchers(DataComponentExactPredicate exact, Map<Type<
         public static Builder components() { return builder(); }
         public Builder exact(DataComponentExactPredicate values) { exact.add(values); return this; }
         public <T> Builder exact(DataComponentType<T> type, T value) { exact.expect(type, value); return this; }
-        public Builder any(DataComponentType<?> type) { return partial(new AnyValue.Type(type), new AnyValue(type)); }
         public <T extends DataComponentPredicate> Builder partial(Type<T> type, T predicate) {
             type.check(predicate);
             if (partial.size() >= DataComponentPredicate.MAX_PREDICATES)

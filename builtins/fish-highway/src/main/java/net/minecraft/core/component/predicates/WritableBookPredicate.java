@@ -16,6 +16,6 @@ public record WritableBookPredicate(Optional<CollectionPredicate<String>> pages)
     @Override public DataComponentType<WritableBookContent> componentType() { return DataComponents.WRITABLE_BOOK_CONTENT; }
 
     public boolean matches(WritableBookContent value) {
-        return (pages.isEmpty() || pages.get().test(value.pages(), Objects::equals));
+        return (pages.isEmpty() || pages.get().test(value.pages().stream().map(net.minecraft.server.network.Filterable::raw).toList(), Objects::equals));
     }
 }

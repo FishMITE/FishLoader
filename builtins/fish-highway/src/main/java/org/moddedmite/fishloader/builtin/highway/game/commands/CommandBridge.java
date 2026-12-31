@@ -98,10 +98,10 @@ public final class CommandBridge {
                             .executes(ctx -> 0));
             if (enumNames.contains(name) && "skills".equals(name)) {
                 literal.then(LiteralArgumentBuilder.<SuggestionContext>literal("on")
-                        .requires(Commands.hasPermission(PermissionLevel.DEV))
+                        .requires(Commands.hasPermission(PermissionLevel.OWNERS))
                         .executes(ctx -> 0));
                 literal.then(LiteralArgumentBuilder.<SuggestionContext>literal("off")
-                        .requires(Commands.hasPermission(PermissionLevel.DEV))
+                        .requires(Commands.hasPermission(PermissionLevel.OWNERS))
                         .executes(ctx -> 0));
             } else if ("clear".equals(name)) {
                 literal.then(LiteralArgumentBuilder.<SuggestionContext>literal("books")

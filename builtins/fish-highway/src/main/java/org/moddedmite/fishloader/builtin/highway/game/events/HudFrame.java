@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.events;
 
+import net.minecraft.resources.Identifier;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -7,34 +8,34 @@ import net.minecraft.GuiIngame;
 import net.neoforged.neoforge.client.event.RegisterHudLayersEvent.Entry;
 import net.neoforged.neoforge.client.event.RenderHudLayerEvent;
 
-import static net.neoforged.neoforge.client.gui.VanillaHudLayers.*;
+import static net.neoforged.neoforge.client.gui.VanillaGuiLayers.*;
 import static net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
 
 /** The game controls visibility and layout. Skip only the draw calls of canceled inline sections. */
 public final class HudFrame {
     private final GuiIngame gui;
     private final float tick;
-    private final Map<String, List<Entry>> groups;
+    private final Map<Identifier, List<Entry>> groups;
     private final Consumer<Entry> renderCustom;
-    private String active;
+    private Identifier active;
     private boolean visible = true;
     private boolean accepted;
     private boolean hotbarVisible, hotbarAccepted;
 
-    public HudFrame(GuiIngame gui, float tick, Map<String, List<Entry>> groups, Consumer<Entry> renderCustom) {
+    public HudFrame(GuiIngame gui, float tick, Map<Identifier, List<Entry>> groups, Consumer<Entry> renderCustom) {
         this.gui = gui;
         this.tick = tick;
         this.groups = groups;
         this.renderCustom = renderCustom;
     }
 
-    public void draw(String id, Runnable original) {
+    public void draw(Identifier id, Runnable original) {
         Entry entry = begin(id);
         if (entry != null) entry.renderAnchor(original, renderCustom);
         end(id, entry != null);
     }
 
-    private Entry begin(String id) {
+    private Entry begin(Identifier id) {
         for (var entry : groups.get(id)) {
             if (entry.name().equals(id))
                 return EVENT_BUS.post(new RenderHudLayerEvent.Pre(gui, tick, id)).isCanceled() ? null : entry;
@@ -43,7 +44,7 @@ public final class HudFrame {
         throw new IllegalStateException("Missing HUD anchor " + id);
     }
 
-    private void end(String id, boolean drawn) {
+    private void end(Identifier id, boolean drawn) {
         if (drawn) EVENT_BUS.post(new RenderHudLayerEvent.Post(gui, tick, id));
         boolean above = false;
         for (var entry : groups.get(id)) {
@@ -60,7 +61,7 @@ public final class HudFrame {
 
     public boolean visible() { return visible; }
 
-    public void start(String id) {
+    public void start(Identifier id) {
         active = id;
         Entry entry = begin(id);
         accepted = entry != null;
@@ -92,10 +93,12 @@ public final class HudFrame {
                 visible = hotbarVisible;
                 accepted = hotbarAccepted;
             }
-            case "jumpBar" -> start(JUMP_METER);
-            case "expBar" -> start(EXPERIENCE_BAR);
+            case "jumpBar", "expBar" -> {
+                draw(CONTEXTUAL_INFO_BAR_BACKGROUND, () -> {});
+                start(CONTEXTUAL_INFO_BAR);
+            }
             case "expLevel" -> start(EXPERIENCE_LEVEL);
-            case "playerList" -> start(PLAYER_LIST);
+            case "playerList" -> start(TAB_LIST);
         }
     }
 

@@ -46,7 +46,7 @@ public record MobEffectsPredicate(Map<Identifier, MobEffectInstancePredicate> ef
         static boolean matches(MobEffectsPredicate p, Entity entity) {
             if (!(entity instanceof EntityLivingBase living)) return false;
             for (var entry : p.effectMap.entrySet()) {
-                var potion = BuiltInRegistries.POTION.getValue(entry.getKey());
+                var potion = BuiltInRegistries.MOB_EFFECT.getValue(entry.getKey());
                 if (potion == null) return false;
                 var inst = living.getActivePotionEffect(potion);
                 if (!entry.getValue().matches(inst)) return false;

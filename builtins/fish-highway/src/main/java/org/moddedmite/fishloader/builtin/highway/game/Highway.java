@@ -118,12 +118,12 @@ public final class Highway {
         return ResourceKey.create(Registries.BLOCK_ENTITY_TYPE, name);
     }
 
-    public static ResourceKey<Potion> potionKey(Identifier name) {
-        return ResourceKey.create(Registries.POTION, name);
+    public static ResourceKey<Potion> mobEffectKey(Identifier name) {
+        return ResourceKey.create(Registries.MOB_EFFECT, name);
     }
 
-    public static ResourceKey<Enchantment> enchantmentKey(Identifier name) {
-        return ResourceKey.create(Registries.ENCHANTMENT, name);
+    public static ResourceKey<Enchantment> nativeEnchantmentKey(Identifier name) {
+        return ResourceKey.create(Registries.NATIVE_ENCHANTMENT, name);
     }
 
     public static ResourceKey<Material> materialKey(Identifier name) {
@@ -141,15 +141,15 @@ public final class Highway {
     }
 
     /** The MITE constructor must already have placed the value in its legacy numeric array. */
-    public static Potion registerPotion(Identifier name, Potion potion) {
+    public static Potion registerMobEffect(Identifier name, Potion potion) {
         BuiltInRegistries.bootStrap();
-        return Registry.register(BuiltInRegistries.POTION, potionKey(name), Objects.requireNonNull(potion));
+        return Registry.register(BuiltInRegistries.MOB_EFFECT, mobEffectKey(name), Objects.requireNonNull(potion));
     }
 
     /** The MITE constructor must already have placed the value in its legacy numeric array. */
-    public static Enchantment registerEnchantment(Identifier name, Enchantment enchantment) {
+    public static Enchantment registerNativeEnchantment(Identifier name, Enchantment enchantment) {
         BuiltInRegistries.bootStrap();
-        return Registry.register(BuiltInRegistries.ENCHANTMENT, enchantmentKey(name), Objects.requireNonNull(enchantment));
+        return Registry.register(BuiltInRegistries.NATIVE_ENCHANTMENT, nativeEnchantmentKey(name), Objects.requireNonNull(enchantment));
     }
 
     /** The MITE constructor must already have placed the value in Curse.cursesList. */
@@ -174,7 +174,7 @@ public final class Highway {
     }
 
     /** Allocates a free legacy slot before invoking the MITE constructor factory. */
-    public static <T extends Potion> T registerPotion(Identifier name, IntFunction<T> factory) {
+    public static <T extends Potion> T registerMobEffect(Identifier name, IntFunction<T> factory) {
         BuiltInRegistries.bootStrap();
         Objects.requireNonNull(factory);
         for (int id = 24; id < Potion.potionTypes.length; id++) {
@@ -183,13 +183,13 @@ public final class Highway {
             if (potion.getId() != id || Potion.potionTypes[id] != potion) {
                 throw new IllegalStateException("Potion factory did not claim allocated slot " + id + " for " + name);
             }
-            return Registry.register(BuiltInRegistries.POTION, potionKey(name), potion);
+            return Registry.register(BuiltInRegistries.MOB_EFFECT, mobEffectKey(name), potion);
         }
         throw new IllegalStateException("No free MITE potion slot for " + name);
     }
 
     /** Allocates a free legacy slot before invoking the MITE constructor factory. */
-    public static <T extends Enchantment> T registerEnchantment(Identifier name, IntFunction<T> factory) {
+    public static <T extends Enchantment> T registerNativeEnchantment(Identifier name, IntFunction<T> factory) {
         BuiltInRegistries.bootStrap();
         Objects.requireNonNull(factory);
         for (int id = Enchantment.enchantmentsList.length - 1; id >= 0; id--) {
@@ -198,7 +198,7 @@ public final class Highway {
             if (enchantment.effectId != id || Enchantment.enchantmentsList[id] != enchantment) {
                 throw new IllegalStateException("Enchantment factory did not claim allocated slot " + id + " for " + name);
             }
-            return Registry.register(BuiltInRegistries.ENCHANTMENT, enchantmentKey(name), enchantment);
+            return Registry.register(BuiltInRegistries.NATIVE_ENCHANTMENT, nativeEnchantmentKey(name), enchantment);
         }
         throw new IllegalStateException("No free MITE enchantment slot for " + name);
     }

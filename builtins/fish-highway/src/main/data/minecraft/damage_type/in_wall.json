@@ -1,3 +1,7 @@
 {
-  "message_id": "inWall"
+  "message_id": "inWall",
+  "scaling": "when_caused_by_living_non_player",
+  "exhaustion": 0.0,
+  "effects": "hurt",
+  "death_message_type": "default"
 }

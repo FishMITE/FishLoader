@@ -1,6 +1,12 @@
 package net.minecraft.world.item.enchantment;
 
 import net.minecraft.Entity;
+import net.minecraft.DamageSource;
+import net.minecraft.Vec3;
+import net.minecraft.world.level.storage.loot.LootContext;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+import static net.minecraft.world.level.storage.loot.parameters.LootContextParams.*;
 import net.minecraft.ItemStack;
 import net.minecraft.World;
 import net.minecraft.core.HolderLookup;
@@ -13,9 +19,29 @@ import java.util.random.RandomGenerator;
 /** A single effect invocation. The caller owns the world, stack and random source. */
 public record EnchantmentContext(HolderLookup.Provider registries, Identifier enchantment, int level,
                                  World world, ItemStack stack, EquipmentSlot slot, Entity owner,
-                                 Optional<Entity> target, RandomGenerator random) {
+                                 Optional<Entity> target, RandomGenerator random, Optional<DamageSource> damage,
+                                 Optional<Boolean> active, Entity subject) {
+    public LootContext lootContext() {
+        var params = new LootParams.Builder(world)
+                .withParameter(THIS_ENTITY, subject)
+                .withParameter(ORIGIN, Vec3.createVectorHelper(subject.posX, subject.posY, subject.posZ))
+                .withParameter(ENCHANTMENT_LEVEL, level);
+        var set = LootContextParamSets.ENCHANTED_ENTITY;
+        if (damage.isPresent()) {
+            var source = damage.get();
+            params.withParameter(DAMAGE_SOURCE, source)
+                    .withOptionalParameter(ATTACKING_ENTITY, source.getResponsibleEntity())
+                    .withOptionalParameter(DIRECT_ATTACKING_ENTITY, source.getImmediateEntity());
+            set = LootContextParamSets.ENCHANTED_DAMAGE;
+        } else if (active.isPresent()) {
+            params.withParameter(ENCHANTMENT_ACTIVE, active.get());
+            set = LootContextParamSets.ENCHANTED_LOCATION;
+        }
+        return new LootContext.Builder(params.create(set)).withRegistries(registries).create(Optional.empty());
+    }
+
     public EnchantmentContext {
-        if (level < 1) throw new IllegalArgumentException("Non-positive level");
+        if (level < 1 || level > 255) throw new IllegalArgumentException("Invalid enchantment level " + level);
         Objects.requireNonNull(registries);
         Objects.requireNonNull(enchantment);
         Objects.requireNonNull(world);
@@ -24,5 +50,8 @@ public record EnchantmentContext(HolderLookup.Provider registries, Identifier en
         Objects.requireNonNull(owner);
         Objects.requireNonNull(target);
         Objects.requireNonNull(random);
+        Objects.requireNonNull(damage);
+        Objects.requireNonNull(active);
+        Objects.requireNonNull(subject);
     }
 }

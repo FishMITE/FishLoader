@@ -9,6 +9,7 @@ import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.stream.Stream;
 import net.minecraft.core.Holder;
+import net.minecraft.core.component.predicates.PredicateCodecs;
 import net.minecraft.world.level.levelgen.feature.*;
 import net.minecraft.world.level.levelgen.placement.PlacedFeature;
 import com.mojang.serialization.Codec;
@@ -39,21 +40,39 @@ public sealed interface FeatureData {
             Objects.requireNonNull(state, "state");
         }
     }
-    record Ore(BlockPredicateData target, BlockStateData state, int size,
-               float discardChanceOnAirExposure, BlockPredicateData air) implements FeatureData {
-        public Ore {
-            Objects.requireNonNull(target, "target");
-            Objects.requireNonNull(state, "state");
-            Objects.requireNonNull(air, "air");
+    record Replacement(JsonObject target, BlockStateData state) {
+        public Replacement {
+            target = target.deepCopy();
+            Identifier.parse(string(field(target, "predicate_type"), "predicate_type"));
+            Objects.requireNonNull(state);
         }
+        @Override public JsonObject target() { return target.deepCopy(); }
+
+        public static Replacement block(Identifier block, BlockStateData state) {
+            var test = new JsonObject();
+            test.addProperty("predicate_type", "minecraft:block_match");
+            test.addProperty("block", block.toString());
+            return new Replacement(test, state);
+        }
+        static final Codec<Replacement> CODEC = PredicateCodecs.record(i -> i.group(
+                Codec.PASSTHROUGH.xmap(d -> d.convert(JsonOps.INSTANCE).getValue().getAsJsonObject(),
+                        json -> new Dynamic<>(JsonOps.INSTANCE, json)).fieldOf("target").forGetter(Replacement::target),
+                BlockStateData.CODEC.fieldOf("state").forGetter(Replacement::state)
+        ).apply(i, Replacement::new));
     }
-    record ScatteredOre(BlockPredicateData target, BlockStateData state, int size,
-                        float discardChanceOnAirExposure, Optional<BlockPredicateData> air) implements FeatureData {
-        public ScatteredOre {
-            Objects.requireNonNull(target, "target");
-            Objects.requireNonNull(state, "state");
-            Objects.requireNonNull(air, "air");
+
+    record Ore(List<Replacement> targets, int size, float discardChanceOnAirExposure, boolean scattered) implements FeatureData {
+        public Ore {
+            targets = List.copyOf(targets);
+            if (size < 0 || size > 64 || !(discardChanceOnAirExposure >= 0 && discardChanceOnAirExposure <= 1))
+                throw new IllegalArgumentException("Invalid ore parameters");
         }
+        static final Codec<Ore> CODEC = PredicateCodecs.record(i -> i.group(
+                Replacement.CODEC.listOf().fieldOf("targets").forGetter(Ore::targets),
+                Codec.intRange(0, 64).fieldOf("size").forGetter(Ore::size),
+                Codec.floatRange(0, 1).fieldOf("discard_chance_on_air_exposure").forGetter(Ore::discardChanceOnAirExposure),
+                Identifier.CODEC.fieldOf("type").forGetter(o -> Identifier.withDefaultNamespace(o.scattered ? "scattered_ore" : "ore"))
+        ).apply(i, (targets, size, chance, type) -> new Ore(targets, size, chance, type.getPath().equals("scattered_ore"))));
     }
     record Disk(BlockStateProviderData stateProvider, BlockPredicateData target,
                 int minRadius, int maxRadius, int halfHeight) implements FeatureData {
@@ -136,69 +155,89 @@ public sealed interface FeatureData {
             Objects.requireNonNull(vegetationFeature, "vegetationFeature");
         }
     }
-    record Template(Identifier template, Optional<Identifier> processors, String rotation) implements FeatureData {
+    record TemplateEntry(Identifier id, List<String> rotations) {
+        public static final List<String> ROTATIONS = List.of("none", "clockwise_90", "180", "counterclockwise_90");
+        public TemplateEntry {
+            rotations = List.copyOf(rotations);
+            if (rotations.isEmpty() || !ROTATIONS.containsAll(rotations)) throw new IllegalArgumentException("Invalid rotations");
+        }
+        static final Codec<TemplateEntry> CODEC = PredicateCodecs.record(i -> i.group(
+                Identifier.CODEC.fieldOf("id").forGetter(TemplateEntry::id),
+                Codec.STRING.listOf().optionalFieldOf("rotations", ROTATIONS).forGetter(TemplateEntry::rotations)
+        ).apply(i, TemplateEntry::new));
+    }
+
+    record WeightedTemplate(TemplateEntry data, int weight) {
+        public WeightedTemplate {
+            if (weight < 0) throw new IllegalArgumentException("Negative template weight");
+        }
+        static final Codec<WeightedTemplate> CODEC = PredicateCodecs.record(i -> i.group(
+                TemplateEntry.CODEC.fieldOf("data").forGetter(WeightedTemplate::data),
+                Codec.intRange(0, Integer.MAX_VALUE).fieldOf("weight").forGetter(WeightedTemplate::weight)
+        ).apply(i, WeightedTemplate::new));
+    }
+
+    record Template(List<WeightedTemplate> templates, Optional<Identifier> processors) implements FeatureData {
         public Template {
-            Objects.requireNonNull(template, "template");
-            Objects.requireNonNull(processors, "processors");
-            if (!Set.of("random", "none", "clockwise_90", "180", "counterclockwise_90").contains(rotation))
-                throw new IllegalArgumentException("Invalid template rotation " + rotation);
+            templates = List.copyOf(templates);
+            long total = templates.stream().mapToLong(WeightedTemplate::weight).sum();
+            if (total < 1 || total > Integer.MAX_VALUE) throw new IllegalArgumentException("Invalid total template weight");
         }
+        static final Codec<Template> CODEC = PredicateCodecs.record(i -> i.group(
+                component("template"),
+                WeightedTemplate.CODEC.listOf().fieldOf("templates").forGetter(Template::templates),
+                Identifier.CODEC.optionalFieldOf("processors").forGetter(Template::processors)
+        ).apply(i, (type, templates, processors) -> new Template(templates, processors)));
     }
-    record TreeDecorator(int x, int y, int z, BlockPredicateData predicate, BlockStateProviderData state) {
-        public TreeDecorator {
-            Objects.requireNonNull(predicate, "predicate");
-            Objects.requireNonNull(state, "state");
-        }
-    }
-    record Tree(int baseHeight, int heightRandA, int heightRandB, int foliageRadius, int foliageHeight,
-                BlockPredicateData ground, BlockPredicateData replaceable,
-                BlockStateProviderData trunkProvider, BlockStateProviderData foliageProvider,
-                Optional<BlockStateProviderData> roots, List<TreeDecorator> decorators) implements FeatureData {
-        public Tree {
-            Objects.requireNonNull(ground, "ground");
-            Objects.requireNonNull(replaceable, "replaceable");
-            Objects.requireNonNull(trunkProvider, "trunkProvider");
-            Objects.requireNonNull(foliageProvider, "foliageProvider");
-            Objects.requireNonNull(roots, "roots");
-            decorators = List.copyOf(decorators);
-        }
 
-        public static TreeBuilder builder(BlockStateProviderData trunk, BlockStateProviderData foliage,
-                                          BlockPredicateData ground, BlockPredicateData replaceable) {
-            return new TreeBuilder(trunk, foliage, ground, replaceable);
-        }
+    private static <T> RecordCodecBuilder<T, Identifier> component(String path) {
+        var id = Identifier.withDefaultNamespace(path);
+        return Identifier.CODEC.validate(value -> id.equals(value) ? DataResult.success(value)
+                : DataResult.error(() -> "Expected " + id)).fieldOf("type").forGetter(ignored -> id);
     }
-    final class TreeBuilder {
-        private final BlockStateProviderData trunk;
-        private final BlockStateProviderData foliage;
-        private final BlockPredicateData ground;
-        private final BlockPredicateData replaceable;
-        private int baseHeight = 4, heightRandA = 0, heightRandB = 0;
-        private int foliageRadius = 2, foliageHeight = 2;
-        private Optional<BlockStateProviderData> roots = Optional.empty();
-        private final List<TreeDecorator> decorators = new ArrayList<>();
 
-        private TreeBuilder(BlockStateProviderData trunk, BlockStateProviderData foliage,
-                            BlockPredicateData ground, BlockPredicateData replaceable) {
-            this.trunk = trunk;
-            this.foliage = foliage;
-            this.ground = ground;
-            this.replaceable = replaceable;
-        }
-        public TreeBuilder trunk(int baseHeight, int randA, int randB) {
-            this.baseHeight = baseHeight; this.heightRandA = randA; this.heightRandB = randB; return this;
-        }
-        public TreeBuilder foliage(int radius, int height) {
-            this.foliageRadius = radius; this.foliageHeight = height; return this;
-        }
-        public TreeBuilder roots(BlockStateProviderData roots) { this.roots = Optional.of(roots); return this; }
-        public TreeBuilder decorator(int x, int y, int z, BlockPredicateData predicate, BlockStateProviderData state) {
-            this.decorators.add(new TreeDecorator(x, y, z, predicate, state)); return this;
-        }
-        public Tree build() {
-            return new Tree(baseHeight, heightRandA, heightRandB, foliageRadius, foliageHeight,
-                    ground, replaceable, trunk, foliage, roots, decorators);
-        }
+    record StraightTrunk(int baseHeight, int heightRandA, int heightRandB) {
+        static final Codec<StraightTrunk> CODEC = PredicateCodecs.record(i -> i.group(
+                component("straight_trunk_placer"),
+                Codec.intRange(0, 32).fieldOf("base_height").forGetter(StraightTrunk::baseHeight),
+                Codec.intRange(0, 24).fieldOf("height_rand_a").forGetter(StraightTrunk::heightRandA),
+                Codec.intRange(0, 24).fieldOf("height_rand_b").forGetter(StraightTrunk::heightRandB)
+        ).apply(i, (type, base, a, b) -> new StraightTrunk(base, a, b)));
+    }
+
+    record BlobFoliage(int radius, int offset, int height) {
+        static final Codec<BlobFoliage> CODEC = PredicateCodecs.record(i -> i.group(
+                component("blob_foliage_placer"),
+                Codec.intRange(0, 16).fieldOf("radius").forGetter(BlobFoliage::radius),
+                Codec.intRange(0, 16).fieldOf("offset").forGetter(BlobFoliage::offset),
+                Codec.intRange(0, 16).fieldOf("height").forGetter(BlobFoliage::height)
+        ).apply(i, (type, radius, offset, height) -> new BlobFoliage(radius, offset, height)));
+    }
+
+    record TwoLayers(int limit, int lowerSize, int upperSize) {
+        static final Codec<TwoLayers> CODEC = PredicateCodecs.record(i -> i.group(
+                component("two_layers_feature_size"),
+                Codec.intRange(0, 81).optionalFieldOf("limit", 1).forGetter(TwoLayers::limit),
+                Codec.intRange(0, 16).optionalFieldOf("lower_size", 0).forGetter(TwoLayers::lowerSize),
+                Codec.intRange(0, 16).optionalFieldOf("upper_size", 1).forGetter(TwoLayers::upperSize)
+        ).apply(i, (type, limit, lower, upper) -> new TwoLayers(limit, lower, upper)));
+    }
+
+    record Tree(BlockStateProviderData trunkProvider, StraightTrunk trunkPlacer,
+                BlockStateProviderData foliageProvider, BlobFoliage foliagePlacer,
+                TwoLayers minimumSize, boolean ignoreVines, BlockStateProviderData belowTrunkProvider) implements FeatureData {
+        static final Codec<Tree> CODEC = PredicateCodecs.record(i -> i.group(
+                component("tree"),
+                BlockStateProviderData.CODEC.fieldOf("trunk_provider").forGetter(Tree::trunkProvider),
+                StraightTrunk.CODEC.fieldOf("trunk_placer").forGetter(Tree::trunkPlacer),
+                BlockStateProviderData.CODEC.fieldOf("foliage_provider").forGetter(Tree::foliageProvider),
+                BlobFoliage.CODEC.fieldOf("foliage_placer").forGetter(Tree::foliagePlacer),
+                TwoLayers.CODEC.fieldOf("minimum_size").forGetter(Tree::minimumSize),
+                Codec.PASSTHROUGH.listOf().validate(list -> list.isEmpty() ? DataResult.success(list)
+                        : DataResult.error(() -> "Unsupported tree decorators")).fieldOf("decorators").forGetter(t -> List.of()),
+                Codec.BOOL.optionalFieldOf("ignore_vines", false).forGetter(Tree::ignoreVines),
+                BlockStateProviderData.CODEC.fieldOf("below_trunk_provider").forGetter(Tree::belowTrunkProvider)
+        ).apply(i, (type, trunk, tp, foliage, fp, size, decorators, vines, below) -> new Tree(trunk, tp, foliage, fp, size, vines, below)));
     }
     record Custom(Identifier type, JsonObject raw) implements FeatureData {
         public Custom {
@@ -238,12 +277,7 @@ public sealed interface FeatureData {
                 case "minecraft:no_op" -> new NoOp();
                 case "minecraft:simple_block" -> new SimpleBlock(provider(o.get("state")));
                 case "minecraft:replace_single_block" -> new ReplaceSingleBlock(pred(o.get("target")), provider(o.get("state")));
-                case "minecraft:ore" -> new Ore(pred(o.get("target")), state(o.get("state")), integer(o, "size"),
-                        o.has("discard_chance_on_air_exposure") ? value(o, "discard_chance_on_air_exposure") : 0f,
-                        pred(o.get("air")));
-                case "minecraft:scattered_ore" -> new ScatteredOre(pred(o.get("target")), state(o.get("state")), integer(o, "size"),
-                        o.has("discard_chance_on_air_exposure") ? value(o, "discard_chance_on_air_exposure") : 0f,
-                        o.has("air") ? Optional.of(pred(o.get("air"))) : Optional.empty());
+                case "minecraft:ore", "minecraft:scattered_ore" -> Ore.CODEC.parse(JsonOps.INSTANCE, o).getOrThrow();
                 case "minecraft:disk" -> {
                     var rad = o.get("radius");
                     int minR, maxR;
@@ -287,57 +321,13 @@ public sealed interface FeatureData {
                         pred(o.get("valid_blocks")));
                 case "minecraft:lake" -> new Lake(provider(o.get("fluid")),
                         o.has("barrier") ? Optional.of(provider(o.get("barrier"))) : Optional.empty());
-                case "minecraft:template" -> new Template(
-                        Identifier.parse(string(o.get("template"), "template")),
-                        o.has("processors") ? Optional.of(Identifier.parse(string(o.get("processors"), "processors"))) : Optional.empty(),
-                        o.has("rotation") ? string(o.get("rotation"), "rotation") : "random");
-                case "minecraft:tree" -> decodeTree(o);
+                case "minecraft:template" -> Template.CODEC.parse(JsonOps.INSTANCE, o).getOrThrow();
+                case "minecraft:tree" -> Tree.CODEC.parse(JsonOps.INSTANCE, o).getOrThrow();
                 default -> new Custom(id, o);
             });
         } catch (RuntimeException e) {
             return DataResult.error(e::getMessage);
         }
-    }
-
-    private static void checkType(JsonObject object, String expected) {
-        var type = Identifier.parse(string(object.get("type"), "type"));
-        if (!type.equals(Identifier.parse(expected))) throw new IllegalArgumentException("Unsupported tree component " + type);
-    }
-
-    private static Tree decodeTree(JsonObject o) {
-        int base, randA, randB = 0, radius, height = 2;
-        if (o.has("trunk_placer")) {
-            var tp = o.getAsJsonObject("trunk_placer");
-            checkType(tp, "minecraft:straight_trunk_placer");
-            base = integer(tp, "base_height");
-            randA = integer(tp, "height_rand_a");
-            randB = integer(tp, "height_rand_b");
-        } else {
-            base = integer(o, "min_height");
-            randA = integer(o, "extra_height");
-        }
-        if (o.has("foliage_placer")) {
-            var fp = o.getAsJsonObject("foliage_placer");
-            checkType(fp, "fish:rounded");
-            radius = integer(fp, "radius");
-            height = integer(fp, "height");
-        } else {
-            radius = integer(o, "radius");
-        }
-        var decorators = new ArrayList<TreeDecorator>();
-        if (o.has("decorators")) {
-            for (var el : o.getAsJsonArray("decorators")) {
-                var d = el.getAsJsonObject();
-                checkType(d, "fish:offset_block");
-                decorators.add(new TreeDecorator(integer(d, "x"), integer(d, "y"), integer(d, "z"),
-                        pred(d.get("predicate")), provider(d.get("state"))));
-            }
-        }
-        return new Tree(base, randA, randB, radius, height, pred(o.get("ground")), pred(o.get("replaceable")),
-                provider(o.get(o.has("trunk_provider") ? "trunk_provider" : "trunk")),
-                provider(o.get(o.has("foliage_provider") ? "foliage_provider" : "foliage")),
-                o.has("roots") ? Optional.of(provider(o.get("roots"))) : Optional.empty(),
-                decorators);
     }
 
     private static BlockStateData state(JsonElement el) {
@@ -369,25 +359,7 @@ public sealed interface FeatureData {
                     o.add("state", r.state.toJson());
                     yield o;
                 }
-                case Ore ore -> {
-                    var o = typed("minecraft:ore");
-                    o.add("target", ore.target.toJson());
-                    o.add("state", ore.state.toJson());
-                    o.addProperty("size", ore.size);
-                    if (ore.discardChanceOnAirExposure != 0f)
-                        o.addProperty("discard_chance_on_air_exposure", ore.discardChanceOnAirExposure);
-                    o.add("air", ore.air.toJson());
-                    yield o;
-                }
-                case ScatteredOre ore -> {
-                    var o = typed("minecraft:scattered_ore");
-                    o.add("target", ore.target.toJson());
-                    o.add("state", ore.state.toJson());
-                    o.addProperty("size", ore.size);
-                    o.addProperty("discard_chance_on_air_exposure", ore.discardChanceOnAirExposure);
-                    ore.air.ifPresent(a -> o.add("air", a.toJson()));
-                    yield o;
-                }
+                case Ore ore -> Ore.CODEC.encodeStart(JsonOps.INSTANCE, ore).getOrThrow();
                 case Disk d -> {
                     var o = typed("minecraft:disk");
                     o.add("state_provider", d.stateProvider.toJson());
@@ -455,44 +427,8 @@ public sealed interface FeatureData {
                     l.barrier.ifPresent(b -> o.add("barrier", b.toJson()));
                     yield o;
                 }
-                case Template t -> {
-                    var o = typed("minecraft:template");
-                    o.addProperty("template", t.template.toString());
-                    t.processors.ifPresent(p -> o.addProperty("processors", p.toString()));
-                    o.addProperty("rotation", t.rotation);
-                    yield o;
-                }
-                case Tree t -> {
-                    var o = typed("minecraft:tree");
-                    var tp = typed("minecraft:straight_trunk_placer");
-                    tp.addProperty("base_height", t.baseHeight);
-                    tp.addProperty("height_rand_a", t.heightRandA);
-                    tp.addProperty("height_rand_b", t.heightRandB);
-                    o.add("trunk_placer", tp);
-                    var fp = typed("fish:rounded");
-                    fp.addProperty("radius", t.foliageRadius);
-                    fp.addProperty("height", t.foliageHeight);
-                    o.add("foliage_placer", fp);
-                    o.add("ground", t.ground.toJson());
-                    o.add("replaceable", t.replaceable.toJson());
-                    o.add("trunk_provider", t.trunkProvider.toJson());
-                    o.add("foliage_provider", t.foliageProvider.toJson());
-                    t.roots.ifPresent(r -> o.add("roots", r.toJson()));
-                    if (!t.decorators.isEmpty()) {
-                        var arr = new JsonArray();
-                        for (var d : t.decorators) {
-                            var deco = typed("fish:offset_block");
-                            deco.addProperty("x", d.x);
-                            deco.addProperty("y", d.y);
-                            deco.addProperty("z", d.z);
-                            deco.add("predicate", d.predicate.toJson());
-                            deco.add("state", d.state.toJson());
-                            arr.add(deco);
-                        }
-                        o.add("decorators", arr);
-                    }
-                    yield o;
-                }
+                case Template t -> Template.CODEC.encodeStart(JsonOps.INSTANCE, t).getOrThrow();
+                case Tree t -> Tree.CODEC.encodeStart(JsonOps.INSTANCE, t).getOrThrow();
             });
         } catch (RuntimeException e) {
             return DataResult.error(e::getMessage);
@@ -515,15 +451,6 @@ public sealed interface FeatureData {
     static ReplaceSingleBlock replaceSingleBlock(BlockPredicateData target, BlockStateProviderData state) {
         return new ReplaceSingleBlock(target, state);
     }
-    static Ore ore(BlockPredicateData target, BlockStateData state, int size, BlockPredicateData air) {
-        return new Ore(target, state, size, 0f, air);
-    }
-    static Ore ore(BlockPredicateData target, BlockStateData state, int size, float discardChance, BlockPredicateData air) {
-        return new Ore(target, state, size, discardChance, air);
-    }
-    static ScatteredOre scatteredOre(BlockPredicateData target, BlockStateData state, int size, float discardChance) {
-        return new ScatteredOre(target, state, size, discardChance, Optional.empty());
-    }
     static Disk disk(BlockStateProviderData provider, BlockPredicateData target, int radius, int halfHeight) {
         return new Disk(provider, target, radius, radius, halfHeight);
     }
@@ -541,9 +468,6 @@ public sealed interface FeatureData {
     }
     static Lake lake(BlockStateProviderData fluid, BlockStateProviderData barrier) {
         return new Lake(fluid, Optional.ofNullable(barrier));
-    }
-    static Template template(Identifier template, Identifier processors, String rotation) {
-        return new Template(template, Optional.ofNullable(processors), rotation);
     }
     static <T> Custom custom(Identifier type, Codec<T> codec, T value) {
         var json = codec.encodeStart(JsonOps.INSTANCE, value).getOrThrow(IllegalArgumentException::new).getAsJsonObject();

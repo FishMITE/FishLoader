@@ -14,6 +14,7 @@ import net.minecraft.world.item.enchantment.EnchantmentDefinition;
 import net.minecraft.world.InteractionHand;
 import net.neoforged.neoforge.common.*;
 import static net.neoforged.neoforge.common.ItemAbilities.*;
+import static net.minecraft.world.item.MiteItemAbilities.*;
 
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
@@ -58,11 +59,11 @@ public interface IItemExtension {
         return action == BOW_SHOOT && this instanceof ItemBow
                 || action == ARROW_AMMO && this instanceof ItemArrow
                 || action == FISHING_ROD_CAST && this instanceof ItemFishingRod
-                || action == AXE_DIG && this instanceof ItemAxe
-                || action == PICKAXE_DIG && this instanceof ItemPickaxe
-                || (action == SHOVEL_DIG || action == SHOVEL_DOUSE) && this instanceof ItemShovel
-                || action == HOE_DIG && (this instanceof ItemHoe || this instanceof ItemMattock)
-                || action == SWORD_DIG && this instanceof ItemSword;
+                || DEFAULT_AXE_ACTIONS.contains(action) && this instanceof ItemAxe
+                || DEFAULT_PICKAXE_ACTIONS.contains(action) && this instanceof ItemPickaxe
+                || DEFAULT_SHOVEL_ACTIONS.contains(action) && this instanceof ItemShovel
+                || DEFAULT_HOE_ACTIONS.contains(action) && (this instanceof ItemHoe || this instanceof ItemMattock)
+                || DEFAULT_SWORD_ACTIONS.contains(action) && this instanceof ItemSword;
     }
 
     default ToolUseResult useOn(ToolUseContext context) {

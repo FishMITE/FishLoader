@@ -30,7 +30,7 @@ public final class TimeCommand {
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         var root = Commands.literal("time")
-                .requires(Commands.hasPermission(Commands.LEVEL_DEV));
+                .requires(Commands.hasPermission(Commands.LEVEL_OWNERS));
         buildClockSubcommands(root, false);
         var ofClock = Commands.argument("clock", ResourceKeyArgument.key(Registries.WORLD_CLOCK));
         buildClockSubcommands(ofClock, true);

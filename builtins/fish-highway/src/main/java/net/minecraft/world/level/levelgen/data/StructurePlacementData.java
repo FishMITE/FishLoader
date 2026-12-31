@@ -21,9 +21,6 @@ public sealed interface StructurePlacementData {
 
     Optional<ExclusionZone> exclusionZone();
 
-    record Origin(Optional<ExclusionZone> exclusionZone) implements StructurePlacementData {
-        public Origin { Objects.requireNonNull(exclusionZone, "exclusionZone"); }
-    }
     record DimensionOrigin(Optional<ExclusionZone> exclusionZone) implements StructurePlacementData {
         public DimensionOrigin { Objects.requireNonNull(exclusionZone, "exclusionZone"); }
     }
@@ -52,7 +49,6 @@ public sealed interface StructurePlacementData {
     default StructurePlacementData excluding(Identifier otherSet, int chunkCount) {
         var ex = Optional.of(new ExclusionZone(otherSet, chunkCount));
         return switch (this) {
-            case Origin ignored -> new Origin(ex);
             case DimensionOrigin ignored -> new DimensionOrigin(ex);
             case RandomSpread r -> new RandomSpread(r.spacing, r.separation, r.salt, r.spreadType, ex);
             case ConcentricRings c -> new ConcentricRings(c.distance, c.spread, c.count, ex);
@@ -75,7 +71,6 @@ public sealed interface StructurePlacementData {
                         exo.get("chunk_count").getAsInt()));
             }
             return DataResult.success(switch (id.toString()) {
-                case "minecraft:origin" -> new Origin(ex);
                 case "minecraft:dimension_origin" -> new DimensionOrigin(ex);
                 case "minecraft:random_spread" -> new RandomSpread(
                         o.get("spacing").getAsInt(), o.get("separation").getAsInt(), o.get("salt").getAsInt(),
@@ -92,7 +87,6 @@ public sealed interface StructurePlacementData {
     private static DataResult<JsonObject> encode(StructurePlacementData value) {
         try {
             var o = switch (value) {
-                case Origin ignored -> typed("minecraft:origin");
                 case DimensionOrigin ignored -> typed("minecraft:dimension_origin");
                 case RandomSpread r -> {
                     var obj = typed("minecraft:random_spread");
@@ -133,7 +127,6 @@ public sealed interface StructurePlacementData {
         return CODEC.encodeStart(JsonOps.INSTANCE, this).getOrThrow(IllegalArgumentException::new);
     }
 
-    static Origin origin() { return new Origin(Optional.empty()); }
     static DimensionOrigin dimensionOrigin() { return new DimensionOrigin(Optional.empty()); }
     static RandomSpread randomSpread(int spacing, int separation, int salt) {
         return new RandomSpread(spacing, separation, salt, "linear", Optional.empty());

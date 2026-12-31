@@ -8,16 +8,7 @@ import net.minecraft.ServerPlayer;
 import net.minecraft.server.MinecraftServer;
 import net.neoforged.neoforge.common.util.FakePlayer;
 
-/**
- * Resolves MITE 3-tier permissions:
- * <ul>
- *   <li>Integrated server in dev mode: all players and console receive {@link PermissionLevel#DEV}.</li>
- *   <li>Dedicated server in dev mode: only console/RCON and OP players receive {@link PermissionLevel#DEV}.</li>
- *   <li>Non-dev mode: console/RCON, OP players, and integrated host receive {@link PermissionLevel#SERVER};
- *       regular players receive {@link PermissionLevel#EVERYONE}.</li>
- *   <li>{@link PermissionLevel#DEV} grants every permission including all atoms and commands.</li>
- * </ul>
- */
+/** R196 operators resolve to admins. Development and explicit overrides retain owner command access. */
 public final class PermissionResolver {
     private PermissionResolver() {}
 
@@ -40,27 +31,27 @@ public final class PermissionResolver {
             boolean devMode
     ) {
         if (permissionOverride) {
-            return PermissionLevel.DEV;
+            return PermissionLevel.OWNERS;
         }
         if (isFakePlayer) {
-            return PermissionLevel.EVERYONE;
+            return PermissionLevel.ALL;
         }
         if (isConsole) {
-            return devMode ? PermissionLevel.DEV : PermissionLevel.SERVER;
+            return devMode ? PermissionLevel.OWNERS : PermissionLevel.ADMINS;
         }
         if (isPlayer) {
             if (!dedicatedServer) {
                 if (devMode) {
-                    return PermissionLevel.DEV;
+                    return PermissionLevel.OWNERS;
                 }
-                return (isLocalHost || isOpped) ? PermissionLevel.SERVER : PermissionLevel.EVERYONE;
+                return (isLocalHost || isOpped) ? PermissionLevel.ADMINS : PermissionLevel.ALL;
             }
             if (isOpped) {
-                return devMode ? PermissionLevel.DEV : PermissionLevel.SERVER;
+                return devMode ? PermissionLevel.OWNERS : PermissionLevel.ADMINS;
             }
-            return PermissionLevel.EVERYONE;
+            return PermissionLevel.ALL;
         }
-        return PermissionLevel.EVERYONE;
+        return PermissionLevel.ALL;
     }
 
     public static PermissionLevel resolveLevel(
@@ -70,10 +61,10 @@ public final class PermissionResolver {
             boolean devMode
     ) {
         if (permissionOverride) {
-            return PermissionLevel.DEV;
+            return PermissionLevel.OWNERS;
         }
         if (sender == null || sender instanceof FakePlayer) {
-            return PermissionLevel.EVERYONE;
+            return PermissionLevel.ALL;
         }
         if (sender instanceof ServerPlayer player) {
             MinecraftServer srv = server != null ? server : player.mcServer;
@@ -88,10 +79,9 @@ public final class PermissionResolver {
         if (sender instanceof MinecraftServer || sender instanceof RConConsoleSource) {
             return resolveLevel(dedicated, true, false, false, false, false, false, devMode);
         }
-        if (sender.canCommandSenderUseCommand(2, "")) {
-            return devMode ? PermissionLevel.DEV : PermissionLevel.SERVER;
-        }
-        return PermissionLevel.EVERYONE;
+        for (int level = 4; level > 0; level--)
+            if (sender.canCommandSenderUseCommand(level, "")) return PermissionLevel.byId(level);
+        return PermissionLevel.ALL;
     }
 
     public static PermissionSet resolve(
@@ -113,6 +103,6 @@ public final class PermissionResolver {
         PermissionSet permissions = player instanceof PermissionSetSupplier supplier
                 ? supplier.permissions()
                 : resolve(player);
-        return permissions.hasPermission(Permissions.DEV);
+        return permissions.hasPermission(Permissions.COMMANDS_OWNER);
     }
 }

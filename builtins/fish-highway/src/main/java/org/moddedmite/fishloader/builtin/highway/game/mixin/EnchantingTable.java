@@ -16,11 +16,14 @@ public abstract class EnchantingTable {
             target="Lnet/minecraft/EnchantmentHelper;buildEnchantmentList(Ljava/util/Random;Lnet/minecraft/ItemStack;I)Ljava/util/List;"))
     private java.util.List<?> fish$roll(java.util.Random random, ItemStack item, int level) {
         var menu = (ContainerEnchantment)(Object)this;
-        var result = fish$selection != null ? null : net.minecraft.world.item.enchantment.EnchantmentHelper.rollTable(
-                net.minecraft.world.item.enchantment.EnchantmentHelper.registries(), item, level, random);
-        if (result == null) {
-            var choices = fish$selection != null ? fish$selection : EnchantmentHelper.buildEnchantmentList(random,item,level);
-            if (choices == null || choices.isEmpty()) return null;
+        ItemStack result;
+        if (fish$selection == null) {
+            result = net.minecraft.world.item.enchantment.EnchantmentHelper.rollTable(
+                    net.minecraft.world.item.enchantment.EnchantmentHelper.registries(), item, level, random);
+            if (result == null) return null;
+        } else {
+            var choices = fish$selection;
+            if (choices.isEmpty()) return null;
             if (item.getItem() == Item.book) return choices;
             result = item.copy();
             for (Object choice : choices) {

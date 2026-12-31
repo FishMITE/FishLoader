@@ -3,9 +3,11 @@ package net.minecraft.server.permissions;
 import java.util.Objects;
 
 public final class LevelBasedPermissionSet implements PermissionSet {
-    public static final LevelBasedPermissionSet EVERYONE = new LevelBasedPermissionSet(PermissionLevel.EVERYONE);
-    public static final LevelBasedPermissionSet SERVER = new LevelBasedPermissionSet(PermissionLevel.SERVER);
-    public static final LevelBasedPermissionSet DEV = new LevelBasedPermissionSet(PermissionLevel.DEV);
+    public static final LevelBasedPermissionSet ALL = new LevelBasedPermissionSet(PermissionLevel.ALL);
+    public static final LevelBasedPermissionSet MODERATOR = new LevelBasedPermissionSet(PermissionLevel.MODERATORS);
+    public static final LevelBasedPermissionSet GAMEMASTER = new LevelBasedPermissionSet(PermissionLevel.GAMEMASTERS);
+    public static final LevelBasedPermissionSet ADMIN = new LevelBasedPermissionSet(PermissionLevel.ADMINS);
+    public static final LevelBasedPermissionSet OWNER = new LevelBasedPermissionSet(PermissionLevel.OWNERS);
 
     private final PermissionLevel level;
 
@@ -19,21 +21,21 @@ public final class LevelBasedPermissionSet implements PermissionSet {
 
     public static LevelBasedPermissionSet forLevel(PermissionLevel level) {
         return switch (Objects.requireNonNull(level, "level")) {
-            case EVERYONE -> EVERYONE;
-            case SERVER -> SERVER;
-            case DEV -> DEV;
+            case ALL -> ALL;
+            case MODERATORS -> MODERATOR;
+            case GAMEMASTERS -> GAMEMASTER;
+            case ADMINS -> ADMIN;
+            case OWNERS -> OWNER;
         };
     }
 
     @Override
     public boolean hasPermission(Permission permission) {
-        if (this.level == PermissionLevel.DEV) {
-            return true;
-        }
         if (permission instanceof Permission.HasCommandLevel(PermissionLevel required)) {
             return this.level.isEqualOrHigherThan(required);
         }
-        return false;
+        return Permissions.COMMANDS_ENTITY_SELECTORS.equals(permission)
+                && level.isEqualOrHigherThan(PermissionLevel.GAMEMASTERS);
     }
 
     @Override

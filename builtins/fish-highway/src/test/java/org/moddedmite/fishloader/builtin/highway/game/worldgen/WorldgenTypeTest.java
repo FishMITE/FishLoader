@@ -66,7 +66,7 @@ class WorldgenTypeTest {
     record Origin() implements WorldgenTypes.Placement {
         static final MapCodec<Origin> CODEC = MapCodec.unit(new Origin());
         public MapCodec<Origin> codec() { return CODEC; }
-        public StructurePlacement compile(long seed) { return StructurePlacement.origin(); }
+        public StructurePlacement compile(long seed) { return StructurePlacement.dimensionOrigin(); }
     }
     record Flat(int y) implements WorldgenTypes.Generator<String> {
         static final MapCodec<Flat> CODEC = Codec.intRange(0,31).fieldOf("y").xmap(Flat::new,Flat::y);
@@ -113,7 +113,7 @@ class WorldgenTypeTest {
                  "biome_source":{"type":"test:demo","biome":"the_end"}}}
                 """);
         resources.put("test/dimension/other","""
-                {"type":"test:demo","structure_sets":["test:demo"],"generator":{"type":"minecraft:noise",
+                {"type":"test:demo","generator":{"type":"minecraft:noise",
                  "settings":"test:demo","biome_source":{"type":"fixed","biome":"the_end"}}}
                 """);
         resources.put("test/worldgen/noise_settings/demo","""
@@ -166,7 +166,7 @@ class WorldgenTypeTest {
             for (var bad : List.of(
                     resources.get("test/dimension/demo").replace("\"y\":5","\"y\":-1"),
                     resources.get("test/dimension/demo").replace("\"type\":\"test:demo\",\"config\"","\"type\":\"test:missing\",\"config\""),
-                    resources.get("test/dimension/other").replace("[\"test:demo\"]","[\"test:missing\"]"))) {
+                    resources.get("test/dimension/other").replace("\"settings\":\"test:demo\"","\"settings\":\"test:missing\""))) {
                 f.put("test/dimension/demo",bad);
                 assertThrows(IllegalArgumentException.class,() -> session.load(f.packs(),l -> {}));
                 assertSame(loaded,session.current());
@@ -186,14 +186,13 @@ class WorldgenTypeTest {
         var f = new BiomeSourceBindingTest();
         f.data = data;
         f.prepare(-64,128,-32,32,true);
+        java.nio.file.Files.delete(data.resolve("test/worldgen/noise_settings/demo.json"));
         var flat = """
-                {"type":"test:demo","generator":{"type":"minecraft:flat","settings":"test:demo",
-                 "config":{"layers":[{"block":"rock","height":2},{"block":"water","height":1}]},
-                 "biome_source":{"type":"fixed","biome":"the_end"}}}
+                {"type":"test:demo","generator":{"type":"minecraft:flat","settings":{"layers":[{"block":"rock","height":2},{"block":"water","height":1}],"biome":"minecraft:the_end","structure_overrides":[]}}}
                 """;
         f.put("test/dimension/demo",flat);
         var saved = f.loader.capture(f.packs(),DIM);
-        f.put("test/dimension/demo",flat.replace(":2}",":32}"));
+        f.put("test/dimension/demo",flat.replace(":2}",":128}"));
         var invalid = f.loader.capture(f.packs(),DIM);
         assertThrows(IllegalArgumentException.class,() -> f.loader.restore(42,WorldgenRandom.Algorithm.LEGACY,invalid));
         var generator = f.loader.restore(42,WorldgenRandom.Algorithm.LEGACY,saved).createGenerator(DIM,STATES,PALETTE,-64);
@@ -201,9 +200,9 @@ class WorldgenTypeTest {
             public NBTTagCompound copy(NBTTagCompound tag) { throw new AssertionError(); }
             public Feature.Pos position(NBTTagCompound tag) { throw new AssertionError(); }
         });
-        assertEquals("air",proto.getBlockState(0,-33,0));
-        assertEquals("rock",proto.getBlockState(15,-31,15));
-        assertEquals("water",proto.getBlockState(7,-30,4));
-        assertEquals("air",proto.getBlockState(0,-29,0));
+        assertEquals("rock",proto.getBlockState(0,-64,0));
+        assertEquals("rock",proto.getBlockState(15,-63,15));
+        assertEquals("water",proto.getBlockState(7,-62,4));
+        assertEquals("air",proto.getBlockState(0,-61,0));
     }
 }

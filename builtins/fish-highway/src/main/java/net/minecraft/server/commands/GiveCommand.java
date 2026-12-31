@@ -19,7 +19,7 @@ public final class GiveCommand {
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("give")
-                .requires(Commands.hasPermission(Commands.LEVEL_DEV))
+                .requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
                 .then(Commands.argument("targets", EntityArgument.players())
                         .then(Commands.argument("item", ItemArgument.item())
                                 .executes(ctx -> giveItem(

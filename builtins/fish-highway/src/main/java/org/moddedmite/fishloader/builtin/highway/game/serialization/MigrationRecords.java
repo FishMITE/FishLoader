@@ -70,13 +70,20 @@ final class MigrationRecords {
             throw new RegistrySerializationException("Invalid carried block state");
         var selected = new java.util.HashSet<String>();
         for (var property : BlockItemState.properties(form.getBlock())) selected.add(property.getName());
+        boolean component = key.equals("minecraft:block_state");
+        if (component) {
+            var state = new NBTTagCompound();
+            state.setString("Name", BlockState.of(form.getBlock(), 0).identifier().toString());
+            state.setCompoundTag("Properties", record);
+            record = state;
+        }
         var old = StoredState.read(record);
         var next = plan.transform(old, selected);
         if (!next.equals(old)) changes++;
         var projection = new NBTTagCompound();
         projection.setCompoundTag(BlockItemState.TAG, next.write());
         BlockItemState.decode(BlockState.of(form.getBlock(), 0), projection);
-        container.setCompoundTag(key, next.write());
+        container.setCompoundTag(key, component ? next.write().getCompoundTag("Properties") : next.write());
     }
 
     void player(NBTTagCompound tag) {

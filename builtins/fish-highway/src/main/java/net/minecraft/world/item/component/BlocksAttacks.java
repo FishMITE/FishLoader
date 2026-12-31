@@ -1,48 +1,65 @@
 package net.minecraft.world.item.component;
 
 import com.mojang.serialization.Codec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.core.component.predicates.PredicateCodecs;
 import java.util.*;
+import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.core.registries.codec.RegistryCodecs;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.sounds.SoundEvent;
 
-public record BlocksAttacks(int delay, List<Reduction> damageReductions, Optional<HolderSet<DamageType>> bypassedBy, float wearThreshold, float wearBase, float wearFactor, String blockSound, int disableTicks, String disabledSound) {
-    public static final Codec<BlocksAttacks> CODEC = RecordCodecBuilder.create(i -> i.group(
-            Codec.intRange(0, 32767).optionalFieldOf("delay", 0).forGetter(BlocksAttacks::delay),
-            Reduction.CODEC.listOf(1, 64).fieldOf("damage_reductions").forGetter(BlocksAttacks::damageReductions),
+public record BlocksAttacks(float blockDelaySeconds, float disableCooldownScale, List<DamageReduction> damageReductions,
+        ItemDamageFunction itemDamage, Optional<HolderSet<DamageType>> bypassedBy,
+        Optional<Holder<SoundEvent>> blockSound, Optional<Holder<SoundEvent>> disableSound) {
+    public static final Codec<BlocksAttacks> CODEC = PredicateCodecs.record(i -> i.group(
+            Codec.floatRange(0, Float.MAX_VALUE).optionalFieldOf("block_delay_seconds", 0f).forGetter(BlocksAttacks::blockDelaySeconds),
+            Codec.floatRange(0, Float.MAX_VALUE).optionalFieldOf("disable_cooldown_scale", 1f).forGetter(BlocksAttacks::disableCooldownScale),
+            DamageReduction.CODEC.listOf(0, 64).optionalFieldOf("damage_reductions",
+                    List.of(new DamageReduction(90, Optional.empty(), 0, 1))).forGetter(BlocksAttacks::damageReductions),
+            ItemDamageFunction.CODEC.optionalFieldOf("item_damage", ItemDamageFunction.DEFAULT).forGetter(BlocksAttacks::itemDamage),
             RegistryCodecs.holderSet(Registries.DAMAGE_TYPE).optionalFieldOf("bypassed_by").forGetter(BlocksAttacks::bypassedBy),
-            Codec.floatRange(0, Float.MAX_VALUE).optionalFieldOf("wear_threshold", 1f).forGetter(BlocksAttacks::wearThreshold),
-            Codec.FLOAT.optionalFieldOf("wear_base", 0f).forGetter(BlocksAttacks::wearBase),
-            Codec.FLOAT.optionalFieldOf("wear_factor", 1f).forGetter(BlocksAttacks::wearFactor),
-            Codec.string(0, 256).optionalFieldOf("block_sound", "").forGetter(BlocksAttacks::blockSound),
-            Codec.intRange(0, 32767).optionalFieldOf("disable_ticks", 0).forGetter(BlocksAttacks::disableTicks),
-            Codec.string(0, 256).optionalFieldOf("disabled_sound", "").forGetter(BlocksAttacks::disabledSound)
+            SoundEvent.CODEC.optionalFieldOf("block_sound").forGetter(BlocksAttacks::blockSound),
+            SoundEvent.CODEC.optionalFieldOf("disabled_sound").forGetter(BlocksAttacks::disableSound)
     ).apply(i, BlocksAttacks::new));
 
     public BlocksAttacks {
         damageReductions = List.copyOf(damageReductions);
-        if (damageReductions.isEmpty() || damageReductions.size() > 64
-                || blockSound.length() > 256 || disabledSound.length() > 256 || delay < 0 || delay > 32767 || disableTicks < 0 || disableTicks > 32767
-                || wearThreshold < 0 || !Float.isFinite(wearThreshold)
-                || !Float.isFinite(wearBase) || !Float.isFinite(wearFactor)) throw new IllegalArgumentException("Invalid block parameters");
+        if (damageReductions.size() > 64 || !Float.isFinite(blockDelaySeconds) || blockDelaySeconds < 0
+                || !Float.isFinite(disableCooldownScale) || disableCooldownScale < 0)
+            throw new IllegalArgumentException("Invalid block parameters");
     }
-    public record Reduction(float horizontalBlockingAngle, Optional<HolderSet<DamageType>> types, float base, float factor) {
-        public static final Codec<Reduction> CODEC = RecordCodecBuilder.create(i -> i.group(
-                Codec.floatRange(0,180).optionalFieldOf("horizontal_blocking_angle", 90f).forGetter(Reduction::horizontalBlockingAngle),
-                RegistryCodecs.holderSet(Registries.DAMAGE_TYPE).optionalFieldOf("types").forGetter(Reduction::types),
-                Codec.FLOAT.optionalFieldOf("base", 0f).forGetter(Reduction::base),
-                Codec.FLOAT.optionalFieldOf("factor", 1f).forGetter(Reduction::factor)
-        ).apply(i, Reduction::new));
-        public Reduction {
+
+    public record ItemDamageFunction(float threshold, float base, float factor) {
+        public static final ItemDamageFunction DEFAULT = new ItemDamageFunction(1, 0, 1);
+        public static final Codec<ItemDamageFunction> CODEC = PredicateCodecs.record(i -> i.group(
+                Codec.floatRange(0, Float.MAX_VALUE).fieldOf("threshold").forGetter(ItemDamageFunction::threshold),
+                Codec.FLOAT.fieldOf("base").forGetter(ItemDamageFunction::base),
+                Codec.FLOAT.fieldOf("factor").forGetter(ItemDamageFunction::factor)
+        ).apply(i, ItemDamageFunction::new));
+
+        public ItemDamageFunction {
+            if (threshold < 0 || !Float.isFinite(threshold) || !Float.isFinite(base) || !Float.isFinite(factor))
+                throw new IllegalArgumentException("Invalid item damage");
+        }
+    }
+
+    public record DamageReduction(float horizontalBlockingAngle, Optional<HolderSet<DamageType>> type, float base, float factor) {
+        public static final Codec<DamageReduction> CODEC = PredicateCodecs.record(i -> i.group(
+                Codec.floatRange(0,180).optionalFieldOf("horizontal_blocking_angle", 90f).forGetter(DamageReduction::horizontalBlockingAngle),
+                RegistryCodecs.holderSet(Registries.DAMAGE_TYPE).optionalFieldOf("type").forGetter(DamageReduction::type),
+                Codec.FLOAT.fieldOf("base").forGetter(DamageReduction::base),
+                Codec.FLOAT.fieldOf("factor").forGetter(DamageReduction::factor)
+        ).apply(i, DamageReduction::new));
+        public DamageReduction {
             if (!(horizontalBlockingAngle >= 0 && horizontalBlockingAngle <= 180) || !Float.isFinite(base)
                     || !Float.isFinite(factor)) throw new IllegalArgumentException("Invalid damage reduction");
         }
     }
 
     public float blocked(net.minecraft.EntityPlayer player, net.minecraft.DamageSource source, float amount) {
-        if (player.getItemInUseDuration() < delay || bypassedBy.filter(set -> DamageResistant.matches(set, source)).isPresent()) return 0;
+        if (player.getItemInUseDuration() < Math.round(blockDelaySeconds * 20) || bypassedBy.filter(set -> DamageResistant.matches(set, source)).isPresent()) return 0;
         var attacker = source.getImmediateEntity();
         double angle = 180;
         if (attacker != null) {
@@ -53,12 +70,12 @@ public record BlocksAttacks(int delay, List<Reduction> damageReductions, Optiona
         }
         float total = 0;
         for (var rule : damageReductions) if (angle <= rule.horizontalBlockingAngle
-                && (rule.types.isEmpty() || DamageResistant.matches(rule.types.get(), source)))
+                && (rule.type.isEmpty() || DamageResistant.matches(rule.type.get(), source)))
             total += Math.max(0, rule.base + rule.factor * amount);
         return Math.min(total, amount);
     }
 
     public int wear(float blocked) {
-        return blocked < wearThreshold ? 0 : Math.max(0, (int)Math.floor(wearBase + blocked * wearFactor));
+        return blocked < itemDamage.threshold ? 0 : Math.max(0, (int)Math.floor(itemDamage.base + blocked * itemDamage.factor));
     }
 }

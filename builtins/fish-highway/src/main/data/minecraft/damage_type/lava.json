@@ -1,3 +1,7 @@
 {
-  "message_id": "lava"
+  "message_id": "lava",
+  "scaling": "when_caused_by_living_non_player",
+  "exhaustion": 0.1,
+  "effects": "burning",
+  "death_message_type": "default"
 }

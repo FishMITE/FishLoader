@@ -113,7 +113,7 @@ class BuiltinCommandsTest {
         }
 
         // Full builtin tree serializes and round-trips through gzip+chunked Packet250CustomPayload
-        ClientboundCommandsPacket opPacket = commands.suggestionBox().toPacket(suggestionContext(PermissionLevel.DEV));
+        ClientboundCommandsPacket opPacket = commands.suggestionBox().toPacket(suggestionContext(PermissionLevel.OWNERS));
         var frames = CommandPayloadCodec.encodeCommandTree(opPacket);
         var assembler = new CommandPayloadCodec.TreeAssembler();
         ClientboundCommandsPacket decoded = null;
@@ -136,7 +136,7 @@ class BuiltinCommandsTest {
         );
 
         // Non-OP player only receives /help
-        SuggestionBox playerBox = SuggestionBox.fromPacket(commands.suggestionBox().toPacket(suggestionContext(PermissionLevel.EVERYONE)));
+        SuggestionBox playerBox = SuggestionBox.fromPacket(commands.suggestionBox().toPacket(suggestionContext(PermissionLevel.ALL)));
         assertNotNull(playerBox.dispatcher().getRoot().getChild("help"));
         assertNull(playerBox.dispatcher().getRoot().getChild("give"));
         assertNull(playerBox.dispatcher().getRoot().getChild("tp"));
@@ -146,7 +146,7 @@ class BuiltinCommandsTest {
     @Test
     void builtinCommandsProvideModernSuggestionsAndHelpExecution() {
         Commands commands = new Commands(Commands.CommandSelection.ALL, CommandBuildContext.simple(HolderLookup.Provider.EMPTY));
-        SuggestionContext opCtx = suggestionContext(PermissionLevel.DEV, timeRegistries());
+        SuggestionContext opCtx = suggestionContext(PermissionLevel.OWNERS, timeRegistries());
 
         Suggestions timeSet = commands.suggestionBox().parse("time set ", opCtx).computeSuggestions().join();
         assertEquals(List.of("day", "demo:dusk", "midnight", "night", "noon"),
@@ -162,7 +162,7 @@ class BuiltinCommandsTest {
 
         // TimeArgument supports d/s/t suffixes in /time set and /time add
         var dispatcher = commands.getDispatcher();
-        var src = testSource(PermissionLevel.DEV, new ArrayList<>());
+        var src = testSource(PermissionLevel.OWNERS, new ArrayList<>());
         assertEquals(24000, net.minecraft.commands.arguments.TimeArgument.getTime(
                 dispatcher.parse("time set 1d", src).getContext().build("time set 1d"), "time"));
         assertEquals(400, net.minecraft.commands.arguments.TimeArgument.getTime(
@@ -192,24 +192,24 @@ class BuiltinCommandsTest {
 
         // /help works for both root and specific subcommand
         List<String> helpOut = new ArrayList<>();
-        OptionalInt rootHelp = commands.tryPerformPrefixedCommand(testSource(PermissionLevel.DEV, helpOut), "/help");
+        OptionalInt rootHelp = commands.tryPerformPrefixedCommand(testSource(PermissionLevel.OWNERS, helpOut), "/help");
         assertTrue(rootHelp.isPresent());
         assertTrue(rootHelp.getAsInt() >= 10);
         assertFalse(helpOut.isEmpty());
 
         List<String> timeHelpOut = new ArrayList<>();
-        OptionalInt timeHelp = commands.tryPerformPrefixedCommand(testSource(PermissionLevel.DEV, timeHelpOut), "/help time");
+        OptionalInt timeHelp = commands.tryPerformPrefixedCommand(testSource(PermissionLevel.OWNERS, timeHelpOut), "/help time");
         assertEquals(OptionalInt.of(7), timeHelp);
         assertTrue(timeHelpOut.stream().anyMatch(s -> s.contains("/time set")));
 
         // /? routes through Brigadier for both bare and subcommand queries
         List<String> aliasRootHelpOut = new ArrayList<>();
-        OptionalInt aliasRootHelp = commands.tryPerformPrefixedCommand(testSource(PermissionLevel.DEV, aliasRootHelpOut), "/?");
+        OptionalInt aliasRootHelp = commands.tryPerformPrefixedCommand(testSource(PermissionLevel.OWNERS, aliasRootHelpOut), "/?");
         assertEquals(rootHelp, aliasRootHelp);
         assertFalse(aliasRootHelpOut.isEmpty());
 
         List<String> aliasTimeHelpOut = new ArrayList<>();
-        OptionalInt aliasTimeHelp = commands.tryPerformPrefixedCommand(testSource(PermissionLevel.DEV, aliasTimeHelpOut), "/? time");
+        OptionalInt aliasTimeHelp = commands.tryPerformPrefixedCommand(testSource(PermissionLevel.OWNERS, aliasTimeHelpOut), "/? time");
         assertEquals(OptionalInt.of(7), aliasTimeHelp);
         assertTrue(aliasTimeHelpOut.stream().anyMatch(s -> s.contains("/time set")));
 

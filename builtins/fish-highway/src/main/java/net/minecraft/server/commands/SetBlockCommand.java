@@ -28,7 +28,7 @@ public final class SetBlockCommand {
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("setblock")
-                .requires(Commands.hasPermission(Commands.LEVEL_DEV))
+                .requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
                 .then(Commands.argument("pos", BlockPosArgument.blockPos())
                         .then(Commands.argument("block", BlockStateArgument.block())
                                 .executes(ctx -> setBlock(

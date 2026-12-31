@@ -158,7 +158,7 @@ public final class MiteRules {
         if (nutrients != null && nutrients.equals(defaults.get(NUTRITION))) nutrients = null;
         else if (nutrients == null && defaults.has(NUTRITION)) nutrients = new DataComponents.Nutrients(0,0,0,0,0);
         if (food != null || nutrients != null) base = new Food(
-                food == null ? base.nutrition() : food.nutrition(), food == null ? base.satiation() : food.satiation(),
+                food == null ? base.nutrition() : food.nutrition(), food == null ? base.satiation() : Math.max(0, Math.round(food.saturation())),
                 nutrients == null ? base.protein() : nutrients.protein(), nutrients == null ? base.fats() : nutrients.fats(),
                 nutrients == null ? base.phytonutrients() : nutrients.phytonutrients(),
                 nutrients == null ? base.sugar() : nutrients.sugar(), nutrients == null ? base.insulin() : nutrients.insulin());
@@ -178,7 +178,7 @@ public final class MiteRules {
         if ((fixed || nativeTicks != null) && ticks == null) return new Fuel(0, 0);
         if (!fixed && nativeTicks != null && nativeTicks.equals(ticks)) ticks = null;
         if (ticks == null && heat == null) return inherited == null ? null : new Fuel(inherited.burnTime(), inherited.heatLevel());
-        int duration = ticks != null ? ticks : inherited != null ? inherited.burnTime() : stack.getItem().getBurnTime(stack);
+        int duration = ticks != null ? ticks.resolvedBurnTime() : inherited != null ? inherited.burnTime() : stack.getItem().getBurnTime(stack);
         int temperature = heat != null ? heat : inherited != null ? inherited.heatLevel() : stack.getItem().getHeatLevel(stack);
         if (heat == null && temperature <= 0 && duration > 0) temperature = 1;
         return duration <= 0 || temperature <= 0 ? new Fuel(0, 0) : new Fuel(duration, temperature);

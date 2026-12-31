@@ -6,7 +6,6 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
 import net.minecraft.Item;
 import net.minecraft.ItemStack;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.storage.loot.*;
@@ -59,13 +58,9 @@ public final class SetEnchantmentsFunction extends LootItemConditionalFunction {
                 var id = entry.getKey();
                 int level = entry.getValue().getInt(context);
                 var current = EnchantmentHelper.getDataEnchantments(stack, stored);
-                int next = (int) Math.clamp((add ? (long) current.level(id) : 0L) + level, 0, Short.MAX_VALUE);
+                int next = (int) Math.clamp((add ? (long) current.level(id) : 0L) + level, 0, 255);
                 if (next == current.level(id)) continue;
-                if (next > 0 && BuiltInRegistries.ENCHANTMENT.getValue(id) != null) {
-                    next = ((net.neoforged.neoforge.common.extensions.IItemExtension) stack.getItem())
-                            .applyEnchantments(stack, BuiltInRegistries.ENCHANTMENT.getValue(id), next);
-                    if (next <= 0) continue;
-                } else if (next > current.level(id)) {
+                if (next > current.level(id)) {
                     EnchantmentHelper.apply(context.getResolver(), stack, id, next);
                     continue;
                 }

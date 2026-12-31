@@ -23,7 +23,7 @@ public final class DamageSources {
     private static final class Environment extends DamageSource implements Typed {
         private final Holder.Reference<DamageType> type;
         Environment(Holder.Reference<DamageType> type) {
-            super(type.value().messageId());
+            super(type.value().msgId());
             this.type = type;
         }
         public ResourceKey<DamageType> key() { return type.unwrapKey().orElseThrow(); }
@@ -32,7 +32,7 @@ public final class DamageSources {
     private static final class Attack extends EntityDamageSource implements Typed {
         private final Holder.Reference<DamageType> type;
         Attack(Holder.Reference<DamageType> type, Entity direct, Entity owner) {
-            super(type.value().messageId(), direct, owner);
+            super(type.value().msgId(), direct, owner);
             this.type = type;
         }
         public ResourceKey<DamageType> key() { return type.unwrapKey().orElseThrow(); }

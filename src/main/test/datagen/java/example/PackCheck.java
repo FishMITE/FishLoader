@@ -148,7 +148,7 @@ final class PackCheck {
         int hash = 1;
         for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++)
             for (int y = 0; y < 16; y++) hash = 31*hash + region.get(x,y,z).hashCode();
-        if (hash != -314066336) throw new AssertionError("Unexpected seed 123 chunk hash " + hash);
+        if (hash != -73122192) throw new AssertionError("Unexpected seed 123 chunk hash " + hash);
         System.out.println("Worldgen pack chunk verified " + hash);
     }
 }

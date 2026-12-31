@@ -112,7 +112,7 @@ public final class EventProbe {
     static void afterReload(net.neoforged.neoforge.event.TagsUpdatedEvent.ServerDataLoad event) {
         if (System.getProperty("probe.packRoot") == null || event.getServerResources() == null) return;
         var resources = net.minecraft.server.ReloadableServerResources.current();
-        var treasure = BuiltInRegistries.ENCHANTMENT.getValueOrThrow(Identifier.parse("example:treasure"));
+        var treasure = BuiltInRegistries.NATIVE_ENCHANTMENT.getValueOrThrow(Identifier.parse("example:treasure"));
         var rod = new net.minecraft.ItemStack(BuiltInRegistries.ITEM.getValueOrThrow(Identifier.parse("example:river_rod")));
         verifyArchery();
         rod.addEnchantment(treasure,1);
@@ -120,14 +120,14 @@ public final class EventProbe {
         var bus = net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
         var drops = new java.util.ArrayList<net.minecraft.ItemStack>();
         bus.post(new net.neoforged.neoforge.event.entity.player.ItemFishedEvent(null,null,rod,drops,1,1));
-        if (drops.size() != 1 || rod.getAllEnchantments(BuiltInRegistries.ENCHANTMENT).getLevel(BuiltInRegistries.ENCHANTMENT.wrapAsHolder(treasure)) != 1) throw new AssertionError("Treasure");
+        if (drops.size() != 1 || rod.getAllEnchantments(BuiltInRegistries.NATIVE_ENCHANTMENT).getLevel(BuiltInRegistries.NATIVE_ENCHANTMENT.wrapAsHolder(treasure)) != 1) throw new AssertionError("Treasure");
         var input = new net.minecraft.world.item.crafting.BrewingRecipe.Input(new net.minecraft.ItemStack(Item.potion,1,0),drops.getFirst());
         var brew = resources.getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.BrewingRecipe.TYPE,input,null)
                 .orElseThrow().value();
         var repair = bus.post(new net.neoforged.neoforge.event.AnvilUpdateEvent(null,rod.copy(),brew.assemble(input),
                 "",null,null,0,null));
         if (repair.getOutput() == null || repair.getOutput().getItemDamage() != 0 || rod.getItemDamage() != 1
-                || repair.getOutput().getEnchantmentLevel(BuiltInRegistries.ENCHANTMENT.wrapAsHolder(treasure)) != 1 || repair.getMaterialCost() != 1
+                || repair.getOutput().getEnchantmentLevel(BuiltInRegistries.NATIVE_ENCHANTMENT.wrapAsHolder(treasure)) != 1 || repair.getMaterialCost() != 1
                 || repair.getRemainder().getItem() != Item.glassBottle) throw new AssertionError("Rod repair");
         var tanks=new FluidStacksResourceHandler(1,1000);
         var cells=new ItemStacksResourceHandler(1);
@@ -524,8 +524,7 @@ public final class EventProbe {
                 || drops.isPresent() != peer || peer && drops.get().getFirst().getItem() !=
                 BuiltInRegistries.ITEM.getValueOrThrow(Identifier.parse("event_peer:token")))
             throw new AssertionError("Optional data mismatch for event_peer=" + peer);
-        var match = DataComponentMatchers.builder().partial(MINIMUM_SIZE, new MinimumSize(2))
-                .any(net.minecraft.core.component.DataComponents.MAX_STACK_SIZE).build();
+        var match = DataComponentMatchers.builder().partial(MINIMUM_SIZE, new MinimumSize(2)).build();
         var codec = DataComponentMatchers.CODEC.codec();
         var decoded = codec.parse(JsonOps.INSTANCE, codec.encodeStart(JsonOps.INSTANCE, match).getOrThrow()).getOrThrow();
         if (!decoded.test(new net.minecraft.ItemStack(net.minecraft.Item.stick))
@@ -536,10 +535,10 @@ public final class EventProbe {
         var expected = new java.util.TreeSet<String>();
         for (var key : java.util.List.of(MAGIC, Registries.MATERIAL, Registries.DATA_COMPONENT_TYPE, Registries.DATA_COMPONENT_PREDICATE_TYPE, Registries.FLUID,
                 Registries.BLOCK, Registries.ITEM, Registries.ENTITY_TYPE, Registries.BLOCK_ENTITY_TYPE,
-                Registries.POTION, Registries.ENCHANTMENT, Registries.CURSE, Registries.ENCHANTMENT_EFFECT_COMPONENT_TYPE,
+                Registries.MOB_EFFECT, Registries.POTION, Registries.NATIVE_ENCHANTMENT, Registries.CURSE, Registries.ENCHANTMENT_EFFECT_COMPONENT_TYPE,
                 Registries.ENCHANTMENT_LEVEL_BASED_VALUE_TYPE, Registries.ENCHANTMENT_VALUE_EFFECT_TYPE,
                 Registries.ENCHANTMENT_ENTITY_EFFECT_TYPE, Registries.ENCHANTMENT_LOCATION_BASED_EFFECT_TYPE,
-                Registries.ENCHANTMENT_CONDITION_TYPE, Registries.ENCHANTMENT_PROVIDER_TYPE, Registries.CREATIVE_MODE_TAB,
+                Registries.ENCHANTMENT_PROVIDER_TYPE, Registries.CREATIVE_MODE_TAB,
                 Registries.COMMAND_ARGUMENT_TYPE, Registries.COMMAND_SUGGESTION_TYPE,
                 Registries.PERMISSION_TYPE, Registries.PERMISSION_CHECK_TYPE,
                 Registries.MENU, Registries.PARTICLE_TYPE, Registries.MEMORY_MODULE_TYPE, Registries.SENSOR_TYPE,
@@ -751,7 +750,7 @@ public final class EventProbe {
         inventory.mainInventory[0] = bow;
         inventory.mainInventory[1] = new net.minecraft.ItemStack(reed);
         inventory.mainInventory[2] = new net.minecraft.ItemStack(arrow);
-        if (!bow.canPerformAction(net.neoforged.neoforge.common.ItemAbilities.BOW_SHOOT)
+        if (!bow.canPerformAction(net.minecraft.world.item.MiteItemAbilities.BOW_SHOOT)
                 || inventory.getReadiedArrow() != Item.arrowIron || !inventory.consumeArrow()
                 || inventory.getReadiedArrow() != arrow || !inventory.consumeArrow()
                 || inventory.getReadiedArrow() != null || inventory.consumeArrow())

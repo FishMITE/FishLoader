@@ -1,5 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.network;
 
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.network.Filterable;
 import java.util.*;
 import net.minecraft.*;
 import net.minecraft.network.codec.StreamCodec;
@@ -19,8 +21,8 @@ public record BookEdit(int slot, int offset, List<String> pages, boolean last, S
         pages = List.copyOf(pages);
         if (slot < 0 || slot >= 9 || offset < 0 || offset % PART != 0 || offset + pages.size() > 100
                 || pages.isEmpty() || pages.size() > PART || !last && (pages.size() != PART || offset + PART >= 100)
-                || pages.stream().anyMatch(page -> page.length() > 256)
-                || title != null && (!last || title.isBlank() || title.length() > 16))
+                || pages.stream().anyMatch(page -> page.length() > 1024)
+                || title != null && (!last || title.isBlank() || title.length() > 32))
             throw new IllegalArgumentException("Invalid book edit");
     }
 
@@ -85,11 +87,11 @@ public record BookEdit(int slot, int offset, List<String> pages, boolean last, S
 
     public static ItemStack edited(ItemStack held, String author, List<String> pages, String title) {
         var result = held.copy();
-        if (title == null) result.set(WRITABLE_BOOK_CONTENT, new WritableBookContent(pages));
+        if (title == null) result.set(WRITABLE_BOOK_CONTENT, new WritableBookContent(pages.stream().map(Filterable::passThrough).toList()));
         else {
             result = new ItemStack(Item.writtenBook);
             result.applyComponents(held.getComponentsPatch().without(WRITABLE_BOOK_CONTENT).without(WRITTEN_BOOK_CONTENT));
-            result.set(WRITTEN_BOOK_CONTENT, new WrittenBookContent(title, author, 0, pages, false));
+            result.set(WRITTEN_BOOK_CONTENT, new WrittenBookContent(Filterable.passThrough(title), author, 0, pages.stream().map(Component::literal).map(Filterable::passThrough).toList(), false));
         }
         // Validate the complete outgoing patch, including server-only edits made while the GUI was open.
         Packet.getPacketSizeOfItemStack(result);
