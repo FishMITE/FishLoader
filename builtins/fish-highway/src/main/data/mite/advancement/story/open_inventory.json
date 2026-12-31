@@ -7,7 +7,12 @@
       "translate": "achievement.openInventory"
     },
     "description": {
-      "translate": "achievement.openInventory.desc"
+      "translate": "achievement.openInventory.desc",
+      "with": [
+        {
+          "keybind": "key.inventory"
+        }
+      ]
     },
     "background": "minecraft:gui/advancements/backgrounds/stone"
   },

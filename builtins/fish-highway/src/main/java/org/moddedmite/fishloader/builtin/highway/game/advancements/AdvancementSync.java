@@ -3,6 +3,7 @@ package org.moddedmite.fishloader.builtin.highway.game.advancements;
 import java.nio.ByteBuffer;
 import java.util.*;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.function.ToIntFunction;
 import net.minecraft.Packet250CustomPayload;
 import net.minecraft.resources.Identifier;
@@ -10,17 +11,50 @@ import net.minecraft.resources.Identifier;
 /** The registry handshake fixes the sorted advancement indices before play. Each connection owns its view. */
 public final class AdvancementSync {
     public interface Connection { AdvancementSync highway$advancements(); }
+    record Entry(int total, boolean showToast, boolean hidden) {}
+    interface Catalog {
+        Object token();
+        List<Identifier> ids();
+        Entry get(Identifier id);
+    }
+
     private static final String CHANNEL = "fish:advancements";
     private static final int BATCH = 4000;
     private final Map<Identifier,Integer> progress = new HashMap<>();
     private final Queue<Identifier> toasts = new ArrayDeque<>();
+    private final Supplier<Catalog> source;
     private int visibilityRevision;
-    private AdvancementData version = AdvancementData.current();
+    private Catalog catalog;
+
+    public AdvancementSync() {
+        this(AdvancementSync::currentCatalog);
+    }
+
+    AdvancementSync(Supplier<Catalog> source) {
+        this.source = source;
+        this.catalog = source.get();
+    }
+
+    private static Catalog currentCatalog() {
+        var data = AdvancementData.current();
+        return new Catalog() {
+            @Override public Object token() { return data; }
+            @Override public List<Identifier> ids() { return data.ids(); }
+            @Override public Entry get(Identifier id) {
+                var def = data.entries().get(id);
+                if (def == null) return null;
+                var display = def.display();
+                return new Entry(def.requirements().size(),
+                        display.map(net.minecraft.advancements.DisplayInfo::showToast).orElse(false),
+                        display.map(net.minecraft.advancements.DisplayInfo::hidden).orElse(false));
+            }
+        };
+    }
 
     private void refresh() {
-        var next = AdvancementData.current();
-        if (version == next) return;
-        version = next;
+        var next = source.get();
+        if (catalog.token() == next.token()) return;
+        catalog = next;
         progress.clear();
         toasts.clear();
         visibilityRevision++;
@@ -59,7 +93,7 @@ public final class AdvancementSync {
         if (bytes == null || bytes.length == 0 || bytes.length > BATCH * 8 || bytes.length % 8 != 0)
             throw new IllegalArgumentException("Invalid advancement payload");
         var buffer = ByteBuffer.wrap(bytes);
-        var order = version.ids();
+        var order = catalog.ids();
         var batch = new HashMap<Identifier,Integer>();
         var pending = new ArrayList<Identifier>();
         boolean changed = false;
@@ -68,14 +102,14 @@ public final class AdvancementSync {
             int count = encoded & Integer.MAX_VALUE;
             if (index < 0 || index >= order.size()) throw new IllegalArgumentException("Invalid advancement index");
             var id = order.get(index);
-            var def = version.entries().get(id);
-            int total = def.requirements().size();
+            var def = catalog.get(id);
+            int total = def.total();
             if (count > total || batch.put(id, count) != null
-                    || (encoded < 0 && (count != total || !def.display().map(net.minecraft.advancements.DisplayInfo::showToast).orElse(false))))
+                    || (encoded < 0 && (count != total || !def.showToast())))
                 throw new IllegalArgumentException("Invalid progress for " + id);
             boolean wasDone = progress.getOrDefault(id, 0) == total;
             if (encoded < 0 && !wasDone) pending.add(id);
-            if (def.display().map(net.minecraft.advancements.DisplayInfo::hidden).orElse(false) && wasDone != (count == total)) changed = true;
+            if (def.hidden() && wasDone != (count == total)) changed = true;
         }
         progress.putAll(batch);
         toasts.addAll(pending);
@@ -87,8 +121,15 @@ public final class AdvancementSync {
     public synchronized Identifier pollToast() { refresh(); return toasts.poll(); }
     public synchronized boolean completed(Identifier id) {
         refresh();
-        var definition = version.entries().get(id);
-        return definition != null && progress.getOrDefault(id, 0) == definition.requirements().size();
+        var definition = catalog.get(id);
+        return definition != null && progress.getOrDefault(id, 0) == definition.total();
+    }
+    public synchronized boolean suppressesHint(Identifier id) {
+        refresh();
+        var definition = catalog.get(id);
+        if (definition == null) return false;
+        var count = progress.get(id);
+        return count == null || count == definition.total();
     }
     public synchronized int count(Identifier id) { refresh(); return progress.getOrDefault(id, 0); }
 }

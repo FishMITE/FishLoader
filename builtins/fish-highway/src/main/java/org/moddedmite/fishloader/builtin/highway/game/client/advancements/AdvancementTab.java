@@ -119,7 +119,18 @@ public record AdvancementTab(String title, List<Node> nodes, Node focus, ItemSta
     }
 
     static String localized(net.minecraft.network.chat.Component text) {
-        return text.getString(I18n::getString);
+        return text.getString(I18n::getString, AdvancementTab::keybind);
+    }
+
+    private static String keybind(String name) {
+        var mc = Minecraft.getMinecraft();
+        if (mc != null && mc.gameSettings != null && mc.gameSettings.keyBindings != null) {
+            for (var binding : mc.gameSettings.keyBindings) {
+                if (binding != null && name.equals(binding.keyDescription))
+                    return GameSettings.getKeyDisplayString(binding.keyCode);
+            }
+        }
+        return name;
     }
 
     public static ItemStack icon(Identifier id) {

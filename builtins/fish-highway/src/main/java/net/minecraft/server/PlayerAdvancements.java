@@ -98,8 +98,7 @@ public class PlayerAdvancements {
             current.value().display().ifPresent(display -> {
                 if (display.showToast()) toasts.add(current.id());
                 if (display.announceToChat() && player.mcServer != null) {
-                    var message = ChatMessageComponent.createFromTranslationWithSubstitutions(
-                            "chat.type.advancement." + display.type().getSerializedName(), player.getEntityName(), Advancement.name(current).getString());
+                    var message = display.type().createAnnouncement(current, player).toChatMessageComponent();
                     player.mcServer.getConfigurationManager().sendPacketToAllPlayers(new Packet3Chat(message, true));
                 }
                 EventHooks.onAdvancementEarnedEvent(player, current);
