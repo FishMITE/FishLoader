@@ -254,6 +254,7 @@ public final class HighwayNetworkProbe {
                     equipped.set(ownerType, "铜剑");
                     writeSized(new Packet103SetSlot(1, 2, equipped), out);
                     checkComponentFrames(level);
+                    checkPickupMetadata(level);
                     checkCooldowns();
                     var template = new ItemStack(Item.stick);
                     template.set(DataComponents.USE_REMAINDER, new UseRemainder(equipped));
@@ -626,6 +627,23 @@ public final class HighwayNetworkProbe {
                 reject(bad);
             }
             System.out.println("Highway network " + args[0] + " verified");
+        }
+
+        private static void checkPickupMetadata(DataComponentType<Integer> level) {
+            var server = new EntityItem(null);
+            var client = new EntityItem(null);
+            for (boolean full : new boolean[]{true, false}) {
+                var seeds = new ItemStack(Item.seeds, full ? 2 : 1);
+                seeds.set(level, 300);
+                server.setEntityItemStack(seeds);
+                var packet = new Packet40EntityMetadata(server.entityId, server.getDataWatcher(), full);
+                // MemoryConnection delivers the packet directly, without a codec round trip.
+                client.getDataWatcher().updateWatchedObjectsFromList(packet.getMetadata());
+                server.getEntityItem().stackSize = 0;
+                var pickup = client.getEntityItem();
+                check(pickup.getItem() == Item.seeds && pickup.stackSize == (full ? 2 : 1)
+                        && pickup.get(level) == 300, "Pickup lost its stack after inventory insertion");
+            }
         }
 
         private static void checkCooldowns() throws Exception {

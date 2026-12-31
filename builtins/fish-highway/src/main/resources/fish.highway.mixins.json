@@ -210,6 +210,7 @@
     "network.LoginRegistryMixin",
     "network.NetworkStatMixin",
     "network.NetworkItemMixin",
+    "network.EntityMetadataMixin",
     "network.RightClickMixin",
     "network.NetworkChunkMixin",
     "network.MapDataMixin",
