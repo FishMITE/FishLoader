@@ -1,10 +1,12 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.commands;
 
+import net.minecraft.ChatClickData;
 import net.minecraft.GuiChat;
 import net.minecraft.GuiScreen;
 import net.minecraft.GuiTextField;
 import net.minecraft.client.gui.components.CommandSuggestions;
 import org.lwjgl.input.Mouse;
+import org.moddedmite.fishloader.builtin.highway.game.commands.TestNoticeChat;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -71,6 +73,13 @@ public abstract class GuiChatMixin extends GuiScreen {
     private void fish$onMouseClicked(int mouseX, int mouseY, int button, CallbackInfo ci) {
         if (this.fish$commandSuggestions != null && this.fish$commandSuggestions.mouseClicked(mouseX, mouseY, button)) {
             ci.cancel();
+            return;
+        }
+        if (button == 0 && this.mc != null && this.mc.ingameGUI != null) {
+            ChatClickData click = this.mc.ingameGUI.getChatGUI().func_73766_a(Mouse.getEventX(), Mouse.getEventY());
+            if (TestNoticeChat.handleClick(this.mc, click, Mouse.getEventX(), Mouse.getEventY())) {
+                ci.cancel();
+            }
         }
     }
 

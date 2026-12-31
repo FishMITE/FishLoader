@@ -9,6 +9,9 @@
     "fish-resource": "*",
     "fishloader": "*"
   },
+  "settings": [
+    {"key": "Client.showTestNotice", "default": true, "comment": "进入存档或服务器时显示测试反馈提示"}
+  ],
   "legacyClasses": {
     "net.xiaoyu233.fml.util.IdUtil": "knot",
     "net.xiaoyu233.fml.reload.utils.IdUtil": "knot",

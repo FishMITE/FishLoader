@@ -77,9 +77,10 @@ def allow = { String id, String owner, String... members ->
 ['fish-debug', 'fish-highway', 'fish-resource'].each {
     allow it, loader, 'LOGGER'
 }
-['fish-handshake', 'fish-debug'].each {
+['fish-handshake', 'fish-debug', 'fish-highway'].each {
     allow it, settings, 'flag(java.lang.String,java.lang.String)'
 }
+allow 'fish-highway', settings, 'saveFlag(java.lang.String,java.lang.String,boolean)'
 allow 'fish-fixes', fml + 'util.ReflectHelper', 'dyCast(java.lang.Object)'
 allow 'fish-highway', video, 'VIDEO', 'FPS_LIMIT'
 

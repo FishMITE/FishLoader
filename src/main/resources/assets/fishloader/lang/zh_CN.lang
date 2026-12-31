@@ -148,5 +148,13 @@ fish.config.down=下移
 fish.config.back=返回
 fish.config.resetGroup=重置分类
 
+fish.test_notice.chat=§e[FishLoader] 本 FishLoader 正在测试，反馈请提交 §b§n[Issue]§r§e 或加群 §a974848810§e 反馈 §c§n[点此不再提示]§r
+fish.test_notice.issue=Issue
+fish.test_notice.dont_show=点此不再提示
+fish.test_notice.copied=§a[FishLoader] 已复制群号 974848810
+fish.test_notice.dismissed=§a[FishLoader] 已关闭测试提示，可在 config/fishmodloader.json 中重新开启。
+fish.test_notice.open_failed=§c[FishLoader] 无法打开链接
+fish.test_notice.save_failed=§c[FishLoader] 保存设置失败
+
 effect.minecraft.levitation=飘浮
 effect.minecraft.slow_falling=缓降

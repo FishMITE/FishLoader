@@ -7,6 +7,7 @@ import net.xiaoyu233.fml.util.Constants;
 import org.moddedmite.fishloader.builtin.BuiltinModule.Setting;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -21,6 +22,11 @@ public final class BuiltinSettings {
 
     public static ConfigValue<Boolean> flag(String owner, String key) {
         return instance().lookup(owner, key);
+    }
+
+    public static void saveFlag(String owner, String key, boolean value) throws IOException {
+        BuiltinSettings settings = instance();
+        settings.config.save(settings.lookup(owner, key), value);
     }
 
     private record Bound(String owner, ConfigValue<Boolean> value) {}

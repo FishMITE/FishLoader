@@ -2,6 +2,7 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin.events;
 
 import net.minecraft.*;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import org.moddedmite.fishloader.builtin.highway.game.commands.TestNoticeChat;
 import org.moddedmite.fishloader.builtin.highway.game.events.ScreenHooks;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
@@ -26,6 +27,7 @@ public abstract class ClientEvents {
             finally { org.moddedmite.fishloader.builtin.highway.game.client.model.ModelRefresh.discard(previous); }
         }
         assign.call(client, next);
+        TestNoticeChat.onWorldLoaded(previous, next);
     }
 
     @Inject(method="clickMouse", at=@At(value="INVOKE",
@@ -44,7 +46,10 @@ public abstract class ClientEvents {
     }
 
     @Inject(method="runTick", at=@At("RETURN"))
-    private void fish$post(CallbackInfo ci) { EVENT_BUS.post(new ClientTickEvent.Post()); }
+    private void fish$post(CallbackInfo ci) {
+        EVENT_BUS.post(new ClientTickEvent.Post());
+        TestNoticeChat.onClientTick((Minecraft)(Object)this);
+    }
 
     @WrapOperation(method = "runTick", at = @At(value = "INVOKE", target = "Lnet/minecraft/GuiScreen;handleMouseInput()V"))
     private void highway$mouse(GuiScreen screen, Operation<Void> original) {

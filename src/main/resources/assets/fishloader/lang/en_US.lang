@@ -148,5 +148,13 @@ fish.config.down=Down
 fish.config.back=Back
 fish.config.resetGroup=Reset group
 
+fish.test_notice.chat=§e[FishLoader] This FishLoader is in testing. Please submit an §b§n[Issue]§r§e or join §a974848810§e for feedback §c§n[DontShowAgain]§r
+fish.test_notice.issue=Issue
+fish.test_notice.dont_show=DontShowAgain
+fish.test_notice.copied=§a[FishLoader] Copied 974848810
+fish.test_notice.dismissed=§a[FishLoader] Test notice disabled. Re-enable it in config/fishmodloader.json.
+fish.test_notice.open_failed=§c[FishLoader] Could not open the link
+fish.test_notice.save_failed=§c[FishLoader] Could not save setting
+
 effect.minecraft.levitation=Levitation
 effect.minecraft.slow_falling=Slow Falling
