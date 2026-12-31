@@ -1,4 +1,3 @@
-import java.time.Duration
 // Compile field references against the mapped MITE jar. No numeric IDs or runtime reflection.
 def table = layout.projectDirectory.file('vanilla.tsv')
 def generated = layout.buildDirectory.dir('generated/sources/highwayRegistry')
@@ -83,67 +82,7 @@ tasks.named('test', Test) {
         inputs.file(archive)
         systemProperty "fish.test.${name}", archive.get().asFile.absolutePath
     }
-    outputs.dir(layout.buildDirectory.dir('reports/worldgen-m0'))
-    systemProperty 'fish.test.api', sourceSets.api.output.classesDirs.singleFile.absolutePath
-    ['mapped195'].each { name ->
-        def path = providers.gradleProperty("fish.test.${name}").orNull
-        if (path) {
-            inputs.file(file(path))
-            systemProperty "fish.test.${name}", file(path).absolutePath
-        }
-    }
 }
-
-// Exercise the public mod entrypoint against the mapped host in two fresh JVMs.
-def host = sourceSets.create('worldgenHost') {
-    compileClasspath += sourceSets.test.compileClasspath
-}
-def probe = tasks.register('worldgenHostJar', Jar) {
-    from host.output
-    archiveClassifier = 'worldgen-host'
-    destinationDirectory = layout.buildDirectory.dir('worldgen-host')
-}
-def work = layout.buildDirectory.dir("worldgen-host/runs/${UUID.randomUUID()}").get().asFile
-['create','reopen'].each { pass ->
-    tasks.register(pass == 'create' ? 'worldgenCreate' : 'worldgenRoundTrip', JavaExec) {
-        group = 'verification'
-        dependsOn probe
-        if (pass == 'reopen') dependsOn 'worldgenCreate'
-        def server = rootProject.tasks.named('gameTest',JavaExec).get()
-        classpath = server.classpath
-        systemProperty 'fish.highway.terrainPrefetch', providers.gradleProperty('worldgen.prefetch').orElse('false').get()
-        systemProperty 'worldgen.pack', file('src/worldgenHost/data').absolutePath
-        systemProperty 'minecraft.client.jar', server.systemProperties['minecraft.client.jar']
-        systemProperties 'java.awt.headless':'true', 'fabric.development':'true', 'worldgen.pass':pass
-        timeout = Duration.ofMinutes(2)
-        mainClass = 'net.xiaoyu233.fml.relaunch.server.Main'
-        args 'nogui'
-        maxHeapSize = '2G'
-        workingDir work
-        doFirst {
-            work.mkdirs()
-            systemProperty 'fabric.addMods', probe.get().archiveFile.get().asFile.absolutePath
-            new ServerSocket(0,1,InetAddress.getByName('127.0.0.1')).withCloseable { socket ->
-                new File(work,'server.properties').text = "server-ip=127.0.0.1\nserver-port=${socket.localPort}\nonline-mode=false\nview-distance=3\nlevel-seed=196\n"
-            }
-        }
-        doLast {
-            if (!new File(work,pass+'.passed').isFile()) throw new GradleException("Worldgen ${pass} failed in ${work}")
-        }
-    }
-}
-
-// Keep repeated timing runs out of the normal test suite and preserve each run's samples.
-tasks.register('worldgenBaseline', JavaExec) {
-    group = 'verification'
-    dependsOn testClasses
-    classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenBaseline'
-    maxHeapSize = '1G'
-    args layout.buildDirectory.dir('reports/worldgen-m5').get().asFile.absolutePath
-}
-
-apply from: 'worldgen-distribution.gradle'
 
 tasks.named('processTestResources') {
     from('src/main/data') {

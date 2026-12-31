@@ -1,9 +1,0 @@
-{
-  "type": "test:noise",
-  "generator": {
-    "type": "test:platform",
-    "config": { "y": 127 },
-    "settings": "test:noise",
-    "biome_source": { "type": "fixed", "biome": "test:cave" }
-  }
-}

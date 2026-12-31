@@ -24,22 +24,6 @@ Add these options to your launcher's JVM arguments, for example `-Dfish.renderer
 | `-Dfish.gametest.id=<id>` | Run a specific test by ID. |
 | `-Dfish.gametest.list=true` | List matching tests without running them. |
 
-## Mod development
-
-[FishHighway screen events (中文)](builtins/fish-highway/SCREEN_EVENTS.md) covers client extensions, screen input, tooltips and HUD layers.
-
-[FishHighway world events (中文)](builtins/fish-highway/WORLD_EVENTS.md) covers server commands, world and entity lifecycles, player files and display names, containers, interactions, spawning, combat and tracking.
-
-[FishHighway item transfers (中文)](builtins/fish-highway/ITEM_TRANSFERS.md) covers entity inventories, equipment slots and transactional item returns.
-
-[FishHighway datagen migration (中文)](builtins/fish-highway/DATAGEN_MIGRATION.md) describes the 26.4 migration. Run `./gradlew checkDataRegistration` to compare the client and server static registries without generating resources. Datagen protocol 3 requires a matching Fish Loom plugin. `runData` loads the actual mod and its dependencies through Knot in isolated server and client JVMs and publishes their combined files. `checkGeneratedResources` compares independently generated output without modifying the published tree.
-
-[FishHighway registries (中文)](builtins/fish-highway/REGISTRIES.md) covers registration, synchronization, holder sets and data maps.
-
-[FishHighway game object extensions (中文)](builtins/fish-highway/EXTENSIONS.md) covers block, item, entity and player hooks.
-
-[FishHighway recipes (中文)](builtins/fish-highway/RECIPES.md) covers matching, priorities, slot filters and network codecs.
-
 ## License
 
 FishLoader is licensed under the [GNU General Public License v3.0](LICENSE) (GPL-3.0-only). Third-party components retain their respective licenses.
