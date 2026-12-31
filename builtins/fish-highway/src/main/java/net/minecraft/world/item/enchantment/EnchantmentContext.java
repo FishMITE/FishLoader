@@ -21,7 +21,18 @@ public record EnchantmentContext(HolderLookup.Provider registries, Identifier en
                                  World world, ItemStack stack, EquipmentSlot slot, Entity owner,
                                  Optional<Entity> target, RandomGenerator random, Optional<DamageSource> damage,
                                  Optional<Boolean> active, Entity subject) {
+    /** Item-only triggers have no entity, origin or equipment slot. For ammo_use the tool is the arrow. */
+    public static EnchantmentContext item(HolderLookup.Provider registries, Identifier id, int level, World world, ItemStack tool) {
+        return new EnchantmentContext(registries, id, level, world, tool, null, null, Optional.empty(),
+                world.rand, Optional.empty(), Optional.empty(), null);
+    }
+
     public LootContext lootContext() {
+        if (subject == null) {
+            var item = new LootParams.Builder(world).withParameter(TOOL, stack)
+                    .withParameter(ENCHANTMENT_LEVEL, level).create(LootContextParamSets.ENCHANTED_ITEM);
+            return new LootContext.Builder(item).withRegistries(registries).create(Optional.empty());
+        }
         var params = new LootParams.Builder(world)
                 .withParameter(THIS_ENTITY, subject)
                 .withParameter(ORIGIN, Vec3.createVectorHelper(subject.posX, subject.posY, subject.posZ))
@@ -46,12 +57,17 @@ public record EnchantmentContext(HolderLookup.Provider registries, Identifier en
         Objects.requireNonNull(enchantment);
         Objects.requireNonNull(world);
         Objects.requireNonNull(stack);
-        Objects.requireNonNull(slot);
-        Objects.requireNonNull(owner);
+
         Objects.requireNonNull(target);
         Objects.requireNonNull(random);
         Objects.requireNonNull(damage);
         Objects.requireNonNull(active);
-        Objects.requireNonNull(subject);
+        if (subject == null) {
+            if (slot != null || owner != null || target.isPresent() || damage.isPresent() || active.isPresent())
+                throw new IllegalArgumentException("Unexpected entity parameters for enchanted item");
+        } else {
+            Objects.requireNonNull(slot);
+            Objects.requireNonNull(owner);
+        }
     }
 }

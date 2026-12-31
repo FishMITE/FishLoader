@@ -1,0 +1,28 @@
+{
+  "description": "enchantment.game_example.fieldwork",
+  "supported_items": ["minecraft:iron_pickaxe", "minecraft:bow"],
+  "weight": 1,
+  "min_cost": {"base": 200, "per_level_above_first": 1},
+  "max_cost": {"base": 250, "per_level_above_first": 1},
+  "anvil_cost": 1,
+  "max_level": 3,
+  "slots": ["mainhand"],
+  "effects": {
+    "minecraft:item_damage": [{"effect":{"type":"minecraft:add","value":-1}}],
+    "minecraft:attributes": [
+      {"id":"game_example:mining","attribute":"minecraft:mining_efficiency","operation":"add_value",
+       "amount":{"type":"minecraft:levels_squared","added":1}},
+      {"id":"game_example:breaking","attribute":"minecraft:block_break_speed","operation":"add_multiplied_total","amount":1}
+    ],
+    "minecraft:block_experience": [{"effect":{"type":"minecraft:set","value":13},
+      "requirements":{"condition":"minecraft:match_tool","predicate":{"items":"minecraft:iron_pickaxe"}}}],
+    "minecraft:mob_experience": [{"effect":{"type":"minecraft:set","value":11}}],
+    "minecraft:equipment_drops": [{"enchanted":"attacker","effect":{"type":"minecraft:set","value":1}}],
+    "minecraft:prevent_equipment_drop": {},
+    "minecraft:ammo_use": [{"effect":{"type":"minecraft:set","value":0},
+      "requirements":{"condition":"minecraft:match_tool","predicate":{"items":"mite:flint_arrow"}}}],
+    "minecraft:projectile_count": [{"effect":{"type":"minecraft:add","value":2}}],
+    "minecraft:projectile_spread": [{"effect":{"type":"minecraft:set","value":10}}],
+    "minecraft:projectile_spawned": [{"effect":{"type":"minecraft:ignite","duration":5}}]
+  }
+}

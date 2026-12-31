@@ -1,0 +1,66 @@
+{
+  "description": {
+    "translate": "enchantment.damage.arthropods"
+  },
+  "supported_items": [
+    "minecraft:iron_sword",
+    "minecraft:golden_sword",
+    "mite:flint_knife",
+    "mite:copper_sword",
+    "mite:silver_sword",
+    "mite:mithril_sword",
+    "mite:adamantium_sword",
+    "mite:rusted_iron_sword",
+    "mite:copper_dagger",
+    "mite:silver_dagger",
+    "mite:gold_dagger",
+    "mite:iron_dagger",
+    "mite:mithril_dagger",
+    "mite:adamantium_dagger",
+    "mite:rusted_iron_dagger",
+    "mite:copper_knife",
+    "mite:silver_knife",
+    "mite:gold_knife",
+    "mite:iron_knife",
+    "mite:mithril_knife",
+    "mite:adamantium_knife",
+    "mite:rusted_iron_knife",
+    "mite:ancient_metal_knife",
+    "mite:obsidian_knife",
+    "mite:ancient_metal_sword",
+    "mite:ancient_metal_dagger"
+  ],
+  "exclusive_set": [
+    "minecraft:sharpness",
+    "minecraft:smite"
+  ],
+  "weight": 25,
+  "max_level": 5,
+  "min_cost": {
+    "base": 1,
+    "per_level_above_first": 10
+  },
+  "max_cost": {
+    "base": 2147483647,
+    "per_level_above_first": 0
+  },
+  "anvil_cost": 0,
+  "slots": [
+    "mainhand"
+  ],
+  "effects": {
+    "minecraft:damage": [
+      {
+        "effect": {
+          "type": "mite:creature_damage",
+          "creature": "arthropod",
+          "value": {
+            "type": "minecraft:linear",
+            "base": 2,
+            "per_level_above_first": 2
+          }
+        }
+      }
+    ]
+  }
+}

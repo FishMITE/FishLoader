@@ -60,6 +60,7 @@
     "FortuneLoot",
     "WorldSignals",
     "ArrowSignal",
+    "SkeletonArrow",
     "DeathLoot",
     "LootingQuery",
     "BrewStand",

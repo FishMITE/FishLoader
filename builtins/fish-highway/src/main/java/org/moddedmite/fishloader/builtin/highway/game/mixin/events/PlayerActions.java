@@ -1,6 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.events;
 
 import net.minecraft.world.item.crafting.MiteRules;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import org.moddedmite.fishloader.builtin.highway.game.item.EquipmentRules;
 import org.moddedmite.fishloader.builtin.highway.game.crafting.RuleScopes;
 import net.minecraft.*;
@@ -25,6 +26,12 @@ import org.moddedmite.fishloader.builtin.highway.game.Highway;
 
 @Mixin(EntityPlayer.class)
 public abstract class PlayerActions implements net.minecraft.world.item.ItemCooldowns.Owner, UseProgress.Receiver, EquipmentRules.ActiveUse {
+    @Inject(method="applyEntityAttributes", at=@At("RETURN"))
+    private void highway$miningAttributes(CallbackInfo ci) {
+        fish$self().setEntityAttribute(Attributes.MINING_EFFICIENCY.value());
+        fish$self().setEntityAttribute(Attributes.BLOCK_BREAK_SPEED.value());
+    }
+
     @Shadow protected abstract void onItemUseFinish();
     @Unique private final net.minecraft.world.item.ItemCooldowns highway$tracker =
             new net.minecraft.world.item.ItemCooldowns((EntityPlayer)(Object)this);
@@ -88,6 +95,7 @@ public abstract class PlayerActions implements net.minecraft.world.item.ItemCool
             target="Lnet/minecraft/EntityPlayer;getRelativeStrVsBlock(IIIZ)F"))
     private float fish$speed(float original, int x, int y, int z, boolean flag) {
         var player = fish$self();
+        original *= (float)player.getEntityAttributeValue(Attributes.BLOCK_BREAK_SPEED.value());
         var event = EVENT_BUS.post(new PlayerEvent.BreakSpeed(player,
                 Highway.getBlockState(player.worldObj, x, y, z), original, new BlockPos(x,y,z)));
         return event.isCanceled() || !Float.isFinite(event.getNewSpeed()) ? 0 : Math.max(0, event.getNewSpeed());
@@ -408,7 +416,8 @@ public abstract class PlayerActions implements net.minecraft.world.item.ItemCool
             target="Lnet/minecraft/Item;getStrVsBlock(Lnet/minecraft/Block;I)F"))
     private float highway$heldStrength(Item item, Block block, int meta, Operation<Float> original) {
         var context = RuleScopes.tool(item, block);
-        return context != null && context.player() == fish$self()
+        float strength = context != null && context.player() == fish$self()
                 ? context.tool().getStrVsBlock(block, meta) : original.call(item, block, meta);
+        return strength > 1 ? strength + (float)fish$self().getEntityAttributeValue(Attributes.MINING_EFFICIENCY.value()) : strength;
     }
 }

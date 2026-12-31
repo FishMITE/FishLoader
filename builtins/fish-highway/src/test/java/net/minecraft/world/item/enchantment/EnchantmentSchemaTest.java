@@ -37,4 +37,25 @@ class EnchantmentSchemaTest {
             assertTrue(ItemEnchantments.CODEC.parse(JsonOps.INSTANCE, json).error().isPresent());
         }
     }
+
+    @Test void equipmentDropsAlwaysAffectVictimAndRejectProjectileAsOwner() {
+        var codec = TargetedConditionalEffect.equipmentDropsCodec(com.mojang.serialization.Codec.FLOAT);
+        var input = JsonParser.parseString("""
+                {"enchanted":"attacker","effect":0.25}
+                """);
+        var entry = codec.parse(JsonOps.INSTANCE, input).getOrThrow();
+        assertEquals(EnchantmentTarget.ATTACKER, entry.enchanted());
+        assertEquals(EnchantmentTarget.VICTIM, entry.affected());
+        assertEquals(input, codec.encodeStart(JsonOps.INSTANCE, entry).getOrThrow());
+        input.getAsJsonObject().addProperty("enchanted", "damaging_entity");
+        assertTrue(codec.parse(JsonOps.INSTANCE, input).error().isPresent());
+    }
+
+    @Test void squaredLevelIncludesOffset() {
+        var codec = LevelBasedValue.LevelsSquared.TYPE.codec();
+        var json = JsonParser.parseString("{\"added\":1}");
+        var value = codec.parse(JsonOps.INSTANCE, json).getOrThrow();
+        assertEquals(10F, value.calculate(3));
+        assertEquals(json, codec.encodeStart(JsonOps.INSTANCE, value).getOrThrow());
+    }
 }

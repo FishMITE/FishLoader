@@ -231,6 +231,15 @@ public final class HighwayProbe {
         }
     }
 
+    private static void checkSharpness(net.minecraft.core.HolderLookup.Provider lookup, float expected) {
+        var definition = lookup.registryOrThrow(Registries.ENCHANTMENT)
+                .getValueOrThrow(Identifier.parse("minecraft:sharpness"));
+        var effects = definition.effects().get(net.minecraft.world.item.enchantment.EnchantmentEffectComponents.DAMAGE);
+        if (effects == null || effects.size() != 1 || !(effects.get(0).effect() instanceof
+                net.minecraft.world.item.enchantment.EnchantmentValueEffect.Add add) || add.value().calculate(2) != expected)
+            throw new AssertionError("Expected sharpness II bonus " + expected);
+    }
+
     private static void checkServerData() throws Exception {
         var items = BuiltInRegistries.ITEM;
         var key = net.minecraft.tags.TagKey.create(items.key(), Identifier.parse("probe:reload"));
@@ -247,6 +256,8 @@ public final class HighwayProbe {
             throw new AssertionError("Missing dedicated server mod language");
         var save = Path.of("world-a");
         var data = save.resolve("datapacks/overlay/data");
+        var override = Files.createDirectories(data.resolve("minecraft/enchantment")).resolve("sharpness.json");
+        Files.deleteIfExists(override);
         var lang = Files.createDirectories(data.resolveSibling("assets/example/lang"));
         var english = lang.resolve("en_us.json");
         Files.writeString(english, """
@@ -352,11 +363,18 @@ public final class HighwayProbe {
         var wire = HighwayResourceReload.class.getDeclaredMethod("wire");
         wire.setAccessible(true);
         var original = wire.invoke(null);
+        checkSharpness(first.registries(), 2);
         SmeltingChecks.marked(true);
         Files.delete(overlay);
         Files.delete(priorities);
         var file = definitions.resolve("sample.json");
         var source = Files.readString(file);
+        Files.writeString(override, """
+                {"description":"Sharpness","supported_items":"minecraft:iron_sword","weight":2,
+                 "min_cost":{"base":1,"per_level_above_first":10},"max_cost":{"base":100,"per_level_above_first":10},
+                 "anvil_cost":2,"max_level":3,"slots":["mainhand"],
+                 "effects":{"minecraft:damage":[{"effect":{"type":"minecraft:add","value":7}}]}}
+                """);
         Files.writeString(file, source.replace("\"max_level\":3", "\"max_level\":2"));
         ReloadChecks.reload(server);
         if (!Integer.valueOf(11).equals(form.components().get(level)))
@@ -370,10 +388,13 @@ public final class HighwayProbe {
         SmeltingChecks.marked(false);
         Files.delete(marked);
         var active = HighwayResourceReload.currentRegistries();
+        checkSharpness(active, 7);
         if (active.registryOrThrow(Registries.ENCHANTMENT).getValueOrThrow(id).maxLevel() != 2)
             throw new AssertionError("Stale enchantment definition");
         Files.writeString(english, "{\"probe.new_key\":\"success\"}");
-        for (var invalid : java.util.List.of("{}", source.replace("#probe:reload", "#probe:missing"),
+        for (var invalid : java.util.List.of("{}", source.replace("example:sample", "missing:effect"),
+                source.substring(0, source.indexOf("\"effects\"")) + "\"effects\":{\"mite:host_level\":1}}",
+                source.replace("#probe:reload", "#probe:missing"),
                 source.replace("[\"minecraft:sharpness\"]", "\"#probe:missing\""))) {
             Files.writeString(file, invalid);
             try {
@@ -381,16 +402,19 @@ public final class HighwayProbe {
                 throw new AssertionError("Accepted invalid enchantment " + invalid);
             } catch (java.io.IOException expected) {
                 if (HighwayResourceReload.currentRegistries() != active) throw new AssertionError("Failed rollback");
+                checkSharpness(active, 7);
             }
         }
         if (!net.minecraft.StatCollector.func_94522_b("probe.save_only") || net.minecraft.StatCollector.func_94522_b("probe.new_key"))
             throw new AssertionError("Failed reload published translations");
         Files.delete(file);
+        Files.delete(override);
         ReloadChecks.reload(server);
         if (net.minecraft.StatCollector.func_94522_b("probe.save_only") || !net.minecraft.StatCollector.func_94522_b("probe.new_key")
                 || !"Copper Ingot".equals(net.minecraft.StatCollector.translateToLocal(languageKey)))
             throw new AssertionError("Stale server translations after reload");
         var removed = wire.invoke(null);
+        checkSharpness(HighwayResourceReload.currentRegistries(), 2);
         Files.writeString(file, source);
         HighwayResourceReload.close(server);
         if (net.minecraft.StatCollector.func_94522_b("probe.new_key")) throw new AssertionError("Save translations leaked");
@@ -400,6 +424,7 @@ public final class HighwayProbe {
         var connection = new DataMapSync(() -> lifecycle.add("remote search"));
         try {
             receive.invoke(null, connection, original);
+            checkSharpness(HighwayResourceReload.clientRegistries(), 2);
             SmeltingChecks.marked(true);
             var client = HighwayResourceReload.clientRegistries();
             var fixed = client.registryOrThrow(Registries.DAMAGE_TYPE);
@@ -408,6 +433,7 @@ public final class HighwayProbe {
                     || client.registryOrThrow(Registries.ENCHANTMENT).getValueOrThrow(id).maxLevel() != 3)
                 throw new AssertionError("Initial sync");
             receive.invoke(null, connection, updated);
+            checkSharpness(HighwayResourceReload.clientRegistries(), 7);
             SmeltingChecks.marked(false);
             client = HighwayResourceReload.clientRegistries();
             // The empty overlay has no replace flag, so the lower mod pack contributes tin.
@@ -417,6 +443,7 @@ public final class HighwayProbe {
                     || client.registryOrThrow(Registries.ENCHANTMENT).getValueOrThrow(id).maxLevel() != 2)
                 throw new AssertionError("Client registry replacement");
             receive.invoke(null, connection, removed);
+            checkSharpness(HighwayResourceReload.clientRegistries(), 2);
             if (HighwayResourceReload.clientRegistries().registryOrThrow(Registries.ENCHANTMENT).containsKey(id))
                 throw new AssertionError("Client retained deleted entry");
         } finally {
@@ -426,6 +453,7 @@ public final class HighwayProbe {
         var late = new DataMapSync(() -> lifecycle.add("remote search"));
         try {
             receive.invoke(null, late, updated);
+            checkSharpness(HighwayResourceReload.clientRegistries(), 7);
             if (HighwayResourceReload.clientRegistries().registryOrThrow(Registries.ENCHANTMENT)
                     .getValueOrThrow(id).maxLevel() != 2) throw new AssertionError("Late join");
             try {
@@ -435,6 +463,7 @@ public final class HighwayProbe {
                 if (!(expected.getCause() instanceof java.io.IOException)) throw expected;
             }
             receive.invoke(null, late, removed);
+            checkSharpness(HighwayResourceReload.clientRegistries(), 2);
             if (HighwayResourceReload.clientRegistries().registryOrThrow(Registries.ENCHANTMENT).containsKey(id))
                 throw new AssertionError("Late client retained deleted entry");
         } finally {

@@ -53,19 +53,20 @@ final class MigrationRecords {
 
     private void stack(NBTTagCompound tag) {
         if (tag.hasNoTags()) return;
+        String originalId = tag.getString("id");
         field(tag, "id", ITEM);
         var item = Item.itemsList[ItemStackSerialization.readId(tag)];
         if (tag.getTag("components") instanceof NBTTagCompound patch && patch.hasKey("minecraft:block_state"))
-            carriedState(item, patch, "minecraft:block_state");
+            carriedState(originalId, item, patch, "minecraft:block_state");
         if (tag.getTag("tag") instanceof NBTTagCompound root && root.hasKey(BlockItemState.TAG))
-            carriedState(item, root, BlockItemState.TAG);
+            carriedState(originalId, item, root, BlockItemState.TAG);
         if (item instanceof ItemMonsterPlacer) {
             field(tag, "subtype", ENTITY_TYPE);
             SpawnSerialization.entitySlot(tag.getString("subtype"));
         }
     }
 
-    private void carriedState(Item item, NBTTagCompound container, String key) {
+    private void carriedState(String originalId, Item item, NBTTagCompound container, String key) {
         if (!(item instanceof ItemBlock form) || !(container.getTag(key) instanceof NBTTagCompound record))
             throw new RegistrySerializationException("Invalid carried block state");
         var selected = new java.util.HashSet<String>();
@@ -73,7 +74,9 @@ final class MigrationRecords {
         boolean component = key.equals("minecraft:block_state");
         if (component) {
             var state = new NBTTagCompound();
-            state.setString("Name", BlockState.of(form.getBlock(), 0).identifier().toString());
+            // Component payloads omit Name. Property rules are keyed by the source block.
+            var target = BlockState.of(form.getBlock(), 0).identifier().toString();
+            state.setString("Name", plan.name(BLOCK, originalId).equals(target) ? originalId : target);
             state.setCompoundTag("Properties", record);
             record = state;
         }

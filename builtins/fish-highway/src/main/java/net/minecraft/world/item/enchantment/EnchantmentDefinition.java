@@ -7,6 +7,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.core.component.predicates.PredicateCodecs;
 import net.minecraft.Item;
 import net.minecraft.core.HolderSet;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.core.registries.codec.RegistryCodecs;
 import net.minecraft.core.Registry;
@@ -115,6 +116,9 @@ public record EnchantmentDefinition(Component description, HolderSet<Item> suppo
         for (var id : registry.keySet()) {
             var key = ResourceKey.create(registry.key(), id);
             var def = registry.getValueOrThrow(id);
+            if (def.effects.has(EnchantmentEffectComponents.HOST_LEVEL)
+                    && !BuiltInRegistries.NATIVE_ENCHANTMENT.containsKey(id))
+                errors.put(key, new IllegalArgumentException("mite:host_level requires a native slot for " + id));
             def.exclusiveSet.tag.ifPresent(tag -> {
                 if (registry.get(TagKey.create(registry.key(), tag)).isEmpty())
                     errors.put(key, new IllegalArgumentException("Unknown enchantment tag #" + tag));

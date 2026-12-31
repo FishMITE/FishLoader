@@ -350,9 +350,6 @@ public final class DatapackRegistries {
                     throw invalid(file.id(), file.origin(), error);
                 }
             }
-            if (key.equals(Registries.ENCHANTMENT)) {
-                NativeEnchantments.DEFAULTS.forEach((id, json) -> inputs.putIfAbsent(id, new Input("R196", json)));
-            }
             return prepare(inputs);
         }
 

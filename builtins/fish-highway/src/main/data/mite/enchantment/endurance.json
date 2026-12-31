@@ -1,0 +1,45 @@
+{
+  "description": {
+    "translate": "enchantment.endurance"
+  },
+  "supported_items": [
+    "minecraft:leather_chestplate",
+    "minecraft:chainmail_chestplate",
+    "minecraft:iron_chestplate",
+    "minecraft:golden_chestplate",
+    "mite:copper_chestplate",
+    "mite:silver_chestplate",
+    "mite:mithril_chestplate",
+    "mite:adamantium_chestplate",
+    "mite:copper_chainmail_chestplate",
+    "mite:silver_chainmail_chestplate",
+    "mite:gold_chainmail_chestplate",
+    "mite:mithril_chainmail_chestplate",
+    "mite:adamantium_chainmail_chestplate",
+    "mite:rusted_iron_chestplate",
+    "mite:rusted_iron_chainmail_chestplate",
+    "mite:ancient_metal_chestplate",
+    "mite:ancient_metal_chainmail_chestplate"
+  ],
+  "weight": 25,
+  "max_level": 4,
+  "min_cost": {
+    "base": 1,
+    "per_level_above_first": 10
+  },
+  "max_cost": {
+    "base": 2147483647,
+    "per_level_above_first": 0
+  },
+  "anvil_cost": 0,
+  "slots": [
+    "any"
+  ],
+  "effects": {
+    "mite:endurance_multiplier": {
+      "type": "minecraft:linear",
+      "base": 0.8,
+      "per_level_above_first": -0.2
+    }
+  }
+}

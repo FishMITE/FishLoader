@@ -357,6 +357,9 @@ public final class RegistryBootstrap {
                 net.minecraft.core.particles.ParticleTypes.DRIPPING_DRIPSTONE_WATER);
         Registry.register(BuiltInRegistries.PARTICLE_TYPE, "minecraft:dripping_dripstone_lava",
                 net.minecraft.core.particles.ParticleTypes.DRIPPING_DRIPSTONE_LAVA);
+        Registry.register(BuiltInRegistries.PARTICLE_TYPE, "minecraft:flame", net.minecraft.core.particles.ParticleTypes.FLAME);
+        Registry.register(BuiltInRegistries.PARTICLE_TYPE, "minecraft:smoke", net.minecraft.core.particles.ParticleTypes.SMOKE);
+        Registry.register(BuiltInRegistries.PARTICLE_TYPE, "minecraft:crit", net.minecraft.core.particles.ParticleTypes.CRIT);
         net.minecraft.world.attribute.AttributeTypes.bootstrap();
         addRegistry(BuiltInRegistries.ENVIRONMENT_ATTRIBUTE);
         net.minecraft.world.attribute.EnvironmentAttributes.bootstrap();

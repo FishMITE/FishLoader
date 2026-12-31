@@ -31,6 +31,12 @@ public interface LevelBasedValue {
         public MapCodec<Linear> codec() { return TYPE; }
     }
 
+    record LevelsSquared(float added) implements LevelBasedValue {
+        public static final MapCodec<LevelsSquared> TYPE = NUMBER.fieldOf("added").xmap(LevelsSquared::new, LevelsSquared::added);
+        public float calculate(int level) { return level * level + added; }
+        public MapCodec<LevelsSquared> codec() { return TYPE; }
+    }
+
     record Lookup(List<Float> values, float fallback) implements LevelBasedValue {
         public Lookup { values = List.copyOf(values); }
         public static final MapCodec<Lookup> TYPE = RecordCodecBuilder.mapCodec(i -> i.group(

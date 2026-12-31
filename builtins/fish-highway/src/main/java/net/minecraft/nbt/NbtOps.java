@@ -3,6 +3,7 @@ package net.minecraft.nbt;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.DynamicOps;
+import com.mojang.serialization.MapLike;
 import net.minecraft.*;
 import net.minecraft.resources.RegistryOps;
 
@@ -70,6 +71,12 @@ public final class NbtOps implements DynamicOps<NBTBase>, RegistryOps.Context {
 
     @Override
     public NBTBase createString(String value) { return new NBTTagString("", value); }
+
+    @Override
+    public DataResult<NBTBase> mergeToMap(NBTBase prefix, MapLike<NBTBase> values) {
+        // An empty record (such as Unit) must encode as a compound, never as TAG_End.
+        return DynamicOps.super.mergeToMap(prefix instanceof NBTTagEnd ? emptyMap() : prefix, values);
+    }
 
     @Override
     public DataResult<NBTBase> mergeToMap(NBTBase prefix, NBTBase key, NBTBase value) {

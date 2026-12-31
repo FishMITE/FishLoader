@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.events;
 
+import org.moddedmite.fishloader.builtin.highway.game.item.EnchantmentHooks;
 import net.minecraft.*;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
@@ -16,7 +17,7 @@ public abstract class EffectLifecycle {
 
     @Redirect(method="onDeathUpdate",at=@At(value="INVOKE",target="Lnet/minecraft/EntityLivingBase;getExperienceValue()I"))
     private int fish$experience(EntityLivingBase self) {
-        int xp = self.getExperienceValue();
+        int xp = EnchantmentHooks.mobExperience(attackingPlayer, self, self.getExperienceValue());
         var event = EVENT_BUS.post(new LivingExperienceDropEvent(self,attackingPlayer,xp,xp));
         return event.isCanceled() ? 0 : Math.max(0,event.getDroppedExperience());
     }

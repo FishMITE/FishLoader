@@ -11,6 +11,14 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ComponentSchemaTest {
+    @Test void emptyComponentUsesCompound() {
+        var ops = net.minecraft.nbt.NbtOps.INSTANCE;
+        var unit = net.minecraft.util.Unit.INSTANCE;
+        var tag = net.minecraft.util.Unit.CODEC.encodeStart(ops, unit).getOrThrow();
+        assertTrue(tag instanceof net.minecraft.NBTTagCompound compound && compound.hasNoTags());
+        assertSame(unit, net.minecraft.util.Unit.CODEC.parse(ops, tag).getOrThrow());
+    }
+
     private static <T> T roundTrip(Codec<T> codec, String json) {
         var value = codec.parse(JsonOps.INSTANCE, JsonParser.parseString(json)).getOrThrow();
         var encoded = codec.encodeStart(JsonOps.INSTANCE, value).getOrThrow();

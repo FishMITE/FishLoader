@@ -17,5 +17,9 @@ public final class Attributes {
     public static final Holder<Attribute> FOLLOW_RANGE = bind("follow_range", SharedMonsterAttributes.followRange);
     public static final Holder<Attribute> KNOCKBACK_RESISTANCE = bind("knockback_resistance", SharedMonsterAttributes.knockbackResistance);
     public static final Holder<Attribute> MOVEMENT_SPEED = bind("movement_speed", SharedMonsterAttributes.movementSpeed);
+    public static final Holder<Attribute> MINING_EFFICIENCY = bind("mining_efficiency",
+            new RangedAttribute("player.mining_efficiency", 0, 0, 1024).setShouldWatch(true));
+    public static final Holder<Attribute> BLOCK_BREAK_SPEED = bind("block_break_speed",
+            new RangedAttribute("player.block_break_speed", 1, 0, 1024).setShouldWatch(true));
     public static final Holder<Attribute> ATTACK_DAMAGE = bind("attack_damage", SharedMonsterAttributes.attackDamage);
 }

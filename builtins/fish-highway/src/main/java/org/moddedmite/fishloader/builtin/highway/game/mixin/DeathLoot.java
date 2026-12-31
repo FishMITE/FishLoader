@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin;
 
+import org.moddedmite.fishloader.builtin.highway.game.item.EnchantmentHooks;
 import net.minecraft.*;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
@@ -16,6 +17,11 @@ public abstract class DeathLoot {
     private void fish$hurt(Damage damage,EntityDamageResult result,CallbackInfoReturnable<EntityDamageResult> ci) {
         if (ci.getReturnValue() != null && ci.getReturnValue().getAmountOfHealthLost() > 0)
             GameEvent.ENTITY_DAMAGE.emit((EntityLivingBase)(Object)this);
+    }
+
+    @WrapOperation(method="onDeath",at=@At(value="INVOKE",target="Lnet/minecraft/EntityLivingBase;dropEquipment(ZI)V"))
+    private void fish$equipment(EntityLivingBase self, boolean hit, int looting, Operation<Void> call, DamageSource source) {
+        ScopedValue.where(EnchantmentHooks.KILLING_BLOW, source).run(() -> call.call(self, hit, looting));
     }
 
     @Inject(method="onDeath",at=@At("RETURN"))

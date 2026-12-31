@@ -1,0 +1,37 @@
+{
+  "description": {
+    "translate": "enchantment.fishing_fortune"
+  },
+  "supported_items": [
+    "minecraft:fishing_rod",
+    "mite:copper_fishing_rod",
+    "mite:silver_fishing_rod",
+    "mite:gold_fishing_rod",
+    "mite:mithril_fishing_rod",
+    "mite:adamantium_fishing_rod",
+    "mite:flint_fishing_rod",
+    "mite:obsidian_fishing_rod",
+    "mite:ancient_metal_fishing_rod"
+  ],
+  "weight": 100,
+  "max_level": 5,
+  "min_cost": {
+    "base": 1,
+    "per_level_above_first": 10
+  },
+  "max_cost": {
+    "base": 2147483647,
+    "per_level_above_first": 0
+  },
+  "anvil_cost": 0,
+  "slots": [
+    "any"
+  ],
+  "effects": {
+    "mite:host_level": {
+      "type": "minecraft:linear",
+      "base": 1,
+      "per_level_above_first": 1
+    }
+  }
+}

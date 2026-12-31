@@ -9,13 +9,39 @@
   "max_level": 3,
   "slots": ["mainhand"],
   "effects": {
-    "minecraft:location_changed": [{"effect":{"type":"game_example:track"}}],
+    "minecraft:attributes": [
+      {"id":"game_example:bonus","attribute":"minecraft:max_health","operation":"add_value",
+       "amount":{"type":"minecraft:linear","base":2,"per_level_above_first":2}}
+    ],
+    "minecraft:location_changed": [{"effect":{"type":"minecraft:all_of","effects":[
+      {"type":"game_example:track"},
+      {"type":"minecraft:attribute","id":"game_example:extra","attribute":"minecraft:max_health",
+       "operation":"add_value","amount":1}
+    ]}}],
     "minecraft:damage_protection": [{"effect": {"type": "game_example:measure", "value": 0}}],
     "minecraft:post_attack": [{
       "enchanted": "victim", "affected": "attacker",
       "requirements": {"condition": "minecraft:random_chance", "chance": 1.0},
-      "effect": {"type": "game_example:record_target"}
+      "effect": {"type":"minecraft:all_of","effects":[
+        {"type":"game_example:record_target"},
+        {"type":"minecraft:apply_mob_effect","to_apply":"minecraft:speed","min_duration":3,
+         "max_duration":3,"min_amplifier":1,"max_amplifier":1},
+        {"type":"minecraft:play_sound","sound":["minecraft:random.click","minecraft:random.pop"],"volume":1,"pitch":1},
+        {"type":"minecraft:spawn_particles","particle":{"type":"minecraft:flame"},
+         "horizontal_position":{"type":"in_bounding_box"},"vertical_position":{"type":"entity_position","offset":1},
+         "horizontal_velocity":{"movement_scale":0.2},"vertical_velocity":{"base":1},"speed":0.1}
+      ]}
     }],
-    "minecraft:damage": [{"effect": {"type": "game_example:measure", "value": 1.5}}]
+    "minecraft:damage": [
+      {"effect": {"type": "minecraft:all_of", "effects": [
+        {"type": "minecraft:add", "value": {"type": "minecraft:linear", "base": 1.5, "per_level_above_first": 1.5}},
+        {"type": "minecraft:multiply", "factor": 2},
+        {"type": "minecraft:all_of", "effects": [
+          {"type": "minecraft:exponential", "base": 2, "exponent": -1},
+          {"type": "minecraft:remove_binomial", "chance": 0}
+        ]}
+      ]}},
+      {"effect": {"type": "game_example:measure", "value": 1.5}}
+    ]
   }
 }

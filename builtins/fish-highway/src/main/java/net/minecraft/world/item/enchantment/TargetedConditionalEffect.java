@@ -17,6 +17,18 @@ public record TargetedConditionalEffect<T>(EnchantmentTarget enchanted, Enchantm
         ).apply(i, TargetedConditionalEffect::new));
     }
 
+    public static <T> Codec<TargetedConditionalEffect<T>> equipmentDropsCodec(Codec<T> effectCodec) {
+        return RecordCodecBuilder.create(i -> i.group(
+                EnchantmentTarget.CODEC.validate(side -> side == EnchantmentTarget.DAMAGING_ENTITY
+                        ? com.mojang.serialization.DataResult.error(() -> "Expected attacker or victim")
+                        : com.mojang.serialization.DataResult.success(side)).fieldOf("enchanted")
+                        .forGetter(TargetedConditionalEffect<T>::enchanted),
+                effectCodec.fieldOf("effect").forGetter(TargetedConditionalEffect<T>::effect),
+                LootItemCondition.CODEC.optionalFieldOf("requirements").forGetter(TargetedConditionalEffect<T>::requirements)
+        ).apply(i, (side, effect, requirements) -> new TargetedConditionalEffect<>(
+                side, EnchantmentTarget.VICTIM, effect, requirements)));
+    }
+
     public boolean matches(EnchantmentContext context) {
         return requirements.isEmpty() || requirements.get().value().test(context.lootContext());
     }

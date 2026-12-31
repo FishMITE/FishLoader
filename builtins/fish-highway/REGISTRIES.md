@@ -127,9 +127,105 @@ static void register(RegisterEvent event) {
 
 ## 装备、武器与附魔组件
 
-附魔从 `data/<namespace>/enchantment/<path>.json` 加载。原生槽位提供默认定义，同名数据包条目覆盖默认值。`minecraft:enchantment` 同时用于附魔标签、互斥检查、命令和抽取。`mite:native_enchantment` 记录 R196 对象和数字槽位的映射。
+附魔从 `data/<namespace>/enchantment/<path>.json` 加载。内置包提供 38 份 JSON（16 份 `minecraft`、22 份 `mite`），不再从原生槽位生成默认值。新增槽位也需要提供对应的 JSON。`minecraft:enchantment` 同时用于附魔标签、互斥检查、命令和抽取。`mite:native_enchantment` 记录 R196 对象和数字槽位的映射。
+
+同名文件按数据包优先级整份替换。例如复制内置的 `data/minecraft/enchantment/sharpness.json` 到世界数据包的相同路径，把 `effects.minecraft:damage[0].effect.value` 改为常量 `7`，重载后锐利各级都增加 7 点伤害。删除覆盖并重载可恢复内置曲线。无效条目会阻止整次重载发布，已连接和新加入的客户端使用服务端发布的定义。
+
+- 锐利、亡灵杀手、节肢杀手、效率、耐久、力量、冲击、火矢、速度、再生和耐力由 JSON 效果结算。三个装备倍率分别使用 `mite:speed_multiplier`、`mite:regeneration_multiplier` 和 `mite:endurance_multiplier`，同一附魔取装备中的最高等级。
+- 其余 27 项通过 `mite:host_level` 把等级传给 R196，例如时运的掉落规则和保护的伤害计算。该值按等级计算，向零取整并限制到 0 至 `max_level`。覆盖时省略它会关闭对应的宿主等级加成。读取实际附魔等级请使用 `stack.getEnchantmentLevel(lookup, id)`，宿主数字槽位查询只返回供原生逻辑结算的等级。
 
 定义使用 `description`、`supported_items`、`weight`（1–1024）、`max_level`（1–255）、`min_cost`、`max_cost`、`anvil_cost` 和 `slots`。两个费用区间端点都按 `base + per_level_above_first × (等级 − 1)` 计算。铁砧沿用 R196 结算，保留非负的 `anvil_cost` 字段供读取。效果条件使用战利品条件。`minecraft:damage_protection` 每点减伤 4%，最多计 20 点。`minecraft:post_attack` 用 `enchanted` 指定附魔所在方，用 `affected` 指定效果目标。
+
+在 `minecraft:damage` 和 `minecraft:damage_protection` 的 `effect` 中可以直接使用以下数值效果。数值参数接受常量、`minecraft:linear`、`minecraft:lookup` 或 `minecraft:levels_squared`（等级的平方加 `added`）。
+
+| 类型 | 参数 | 计算方式 |
+| --- | --- | --- |
+| `minecraft:add` | `value` | 加上指定值 |
+| `minecraft:multiply` | `factor` | 乘以指定系数 |
+| `minecraft:set` | `value` | 覆盖当前值 |
+| `minecraft:exponential` | `base`、`exponent` | 乘以 base 的 exponent 次方 |
+| `minecraft:remove_binomial` | `chance` | 每个单位按指定概率移除，建议用于非负整数 |
+| `minecraft:all_of` | `effects` | 按数组顺序传递计算结果，可嵌套 |
+
+以下 `effects` 片段先按附魔等级每级增加 1.5 点伤害，再将结果乘以 1.2。
+
+```json
+{
+  "minecraft:damage": [{
+    "effect": {
+      "type": "minecraft:all_of",
+      "effects": [
+        {"type": "minecraft:add", "value": {"type": "minecraft:linear", "base": 1.5, "per_level_above_first": 1.5}},
+        {"type": "minecraft:multiply", "factor": 1.2}
+      ]
+    }
+  }]
+}
+```
+
+### 附魔实体和属性效果
+
+`minecraft:post_attack` 对 `affected` 指定的目标生效。`minecraft:tick` 和 `minecraft:location_changed` 对装备者生效，后者在条件成立期间每次更新都会执行实体效果。以下类型可放入这三个组件的 `effect` 字段：
+
+| 类型 | 参数与 R196 行为 |
+| --- | --- |
+| `minecraft:ignite` | `duration` 按秒取最近整数，正值调用宿主点燃逻辑 |
+| `minecraft:apply_impulse` | `direction` 按目标视角旋转，再按世界坐标的 `coordinate_scale` 分轴缩放并乘以 `magnitude`。前两项均为三元素数组 |
+| `minecraft:apply_mob_effect` | 从 `to_apply` 的效果 ID、列表或标签中随机选择一项。`min_duration`、`max_duration` 以秒计，`min_amplifier`、`max_amplifier` 从 0 起算 |
+| `minecraft:damage_entity` | 在 `min_damage` 到 `max_damage` 间取值，使用注册的 `damage_type`，由装备者造成伤害，遵守宿主受伤判定 |
+| `minecraft:play_sound` | `sound` 为单个声音或按等级排列的列表，超过列表长度时使用最后一项。`volume` 和 `pitch` 接受常量或浮点提供器 |
+| `minecraft:spawn_particles` | `particle` 为带 `type` 的对象。提供 `horizontal_position`、`vertical_position`、`horizontal_velocity`、`vertical_velocity`，可选 `speed` 默认为 0 |
+| `minecraft:all_of` | 依次执行 `effects` 中的效果，共用同一个目标 |
+
+粒子位置的 `type` 可选 `entity_position` 或 `in_bounding_box`，均可设置 `offset`，只有后者可调整 `scale`。速度按（目标运动速度 × `movement_scale` + `base`）× `speed` 计算。内置客户端映射包括 `flame`、`smoke`、`crit`、`dripping_dripstone_water` 和 `dripping_dripstone_lava`。定向粒子需要两端均支持新格式。
+
+`minecraft:attributes` 中直接填写属性条目。条件属性使用 `minecraft:location_changed` 中的 `minecraft:attribute` 效果，字段相同。每项使用独立的 `id`。修改器随装备、附魔等级和注册表快照更新，卸装后撤销。以下为 `effects` 的内容：
+
+```json
+{
+  "minecraft:attributes": [
+    {"id":"example:health","attribute":"minecraft:max_health","amount":2,"operation":"add_value"}
+  ],
+  "minecraft:post_attack": [{
+    "enchanted":"attacker",
+    "affected":"victim",
+    "effect":{"type":"minecraft:all_of","effects":[
+      {"type":"minecraft:ignite","duration":2},
+      {"type":"minecraft:apply_impulse","direction":[0,1,0],"coordinate_scale":[0,1,0],"magnitude":0.25}
+    ]}
+  }]
+}
+```
+
+### 耐久、挖掘、经验、掉落与弓箭
+
+以下效果在服务端计算。物品条件使用 `minecraft:enchanted_item` 上下文，包含 `tool` 和 `enchantment_level`，没有实体和位置。数量在各项效果依次执行后向零取整，最低为 0。
+
+| 组件 | 时机与条件 |
+| --- | --- |
+| `minecraft:item_damage` | 在 R196 耐久减免之前修改磨损量。带持有者和直接传世界的两条路径共用一次结算。不可破坏标记仍有效 |
+| `minecraft:block_experience` | 采掘时以工具为条件。方块指定经验时使用指定值，否则汇总本次采掘的原生经验，在拆分经验球之前修改一次 |
+| `minecraft:mob_experience` | 按 R196 记录的击杀玩家当前装备计算，实体条件指向死亡生物。结果交给 `LivingExperienceDropEvent` |
+| `minecraft:equipment_drops` | 修改生物装备的掉落概率。每项填写 `enchanted`（`victim` 或 `attacker`）、`effect` 和可选的 `requirements`。先计算死者，再计算攻击者，保留宿主的特殊掉落判断 |
+| `minecraft:prevent_equipment_drop` | 值为 `{}`，跳过生物死亡时该装备的掉落 |
+| `minecraft:ammo_use` | 从弓读取附魔，`match_tool` 匹配箭。每次发射默认消耗 1 支，最多消耗当前箭堆。消耗为 0 时仍需备箭，创造模式沿用宿主规则 |
+| `minecraft:projectile_count` | 以射手为条件，默认 1。数量为 0 时取消发射。为限制一次生成的实体数，R196 弓每次最多发射 64 支 |
+| `minecraft:projectile_spread` | 多箭在左右指定角度之间均匀分布，单位为度。额外箭和免消耗箭仅创造模式可回收 |
+| `minecraft:projectile_spawned` | 每支箭生成前执行实体效果，目标为箭。一次发射只触发一次射击事件与冷却 |
+
+挖掘使用 `minecraft:attributes`。有效工具的原始强度大于 1 时加上 `minecraft:mining_efficiency`，再由 R196 计算相对挖掘速度。`minecraft:block_break_speed` 默认是 1，在 `BreakSpeed` 事件前乘到结果上。以下 `effects` 示例为二级附魔增加 5 点挖掘效率，并使每点磨损有 25% 的概率免除。
+
+```json
+{
+  "minecraft:attributes": [{
+    "id":"example:efficient","attribute":"minecraft:mining_efficiency",
+    "amount":{"type":"minecraft:levels_squared","added":1},"operation":"add_value"
+  }],
+  "minecraft:item_damage": [{"effect":{"type":"minecraft:remove_binomial","chance":0.25}}]
+}
+```
+
+### 装备属性示例
 
 ```java
 var modifiers = ItemAttributeModifiers.builder()

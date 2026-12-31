@@ -1,0 +1,31 @@
+{
+  "description": {
+    "translate": "enchantment.arrow_recovery"
+  },
+  "supported_items": [
+    "minecraft:bow",
+    "mite:mithril_bow",
+    "mite:ancient_metal_bow"
+  ],
+  "weight": 25,
+  "max_level": 5,
+  "min_cost": {
+    "base": 1,
+    "per_level_above_first": 10
+  },
+  "max_cost": {
+    "base": 2147483647,
+    "per_level_above_first": 0
+  },
+  "anvil_cost": 0,
+  "slots": [
+    "any"
+  ],
+  "effects": {
+    "mite:host_level": {
+      "type": "minecraft:linear",
+      "base": 1,
+      "per_level_above_first": 1
+    }
+  }
+}

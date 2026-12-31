@@ -19,7 +19,7 @@ abstract class StackRules {
     private void highway$has(Enchantment enchantment, boolean only, CallbackInfoReturnable<Boolean> ci) {
         var stack = (ItemStack)(Object)this;
         var target = BuiltInRegistries.NATIVE_ENCHANTMENT.wrapAsHolder(enchantment);
-        if (!only) ci.setReturnValue(stack.getEnchantmentLevel(target) > 0);
+        if (!only) ci.setReturnValue(EnchantmentHelper.getEnchantmentLevel(enchantment.effectId, stack) > 0);
         else {
             var levels = ((net.neoforged.neoforge.common.extensions.IItemStackExtension)(Object)stack).getAllEnchantments(BuiltInRegistries.NATIVE_ENCHANTMENT);
             ci.setReturnValue(levels.size() == 1 && levels.getLevel(target) > 0);

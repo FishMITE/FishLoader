@@ -1,0 +1,97 @@
+{
+  "description": {
+    "translate": "enchantment.digging"
+  },
+  "supported_items": [
+    "minecraft:iron_shovel",
+    "minecraft:iron_pickaxe",
+    "minecraft:iron_axe",
+    "minecraft:wooden_shovel",
+    "minecraft:golden_shovel",
+    "minecraft:golden_pickaxe",
+    "minecraft:golden_axe",
+    "minecraft:iron_hoe",
+    "minecraft:golden_hoe",
+    "mite:copper_pickaxe",
+    "mite:silver_pickaxe",
+    "mite:mithril_pickaxe",
+    "mite:adamantium_pickaxe",
+    "mite:rusted_iron_pickaxe",
+    "mite:flint_shovel",
+    "mite:copper_shovel",
+    "mite:silver_shovel",
+    "mite:mithril_shovel",
+    "mite:adamantium_shovel",
+    "mite:rusted_iron_shovel",
+    "mite:flint_hatchet",
+    "mite:flint_axe",
+    "mite:copper_axe",
+    "mite:silver_axe",
+    "mite:mithril_axe",
+    "mite:adamantium_axe",
+    "mite:rusted_iron_axe",
+    "mite:copper_hoe",
+    "mite:silver_hoe",
+    "mite:mithril_hoe",
+    "mite:adamantium_hoe",
+    "mite:rusted_iron_hoe",
+    "mite:copper_mattock",
+    "mite:silver_mattock",
+    "mite:gold_mattock",
+    "mite:iron_mattock",
+    "mite:mithril_mattock",
+    "mite:adamantium_mattock",
+    "mite:rusted_iron_mattock",
+    "mite:copper_battle_axe",
+    "mite:silver_battle_axe",
+    "mite:gold_battle_axe",
+    "mite:iron_battle_axe",
+    "mite:mithril_battle_axe",
+    "mite:adamantium_battle_axe",
+    "mite:rusted_iron_battle_axe",
+    "mite:copper_hatchet",
+    "mite:silver_hatchet",
+    "mite:gold_hatchet",
+    "mite:iron_hatchet",
+    "mite:mithril_hatchet",
+    "mite:adamantium_hatchet",
+    "mite:rusted_iron_hatchet",
+    "mite:obsidian_shovel",
+    "mite:obsidian_hatchet",
+    "mite:obsidian_axe",
+    "mite:ancient_metal_pickaxe",
+    "mite:ancient_metal_shovel",
+    "mite:ancient_metal_axe",
+    "mite:ancient_metal_hoe",
+    "mite:ancient_metal_mattock",
+    "mite:ancient_metal_battle_axe",
+    "mite:ancient_metal_hatchet"
+  ],
+  "weight": 100,
+  "max_level": 5,
+  "min_cost": {
+    "base": 1,
+    "per_level_above_first": 10
+  },
+  "max_cost": {
+    "base": 2147483647,
+    "per_level_above_first": 0
+  },
+  "anvil_cost": 0,
+  "slots": [
+    "mainhand"
+  ],
+  "effects": {
+    "minecraft:attributes": [
+      {
+        "id": "minecraft:enchantment.efficiency",
+        "attribute": "minecraft:mining_efficiency",
+        "amount": {
+          "type": "minecraft:levels_squared",
+          "added": 1
+        },
+        "operation": "add_value"
+      }
+    ]
+  }
+}

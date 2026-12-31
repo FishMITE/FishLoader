@@ -1,0 +1,45 @@
+{
+  "description": {
+    "translate": "enchantment.free_action"
+  },
+  "supported_items": [
+    "minecraft:leather_leggings",
+    "minecraft:chainmail_leggings",
+    "minecraft:iron_leggings",
+    "minecraft:golden_leggings",
+    "mite:copper_leggings",
+    "mite:silver_leggings",
+    "mite:mithril_leggings",
+    "mite:adamantium_leggings",
+    "mite:copper_chainmail_leggings",
+    "mite:silver_chainmail_leggings",
+    "mite:gold_chainmail_leggings",
+    "mite:mithril_chainmail_leggings",
+    "mite:adamantium_chainmail_leggings",
+    "mite:rusted_iron_leggings",
+    "mite:rusted_iron_chainmail_leggings",
+    "mite:ancient_metal_leggings",
+    "mite:ancient_metal_chainmail_leggings"
+  ],
+  "weight": 25,
+  "max_level": 4,
+  "min_cost": {
+    "base": 1,
+    "per_level_above_first": 10
+  },
+  "max_cost": {
+    "base": 2147483647,
+    "per_level_above_first": 0
+  },
+  "anvil_cost": 0,
+  "slots": [
+    "any"
+  ],
+  "effects": {
+    "mite:host_level": {
+      "type": "minecraft:linear",
+      "base": 1,
+      "per_level_above_first": 1
+    }
+  }
+}

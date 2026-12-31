@@ -1,0 +1,48 @@
+{
+  "description": {
+    "translate": "enchantment.damage.undead"
+  },
+  "supported_items": [
+    "mite:copper_war_hammer",
+    "mite:silver_war_hammer",
+    "mite:gold_war_hammer",
+    "mite:iron_war_hammer",
+    "mite:mithril_war_hammer",
+    "mite:adamantium_war_hammer",
+    "mite:rusted_iron_war_hammer",
+    "mite:ancient_metal_war_hammer"
+  ],
+  "exclusive_set": [
+    "minecraft:sharpness",
+    "minecraft:bane_of_arthropods"
+  ],
+  "weight": 25,
+  "max_level": 5,
+  "min_cost": {
+    "base": 1,
+    "per_level_above_first": 10
+  },
+  "max_cost": {
+    "base": 2147483647,
+    "per_level_above_first": 0
+  },
+  "anvil_cost": 0,
+  "slots": [
+    "mainhand"
+  ],
+  "effects": {
+    "minecraft:damage": [
+      {
+        "effect": {
+          "type": "mite:creature_damage",
+          "creature": "undead",
+          "value": {
+            "type": "minecraft:linear",
+            "base": 2,
+            "per_level_above_first": 2
+          }
+        }
+      }
+    ]
+  }
+}

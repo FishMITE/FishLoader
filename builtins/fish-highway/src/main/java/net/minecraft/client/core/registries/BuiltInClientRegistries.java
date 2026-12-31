@@ -25,6 +25,12 @@ public final class BuiltInClientRegistries {
     static {
         Registry.register(PARTICLE_PROVIDER, "minecraft:dripping_dripstone_water", drip(net.minecraft.Material.water));
         Registry.register(PARTICLE_PROVIDER, "minecraft:dripping_dripstone_lava", drip(net.minecraft.Material.lava));
+        Registry.register(PARTICLE_PROVIDER, "minecraft:flame", (ParticleProvider<net.minecraft.core.particles.SimpleParticleType>)
+                (options, world, x, y, z, vx, vy, vz, random) -> new net.minecraft.EntityFlameFX(world, x, y, z, vx, vy, vz));
+        Registry.register(PARTICLE_PROVIDER, "minecraft:smoke", (ParticleProvider<net.minecraft.core.particles.SimpleParticleType>)
+                (options, world, x, y, z, vx, vy, vz, random) -> new net.minecraft.EntitySmokeFX(world, x, y, z, vx, vy, vz));
+        Registry.register(PARTICLE_PROVIDER, "minecraft:crit", (ParticleProvider<net.minecraft.core.particles.SimpleParticleType>)
+                (options, world, x, y, z, vx, vy, vz, random) -> new net.minecraft.EntityCritFX(world, x, y, z, vx, vy, vz));
         SpriteSources.bootstrap((WritableRegistry<MapCodec<? extends SpriteSource>>) SPRITE_SOURCE_TYPE);
     }
 

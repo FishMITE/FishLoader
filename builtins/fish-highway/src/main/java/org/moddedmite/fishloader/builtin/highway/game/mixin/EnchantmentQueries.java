@@ -1,6 +1,8 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin;
 
 import net.minecraft.*;
+import static net.minecraft.world.item.enchantment.EnchantmentEffectComponents.*;
+import org.moddedmite.fishloader.builtin.highway.game.item.EnchantmentHooks;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.*;
@@ -24,11 +26,27 @@ public abstract class EnchantmentQueries {
         ids.set(id);
         try {
             if (BuiltInRegistries.NATIVE_ENCHANTMENT.getKey(enchantment) != null)
-                ci.setReturnValue(stack.getEnchantmentLevel(BuiltInRegistries.NATIVE_ENCHANTMENT.wrapAsHolder(enchantment)));
+                ci.setReturnValue(EnchantmentHooks.hostLevel(stack, enchantment,
+                        stack.getEnchantmentLevel(BuiltInRegistries.NATIVE_ENCHANTMENT.wrapAsHolder(enchantment))));
         } finally {
             ids.clear(id);
             if (ids.isEmpty()) active.remove(stack);
         }
+    }
+
+    @Inject(method="getSpeedModifier", at=@At("HEAD"), cancellable=true)
+    private static void highway$speed(EntityLivingBase owner, CallbackInfoReturnable<Float> ci) {
+        if (EnchantmentHooks.hasDefinitions()) ci.setReturnValue(EnchantmentHooks.multiplier(owner, SPEED_MULTIPLIER));
+    }
+
+    @Inject(method="getRegenerationModifier", at=@At("HEAD"), cancellable=true)
+    private static void highway$regeneration(EntityLivingBase owner, CallbackInfoReturnable<Float> ci) {
+        if (EnchantmentHooks.hasDefinitions()) ci.setReturnValue(EnchantmentHooks.multiplier(owner, REGENERATION_MULTIPLIER));
+    }
+
+    @Inject(method="getEnduranceModifier", at=@At("HEAD"), cancellable=true)
+    private static void highway$endurance(EntityLivingBase owner, CallbackInfoReturnable<Float> ci) {
+        if (EnchantmentHooks.hasDefinitions()) ci.setReturnValue(EnchantmentHooks.multiplier(owner, ENDURANCE_MULTIPLIER));
     }
 
     @Redirect(method="mapEnchantmentData",at=@At(value="INVOKE",

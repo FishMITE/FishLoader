@@ -1,0 +1,81 @@
+{
+  "description": {
+    "translate": "enchantment.damage.all"
+  },
+  "supported_items": [
+    "minecraft:iron_sword",
+    "minecraft:golden_sword",
+    "mite:copper_battle_axe",
+    "mite:silver_battle_axe",
+    "mite:gold_battle_axe",
+    "mite:iron_battle_axe",
+    "mite:mithril_battle_axe",
+    "mite:adamantium_battle_axe",
+    "mite:rusted_iron_battle_axe",
+    "mite:copper_scythe",
+    "mite:silver_scythe",
+    "mite:gold_scythe",
+    "mite:iron_scythe",
+    "mite:mithril_scythe",
+    "mite:adamantium_scythe",
+    "mite:rusted_iron_scythe",
+    "mite:flint_knife",
+    "mite:copper_sword",
+    "mite:silver_sword",
+    "mite:mithril_sword",
+    "mite:adamantium_sword",
+    "mite:rusted_iron_sword",
+    "mite:copper_dagger",
+    "mite:silver_dagger",
+    "mite:gold_dagger",
+    "mite:iron_dagger",
+    "mite:mithril_dagger",
+    "mite:adamantium_dagger",
+    "mite:rusted_iron_dagger",
+    "mite:copper_knife",
+    "mite:silver_knife",
+    "mite:gold_knife",
+    "mite:iron_knife",
+    "mite:mithril_knife",
+    "mite:adamantium_knife",
+    "mite:rusted_iron_knife",
+    "mite:ancient_metal_knife",
+    "mite:obsidian_knife",
+    "mite:ancient_metal_battle_axe",
+    "mite:ancient_metal_scythe",
+    "mite:ancient_metal_sword",
+    "mite:ancient_metal_dagger"
+  ],
+  "exclusive_set": [
+    "minecraft:smite",
+    "minecraft:bane_of_arthropods"
+  ],
+  "weight": 100,
+  "max_level": 5,
+  "min_cost": {
+    "base": 1,
+    "per_level_above_first": 10
+  },
+  "max_cost": {
+    "base": 2147483647,
+    "per_level_above_first": 0
+  },
+  "anvil_cost": 0,
+  "slots": [
+    "mainhand"
+  ],
+  "effects": {
+    "minecraft:damage": [
+      {
+        "effect": {
+          "type": "minecraft:add",
+          "value": {
+            "type": "minecraft:linear",
+            "base": 1,
+            "per_level_above_first": 1
+          }
+        }
+      }
+    ]
+  }
+}

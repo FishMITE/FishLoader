@@ -66,6 +66,39 @@ public final class EnchantmentEffectComponents {
     public static final DataComponentType<List<ConditionalEffect<EnchantmentLocationBasedEffect>>> LOCATION_CHANGED =
             conditional(EnchantmentLocationBasedEffect.CODEC);
 
+    public static final DataComponentType<List<EnchantmentAttributeEffect>> ATTRIBUTES =
+            DataComponentType.<List<EnchantmentAttributeEffect>>builder()
+                    .persistent(EnchantmentAttributeEffect.TYPE.codec().listOf()).build();
+
+    public static final DataComponentType<List<ConditionalEffect<EnchantmentValueEffect>>> ITEM_DAMAGE =
+            conditional(EnchantmentValueEffect.CODEC);
+    public static final DataComponentType<List<ConditionalEffect<EnchantmentValueEffect>>> AMMO_USE =
+            conditional(EnchantmentValueEffect.CODEC);
+    public static final DataComponentType<List<ConditionalEffect<EnchantmentValueEffect>>> BLOCK_EXPERIENCE =
+            conditional(EnchantmentValueEffect.CODEC);
+    public static final DataComponentType<List<ConditionalEffect<EnchantmentValueEffect>>> MOB_EXPERIENCE =
+            conditional(EnchantmentValueEffect.CODEC);
+    public static final DataComponentType<List<ConditionalEffect<EnchantmentValueEffect>>> PROJECTILE_COUNT =
+            conditional(EnchantmentValueEffect.CODEC);
+    public static final DataComponentType<List<ConditionalEffect<EnchantmentValueEffect>>> PROJECTILE_SPREAD =
+            conditional(EnchantmentValueEffect.CODEC);
+    public static final DataComponentType<List<ConditionalEffect<EnchantmentEntityEffect>>> PROJECTILE_SPAWNED =
+            conditional(EnchantmentEntityEffect.CODEC);
+    public static final DataComponentType<List<TargetedConditionalEffect<EnchantmentValueEffect>>> EQUIPMENT_DROPS =
+            DataComponentType.<List<TargetedConditionalEffect<EnchantmentValueEffect>>>builder()
+                    .persistent(TargetedConditionalEffect.equipmentDropsCodec(EnchantmentValueEffect.CODEC).listOf()).build();
+    public static final DataComponentType<net.minecraft.util.Unit> PREVENT_EQUIPMENT_DROP =
+            DataComponentType.<net.minecraft.util.Unit>builder().persistent(net.minecraft.util.Unit.CODEC).build();
+
+    private static DataComponentType<LevelBasedValue> levelValue() {
+        return DataComponentType.<LevelBasedValue>builder().persistent(LevelBasedValue.CODEC).build();
+    }
+
+    public static final DataComponentType<LevelBasedValue> HOST_LEVEL = levelValue();
+    public static final DataComponentType<LevelBasedValue> SPEED_MULTIPLIER = levelValue();
+    public static final DataComponentType<LevelBasedValue> REGENERATION_MULTIPLIER = levelValue();
+    public static final DataComponentType<LevelBasedValue> ENDURANCE_MULTIPLIER = levelValue();
+
     public static void bootstrap() {
         var effects = BuiltInRegistries.ENCHANTMENT_EFFECT_COMPONENT_TYPE;
         Registry.register(effects, "minecraft:damage", DAMAGE);
@@ -73,8 +106,32 @@ public final class EnchantmentEffectComponents {
         Registry.register(effects, "minecraft:post_attack", POST_ATTACK);
         Registry.register(effects, "minecraft:tick", TICK);
         Registry.register(effects, "minecraft:location_changed", LOCATION_CHANGED);
+        Registry.register(effects, "minecraft:attributes", ATTRIBUTES);
+        Registry.register(effects, "minecraft:item_damage", ITEM_DAMAGE);
+        Registry.register(effects, "minecraft:ammo_use", AMMO_USE);
+        Registry.register(effects, "minecraft:block_experience", BLOCK_EXPERIENCE);
+        Registry.register(effects, "minecraft:mob_experience", MOB_EXPERIENCE);
+        Registry.register(effects, "minecraft:projectile_count", PROJECTILE_COUNT);
+        Registry.register(effects, "minecraft:projectile_spread", PROJECTILE_SPREAD);
+        Registry.register(effects, "minecraft:projectile_spawned", PROJECTILE_SPAWNED);
+        Registry.register(effects, "minecraft:equipment_drops", EQUIPMENT_DROPS);
+        Registry.register(effects, "minecraft:prevent_equipment_drop", PREVENT_EQUIPMENT_DROP);
+        Registry.register(effects, "mite:host_level", HOST_LEVEL);
+        Registry.register(effects, "mite:speed_multiplier", SPEED_MULTIPLIER);
+        Registry.register(effects, "mite:regeneration_multiplier", REGENERATION_MULTIPLIER);
+        Registry.register(effects, "mite:endurance_multiplier", ENDURANCE_MULTIPLIER);
+        EntityEffects.bootstrap();
+        var values = BuiltInRegistries.ENCHANTMENT_VALUE_EFFECT_TYPE;
+        Registry.register(values, "mite:creature_damage", EnchantmentValueEffect.CreatureDamage.TYPE);
+        Registry.register(values, "minecraft:add", EnchantmentValueEffect.Add.TYPE);
+        Registry.register(values, "minecraft:multiply", EnchantmentValueEffect.Multiply.TYPE);
+        Registry.register(values, "minecraft:set", EnchantmentValueEffect.SetValue.TYPE);
+        Registry.register(values, "minecraft:exponential", EnchantmentValueEffect.Exponential.TYPE);
+        Registry.register(values, "minecraft:remove_binomial", EnchantmentValueEffect.RemoveBinomial.TYPE);
+        Registry.register(values, "minecraft:all_of", EnchantmentValueEffect.AllOf.TYPE);
         var levels = BuiltInRegistries.ENCHANTMENT_LEVEL_BASED_VALUE_TYPE;
         Registry.register(levels, "minecraft:linear", LevelBasedValue.Linear.TYPE);
+        Registry.register(levels, "minecraft:levels_squared", LevelBasedValue.LevelsSquared.TYPE);
         Registry.register(levels, "minecraft:lookup", LevelBasedValue.Lookup.TYPE);
     }
 }

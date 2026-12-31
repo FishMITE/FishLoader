@@ -520,8 +520,11 @@ public final class HighwayResourceReload {
                 var projection = listeners == null ? lookup : DatapackRegistries.INSTANCE.projection(lookup, candidate);
                 var wire = DataMapSync.encode(projection, networkTypes(projection), batch);
                 var game = previous == null ? null : previous.game;
-                if (beforeTags != null && game != null)
-                    game = GameData.prepare(resources, report, game == baseline.game ? null : game.generation(), candidate, listeners);
+                if (beforeTags != null && game != null) {
+                    var generation = game == baseline.game ? null : game.generation();
+                    game = HolderSet.Named.withPendingTags(updates,
+                            () -> GameData.prepare(resources, report, generation, candidate, listeners));
+                }
                 if (beforeTags != null && session != null && session.server instanceof net.minecraft.server.MinecraftServer server
                         && server.getConfigurationManager() != null) {
                     for (Object entry : server.getConfigurationManager().playerEntityList) {

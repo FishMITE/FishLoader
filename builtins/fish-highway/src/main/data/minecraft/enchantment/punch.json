@@ -1,0 +1,38 @@
+{
+  "description": {
+    "translate": "enchantment.arrowKnockback"
+  },
+  "supported_items": [
+    "minecraft:bow",
+    "mite:mithril_bow",
+    "mite:ancient_metal_bow"
+  ],
+  "weight": 25,
+  "max_level": 2,
+  "min_cost": {
+    "base": 1,
+    "per_level_above_first": 10
+  },
+  "max_cost": {
+    "base": 2147483647,
+    "per_level_above_first": 0
+  },
+  "anvil_cost": 0,
+  "slots": [
+    "mainhand"
+  ],
+  "effects": {
+    "minecraft:projectile_spawned": [
+      {
+        "effect": {
+          "type": "mite:arrow_knockback",
+          "strength": {
+            "type": "minecraft:linear",
+            "base": 1,
+            "per_level_above_first": 1
+          }
+        }
+      }
+    ]
+  }
+}

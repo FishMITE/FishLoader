@@ -160,6 +160,25 @@ public interface HolderSet<T> extends Iterable<Holder<T>>, IHolderSetExtension<T
     }
 
     class Named<T> extends HolderSet.ListBacked<T> {
+        // Preparation may iterate tags before commit. Keep the published holders untouched on failure.
+        private static final ScopedValue<java.util.Map<Named<?>, List<?>>> PENDING = ScopedValue.newInstance();
+
+        public static <V, X extends Throwable> V withPendingTags(List<Registry.PendingTags<?>> updates,
+                ScopedValue.CallableOp<V, X> action) throws X {
+            var contents = new java.util.IdentityHashMap<Named<?>, List<?>>();
+            for (var update : updates) collect(update, contents);
+            return ScopedValue.where(PENDING, contents).call(action);
+        }
+
+        private static <E> void collect(Registry.PendingTags<E> update, java.util.Map<Named<?>, List<?>> result) {
+            update.contents().forEach((key, values) -> result.put(update.lookup().getOrThrow(key), values));
+        }
+
+        @SuppressWarnings("unchecked")
+        private List<Holder<T>> staged() {
+            return PENDING.isBound() ? (List<Holder<T>>)PENDING.get().get(this) : null;
+        }
+
         private final HolderOwner<T> owner;
         private final TagKey<T> key;
         private List<Holder<T>> contents;
@@ -185,6 +204,8 @@ public interface HolderSet<T> extends Iterable<Holder<T>>, IHolderSetExtension<T
 
         @Override
         public List<Holder<T>> contents() {
+            var staged = staged();
+            if (staged != null) return staged;
             if (this.contents == null) {
                 throw new IllegalStateException("Trying to access unbound tag '" + this.key + "' from registry " + this.owner);
             } else {
@@ -194,7 +215,7 @@ public interface HolderSet<T> extends Iterable<Holder<T>>, IHolderSetExtension<T
 
         @Override
         public boolean isBound() {
-            return this.contents != null;
+            return this.contents != null || staged() != null;
         }
 
         @Override
@@ -209,7 +230,8 @@ public interface HolderSet<T> extends Iterable<Holder<T>>, IHolderSetExtension<T
 
         @Override
         public boolean contains(Holder<T> value) {
-            return value.is(this.key);
+            var staged = staged();
+            return staged != null ? staged.contains(value) : value.is(this.key);
         }
 
         @Override

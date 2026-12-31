@@ -1,5 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.events;
 
+import org.moddedmite.fishloader.builtin.highway.game.item.EnchantmentHooks;
+import static net.minecraft.world.item.enchantment.EnchantmentEffectComponents.ITEM_DAMAGE;
 import org.moddedmite.fishloader.builtin.highway.game.events.Placement;
 import net.minecraft.*;
 import net.neoforged.neoforge.event.entity.player.PlayerDestroyItemEvent;
@@ -48,6 +50,17 @@ public abstract class DestroyItem implements org.moddedmite.fishloader.builtin.h
     @Redirect(method="isHarmedBy", at=@At(value="INVOKE", target="Lnet/minecraft/Item;isHarmedBy(Lnet/minecraft/DamageSource;)Z"))
     private boolean highway$hurt(Item item, DamageSource source) {
         return ((net.neoforged.neoforge.common.extensions.IItemStackExtension)this).canBeHurtBy(source);
+    }
+
+    // Both direct wear and the owner-aware overload reach this R196 method exactly once.
+    @ModifyVariable(method="tryDamageItem(Lnet/minecraft/World;IZ)Lnet/minecraft/ItemDamageResult;",
+            at=@At("HEAD"), argsOnly=true, index=2)
+    private int fish$wear(int amount, World world, int original, boolean preserve) {
+        var stack = (ItemStack)(Object)this;
+        if (amount <= 0 || !stack.isItemStackDamageable()
+                || stack.has(net.minecraft.core.component.DataComponents.UNBREAKABLE)) return amount;
+        int wear = EnchantmentHooks.itemCount(world, stack, stack, ITEM_DAMAGE, amount);
+        return wear == amount ? amount : Math.min(stack.getMaxDamage(), wear);
     }
 
     @WrapMethod(method="tryDamageItem(Lnet/minecraft/DamageSource;ILnet/minecraft/EntityLivingBase;)Lnet/minecraft/ItemDamageResult;")

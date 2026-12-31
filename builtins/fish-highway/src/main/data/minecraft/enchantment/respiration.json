@@ -1,0 +1,45 @@
+{
+  "description": {
+    "translate": "enchantment.oxygen"
+  },
+  "supported_items": [
+    "minecraft:leather_helmet",
+    "minecraft:chainmail_helmet",
+    "minecraft:iron_helmet",
+    "minecraft:golden_helmet",
+    "mite:copper_helmet",
+    "mite:silver_helmet",
+    "mite:mithril_helmet",
+    "mite:adamantium_helmet",
+    "mite:copper_chainmail_helmet",
+    "mite:silver_chainmail_helmet",
+    "mite:gold_chainmail_helmet",
+    "mite:mithril_chainmail_helmet",
+    "mite:adamantium_chainmail_helmet",
+    "mite:rusted_iron_helmet",
+    "mite:rusted_iron_chainmail_helmet",
+    "mite:ancient_metal_helmet",
+    "mite:ancient_metal_chainmail_helmet"
+  ],
+  "weight": 5,
+  "max_level": 3,
+  "min_cost": {
+    "base": 1,
+    "per_level_above_first": 10
+  },
+  "max_cost": {
+    "base": 2147483647,
+    "per_level_above_first": 0
+  },
+  "anvil_cost": 0,
+  "slots": [
+    "any"
+  ],
+  "effects": {
+    "mite:host_level": {
+      "type": "minecraft:linear",
+      "base": 1,
+      "per_level_above_first": 1
+    }
+  }
+}

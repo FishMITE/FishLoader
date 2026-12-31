@@ -17,7 +17,9 @@ import net.minecraft.ItemStack;
 import net.minecraft.World;
 
 public interface Recipe<I extends RecipeInput> {
-    Codec<Recipe<?>> DIRECT_CODEC = BuiltInRegistries.RECIPE_SERIALIZER.byNameCodec().dispatch(Recipe::getSerializer, RecipeSerializer::codec);
+    // Reading recipe keys during data generation must not bootstrap the game registries.
+    Codec<Recipe<?>> DIRECT_CODEC = Codec.lazyInitialized(() ->
+            BuiltInRegistries.RECIPE_SERIALIZER.byNameCodec().dispatch(Recipe::getSerializer, RecipeSerializer::codec));
     Codec<ResourceKey<Recipe<?>>> KEY_CODEC = ResourceKey.codec(Registries.RECIPE);
     Codec<Holder<Recipe<?>>> CODEC = RegistryCodecs.holder(Registries.RECIPE, DIRECT_CODEC);
     Codec<HolderSet<Recipe<?>>> LIST_CODEC = RegistryCodecs.holderSet(Registries.RECIPE, DIRECT_CODEC);

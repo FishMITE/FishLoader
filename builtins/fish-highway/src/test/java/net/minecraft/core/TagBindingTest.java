@@ -84,6 +84,15 @@ class TagBindingTest {
         var updated = HolderLookup.Provider.create(TagLoader.buildUpdatedLookups(frozen, List.of(pending)).stream());
         var retained = updated.getOrThrow(RUNTIME);
         assertFalse(retained.isBound());
+        assertThrows(IOException.class, () -> HolderSet.Named.withPendingTags(List.of(pending), () -> {
+            assertTrue(retained.isBound());
+            assertSame(second, retained.get(0));
+            assertTrue(retained.contains(second));
+            assertTrue(declared.contains(first));
+            throw new IOException("rollback");
+        }));
+        assertFalse(retained.isBound());
+        assertFalse(declared.contains(first));
         assertSame(declared, updated.getOrThrow(GROUP));
         assertTrue(first.canSerializeIn(updated.lookupOrThrow(TYPE)));
         assertThrows(UnsupportedOperationException.class, () -> pending.contents().get(GROUP).clear());

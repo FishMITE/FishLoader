@@ -240,7 +240,7 @@ public abstract class BlockMixin implements BlockInitialization {
 
     @Inject(method="dropXpOnBlockBreak", at=@At("HEAD"), cancellable=true)
     private void highway$reward(World world, int x, int y, int z, int xp, CallbackInfo ci) {
-        if (org.moddedmite.fishloader.builtin.highway.game.block.HarvestExperience.replaces(world,x,y,z)) ci.cancel();
+        if (org.moddedmite.fishloader.builtin.highway.game.block.HarvestExperience.capture(world,x,y,z,xp)) ci.cancel();
     }
 
     @Inject(method="doesBlockHideAdjacentSide", at=@At("HEAD"), cancellable=true)
