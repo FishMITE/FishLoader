@@ -50,5 +50,8 @@ public interface ChunkGenerator<S,B,T> {
         return Optional.ofNullable(best);
     }
 
+    /** Schedule the decoration seed for the host once the new chunk is visible to world queries. */
+    default void spawnOriginalMobs(int chunkX, int chunkZ, java.util.function.LongConsumer schedule) {}
+
     void buildTerrain(int chunkX, int chunkZ, ChunkAccess<S,T> chunk);
 }

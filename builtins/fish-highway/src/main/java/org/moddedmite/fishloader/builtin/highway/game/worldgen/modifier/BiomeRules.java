@@ -281,6 +281,7 @@ public final class BiomeRules {
     public Set<EnvironmentAttribute<?>> attributeKeys() {
         var keys = new LinkedHashSet<EnvironmentAttribute<?>>();
         keys.add(EnvironmentAttributes.NATURAL_MOB_SPAWNS);
+        keys.add(EnvironmentAttributes.CREATURE_WORLD_GEN_SPAWN_PROBABILITY);
         registry.stream().forEach(biome -> keys.addAll(biome.getAttributes().keySet()));
         return keys;
     }
@@ -291,7 +292,9 @@ public final class BiomeRules {
             var entries = biome.getSpawnableList(type);
             if (entries != null) addNativeEntries(settings, category(type), entries);
         }
-        return EnvironmentAttributeMap.builder().modify(EnvironmentAttributes.NATURAL_MOB_SPAWNS,
+        return EnvironmentAttributeMap.builder()
+                .set(EnvironmentAttributes.CREATURE_WORLD_GEN_SPAWN_PROBABILITY, biome.getSpawningChance())
+                .modify(EnvironmentAttributes.NATURAL_MOB_SPAWNS,
                 MobSpawnSettingsModifier.overlay(), settings.build()).build();
     }
 
@@ -312,6 +315,8 @@ public final class BiomeRules {
         }
         return entries;
     }
+
+    public static boolean hasSpawnRules() { return active() != null; }
 
     public static List<?> nativeSpawns(World world, EnumCreatureType type, int x, int y, int z) {
         var settings = ((ILevelExtension) world).environmentAttributes().getValue(

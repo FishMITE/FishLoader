@@ -39,6 +39,16 @@ public final class NoiseBasedChunkGenerator<S,T> implements ChunkGenerator<S,Ide
     private final NoiseBiomeResolver<Identifier> resolver;
     private final Set<Identifier> biomes;
     private final TerrainCache<S> cache = new TerrainCache<>();
+    private final boolean disableMobGeneration;
+
+    @Override
+    public void spawnOriginalMobs(int chunkX, int chunkZ, java.util.function.LongConsumer schedule) {
+        if (!disableMobGeneration) {
+            var random = new WorldgenRandom(new LegacyRandomSource(0));
+            schedule.accept(random.setDecorationSeed(seed(), chunkX * 16, chunkZ * 16));
+        }
+    }
+
     private boolean generating;
     public record Metrics(long nanos, int computedChunks, int cachedChunks, int sections, int structureReferences, long cachedBytes) {}
     private Metrics last;
@@ -62,6 +72,7 @@ public final class NoiseBasedChunkGenerator<S,T> implements ChunkGenerator<S,Ide
         this.lavaLevel = lavaLevel;
         var settings = snapshot.settings(generator.settings());
         generation = settings.heights();
+        disableMobGeneration = settings.settings().disableMobGeneration();
         biomeSource = snapshot.biomes().decode(generator.biomeSource().toJson());
         biomes = biomeSource.possibleBiomes();
         resolver = new NoiseBiomeChunk<>(physical,biomeSource.createResolver(settings.router().createClimateSampler()));

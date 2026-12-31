@@ -116,7 +116,10 @@ public abstract class HeightChunkMixin implements ExtendedChunk.Access {
 
     @Inject(method="onChunkLoad",at=@At("RETURN"))
     private void highway$edges(CallbackInfo ci) {
-        if (highway$data!=null) highway$data.relight();
+        if (highway$data!=null) {
+            highway$data.relight();
+            highway$data.spawnOriginalMobs();
+        }
     }
 
     @Inject(method={"getPrecipitationHeight","getPrecipitationHeightNew"},at=@At("HEAD"),cancellable=true)

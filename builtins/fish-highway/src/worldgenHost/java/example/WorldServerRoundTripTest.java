@@ -166,6 +166,10 @@ public final class WorldServerRoundTripTest implements ModInitializer {
                 .defaultBlockState().setValue(Marker.ACTIVE, true)), 2, 1));
         sites.register(org.moddedmite.fishloader.api.event.ModEvents.container("worldgen_probe").getEventBus());
         Highway.registerTerrainPass(Identifier.parse("worldgen_probe:terrain"),(world,terrain) -> {
+            if (world.provider instanceof Dimensions.Provider p && p.key.equals(NOISE)
+                    && terrain.chunkX()==50 && terrain.chunkZ()==77) {
+                for (int x=0;x<16;x++) for (int z=0;z<16;z++) terrain.set(x,127,z,BlockState.of(Block.grass,0));
+            }
             if (world.provider instanceof Dimensions.Provider p && p.key.equals(KEY)
                     && terrain.chunkX()==-30 && terrain.chunkZ()==41) {
                 terrainCalls++;
@@ -781,6 +785,17 @@ public final class WorldServerRoundTripTest implements ModInitializer {
             check(pool.stats().reservedBytes()==0,"leaked terrain reservation");
             Files.writeString(Path.of(PASS+".prefetch"),pool.stats()+System.lineSeparator());
         }
+        // Seed 196 rolls a creature group in (50,77). Only this fixture has a grass surface.
+        world.getChunkFromChunkCoords(50,77);
+        var animals = new TreeSet<UUID>();
+        for (Object entity : world.loadedEntityList) {
+            if (entity instanceof EntityAnimal mob && Math.floor(mob.posX/16)==50 && Math.floor(mob.posZ/16)==77)
+                animals.add(mob.getUniqueID());
+        }
+        check(!animals.isEmpty(),"missing original animals");
+        var savedAnimals = Path.of("original-animals.txt");
+        if (PASS.equals("create")) Files.writeString(savedAnimals, animals.toString());
+        else check(Files.readString(savedAnimals).equals(animals.toString()),"original animals regenerated");
         int x=-480,z=656;
         check(!world.hasSkylight() && world.provider.hasNoSky && world.getSavedSkylightValue(x,255,z)==0,"no sky");
         check(world.getBlockId(x,127,z)==Block.stone.blockID,"noise top");

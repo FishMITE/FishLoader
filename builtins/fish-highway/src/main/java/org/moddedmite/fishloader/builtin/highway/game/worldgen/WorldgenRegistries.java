@@ -41,12 +41,12 @@ public final class WorldgenRegistries {
     public record Settings(NoiseSettings noise, int seaLevel, NoiseRouterData router,
                            Optional<BlockStateData> defaultFluid,
                            Optional<MaterialRuleData> materialRule,
-                           Optional<AquiferConfigData> aquifers) {
+                           Optional<AquiferConfigData> aquifers, boolean disableMobGeneration) {
         public net.minecraft.world.level.levelgen.VerticalAnchor.Context anchorContext() {
             return new net.minecraft.world.level.levelgen.VerticalAnchor.Context(noise.minY(), noise.height(), seaLevel);
         }
         public Settings(NoiseSettings noise, int seaLevel, NoiseRouterData router) {
-            this(noise,seaLevel,router,Optional.empty(),Optional.empty(),Optional.empty());
+            this(noise,seaLevel,router,Optional.empty(),Optional.empty(),Optional.empty(),false);
         }
     }
     public static final class Biome implements net.minecraft.world.level.biome.Biome {
@@ -81,7 +81,8 @@ public final class WorldgenRegistries {
             NoiseRouterData.CODEC.fieldOf("noise_router").forGetter(Settings::router),
             BlockStateData.CODEC.optionalFieldOf("default_fluid").forGetter(Settings::defaultFluid),
             MaterialRuleData.CODEC.optionalFieldOf("material_rule").forGetter(Settings::materialRule),
-            AquiferConfigData.CODEC.optionalFieldOf("aquifers").forGetter(Settings::aquifers)).apply(i,Settings::new)));
+            AquiferConfigData.CODEC.optionalFieldOf("aquifers").forGetter(Settings::aquifers),
+            Codec.BOOL.optionalFieldOf("disable_mob_generation",false).forGetter(Settings::disableMobGeneration)).apply(i,Settings::new)));
     public record PoolElementDef(boolean empty, Optional<Identifier> location, boolean terrainMatching,
                                  Optional<Identifier> processors) {
         public PoolElementDef(Identifier location) {

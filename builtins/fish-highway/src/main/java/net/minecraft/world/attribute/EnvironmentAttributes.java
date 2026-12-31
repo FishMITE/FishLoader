@@ -65,6 +65,8 @@ public interface EnvironmentAttributes {
             EnvironmentAttribute.builder(AttributeTypes.FLOAT).defaultValue(15.0f).notPositional().syncable());
     EnvironmentAttribute<MobSpawnSettings> NATURAL_MOB_SPAWNS = register("gameplay/natural_mob_spawns",
             EnvironmentAttribute.builder(AttributeTypes.MOB_SPAWN_SETTINGS).defaultValue(MobSpawnSettings.EMPTY));
+    EnvironmentAttribute<Float> CREATURE_WORLD_GEN_SPAWN_PROBABILITY = register("gameplay/creature_world_gen_spawn_probability",
+            EnvironmentAttribute.builder(AttributeTypes.FLOAT).defaultValue(0.1f));
     EnvironmentAttribute<Boolean> CAN_START_RAID = register("gameplay/can_start_raid",
             EnvironmentAttribute.builder(AttributeTypes.BOOLEAN).defaultValue(true));
     EnvironmentAttribute<Boolean> WATER_EVAPORATES = register("gameplay/water_evaporates",

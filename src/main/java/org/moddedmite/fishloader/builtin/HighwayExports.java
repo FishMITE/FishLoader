@@ -167,6 +167,7 @@ public final class HighwayExports {
             "net.minecraft.core.MappedRegistry");
 
     public static final Set<String> KNOT = Set.of(
+            "net.minecraft.world.level.NaturalSpawner",
             "net.neoforged.neoforge.common.ItemAbility",
             "net.neoforged.neoforge.common.ItemAbilities",
             "net.neoforged.neoforge.common.IShearable",

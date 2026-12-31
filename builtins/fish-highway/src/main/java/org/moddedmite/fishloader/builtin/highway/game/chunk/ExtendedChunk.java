@@ -109,7 +109,7 @@ public final class ExtendedChunk {
             if (data.matches(proto,entry.getKey()))
                 chunk.addTileEntity(Objects.requireNonNull(TileEntity.createAndLoadEntity(entry.getValue())));
         }
-        return new Handoff(provider,proto).run(Optional.empty(),() -> chunk);
+        return new Handoff(provider,proto,generator).run(Optional.empty(),() -> chunk);
     }
 
     /** A TerrainPass can supersede deferred work, including metadata-only edits. */
@@ -120,11 +120,22 @@ public final class ExtendedChunk {
     }
 
     public static Chunk loaded(Chunk chunk) {
-        return new Handoff((Dimensions.Provider)chunk.worldObj.provider,null).run(Optional.of(chunk),
+        return new Handoff((Dimensions.Provider)chunk.worldObj.provider,null,null).run(Optional.of(chunk),
                 () -> { throw new IllegalStateException("Loading cannot regenerate terrain"); });
     }
 
-    private record Handoff(Dimensions.Provider provider,ProtoChunk<BlockState,Identifier,NBTTagCompound> proto)
+    // R196 looks up the chunk through World and inserts live entities. Never run it before publication.
+    private Long originalMobSeed;
+
+    public void spawnOriginalMobs() {
+        if (originalMobSeed == null) return;
+        long seed = originalMobSeed;
+        originalMobSeed = null;
+        net.minecraft.world.level.NaturalSpawner.spawnMobsForChunkGeneration(chunk, new Random(seed));
+    }
+
+    private record Handoff(Dimensions.Provider provider,ProtoChunk<BlockState,Identifier,NBTTagCompound> proto,
+                           ChunkGenerator<BlockState,Identifier,NBTTagCompound> generator)
             implements ChunkStatusTasks<Chunk> {
         public void loadStructureStarts(Chunk chunk) {
             if (of(chunk).revision<=0) throw new IllegalStateException("Missing saved chunk revision");
@@ -138,6 +149,7 @@ public final class ExtendedChunk {
         }
         public void light(Chunk chunk) { of(chunk).relight(); }
         public void generateSpawn(Chunk chunk) {
+            generator.spawnOriginalMobs(chunk.xPosition, chunk.zPosition, seed -> of(chunk).originalMobSeed = seed);
             var ids = new HashSet<UUID>();
             for (var tag : proto.entities()) {
                 var entity = Objects.requireNonNull(EntityList.createEntityFromNBT(tag,chunk.worldObj));
