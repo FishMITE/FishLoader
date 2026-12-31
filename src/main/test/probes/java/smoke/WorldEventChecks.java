@@ -20,7 +20,7 @@ final class WorldEventChecks {
                 .newConstructorForSerialization(type, Object.class.getDeclaredConstructor()).newInstance());
     }
 
-    private static final class Level extends World {
+    static final class Level extends World {
         private Level() { super(null, "", (WorldSettings)null, null, null, null); }
         @Override protected IChunkProvider createChunkProvider() { return null; }
         @Override public Entity getEntityByID(int id) { return null; }

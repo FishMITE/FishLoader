@@ -258,4 +258,8 @@ public class ExtraCodecs {
             return "StrictUnboundedMapCodec[" + this.keyCodec + " -> " + this.elementCodec + "]";
         }
     }
+
+    public static <M extends Map<?, ?>> Codec<M> nonEmptyMap(Codec<M> mapCodec) {
+        return mapCodec.validate(map -> map.isEmpty() ? DataResult.error(() -> "Map must have contents") : DataResult.success(map));
+    }
 }

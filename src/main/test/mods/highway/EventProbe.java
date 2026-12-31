@@ -550,7 +550,7 @@ public final class EventProbe {
             expected.add(key.identifier().toString());
         if (org.moddedmite.fishloader.api.Loader.getInstance().getEnvironmentType() == net.fabricmc.api.EnvType.CLIENT)
             expected.addAll(java.util.Set.of("minecraft:menu_screen", "minecraft:entity_renderer",
-                    "minecraft:block_entity_renderer", "minecraft:particle_provider", "fish:unbaked_model_loader", "example:visual"));
+                    "minecraft:block_entity_renderer", "minecraft:particle_provider", "minecraft:sprite_source_type", "fish:unbaked_model_loader", "example:visual"));
         var extra = new java.util.TreeSet<>(observedRegistries);
         extra.removeAll(expected);
         expected.removeAll(observedRegistries);

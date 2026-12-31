@@ -1,5 +1,10 @@
 package org.moddedmite.fishloader.builtin.resource.game.mixin;
 
+import java.util.function.Function;
+import net.minecraft.server.packs.PackResources;
+import net.minecraft.server.packs.resources.ResourceManager;
+import org.moddedmite.fishloader.builtin.resource.api.ClientPackSource;
+import org.moddedmite.fishloader.builtin.resource.game.ClientPackResources;
 import net.minecraft.DefaultResourcePack;
 import net.minecraft.ResourcePack;
 import net.minecraft.SimpleReloadableResourceManager;
@@ -19,7 +24,15 @@ import java.util.List;
 import java.util.Map;
 
 @Mixin(SimpleReloadableResourceManager.class)
-public abstract class SimpleResourceManagerMixin implements LanguageLoader.PackSource, AtlasTextures.PackSource {
+public abstract class SimpleResourceManagerMixin implements ClientPackSource, LanguageLoader.PackSource, AtlasTextures.PackSource {
+    @Unique private ResourceManager fishloader$view;
+
+    @Override
+    public synchronized ResourceManager fishloader$clientResources(Function<List<PackResources>, ResourceManager> factory) {
+        if (fishloader$view == null) fishloader$view = factory.apply(ClientPackResources.wrap(fishloader$packs));
+        return fishloader$view;
+    }
+
     @Shadow public abstract void reloadResourcePack(ResourcePack pack);
     @Unique private final List<ResourcePack> fishloader$packs = new ArrayList<>();
 
@@ -31,17 +44,19 @@ public abstract class SimpleResourceManagerMixin implements LanguageLoader.PackS
                 .filter(pack -> pack.getResourceDomains().contains(key)).toList());
     }
 
-    @Inject(method = "clearResources", at = @At("HEAD"))
-    private void resetPacks(CallbackInfo ci) {
+    @Inject(method = "clearResources", at = @At("HEAD"), require = 1)
+    private synchronized void resetPacks(CallbackInfo ci) {
         fishloader$packs.clear();
         fishloader$atlasPacks.clear();
+        fishloader$view = null;
         ModResourcePack.clearVerificationIndex();
     }
 
-    @Inject(method = "reloadResourcePack", at = @At("RETURN"))
-    private void registerPacks(ResourcePack pack, CallbackInfo ci) {
+    @Inject(method = "reloadResourcePack", at = @At("RETURN"), require = 1)
+    private synchronized void registerPacks(ResourcePack pack, CallbackInfo ci) {
         fishloader$packs.add(pack);
         fishloader$atlasPacks.clear();
+        fishloader$view = null;
         if (pack instanceof DefaultResourcePack) {
             for (var mod : ModResourcePack.discover()) reloadResourcePack(mod);
         }

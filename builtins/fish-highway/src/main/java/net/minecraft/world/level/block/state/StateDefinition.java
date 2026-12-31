@@ -1,5 +1,6 @@
 package net.minecraft.world.level.block.state;
 
+import com.google.common.collect.ImmutableList;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
@@ -21,6 +22,7 @@ public final class StateDefinition<O, S> {
     private final int count;
     private final int extensions;
     private final int legacySize;
+    private ImmutableList<S> possibleStates;
     private final MapCodec<BlockState> propertiesCodec;
 
     public boolean isSingletonState() {
@@ -81,6 +83,22 @@ public final class StateDefinition<O, S> {
 
     public O getOwner() { return owner; }
     public List<Property<?>> getProperties() { return properties; }
+    public Property<?> getProperty(String name) {
+        for (var property : properties) if (property.getName().equals(name)) return property;
+        return null;
+    }
+
+    // Variant and multipart dispatch use identity maps. Only materialize domains requested by a caller.
+    @SuppressWarnings("unchecked")
+    public synchronized ImmutableList<S> getPossibleStates() {
+        if (possibleStates == null) {
+            var states = ImmutableList.<S>builder();
+            for (int i = 0; i < count; i++) states.add((S) state(i));
+            possibleStates = states.build();
+        }
+        return possibleStates;
+    }
+
     public int getLegacyPropertyCount() { return legacySize; }
     public int getExtensionCount() { return extensions; }
     public int getStateCount() { return count; }
@@ -131,7 +149,10 @@ public final class StateDefinition<O, S> {
         for (var property : properties) result.put(property, getValue(index, property));
         return Map.copyOf(result);
     }
-    public static StateDefinition<?, ?> forBlock(net.minecraft.Block block) { return DEFINITIONS.get(block); }
+    @SuppressWarnings("unchecked")
+    public static StateDefinition<net.minecraft.Block, BlockState> forBlock(net.minecraft.Block block) {
+        return (StateDefinition<net.minecraft.Block, BlockState>) DEFINITIONS.get(block);
+    }
     public BlockState state(int index) {
         if (!(owner instanceof net.minecraft.Block block)) throw new IllegalStateException("State owner is not a block");
         return BlockState.fromIndex(block, index);

@@ -1,6 +1,8 @@
 package org.moddedmite.fishloader.builtin.highway.game.client.model;
 
 import java.util.*;
+import net.minecraft.client.resources.model.sprite.Material;
+import net.minecraft.client.resources.model.sprite.TextureSlots;
 import com.google.gson.*;
 import net.neoforged.neoforge.client.event.ModelEvent.*;
 import net.minecraft.resources.Identifier;
@@ -44,14 +46,14 @@ final class ObjMesh {
         return json.has(key) ? json.get(key).getAsBoolean() : fallback;
     }
 
-    static Model parse(JsonObject json,Map<String,String> slots,Function<Identifier,String> files,JsonObject defaults) {
+    static Model parse(JsonObject json,TextureSlots slots,Function<Identifier,String> files,JsonObject defaults) {
         var properties=new HashMap<String,JsonObject>();
         var id=ModelResolver.id(json.get("model").getAsString());
         var points=new ArrayList<float[]>();
         var normals=new ArrayList<float[]>();
         var uv=new ArrayList<float[]>();
         var maps=new HashMap<String,String>();
-        var textures=new LinkedHashMap<Identifier,Integer>();
+        var textures=new LinkedHashMap<Material,Integer>();
         var quads=new ArrayList<Quad>();
         boolean flip=flag(json,"flip_v",false), shade=flag(json,"shade_quads",true);
         boolean cull=flag(json,"automatic_culling",true);
@@ -73,10 +75,10 @@ final class ObjMesh {
                 case "vt" -> uv.add(new float[]{Float.parseFloat(f[1]),Float.parseFloat(f[2])});
                 case "f" -> {
                     if (!groups.isEmpty() && !groups.contains(group) && !groups.contains(object)) continue;
-                    String key=slots.containsKey(material) ? "#"+material : maps.getOrDefault(material,"#texture");
+                    String key=slots.getMaterial(material) != null ? "#"+material : maps.getOrDefault(material,"#texture");
                     if (key.endsWith(".png")) key=key.substring(0,key.length()-4);
                     if (!key.startsWith("#") && !key.contains(":")) key=id.getNamespace()+":"+key;
-                    var texture=key.startsWith("#") ? ModelResolver.texture(slots,key.substring(1)) : ModelResolver.id(key);
+                    var texture=key.startsWith("#") ? ModelResolver.texture(slots,key) : new Material(ModelResolver.id(key));
                     int slot=textures.computeIfAbsent(texture,t->textures.size());
                     var vs=new ArrayList<Vertex>();
                     float[] normal=new float[3];
@@ -112,6 +114,6 @@ final class ObjMesh {
             }
         }
         if (quads.isEmpty()) throw new IllegalArgumentException("No OBJ faces for "+id);
-        return new Model(List.copyOf(textures.keySet()),Meshes.fixed(quads));
+        return Meshes.textured(List.copyOf(textures.keySet()), Meshes.fixed(quads), false);
     }
 }

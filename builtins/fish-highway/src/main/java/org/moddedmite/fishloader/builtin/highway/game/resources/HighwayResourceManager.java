@@ -13,6 +13,7 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.zip.ZipFile;
 import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.AbstractPackMetadataResources;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.IoSupplier;
@@ -26,10 +27,14 @@ import org.moddedmite.fishloader.api.event.ModEvents;
 
 /** A bounded, immutable-by-construction index of one attempt's server JSON resources. */
 public final class HighwayResourceManager implements ResourceManager {
-    private HighwayResourceManager() {}
+    private final boolean serverLanguages;
+    private int languageBytes;
+    private HighwayResourceManager(boolean serverLanguages) {
+        this.serverLanguages = serverLanguages;
+    }
 
     public static HighwayResourceManager worldgenTags(Map<Identifier, List<String>> stacks) throws IOException {
-        var manager = new HighwayResourceManager();
+        var manager = new HighwayResourceManager(false);
         for (var stack : stacks.entrySet()) {
             var id = stack.getKey();
             manager.priority = 0;
@@ -46,25 +51,37 @@ public final class HighwayResourceManager implements ResourceManager {
 
     private final Map<String, IndexedPack> sources = new LinkedHashMap<>();
 
-    private final class IndexedPack implements PackResources {
-        private final String name;
+    private final class IndexedPack extends AbstractPackMetadataResources implements PackResources {
+        private final Map<Identifier, byte[]> languages = new TreeMap<>();
+        private byte[] metadata;
         private final Map<Identifier, FileResource> files = new TreeMap<>();
 
-        IndexedPack(String name) { this.name = name; }
-        public String packId() { return name; }
-        public Optional<net.minecraft.server.packs.repository.KnownPack> knownPackInfo() { return Optional.empty(); }
+        IndexedPack(String name) { super(name, Optional.empty()); }
         public void close() {} // Snapshots own byte arrays, not open files.
-        public IoSupplier<InputStream> getRootResource(String... path) { return null; }
-        public <T> T getMetadataSection(net.minecraft.server.packs.metadata.MetadataSectionType<T> type) { return null; }
+        public IoSupplier<InputStream> getRootResource(String... path) {
+            return metadata != null && path.length == 1 && PACK_META.equals(path[0])
+                    ? () -> new ByteArrayInputStream(metadata) : null;
+        }
+
         public IoSupplier<InputStream> getResource(PackType type, Identifier id) {
+            if (type == PackType.CLIENT_RESOURCES) {
+                byte[] value = languages.get(id);
+                return value == null ? null : () -> new ByteArrayInputStream(value);
+            }
             var file = files.get(id);
             return type == PackType.SERVER_DATA && file != null ? file::open : null;
         }
         public Set<String> getNamespaces(PackType type) {
-            return type == PackType.SERVER_DATA ? namespaces(files.keySet()) : Set.of();
+            return type == PackType.SERVER_DATA ? namespaces(files.keySet()) : namespaces(languages.keySet());
         }
         public void listResources(PackType type, String namespace, String directory, ResourceOutput output) {
-            if (type != PackType.SERVER_DATA) return;
+            if (type == PackType.CLIENT_RESOURCES) {
+                languages.forEach((id, bytes) -> {
+                    if (id.getNamespace().equals(namespace) && (directory.isEmpty() || id.getPath().startsWith(directory + "/")))
+                        output.accept(id, () -> new ByteArrayInputStream(bytes));
+                });
+                return;
+            }
             files.forEach((id, file) -> {
                 if (id.getNamespace().equals(namespace) && (directory.isEmpty() || id.getPath().startsWith(directory + "/")))
                     output.accept(id, file::open);
@@ -186,7 +203,7 @@ public final class HighwayResourceManager implements ResourceManager {
     }
 
     public static HighwayResourceManager reopen(List<Root> selection) throws IOException {
-        var index = new HighwayResourceManager();
+        var index = new HighwayResourceManager(false);
         index.defaults();
         for (var root : selection) {
             if (root.modData) index.mod(root.pack, root.path);
@@ -296,7 +313,7 @@ public final class HighwayResourceManager implements ResourceManager {
     }
 
     public static HighwayResourceManager remote(com.google.gson.JsonObject json) throws IOException {
-        var resources = new HighwayResourceManager();
+        var resources = new HighwayResourceManager(false);
         var priorities = new JsonObject();
         priorities.add("entries", json.getAsJsonObject("recipe_priorities"));
         resources.add("server", "neoforge/recipe_priorities.json", priorities.toString().getBytes(StandardCharsets.UTF_8));
@@ -314,11 +331,19 @@ public final class HighwayResourceManager implements ResourceManager {
     public static HighwayResourceManager discover(Path save) throws IOException {
         var sources = new ArrayList<Source>();
         ModEvents.broadcast(() -> new AddPackFindersEvent(sources::add));
-        return read(FishLoader.dataRoots(), sources, save);
+        return read(FishLoader.dataRoots(), sources, save, dedicated());
     }
 
     public static HighwayResourceManager read(Map<String,List<Path>> roots, List<Source> sources, Path save) throws IOException {
-        var index = new HighwayResourceManager();
+        return read(roots, sources, save, false);
+    }
+
+    private static boolean dedicated() {
+        return org.moddedmite.fishloader.api.Loader.getInstance().getEnvironmentType() == net.fabricmc.api.EnvType.SERVER;
+    }
+
+    private static HighwayResourceManager read(Map<String,List<Path>> roots, List<Source> sources, Path save, boolean languages) throws IOException {
+        var index = new HighwayResourceManager(languages);
         index.defaults();
         for (var source : sources) if (source.position() == Position.BOTTOM) index.extra(source);
         for (var mod : roots.entrySet()) {
@@ -379,6 +404,7 @@ public final class HighwayResourceManager implements ResourceManager {
     }
 
     private void mod(String id, Path data) throws IOException {
+        sources.computeIfAbsent(id, IndexedPack::new);
         selection.add(new Root(id, data, true));
         directory(id, data);
     }
@@ -400,6 +426,7 @@ public final class HighwayResourceManager implements ResourceManager {
         rejectLink(root);
         if (!Files.isDirectory(root)) throw new IOException("Missing data/ for " + pack);
         priority++;
+        if (serverLanguages) readLanguages(pack, root.resolveSibling("assets"));
         try (var paths = Files.walk(root)) {
             var it = paths.iterator();
             while (it.hasNext()) {
@@ -412,6 +439,45 @@ public final class HighwayResourceManager implements ResourceManager {
             }
         } catch (UncheckedIOException ex) {
             throw ex.getCause();
+        }
+    }
+
+    // Capture only the dedicated server's default locale, never the entire assets tree.
+    private void readLanguages(String pack, Path assets) throws IOException {
+        var metadata = assets.resolveSibling(PackResources.PACK_META);
+        if (Files.isRegularFile(metadata, LinkOption.NOFOLLOW_LINKS)) {
+            languageResource(pack, PackResources.PACK_META, () -> Files.newInputStream(metadata));
+        }
+        if (!Files.isDirectory(assets, LinkOption.NOFOLLOW_LINKS)) return;
+        try (var namespaces = Files.newDirectoryStream(assets)) {
+            for (var namespace : namespaces) {
+                var name = namespace.getFileName().toString();
+                if (!FileUtil.isValidPathSegment(name) || !Files.isDirectory(namespace, LinkOption.NOFOLLOW_LINKS)) continue;
+                var directory = namespace.resolve("lang");
+                if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) continue;
+                var file = directory.resolve("en_us.json");
+                if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
+                    languageResource(pack, "assets/" + name + "/lang/en_us.json", () -> Files.newInputStream(file));
+            }
+        }
+    }
+
+    private void languageResource(String pack, String path, IoSupplier<InputStream> source) throws IOException {
+        boolean metadata = path.equals(PackResources.PACK_META);
+        Identifier id = null;
+        if (!metadata) {
+            if (!path.startsWith("assets/") || !path.endsWith("/lang/en_us.json")) return;
+            String[] parts = path.split("/");
+            if (parts.length != 4 || !FileUtil.isValidPathSegment(parts[1])) return;
+            id = Identifier.fromNamespaceAndPath(parts[1], "lang/en_us.json");
+        }
+        int limit = Math.min(metadata ? 1 << 20 : FILE_LIMIT, TOTAL_LIMIT - languageBytes);
+        try (var input = source.get()) {
+            var data = input.readNBytes(limit + 1);
+            if (data.length > limit) throw new IOException("Language resource byte limit exceeded at " + pack + " " + path);
+            languageBytes += data.length;
+            if (metadata) sources.get(pack).metadata = data;
+            else sources.get(pack).languages.put(id, data);
         }
     }
 
@@ -436,6 +502,8 @@ public final class HighwayResourceManager implements ResourceManager {
                 if (name.startsWith("/") || name.contains("\\") || name.contains(":") || name.contains("//")
                         || Arrays.stream(name.split("/")).anyMatch(p -> p.equals("..") || p.equals(".")))
                     throw new IOException("Invalid ZIP path " + name);
+                if (serverLanguages && !entry.isDirectory() && (name.equals(PackResources.PACK_META) || name.startsWith("assets/")))
+                    languageResource(pack, name, () -> zip.getInputStream(entry));
                 if (!name.startsWith("data/")) continue;
                 found = true;
                 if (entry.isDirectory() || !name.endsWith(".json")) continue;

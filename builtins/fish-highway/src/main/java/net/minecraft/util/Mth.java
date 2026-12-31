@@ -53,4 +53,12 @@ public final class Mth {
     public static float normal(RandomSource random, float mean, float deviation) {
         return mean + (float)random.nextGaussian() * deviation;
     }
+
+    public static int ceil(float v) {
+        return (int)Math.ceil(v);
+    }
+
+    public static boolean isMultipleOf(int dividend, int divisor) {
+        return dividend % divisor == 0;
+    }
 }

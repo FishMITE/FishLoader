@@ -3,6 +3,7 @@ package net.minecraft.util;
 import com.mojang.serialization.DataResult;
 import java.util.HashMap;
 import java.util.List;
+import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 import java.util.function.Supplier;
 
@@ -54,5 +55,155 @@ public class Util {
         }
 
         return true;
+    }
+
+    public static <T> Predicate<T> allOf() {
+        return context -> true;
+    }
+
+    public static <T> Predicate<T> allOf(Predicate<? super T> condition) {
+        return (Predicate<T>)condition;
+    }
+
+    public static <T> Predicate<T> allOf(Predicate<? super T> condition1, Predicate<? super T> condition2) {
+        return context -> condition1.test(context) && condition2.test(context);
+    }
+
+    public static <T> Predicate<T> allOf(Predicate<? super T> condition1, Predicate<? super T> condition2, Predicate<? super T> condition3) {
+        return context -> condition1.test(context) && condition2.test(context) && condition3.test(context);
+    }
+
+    public static <T> Predicate<T> allOf(
+        Predicate<? super T> condition1, Predicate<? super T> condition2, Predicate<? super T> condition3, Predicate<? super T> condition4
+    ) {
+        return context -> condition1.test(context) && condition2.test(context) && condition3.test(context) && condition4.test(context);
+    }
+
+    public static <T> Predicate<T> allOf(
+        Predicate<? super T> condition1,
+        Predicate<? super T> condition2,
+        Predicate<? super T> condition3,
+        Predicate<? super T> condition4,
+        Predicate<? super T> condition5
+    ) {
+        return context -> condition1.test(context)
+            && condition2.test(context)
+            && condition3.test(context)
+            && condition4.test(context)
+            && condition5.test(context);
+    }
+
+    @SafeVarargs
+    public static <T> Predicate<T> allOf(Predicate<? super T>... conditions) {
+        return context -> {
+            for (Predicate<? super T> entry : conditions) {
+                if (!entry.test(context)) {
+                    return false;
+                }
+            }
+
+            return true;
+        };
+    }
+
+    public static <T> Predicate<T> allOf(List<? extends Predicate<? super T>> conditions) {
+        return switch (conditions.size()) {
+            case 0 -> allOf();
+            case 1 -> allOf((Predicate<? super T>)conditions.get(0));
+            case 2 -> allOf((Predicate<? super T>)conditions.get(0), (Predicate<? super T>)conditions.get(1));
+            case 3 -> allOf((Predicate<? super T>)conditions.get(0), (Predicate<? super T>)conditions.get(1), (Predicate<? super T>)conditions.get(2));
+            case 4 -> allOf(
+                (Predicate<? super T>)conditions.get(0),
+                (Predicate<? super T>)conditions.get(1),
+                (Predicate<? super T>)conditions.get(2),
+                (Predicate<? super T>)conditions.get(3)
+            );
+            case 5 -> allOf(
+                (Predicate<? super T>)conditions.get(0),
+                (Predicate<? super T>)conditions.get(1),
+                (Predicate<? super T>)conditions.get(2),
+                (Predicate<? super T>)conditions.get(3),
+                (Predicate<? super T>)conditions.get(4)
+            );
+            default -> {
+                Predicate<? super T>[] conditionsCopy = conditions.toArray(Predicate[]::new);
+                yield allOf(conditionsCopy);
+            }
+        };
+    }
+
+    public static <T> Predicate<T> anyOf() {
+        return context -> false;
+    }
+
+    public static <T> Predicate<T> anyOf(Predicate<? super T> condition1) {
+        return (Predicate<T>)condition1;
+    }
+
+    public static <T> Predicate<T> anyOf(Predicate<? super T> condition1, Predicate<? super T> condition2) {
+        return context -> condition1.test(context) || condition2.test(context);
+    }
+
+    public static <T> Predicate<T> anyOf(Predicate<? super T> condition1, Predicate<? super T> condition2, Predicate<? super T> condition3) {
+        return context -> condition1.test(context) || condition2.test(context) || condition3.test(context);
+    }
+
+    public static <T> Predicate<T> anyOf(
+        Predicate<? super T> condition1, Predicate<? super T> condition2, Predicate<? super T> condition3, Predicate<? super T> condition4
+    ) {
+        return context -> condition1.test(context) || condition2.test(context) || condition3.test(context) || condition4.test(context);
+    }
+
+    public static <T> Predicate<T> anyOf(
+        Predicate<? super T> condition1,
+        Predicate<? super T> condition2,
+        Predicate<? super T> condition3,
+        Predicate<? super T> condition4,
+        Predicate<? super T> condition5
+    ) {
+        return context -> condition1.test(context)
+            || condition2.test(context)
+            || condition3.test(context)
+            || condition4.test(context)
+            || condition5.test(context);
+    }
+
+    @SafeVarargs
+    public static <T> Predicate<T> anyOf(Predicate<? super T>... conditions) {
+        return context -> {
+            for (Predicate<? super T> entry : conditions) {
+                if (entry.test(context)) {
+                    return true;
+                }
+            }
+
+            return false;
+        };
+    }
+
+    public static <T> Predicate<T> anyOf(List<? extends Predicate<? super T>> conditions) {
+        return switch (conditions.size()) {
+            case 0 -> anyOf();
+            case 1 -> anyOf((Predicate<? super T>)conditions.get(0));
+            case 2 -> anyOf((Predicate<? super T>)conditions.get(0), (Predicate<? super T>)conditions.get(1));
+            case 3 -> anyOf((Predicate<? super T>)conditions.get(0), (Predicate<? super T>)conditions.get(1), (Predicate<? super T>)conditions.get(2));
+            case 4 -> anyOf(
+                (Predicate<? super T>)conditions.get(0),
+                (Predicate<? super T>)conditions.get(1),
+                (Predicate<? super T>)conditions.get(2),
+                (Predicate<? super T>)conditions.get(3)
+            );
+            case 5 -> anyOf(
+                (Predicate<? super T>)conditions.get(0),
+                (Predicate<? super T>)conditions.get(1),
+                (Predicate<? super T>)conditions.get(2),
+                (Predicate<? super T>)conditions.get(3),
+                (Predicate<? super T>)conditions.get(4)
+            );
+            default -> {
+                Predicate<? super T>[] conditionsCopy = conditions.toArray(Predicate[]::new);
+                yield anyOf(conditionsCopy);
+            }
+        };
     }
 }

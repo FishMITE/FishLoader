@@ -17,8 +17,9 @@ import net.minecraft.network.codec.StreamCodec;
 public final class ItemCodecs {
     private ItemCodecs() {}
 
-    public static final Codec<Holder<Item>> CODEC = BuiltInRegistries.ITEM
-        .holderByNameCodec()
+    // Item may initialize before Block. Bootstrapping the registries here would construct
+    // block items via BlockState.AIR before R196 has allocated Item.itemsList.
+    public static final Codec<Holder<Item>> CODEC = Codec.lazyInitialized(() -> BuiltInRegistries.ITEM.holderByNameCodec())
         .validate(item -> item.is(Items.AIR.builtInRegistryHolder()) ? DataResult.error(() -> "Item must not be minecraft:air") : DataResult.success(item));
     public static final StreamCodec<RegistryFriendlyByteBuf, Holder<Item>> STREAM_CODEC = ByteBufCodecs.holderRegistry(Registries.ITEM);
     public static final Codec<Holder<Item>> CODEC_WITH_BOUND_COMPONENTS = CODEC.validate(

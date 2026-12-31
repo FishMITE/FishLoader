@@ -2,6 +2,7 @@ package org.moddedmite.fishloader.builtin.highway.game.client.model;
 
 import com.google.gson.*;
 import java.util.*;
+import net.minecraft.client.resources.model.sprite.Material;
 import java.util.function.Function;
 import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.client.event.ModelEvent.*;
@@ -94,8 +95,8 @@ final class Meshes {
         return vertices;
     }
 
-    static Model parse(JsonArray elements, Function<String,Identifier> resolve) {
-        var textures = new LinkedHashMap<Identifier,Integer>();
+    static Model parse(JsonArray elements, Function<String,Material> resolve) {
+        var textures = new LinkedHashMap<Material,Integer>();
         var quads = new ArrayList<Quad>();
         for (var element : elements) {
             var box = element.getAsJsonObject();
@@ -114,7 +115,21 @@ final class Meshes {
                         transform(vertices(lo, hi, side(entry.getKey()), uv, turns(face, "rotation")), rotation)),attrs));
             }
         }
-        return new Model(List.copyOf(textures.keySet()),fixed(quads));
+        return textured(List.copyOf(textures.keySet()), fixed(quads), false);
+    }
+
+    // Resolve slots before collapsing to R196 icon names. Two slots may share a sprite but use different passes.
+    static Model textured(List<Material> materials, Geometry mesh, boolean flatItem) {
+        var textures = materials.stream().map(Material::sprite).toList();
+        var model = new Model(textures, mesh);
+        if (materials.stream().noneMatch(Material::forceTranslucent)) return model;
+        var geometry = flatItem ? flat(materials.size()) : geometry(model);
+        return new Model(textures, map(geometry, quad -> {
+            if (!materials.get(quad.texture()).forceTranslucent()) return quad;
+            var m = quad.material();
+            return new Quad(quad.texture(), quad.cullFace(), quad.tint(), quad.shade(), quad.vertices(),
+                    new RenderMaterial(RenderLayer.TRANSLUCENT, m.ambientOcclusion(), m.emission(), m.alpha(), m.doubleSided()));
+        }));
     }
 
     static Geometry geometry(Model model) {

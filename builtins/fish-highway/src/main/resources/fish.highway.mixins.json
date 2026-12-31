@@ -331,6 +331,6 @@
     "serialization.StatFileWriterMixin",
     "serialization.StatsSyncherMixin"
   ],
-  "server": ["ServerRegistryMixin"],
+  "server": ["ServerRegistryMixin", "ServerTranslationAccess"],
   "injectors": { "defaultRequire": 1 }
 }

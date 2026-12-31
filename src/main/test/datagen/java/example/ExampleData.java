@@ -15,14 +15,24 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Map;
 import net.minecraft.data.advancements.AdvancementSubProvider;
+import net.minecraft.client.renderer.texture.atlas.sources.SingleFile;
+import net.minecraft.data.AtlasIds;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.client.data.models.model.ModelTemplates;
+import net.minecraft.client.data.models.model.TextureMapping;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.neoforged.neoforge.client.data.SpriteSourceProvider;
 import net.neoforged.neoforge.common.data.SoundDefinitionsProvider;
 import org.moddedmite.fishloader.builtin.highway.api.AdvancementDefinition;
 import org.moddedmite.fishloader.builtin.highway.api.AdvancementDefinition.Criterion;
 import org.moddedmite.fishloader.builtin.highway.api.AdvancementDefinition.Display;
 import org.moddedmite.fishloader.builtin.highway.api.AdvancementDefinition.Frame;
-import org.moddedmite.fishloader.builtin.highway.api.SoundDefinition;
+import net.neoforged.neoforge.common.data.SoundDefinition;
 import net.minecraft.data.loot.*;
+import java.util.stream.Stream;
 import net.minecraft.client.data.models.*;
+import net.minecraft.client.data.models.blockstates.PropertyValueList;
 import net.minecraft.client.data.models.BlockModelGenerators.Variant;
 import net.minecraft.advancements.criterion.ItemPredicate;
 import net.minecraft.world.level.storage.loot.LootPool;
@@ -280,36 +290,104 @@ public final class ExampleData implements DataEntrypoint {
         });
     }
 
+    private static void verifyModelCoverage(PackOutput output) {
+        CachedOutput noWrites = (path, input, hash) -> { throw new AssertionError("Premature write " + path); };
+        for (boolean checkBlocks : List.of(true, false)) {
+            var incomplete = new ModelProvider(output) {
+                @Override protected Stream<? extends Holder<net.minecraft.Block>> getKnownBlocks() {
+                    return checkBlocks ? super.getKnownBlocks() : Stream.empty();
+                }
+
+                @Override protected void registerModels(BlockModelGenerators blocks, ItemModelGenerators items) {}
+            };
+            try {
+                incomplete.run(noWrites).join();
+                throw new AssertionError("Missing models accepted");
+            } catch (IllegalStateException expected) {
+                var missing = checkBlocks ? ExampleContent.ORE : ExampleContent.INGOT;
+                if (!expected.getMessage().contains(missing.toString())) throw expected;
+            }
+        }
+        var form = Identifier.parse("example:separate_form");
+        var provider = new ModelProvider(output) {
+            @Override protected Stream<? extends Holder<net.minecraft.Block>> getKnownBlocks() { return Stream.empty(); }
+            @Override protected Stream<? extends Holder<net.minecraft.Item>> getKnownItems() {
+                return Stream.of(BuiltInRegistries.ITEM.get(form).orElseThrow());
+            }
+
+            @Override protected void registerModels(BlockModelGenerators blocks, ItemModelGenerators items) {}
+        };
+        var files = new java.util.concurrent.ConcurrentHashMap<java.nio.file.Path, String>();
+        provider.run((path, input, hash) -> files.put(path, new String(input, java.nio.charset.StandardCharsets.UTF_8))).join();
+        var file = output.createPathProvider(PackOutput.Target.RESOURCE_PACK, "items").json(form);
+        if (files.size() != 1 || !files.getOrDefault(file, "").contains("example:block/separate_source"))
+            throw new AssertionError("Wrong ItemBlock model " + files);
+    }
+
     public void gatherData(GatherDataEvent.Client event) {
         verifyGeneration(event);
+        if (Boolean.getBoolean("probe.datagen"))
+            verifyModelCoverage(new PackOutput(event.getGenerator().getOutputFolder()).withModId("example"));
+        event.addProvider(out -> new net.neoforged.neoforge.client.data.ParticleDescriptionProvider(out) {
+            protected void addDescriptions() {
+                var id = Identifier.parse("example:copper_spark");
+                spriteSet(net.minecraft.core.registries.BuiltInRegistries.PARTICLE_TYPE.getValueOrThrow(id),
+                        id, Identifier.parse("example:spark_alias"));
+            }
+        });
+        event.addProvider((out, lookup) -> new SpriteSourceProvider(out, lookup) {
+            protected void gather() {
+                var spark = Identifier.parse("example:particle/copper_spark");
+                atlas(AtlasIds.PARTICLES).addSource(new SingleFile(spark, Optional.of(Identifier.parse("example:disabled"))), never());
+                atlas(AtlasIds.PARTICLES).addSource(new SingleFile(spark, Optional.of(Identifier.parse("example:spark_alias"))), always());
+            }
+        });
         event.addProvider(out -> new SoundDefinitionsProvider(out) {
             public void registerSounds() {
                 var id = Identifier.parse("example:copper");
-                add("copper", SoundDefinition.definition()
+                add(net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.get(id).orElseThrow(), definition()
                         .subtitle("subtitles.example.copper")
-                        .with(SoundDefinition.sound(id).weight(2).volume(0.8f).pitch(1f),
-                                SoundDefinition.sound(id).weight(1).volume(0.8f).pitch(1.1f)));
-                add("tap", SoundDefinition.definition()
-                        .with(SoundDefinition.sound(id).event().weight(1).volume(0.5f).pitch(1f)));
+                        .with(sound(id).weight(2).volume(0.8f).pitch(1f),
+                                sound(id).weight(1).volume(0.8f).pitch(1.1f)));
+                add("tap", definition()
+                        .with(sound(id, SoundDefinition.SoundType.EVENT).weight(1).volume(0.5f).pitch(1f)));
             }
         });
         event.addProvider(out -> new ModelProvider(out) {
+            @Override
+            protected Stream<? extends Holder<net.minecraft.Block>> getKnownBlocks() {
+                return Stream.of(BuiltInRegistries.BLOCK.get(ExampleContent.ORE).orElseThrow());
+            }
+
+            @Override
+            protected Stream<? extends Holder<net.minecraft.Item>> getKnownItems() {
+                return Stream.of(BuiltInRegistries.ITEM.get(ExampleContent.ORE).orElseThrow(),
+                        BuiltInRegistries.ITEM.get(ExampleContent.INGOT).orElseThrow());
+            }
+
+            @Override
             protected void registerModels(BlockModelGenerators blocks, ItemModelGenerators items) {
                 var ore = ExampleContent.ORE;
-                var model = ore.withPrefix("block/");
-                var active = model.withSuffix("_active");
-                blocks.cube(model, model);
-                blocks.cube(active, active);
-                blocks.variants(ore, Map.of("lit=false", new Variant(model, 0),
-                        "lit=true", new Variant(active, 0)), model);
-                items.generateFlatItem(ExampleContent.INGOT);
+                var block = BuiltInRegistries.BLOCK.getValueOrThrow(ore);
+                var model = ModelTemplates.CUBE_ALL.create(block, TextureMapping.cube(block), blocks.modelOutput);
+                var active = ModelTemplates.CUBE_ALL.createWithSuffix(block, "_active",
+                        TextureMapping.cube(TextureMapping.getBlockTexture(block, "_active")), blocks.modelOutput);
+                var lit = (BooleanProperty) StateDefinition.forBlock(block).getProperty("lit");
+                blocks.variants(ore, Map.of(PropertyValueList.of(lit.value(false)).getKey(), new Variant(model, 0),
+                        PropertyValueList.of(lit.value(true)).getKey(), new Variant(active, 0)));
+                items.generateFlatItem(BuiltInRegistries.ITEM.getValueOrThrow(ExampleContent.INGOT), ModelTemplates.FLAT_ITEM);
             }
         });
         for (String locale : new String[]{"en_us", "zh_cn"}) {
             event.addProvider(out -> new LanguageProvider(out, locale) {
                 protected void addTranslations() {
-                    addSubtitle(Identifier.parse("example:copper"), locale.equals("en_us") ? "Copper clinks" : "铜锭碰撞");
-                    add("example.base", locale.equals("en_us") ? "Base" : "基础");
+                    boolean english = locale.equals("en_us");
+                    add(BuiltInRegistries.BLOCK.getValueOrThrow(ExampleContent.ORE), english ? "Copper Ore" : "铜矿石");
+                    addItem(() -> BuiltInRegistries.ITEM.getValueOrThrow(ExampleContent.INGOT), english ? "Copper Ingot" : "铜锭");
+                    addEntityType(() -> BuiltInRegistries.ENTITY_TYPE.getValueOrThrow(Identifier.parse("example:shared_type")),
+                            english ? "Copper Shot" : "铜弹");
+                    add("subtitles.example.copper", english ? "Copper clinks" : "铜锭碰撞");
+                    add("example.base", english ? "Base" : "基础");
                 }
             });
         }

@@ -164,7 +164,6 @@ net.neoforged.neoforge.client.event.EntityRenderersEvent$RegisterLayerDefinition
 net.neoforged.neoforge.client.event.ModelEvent$BakingCompleted	mod	client	false	-	isBlockAtlas()Z
 net.neoforged.neoforge.client.event.ModelEvent$ModifyBakingResult	mod	client	false	-	getFaces()Ljava/util/List; getKey()Lnet/minecraft/resources/Identifier; isBlockAtlas()Z
 net.neoforged.neoforge.client.event.ModelEvent$RegisterStandalone	mod	client	false	-	register(Lnet/minecraft/resources/Identifier;Z)V registerSprite(Lnet/neoforged/neoforge/client/event/ModelEvent$Material;)V
-net.neoforged.neoforge.client.event.RegisterBlockModelsEvent	mod	client	false	-	register(Lnet/minecraft/Block;)V registerItem(Lnet/minecraft/Item;)V
 net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent	mod	client	false	-	register(Lnet/minecraft/KeyBinding;)V
 net.neoforged.neoforge.client.event.RegisterColorHandlersEvent$BlockTintSources	mod	client	false	-	register(Lnet/neoforged/neoforge/client/event/RegisterColorHandlersEvent$BlockTint;[Lnet/minecraft/Block;)V
 net.neoforged.neoforge.client.event.RegisterColorHandlersEvent$ItemColors	mod	client	false	-	register(Ljava/util/function/ToIntBiFunction;[Lnet/minecraft/Item;)V

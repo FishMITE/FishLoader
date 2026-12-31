@@ -122,6 +122,7 @@ def pack = layout.buildDirectory.dir('worldgen-pack-test')
         from(pack) {
             include 'assets/example/lang/*.json', 'assets/example/blockstates/**/*.json',
                     'assets/example/models/**/*.json', 'assets/example/items/**/*.json', 'assets/example/sounds.json',
+                    'assets/minecraft/atlases/particles.json', 'assets/example/particles/**/*.json',
                     'data/example/tags/**/*.json', 'data/example/recipe/**/*.json',
                     'data/example/loot_table/**/*.json', 'data/example/advancement/**/*.json'
         }
@@ -166,6 +167,8 @@ def serverFixture = tasks.register('serverFixtureJar', Jar) {
 tasks.named('launchTest', Test) {
     def external = providers.gradleProperty('worldgenModJar')
     def worldgen = external.present ? file(external.get()) : worldgenMod
+    inputs.dir(pack.map { it.dir('assets') }).withPropertyName('generatedClientAssets')
+    systemProperty 'probe.externalWorldgen', external.present
     [eventPeer: peerJar, highwayMod: highwayMod, highwayRegistrationMod: highwayRegistrationMod, worldgenMod: worldgen, samplerMod: samplerMod,
      serverJar: serverFixture].each { key, mod ->
         def archive = files(mod)

@@ -1,11 +1,12 @@
 package org.moddedmite.fishloader.builtin.highway.game.client.model;
 
 import java.util.*;
+import net.minecraft.client.resources.model.sprite.TextureSlots;
 import net.neoforged.neoforge.client.event.ModelEvent.*;
 
 // R196 has no vanilla JSON pack. Supply the parents emitted by BlockModelGenerators.
 final class Templates {
-    static Model build(String name, Map<String,String> slots) {
+    static Model build(String name, TextureSlots slots) {
         var quads = new ArrayList<Quad>();
         if (name.equals("block/cross")) {
             for (int face : new int[]{2,3,4,5}) {
@@ -13,7 +14,7 @@ final class Templates {
                 quads.add(new Quad(0,-1,0,false,vs.stream().map(v ->
                         new Vertex(face<4 ? v.x() : v.z(),v.y(),face<4 ? v.x() : 16-v.z(),v.u(),v.v())).toList()));
             }
-            return new Model(List.of(ModelResolver.texture(slots,"cross")),Meshes.fixed(quads));
+            return Meshes.textured(List.of(ModelResolver.texture(slots,"cross")),Meshes.fixed(quads), false);
         }
         int mask = switch (name) {
             case "block/slab" -> 15;
@@ -37,7 +38,7 @@ final class Templates {
                         Meshes.vertices(new float[]{x,y,z},new float[]{x+8,y+8,z+8},f,null,0)));
             }
         }
-        return new Model(List.of("bottom","top","side").stream().map(k->ModelResolver.texture(slots,k)).toList(),
-                Meshes.fixed(quads));
+        return Meshes.textured(List.of("bottom","top","side").stream().map(k->ModelResolver.texture(slots,k)).toList(),
+                Meshes.fixed(quads), false);
     }
 }

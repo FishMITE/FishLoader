@@ -6,6 +6,8 @@
     "LanguageLoaderTrans",
     "TextureMapMixin",
     "DefaultResourcePackMixin",
+    "FolderPackAccess",
+    "ZipPackAccess",
     "ResourceLocationMixin",
     "SimpleResourceManagerMixin"
   ],

@@ -139,6 +139,9 @@ final class BuiltinBoundaries {
                                  "com.mojang.datafixers.util.Pair", "com.mojang.datafixers.util.Either" -> true;
                             default -> false;
                         }) return null;
+                // The shared language reader consumes StrictJsonParser's tree. Its public signature stays JDK-only.
+                if (owner.equals("org/moddedmite/fishloader/builtin/resource/api/LanguageFile")
+                        && (name.equals("com.google.gson.JsonElement") || name.equals("com.google.gson.JsonObject"))) return null;
                 if ((owner.equals("net/minecraft/util/StrictJsonParser")
                         || owner.equals("net/minecraft/DetectedVersion")
                         || owner.startsWith("net/minecraft/server/packs/resources/ResourceMetadata"))

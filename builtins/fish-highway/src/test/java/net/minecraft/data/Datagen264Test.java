@@ -9,10 +9,19 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.data.models.BlockModelGenerators;
+import net.minecraft.client.data.models.BlockModelGenerators.Variant;
+import java.util.Map;
 import net.minecraft.client.data.models.ItemModelGenerators;
 import net.minecraft.client.data.models.ModelProvider;
+import net.minecraft.client.data.models.model.*;
+import net.minecraft.client.data.models.blockstates.ConditionBuilder;
+import net.minecraft.client.data.models.blockstates.PropertyValueList;
+import net.minecraft.client.renderer.block.dispatch.multipart.Condition;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.client.resources.model.sprite.Material;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Registry;
@@ -43,7 +52,6 @@ import net.neoforged.neoforge.data.event.GatherDataRegistryEntriesEvent;
 import org.moddedmite.fishloader.builtin.highway.game.datagen.RegistryGathererState;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.moddedmite.fishloader.builtin.highway.api.SoundDefinition;
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenRegistries;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -52,6 +60,70 @@ class Datagen264Test {
 
     @org.junit.jupiter.api.BeforeAll static void initialize() {
         org.moddedmite.fishloader.api.event.ModEvents.initialize(List.of("demo"));
+    }
+
+    // These template fixtures don't bootstrap game registries or own any registered objects.
+    private abstract static class TemplateProvider extends ModelProvider {
+        TemplateProvider(PackOutput output) { super(output); }
+
+        @Override protected Stream<? extends Holder<net.minecraft.Block>> getKnownBlocks() { return Stream.empty(); }
+        @Override protected Stream<? extends Holder<net.minecraft.Item>> getKnownItems() { return Stream.empty(); }
+    }
+
+    @Test void stateKeysSortByPropertyName() {
+        var lit = BooleanProperty.create("lit");
+        var powered = BooleanProperty.create("powered");
+        var first = PropertyValueList.EMPTY.extend(powered.value(false));
+        assertEquals("lit=true,powered=false", first.extend(PropertyValueList.of(lit.value(true))).getKey());
+        assertEquals("powered=false", first.getKey());
+    }
+
+    @Test void multipartConditionsUsePropertyNamesAndCodec() {
+        var lit = BooleanProperty.create("lit");
+        var powered = BooleanProperty.create("powered");
+        var condition = new ConditionBuilder().term(lit, true, false, true).negatedTerm(powered, false).build();
+        var ops = com.mojang.serialization.JsonOps.INSTANCE;
+        var json = Condition.CODEC.encodeStart(ops, condition).getOrThrow();
+        assertEquals(JsonParser.parseString("""
+                {"lit":"false|true","powered":"!false"}
+                """), json);
+        assertEquals(condition, Condition.CODEC.parse(ops, json).getOrThrow());
+        var on = BlockModelGenerators.condition(lit, true);
+        var off = BlockModelGenerators.condition().negatedTerm(powered, true);
+        for (var combined : List.of(BlockModelGenerators.or(on, off), BlockModelGenerators.and(on, off))) {
+            var encoded = Condition.CODEC.encodeStart(ops, combined).getOrThrow();
+            assertEquals(combined, Condition.CODEC.parse(ops, encoded).getOrThrow());
+        }
+        assertThrows(IllegalArgumentException.class, () -> new ConditionBuilder().term(lit, true).term(lit, false).build());
+        assertTrue(Condition.CODEC.parse(ops, JsonParser.parseString("{}")).error().isPresent());
+    }
+
+    @Test void modelSlotsAndSharedOutput() throws IOException {
+        var output = new PackOutput(dir).withModId("demo");
+        var id = Identifier.parse("demo:block/window");
+        var plain = new Material(id);
+        var glass = plain.withForceTranslucent(true);
+        var mapping = TextureMapping.cube(plain).putForced(TextureSlot.PARTICLE, glass);
+        assertSame(plain, mapping.get(TextureSlot.NORTH));
+        assertThrows(IllegalStateException.class, () -> mapping.get(TextureSlot.LAYER0));
+        var provider = new TemplateProvider(output) {
+            protected void registerModels(BlockModelGenerators blocks, ItemModelGenerators items) {
+                assertSame(blocks.modelOutput, items.modelOutput);
+                ModelTemplates.create("demo:panel", TextureSlot.NORTH).create(id, mapping, blocks.modelOutput);
+            }
+        };
+        provider.run(CachedOutput.NO_CACHE).join();
+        var model = JsonParser.parseString(Files.readString(dir.resolve("assets/demo/models/block/window.json"))).getAsJsonObject();
+        assertEquals("demo:block/panel", model.get("parent").getAsString());
+        var textures = model.getAsJsonObject("textures");
+        assertEquals(id.toString(), textures.get("north").getAsString());
+        assertEquals(glass, Material.CODEC.parse(com.mojang.serialization.JsonOps.INSTANCE, textures.get("particle")).getOrThrow());
+        assertThrows(IllegalStateException.class, () -> new TemplateProvider(output) {
+            protected void registerModels(BlockModelGenerators blocks, ItemModelGenerators items) {
+                blocks.modelOutput.accept(id, () -> { throw new AssertionError("Premature model evaluation"); });
+                ModelTemplates.CUBE_ALL.create(id, mapping, items.modelOutput);
+            }
+        }.run(CachedOutput.NO_CACHE));
     }
 
     private record Ref(Holder<String> target) {}
@@ -251,6 +323,36 @@ class Datagen264Test {
         assertInstanceOf(IllegalArgumentException.class, assertThrows(java.util.concurrent.CompletionException.class, dupGen::run).getCause());
     }
 
+    @Test void soundDefinitionEncodingAndFailures() throws IOException {
+        var output = new PackOutput(dir).withModId("demo");
+        var file = dir.resolve("assets/demo/sounds.json");
+        new SoundDefinitionsProvider(output) {
+            public void registerSounds() {}
+        }.run(CachedOutput.NO_CACHE).join();
+        assertFalse(Files.exists(file));
+        new SoundDefinitionsProvider(output) {
+            public void registerSounds() {
+                add("other:bell", definition().replace(true).with(sound("minecraft:bell"),
+                        sound("other:hit").attenuationDistance(24).stream().preload().volume(0.5).pitch(2.0),
+                        sound("missing:alias", net.neoforged.neoforge.common.data.SoundDefinition.SoundType.EVENT)));
+            }
+        }.run(CachedOutput.NO_CACHE).join();
+        assertEquals(JsonParser.parseString("""
+                {"bell":{"replace":true,"sounds":["bell",
+                    {"name":"other:hit","attenuation_distance":24,"stream":true,"preload":true,"volume":0.5,"pitch":2.0},
+                    {"name":"missing:alias","type":"event"}]}}
+                """), JsonParser.parseString(Files.readString(file)));
+        assertThrows(IllegalStateException.class, () -> new SoundDefinitionsProvider(output) {
+            public void registerSounds() {
+                add("first:bell", definition().with(sound("bell")));
+                add("second:bell", definition().with(sound("bell")));
+            }
+        }.run(CachedOutput.NO_CACHE));
+        assertThrows(IllegalStateException.class, () -> new SoundDefinitionsProvider(output) {
+            public void registerSounds() { add("empty", definition()); }
+        }.run(CachedOutput.NO_CACHE));
+    }
+
     @Test void dxHelpersForLanguageSoundAndBlockModels() throws IOException {
         var out = new PackOutput(dir.resolve("dx")).withModId("demo");
         var files = new net.neoforged.neoforge.common.data.ExistingFileHelper(List.of(out.getOutputFolder()));
@@ -258,15 +360,14 @@ class Datagen264Test {
         files.useRegistration(ConditionalDataTest.itemAndBlockLookup(
                 Identifier.parse("demo:pillar"), Identifier.parse("demo:flower"), Identifier.parse("demo:furnace"),
                 Identifier.parse("demo:slab"), Identifier.parse("demo:stairs")), "demo"::equals);
-        // Seed placeholder textures & sound files inside out root so ExistingFileHelper passes.
+        // Seed placeholder textures inside out root so ExistingFileHelper passes.
         for (String rel : List.of(
                 "assets/demo/textures/block/end.png",
                 "assets/demo/textures/block/side.png",
                 "assets/demo/textures/block/top.png",
                 "assets/demo/textures/block/bottom.png",
                 "assets/demo/textures/block/front.png",
-                "assets/demo/textures/block/flower.png",
-                "assets/demo/sounds/chime.ogg")) {
+                "assets/demo/textures/block/flower.png")) {
             Path p = out.getOutputFolder().resolve(rel);
             Files.createDirectories(p.getParent());
             Files.write(p, new byte[]{1});
@@ -274,14 +375,15 @@ class Datagen264Test {
         gen.getPackGenerator(true, "demo/client").addProvider(pack -> new LanguageProvider(out, "en_us") {
             @Override
             protected void addTranslations() {
-                addBlock(Identifier.parse("demo:pillar"), "Pillar");
-                addItem(Identifier.parse("demo:gem"), "Gem");
-                addEntityType(Identifier.parse("demo:goblin"), "Goblin");
-                addBiome(Identifier.parse("demo:meadow"), "Meadow");
-                addDimension(Identifier.parse("demo:sky"), "Sky");
-                addEnchantment(Identifier.parse("demo:sharp"), "Sharp");
-                addEffect(Identifier.parse("demo:haste"), "Haste");
-                addSubtitle(Identifier.parse("demo:chime"), "Chime");
+                add("block.demo.pillar", "Pillar");
+                addBiome(ResourceKey.create(Registries.BIOME, Identifier.parse("demo:meadow")), "Meadow");
+                addKey(ResourceKey.create(Registries.ENCHANTMENT, Identifier.parse("demo:sharp")), "enchantment", "Sharp");
+                add("subtitles.demo.chime", "Chime");
+                var custom = ResourceKey.<String>createRegistryKey(Identifier.parse("demo:shop/groups"));
+                add(net.minecraft.tags.TagKey.create(custom, Identifier.parse("demo:metal/copper")), "Copper");
+                var config = new net.neoforged.neoforge.common.ModConfigSpec.Builder();
+                addConfigValue(config.comment("Rate").translation("demo.speed").define("speed", true), "Speed");
+                addConfigValue(config.define("hidden", false), "Hidden");
                 addTag(() -> net.minecraft.tags.TagKey.create(Registries.ITEM, Identifier.parse("demo:tools/axes")), "Axes");
                 addConfigCategory("demo.drive", "Motor", "Edit", "Settings");
             }
@@ -289,31 +391,58 @@ class Datagen264Test {
         gen.getPackGenerator(true, "demo/client").addProvider(pack -> new SoundDefinitionsProvider(out) {
             @Override
             public void registerSounds() {
-                add("chime", SoundDefinition.definition()
+                add("chime", definition()
                         .subtitle("subtitles.demo.chime")
-                        .with(SoundDefinition.sound(Identifier.parse("demo:chime")).weight(3).volume(0.7f).pitch(1.2f)));
+                        .with(sound(Identifier.parse("demo:chime")).weight(3).volume(0.7f).pitch(1.2f)));
             }
         });
-        gen.getPackGenerator(true, "demo/client").addProvider(pack -> new ModelProvider(out) {
+        gen.getPackGenerator(true, "demo/client").addProvider(pack -> new TemplateProvider(out) {
             @Override
             protected void registerModels(BlockModelGenerators blocks, ItemModelGenerators items) {
-                var end = Identifier.parse("demo:block/end");
-                var side = Identifier.parse("demo:block/side");
-                var top = Identifier.parse("demo:block/top");
-                var bottom = Identifier.parse("demo:block/bottom");
-                var front = Identifier.parse("demo:block/front");
-                blocks.createPillar(Identifier.parse("demo:pillar"), end, side);
-                blocks.createCrossBlock(Identifier.parse("demo:flower"));
-                blocks.createOrientableBlock(Identifier.parse("demo:furnace"), front, side, top, bottom);
-                blocks.createSlab(Identifier.parse("demo:slab"), Identifier.parse("demo:block/pillar"), bottom, top, side);
-                blocks.createStairs(Identifier.parse("demo:stairs"), bottom, top, side);
+                var output = blocks.modelOutput;
+                var side = new Material(Identifier.parse("demo:block/side"));
+                var top = new Material(Identifier.parse("demo:block/top"));
+                var bottom = new Material(Identifier.parse("demo:block/bottom"));
+                var column = TextureMapping.column(side, new Material(Identifier.parse("demo:block/end")));
+                var pillar = ModelTemplates.CUBE_COLUMN.create(Identifier.parse("demo:block/pillar"), column, output);
+                var horizontal = ModelTemplates.CUBE_COLUMN_HORIZONTAL.create(pillar.withSuffix("_horizontal"), column, output);
+                blocks.variants(Identifier.parse("demo:pillar"), Map.of("axis=y", new Variant(pillar, 0),
+                        "axis=x", new Variant(horizontal, 90, 90, false), "axis=z", new Variant(horizontal, 90, 0, false)));
+                var flower = Identifier.parse("demo:block/flower");
+                ModelTemplates.CROSS.create(flower, TextureMapping.cross(new Material(flower)), output);
+                var textures = new TextureMapping().put(TextureSlot.SIDE, side).put(TextureSlot.TOP, top).put(TextureSlot.BOTTOM, bottom);
+                ModelTemplates.CUBE_ORIENTABLE_TOP_BOTTOM.create(Identifier.parse("demo:block/furnace"),
+                        textures.copyAndUpdate(TextureSlot.FRONT, new Material(Identifier.parse("demo:block/front"))), output);
+                ModelTemplates.SLAB_BOTTOM.create(Identifier.parse("demo:block/slab"), textures, output);
+                ModelTemplates.SLAB_TOP.create(Identifier.parse("demo:block/slab_top"), textures, output);
+                var straight = ModelTemplates.STAIRS_STRAIGHT.create(Identifier.parse("demo:block/stairs"), textures, output);
+                var inner = ModelTemplates.STAIRS_INNER.create(straight.withSuffix("_inner"), textures, output);
+                var outer = ModelTemplates.STAIRS_OUTER.create(straight.withSuffix("_outer"), textures, output);
+                var rows = new java.util.LinkedHashMap<String, Variant>();
+                var facings = List.of("east", "south", "west", "north");
+                for (var facing : facings) for (var half : List.of("bottom", "top")) {
+                    for (var shape : List.of("straight", "outer_right", "outer_left", "inner_right", "inner_left")) {
+                        boolean upper = half.equals("top");
+                        int offset = upper ? (shape.endsWith("right") ? 90 : 0) : (shape.endsWith("left") ? 270 : 0);
+                        int y = (facings.indexOf(facing) * 90 + offset) % 360;
+                        var model = shape.startsWith("outer") ? outer : shape.startsWith("inner") ? inner : straight;
+                        rows.put("facing=" + facing + ",half=" + half + ",shape=" + shape,
+                                new Variant(model, upper ? 180 : 0, y, upper || y != 0));
+                    }
+                }
+                blocks.variants(Identifier.parse("demo:stairs"), rows);
             }
         });
         org.moddedmite.fishloader.builtin.highway.game.datagen.WorkerOutput.runValidated(gen, files);
 
         var lang = JsonParser.parseString(Files.readString(out.getOutputFolder().resolve("assets/demo/lang/en_us.json"))).getAsJsonObject();
         assertEquals("Pillar", lang.get("block.demo.pillar").getAsString());
-        assertEquals("Sky", lang.get("dimension.demo.sky").getAsString());
+        assertEquals("Meadow", lang.get("biome.demo.meadow").getAsString());
+        assertEquals("Sharp", lang.get("enchantment.demo.sharp").getAsString());
+        assertEquals("Copper", lang.get("tag.demo.shop.groups.demo.metal.copper").getAsString());
+        assertEquals("Speed", lang.get("demo.speed").getAsString());
+        assertEquals("Rate", lang.get("demo.speed.tooltip").getAsString());
+        assertFalse(lang.has("hidden"));
         assertEquals("Chime", lang.get("subtitles.demo.chime").getAsString());
         assertEquals("Axes", lang.get("tag.item.demo.tools.axes").getAsString());
         assertEquals("Settings", lang.get("demo.drive.tooltip").getAsString());
@@ -321,6 +450,8 @@ class Datagen264Test {
         var sounds = JsonParser.parseString(Files.readString(out.getOutputFolder().resolve("assets/demo/sounds.json"))).getAsJsonObject();
         assertEquals(3, sounds.getAsJsonObject("chime").getAsJsonArray("sounds").get(0).getAsJsonObject().get("weight").getAsInt());
 
+        for (var name : List.of("pillar", "pillar_horizontal", "flower", "furnace", "slab", "slab_top", "stairs", "stairs_inner", "stairs_outer"))
+            assertTrue(Files.isRegularFile(out.getOutputFolder().resolve("assets/demo/models/block/" + name + ".json")), name);
         var pillarState = JsonParser.parseString(Files.readString(out.getOutputFolder().resolve("assets/demo/blockstates/pillar.json"))).getAsJsonObject();
         assertEquals(90, pillarState.getAsJsonObject("variants").getAsJsonObject("axis=x").get("x").getAsInt());
         assertEquals(90, pillarState.getAsJsonObject("variants").getAsJsonObject("axis=x").get("y").getAsInt());

@@ -14,7 +14,6 @@ import org.moddedmite.fishloader.builtin.highway.game.reload.DatapackRegistries;
 import org.moddedmite.fishloader.builtin.highway.game.reload.HighwayResourceReload;
 import org.moddedmite.fishloader.builtin.highway.game.resources.DataFiles;
 import org.moddedmite.fishloader.builtin.highway.game.resources.StartupTags;
-import org.moddedmite.fishloader.builtin.highway.game.resources.SoundBindings;
 
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.NeoForgeEventHandler;
@@ -479,10 +478,6 @@ public final class RegistryBootstrap {
         var loader = Loader.getInstance();
         net.neoforged.neoforge.common.world.chunk.ForcedChunkManager.init();
         registerDataMaps(HolderLookup.Provider.builtins());
-        for (var sound : BuiltInRegistries.SOUND_EVENT) {
-            var ns = sound.location().getNamespace();
-            if (!"minecraft".equals(ns)) SoundBindings.enable(ns);
-        }
         org.moddedmite.fishloader.builtin.highway.game.item.NativeItemDefaults.initialize(HolderLookup.Provider.builtins());
         if (loader.getEnvironmentType() == net.fabricmc.api.EnvType.CLIENT) {
             net.neoforged.neoforge.event.RegisterTooltipAppendersEvent.install();

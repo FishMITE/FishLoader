@@ -1139,8 +1139,6 @@ public final class HighwayMod implements ModInitializer {
         COPPER_INGOT.setCraftingDifficultyAsComponent(10.0F);
         org.moddedmite.fishloader.builtin.highway.game.advancements.AdvancementPacks.enable("highway_example");
         org.moddedmite.fishloader.builtin.highway.game.crafting.CraftingPacks.enable("highway_example");
-        org.moddedmite.fishloader.builtin.highway.game.resources.ModelBindings.bindBlock(ORE);
-        org.moddedmite.fishloader.builtin.highway.game.resources.ModelBindings.bindItem(INGOT);
         var numericBlock = new LegacyNumericBlock(3000);
         var numericItem = new LegacyNumericItem(3000);
         if (numericBlock.blockID == 3000 || numericItem.itemID == 3256) {

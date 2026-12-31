@@ -123,7 +123,7 @@ public BlockState getToolModifiedState(BlockState state, ToolUseContext context,
 
 ### 资源包模型
 
-使用 `RegisterBlockModelsEvent.register(block)` 或 `registerItem(item)` 绑定资源。方块使用 `blockstates/<id>.json`，物品使用 `items/<id>.json`，两者引用 `models/` 下的模型。方块物品与世界方块共用方块图集。普通物品用 `item/generated` 或 `item/handheld`，从 `layer0` 连续编号。背包、手持和掉落物按层取色。物品定义支持 `minecraft:composite` 的有序 `models`。
+客户端从启用的资源包自动发现普通模型。方块状态按包优先级逐状态合并，物品定义使用最高优先级文件。方块使用 `blockstates/<id>.json`，物品使用 `items/<id>.json`，两者引用 `models/` 下的模型。方块物品与世界方块共用方块图集。普通物品用 `item/generated` 或 `item/handheld`，从 `layer0` 连续编号。背包、手持和掉落物按层取色。物品定义支持 `minecraft:composite` 的有序 `models`。
 
 方块的 `variants` 值和 `multipart` 的 `apply` 都接受单模型或带正整数 `weight` 的模型数组。按方块坐标和部件顺序稳定选取，权重默认 1。`when` 支持 AND、OR、属性值并集与取反。X、Y 可按 90 度旋转，`uvlock` 锁定世界方向的纹理。下面的模型把两块几何组合到一起，背包中仅绘制底座。
 
@@ -188,7 +188,9 @@ OBJ 坐标以格为单位。`mtllib` 相对 OBJ 文件解析，`mtl_override` �
 
 ### 模型数据生成
 
-在 `ModelProvider.registerModels` 中用 `model(id, new ModelTemplate().parent(...).texture(...))` 输出模板。可链式添加 `elements`、`display`、`transform`、`obj`、`child` 和 `conditional`。方块生成器提供 `weightedVariants`、`multipart` 和 `Weighted`、`Part`。物品生成器用 `definition` 写入 `model`、`empty`、`condition`、`select`、`range`、`composite` 构造的节点。
+在 `ModelProvider.registerModels` 中用 `ModelTemplates.CUBE_ALL.create(block, TextureMapping.cube(block), blocks.modelOutput)` 生成基础模型，用 `createWithSuffix` 生成亮起状态的模型。`items.generateFlatItem(ingot, ModelTemplates.FLAT_ITEM)` 生成铜锭模型。默认按 modId 检查注册对象，负责部分对象时覆写 `getKnownBlocks` 和 `getKnownItems`。对应的 `ItemBlock` 可自动补全。完整示例见 [ExampleData](../../src/main/test/datagen/java/example/ExampleData.java)。
+
+铜矿两态暂用 `blocks.variants` 和 `Variant` 输出。`BlockModelGenerators.condition`、`and`、`or` 可组合条件。加权变体、多部件和复杂物品定义仍可直接提供 JSON 资源。
 
 ## 配置与语言生成
 
@@ -216,7 +218,7 @@ var spec = builder.pop(2).build();
 
 配置文件首页搜索全部设置，进入分类后搜索和重置仅作用于该分类及下级。可通过 `IConfigScreenFactory.registerEditor(value, (parent, current, apply) -> ...)` 为指定键提供编辑页面。回调接收 JSON 草稿，调用 `apply.accept(newValue)` 只更新草稿，文件页保存时才提交。
 
-在 `LanguageProvider.addTranslations()` 中调用 `addConfigCategory("demo.drive", "Motor", "Edit", "Settings")` 和 `addConfigValue(speed, "Speed")` 可生成标题、按钮和提示。独立数据生成使用 Identifier、ResourceKey、TagKey 或配置定义，游戏环境还可传入方块、物品、实体类型、药水效果和流体实例或相应的 Supplier。
+每个语言用 `LanguageProvider(output, locale)` 单独注册，在 `addTranslations()` 中调用 `add(key, value)`。支持方块、物品、实体类型、标签和对应的 Supplier 入口。资源键使用 `addKey` 或 `addBiome`。配置标题、按钮和提示可用 `addConfigCategory("demo.drive", "Motor", "Edit", "Settings")` 和 `addConfigValue(speed, "Speed")`。字幕键也用字符串翻译，R196 尚无字幕显示。
 
 ## 群系刷怪成本
 
@@ -273,7 +275,7 @@ h.startSequence(() -> player)
 
 - `render_type` 支持 `default`、`solid`、`cutout`、`cutout_mipped`、`translucent`。默认沿用方块的原版通道。镂空层的透明度阈值为 0.5，普通镂空层在世界绘制时使用最近邻缩小过滤，带 mipmap 的镂空层沿用图集过滤设置。
 - `alpha` 范围为 0 到 1，小于 1 自动进入透明通道。`light_emission` 范围为 0 到 15，仅影响绘制，不改变世界光源。平滑光照开启时，`ambientocclusion` 控制顶点遮蔽与插值，`shade` 控制方向明暗。`tintindex` 从 0 开始，-1 关闭染色。
-- Java 模型用 `ModelEvent.Quad` 的最后一个参数传入 `ModelEvent.RenderMaterial`。数据生成可用 `ModelTemplate.material(layer, ao, emission, alpha, doubleSided)`。OBJ 的 `materials` 对象按 `usemtl` 名指定覆盖属性，优先级高于模型默认值和 MTL 的 `d`、`Tr`、`Ke`。
+- Java 模型用 `ModelEvent.Quad` 的最后一个参数传入 `ModelEvent.RenderMaterial`。生成模型时可在纹理槽使用 `Material.withForceTranslucent(true)` 强制半透明。逐面属性直接写入模型 JSON。OBJ 的 `materials` 对象按 `usemtl` 名指定覆盖属性，优先级高于模型默认值和 MTL 的 `d`、`Tr`、`Ke`。
 - 区块编译时捕获原版和 MITE Tessellator 透明遍次提交的方块图集四边形。原版水面与 Highway 透明面跨可见区块按观察空间面中心深度从远到近绘制，深度相同时按区块和面序号排序。快速与精细模式共用此路径，保留不透明深度测试，混合期间关闭深度写入。相交面不会自动切分。直接提交 OpenGL 指令、非四边形和无贴图批次仍走原显示列表，无法与捕获面逐面排序。物品按每个模型部件的观察空间深度排序。
 - 图集重载以单张图集为发布单位，重载失败时恢复该图集的纹理、动画帧、材质和模型引用。独立 Mod 回调自行管理其外部副作用。模型刷新队列按世界隔离，客户端卸载世界时释放对应请求。
 

@@ -26,10 +26,12 @@ import java.util.Set;
 public final class ModResourcePack implements ResourcePack {
     private static volatile Map<String, List<ModResourcePack>> verificationIndex = Map.of();
     private final String name;
+    private final Path assets;
     private final Map<String, Path> domains = new LinkedHashMap<>();
 
     private ModResourcePack(String name, Path assets, Set<String> registered) {
         this.name = name;
+        this.assets = assets;
         try (var children = Files.list(assets)) {
             children.filter(Files::isDirectory).sorted().forEach(path -> {
                 String domain = path.getFileName().toString();
@@ -39,6 +41,8 @@ public final class ModResourcePack implements ResourcePack {
             FishLoader.LOGGER.warn("Cannot index assets for {} at {}", name, assets, e);
         }
     }
+
+    public Path assets() { return assets; }
 
     public static List<ModResourcePack> discover() {
         var registered = Set.copyOf(ModResourceManager.getNamespaces());

@@ -1,9 +1,7 @@
 package net.xiaoyu233.fml.reload.utils;
 
-import com.google.gson.JsonParser;
-import com.google.gson.Strictness;
-import com.google.gson.stream.JsonReader;
-import com.google.gson.stream.JsonToken;
+import org.moddedmite.fishloader.builtin.resource.api.LanguageFile;
+import net.minecraft.DefaultResourcePack;
 import net.minecraft.Resource;
 import net.minecraft.ResourceLocation;
 import net.minecraft.ResourceManager;
@@ -20,11 +18,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 public final class LanguageLoader {
-    private static final Pattern NUMBER_FORMAT = Pattern.compile("%(\\d+\\$)?[\\d.]*[df]");
-
     public interface PackSource {
         List<ResourcePack> fishloader$getPacks();
     }
@@ -48,7 +43,7 @@ public final class LanguageLoader {
             if ("zh_CN".equals(language)) {
                 var file = new ResourceLocation("fishloader", "video/zh_CN.lang", false);
                 try (var input = LanguageLoader.class.getResourceAsStream("/net/xiaoyu233/fml/video/zh_CN.lang")) {
-                    if (input != null) read(input, file, translations);
+                    if (input != null) read(input, file, translations, false);
                 } catch (IOException e) {
                     FishLoader.LOGGER.warn("Cannot load fallback video translations", e);
                 }
@@ -65,7 +60,7 @@ public final class LanguageLoader {
                     for (Object domain : pack.getResourceDomains()) {
                         var file = new ResourceLocation((String) domain, "lang/" + fileName, false);
                         try {
-                            if (pack.resourceExists(file)) read(pack.getInputStream(file), file, translations);
+                            if (pack.resourceExists(file)) read(pack.getInputStream(file), file, translations, pack instanceof DefaultResourcePack);
                         } catch (IOException | RuntimeException e) {
                             FishLoader.LOGGER.warn("Cannot load {} from {}: {}", file, pack.getPackName(), e.toString());
                         }
@@ -89,7 +84,7 @@ public final class LanguageLoader {
                 try {
                     for (Object resource : resources(manager, file)) {
                         try {
-                            read(((Resource) resource).getInputStream(), file, translations);
+                            read(((Resource) resource).getInputStream(), file, translations, false);
                         } catch (IOException | RuntimeException e) {
                             FishLoader.LOGGER.warn("Cannot read {}: {}", file, e.toString());
                         }
@@ -108,24 +103,21 @@ public final class LanguageLoader {
         return manager.getAllResources(file);
     }
 
-    private static void read(InputStream input, ResourceLocation file, Map<String, String> translations) throws IOException {
+    private static void read(InputStream input, ResourceLocation file, Map<String, String> translations, boolean builtIn) throws IOException {
         Map<String, String> entries = new HashMap<>();
         try (var reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8))) {
             if (file.getResourcePath().endsWith(".json")) {
-                JsonReader json = new JsonReader(reader);
-                json.setStrictness(Strictness.STRICT);
-                var object = JsonParser.parseReader(json).getAsJsonObject();
-                if (json.peek() != JsonToken.END_DOCUMENT) throw new IOException("Trailing JSON data");
-                for (var entry : object.entrySet()) {
-                    if (!entry.getValue().isJsonPrimitive()) throw new IOException("Invalid translation " + entry.getKey());
-                    entries.put(entry.getKey(), entry.getValue().getAsString());
-                }
+                LanguageFile.read(reader).forEach((key, value) -> {
+                    if (!builtIn && (key.startsWith("menu.custom_options") || key.startsWith("menu.custom_screen_info")))
+                        FishLoader.LOGGER.warn("Rejected protected language key {} from {}", key, file);
+                    else entries.put(key, value);
+                });
             } else {
                 // Match MITE's first '=' split and numeric format conversion.
                 for (String line; (line = reader.readLine()) != null;) {
                     int separator = line.indexOf('=');
                     if (separator < 0 || line.startsWith("#")) continue;
-                    String value = NUMBER_FORMAT.matcher(line.substring(separator + 1)).replaceAll("%$1s");
+                    String value = LanguageFile.normalizeFormat(line.substring(separator + 1));
                     entries.put(line.substring(0, separator), value);
                 }
             }

@@ -1,6 +1,10 @@
 package example;
 
 import net.minecraft.*;
+import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.JsonOps;
+import net.minecraft.client.renderer.texture.atlas.SpriteSource;
+import net.minecraft.client.renderer.texture.atlas.SpriteSources;
 import net.minecraft.client.particle.SpriteSet;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -17,6 +21,15 @@ import net.neoforged.neoforge.registries.RegistryBuilder;
 import org.moddedmite.fishloader.api.event.ModEvents;
 
 public final class HighwayClient implements net.fabricmc.api.ClientModInitializer {
+    private record CustomSource(String directory) implements SpriteSource {
+        static final MapCodec<CustomSource> CODEC = com.mojang.serialization.Codec.STRING.fieldOf("directory")
+                .xmap(CustomSource::new, CustomSource::directory);
+        public MapCodec<CustomSource> codec() { return CODEC; }
+        public void run(net.minecraft.server.packs.resources.ResourceManager manager, Output output) {
+            new net.minecraft.client.renderer.texture.atlas.sources.DirectoryLister(directory, "custom/").run(manager, output);
+        }
+    }
+
     public void onInitializeClient() {
         var bus = ModEvents.get("highway_example");
         ResourceKey<Registry<String>> key = ResourceKey.createRegistryKey(
@@ -43,6 +56,7 @@ public final class HighwayClient implements net.fabricmc.api.ClientModInitialize
                 throw new AssertionError("Wrong client registry before dispatch");
         });
         bus.addListener(RegisterEvent.class, event -> {
+            event.register(ClientRegistries.SPRITE_SOURCE_TYPE, Identifier.parse("example:custom"), () -> CustomSource.CODEC);
             if (event.getRegistryKey().equals(ClientRegistries.PARTICLE_PROVIDER)) {
                 if (!((MappedRegistry<?>) BuiltInRegistries.ITEM).isFrozen())
                     throw new AssertionError("Client registry dispatched before common freeze");
@@ -52,6 +66,11 @@ public final class HighwayClient implements net.fabricmc.api.ClientModInitialize
             if (event.getRegistryKey().equals(NeoForgeClientRegistries.Keys.UNBAKED_MODEL_LOADER)) phases.add("models");
         });
         bus.addListener(InitializeClientRegistriesEvent.class, event -> {
+            var source = new CustomSource("particle");
+            var json = SpriteSources.CODEC.encodeStart(JsonOps.INSTANCE, source).getOrThrow();
+            if (!json.getAsJsonObject().get("type").getAsString().equals("example:custom")
+                    || !source.equals(SpriteSources.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow()))
+                throw new AssertionError("Sprite source dispatch " + json);
             phases.add("init");
             if (!phases.equals(java.util.List.of("new", "modify", "particles", "visual", "models", "bake", "init"))
                     || !entry.get().equals("spark") || !entry.getRegistryKey().equals(key)
@@ -67,8 +86,8 @@ public final class HighwayClient implements net.fabricmc.api.ClientModInitialize
         tiles.registerRenderer(HighwayMod.storageType, ctx -> new StorageRenderer());
         tiles.register(bus);
         var particles = DependentDeferredRegister.createParticleProviders("example");
-        particles.registerSpriteRegistration(HighwayMod.sparks, frames -> (type, level, x,y,z,vx,vy,vz) ->
-                frames.get(0,1) == null ? null : new Spark(frames, level,x,y,z,vx,vy,vz));
+        particles.registerSpriteRegistration(HighwayMod.sparks, frames -> (type, level, x, y, z, vx, vy, vz, random) ->
+                frames.size() == 0 ? null : new Spark(frames, level,x,y,z,vx,vy,vz));
         particles.register(bus);
     }
 
@@ -77,13 +96,13 @@ public final class HighwayClient implements net.fabricmc.api.ClientModInitialize
         Spark(SpriteSet frames, World level, double x,double y,double z,double vx,double vy,double vz) {
             super(level,x,y,z,vx,vy,vz);
             this.frames = frames;
-            setParticleIcon(frames.get(0,1));
+            setParticleIcon(frames.first());
         }
         public int getFXLayer() { return 1; }
         public void onUpdate() {
             super.onUpdate();
-            var frame = frames.get(particleAge,particleMaxAge);
-            if (frame == null) setDead(); else setParticleIcon(frame);
+            if (frames.size() == 0) setDead();
+            else if (!isDead) setParticleIcon(frames.get(particleAge, particleMaxAge));
         }
     }
 

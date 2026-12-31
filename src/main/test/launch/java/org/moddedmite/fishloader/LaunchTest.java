@@ -122,6 +122,32 @@ class LaunchTest {
     }
 
     @Test
+    void generatedClientAssets() throws Exception {
+        var root = BUILD.resolve("worldgen-pack-test");
+        try (var files = Files.walk(root.resolve("assets"));
+             var registration = new java.util.jar.JarFile(System.getProperty("probe.highwayRegistrationMod"))) {
+            var assets = files.filter(Files::isRegularFile).toList();
+            assertFalse(assets.isEmpty());
+            assertFalse(registration.stream().anyMatch(entry -> entry.getName().startsWith("assets/")));
+            for (var property : java.util.List.of("probe.highwayMod", "probe.worldgenMod")) {
+                if (property.equals("probe.worldgenMod") && Boolean.getBoolean("probe.externalWorldgen")) continue;
+                try (var jar = new java.util.jar.JarFile(System.getProperty(property))) {
+                    var names = jar.stream().map(java.util.jar.JarEntry::getName).toList();
+                    for (var file : assets) {
+                        var path = root.relativize(file);
+                        var name = path.toString().replace(File.separatorChar, '/');
+                        assertFalse(Files.exists(FIXTURES.resolve("highway").resolve(path)), "Handwritten duplicate " + name);
+                        assertEquals(1, java.util.Collections.frequency(names, name), property + " " + name);
+                        try (var input = jar.getInputStream(jar.getJarEntry(name))) {
+                            assertArrayEquals(Files.readAllBytes(file), input.readAllBytes(), property + " " + name);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     void worldgenDistribution() throws Exception {
         try (var jar = new java.util.jar.JarFile(System.getProperty("probe.worldgenMod"))) {
             for (String name : new String[]{"fish.mod.json", "example/WorldgenMod.class",
@@ -134,7 +160,7 @@ class LaunchTest {
                     "data/example/tags/item/copper.json", "data/example/recipe/shaped.json",
                     "data/example/loot_table/blocks/copper_ore.json", "data/example/loot_table/entities/zombie.json",
                     "data/example/advancement/copper.json", "data/example/advancement/craft.json",
-                    "assets/example/sounds.json", "assets/example/sounds/copper.ogg",
+                    "assets/example/particles/copper_spark.json", "assets/minecraft/atlases/particles.json", "assets/example/sounds.json", "assets/example/sounds/copper.ogg",
                     "data/example/loot_table/chests/sample.json", "data/example/loot_table/copper.json",
                     "data/example/recipe/shapeless.json", "data/example/recipe/smelt_copper.json",
                     "example/AtHeight.class", "example/Pillar.class", "example/SymmetricPair.class",

@@ -2,6 +2,8 @@ package net.minecraft.client.core.registries;
 
 import net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor;
 import net.minecraft.core.*;
+import com.mojang.serialization.MapCodec;
+import net.minecraft.client.renderer.texture.atlas.*;
 import net.minecraft.resources.*;
 
 import net.minecraft.client.particle.*;
@@ -20,4 +22,5 @@ public final class ClientRegistries {
     public static final ResourceKey<Registry<EntityRendererProvider<?>>> ENTITY_RENDERER = createRegistryKey("entity_renderer");
     public static final ResourceKey<Registry<BlockEntityRendererProvider<?>>> BLOCK_ENTITY_RENDERER = createRegistryKey("block_entity_renderer");
     public static final ResourceKey<Registry<ParticleProvider<?>>> PARTICLE_PROVIDER = createRegistryKey("particle_provider");
+    public static final ResourceKey<Registry<MapCodec<? extends SpriteSource>>> SPRITE_SOURCE_TYPE = createRegistryKey("sprite_source_type");
 }

@@ -4,6 +4,8 @@
 
 ### 实施进度
 
+- 阶段 5.0 已接入原生客户端包栈。5.1 已迁移声音生成、事件合并、选声和 Paulscode 调用，字幕仍缺聊天组件和 HUD。5.2 已接通五种图集来源、条件生成、包栈解码和 R196 拼接，物品模型类型表受现代烘焙接口阻塞。5.3 已接通粒子描述生成、关联注册和 R196 活跃粒子帧集重载。5.4 已接入模型模板、材质、父模型纹理槽解析、完整状态遍历、普通模型收集器、条件解析、资源自动发现、逐状态覆盖、已知对象校验和 ItemBlock 自动补全，方块状态与物品定义的完整生成仍受烘焙接口阻塞。5.5 已接入纯文本生成、客户端翻译和独立服务端英文重载，结构化组件及字幕显示尚未接入。5.6 已完成调用点清理和示例打包验证。详见[客户端资源设计及验证记录](DATAGEN_CLIENT_RESOURCES.md)。第 6 节列出对齐目标，专题文档按依赖安排实施批次，区分生成、包加载和 R196 实际消费。阶段 4 的收尾范围见第 5.19 节。
+
 - 阶段 4 已接入全局战利品修改器的逐文件生成、加载和按优先级执行。第 5.3 节记录 R196 的重载边界和世界修改器缺口。结构修改器的注册、生成和刷怪执行已接通，第 5.5 节记录宿主差异。群系刷怪列表和成本已接入环境属性，群系数据生成和网络同步使用不同的属性 Codec，详情见第 5.6 节。第 5.7 节记录气候和特殊效果字段的迁移，第 5.8 节记录高度和浮点提供器，第 5.9 节记录雕刻器，第 5.10 节记录放置修改器，第 5.11 节记录方块状态编解码，第 5.12 节记录方块状态提供器，第 5.13 节记录方块谓词，第 5.14 节记录地形计划的注册表绑定，第 5.15 节记录特征引用和执行绑定，第 5.16 节记录嵌套放置和选择器，第 5.17 节记录群系生成设置，第 5.18 节记录群系修改器注册与执行。第 5.19 节记录阶段 4 收尾审计。
 
 - 阶段 3 已移植 [RecipePrioritiesProvider](src/main/java/net/neoforged/neoforge/common/data/RecipePrioritiesProvider.java)。[RecipePriorityManager](src/main/java/net/neoforged/neoforge/common/crafting/RecipePriorityManager.java) 按包栈读取，用不可修改的 Object2IntMap 保存 ResourceKey<Recipe<?>> 对应的优先级。R196 仍把优先级与配方索引一起发布，未引入独立重载监听器。分层测试覆盖 replace、覆盖同键和负数。双端 WorldgenProbe 用生成物验证两件铜锭的匹配顺序，加载后从 example:cut_copper 切到 example:trim_copper，移除后恢复。
@@ -348,6 +350,7 @@ static void client(GatherDataEvent.Client event) {
 | --- | --- |
 | `ModelProvider` | `Model Definitions` |
 | `ParticleDescriptionProvider` | `Particle Descriptions` |
+| `SpriteSourceProvider` | `atlases generator for <modid>` |
 | `LanguageProvider` | `Languages: <locale> for mod: <modid>` |
 | `SoundDefinitionsProvider` | `Sound Definitions` |
 | `RecipePrioritiesProvider` | `Recipe Priorities` |
@@ -615,6 +618,10 @@ R196 的独立维度仍冻结创建时的生成计划。BiomeRules 比较修改�
 
 ## 6. 客户端资源
 
+阶段 5 已完成 R196 可执行范围内的收尾。两个示例 JAR 均包含全部 11 份生成资产，通过了无窗口加载和重载检查。现代模型烘焙、结构化聊天组件和字幕 HUD 尚未接入，真实 GL 上传和音频设备播放未验证。各批实现范围及测试见 [5.6 收尾记录](DATAGEN_CLIENT_RESOURCES.md#56-示例打包和收尾)。
+
+下列 6.1 至 6.4 描述 26.4 目标。Fish 当前的 `ModelProvider` 仍为抽象类，示例见 [ExampleData](../../src/main/test/datagen/java/example/ExampleData.java)。
+
 ### 6.1 模型和方块状态
 
 `net.minecraft.client.data.models.ModelProvider` 是可实例化类，实现 `DataProvider` 和 `net.neoforged.neoforge.client.extensions.IModelProviderExtension`。公开构造器只有 `ModelProvider(PackOutput)`，公开只读字段 `modId` 来自 `output.getModIdOrDefault()`。移除显式 namespace 构造器。恢复默认 `registerModels` 行为、`modLocation` 和 `mcLocation`。
@@ -653,9 +660,9 @@ void spriteSet(ParticleType<?> type, Iterable<Identifier> textures)
 {"textures":["example:spark_2","example:spark_1","example:spark_0"]}
 ```
 
-- 删除 `sprite(Identifier, ...)` 和以粒子 ID 为首参的重载。同步移除 [ParticleSprites.prepare](src/main/java/net/minecraft/client/particle/ParticleSprites.java) 的 256 帧限制。验收包含 257 帧、资源重载后帧替换，以及帧龄到精灵的选择。
+- 已删除 `sprite(Identifier, ...)` 和以粒子 ID 为首参的重载。[ParticleResources](src/main/java/net/minecraft/client/particle/ParticleResources.java) 和生成器均已移除 256 帧限制。验收包含 257 帧、资源重载后帧替换，以及帧龄到精灵的选择。
 - 区分描述文件和图集来源。`net.neoforged.neoforge.client.data.SpriteSourceProvider` 继承 `JsonCodecProvider<List<Optional<WithConditions<SpriteSource>>>>`，构造器接收输出与 lookup future。用 `atlas(id).addSource(...)` 及其带条件重载写入 `assets/<ns>/atlases/<path>.json` 的 `sources`。图集使用 `net.minecraft.client.renderer.texture.atlas.SpriteSource` 的实际类型与 Codec。
-- 客户端通过 `RegisterParticleProvidersEvent.registerSpriteSet` 关联注册类型，按 `ParticleDescription.fromJson` 和图集解析帧。数据生成不需要实例化渲染器。基准的注释提到 PNG 校验，方法体只检查注册、帧数与重复。缺纹理应在真实资源加载测试覆盖，不在 Provider 构造器添加额外依赖。
+- 客户端通过 `DependentDeferredRegister.createParticleProviders(...).registerSpriteRegistration(...)` 关联注册类型，调用 `ParticleResources.instantiateSpriteParticleRegistration`，按 `ParticleDescription.fromJson` 和图集解析帧。26.4 的 Provider 注释仍提到旧注册事件和 PNG 校验，实际注册与生成逻辑以方法体为准。数据生成不需要实例化渲染器。缺纹理在真实资源加载测试覆盖。
 
 ### 6.3 语言
 
@@ -717,7 +724,7 @@ public void registerSounds() {
 | 2 | RegistrySetBuilder、世界与可重载层、条件、资源管理器、生成器及子包 | 多 Mod 查询、输出过滤、跨层拒绝、前向引用、未绑定失败、子包隔离、缓存清理与两端合并通过。 |
 | 3 | 配方、进度、战利品表、配方优先级及运行时读取 | 配方按第 4.1 节排除解锁接口，其余按第 1.1 节处理 import 后在两侧编译。对照 Builder 的文件、条件和失败行为，验证实际合成、独立进度和优先级覆盖。 |
 | 4 | 世界修改器、战利品修改器及执行路径 | 覆盖全部内置类型和各一个第三方 Codec。无索引加载、修改顺序、子表只执行一次、重建无叠加。 |
-| 5 | 模型、粒子、图集、语言、音效及客户端加载 | 使用生成的包启动实际客户端资源加载。检查引用、复合翻译、帧序、音频参数及覆盖包。 |
+| [5](DATAGEN_CLIENT_RESOURCES.md) | 客户端包栈、音效、图集、粒子、模型、语言 | 使用生成的包启动实际客户端资源加载。分别核对生成、加载与后端行为，按宿主能力列出未完成项。 |
 | 6 | 外部 Mod、发布物、示例与旧代码清理 | 在无旧生成目录、无依赖清单的环境重复运行，比较输出、发布 API 和实际消费结果。 |
 
 **顺序 1 的实施边界**

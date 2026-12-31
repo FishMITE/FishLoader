@@ -158,7 +158,6 @@ public final class HighwayProbe {
                 ModEntrypoints.initializeClient();
                 checkTranslations();
                 checkAtlas();
-                ModelChecks.verify();
             }
             if (System.getProperty("probe.registryFailure") != null) {
                 try {
@@ -203,6 +202,7 @@ public final class HighwayProbe {
             checkSafeguards();
             if (System.getProperty("probe.packRoot") != null) checkServerData();
             if ("client".equals(args[0])) {
+                ClientPackChecks.verify();
                 SoundChecks.verify();
                 AdvancementScreenChecks.verify();
                 CreativeTabChecks.verify();
@@ -212,8 +212,11 @@ public final class HighwayProbe {
                 for (String name : java.util.List.of("org.moddedmite.fishloader.builtin.highway.game.client.model.ClientModels",
                         "org.moddedmite.fishloader.builtin.highway.game.client.sound.ClientSounds",
                         "org.moddedmite.fishloader.builtin.highway.game.client.creativetab.ClientCreativeTabs",
-                        "net.minecraft.client.particle.ClientParticles", "example.HighwayClient",
+                        "net.minecraft.client.particle.ClientParticles", "net.minecraft.client.particle.ParticleResources",
+                        "net.minecraft.client.particle.ParticleDescription", "example.HighwayClient",
                         "net.minecraft.client.core.registries.BuiltInClientRegistries",
+                        "net.xiaoyu233.fml.reload.utils.LanguageLoader",
+                        "net.minecraft.LanguageManager",
                         "net.minecraft.GuiAchievements",
                         "net.minecraft.GuiAchievement",
                         "org.moddedmite.fishloader.builtin.highway.game.client.advancements.AdvancementToast",
@@ -237,8 +240,17 @@ public final class HighwayProbe {
         if (!handle.contains(tin) || handle.contains(zinc)) throw new AssertionError("Extra mod pack");
         MiteMapChecks.verify();
         SmeltingChecks.technology();
+        var languageKey = "item.example.copper_ingot";
+        if (!"Copper Ingot".equals(net.minecraft.StatCollector.translateToLocal(languageKey)))
+            throw new AssertionError("Missing dedicated server mod language");
         var save = Path.of("world-a");
         var data = save.resolve("datapacks/overlay/data");
+        var lang = Files.createDirectories(data.resolveSibling("assets/example/lang"));
+        var english = lang.resolve("en_us.json");
+        Files.writeString(english, """
+                {"item.example.copper_ingot":"Ingot %1$d","probe.save_only":"save"}
+                """);
+        Files.writeString(lang.resolve("zh_cn.json"), "{\"probe.save_only\":\"wrong locale\"}");
         var tag = Files.createDirectories(data.resolve("probe/tags/item")).resolve("reload.json");
         var map = Files.createDirectories(data.resolve("mite/data_maps/item")).resolve("fuel.json");
         Files.writeString(tag, "{\"replace\":true,\"values\":[\"example:zinc\"]}");
@@ -266,6 +278,9 @@ public final class HighwayProbe {
         var form = items.getValueOrThrow(Identifier.parse("example:separate_form"));
         var level = BuiltInRegistries.DATA_COMPONENT_TYPE.getValueOrThrow(Identifier.parse("example:deferred_level"));
         HighwayResourceReload.open(server, save);
+        if (!"Ingot 3".equals(net.minecraft.StatCollector.translateToLocalFormatted(languageKey, 3))
+                || !"save".equals(net.minecraft.StatCollector.translateToLocal("probe.save_only")))
+            throw new AssertionError("Server language priority or formatting");
         if (!Integer.valueOf(13).equals(form.components().get(level)))
             throw new AssertionError("Delayed components missed pending overlay tag or modifier ordering");
         var localEvents = new java.util.ArrayList<net.neoforged.neoforge.event.TagsUpdatedEvent.ClientPacketReceived>();
@@ -314,6 +329,8 @@ public final class HighwayProbe {
         // A map-only reload must keep the active pack order until a full rediscovery.
         Files.writeString(save.resolve("fish-datapacks.json"), "{\"enabled\":[]}");
         net.neoforged.neoforge.registries.DataMapLoader.reload();
+        if (!"save".equals(net.minecraft.StatCollector.translateToLocal("probe.save_only")))
+            throw new AssertionError("Map-only reload cleared language");
         Files.delete(save.resolve("fish-datapacks.json"));
         if (ReloadableServerResources.current() != first) throw new AssertionError("Rebuilt listeners during map-only reload");
         if (zinc.getData(MiteDataMaps.FUEL).burnTime() != 555) throw new AssertionError("Map-only reload");
@@ -340,6 +357,7 @@ public final class HighwayProbe {
         var active = HighwayResourceReload.currentRegistries();
         if (active.registryOrThrow(Registries.ENCHANTMENT_DEFINITION).getValueOrThrow(id).maxLevel() != 2)
             throw new AssertionError("Stale enchantment definition");
+        Files.writeString(english, "{\"probe.new_key\":\"success\"}");
         for (var invalid : java.util.List.of("{}", source.replace("#probe:reload", "#probe:missing"),
                 source.replace("[\"minecraft:sharpness\"]", "\"#probe:missing\""))) {
             Files.writeString(file, invalid);
@@ -350,11 +368,17 @@ public final class HighwayProbe {
                 if (HighwayResourceReload.currentRegistries() != active) throw new AssertionError("Failed rollback");
             }
         }
+        if (!net.minecraft.StatCollector.func_94522_b("probe.save_only") || net.minecraft.StatCollector.func_94522_b("probe.new_key"))
+            throw new AssertionError("Failed reload published translations");
         Files.delete(file);
         ReloadChecks.reload(server);
+        if (net.minecraft.StatCollector.func_94522_b("probe.save_only") || !net.minecraft.StatCollector.func_94522_b("probe.new_key")
+                || !"Copper Ingot".equals(net.minecraft.StatCollector.translateToLocal(languageKey)))
+            throw new AssertionError("Stale server translations after reload");
         var removed = wire.invoke(null);
         Files.writeString(file, source);
         HighwayResourceReload.close(server);
+        if (net.minecraft.StatCollector.func_94522_b("probe.new_key")) throw new AssertionError("Save translations leaked");
         // Replay the encoded server snapshots through the client receiver, including deletion.
         var receive = HighwayResourceReload.class.getDeclaredMethod("receive", DataMapSync.class, original.getClass());
         receive.setAccessible(true);
@@ -429,7 +453,26 @@ public final class HighwayProbe {
         var ingredient = Files.createDirectories(data.resolve("mite/tags/item/ingots")).resolve("copper.json");
         Files.writeString(ingredient, "{\"values\":[\"example:zinc\"]}");
         ReloadChecks.verify(server, save, data, ingredient);
-        HighwayResourceReload.open(server, Path.of("world-b"));
+        var secondSave = Path.of("world-b");
+        var zip = Files.createDirectories(secondSave.resolve("datapacks")).resolve("language.zip");
+        try (var archive = new java.util.zip.ZipOutputStream(Files.newOutputStream(zip))) {
+            archive.putNextEntry(new java.util.zip.ZipEntry("data/"));
+            archive.putNextEntry(new java.util.zip.ZipEntry("pack.mcmeta"));
+            archive.write("""
+                    {"filter":{"block":[{"namespace":"example","path":"lang/en_us.json"}]}}
+                    """.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            archive.putNextEntry(new java.util.zip.ZipEntry("assets/example/lang/en_us.json"));
+            archive.write("{\"probe.zip\":\"ZIP\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        HighwayResourceReload.open(server, secondSave);
+        if (!"ZIP".equals(net.minecraft.StatCollector.translateToLocal("probe.zip"))
+                || net.minecraft.StatCollector.func_94522_b(languageKey))
+            throw new AssertionError("ZIP translations or pack filter ignored");
+        Files.writeString(secondSave.resolve("fish-datapacks.json"), "{\"enabled\":[]}");
+        ReloadChecks.reload(server);
+        if (net.minecraft.StatCollector.func_94522_b("probe.zip")
+                || !"Copper Ingot".equals(net.minecraft.StatCollector.translateToLocal(languageKey)))
+            throw new AssertionError("Disabled language pack retained");
         if (ReloadableServerResources.current().registries()
                 .registryOrThrow(Registries.ENCHANTMENT_DEFINITION).containsKey(id))
             throw new AssertionError("Leaked world enchantment");
@@ -498,9 +541,10 @@ public final class HighwayProbe {
         }
     }
 
-    record TestPack(java.util.Map<String, String> files) implements net.minecraft.ResourcePack {
-        public String getPackName() { return "example"; }
-        public java.util.Set<String> getResourceDomains() { return java.util.Set.of("example"); }
+    record TestPack(String domain, java.util.Map<String, String> files) implements net.minecraft.ResourcePack {
+        TestPack(java.util.Map<String, String> files) { this("example", files); }
+        public String getPackName() { return domain; }
+        public java.util.Set<String> getResourceDomains() { return java.util.Set.of(domain); }
         public boolean resourceExists(net.minecraft.ResourceLocation file) {
             return files.containsKey(file.getResourcePath());
         }
@@ -582,7 +626,21 @@ public final class HighwayProbe {
         resources.reloadResourcePack(new TestPack(generated));
         var translations = new java.util.HashMap<String,String>();
         net.xiaoyu233.fml.reload.utils.LanguageLoader.load(resources, java.util.List.of("en_US", "zh_CN"), translations);
-        if (!"基础".equals(translations.get("example.base"))) throw new AssertionError("Generated Chinese translation");
+        if (!"基础".equals(translations.get("example.base"))
+                || !"铜锭".equals(translations.get("item.example.copper_ingot"))
+                || !"铜矿石".equals(translations.get("block.example.copper_ore"))
+                || !"铜弹".equals(translations.get("entity.example.shared_type"))
+                || !"铜锭碰撞".equals(translations.get("subtitles.example.copper")))
+            throw new AssertionError("Generated Chinese translation");
+        resources.reloadResourcePack(new TestPack(java.util.Map.of("lang/en_us.json", """
+                {"example.format":"%1$s %2$d %.2f %%","menu.custom_options.title":"override",
+                 "menu.custom_screen_info":"override"}
+                """)));
+        net.xiaoyu233.fml.reload.utils.LanguageLoader.load(resources, java.util.List.of("en_US", "zh_CN"), translations);
+        if (!"%1$s %2$s %s %%".equals(translations.get("example.format"))
+                || "override".equals(translations.get("menu.custom_options.title"))
+                || "override".equals(translations.get("menu.custom_screen_info")))
+            throw new AssertionError("Language fallback or numeric placeholder conversion");
         var base = new java.util.HashMap<String, String>();
         base.put("lang/en_us.json", """
                 {"item.example.copper_ingot":"Copper","block.example.copper_ore":"Ore"}

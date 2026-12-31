@@ -12,6 +12,10 @@ abstract class SpriteCheckpoint implements ClientModels.SpriteState {
     @Shadow protected int frameCounter;
     @Shadow protected int tickCounter;
 
+    public void highway$animation(AnimationMetadataSection animation) {
+        animationMetadata = animation;
+    }
+
     public Runnable highway$checkpoint() {
         var sprite=(TextureAtlasSprite)(Object)this;
         var bounds=new ClientModels.SpriteCopy(sprite);

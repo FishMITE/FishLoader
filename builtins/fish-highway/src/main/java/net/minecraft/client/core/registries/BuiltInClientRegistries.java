@@ -3,6 +3,8 @@ package net.minecraft.client.core.registries;
 import java.util.List;
 import net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor;
 import net.minecraft.core.*;
+import com.mojang.serialization.MapCodec;
+import net.minecraft.client.renderer.texture.atlas.*;
 import net.minecraft.resources.*;
 
 import org.moddedmite.fishloader.api.event.ModEvents;
@@ -18,6 +20,12 @@ public final class BuiltInClientRegistries {
     public static final Registry<EntityRendererProvider<?>> ENTITY_RENDERER = register(ClientRegistries.ENTITY_RENDERER);
     public static final Registry<ScreenConstructor<?, ?>> MENU_SCREEN = register(ClientRegistries.MENU_SCREEN);
     public static final Registry<ParticleProvider<?>> PARTICLE_PROVIDER = register(ClientRegistries.PARTICLE_PROVIDER);
+    public static final Registry<MapCodec<? extends SpriteSource>> SPRITE_SOURCE_TYPE = register(ClientRegistries.SPRITE_SOURCE_TYPE);
+
+    static {
+        SpriteSources.bootstrap((WritableRegistry<MapCodec<? extends SpriteSource>>) SPRITE_SOURCE_TYPE);
+    }
+
     public static final Registry<? extends Registry<?>> REGISTRY = ROOT;
     private static final List<Identifier> VANILLA_ORDER = List.copyOf(ROOT.keySet());
 
@@ -44,7 +52,6 @@ public final class BuiltInClientRegistries {
     }
 
     public static void declarations() {
-        ModEvents.broadcast(RegisterBlockModelsEvent::new);
         ModEvents.broadcast(ModelEvent.RegisterStandalone::new);
         ModEvents.broadcast(RegisterColorHandlersEvent.ColorResolvers::new);
         ModEvents.broadcast(RegisterColorHandlersEvent.BlockTintSources::new);

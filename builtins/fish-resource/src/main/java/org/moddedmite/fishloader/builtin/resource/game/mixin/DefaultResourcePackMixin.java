@@ -1,5 +1,6 @@
 package org.moddedmite.fishloader.builtin.resource.game.mixin;
 
+import org.moddedmite.fishloader.builtin.resource.game.ClientPackResources;
 import net.minecraft.DefaultResourcePack;
 import net.minecraft.ResourceLocation;
 import net.xiaoyu233.fml.ModResourceManager;
@@ -18,8 +19,13 @@ import java.util.Map;
 import java.util.Set;
 
 @Mixin(DefaultResourcePack.class)
-public abstract class DefaultResourcePackMixin {
+public abstract class DefaultResourcePackMixin implements ClientPackResources.ExternalAssets {
     @Shadow @Final private Map<?, ?> mapResourceFiles;
+
+    @Override
+    public Set<?> fishloader$externalAssets() {
+        return mapResourceFiles.keySet();
+    }
 
     // Classpath lookups can return a mod's file a second time as a vanilla resource.
     @Unique

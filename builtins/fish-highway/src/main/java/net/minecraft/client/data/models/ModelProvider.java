@@ -1,136 +1,123 @@
 package net.minecraft.client.data.models;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonElement;
+import java.util.stream.Stream;
+import net.minecraft.Block;
+import net.minecraft.Item;
+import net.minecraft.ItemBlock;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.client.data.models.model.ModelLocationUtils;
+import java.util.function.BiConsumer;
+import java.util.function.Supplier;
+import net.minecraft.client.data.models.model.ModelInstance;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.data.*;
 import net.minecraft.resources.Identifier;
+import net.neoforged.neoforge.client.extensions.IModelProviderExtension;
 
-public abstract class ModelProvider implements DataProvider {
+public abstract class ModelProvider implements DataProvider, IModelProviderExtension {
     private final List<java.util.function.Consumer<CachedOutput>> checks = new ArrayList<>();
-    private final PackOutput output;
-    private final String namespace;
+    private final PackOutput.PathProvider blockStatePathProvider;
+    private final PackOutput.PathProvider itemInfoPathProvider;
+    private final PackOutput.PathProvider modelPathProvider;
+    public final String modId;
     private final Map<Path, JsonObject> files = new LinkedHashMap<>();
 
-    protected ModelProvider(PackOutput output) {
-        this(output, output.getModIdOrThrow());
-    }
-
-    protected ModelProvider(PackOutput output, String namespace) {
-        this.output = output;
-        this.namespace = namespace;
+    public ModelProvider(PackOutput output) {
+        this.blockStatePathProvider = output.createPathProvider(PackOutput.Target.RESOURCE_PACK, "blockstates");
+        this.itemInfoPathProvider = output.createPathProvider(PackOutput.Target.RESOURCE_PACK, "items");
+        this.modelPathProvider = output.createPathProvider(PackOutput.Target.RESOURCE_PACK, "models");
+        this.modId = output.getModIdOrDefault();
     }
 
     protected abstract void registerModels(BlockModelGenerators blocks, ItemModelGenerators items);
 
+    protected Stream<? extends Holder<Block>> getKnownBlocks() {
+        return BuiltInRegistries.BLOCK.listElements().filter(holder -> holder.key().identifier().getNamespace().equals(this.modId));
+    }
+
+    protected Stream<? extends Holder<Item>> getKnownItems() {
+        return BuiltInRegistries.ITEM.listElements().filter(holder -> holder.key().identifier().getNamespace().equals(this.modId));
+    }
+
+    private void validateBlocks() {
+        var missing = getKnownBlocks().map(holder -> holder.unwrapKey().orElseThrow().identifier())
+                .filter(id -> !files.containsKey(blockStatePathProvider.json(id))).toList();
+        if (!missing.isEmpty()) throw new IllegalStateException("Missing blockstate definitions for: " + missing);
+    }
+
+    private void finalizeAndValidateItems() {
+        getKnownItems().forEach(holder -> {
+            if (holder.value() instanceof ItemBlock form) {
+                var id = holder.unwrapKey().orElseThrow().identifier();
+                if (!files.containsKey(itemInfoPathProvider.json(id)))
+                    item(id, ModelLocationUtils.getModelLocation(form.getBlock()));
+            }
+        });
+        var missing = getKnownItems().map(holder -> holder.unwrapKey().orElseThrow().identifier())
+                .filter(id -> !files.containsKey(itemInfoPathProvider.json(id))).toList();
+        if (!missing.isEmpty()) throw new IllegalStateException("Missing item model definitions for: " + missing);
+    }
+
     @Override public String getName() { return "Model Definitions"; }
 
-    @Override public final CompletableFuture<?> run(CachedOutput cache) {
+    @Override public CompletableFuture<?> run(CachedOutput cache) {
         files.clear();
         checks.clear();
-        registerModels(new BlockModelGenerators(this), new ItemModelGenerators(this));
+        var simpleModels = new SimpleModelCollector();
+        registerModels(new BlockModelGenerators(this, simpleModels), new ItemModelGenerators(this, simpleModels));
+        validateBlocks();
+        finalizeAndValidateItems();
         checks.forEach(check -> check.accept(cache));
-        return DataProvider.saveAll(cache, json -> json, path -> path, files);
+        return CompletableFuture.allOf(
+                simpleModels.save(cache, modelPathProvider),
+                DataProvider.saveAll(cache, json -> json, path -> path, files));
     }
 
-    void write(String folder, Identifier id, JsonObject json) {
-        if (folder.equals("blockstates") || folder.equals("items"))
-            checks.add(cache -> cache.registry(id, folder, folder.equals("items") ? "item" : "block", id, false, false));
-        var path = output.createPathProvider(PackOutput.Target.RESOURCE_PACK, folder).json(id);
-        if (files.putIfAbsent(path, json) != null) throw new IllegalArgumentException("Duplicate asset " + path);
+    void blockState(Identifier id, JsonObject json) {
+        if (files.putIfAbsent(blockStatePathProvider.json(id), json) != null)
+            throw new IllegalStateException("Duplicate blockstate definition for " + id);
+        checks.add(cache -> cache.registry(id, "blockstates", "block", id, false, false));
     }
 
-    void reference(Identifier source, String field, Identifier target, boolean texture) {
+    private void item(Identifier id, JsonObject json) {
+        if (files.putIfAbsent(itemInfoPathProvider.json(id), json) != null)
+            throw new IllegalStateException("Duplicate item model definition for " + id);
+        checks.add(cache -> cache.registry(id, "items", "item", id, false, false));
+    }
+
+    void reference(Identifier source, String field, Identifier target) {
         if (!target.getNamespace().equals("minecraft"))
             checks.add(cache -> cache.file(source, field, Path.of("assets", target.getNamespace(),
-                    texture ? "textures" : "models", target.getPath() + (texture ? ".png" : ".json"))));
-    }
-
-    void model(Identifier id, String parent, Map<String, Identifier> textures) {
-        var json = new JsonObject();
-        json.addProperty("parent", "minecraft:" + parent);
-        var slots = new JsonObject();
-        textures.forEach((key, texture) -> {
-            reference(id, "textures." + key, texture, true);
-            slots.addProperty(key, texture.toString());
-        });
-        json.add("textures", slots);
-        write("models", id, json);
+                    "models", target.getPath() + ".json")));
     }
 
     void item(Identifier id, Identifier model) {
-        reference(id, "model.model", model, false);
+        reference(id, "model.model", model);
         var reference = new JsonObject();
         reference.addProperty("type", "minecraft:model");
         reference.addProperty("model", model.toString());
         var json = new JsonObject();
         json.add("model", reference);
-        write("items", id, json);
+        item(id, json);
     }
 
-    protected final void model(Identifier id,ModelTemplate template) {
-        var json=template.build();
-        if (json.has("textures")) json.getAsJsonObject("textures").entrySet().forEach(entry->{
-            String value=entry.getValue().getAsString();
-            if (!value.startsWith("#")) reference(id,"textures."+entry.getKey(),Identifier.parse(value),true);
-        });
-        write("models",id,json);
-    }
+    private static class SimpleModelCollector implements BiConsumer<Identifier, ModelInstance> {
+        private final Map<Identifier, ModelInstance> models = new HashMap<>();
 
-    public static final class ModelTemplate {
-        private final JsonObject json=new JsonObject();
-
-        private JsonObject section(String key) {
-            if (!json.has(key)) json.add(key,new JsonObject());
-            return json.getAsJsonObject(key);
+        public void accept(Identifier id, ModelInstance contents) {
+            Supplier<JsonElement> prev = this.models.put(id, contents);
+            if (prev != null) {
+                throw new IllegalStateException("Duplicate model definition for " + id);
+            }
         }
 
-        public ModelTemplate material(String layer,boolean ao,int emission,float alpha,boolean doubleSided) {
-            if (emission<0 || emission>15 || !(alpha>=0 && alpha<=1)) throw new IllegalArgumentException();
-            json.addProperty("render_type",layer);
-            json.addProperty("ambientocclusion",ao);
-            json.addProperty("light_emission",emission);
-            json.addProperty("alpha",alpha);
-            json.addProperty("double_sided",doubleSided);
-            return this;
+        public CompletableFuture<?> save(CachedOutput cache, PackOutput.PathProvider pathProvider) {
+            return DataProvider.saveAll(cache, Supplier::get, pathProvider::json, this.models);
         }
-        public ModelTemplate parent(Identifier id) { json.addProperty("parent",id.toString()); return this; }
-        public ModelTemplate texture(String key,Identifier id) {
-            section("textures").addProperty(key,id.toString());
-            return this;
-        }
-        public ModelTemplate elements(com.google.gson.JsonArray elements) {
-            json.add("elements",elements.deepCopy());
-            return this;
-        }
-        public ModelTemplate display(String context,JsonObject pose) {
-            section("display").add(context,pose.deepCopy());
-            return this;
-        }
-        public ModelTemplate transform(JsonObject pose) { json.add("transform",pose.deepCopy()); return this; }
-        public ModelTemplate loader(Identifier id) { json.addProperty("loader",id.toString()); return this; }
-        public ModelTemplate obj(Identifier file,boolean flipV) {
-            loader(Identifier.parse("neoforge:obj"));
-            json.addProperty("model",file.toString());
-            json.addProperty("flip_v",flipV);
-            return this;
-        }
-        public ModelTemplate child(String key,Identifier id) {
-            loader(Identifier.parse("neoforge:composite"));
-            section("children").addProperty(key,id.toString());
-            return this;
-        }
-        public ModelTemplate conditional(Identifier yes,Identifier fallback,
-                net.neoforged.neoforge.common.conditions.ICondition... conditions) {
-            if (conditions.length==0) throw new IllegalArgumentException("Expected conditions");
-            loader(Identifier.parse("neoforge:conditional"));
-            net.neoforged.neoforge.common.conditions.ICondition.writeConditions(
-                    net.minecraft.core.HolderLookup.Provider.builtins(),json,conditions);
-            json.addProperty("model",yes.toString());
-            json.addProperty("fallback",fallback.toString());
-            return this;
-        }
-        public JsonObject build() { return json.deepCopy(); }
     }
 }

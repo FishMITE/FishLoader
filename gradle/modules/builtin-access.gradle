@@ -133,7 +133,7 @@ ext.configureBuiltinAccess = { Project mod ->
     if (mod.name == 'fish-resource') inputs.sharedApi.from(shadedModules('datafixerupper', 'gson'))
     if (mod.name == 'fish-highway') {
         inputs.sharedApi.from(providers.provider { project(':builtins:fish-resource').sourceSets.api.output.classesDirs })
-        inputs.compileLibraries.from(moduleFiles(configurations.launchLibs, 'authlib'))
+        inputs.compileLibraries.from(moduleFiles(configurations.launchLibs, 'authlib', 'soundsystem'))
         inputs.sharedApi.from(shadedModules('datafixerupper', 'gson', 'bus', 'guava'))
         inputs.sharedApi.from(moduleFiles(configurations.gameCompile, 'fastutil'))
     }

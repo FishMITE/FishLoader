@@ -1,8 +1,14 @@
 package net.minecraft.client.particle;
 
-import net.minecraft.Icon;
+import net.minecraft.TextureAtlasSprite;
+import net.minecraft.util.RandomSource;
 
 public interface SpriteSet {
-    Icon get(int age, int lifetime);
-    Icon get(java.util.Random random);
+    TextureAtlasSprite get(final int index, final int max);
+
+    TextureAtlasSprite get(RandomSource random);
+
+    TextureAtlasSprite first();
+
+    int size();
 }

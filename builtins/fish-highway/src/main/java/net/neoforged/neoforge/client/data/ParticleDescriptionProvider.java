@@ -1,42 +1,96 @@
+/*
+ * Copyright (c) Forge Development LLC and contributors
+ * SPDX-License-Identifier: LGPL-2.1-only
+ */
+
 package net.neoforged.neoforge.client.data;
 
-import com.google.gson.*;
-import java.nio.file.Path;
-import java.util.*;
+import com.google.common.base.Preconditions;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-import net.minecraft.data.*;
+import java.util.stream.Stream;
+import net.minecraft.core.particles.ParticleType;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.data.CachedOutput;
+import net.minecraft.data.DataProvider;
+import net.minecraft.data.PackOutput;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.Util;
 
 public abstract class ParticleDescriptionProvider implements DataProvider {
-    private final PackOutput output;
-    private final Map<Identifier,List<Identifier>> descriptions = new LinkedHashMap<>();
+    private final PackOutput.PathProvider particlesPath;
+    protected final Map<Identifier, List<String>> descriptions;
 
-    protected ParticleDescriptionProvider(PackOutput output) { this.output = output; }
-    protected abstract void addDescriptions();
-    protected final void sprite(Identifier id, Identifier texture) { spriteSet(id, List.of(texture)); }
-    protected final void spriteSet(Identifier id, List<Identifier> textures) {
-        if (textures.isEmpty() || textures.size() > 256 || descriptions.putIfAbsent(id, List.copyOf(textures)) != null)
-            throw new IllegalArgumentException("Invalid or duplicate particle " + id);
+    protected ParticleDescriptionProvider(PackOutput output) {
+        this.particlesPath = output.createPathProvider(PackOutput.Target.RESOURCE_PACK, "particles");
+        this.descriptions = new HashMap<>();
     }
 
-    public String getName() { return "Particle Descriptions"; }
+    protected abstract void addDescriptions();
 
-    public final CompletableFuture<?> run(CachedOutput cache) {
-        descriptions.clear();
-        addDescriptions();
-        var paths = output.createPathProvider(PackOutput.Target.RESOURCE_PACK, "particles");
-        var writes = new ArrayList<CompletableFuture<?>>();
-        descriptions.forEach((id, textures) -> {
-            var frames = new JsonArray();
-            for (var texture : textures) {
-                frames.add(texture.toString());
-                if (!texture.getNamespace().equals("minecraft"))
-                    cache.file(id, "textures", Path.of("assets", texture.getNamespace(), "textures/particle", texture.getPath()+".png"));
+    protected void spriteSet(ParticleType<?> type, Identifier baseName, int numOfTextures, boolean reverse) {
+        Preconditions.checkArgument(numOfTextures > 0, "The number of textures to generate must be positive");
+        this.spriteSet(type, () -> new Iterator<>() {
+            private int counter = 0;
+
+            @Override
+            public boolean hasNext() {
+                return this.counter < numOfTextures;
             }
-            var json = new JsonObject();
-            json.add("textures", frames);
-            writes.add(DataProvider.saveStable(cache, json, paths.json(id)));
+
+            @Override
+            public Identifier next() {
+                var texture = baseName.withSuffix("_" + (reverse ? numOfTextures - this.counter - 1 : this.counter));
+                this.counter++;
+                return texture;
+            }
         });
-        return CompletableFuture.allOf(writes.toArray(CompletableFuture[]::new));
+    }
+
+    protected void spriteSet(ParticleType<?> type, Identifier texture, Identifier... textures) {
+        this.spriteSet(type, Stream.concat(Stream.of(texture), Arrays.stream(textures))::iterator);
+    }
+
+    protected void spriteSet(ParticleType<?> type, Iterable<Identifier> textures) {
+        // Make sure particle type is registered
+        var particle = Preconditions.checkNotNull(BuiltInRegistries.PARTICLE_TYPE.getKey(type), "The particle type is not registered");
+
+        // Validate textures
+        List<String> desc = new ArrayList<>();
+        for (var texture : textures) {
+            desc.add(texture.toString());
+        }
+        Preconditions.checkArgument(desc.size() > 0, "The particle type '%s' must have one texture", particle);
+
+        // Insert into map
+        if (this.descriptions.putIfAbsent(particle, desc) != null)
+            throw new IllegalArgumentException(String.format("The particle type '%s' already has a description associated with it", particle));
+    }
+
+    @Override
+    public CompletableFuture<?> run(CachedOutput cache) {
+        this.addDescriptions();
+
+        return CompletableFuture.allOf(
+                this.descriptions.entrySet().stream().map(entry -> {
+                    // Map entries to the description format
+                    var textures = new JsonArray();
+                    entry.getValue().forEach(textures::add);
+                    return DataProvider.saveStable(cache,
+                            Util.make(new JsonObject(), obj -> obj.add("textures", textures)),
+                            this.particlesPath.json(entry.getKey()));
+                }).toArray(CompletableFuture[]::new));
+    }
+
+    @Override
+    public String getName() {
+        return "Particle Descriptions";
     }
 }

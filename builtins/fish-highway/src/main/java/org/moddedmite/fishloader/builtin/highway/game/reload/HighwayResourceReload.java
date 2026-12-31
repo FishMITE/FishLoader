@@ -48,10 +48,11 @@ public final class HighwayResourceReload {
         return session == null || session.listeners() == null ? null : session.listeners().getRecipeManager();
     }
     private static volatile HighwayResourceReload active;
+    private ServerLanguages languages;
     private record Snapshot(MappedRegistry.DataMaps.Batch batch, DataMapReport diagnostics,
                             List<HighwayResourceManager.Root> selection, long version, boolean changedTags,
                             ReloadableServerResources listeners, GameData game, ReloadWire.Snapshot wire, DatapackRegistries.Remote remote,
-                            DatapackRegistryReport tables) {}
+                            DatapackRegistryReport tables, Map<String, String> translations) {}
     private Snapshot local() { return storage.state(); }
 
     public static ReloadableServerResources serverResources() {
@@ -72,7 +73,7 @@ public final class HighwayResourceReload {
             var game = GameData.prepare(resources, DataFiles.REPORT, null, maps.lookup, null);
             var old = maps.local();
             var next = new Snapshot(old.batch, old.diagnostics, old.selection, old.version,
-                    old.changedTags, old.listeners, game, null, null, old.tables);
+                    old.changedTags, old.listeners, game, null, null, old.tables, old.translations);
             NativeRecipes.switchTo(null, game.recipes(), () -> maps.storage.publish(old.batch, next));
             maps.baseline = next;
             ModifierReport.install();
@@ -165,7 +166,7 @@ public final class HighwayResourceReload {
             if (existing.definitions().equals(advancements.definitions())) advancements = existing;
             var g = base.game;
             var game = new GameData(g.loot(),g.biomes(),g.generation(),g.structures(),g.report(),recipes,advancements);
-            return new Snapshot(decoded,base.diagnostics,base.selection,payload.version().number(),maps.changed(updates),null,game,payload,remote,DatapackRegistryReport.EMPTY);
+            return new Snapshot(decoded,base.diagnostics,base.selection,payload.version().number(),maps.changed(updates),null,game,payload,remote,DatapackRegistryReport.EMPTY,Map.of());
         });
         var defaults = NativeItemDefaults.prepare(new ReloadConditions(updates, next.remote.lookup(), id -> false).registries());
         NativeRecipes.switchTo(maps.local().game.recipes(), next.game.recipes(), () -> {
@@ -294,6 +295,8 @@ public final class HighwayResourceReload {
         var all = RegistryBootstrap.dataMaps().values().stream().flatMap(m -> m.values().stream()).toList();
         DataMapLayers.bindDynamic(all.stream().filter(t -> lookup.lookupRegistry(t.registryKey()).isEmpty() && !DatapackRegistries.INSTANCE.contains(t.registryKey())).toList());
         var maps = new HighwayResourceReload(lookup, all.stream().filter(t -> lookup.lookupRegistry(t.registryKey()).isPresent()).toList(), tags.registries());
+        if (org.moddedmite.fishloader.api.Loader.getInstance().getEnvironmentType() == net.fabricmc.api.EnvType.SERVER)
+            maps.languages = new ServerLanguages();
         maps.dynamicTypes = all.stream().filter(t -> DatapackRegistries.INSTANCE.contains(t.registryKey())).toList();
         try {
             maps.apply(tags.resources(), null, DataFiles.conditions(true), DataFiles.REPORT, () -> {}, NeoForge.EVENT_BUS::post);
@@ -521,9 +524,12 @@ public final class HighwayResourceReload {
                 validate.run();
                 var tables = previous == null ? DatapackRegistryReport.EMPTY : previous.tables;
                 if (beforeTags != null) tables = DatapackRegistries.INSTANCE.report(resources, candidate, tables);
+                // A data-map-only update keeps the currently published language table.
+                var translations = previous != null && beforeTags == null ? previous.translations
+                        : languages == null ? Map.<String, String>of() : languages.loadModLanguages(resources);
                 return new Snapshot(batch, diagnostics, resources.selection(), previous == null ? 0 : previous.version + 1,
                         changed(updates), listeners, game, session == null || game == null ? null :
-                        ReloadWire.encode(sessionId, previous.version + 1, tagged, wire, game, projection, updates), null, tables);
+                        ReloadWire.encode(sessionId, previous.version + 1, tagged, wire, game, projection, updates), null, tables, translations);
             } finally {
                 conditions.clear();
             }
@@ -578,6 +584,7 @@ public final class HighwayResourceReload {
             NativeRecipes.switchTo(previous, next.game.recipes(), () -> storage.publish(publishedMaps, next));
             if (session != null && previous.nativeRecipes() != next.game.recipes().nativeRecipes()) CraftingPacks.refresh(session.server);
         }
+        if (languages != null && (tags || next == baseline)) languages.publish(next.translations);
         var current = next.listeners == null ? lookup : next.listeners.registries();
         if (tags) next.listeners.updateComponentsAndStaticRegistryTags();
         else notifyMaps(current, false, notify);

@@ -2,12 +2,14 @@ package org.moddedmite.fishloader.builtin.highway.game.client.model;
 
 import org.moddedmite.fishloader.builtin.highway.game.block.state.BlockOverrides;
 import org.moddedmite.fishloader.builtin.highway.game.Highway;
-import org.moddedmite.fishloader.builtin.highway.game.item.BlockItemState;
 import org.moddedmite.fishloader.builtin.highway.game.resources.ModelBindings;
 
 import net.minecraft.*;
 import net.minecraft.resources.Identifier;
-import net.minecraft.client.particle.*;
+import net.minecraft.resources.FileToIdConverter;
+import net.minecraft.server.packs.resources.Resource;
+import org.moddedmite.fishloader.builtin.highway.game.client.ClientResources;
+import net.minecraft.data.AtlasIds;
 import net.neoforged.neoforge.client.event.ModelEvent.Model;
 import net.neoforged.neoforge.client.event.ModelEvent.Geometry;
 import net.neoforged.neoforge.client.event.*;
@@ -15,7 +17,6 @@ import org.moddedmite.fishloader.api.event.ModEvents;
 import com.google.gson.*;
 import com.google.gson.stream.*;
 import java.io.*;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.function.Function;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -25,6 +26,11 @@ public final class ClientModels {
     record Baked(List<Icon> sprites, Geometry geometry) {
         Icon face(int side) { return geometry == null && sprites.size()==6 ? sprites.get(side) : sprites.getFirst(); }
     }
+    private static final FileToIdConverter BLOCKSTATES = FileToIdConverter.json("blockstates");
+    private static final FileToIdConverter ITEMS = FileToIdConverter.json("items");
+    private static final FileToIdConverter MODELS = FileToIdConverter.json("models");
+    private static final Baked ABSENT = new Baked(List.of(), null);
+
     private record Cube(List<Baked> states, Baked inventory, boolean geometry) {}
     static boolean hasGeometry(Block block) {
         var cube = terrain.cubes.get(block);
@@ -47,7 +53,7 @@ public final class ClientModels {
         return pull >= 0.9F ? 2 : pull >= 0.65F ? 1 : pull > 0 ? 0 : -1;
     }
 
-    private record Models(Map<Block,Cube> cubes, Map<Item,List<Icon>> layers, Map<Item,ItemPlan.Baked> plans) {}
+    private record Models(Map<Block,Cube> cubes, Map<Item,List<Icon>> layers, Map<Identifier,ItemPlan.Baked> plans) {}
     private static volatile Models terrain = new Models(Map.of(),Map.of(),Map.of());
     private static volatile Models objects = terrain;
 
@@ -62,10 +68,10 @@ public final class ClientModels {
                 return context -> List.of(draw);
             }
         }
-        var target = id == null ? item : ITEM.getValue(id);
+        var plan = atlas.plans.get(id == null ? ITEM.getKey(item) : id);
+        if (plan != null) return plan;
+        var target = id == null ? item : ITEM.getOptional(id).orElse(null);
         if (target != null && (target instanceof ItemBlock) == (item instanceof ItemBlock)) {
-            var plan = atlas.plans.get(target);
-            if (plan != null) return plan;
             if (target != item || stack.has(net.minecraft.core.component.DataComponents.CUSTOM_MODEL_DATA)) {
                 var cube = target instanceof ItemBlock form ? atlas.cubes.get(form.getBlock()) : null;
                 var icons = cube == null ? atlas.layers.get(target) : cube.inventory.sprites;
@@ -75,7 +81,7 @@ public final class ClientModels {
                 }
             }
         }
-        return atlas.plans.get(item);
+        return atlas.plans.get(ITEM.getKey(item));
     }
 
     public static List<ModelEvent.ItemPart> parts(ModelEvent.ItemContext context) {
@@ -162,15 +168,14 @@ public final class ClientModels {
     public static List<Icon> layers(Item item) { return objects.layers.getOrDefault(item, List.of()); }
     public static Icon item(Item item) { return layers(item).isEmpty() ? null : layers(item).getFirst(); }
 
-    private static JsonObject read(ResourceManager manager, String folder, Identifier id) {
-        var path = new ResourceLocation(id.getNamespace(), folder + "/" + id.getPath() + ".json", false);
-        try (var reader = new JsonReader(new InputStreamReader(manager.getResource(path).getInputStream(), StandardCharsets.UTF_8))) {
+    private static JsonObject read(Resource resource, Identifier path) {
+        try (var reader = new JsonReader(resource.openAsReader())) {
             reader.setStrictness(Strictness.STRICT);
             var result = object(reader, 0);
             if (reader.peek() != JsonToken.END_DOCUMENT) throw new IOException("Trailing data");
             return result;
         } catch (Exception e) {
-            throw new IllegalArgumentException(path + ": " + e.getMessage(), e);
+            throw new IllegalArgumentException(path + " in " + resource.sourcePackId() + ": " + e.getMessage(), e);
         }
     }
 
@@ -205,29 +210,15 @@ public final class ClientModels {
         };
     }
 
-    private static List<Map<String,String>> states(Block block) {
-        var definition = StateDefinition.forBlock(block);
-        if (definition == null) return List.of(Map.of());
-        if (definition.getStateCount() > 65536) throw new IllegalArgumentException("Too many model states");
-        var result = new ArrayList<Map<String,String>>();
-        for (int i = 0; i < definition.getStateCount(); i++) {
-            var state = definition.state(i);
-            var values = new HashMap<String,String>();
-            for (var prop : definition.getProperties()) values.put(prop.getName(), BlockItemState.name(state, prop));
-            result.add(values);
-        }
-        return result;
-    }
-
     private static String sprite(Identifier texture, boolean block) {
-        String prefix = block ? "block/" : "item/";
-        if (!texture.getPath().startsWith(prefix) || texture.getPath().length() == prefix.length())
-            throw new IllegalArgumentException("Expected " + prefix + " texture " + texture);
-        return texture.getNamespace() + ":" + texture.getPath().substring(prefix.length());
+        return AtlasSprites.physicalName(block ? AtlasIds.BLOCKS : AtlasIds.ITEMS, texture);
     }
 
     /** Register before stitching, then publish only sprites present in the finished atlas. */
-    public interface SpriteState { Runnable highway$checkpoint(); }
+    public interface SpriteState {
+        Runnable highway$checkpoint();
+        void highway$animation(AnimationMetadataSection animation);
+    }
     public static final class SpriteCopy extends TextureAtlasSprite {
         public SpriteCopy(TextureAtlasSprite sprite) { super(sprite.getIconName()); copyFrom(sprite); }
     }
@@ -238,14 +229,12 @@ public final class ClientModels {
         var previousExtra=extra;
         var previousPulls=pulls;
         var icons=ModelEvent.checkpoint();
-        var particles=ParticleSprites.checkpoint();
         return () -> {
             terrain=previousTerrain;
             objects=previousObjects;
             extra=previousExtra;
             pulls=previousPulls;
             icons.run();
-            particles.run();
         };
     }
 
@@ -258,39 +247,66 @@ public final class ClientModels {
             names.forEach(atlas::registerIcon);
             bows.put(bow, names);
         });
-        Runnable particles = block ? ParticleSprites.prepare(manager, atlas, lookup) : () -> {};
-        var resolver = new ModelResolver(id -> read(manager, "models", id), id -> {
-            var path = new ResourceLocation(id.getNamespace(),id.getPath(),false);
-            try (var stream = manager.getResource(path).getInputStream()) {
-                return new String(stream.readAllBytes(),StandardCharsets.UTF_8);
-            } catch (IOException e) { throw new IllegalArgumentException("Cannot read " + id,e); }
+        var resources = ClientResources.of(manager);
+        var resolver = new ModelResolver(id -> {
+            var file = MODELS.idToFile(id);
+            return resources.getResource(file).map(resource -> read(resource, file));
+        }, id -> {
+            try {
+                return resources.getResourceOrThrow(id).readAllAsString();
+            } catch (IOException e) { throw new IllegalArgumentException("Cannot read " + id, e); }
         });
         var independent = new HashMap<Identifier,List<String>>();
         ModelEvent.standalone().forEach((id, kind) -> {
             if (kind != block) return;
             try {
                 var names = resolver.resolve(id).textures().stream().map(t -> sprite(t, block)).toList();
-                names.forEach(atlas::registerIcon);
                 independent.put(id, names);
             } catch (RuntimeException e) { warn(id, e); }
         });
-        record Pending(List<Model> models, List<List<String>> names, ItemPlan plan) {}
-        var pending = new LinkedHashMap<Identifier, Pending>();
-        for (var id : ModelBindings.models(block)) {
+        // The inventory definition is keyed by the item, which need not share its block's name.
+        record Pending(List<Model> models, ItemPlan plan, Item item, Block owner) {}
+        var pending = new TreeMap<Identifier, Pending>();
+        if (block) BLOCKSTATES.listMatchingResourceStacks(resources).forEach((file, stack) -> {
+            var id = BLOCKSTATES.fileToId(file);
+            var owner = BLOCK.getOptional(id).orElse(null);
+            if (owner == null) return;
+            var definition = StateDefinition.forBlock(owner);
+            if (definition == null) return;
+            if (definition.getStateCount() > 65536) {
+                warn(id, new IllegalArgumentException("Too many model states"));
+                return;
+            }
+            var rows = new ArrayList<Model>(Collections.nCopies(definition.getStateCount() + 1, null));
+            for (var resource : stack) {
+                try {
+                    var layer = resolver.variants(read(resource, file), definition);
+                    for (int i = 0; i < layer.size(); i++)
+                        if (layer.get(i) != null) rows.set(i + 1, layer.get(i));
+                } catch (RuntimeException error) {
+                    var message = error.getCause() instanceof IOException ? error.getMessage()
+                            : file + " in " + resource.sourcePackId() + ": " + error.getMessage();
+                    System.err.println("[Highway] Ignoring " + message);
+                }
+            }
+            pending.put(id, new Pending(rows, null, null, owner));
+        });
+        ITEMS.listMatchingResources(resources).forEach((file, resource) -> {
+            var id = ITEMS.fileToId(file);
+            var item = ITEM.getOptional(id).orElse(null);
+            if (item != null && (item instanceof ItemBlock) != block) return;
             try {
-                var rows = new ArrayList<Model>();
-                var plan = block && !ITEM.containsKey(id) ? null : new ItemPlan(resolver,read(manager,"items",id),block);
-                rows.add(plan == null ? null : plan.inventory());
-                if (block) rows.addAll(resolver.variants(read(manager, "blockstates", id), states(BLOCK.getValueOrThrow(id))));
-                else ITEM.getValueOrThrow(id);
-                var names = rows.stream().map(row -> row == null ? List.<String>of() : row.textures().stream().map(t -> sprite(t, block)).toList()).toList();
-                names.stream().flatMap(List::stream).distinct().forEach(atlas::registerIcon);
-                pending.put(id, new Pending(rows,names,plan));
+                var definition = read(resource, file);
+                var plan = new ItemPlan(resolver, definition, item instanceof ItemBlock);
+                var inventory = plan.inventory();
+                var previous = pending.get(id);
+                var rows = previous == null ? new ArrayList<Model>(Collections.singletonList(null)) : previous.models;
+                rows.set(0, inventory);
+                pending.put(id, new Pending(rows, plan, item, previous == null ? null : previous.owner));
             } catch (RuntimeException e) { warn(id, e); }
-        }
+        });
         return () -> {
             ModelEvent.publish(block, lookup);
-            particles.run();
             ModEvents.broadcast(() -> new TextureAtlasStitchedEvent(block, lookup));
             var next = new HashMap<>(extra);
             ModelEvent.standalone().forEach((id, kind) -> { if (kind == block) next.remove(id); });
@@ -301,20 +317,32 @@ public final class ClientModels {
                 next.put(id, new Baked(icons, resolver.resolve(id).geometry()));
             });
             extra = Map.copyOf(next);
-            var cubes = new IdentityHashMap<Block, Cube>();
+            var world = new IdentityHashMap<Block, List<Baked>>();
+            var inventories = new IdentityHashMap<Block, Baked>();
             var flat = new IdentityHashMap<Item, List<Icon>>();
-            var plans = new IdentityHashMap<Item,ItemPlan.Baked>();
+            var plans = new HashMap<Identifier,ItemPlan.Baked>();
             pending.forEach((id, rows) -> {
                 try {
-                    var icons = rows.names.stream().map(row -> row.stream().map(name -> {
-                        var icon = lookup.apply(name);
-                        if (icon == null || !name.equals(icon.getIconName()))
-                            throw new IllegalArgumentException("Missing sprite " + name);
-                        return icon;
-                    }).toList()).toList();
+                    var icons = new ArrayList<List<Icon>>();
+                    for (var model : rows.models) {
+                        var row = new ArrayList<Icon>();
+                        if (model != null) for (var texture : model.textures()) {
+                            String name = sprite(texture, block);
+                            var icon = lookup.apply(name);
+                            if (icon == null || !name.equals(icon.getIconName())) {
+                                row.clear();
+                                break;
+                            }
+                            row.add(icon);
+                        }
+                        icons.add(List.copyOf(row));
+                    }
                     var edited = new ArrayList<>(icons);
                     var geometry = new ArrayList<Geometry>();
-                    for (var model : rows.models) geometry.add(model == null ? null : model.geometry());
+                    for (int i = 0; i < rows.models.size(); i++) {
+                        var model = rows.models.get(i);
+                        geometry.add(model == null || icons.get(i).size() != model.textures().size() ? null : model.geometry());
+                    }
                     ModEvents.broadcast(() -> new ModelEvent.ModifyBakingResult(id, block, edited, geometry));
                     if (edited.size() != icons.size()) throw new IllegalArgumentException("Changed state count");
                     for (int i = 0; i < edited.size(); i++) {
@@ -323,26 +351,35 @@ public final class ClientModels {
                             throw new IllegalArgumentException("Invalid model replacement");
                         edited.set(i, row);
                     }
-                    if (rows.plan != null) {
-                        var original = rows.models.getFirst().geometry();
-                        var plan = rows.plan.bake(edited.getFirst(),original==geometry.getFirst()?null:geometry.getFirst());
-                        if (plan != null) plans.put(ITEM.getValueOrThrow(id),plan);
-                    }
-                    if (block) {
+                    if (rows.owner != null) {
                         var baked = new ArrayList<Baked>();
-                        for (int i = 0; i < edited.size(); i++) {
-                            baked.add(new Baked(edited.get(i), geometry.get(i)));
+                        for (int i = 1; i < edited.size(); i++) baked.add(new Baked(edited.get(i), geometry.get(i)));
+                        world.put(rows.owner, List.copyOf(baked));
+                    }
+                    if (rows.plan != null && edited.getFirst().size() == rows.models.getFirst().textures().size()) {
+                        var original = rows.models.getFirst().geometry();
+                        var inventory = new Baked(edited.getFirst(), geometry.getFirst());
+                        var plan = rows.plan.bake(inventory.sprites, original == inventory.geometry ? null : inventory.geometry);
+                        if (plan != null) plans.put(id, plan);
+                        if (rows.item instanceof ItemBlock form) inventories.put(form.getBlock(), inventory);
+                        else if (rows.item != null) flat.put(rows.item, inventory.sprites);
+                        else if (plan == null) {
+                            var draw = new ItemPlan.Draw(inventory.sprites, inventory.geometry, Map.of());
+                            plans.put(id, context -> List.of(draw));
                         }
-                        cubes.put(BLOCK.getValueOrThrow(id), new Cube(List.copyOf(baked.subList(1, baked.size())), baked.getFirst(),
-                                baked.stream().anyMatch(row -> row.geometry != null)));
-                    } else flat.put(ITEM.getValueOrThrow(id), edited.getFirst());
+                    }
                 } catch (RuntimeException e) { warn(id, e); }
             });
             if (block) {
-                terrain = new Models(cubes,Map.of(),plans);
-
-            }
-            else {
+                var cubes = new IdentityHashMap<Block, Cube>();
+                inventories.keySet().forEach(owner -> world.putIfAbsent(owner, List.of(ABSENT)));
+                world.forEach((owner, states) -> {
+                    var inventory = inventories.getOrDefault(owner, ABSENT);
+                    cubes.put(owner, new Cube(states, inventory, inventory.geometry != null
+                            || states.stream().anyMatch(row -> row.geometry != null)));
+                });
+                terrain = new Models(cubes, Map.of(), plans);
+            } else {
                 var frames = new IdentityHashMap<Item, List<Icon>>();
                 bows.forEach((bow, names) -> {
                     var icons = names.stream().map(lookup).toList();

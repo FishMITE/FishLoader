@@ -1,6 +1,8 @@
 package smoke;
 
 import java.util.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import net.minecraft.*;
 import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.client.event.ModelEvent;
@@ -11,27 +13,41 @@ import org.moddedmite.fishloader.builtin.highway.game.Highway;
 import static net.minecraft.core.registries.BuiltInRegistries.*;
 
 final class ModelChecks {
-    static void verify() throws Exception {
-        Class.forName("net.minecraft.TextureMap", false, ModelChecks.class.getClassLoader());
-        var manager = new SimpleReloadableResourceManager(null);
-        var files = new HashMap<String,String>();
-        for (String file : List.of("blockstates/copper_ore", "items/copper_ore", "items/copper_ingot",
-                "models/block/copper_ore", "models/block/copper_ore_active", "models/item/copper_ingot")) {
-            try (var input = ModelChecks.class.getClassLoader().getResourceAsStream("assets/example/" + file + ".json")) {
-                files.put(file + ".json", new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
-            }
+    private static FolderResourcePack overlay(Path root, Map<String,String> files) throws Exception {
+        var folder = Files.createTempDirectory(root, "models");
+        for (var entry : files.entrySet()) {
+            var id = Identifier.parse(entry.getKey().contains(":") ? entry.getKey() : "example:" + entry.getKey());
+            var file = folder.resolve("assets").resolve(id.getNamespace()).resolve(id.getPath());
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, entry.getValue());
         }
-        var frames = net.minecraft.client.particle.ParticleSprites.bind(Identifier.parse("example:copper_spark"));
-        files.put("particles/copper_spark.json", "{\"textures\":[\"example:a\",\"example:b\"]}");
-        manager.reloadResourcePack(new HighwayProbe.TestPack(files));
+        return new FolderResourcePack(folder.toFile());
+    }
+
+    static void verify(SimpleReloadableResourceManager manager, Path root) throws Exception {
+        Class.forName("net.minecraft.TextureMap", false, ModelChecks.class.getClassLoader());
         var icons = new HashMap<String, Icon>();
         IconRegister atlas = name -> icons.computeIfAbsent(name, key -> new TextureAtlasSprite(key) {});
+        // The model lookup can only see sprites supplied by the completed atlas.
+        for (var path : List.of("copper_ore", "copper_ore_active", "copper_ingot", "front", "side", "top",
+                "base", "middle", "plate", "trim", "a", "b", "wave"))
+            atlas.registerIcon("example:" + path);
         var ore = BLOCK.getValueOrThrow(Identifier.parse("example:copper_ore"));
         var ingot = ITEM.getValueOrThrow(Identifier.parse("example:copper_ingot"));
+        var definition = net.minecraft.world.level.block.state.StateDefinition.forBlock(ore);
+        var states = definition.getPossibleStates();
+        if (states.size() != 4 || states.get(2) != definition.getPossibleStates().get(2)
+                || definition.getProperty("lit") != definition.getProperties().get(1)
+                || definition.getProperty("absent") != null)
+            throw new AssertionError("Copper state properties");
+        for (int i = 0; i < states.size(); i++) {
+            var row = states.get(i);
+            if (row.getStateIndex() != i || row.metadata() != i / 2 || row.extension() != i % 2)
+                throw new AssertionError("Incomplete copper state index " + row);
+        }
         var original = ore.getIcon(2, 0);
         ClientModels.prepare(manager, true, atlas, icons::get).run();
         ClientModels.prepare(manager, false, atlas, icons::get).run();
-        if (frames.get(9,10) == null || frames.get(9,10) == frames.get(0,10)) throw new AssertionError("Particle frames");
         var stack = new ItemStack(ingot);
         if (!ingot.getIconIndex(stack).getIconName().equals("example:copper_ingot")
                 || ingot.getIconFromSubtypeForRenderPass(0, 0) != ingot.getIconIndex(stack))
@@ -55,7 +71,44 @@ final class ModelChecks {
                     || !ore.getBlockTexture(view, 1, 0, 0, face).getIconName().equals("example:copper_ore_active"))
                 throw new AssertionError("World and inventory cube " + face);
         }
-        manager.reloadResourcePack(new HighwayProbe.TestPack(Map.of(
+        manager.reloadResourcePack(overlay(root, Map.of(
+                "blockstates/unknown.json", "unknown block definitions are ignored",
+                "blockstates/copper_ore.json", """
+                    {"variants":{"lit=invalid":{"model":"example:block/copper_ore"},
+                                 "lit=true":{"model":"example:block/overlay"}}}
+                    """,
+                "models/block/overlay.json", """
+                    {"parent":"minecraft:block/cube_all","textures":{"all":"example:block/a"}}
+                    """,
+                "items/alternate.json", """
+                    {"model":{"type":"minecraft:model","model":"example:item/alternate"}}
+                    """,
+                "models/item/alternate.json", """
+                    {"parent":"minecraft:item/generated","textures":{"layer0":"example:item/wave"}}
+                    """)));
+        ClientModels.prepare(manager, true, atlas, icons::get).run();
+        ClientModels.prepare(manager, false, atlas, icons::get).run();
+        if (ore.getBlockTexture(view, 1, 0, 0, 2) != icons.get("example:a")
+                || ore.getBlockTexture(view, 0, 0, 0, 2) != icons.get("example:copper_ore"))
+            throw new AssertionError("Partial state override lost the lower layer");
+        var alternate = new ItemStack(ingot);
+        alternate.set(net.minecraft.core.component.DataComponents.ITEM_MODEL, Identifier.parse("example:alternate"));
+        if (!ClientModels.selected(alternate, null, "gui").equals(List.of(icons.get("example:wave"))))
+            throw new AssertionError("Unregistered item model id");
+        manager.reloadResourcePack(overlay(root, Map.of("blockstates/copper_ore.json", """
+                {"variants":{"lit=true":{"model":"example:block/copper_ore_active"}},
+                 "multipart":[{"when":{"AND":[{"OR":[{"lit":"!true|false"},{"lit":true}]}]},
+                               "apply":{"model":"example:block/overlay"}}]}
+                """)));
+        ClientModels.prepare(manager, true, atlas, icons::get).run();
+        if (ore.getBlockTexture(view, 1, 0, 0, 2) != icons.get("example:copper_ore_active")
+                || ore.getBlockTexture(view, 0, 0, 0, 2) != icons.get("example:a"))
+            throw new AssertionError("Variants must take precedence over multipart");
+        manager.reloadResources(new ArrayList<>());
+        ClientModels.prepare(manager, false, atlas, icons::get).run();
+        if (ClientModels.selected(alternate, null, "gui").contains(icons.get("example:wave")))
+            throw new AssertionError("Stale independent item model");
+        manager.reloadResourcePack(overlay(root, Map.of(
                 "blockstates/copper_ore.json", """
                     {"variants":{"":{"model":"example:block/copper_ore","y":90}}}
                     """,
@@ -69,10 +122,28 @@ final class ModelChecks {
         if (ore.getBlockTexture(view, 1, 0, 0, 5) != icons.get("example:front")
                 || ore.getBlockTexture(view, 1, 0, 0, 2) != icons.get("example:side")
                 || ore.getIcon(2, 0) != icons.get("example:front")) throw new AssertionError("Rotation or pack priority");
-        manager.reloadResourcePack(new HighwayProbe.TestPack(Map.of(
+        manager.reloadResourcePack(overlay(root, Map.of(
+                "models/block/copper_ore.json", """
+                    {"parent":"minecraft:block/orientable","textures":{"glass":"#window",
+                     "window":{"sprite":"example:block/side","force_translucent":true},
+                     "side":"example:block/side","top":"example:block/top"}}
+                    """,
+                "minecraft:models/block/orientable.json", """
+                    {"parent":"minecraft:block/cube","textures":{"north":"#glass","glass":"example:block/a",
+                     "south":"#side","east":"#side","west":"#side","up":"#top","down":"#top"}}
+                    """)));
+        ClientModels.prepare(manager, true, atlas, icons::get).run();
+        var faces = ClientModels.geometry(state, false).quads(state, net.neoforged.neoforge.model.data.ModelData.EMPTY, false);
+        var transparent = faces.stream().filter(q -> q.material().translucent(0)).toList();
+        if (transparent.size() != 1 || transparent.getFirst().cullFace() != 5)
+            throw new AssertionError("Material alias lost the translucent pass or leaked to another slot");
+        manager.reloadResourcePack(overlay(root, Map.of(
                 "models/item/copper_ingot.json", """
                     {"parent":"minecraft:item/generated","textures":{"layer0":"example:item/base",
-                     "layer1":"example:item/middle","layer2":"example:item/top"}}
+                     "layer1":"example:item/middle","layer2":"example:item/top","layer4":"example:item/wave"}}
+                    """,
+                "minecraft:models/item/generated.json", """
+                    {"parent":"minecraft:builtin/generated","textures":{"layer0":"example:item/wave"}}
                     """,
                 "models/block/copper_ore.json", """
                     {"loader":"neoforge:composite","children":{
@@ -96,7 +167,7 @@ final class ModelChecks {
         if (mesh.size() != 2 || mesh.getFirst().cullFace() != 5 || mesh.getFirst().vertices().getFirst().x() != 16
                 || inventory.getFirst().texture() != 1 || inventory.getFirst().tint() != 1 || inventory.getLast().cullFace() != 2)
             throw new AssertionError("Rotated composite and inventory order");
-        manager.reloadResourcePack(new HighwayProbe.TestPack(Map.of(
+        manager.reloadResourcePack(overlay(root, Map.of(
                 "blockstates/copper_ore.json", """
                   {"multipart":[{"apply":[{"model":"example:block/alt","weight":2},
                     {"model":"example:block/random","weight":1,"y":90,"uvlock":true}]}]}
@@ -160,12 +231,12 @@ final class ModelChecks {
             throw new AssertionError("OBJ positions, normal or texture coordinates");
         ClientModels.prepare(manager, true, atlas, name -> null).run();
         if (ClientModels.geometry(state, false) != null) throw new AssertionError("Stale geometry");
-        if (frames.get(0,1) != null) throw new AssertionError("Stale particle frames");
         if (ore.getIcon(2, 0) != original) throw new AssertionError("Missing sprite fallback");
-        manager.reloadResourcePack(new HighwayProbe.TestPack(Map.of("blockstates/copper_ore.json",
+        manager.reloadResourcePack(overlay(root, Map.of("blockstates/copper_ore.json",
                 "{\"variants\":{\"\":{},\"\":{}}}")));
         ClientModels.prepare(manager, true, atlas, icons::get).run();
-        if (ore.getIcon(2, 0) != original) throw new AssertionError("Duplicate variant fallback");
+        if (!seen.contains(ore.getBlockTexture(view, 0, 0, 0, 2)))
+            throw new AssertionError("Broken overlay discarded valid lower blockstates");
     }
 
     private static void bows() {

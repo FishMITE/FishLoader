@@ -1,94 +1,36 @@
 package net.minecraft.client.data.models;
 
-import java.util.Map;
-import com.google.gson.*;
+import net.minecraft.Item;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.client.data.models.model.*;
+import java.util.function.BiConsumer;
 
 public final class ItemModelGenerators {
     private final ModelProvider output;
 
-    ItemModelGenerators(ModelProvider output) { this.output = output; }
+    public final BiConsumer<Identifier, ModelInstance> modelOutput;
 
-    public void generateFlatItem(Identifier item) {
-        generateFlatItem(item, item.withPrefix("item/"));
+    ItemModelGenerators(ModelProvider output, BiConsumer<Identifier, ModelInstance> modelOutput) {
+        this.output = output;
+        this.modelOutput = modelOutput;
     }
 
-    public void generateFlatItem(Identifier item, Identifier texture) {
-        var model = item.withPrefix("item/");
-        output.model(model, "item/generated", Map.of("layer0", texture));
-        output.item(item, model);
+    public Identifier createFlatItemModel(Item item, ModelTemplate template) {
+        return template.create(ModelLocationUtils.getModelLocation(item), TextureMapping.layer0(item), this.modelOutput);
     }
 
-    public void generateHandheldItem(Identifier item, Identifier texture) {
-        var model = item.withPrefix("item/");
-        output.model(model, "item/handheld", Map.of("layer0", texture));
-        output.item(item, model);
+    public void generateFlatItem(Item item, ModelTemplate template) {
+        output.item(BuiltInRegistries.ITEM.getKey(item), createFlatItemModel(item, template));
     }
 
-    public void definition(Identifier item,JsonObject node) {
-        var json=new JsonObject();
-        json.add("model",node.deepCopy());
-        output.write("items",item,json);
+    public Identifier createFlatItemModel(Item item, String suffix, ModelTemplate template) {
+        return template.create(
+            ModelLocationUtils.getModelLocation(item, suffix), TextureMapping.layer0(TextureMapping.getItemTexture(item, suffix)), this.modelOutput
+        );
     }
 
-    private static JsonObject node(String type) {
-        var json=new JsonObject();
-        json.addProperty("type","minecraft:"+type);
-        return json;
-    }
-
-    public static JsonObject model(Identifier id) {
-        var json=node("model");
-        json.addProperty("model",id.toString());
-        return json;
-    }
-
-    public static JsonObject empty() { return node("empty"); }
-
-    public static JsonObject composite(JsonObject... parts) {
-        var json=node("composite");
-        var array=new JsonArray();
-        for (var part:parts) array.add(part);
-        json.add("models",array);
-        return json;
-    }
-
-    public static JsonObject condition(Identifier property,JsonObject yes,JsonObject no) {
-        var json=node("condition");
-        json.addProperty("property",property.toString());
-        json.add("on_true",yes);
-        json.add("on_false",no);
-        return json;
-    }
-
-    public static JsonObject select(Identifier property,Map<String,JsonObject> cases,JsonObject fallback) {
-        var json=node("select");
-        json.addProperty("property",property.toString());
-        var rows=new JsonArray();
-        cases.forEach((key,value)->{
-            var row=new JsonObject();
-            row.addProperty("when",key);
-            row.add("model",value);
-            rows.add(row);
-        });
-        json.add("cases",rows);
-        json.add("fallback",fallback);
-        return json;
-    }
-
-    public static JsonObject range(Identifier property,Map<Double,JsonObject> thresholds,JsonObject fallback) {
-        var json=node("range_dispatch");
-        json.addProperty("property",property.toString());
-        var rows=new JsonArray();
-        new java.util.TreeMap<>(thresholds).forEach((key,value)->{
-            if (!Double.isFinite(key)) throw new IllegalArgumentException("Invalid threshold");
-            var row=new JsonObject();
-            row.addProperty("threshold",key);
-            row.add("model",value);
-            rows.add(row);
-        });
-        json.add("entries",rows);
-        json.add("fallback",fallback);
-        return json;
+    public Identifier createFlatItemModel(Item item, Item textureDonor, ModelTemplate template) {
+        return template.create(ModelLocationUtils.getModelLocation(item), TextureMapping.layer0(textureDonor), this.modelOutput);
     }
 }

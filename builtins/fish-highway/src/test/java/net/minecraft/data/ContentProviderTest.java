@@ -43,17 +43,27 @@ class ContentProviderTest {
     @Test void localesAndDuplicateKeys() throws Exception {
         var generator = new DataGenerator.Uncached(root.resolve("gen"), "test");
         for (var language : List.of("zh_CN", "en_US")) {
-            generator.getPackGenerator(true, "client").addProvider(pack -> new LanguageProvider(pack, "test", language) {
+            generator.getPackGenerator(true, "client").addProvider(pack -> new LanguageProvider(pack, language) {
                 protected void addTranslations() { add("key", "名称 %1$s"); }
             });
         }
         generator.run();
-        assertTrue(Files.readString(root.resolve("gen/assets/test/lang/zh_cn.json")).contains("名称 %1$s"));
-        generator.getPackGenerator(true, "client").addProvider(pack -> new LanguageProvider(pack, "test", "fr_fr") {
+        assertTrue(Files.readString(root.resolve("gen/assets/test/lang/zh_CN.json")).contains("名称 %1$s"));
+        try (var paths = Files.list(root.resolve("gen/assets/test/lang"))) {
+            assertEquals(List.of("en_US.json", "zh_CN.json"), paths.map(path -> path.getFileName().toString()).sorted().toList());
+        }
+        var output = new PackOutput(root.resolve("gen")).withModId("test");
+        var duplicate = new LanguageProvider(output, "fr_fr") {
             protected void addTranslations() { add("dup", "1"); add("dup", "2"); }
-        });
-        assertThrows(IllegalArgumentException.class, () -> generator.run());
+        };
+        assertThrows(IllegalStateException.class, () -> duplicate.run(CachedOutput.NO_CACHE));
+        new LanguageProvider(output, "fr_fr") {
+            protected void addTranslations() {}
+        }.run(CachedOutput.NO_CACHE).join();
         assertFalse(Files.exists(root.resolve("gen/assets/test/lang/fr_fr.json")));
+        assertThrows(IllegalArgumentException.class, () -> new LanguageProvider(output, "../escape") {
+            protected void addTranslations() {}
+        });
     }
 
     @Test void pairedTags() throws Exception {
