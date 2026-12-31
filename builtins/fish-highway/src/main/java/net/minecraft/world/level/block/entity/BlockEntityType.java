@@ -5,6 +5,8 @@ import net.minecraft.TileEntity;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -14,13 +16,15 @@ public final class BlockEntityType<T extends TileEntity> {
     private final ResourceKey<BlockEntityType<?>> key;
     private final Supplier<T> factory;
     private final Set<Block> blocks;
+    private final Set<Block> validBlocksView;
 
     private BlockEntityType(ResourceKey<BlockEntityType<?>> key, Builder<T> builder, Class<T> implementation) {
         this.implementation = implementation;
         if (!key.isFor(Registries.BLOCK_ENTITY_TYPE)) throw new IllegalArgumentException("Wrong registry for " + key);
         this.key = key;
         factory = builder.factory;
-        blocks = builder.blocks;
+        blocks = new LinkedHashSet<>(builder.blocks);
+        validBlocksView = Collections.unmodifiableSet(blocks);
     }
 
     // The old event supplies no valid block list. Placement remains with ITileEntityProvider.
@@ -32,8 +36,13 @@ public final class BlockEntityType<T extends TileEntity> {
     public Class<T> implementation() { return implementation; }
     public ResourceKey<BlockEntityType<?>> key() { return key; }
     public String getDescriptionId() { return key.identifier().toLanguageKey("block"); }
-    public Set<Block> getValidBlocks() { return blocks; }
+    public Set<Block> getValidBlocks() { return validBlocksView; }
     public boolean isValid(Block block) { return block != null && blocks.contains(block); }
+
+    public void highway$addValidBlock(Block block) {
+        org.moddedmite.fishloader.builtin.highway.game.entity.EntityBindings.checkExtending();
+        blocks.add(Objects.requireNonNull(block));
+    }
 
     public T create() {
         T result = Objects.requireNonNull(factory.get(), "Empty block entity factory result for " + key);

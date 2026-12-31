@@ -93,6 +93,8 @@ import net.minecraft.Material;
 import net.minecraft.world.level.block.WorkbenchBlock;
 import net.minecraft.world.level.block.WorkbenchTier;
 import net.minecraft.world.level.block.FurnaceBlock;
+import net.minecraft.world.level.block.StrongboxBlock;
+import net.neoforged.neoforge.event.BlockEntityTypeAddBlocksEvent;
 import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.common.world.chunk.*;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
@@ -840,6 +842,29 @@ public final class HighwayMod implements ModInitializer {
         });
         var rock = blocks.registerSimpleBlock("new_rock", p -> p.strength(2));
         var rockItem = items.registerSimpleBlockItem(rock);
+        var titaniumStrongbox = blocks.register("titanium_strongbox",
+                () -> new StrongboxBlock(titanium.get()).setContainerTitleKey("container.example.titanium_strongbox"));
+        items.registerSimpleBlockItem(titaniumStrongbox);
+        var explicitStrongbox = blocks.register("explicit_strongbox",
+                () -> new ExplicitStrongbox(titanium.get()));
+        items.registerSimpleBlockItem(explicitStrongbox);
+        var savedAddBlocks = new java.util.concurrent.atomic.AtomicReference<BlockEntityTypeAddBlocksEvent>();
+        bus.addListener(BlockEntityTypeAddBlocksEvent.class, event -> {
+            savedAddBlocks.set(event);
+            var strongboxType = net.minecraft.core.registries.BuiltInRegistries.BLOCK_ENTITY_TYPE
+                    .getValueOrThrow(Identifier.parse("mite:strongbox"));
+            event.modify(strongboxType, explicitStrongbox.get());
+            // Idempotent repeat for the same type.
+            event.modify(strongboxType, explicitStrongbox.get());
+            if (!event.hasBlock(strongboxType, explicitStrongbox.get())
+                    || !event.getAllTypes().contains(strongboxType)) {
+                throw new AssertionError("BlockEntityTypeAddBlocksEvent did not register explicit strongbox");
+            }
+            try {
+                event.modify(strongboxType, ore.get());
+                throw new AssertionError("Allowed conflicting BlockEntityType binding");
+            } catch (IllegalArgumentException expected) {}
+        });
         try {
             items.registerSimpleBlockItem(rock);
             throw new AssertionError("Repeated item form");
@@ -1019,12 +1044,25 @@ public final class HighwayMod implements ModInitializer {
                     || net.minecraft.Curse.cursesList[bossMark.get().id] != bossMark.get()
                     || !heavySteps.get().isRandomlySelectable() || bossMark.get().isRandomlySelectable())
                 throw new AssertionError("Deferred registry adapters");
+            var closedAddBlocks = savedAddBlocks.get();
+            if (closedAddBlocks == null) throw new AssertionError("BlockEntityTypeAddBlocksEvent did not fire");
+            try {
+                closedAddBlocks.modify(net.minecraft.core.registries.BuiltInRegistries.BLOCK_ENTITY_TYPE
+                        .getValueOrThrow(Identifier.parse("mite:strongbox")), rock.get());
+                throw new AssertionError("Modified BlockEntityType after event closed");
+            } catch (IllegalStateException expected) {}
             var rng = new java.util.Random(0);
             for (int i = 0; i < 200; i++) {
                 if (net.minecraft.Curse.getRandomCurse(rng) == bossMark.get())
                     throw new AssertionError("Selected non-random curse");
             }
         });
+    }
+
+    private static final class ExplicitStrongbox extends StrongboxBlock {
+        ExplicitStrongbox(Material material) {
+            super(material);
+        }
     }
 
     private static final class SamplePotion extends net.minecraft.world.effect.MobEffect {

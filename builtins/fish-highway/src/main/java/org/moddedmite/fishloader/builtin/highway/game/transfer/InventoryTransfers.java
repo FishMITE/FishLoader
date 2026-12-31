@@ -63,7 +63,7 @@ public final class InventoryTransfers {
             }
             return inventory instanceof ISidedInventory sided ? new WorldlyContainerWrapper(sided, side)
                     : VanillaContainerWrapper.of(inventory);
-        }, BLOCKS);
+        }, containerBlocks());
     }
 
     private static ResourceHandler<ItemResource> chestView(World world, BlockPos pos, BlockChest chest) {
@@ -135,31 +135,22 @@ public final class InventoryTransfers {
         Placement.afterCommit(world,() -> world.spawnEntityInWorld(orb));
     }
 
-    private static final Block[] BLOCKS = {
-        Block.dispenser,
-        Block.chest,
-        Block.furnaceIdle,
-        Block.furnaceBurning,
-        Block.brewingStand,
-        Block.chestTrapped,
-        Block.hopperBlock,
-        Block.dropper,
-        Block.furnaceClayIdle,
-        Block.furnaceClayBurning,
-        Block.furnaceSandstoneIdle,
-        Block.furnaceSandstoneBurning,
-        Block.furnaceObsidianIdle,
-        Block.furnaceObsidianBurning,
-        Block.furnaceNetherrackIdle,
-        Block.furnaceNetherrackBurning,
-        Block.chestCopper,
-        Block.chestSilver,
-        Block.chestGold,
-        Block.chestIron,
-        Block.chestMithril,
-        Block.chestAdamantium,
-        Block.furnaceHardenedClayIdle,
-        Block.furnaceHardenedClayBurning,
-        Block.chestAncientMetal,
-    };
+    private static final java.util.List<String> CONTAINER_TYPES = java.util.List.of(
+            "minecraft:dispenser",
+            "minecraft:chest",
+            "minecraft:furnace",
+            "minecraft:brewing_stand",
+            "minecraft:hopper",
+            "minecraft:dropper",
+            "mite:strongbox"
+    );
+
+    private static Block[] containerBlocks() {
+        var blocks = new java.util.LinkedHashSet<Block>();
+        for (var id : CONTAINER_TYPES) {
+            var type = BuiltInRegistries.BLOCK_ENTITY_TYPE.getValueOrThrow(net.minecraft.resources.Identifier.parse(id));
+            blocks.addAll(type.getValidBlocks());
+        }
+        return blocks.toArray(Block[]::new);
+    }
 }

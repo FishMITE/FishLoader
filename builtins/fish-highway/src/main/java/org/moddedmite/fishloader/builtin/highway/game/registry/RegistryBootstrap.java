@@ -7,6 +7,7 @@ import org.moddedmite.fishloader.builtin.highway.game.block.state.RuntimeStates;
 import org.moddedmite.fishloader.builtin.highway.game.client.creativetab.ClientCreativeTabs;
 import org.moddedmite.fishloader.builtin.highway.game.crafting.CraftingPacks;
 import org.moddedmite.fishloader.builtin.highway.game.entity.EntitySlots;
+import org.moddedmite.fishloader.builtin.highway.game.entity.EntityBindings;
 import org.moddedmite.fishloader.builtin.highway.game.entity.LegacyEntityBindings;
 import org.moddedmite.fishloader.builtin.highway.game.entity.LivingAttributes;
 import org.moddedmite.fishloader.builtin.highway.game.entity.VanillaEntityBindings;
@@ -459,6 +460,21 @@ public final class RegistryBootstrap {
             if (loader.hasMod("fish-legacy")) LegacyEntityBindings.initializeEvents();
             LegacyBindings.of(Block.class).applyConfigured();
             LegacyBindings.of(Item.class).applyConfigured();
+            var extendingOpen = new java.util.concurrent.atomic.AtomicBoolean(true);
+            EntityBindings.runBlockEntityExtensions(() -> {
+                try {
+                    ModEvents.broadcast(() -> new net.neoforged.neoforge.event.BlockEntityTypeAddBlocksEvent(extendingOpen::get));
+                } finally {
+                    extendingOpen.set(false);
+                }
+                var strongboxType = BuiltInRegistries.BLOCK_ENTITY_TYPE.getValueOrThrow(Identifier.parse("mite:strongbox"));
+                for (Block block : BuiltInRegistries.BLOCK) {
+                    if (block instanceof net.minecraft.world.level.block.StrongboxBlock
+                            && EntityBindings.blockEntity(block) == null) {
+                        EntityBindings.addBlocks(strongboxType, block);
+                    }
+                }
+            });
             state = State.FREEZING;
             OverworldBiomes.freeze();
             closeLegacy();

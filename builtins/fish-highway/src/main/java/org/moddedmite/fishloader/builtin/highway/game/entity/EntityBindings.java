@@ -32,6 +32,50 @@ public final class EntityBindings {
     private static final Map<Class<?>, BlockEntityType<?>> TILES = new HashMap<>();
 
     private static final Map<Block, BlockEntityType<?>> BY_BLOCK = new IdentityHashMap<>();
+    private static Thread extending;
+
+    public static void checkExtending() {
+        RegistryBootstrap.checkWritable();
+        if (Thread.currentThread() != extending) {
+            throw new IllegalStateException("Block entity type extension outside BlockEntityTypeAddBlocksEvent");
+        }
+    }
+
+    public static void runBlockEntityExtensions(Runnable action) {
+        RegistryBootstrap.checkWritable();
+        if (extending != null) throw new IllegalStateException("Nested block entity type extension");
+        extending = Thread.currentThread();
+        try {
+            action.run();
+        } finally {
+            extending = null;
+        }
+    }
+
+    public static void addBlocks(BlockEntityType<?> type, Block... blocks) {
+        checkExtending();
+        Objects.requireNonNull(type, "blockEntityType");
+        Objects.requireNonNull(blocks, "blocks");
+        if (BLOCK_ENTITY_TYPE.getKeyOrNull(type) == null) {
+            throw new IllegalArgumentException("Unregistered block entity type " + type);
+        }
+        for (var block : blocks) {
+            Objects.requireNonNull(block, "block");
+            if (BLOCK.getKeyOrNull(block) == null) {
+                throw new IllegalArgumentException("Unregistered block for " + type.key());
+            }
+            var existing = BY_BLOCK.get(block);
+            if (existing != null && existing != type) {
+                throw new IllegalArgumentException(BLOCK.getKeyOrNull(block) + " already bound to " + existing.key());
+            }
+        }
+        for (var block : blocks) {
+            if (!type.isValid(block)) {
+                type.highway$addValidBlock(block);
+            }
+            BY_BLOCK.putIfAbsent(block, type);
+        }
+    }
 
     public static void collectBindings(Map<Object, Class<?>> bindings) {
         ENTITIES.forEach((clazz, type) -> bindings.put(type, clazz));

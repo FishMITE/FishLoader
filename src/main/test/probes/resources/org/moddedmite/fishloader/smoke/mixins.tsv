@@ -440,3 +440,6 @@ fish-resource-client	org.moddedmite.fishloader.builtin.resource.game.mixin.Clien
 fish-resource-client	org.moddedmite.fishloader.builtin.resource.game.mixin.FolderPackAccess	net.minecraft.AbstractResourcePack	accessor
 fish-resource-client	org.moddedmite.fishloader.builtin.resource.game.mixin.ZipPackAccess	net.minecraft.FileResourcePack	accessor
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.SkeletonArrow	net.minecraft.EntitySkeleton	applied
+fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.StrongboxNameMixin	net.minecraft.TileEntityStrongbox	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.ChestTextureMixin	net.minecraft.TileEntityChestRenderer	applied
+fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.ChestItemRenderMixin	net.minecraft.ChestItemRenderHelper	applied

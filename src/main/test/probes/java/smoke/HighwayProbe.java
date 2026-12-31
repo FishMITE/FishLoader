@@ -593,6 +593,52 @@ public final class HighwayProbe {
         if (!strongbox.isValid(Block.chestCopper) || strongbox.isValid(Block.chest)) {
             throw new AssertionError("Incorrect strongbox blocks");
         }
+        var customStrongboxId = Identifier.parse("example:titanium_strongbox");
+        var explicitStrongboxId = Identifier.parse("example:explicit_strongbox");
+        if (BuiltInRegistries.BLOCK.containsKey(customStrongboxId)) {
+            var titaniumStrongbox = (net.minecraft.world.level.block.StrongboxBlock)
+                    BuiltInRegistries.BLOCK.getValueOrThrow(customStrongboxId);
+            var explicitStrongbox = (net.minecraft.BlockStrongbox) BuiltInRegistries.BLOCK.getValueOrThrow(explicitStrongboxId);
+            if (!strongbox.isValid(titaniumStrongbox) || !strongbox.isValid(explicitStrongbox)
+                    || Highway.getBlockEntityType(titaniumStrongbox).orElseThrow() != strongbox
+                    || Highway.getBlockEntityType(explicitStrongbox).orElseThrow() != strongbox) {
+                throw new AssertionError("Custom strongbox blocks missing from mite:strongbox");
+            }
+            if (!titaniumStrongbox.chestTexture().equals(
+                    Identifier.parse("example:textures/entity/chest/titanium_strongbox.png"))) {
+                throw new AssertionError("Unexpected strongbox chest texture " + titaniumStrongbox.chestTexture());
+            }
+            var customTile = (net.minecraft.TileEntityStrongbox) titaniumStrongbox.createNewTileEntity(null);
+            if (!"container.example.titanium_strongbox".equals(customTile.getUnlocalizedInvName())) {
+                throw new AssertionError("Unexpected custom strongbox title " + customTile.getUnlocalizedInvName());
+            }
+            var explicitTile = (net.minecraft.TileEntityStrongbox) explicitStrongbox.createNewTileEntity(null);
+            var titanium = BuiltInRegistries.MATERIAL.getValueOrThrow(Identifier.parse("example:titanium"));
+            try {
+                var materialNameField = net.minecraft.Material.class.getDeclaredField("name");
+                materialNameField.setAccessible(true);
+                String expectedDefaultTitle = "container.strongbox." + materialNameField.get(titanium);
+                if (!expectedDefaultTitle.equals(explicitTile.getUnlocalizedInvName())) {
+                    throw new AssertionError("Unexpected default strongbox title " + explicitTile.getUnlocalizedInvName());
+                }
+                var providersField = net.neoforged.neoforge.capabilities.BlockCapability.class.getDeclaredField("providers");
+                providersField.setAccessible(true);
+                @SuppressWarnings("unchecked")
+                var providers = (java.util.Map<Block, ?>) providersField.get(
+                        net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK);
+                if (!providers.containsKey(titaniumStrongbox) || !providers.containsKey(explicitStrongbox)) {
+                    throw new AssertionError("Missing item capability for custom strongbox blocks");
+                }
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+            var wrapper = net.neoforged.neoforge.transfer.item.VanillaContainerWrapper.of(customTile);
+            customTile.setInventorySlotContents(0, new net.minecraft.ItemStack(Item.stick, 2));
+            try (var tx = net.neoforged.neoforge.transfer.transaction.Transaction.openRoot()) {
+                int extracted = wrapper.extract(0, net.neoforged.neoforge.transfer.item.ItemResource.of(Item.stick), 1, tx);
+                if (extracted != 0) throw new AssertionError("Strongbox allowed capability extraction: " + extracted);
+            }
+        }
     }
 
     record TestPack(String domain, java.util.Map<String, String> files) implements net.minecraft.ResourcePack {
