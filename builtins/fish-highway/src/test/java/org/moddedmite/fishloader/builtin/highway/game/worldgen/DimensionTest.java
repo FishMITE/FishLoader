@@ -26,7 +26,7 @@ class DimensionTest {
             var loaded = session.load(packs,x -> {});
             var override = Files.createDirectories(save.resolve("probe/dimension_type")).resolve("scaled.json");
             var valid = Files.readString(base.resolve("probe/dimension_type/scaled.json"));
-            for (var invalid : List.of(valid.replace("#305080","blue"),valid.replace("180","360"),
+            for (var invalid : List.of(valid.replace("#305080","blue"),valid.replace("180","false"),
                     valid.replace("overworld","void"),valid.replace("sun_angle","unknown"))) {
                 Files.writeString(override,invalid);
                 var error = assertThrows(IllegalArgumentException.class,() -> session.load(packs,x -> {}));

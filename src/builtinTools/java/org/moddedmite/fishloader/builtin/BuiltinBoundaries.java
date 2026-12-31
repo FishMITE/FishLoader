@@ -207,6 +207,9 @@ final class BuiltinBoundaries {
                             default -> false;
                         }) return null;
             }
+            if (source.module.id().equals("fish-highway")
+                    && Set.of("net/minecraft/util/ARGB", "net/minecraft/util/ExtraCodecs").contains(source.reader.getClassName())
+                    && Set.of("org.joml.Vector3f", "org.joml.Vector3fc", "org.joml.Vector4f", "org.joml.Vector4fc").contains(name)) return null;
             if (source.module.id().equals("fish-highway") && (name.startsWith("com.mojang.serialization.")
                     || name.equals("com.mojang.datafixers.util.Pair") || name.equals("com.mojang.datafixers.util.Either"))) {
                 return null;

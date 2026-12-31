@@ -137,7 +137,7 @@ ext.configureBuiltinAccess = { Project mod ->
     if (mod.name == 'fish-highway') {
         inputs.sharedApi.from(providers.provider { project(':builtins:fish-resource').sourceSets.api.output.classesDirs })
         inputs.compileLibraries.from(moduleFiles(configurations.launchLibs, 'authlib', 'soundsystem'))
-        inputs.sharedApi.from(shadedModules('datafixerupper', 'gson', 'bus', 'guava'))
+        inputs.sharedApi.from(shadedModules('joml', 'datafixerupper', 'gson', 'bus', 'guava'))
         inputs.sharedApi.from(moduleFiles(configurations.gameCompile, 'fastutil'))
     }
     if (mod.name == 'conditional-mixin') {

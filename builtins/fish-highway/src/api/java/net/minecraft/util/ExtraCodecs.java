@@ -20,7 +20,23 @@ import net.minecraft.resources.Identifier;
 
 import net.minecraft.core.HolderSet;
 
+import org.joml.Vector3fc;
+import org.joml.Vector4fc;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
+
 public class ExtraCodecs {
+    public static final Codec<Vector3fc> RGB_COLOR_VEC3_CODEC = Codec.withAlternative(
+            Codec.FLOAT.listOf(3, 3).<Vector3fc>xmap(v -> new Vector3f(v.get(0), v.get(1), v.get(2)), v -> List.of(v.x(), v.y(), v.z())),
+            Codec.INT, ARGB::vector3fFromRGB24);
+    public static final Codec<Vector4fc> ARGB_COLOR_VEC4_CODEC = Codec.withAlternative(
+            Codec.FLOAT.listOf(4, 4).<Vector4fc>xmap(v -> new Vector4f(v.get(0), v.get(1), v.get(2), v.get(3)), v -> List.of(v.x(), v.y(), v.z(), v.w())),
+            Codec.INT, ARGB::vector4fFromARGB32);
+    public static final Codec<Vector3fc> STRING_RGB_VEC3_COLOR = Codec.withAlternative(
+            hexColor(6).xmap(ARGB::opaque, ARGB::transparent).xmap(ARGB::vector3fFromRGB24, ARGB::colorFromVector3f), RGB_COLOR_VEC3_CODEC);
+    public static final Codec<Vector4fc> STRING_ARGB_VEC4_COLOR = Codec.withAlternative(
+            hexColor(8).xmap(ARGB::vector4fFromARGB32, ARGB::colorFromVector4f), ARGB_COLOR_VEC4_CODEC);
+
     public static final Codec<Float> POSITIVE_FLOAT = Codec.FLOAT.validate(value ->
             value > 0 && Float.isFinite(value) ? com.mojang.serialization.DataResult.success(value)
                     : com.mojang.serialization.DataResult.error(() -> "Value must be positive: " + value));

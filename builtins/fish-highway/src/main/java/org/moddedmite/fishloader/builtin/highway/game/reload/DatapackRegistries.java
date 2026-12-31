@@ -46,9 +46,9 @@ public final class DatapackRegistries {
         registering = Thread.currentThread();
         try {
             add("fish-highway", net.minecraft.core.registries.Registries.WORLD_CLOCK,
-                    net.minecraft.world.clock.WorldClock.DIRECT_CODEC, null, true, (registry, errors) -> {}, builder -> {});
+                    net.minecraft.world.clock.WorldClock.DIRECT_CODEC, net.minecraft.world.clock.WorldClock.DIRECT_CODEC, true, (registry, errors) -> {}, builder -> {});
             add("fish-highway", net.minecraft.core.registries.Registries.TIMELINE,
-                    net.minecraft.world.timeline.Timeline.DIRECT_CODEC, null, true,
+                    net.minecraft.world.timeline.Timeline.DIRECT_CODEC, net.minecraft.world.timeline.Timeline.NETWORK_CODEC, true,
                     net.minecraft.world.timeline.Timeline::validateRegistry, builder -> {});
             var enchantments = net.minecraft.world.item.enchantment.EnchantmentDefinition.CODEC;
             add("fish-highway", net.minecraft.core.registries.Registries.ENCHANTMENT_DEFINITION,
@@ -88,8 +88,9 @@ public final class DatapackRegistries {
         Objects.requireNonNull(key, "Missing registry key");
         if (registering != Thread.currentThread()) throw new IllegalStateException("Datapack registration closed");
         if (!key.equals(ResourceKey.createRegistryKey(key.identifier()))) throw new IllegalArgumentException("Invalid key " + key);
-        // Definitions only reference other entries by name. Other synced tables may retain bound holders.
-        if (network != null && reloadable && !key.equals(Registries.BIOME) && !key.equals(net.minecraft.core.registries.Registries.ENCHANTMENT_DEFINITION))
+        // Timeline holders are safe here because both timelines and clocks are replaced in the same batch.
+        if (network != null && reloadable && !key.equals(Registries.BIOME) && !key.equals(Registries.ENCHANTMENT_DEFINITION)
+                && !key.equals(Registries.WORLD_CLOCK) && !key.equals(Registries.TIMELINE))
             throw new IllegalArgumentException("Cannot sync " + key);
         var path = DataMapLoader.getFolderLocation(key.identifier());
         directories.forEach((other, source) -> {

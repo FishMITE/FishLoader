@@ -1,6 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin.runtime;
 
 import org.moddedmite.fishloader.builtin.highway.game.reload.ReloadSync;
+import org.moddedmite.fishloader.builtin.highway.game.network.EnvironmentSync;
 import net.minecraft.EntityPlayer;
 import net.minecraft.ServerPlayer;
 import net.minecraft.NBTTagCompound;
@@ -11,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(EntityPlayer.class)
 public abstract class PlayerAdvancementMixin implements AdvancementPacks.Holder {
+    @Unique private final EnvironmentSync.Sender highway$environment = new EnvironmentSync.Sender();
     @Unique private final AdvancementPacks.Progress highway$progress = new AdvancementPacks.Progress();
     public AdvancementPacks.Progress highway$progress() { return highway$progress; }
 
@@ -36,6 +38,7 @@ public abstract class PlayerAdvancementMixin implements AdvancementPacks.Holder 
         if ((Object)this instanceof ServerPlayer player && player.playerNetServerHandler != null
                 && player.playerNetServerHandler.netManager instanceof org.moddedmite.fishloader.builtin.highway.api.BuiltinPayloadSender sender) {
             if (ReloadSync.tick(player)) return;
+            highway$environment.tick(player);
             AdvancementPacks.scan(player);
             highway$progress.flush(packet -> {
                 if (ReloadSync.progress(player.playerNetServerHandler.netManager, packet.data)) return;

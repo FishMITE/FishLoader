@@ -350,6 +350,10 @@ public final class RegistryBootstrap {
         net.minecraft.world.entity.schedule.Activity.bootstrap();
         addRegistry(BuiltInRegistries.POINT_OF_INTEREST_TYPE);
         addRegistry(BuiltInRegistries.ATTRIBUTE_TYPE);
+        Registry.register(BuiltInRegistries.PARTICLE_TYPE, "minecraft:dripping_dripstone_water",
+                net.minecraft.core.particles.ParticleTypes.DRIPPING_DRIPSTONE_WATER);
+        Registry.register(BuiltInRegistries.PARTICLE_TYPE, "minecraft:dripping_dripstone_lava",
+                net.minecraft.core.particles.ParticleTypes.DRIPPING_DRIPSTONE_LAVA);
         net.minecraft.world.attribute.AttributeTypes.bootstrap();
         addRegistry(BuiltInRegistries.ENVIRONMENT_ATTRIBUTE);
         net.minecraft.world.attribute.EnvironmentAttributes.bootstrap();

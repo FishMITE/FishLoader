@@ -20,6 +20,10 @@ public interface ILevelExtension {
         return ((TimelineReload.Access)this).highway$timelines().get();
     }
 
+    default net.minecraft.world.clock.ClockManager clockManager() {
+        return ((TimelineReload.Access)this).highway$timelines().clockManager();
+    }
+
     default void bindTimelines(java.util.List<Identifier> ids) {
         ((TimelineReload.Access)this).highway$timelines().bind(ids);
     }

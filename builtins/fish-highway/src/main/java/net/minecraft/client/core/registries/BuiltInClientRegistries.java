@@ -23,7 +23,13 @@ public final class BuiltInClientRegistries {
     public static final Registry<MapCodec<? extends SpriteSource>> SPRITE_SOURCE_TYPE = register(ClientRegistries.SPRITE_SOURCE_TYPE);
 
     static {
+        Registry.register(PARTICLE_PROVIDER, "minecraft:dripping_dripstone_water", drip(net.minecraft.Material.water));
+        Registry.register(PARTICLE_PROVIDER, "minecraft:dripping_dripstone_lava", drip(net.minecraft.Material.lava));
         SpriteSources.bootstrap((WritableRegistry<MapCodec<? extends SpriteSource>>) SPRITE_SOURCE_TYPE);
+    }
+
+    private static ParticleProvider<net.minecraft.core.particles.SimpleParticleType> drip(net.minecraft.Material material) {
+        return (options, world, x, y, z, vx, vy, vz, random) -> new net.minecraft.EntityDropParticleFX(world, x, y, z, material);
     }
 
     public static final Registry<? extends Registry<?>> REGISTRY = ROOT;

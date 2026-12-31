@@ -119,9 +119,10 @@ final class WorldgenData {
                             .ambientLight(0.35f)
                             .skybox(DimensionType.Skybox.OVERWORLD)
                             .hasFixedTime(true)
-                            .attribute("minecraft:visual/sun_angle", 180f)
-                            .attribute("minecraft:visual/sky_color", "#305080")
-                            .attribute("minecraft:visual/fog_color", "#203040")
+                            .attributes(EnvironmentAttributeMap.builder()
+                                    .set(EnvironmentAttributes.SUN_ANGLE, 180f)
+                                    .set(EnvironmentAttributes.SKY_COLOR, net.minecraft.util.ARGB.vector3fFromRGB24(0x305080))
+                                    .set(EnvironmentAttributes.FOG_COLOR, net.minecraft.util.ARGB.vector3fFromRGB24(0x203040)).build())
                             .build());
         });
 
@@ -270,7 +271,7 @@ final class WorldgenData {
                                     .build()));
             var pig = ctx.lookup(Registries.ENTITY_TYPE).getOrThrow(ResourceKey.create(Registries.ENTITY_TYPE, Identifier.parse("pig")));
             var attributes = EnvironmentAttributeMap.builder()
-                    .set(EnvironmentAttributes.FOG_COLOR, 0x92a6ac)
+                    .set(EnvironmentAttributes.FOG_COLOR, net.minecraft.util.ARGB.vector3fFromRGB24(0x92a6ac))
                     .modify(EnvironmentAttributes.NATURAL_MOB_SPAWNS, MobSpawnSettingsModifier.overlay(),
                             new MobSpawnSettings.Builder().addSpawn(pig.value(), 5, 1, 2).build())
                     .build();

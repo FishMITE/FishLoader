@@ -21,6 +21,16 @@ final class ActivityTimelineHostTest {
     private static final EnvironmentAttribute<Activity> PLAN =
             EnvironmentAttribute.builder(AttributeTypes.ACTIVITY).defaultValue(Activity.IDLE).build();
 
+    static void pauseOverworld(WorldServer level) {
+        var world = (ILevelExtension)level;
+        world.bindClock(Identifier.parse("minecraft:overworld"), new ClockInstance() {
+            public long totalTicks() { return 18000L; }
+            public float partialTick() { return 0; }
+            public float rate() { return 1; }
+            public boolean isPaused() { return true; }
+        });
+    }
+
     static void register() {
         var attributes = DeferredRegister.create(Registries.ENVIRONMENT_ATTRIBUTE, "worldgen_probe");
         attributes.register("plan", () -> PLAN);

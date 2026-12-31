@@ -3,6 +3,7 @@ package net.minecraft.sounds;
 import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.core.Holder;
 import java.util.Objects;
 import java.util.Optional;
 import net.minecraft.resources.Identifier;
@@ -17,6 +18,8 @@ public final class SoundEvent {
             either -> either.map(SoundEvent::createVariableRangeEvent, event -> event),
             event -> event.fixedRange.isPresent() ? Either.right(event) : Either.left(event.location)
     );
+
+    public static final Codec<Holder<SoundEvent>> CODEC = DIRECT_CODEC.xmap(Holder::direct, Holder::value);
 
     private final Identifier location;
     private final Optional<Float> fixedRange;

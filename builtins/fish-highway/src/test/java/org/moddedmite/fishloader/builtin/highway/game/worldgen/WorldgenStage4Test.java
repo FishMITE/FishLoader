@@ -60,7 +60,11 @@ class WorldgenStage4Test {
         var type = DimensionType.DIRECT_CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
         assertEquals(DimensionType.Skybox.END, type.skybox());
         assertTrue(type.hasEndFlashes());
-        assertEquals(List.of(Identifier.parse("minecraft:day")), type.timelines());
+        assertEquals(List.of(Identifier.parse("minecraft:day")), type.timelines().right().orElseThrow());
+        var tagged = json.deepCopy().getAsJsonObject();
+        tagged.addProperty("timelines", "#minecraft:in_overworld");
+        var fromTag = DimensionType.DIRECT_CODEC.parse(JsonOps.INSTANCE, tagged).getOrThrow();
+        assertEquals(Identifier.parse("minecraft:in_overworld"), fromTag.timelines().left().orElseThrow().location());
         assertEquals(Optional.of(Identifier.parse("minecraft:overworld")), type.defaultClock());
         var env = type.environment();
         assertEquals("end", env.skybox());

@@ -302,6 +302,9 @@ public final class DatapackBuiltinEntriesProvider implements DataProvider {
                 for (var entry : timelines.getAsJsonArray()) {
                     reference(sink, owner, "$.timelines[" + (i++) + "]", "timeline", entry);
                 }
+            } else if (timelines.isJsonPrimitive() && timelines.getAsString().startsWith("#")) {
+                var id = Identifier.parse(timelines.getAsString().substring(1));
+                sink.file(owner, "$.timelines", Path.of("data", id.getNamespace(), "tags", "timeline", id.getPath() + ".json"));
             } else {
                 reference(sink, owner, "$.timelines", "timeline", timelines);
             }

@@ -27,6 +27,7 @@ public record BuiltinPayload(Type<BuiltinPayload> type, byte[] bytes) implements
         ComponentPick.register(registrar);
         BookEdit.register(registrar);
         CooldownSync.register(registrar);
+        EnvironmentSync.register(registrar);
         UseProgress.register(registrar);
         net.minecraft.core.particles.Particles.register(registrar);
         LIMITS.forEach((channel, limit) -> {

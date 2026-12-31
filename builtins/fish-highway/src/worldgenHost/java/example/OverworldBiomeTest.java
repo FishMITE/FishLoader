@@ -1,6 +1,10 @@
 package example;
 
 import java.util.Arrays;
+import net.minecraft.world.attribute.EnvironmentAttributes;
+import net.minecraft.core.BlockPos;
+import net.neoforged.neoforge.common.extensions.ILevelExtension;
+import org.moddedmite.fishloader.builtin.highway.game.reload.TimelineReload;
 import net.minecraft.*;
 import net.minecraft.resources.Identifier;
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.biome.OverworldBiomes;
@@ -34,6 +38,16 @@ final class OverworldBiomeTest {
     }
 
     static void verify(WorldServer world) {
+        var attributes = ((ILevelExtension)world).environmentAttributes();
+        var ids = ((TimelineReload.Access)world).highway$timelines().timelines();
+        if (!ids.containsAll(java.util.List.of(Identifier.parse("minecraft:day"), Identifier.parse("minecraft:moon"),
+                Identifier.parse("minecraft:early_game"), Identifier.parse("minecraft:villager_schedule"))))
+            throw new AssertionError("Missing native timelines " + ids);
+        var pos = new BlockPos(0, 64, 0);
+        if (!attributes.getValue(EnvironmentAttributes.HAS_SKY_OCCLUDER, pos)
+                || attributes.getValue(EnvironmentAttributes.CAN_PILLAGER_PATROL_SPAWN, pos)
+                || !Float.isFinite(attributes.getValue(EnvironmentAttributes.SUN_ANGLE, pos)))
+            throw new AssertionError("Native dimension layers");
         var full = sample(-64,128);
         var part = sample(-16,32);
         int forest = 0, grove = 0, plains = 0;

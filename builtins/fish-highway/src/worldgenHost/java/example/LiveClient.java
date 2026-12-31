@@ -5,6 +5,8 @@ import static example.LiveStage.*;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import net.minecraft.*;
+import net.minecraft.world.attribute.EnvironmentAttributes;
+import net.neoforged.neoforge.common.extensions.ILevelExtension;
 import java.nio.file.Path;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
@@ -12,6 +14,18 @@ import org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions;
 import org.moddedmite.fishloader.builtin.highway.game.network.PayloadSession;
 
 final class LiveClient {
+    private static void checkProbe(net.minecraft.World world) {
+        if (world.calculateSkylightSubtracted(1) != 11) throw new AssertionError("World ignored sky darkness");
+        var probe = new net.minecraft.world.attribute.EnvironmentAttributeProbe();
+        probe.tick(world, new net.minecraft.world.phys.Vec3(0, 64, 0));
+        float angle = probe.getValue(EnvironmentAttributes.SUN_ANGLE, 1);
+        probe.tick(world, new net.minecraft.world.phys.Vec3(-1, 64, -1));
+        if (Math.abs(angle - 180) > .01f || Math.abs(probe.getValue(EnvironmentAttributes.SUN_ANGLE, .5f) - 180) > .01f)
+            throw new AssertionError("Paused probe sun " + angle);
+        probe.reset();
+        if (probe.getValue(EnvironmentAttributes.SUN_ANGLE, 1) != 0) throw new AssertionError("Stale probe");
+    }
+
     private LiveStage stage = Boolean.getBoolean("probe.reconnect") ? REJOIN : JOIN;
     private int ticks, actions;
     private volatile int tagRevision;
@@ -107,7 +121,10 @@ final class LiveClient {
         });
         NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.TagsUpdatedEvent.ClientPacketReceived.class, test::tags);
         if (INTEGRATED) {
-            NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.server.ServerStartedEvent.class, event -> reloadTag(0));
+            NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.server.ServerStartedEvent.class, event -> {
+                ActivityTimelineHostTest.pauseOverworld(event.getServer().worldServerForDimension(0));
+                reloadTag(0);
+            });
             NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.tick.ServerTickEvent.Post.class, event -> {
                 if (test.tagRevision == test.sent + 1 && test.sent < 2) {
                     reloadTag(++test.sent);
@@ -146,6 +163,17 @@ final class LiveClient {
                     mc.shutdown();
                 }
             } else if (tagRevision == 3 && mc.theWorld != null && mc.thePlayer != null) {
+                var system = ((ILevelExtension)(Object)mc.theWorld).environmentAttributes();
+                float light = system.getDimensionValue(EnvironmentAttributes.SKY_LIGHT_LEVEL);
+                if (Math.abs(light - 4f) <= .001f) checkProbe(mc.theWorld);
+                if (Math.abs(light - 4f) > .001f) {
+                    if (++ticks > 100) throw new AssertionError("Missing paused server clock, sky light " + light);
+                    return;
+                }
+                var pos = new net.minecraft.core.BlockPos(0,64,0);
+                if (!system.getValue(EnvironmentAttributes.CAN_PILLAGER_PATROL_SPAWN, pos))
+                    throw new AssertionError("Server-only early_game track leaked into client");
+                System.out.println("Verified client environment after reload, sky light " + light);
                 closingServer = mc.getIntegratedServer().thread;
                 mc.theWorld.sendQuittingDisconnectingPacket();
                 mc.loadWorld(null);
@@ -174,6 +202,11 @@ final class LiveClient {
         Chunk chunk = null;
         if (stage==JOIN || stage==RETURNED) {
             if (world.getDimensionId()!=0) return;
+            var environment = ((ILevelExtension)(Object)world).environmentAttributes();
+            if (Math.abs(environment.getDimensionValue(EnvironmentAttributes.SKY_LIGHT_LEVEL) - 4f) > .001f) return;
+            checkProbe(world);
+            if (!environment.getValue(EnvironmentAttributes.CAN_PILLAGER_PATROL_SPAWN, new net.minecraft.core.BlockPos(0,64,0)))
+                throw new AssertionError("Leaked server-only timeline track");
         } else {
             if (!(world.provider instanceof Dimensions.Provider provider)) return;
             if (!provider.key.toString().equals(stage==NO_SKY ? "test:noise" : "test:markers")) return;

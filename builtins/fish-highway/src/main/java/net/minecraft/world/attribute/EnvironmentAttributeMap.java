@@ -31,8 +31,8 @@ public final class EnvironmentAttributeMap {
     );
     private final Map<EnvironmentAttribute<?>, EnvironmentAttributeMap.Entry<?, ?>> entries;
 
-    private static EnvironmentAttributeMap filterSyncable(EnvironmentAttributeMap attributes) {
-        return new EnvironmentAttributeMap(Map.copyOf(Maps.filterKeys(attributes.entries, EnvironmentAttribute::isSyncable)));
+    public EnvironmentAttributeMap filterSyncable() {
+        return new EnvironmentAttributeMap(Map.copyOf(Maps.filterKeys(entries, EnvironmentAttribute::isSyncable)));
     }
 
     private EnvironmentAttributeMap(Map<EnvironmentAttribute<?>, EnvironmentAttributeMap.Entry<?, ?>> entries) {

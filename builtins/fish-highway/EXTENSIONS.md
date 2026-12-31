@@ -1,9 +1,12 @@
 # FishHighway 游戏对象扩展
 
+世界的环境属性、时间轴、镜头插值及 R196 消费范围见[环境属性](ENVIRONMENT_ATTRIBUTES.md)。
+
 开发环境和运行时都给游戏类注入 `net.neoforged.neoforge.common.extensions` 下的接口。Mod 在方块或物品子类上覆写行为，调用者通过世界中的实际状态或堆栈查询。
 
 | 对象 | 扩展 | 游戏调用点 |
 | --- | --- | --- |
+| World、WorldServer、WorldClient | ILevelExtension | [环境属性、时间轴与时钟](ENVIRONMENT_ATTRIBUTES.md) |
 | Block、BlockState | IBlockExtension、IBlockStateExtension | 植物支撑、肥力、摩擦、攀爬、脚步声、发光、火焰、活塞、采收、爆炸、模型和选取 |
 | TileEntity | IBlockEntityExtension | 区块加载与卸载、更新包、模型刷新、能力失效、持久数据 |
 | Item、ItemStack | IItemExtension、IItemStackExtension | 使用优先级、攻击、挥手、丢弃、合成剩余物、堆叠、耐久、附魔、掉落物 |

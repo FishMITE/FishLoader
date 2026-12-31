@@ -84,4 +84,13 @@ public final class Mth {
         float deltaAngleClamped = Math.clamp(deltaAngle, -maxAngleDiff, maxAngleDiff);
         return targetAngle - deltaAngleClamped;
     }
+    public static float lerp(float alpha, float from, float to) {
+        return from + alpha * (to - from);
+    }
+
+    public static int lerpInt(float alpha, int from, int to) {
+        return from + floor(alpha * (to - from));
+    }
+    public static float square(float value) { return value * value; }
+    public static float cube(float value) { return value * value * value; }
 }

@@ -31,14 +31,7 @@ public abstract class WorldMixin implements WorldBlockStateAccess, CapabilityLis
     @org.spongepowered.asm.mixin.Unique private TimelineReload highway$timelines;
 
     public TimelineReload highway$timelines() {
-        if (!((Object)this instanceof net.minecraft.WorldServer world)) throw new IllegalStateException("Server timelines only");
-        if (highway$timelines == null) {
-            highway$timelines = new TimelineReload(world);
-            if (world.provider instanceof org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions.Provider custom
-                    && custom.dimensionType() != null) {
-                highway$timelines.bindDimensionType(custom.dimensionType());
-            }
-        }
+        if (highway$timelines == null) highway$timelines = new TimelineReload((World)(Object)this);
         return highway$timelines;
     }
 
@@ -51,6 +44,7 @@ public abstract class WorldMixin implements WorldBlockStateAccess, CapabilityLis
 
     @Inject(method = "tick", at = @At("RETURN"))
     private void highway$cleanListeners(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        if (highway$timelines != null) highway$timelines.advanceTick();
         if (highway$capabilities != null) highway$capabilities.clean();
     }
 

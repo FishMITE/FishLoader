@@ -1,7 +1,7 @@
 package org.moddedmite.fishloader.builtin.highway.game.dimensions;
 
 import java.util.*;
-import net.minecraft.WorldServer;
+import net.minecraft.World;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.clock.*;
@@ -11,14 +11,13 @@ public final class DimensionClockManager implements ClockManager {
     private final ClockInstance fallback;
     private final Map<Identifier, ClockInstance> overrides = new HashMap<>();
     private Identifier defaultClock;
-    private volatile boolean paused;
 
-    public DimensionClockManager(WorldServer level) {
+    public DimensionClockManager(World level) {
         fallback = new ClockInstance() {
             public long totalTicks() { return level.getTotalWorldTime(); }
             public float partialTick() { return 0; }
-            public float rate() { return paused ? 0f : 1f; }
-            public boolean isPaused() { return paused; }
+            public float rate() { return 1f; }
+            public boolean isPaused() { return false; }
         };
     }
 
@@ -26,24 +25,21 @@ public final class DimensionClockManager implements ClockManager {
         this.defaultClock = Objects.requireNonNull(key);
     }
 
-    public Optional<Identifier> defaultClock() {
-        return Optional.ofNullable(defaultClock);
-    }
-
-    public void setPaused(boolean paused) {
-        this.paused = paused;
-    }
-
-    public boolean isPaused() {
-        return paused;
-    }
-
     public void bind(Identifier key, ClockInstance instance) {
         overrides.put(key, Objects.requireNonNull(instance));
     }
 
+    public void replace(Map<Identifier, ClockInstance> clocks) {
+        overrides.clear();
+        overrides.putAll(clocks);
+        defaultClock = null;
+    }
+
     public ClockInstance getInstance(Holder<WorldClock> definition) {
-        var id = definition.unwrapKey().orElseThrow().identifier();
+        return getInstance(definition.unwrapKey().orElseThrow().identifier());
+    }
+
+    public ClockInstance getInstance(Identifier id) {
         var override = overrides.get(id);
         if (override != null) return override;
         if (defaultClock != null) {

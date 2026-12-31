@@ -39,6 +39,7 @@ final class LiveServer {
     static void install(Identifier markers,Identifier noise) {
         var test = new LiveServer();
         NeoForge.EVENT_BUS.addListener(ServerStartedEvent.class,e -> {
+            ActivityTimelineHostTest.pauseOverworld(e.getServer().worldServerForDimension(0));
             try { changeTags(0); }
             catch (IOException error) { throw new UncheckedIOException(error); }
             signal("ready");

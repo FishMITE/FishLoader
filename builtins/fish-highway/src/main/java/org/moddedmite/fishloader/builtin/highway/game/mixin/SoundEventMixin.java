@@ -7,18 +7,30 @@ import com.llamalad7.mixinextras.sugar.ref.LocalFloatRef;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import net.minecraft.*;
 import org.moddedmite.fishloader.builtin.highway.game.client.sound.ClientSounds;
-import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.*;
+import org.moddedmite.fishloader.builtin.highway.game.client.sound.EnvironmentAudio;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import paulscode.sound.SoundSystem;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(SoundManager.class)
-public abstract class SoundEventMixin {
+public abstract class SoundEventMixin implements EnvironmentAudio.Access {
+    @Shadow private SoundSystem sndSystem;
+    @Shadow private boolean loaded;
+    @Unique private final EnvironmentAudio highway$audio = new EnvironmentAudio();
+
+    @Override public void highway$audio(Minecraft mc) {
+        highway$audio.tick(mc, loaded && !SoundManager.muted ? sndSystem : null);
+    }
+
+    @Inject(method="stopAllSounds", at=@At("HEAD"))
+    private void highway$stopEnvironment(CallbackInfo ci) { highway$audio.reset(); }
+
     // Publish the new bank before the asynchronous Paulscode initializer starts.
     @Inject(method = "onResourceManagerReload", require = 1,
             at = @At(value = "INVOKE", target = "Lnet/minecraft/SoundManager;tryToSetLibraryAndCodecs()V"))
-    private void highway$reload(ResourceManager manager, CallbackInfo ci) { ClientSounds.reload(manager); }
+    private void highway$reload(ResourceManager manager, CallbackInfo ci) { highway$audio.reset(); ClientSounds.reload(manager); }
 
     @Inject(method = "func_130080_a", at = @At("RETURN"), require = 1)
     private static void highway$preload(SoundManager manager, SoundSystem system, CallbackInfoReturnable<SoundSystem> ci) {

@@ -84,6 +84,7 @@ dependencies {
     shaded(libs.datafixerupper) {
         exclude group: 'it.unimi.dsi', module: 'fastutil'
     }
+    shaded(libs.joml) { transitive = false }
     shaded libs.brigadier
     shaded libs.gson
     shaded libs.guava

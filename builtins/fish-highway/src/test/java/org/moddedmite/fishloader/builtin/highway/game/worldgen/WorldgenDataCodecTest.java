@@ -169,7 +169,9 @@ class WorldgenDataCodecTest {
         var dt = DimensionType.builder(0, 256)
                 .skybox(DimensionType.Skybox.END)
                 .ambientLight(0.2f)
-                .attribute("minecraft:visual/sky_color", "#112233")
+                .attributes(net.minecraft.world.attribute.EnvironmentAttributeMap.builder()
+                        .set(net.minecraft.world.attribute.EnvironmentAttributes.SKY_COLOR,
+                                net.minecraft.util.ARGB.vector3fFromRGB24(0x112233)).build())
                 .timeline(ID)
                 .defaultClock(ID)
                 .build();

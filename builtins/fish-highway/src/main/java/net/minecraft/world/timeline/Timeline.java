@@ -52,9 +52,9 @@ public class Timeline {
     private final Map<EnvironmentAttribute<?>, AttributeTrack<?, ?>> tracks;
     private final Map<ResourceKey<ClockTimeMarker>, Timeline.TimeMarkerInfo> timeMarkers;
 
-    private static Timeline filterSyncableTracks(Timeline timeline) {
-        Map<EnvironmentAttribute<?>, AttributeTrack<?, ?>> syncableTracks = Map.copyOf(Maps.filterKeys(timeline.tracks, EnvironmentAttribute::isSyncable));
-        return new Timeline(timeline.clock, timeline.periodTicks, syncableTracks, timeline.timeMarkers);
+    public Timeline filterSyncableTracks() {
+        Map<EnvironmentAttribute<?>, AttributeTrack<?, ?>> syncableTracks = Map.copyOf(Maps.filterKeys(tracks, EnvironmentAttribute::isSyncable));
+        return new Timeline(clock, periodTicks, syncableTracks, timeMarkers);
     }
 
     private Timeline(

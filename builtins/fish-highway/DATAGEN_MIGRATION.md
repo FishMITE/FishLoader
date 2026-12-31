@@ -496,7 +496,7 @@ R196 的 SpawnListEntry 只能表达固定数量和均匀区间，沿用宿主�
 
 [EnvironmentAttributeMap](src/main/java/net/minecraft/world/attribute/EnvironmentAttributeMap.java) 保存 Entry 的参数和修改器。直接填写属性值等同于 override。gameplay/natural_mob_spawns 使用 mob_spawn_settings 类型，支持 [MobSpawnSettingsModifier.overlay()](src/main/java/net/minecraft/world/attribute/modifier/MobSpawnSettingsModifier.java)。上层只替换明确列出的类别，空列表清除该类别，未列出的类别沿用下层。成本按实体类型合并。该属性不向客户端同步。
 
-[TimelineReload](src/main/java/org/moddedmite/fishloader/builtin/highway/game/reload/TimelineReload.java) 按维度、群系位置、时间轴的顺序构建服务端属性。位置层通过当前重载快照查询群系，避免持有上一轮的修改器。群系成本先由 MobSpawnSettingsBuilder 按阶段增删，再作为 overlay 应用。移除群系费用会露出下层同类费用。候选生物和附近生物分别读取所在位置的成本。R196 仍遍历已加载的生物计算刷怪预算。DFU 8 缺少 MapCodec.dispatch，AttributeTrack 在同一张表中读取可选的 modifier 和对应类型的关键帧。
+[TimelineReload](src/main/java/org/moddedmite/fishloader/builtin/highway/game/reload/TimelineReload.java) 按维度、群系位置、时间轴和天气的顺序构建两端属性。参见[环境属性与同步](ENVIRONMENT_ATTRIBUTES.md)。位置层通过当前重载快照查询群系，避免持有上一轮的修改器。群系成本先由 MobSpawnSettingsBuilder 按阶段增删，再作为 overlay 应用。移除群系费用会露出下层同类费用。候选生物和附近生物分别读取所在位置的成本。R196 仍遍历已加载的生物计算刷怪预算。DFU 8 缺少 MapCodec.dispatch，AttributeTrack 在同一张表中读取可选的 modifier 和对应类型的关键帧。
 
 [BiomeRules](src/main/java/org/moddedmite/fishloader/builtin/highway/game/worldgen/modifier/BiomeRules.java) 把 R196 的 monster、animal、ambient 和 aquatic 四组原生条目转换为带权 SpawnerData，保留原列表的类别、权重和数量区间。原生空组不定义类别。移除最后一个已有条目会留下显式空组。按群系 ID 和原生群系对象缓存本轮属性。首次查询后直接改动原生列表要等下次资源重载才会生效。无法绑定实体类型或只绑定为 MISC 的原生条目会报错，以免被 SpawnerData 替换成猪。
 

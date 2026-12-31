@@ -2,6 +2,8 @@ package org.moddedmite.fishloader.builtin.highway.game.mixin;
 
 import net.minecraft.*;
 import net.minecraft.core.BlockPos;
+import org.moddedmite.fishloader.builtin.highway.game.client.ClientEnvironment;
+import static net.minecraft.world.attribute.EnvironmentAttributes.WATER_FOG_COLOR;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.material.*;
 import org.spongepowered.asm.mixin.*;
@@ -20,6 +22,13 @@ abstract class LiquidFog {
             target="Lorg/lwjgl/opengl/GL11;glClearColor(FFFF)V"))
     private void fish$fog(float red,float green,float blue,float alpha,
             com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> original, float tick) {
+        if (mc.renderViewEntity != null && mc.renderViewEntity.isInsideOfMaterial(Material.water)
+                && ClientEnvironment.has(WATER_FOG_COLOR)) {
+            var c = ClientEnvironment.value(WATER_FOG_COLOR, tick);
+            red = fogColorRed = c.x();
+            green = fogColorGreen = c.y();
+            blue = fogColorBlue = c.z();
+        }
         if (mc.renderViewEntity!=null && net.neoforged.neoforge.fluids.FluidContact.eye(mc.renderViewEntity) instanceof FlowingFluid fluid) {
             var ext = net.neoforged.neoforge.client.extensions.common.IClientFluidExtensions.of(fluid);
             int color = ext.modifyFogColor(fluid, mc.renderViewEntity, tick, ext.getFogColor(fluid));

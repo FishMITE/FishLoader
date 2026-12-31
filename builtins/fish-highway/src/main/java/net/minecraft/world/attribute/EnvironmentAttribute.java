@@ -2,38 +2,115 @@ package net.minecraft.world.attribute;
 
 import com.mojang.serialization.Codec;
 import java.util.Objects;
+import net.minecraft.core.registries.BuiltInRegistries;
 
-public final class EnvironmentAttribute<T> {
-    private final AttributeType<T> type;
-    private final T fallback;
-    private final boolean positional;
-    private final boolean syncable;
+public class EnvironmentAttribute<Value> {
+    private final AttributeType<Value> type;
+    private final Value defaultValue;
+    private final AttributeRange<Value> valueRange;
+    private final boolean isSyncable;
+    private final boolean isPositional;
+    private final boolean isSpatiallyInterpolated;
 
-    private EnvironmentAttribute(Builder<T> builder) {
-        type = builder.type;
-        fallback = Objects.requireNonNull(builder.fallback, "Missing environment default");
-        positional = builder.positional;
-        syncable = builder.syncable;
+    private EnvironmentAttribute(
+        AttributeType<Value> type,
+        Value defaultValue,
+        AttributeRange<Value> valueRange,
+        boolean isSyncable,
+        boolean isPositional,
+        boolean isSpatiallyInterpolated
+    ) {
+        this.type = type;
+        this.defaultValue = defaultValue;
+        this.valueRange = valueRange;
+        this.isSyncable = isSyncable;
+        this.isPositional = isPositional;
+        this.isSpatiallyInterpolated = isSpatiallyInterpolated;
     }
 
-    public AttributeType<T> type() { return type; }
-    public T defaultValue() { return fallback; }
-    public Codec<T> valueCodec() { return type.valueCodec(); }
-    public boolean isPositional() { return positional; }
-    public boolean isSyncable() { return syncable; }
+    public static <Value> EnvironmentAttribute.Builder<Value> builder(AttributeType<Value> type) {
+        return new EnvironmentAttribute.Builder<>(type);
+    }
 
-    public static <T> Builder<T> builder(AttributeType<T> type) { return new Builder<>(type); }
+    public AttributeType<Value> type() {
+        return this.type;
+    }
 
-    public static final class Builder<T> {
-        private final AttributeType<T> type;
-        private T fallback;
-        private boolean positional = true;
-        private boolean syncable = false;
+    public Value defaultValue() {
+        return this.defaultValue;
+    }
 
-        public Builder(AttributeType<T> type) { this.type = Objects.requireNonNull(type); }
-        public Builder<T> defaultValue(T value) { fallback = value; return this; }
-        public Builder<T> notPositional() { positional = false; return this; }
-        public Builder<T> syncable() { syncable = true; return this; }
-        public EnvironmentAttribute<T> build() { return new EnvironmentAttribute<>(this); }
+    public Codec<Value> valueCodec() {
+        return this.type.valueCodec().validate(this.valueRange::validate);
+    }
+
+    public Value sanitizeValue(Value value) {
+        return this.valueRange.sanitize(value);
+    }
+
+    public boolean isSyncable() {
+        return this.isSyncable;
+    }
+
+    public boolean isPositional() {
+        return this.isPositional;
+    }
+
+    public boolean isSpatiallyInterpolated() {
+        return this.isSpatiallyInterpolated;
+    }
+
+    @Override
+    public String toString() {
+        return String.valueOf(BuiltInRegistries.ENVIRONMENT_ATTRIBUTE.getKey(this));
+    }
+
+    public static class Builder<Value> {
+        private final AttributeType<Value> type;
+        private Value defaultValue;
+        private AttributeRange<Value> valueRange = AttributeRange.any();
+        private boolean isSyncable = false;
+        private boolean isPositional = true;
+        private boolean isSpatiallyInterpolated = false;
+
+        public Builder(AttributeType<Value> type) {
+            this.type = type;
+        }
+
+        public EnvironmentAttribute.Builder<Value> defaultValue(Value defaultValue) {
+            this.defaultValue = defaultValue;
+            return this;
+        }
+
+        public EnvironmentAttribute.Builder<Value> valueRange(AttributeRange<Value> valueRange) {
+            this.valueRange = valueRange;
+            return this;
+        }
+
+        public EnvironmentAttribute.Builder<Value> syncable() {
+            this.isSyncable = true;
+            return this;
+        }
+
+        public EnvironmentAttribute.Builder<Value> notPositional() {
+            this.isPositional = false;
+            return this;
+        }
+
+        public EnvironmentAttribute.Builder<Value> spatiallyInterpolated() {
+            this.isSpatiallyInterpolated = true;
+            return this;
+        }
+
+        public EnvironmentAttribute<Value> build() {
+            return new EnvironmentAttribute<>(
+                this.type,
+                Objects.requireNonNull(this.defaultValue, "Missing default value"),
+                this.valueRange,
+                this.isSyncable,
+                this.isPositional,
+                this.isSpatiallyInterpolated
+            );
+        }
     }
 }

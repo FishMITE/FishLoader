@@ -23,6 +23,7 @@ public class LaunchClassBlocker {
         loader.blockClassPrefix("org.spongepowered.asm.");
         loader.blockClassPrefix("org.objectweb.asm.");
         loader.blockClassPrefix("com.google.gson.");
+        loader.blockClassPrefix("org.joml.");
         loader.blockClassPrefix("com.mojang.serialization.");
         loader.blockClassPrefix("com.mojang.datafixers.");
         // Packet codecs and registry implementations cross the shared API / game loader boundary.
