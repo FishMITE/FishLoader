@@ -168,7 +168,9 @@ tasks.register('checkFishLoaderRuntimeMetadata') {
                     ['lwjgl', 'lwjgl-sdl', 'lwjgl-opengl', 'lwjgl-openal'])
             assert data.vulkan.libraries == vulkan.get()
             assert data.vulkan.libraries.collect { it.split(':')[1] }.sort() == ['joml', 'lwjgl-vma', 'lwjgl-vulkan']
-            def all = data.libraries + data.legacyLibraries + data.bundledLibraries + data.lwjgl3.libraries + data.vulkan.libraries
+            def overlap = data.bundledLibraries.intersect(data.vulkan.libraries)
+            assert overlap.every { it.startsWith('org.joml:joml:') }
+            def all = data.libraries + data.legacyLibraries + data.bundledLibraries + data.lwjgl3.libraries + (data.vulkan.libraries - overlap)
             assert !all.any { it.startsWith('org.lwjgl.lwjgl:') || it.startsWith('net.java.jinput:') }
             assert all.collect { it.substring(0, it.lastIndexOf(':')) }.toSet().size() == all.size()
             def verifyNatives = { section, artifacts ->
