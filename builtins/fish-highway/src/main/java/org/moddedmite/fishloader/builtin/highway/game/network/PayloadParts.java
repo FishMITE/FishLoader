@@ -14,8 +14,24 @@ final class PayloadParts {
     private final Map<Integer, Pending> pending = new HashMap<>();
     private record Pending(ByteBuffer data, long start) {}
     private int reserved, lastId;
+    private final boolean inMemory;
     private long window;
     private int frames, bytes;
+
+    PayloadParts() { this(false); }
+
+    PayloadParts(boolean inMemory) { this.inMemory = inMemory; }
+
+    private void checkRate(int size, PacketFlow flow, long now) throws IOException {
+        if (now - window >= 1_000_000_000L || frames == 0) {
+            window = now;
+            bytes = frames = 0;
+        }
+        bytes += size;
+        int byteLimit = flow.isServerbound() ? LIMIT : 8 * LIMIT;
+        if (++frames > 512 || bytes > byteLimit)
+            throw new IOException("Payload receive rate exceeded: " + frames + "/512 frames, " + bytes + "/" + byteLimit + " bytes in 1s");
+    }
 
     static byte[] slice(byte[] data, int id, int offset) {
         int size = Math.min(BODY, data.length - offset);
@@ -41,13 +57,8 @@ final class PayloadParts {
     synchronized byte[] accept(byte[] frame, PacketFlow flow, long now) throws IOException {
         if (frame == null || frame.length < 2 || frame.length > MAX || frame[0] != VERSION)
             throw new IOException("Invalid payload frame");
-        if (now - window >= 1_000_000_000L || frames == 0) {
-            window = now;
-            bytes = frames = 0;
-        }
-        bytes += frame.length;
-        if (++frames > 512 || bytes > (flow.isServerbound() ? LIMIT : 8 * LIMIT))
-            throw new IOException("Payload receive rate exceeded");
+        // An integrated server can drain a whole tick's backlog in one local batch.
+        if (!inMemory) checkRate(frame.length, flow, now);
         if (expire(now)) throw new IOException("Payload fragment timeout");
         if (frame[1] != PART) return frame;
         if (flow.isServerbound() || frame.length <= HEADER) throw new IOException("Invalid payload fragment");

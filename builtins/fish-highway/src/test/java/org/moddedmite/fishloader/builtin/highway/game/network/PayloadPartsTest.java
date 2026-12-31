@@ -50,6 +50,31 @@ class PayloadPartsTest {
         assertThrows(IOException.class, () -> parts.accept(frame, CLIENTBOUND, PayloadParts.TIMEOUT));
     }
 
+    @Test void localBurstStillChecksFrameAndFragmentValidity() throws IOException {
+        var local = new PayloadParts(true);
+        var frame = new byte[PayloadWire.MAX];
+        frame[0] = PayloadWire.VERSION;
+        frame[1] = PayloadWire.DATA;
+        for (int i = 0; i < 600; i++) assertSame(frame, local.accept(frame, CLIENTBOUND, 0));
+        assertThrows(IOException.class, () -> local.accept(new byte[0], CLIENTBOUND, 0));
+        assertThrows(IOException.class, () -> local.accept(last(1), CLIENTBOUND, 0));
+        assertThrows(IOException.class, () -> local.accept(first(1), SERVERBOUND, 0));
+    }
+
+    @Test void remoteClientEnforcesBothBudgets() throws IOException {
+        var tiny = new byte[]{PayloadWire.VERSION, PayloadWire.DATA};
+        for (int i = 0; i < 512; i++) parts.accept(tiny, CLIENTBOUND, 0);
+        assertThrows(IOException.class, () -> parts.accept(tiny, CLIENTBOUND, 0));
+
+        var frame = new byte[16384];
+        frame[0] = PayloadWire.VERSION;
+        frame[1] = PayloadWire.DATA;
+        long now = 1_000_000_000L;
+        for (int i = 0; i < 511; i++) parts.accept(frame, CLIENTBOUND, now);
+        var over = java.util.Arrays.copyOf(frame, frame.length + 1);
+        assertThrows(IOException.class, () -> parts.accept(over, CLIENTBOUND, now));
+    }
+
     @Test void limits() throws IOException {
         for (int id = 1; id <= 4; id++) assertNull(parts.accept(first(id), CLIENTBOUND, 0));
         assertThrows(IOException.class, () -> parts.accept(first(5), CLIENTBOUND, 0));

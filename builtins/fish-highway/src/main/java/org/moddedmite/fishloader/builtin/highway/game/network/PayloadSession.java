@@ -173,7 +173,10 @@ public final class PayloadSession {
         else throw new IOException("Unexpected login payload");
     }
 
-    public PayloadSession(INetworkManager network) { this.network = network; }
+    public PayloadSession(INetworkManager network) {
+        this.network = network;
+        this.parts = new PayloadParts(network instanceof MemoryConnection);
+    }
 
     public synchronized boolean begin(boolean supported) throws IOException {
         if (phase == Phase.WAITING || phase == Phase.CLOSING || phase == Phase.CLOSED) return false;
@@ -235,7 +238,7 @@ public final class PayloadSession {
         if (!server) transmit(hello(ACCEPT, channels()));
     }
 
-    private final PayloadParts parts = new PayloadParts();
+    private final PayloadParts parts;
     private final Queue<byte[]> outbound = new ArrayDeque<>();
     private int sequence, offset, queued;
     private final Queue<Work<?>> main = new ArrayDeque<>();
