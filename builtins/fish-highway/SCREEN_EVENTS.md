@@ -46,7 +46,7 @@ public final class ClientMenus {
 
 R196 的鼠标回调没有返回值。`wasClickHandled()` 依据新增按钮、原生选中按钮、悬停槽位和界面切换判断，`wasReleaseHandled()` 依据捕获的按钮、槽位或已拦截的手势判断。自绘控件可在对应的 Post 调用 `setResult`，取值为该 Post 的 `Result.DEFAULT`、`FORCE_HANDLED` 或 `FORCE_UNHANDLED`。用 `getClickResult()` 和 `getReleaseResult()` 读取最终值。
 
-在 `allowUserInput` 开启的界面，输入循环将未消费的按下事件转给游戏按键绑定。释放仍会清除按住状态，避免按键卡住。输入法组合文本只经过 Preedit，提交后才进入字符输入。
+启用 `allowUserInput` 的界面会将未消费的按下事件转给游戏按键绑定。R196 的生存背包和创造物品栏（全部标签页）自行处理快捷键，不再向游戏转发按下事件，避免移动、潜行或关闭后立即重开。释放仍会清除按住状态，避免按键卡住。输入法组合文本只经过 Preedit，提交后才进入字符输入。
 
 R196 在同一次调用里处理按键和字符。两者同时存在时，先触发 KeyPressed.Pre，再触发 CharacterTyped.Pre，处理后按相反顺序触发 Post。任一 Pre 取消都会阻止这次联合输入。
 

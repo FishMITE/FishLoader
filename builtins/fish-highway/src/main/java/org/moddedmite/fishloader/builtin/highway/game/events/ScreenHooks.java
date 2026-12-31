@@ -5,6 +5,8 @@ import java.util.BitSet;
 import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.GuiButton;
+import net.minecraft.GuiContainerCreative;
+import net.minecraft.GuiInventory;
 import net.minecraft.GuiScreen;
 import net.minecraft.KeyBinding;
 import net.minecraft.Minecraft;
@@ -174,11 +176,15 @@ public final class ScreenHooks implements ScreenEvent.Init.Buttons {
     // unconsumed input to gameplay on screens explicitly allowing it.
     public static void passToBindings(GuiScreen screen, int code, boolean down, boolean handled) {
         if (!screen.allowUserInput || code == 0) return;
-        if (!down) KeyBinding.setKeyBindState(code, false); // Never leave a held binding stuck.
-        else if (!handled) {
-            KeyBinding.setKeyBindState(code, true);
-            KeyBinding.onTick(code);
+        if (!down) {
+            KeyBinding.setKeyBindState(code, false); // Never leave a held binding stuck.
+            return;
         }
+        // Both R196 player inventories set allowUserInput, but already handle their own
+        // shortcuts. Replaying the close key here reopens the inventory in the same tick.
+        if (handled || screen instanceof GuiInventory || screen instanceof GuiContainerCreative) return;
+        KeyBinding.setKeyBindState(code, true);
+        KeyBinding.onTick(code);
     }
 
     public static void preedit(GuiScreen screen) {
