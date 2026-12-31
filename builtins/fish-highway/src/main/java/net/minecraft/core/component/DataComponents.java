@@ -218,7 +218,7 @@ public final class DataComponents {
                 .networkSynchronized(ByteBufCodecs.STRING_UTF8).build();
     }
 
-    public static final DataComponentType<Integer> MAX_STACK_SIZE = integer(1, 127);
+    public static final DataComponentType<Integer> MAX_STACK_SIZE = integer(1, 99);
     public static final DataComponentType<Integer> MAX_DAMAGE = integer(1, Integer.MAX_VALUE);
     public static final DataComponentType<Integer> DAMAGE = integer(0, Integer.MAX_VALUE);
     public static final DataComponentType<Integer> REPAIR_COST = integer(0, Integer.MAX_VALUE);
@@ -401,7 +401,7 @@ public final class DataComponents {
             throw new IllegalArgumentException("A book cannot be both signed and editable");
         org.moddedmite.fishloader.builtin.highway.game.item.StackPayloads.validate(map);
         int limit = map.getOrDefault(MAX_STACK_SIZE, 1);
-        if (limit < 1 || limit > 127) throw new IllegalArgumentException("Invalid stack size " + limit);
+        if (limit < 1 || limit > 99) throw new IllegalArgumentException("Invalid stack size " + limit);
         if (map.getOrDefault(REPAIR_COST, 0) < 0) throw new IllegalArgumentException("Negative repair cost");
         var quality = map.get(MiteDataComponents.QUALITY);
         if (quality != null && (!item.hasQuality() || quality.isHigherThan(item.getMaxQuality())))

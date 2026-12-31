@@ -7,8 +7,8 @@
   "max_level": 3,
   "slots": ["mainhand"],
   "effects": {
-    "fish:location_changed": [{"effect":{"type":"game_example:track"}}],
+    "minecraft:location_changed": [{"effect":{"type":"game_example:track"}}],
     "fish:incoming_damage": [{"effect": {"type": "game_example:measure", "value": 0}}],
-    "fish:damage": [{"effect": {"type": "game_example:measure", "value": 1.5}}]
+    "minecraft:damage": [{"effect": {"type": "game_example:measure", "value": 1.5}}]
   }
 }

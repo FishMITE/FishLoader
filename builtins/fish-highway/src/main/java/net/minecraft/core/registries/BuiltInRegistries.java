@@ -136,8 +136,8 @@ public final class BuiltInRegistries {
             };
 
     private static class DefaultedGameRegistry<T> extends DefaultedMappedRegistry<T> {
-        DefaultedGameRegistry(ResourceKey<? extends Registry<T>> key) {
-            super("minecraft:air", key, com.mojang.serialization.Lifecycle.stable(), true);
+        DefaultedGameRegistry(String defaultKey, ResourceKey<? extends Registry<T>> key, boolean intrusive) {
+            super(defaultKey, key, com.mojang.serialization.Lifecycle.stable(), intrusive);
         }
 
         @Override public boolean doesSync() { return true; }
@@ -154,7 +154,7 @@ public final class BuiltInRegistries {
         }
     }
 
-    public static final DefaultedRegistry<Block> BLOCK = new DefaultedGameRegistry<>(Registries.BLOCK) {
+    public static final DefaultedRegistry<Block> BLOCK = new DefaultedGameRegistry<>("minecraft:air", Registries.BLOCK, true) {
         @Override
         protected int idForRegistration(Block block) {
             int id = block.blockID;
@@ -166,9 +166,9 @@ public final class BuiltInRegistries {
         }
     };
 
-    public static final Registry<Fluid> FLUID = new GameRegistry<>(Registries.FLUID) {};
+    public static final DefaultedRegistry<Fluid> FLUID = new DefaultedGameRegistry<>("minecraft:empty", Registries.FLUID, false) {};
 
-    public static final DefaultedRegistry<Item> ITEM = new DefaultedGameRegistry<>(Registries.ITEM) {
+    public static final DefaultedRegistry<Item> ITEM = new DefaultedGameRegistry<>("minecraft:air", Registries.ITEM, true) {
         @Override
         protected int idForRegistration(Item item) {
             int id = item.itemID;
@@ -180,7 +180,7 @@ public final class BuiltInRegistries {
         }
     };
 
-    public static final Registry<EntityType<?>> ENTITY_TYPE = new GameRegistry<>(Registries.ENTITY_TYPE) {
+    public static final DefaultedRegistry<EntityType<?>> ENTITY_TYPE = new DefaultedGameRegistry<>("minecraft:pig", Registries.ENTITY_TYPE, false) {
         @Override
         protected int idForRegistration(EntityType<?> type) {
             int id = EntityBindings.runtimeId(type);

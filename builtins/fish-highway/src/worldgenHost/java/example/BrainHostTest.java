@@ -11,7 +11,6 @@ import net.minecraft.world.entity.ai.behavior.LookAtTargetSink;
 import net.minecraft.world.entity.ai.behavior.OneShot;
 import net.minecraft.world.entity.ai.behavior.*;
 import net.minecraft.world.entity.ai.memory.WalkTarget;
-import net.minecraft.world.entity.schedule.Schedule;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.ai.village.poi.PoiManager;
 import java.util.Map;
@@ -140,10 +139,6 @@ final class BrainHostTest {
     }
 
     private static void verifyAdvanced(WorldServer world) throws java.io.IOException {
-        var schedule = new Schedule(Map.of(10, Activity.IDLE, 12000, Activity.REST));
-        check(schedule.getActivityAt(9) == Activity.REST && schedule.getActivityAt(10) == Activity.IDLE
-                && schedule.getActivityAt(24010) == Activity.IDLE && schedule.getActivityAt(-1) == Activity.REST,
-                "day rollover");
         var first = new Watcher(world);
         var second = new Fighter(world);
         var sites = PoiManager.of(world);
@@ -155,11 +150,6 @@ final class BrainHostTest {
         check(sites.available(pos, first), "release on leave");
         var scheduled = Brain.of(first);
         scheduled.setMemory(HAS_HUNTING_COOLDOWN, true);
-        scheduled.setSchedule(schedule);
-        scheduled.updateActivityFromSchedule(12000, 100);
-        check(scheduled.isActive(Activity.REST), "scheduled activity");
-        scheduled.updateActivityFromSchedule(10, 121);
-        check(scheduled.isActive(Activity.IDLE), "scheduled transition");
         ActivityTimelineHostTest.verify(world, scheduled);
 
         for (int x = -477; x <= -466; x++) for (int z = 661; z <= 665; z++)

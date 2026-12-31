@@ -25,7 +25,7 @@ public abstract class FluidIngredient implements java.util.function.Predicate<Fl
     }
 
     private static final Codec<FluidIngredient> CUSTOM = FLUID_INGREDIENT_TYPES.byNameCodec()
-            .dispatch("neoforge:ingredient_type", FluidIngredient::getType, FluidIngredient::codec);
+            .dispatch("neoforge:fluid_ingredient_type", FluidIngredient::getType, FluidIngredient::codec);
     public static final Codec<FluidIngredient> CODEC = Codec.either(CUSTOM,
             Codec.lazyInitialized(() -> SimpleFluidIngredient.CODEC)).xmap(
             e -> e.map(i -> i, i -> i), i -> i instanceof SimpleFluidIngredient simple ? Either.right(simple) : Either.left(i));

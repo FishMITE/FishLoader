@@ -41,6 +41,12 @@ class DimensionTest {
             assertTrue(endType.hasEndFlashes());
             assertTrue(endType.environment().endSky());
             assertFalse(endType.environment().sky());
+            var with264Fields = valid.replaceFirst("\\}$",
+                    ",\"infiniburn\":\"#minecraft:infiniburn_overworld\",\"monster_spawn_light_level\":0,"
+                            + "\"monster_spawn_block_light_limit\":0,\"cardinal_light\":\"default\","
+                            + "\"has_ender_dragon_fight\":false}");
+            Files.writeString(override, with264Fields);
+            assertNotNull(session.load(packs, x -> {}));
             Files.writeString(override,valid);
             Files.writeString(stem,Files.readString(stem).replace("probe:scaled","demo:missing"));
             var error = assertThrows(IllegalArgumentException.class,() -> session.load(packs,x -> {}));

@@ -1,0 +1,12 @@
+{
+  "min_y": 0,
+  "height": 256,
+  "logical_height": 256,
+  "has_skylight": false,
+  "has_ceiling": true,
+  "coordinate_scale": 1.0,
+  "ambient_light": 0.0,
+  "skybox": "none",
+  "has_fixed_time": false,
+  "timelines": "#minecraft:universal"
+}

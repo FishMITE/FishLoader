@@ -203,7 +203,7 @@ public final class RegistryBootstrap {
             Registry.register(BuiltInRegistries.FLUID, "minecraft:empty", Fluids.EMPTY);
             Registry.register(BuiltInRegistries.FLUID, "minecraft:water", Fluids.WATER);
             Registry.register(BuiltInRegistries.FLUID, "minecraft:lava", Fluids.LAVA);
-            Registry.register(BuiltInRegistries.FLUID, "fish:milk", Fluids.MILK);
+            Registry.register(BuiltInRegistries.FLUID, "neoforge:milk", Fluids.MILK);
             EntitySlots.attach(BuiltInRegistries.ENTITY_TYPE);
             LegacyEntityBindings.attach();
             checkWritable();
@@ -349,6 +349,7 @@ public final class RegistryBootstrap {
         addRegistry(BuiltInRegistries.ACTIVITY);
         net.minecraft.world.entity.schedule.Activity.bootstrap();
         addRegistry(BuiltInRegistries.POINT_OF_INTEREST_TYPE);
+        net.minecraft.world.entity.ai.village.poi.PoiTypes.registerBuiltins();
         addRegistry(BuiltInRegistries.ATTRIBUTE_TYPE);
         Registry.register(BuiltInRegistries.PARTICLE_TYPE, "minecraft:dripping_dripstone_water",
                 net.minecraft.core.particles.ParticleTypes.DRIPPING_DRIPSTONE_WATER);

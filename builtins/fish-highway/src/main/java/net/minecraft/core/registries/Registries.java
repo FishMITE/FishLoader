@@ -30,6 +30,8 @@ import net.minecraft.core.particles.ParticleType;
 public final class Registries {
     public static final ResourceKey<Registry<net.minecraft.world.level.biome.Biome>> BIOME =
             ResourceKey.createRegistryKey(Identifier.parse("worldgen/biome"));
+    public static final ResourceKey<Registry<net.minecraft.world.level.dimension.DimensionType>> DIMENSION_TYPE =
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("dimension_type"));
     public static final ResourceKey<Registry<net.minecraft.world.level.levelgen.structure.Structure>> STRUCTURE =
             ResourceKey.createRegistryKey(Identifier.parse("worldgen/structure"));
     public static final ResourceKey<Registry<net.minecraft.world.attribute.EnvironmentAttribute<?>>> ENVIRONMENT_ATTRIBUTE =
@@ -173,7 +175,7 @@ public final class Registries {
     public static final ResourceKey<Registry<MapCodec<? extends BlockStateProvider>>> BLOCK_STATE_PROVIDER_TYPE =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("worldgen/block_state_provider_type"));
     public static final ResourceKey<Registry<MapCodec<? extends net.minecraft.world.level.levelgen.placement.PlacementModifier>>> PLACEMENT_MODIFIER_TYPE =
-            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("worldgen/placement_modifier_type"));
+            ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("placement_modifier_type"));
     public static final ResourceKey<Registry<MapCodec<? extends net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorTypes.Definition<net.minecraft.world.level.block.state.BlockState>>>> STRUCTURE_PROCESSOR =
             ResourceKey.createRegistryKey(Identifier.withDefaultNamespace("worldgen/structure_processor"));
     public static final ResourceKey<Registry<MapCodec<? extends org.moddedmite.fishloader.builtin.highway.game.worldgen.WorldgenTypes.Placement>>> STRUCTURE_PLACEMENT =

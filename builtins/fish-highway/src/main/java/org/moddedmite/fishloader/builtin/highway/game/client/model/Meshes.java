@@ -51,7 +51,7 @@ final class Meshes {
     private static final List<String> SIDES = List.of("down","up","north","south","west","east");
     // Corner bits select high X, Y and Z respectively.
     private static final int[][] CORNERS = {{4,0,1,5},{2,6,7,3},{3,1,0,2},{6,4,5,7},{2,0,4,6},{7,5,1,3}};
-    private static final int[] RX = {2,3,1,0,4,5}, RY = {0,1,5,4,2,3};
+    private static final int[] RX = {2,3,1,0,4,5}, RY = {0,1,5,4,2,3}, RZ = {4,5,2,3,1,0};
 
     static int turns(JsonObject object, String key) {
         if (!object.has(key)) return 0;
@@ -196,11 +196,12 @@ final class Meshes {
         });
     }
 
-    static Model rotate(Model model, int x, int y, boolean lock) {
-        if (!lock && (x != 0 || y != 0) && model.geometry() == null)
+    static Model rotate(Model model, int x, int y, int z, boolean lock) {
+        if (!lock && (x != 0 || y != 0 || z != 0) && model.geometry() == null)
             model = new Model(model.textures(),geometry(model));
         for (int i = 0; i < x; i++) model = turn(model, RX,lock);
         for (int i = 0; i < y; i++) model = turn(model, RY,lock);
+        for (int i = 0; i < z; i++) model = turn(model, RZ,lock);
         return model;
     }
 
@@ -220,14 +221,16 @@ final class Meshes {
             int face = normal(vs);
             int corner = CORNERS[face][0];
             int x = corner&1, y = (corner>>1)&1, z = corner>>2;
-            int target = sides == RX ? x+2*(1-z)+4*y : 1-z+2*y+4*x;
+            int target = sides == RX ? x+2*(1-z)+4*y : sides == RY ? 1-z+2*y+4*x : y+2*(1-x)+4*z;
             while (CORNERS[sides[face]][turns] != target) turns++;
         }
         var result = new ArrayList<Vertex>(4);
         for (var v : vs) {
             float u=v.u(), w=v.v();
             for (int i=0;i<turns;i++) { float old=u; u=w; w=16-old; }
-            result.add(sides == RX ? new Vertex(v.x(),16-v.z(),v.y(),u,w) : new Vertex(16-v.z(),v.y(),v.x(),u,w));
+            result.add(sides == RX ? new Vertex(v.x(),16-v.z(),v.y(),u,w)
+                    : sides == RY ? new Vertex(16-v.z(),v.y(),v.x(),u,w)
+                    : new Vertex(v.y(),16-v.x(),v.z(),u,w));
         }
         return result;
     }

@@ -536,7 +536,7 @@ R196 没有区块升级与 Blender 过滤流程，沿用新生成区块的顶部
 
 ### 5.10 放置修改器
 
-[PlacementModifierTypes](src/main/java/net/minecraft/world/level/levelgen/placement/PlacementModifierTypes.java) 按 26.4 的顺序注册全部 18 个内置类型。PlacementModifier.CODEC 通过 minecraft:worldgen/placement_modifier_type 分派。数据生成、地形加载和自定义类型注册共用同一组 MapCodec。自定义类型通过 RegisterEvent 或 DeferredRegister 注册，直接实现 modify、modifyXzDomain 和 codec。删除 PlacementModifierData、PlacementModifierTypes.Definition、Dimensions.registerPlacementModifier 以及 WorldgenPacks 的 JSON 分派。旧 fish:offset 和 xz_spread、y_spread 配置需重新生成。minecraft:offset 分别从 x、y、z 三个 IntProvider 采样。
+[PlacementModifierTypes](src/main/java/net/minecraft/world/level/levelgen/placement/PlacementModifierTypes.java) 按 26.4 的顺序注册全部 18 个内置类型。PlacementModifier.CODEC 通过 minecraft:placement_modifier_type 分派。数据生成、地形加载和自定义类型注册共用同一组 MapCodec。自定义类型通过 RegisterEvent 或 DeferredRegister 注册，直接实现 modify、modifyXzDomain 和 codec。删除 PlacementModifierData、PlacementModifierTypes.Definition、Dimensions.registerPlacementModifier 以及 WorldgenPacks 的 JSON 分派。旧 fish:offset 和 xz_spread、y_spread 配置需重新生成。minecraft:offset 分别从 x、y、z 三个 IntProvider 采样。
 
 [FeaturePlacer](src/main/java/net/minecraft/world/level/levelgen/placement/FeaturePlacer.java) 使用 BlockPos，按 26.4 的位置栈和修改器索引栈遍历。地形装饰调用 placeWithBiomeCheck，独立调用 place 遇到 BiomeFilter 会报错。随机分支中的谓词随地形计划绑定，存档缺失类型检查也遍历这些分支。水平范围使用 fish-resource 的 InclusiveRange。
 

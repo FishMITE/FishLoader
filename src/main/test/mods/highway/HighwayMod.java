@@ -401,7 +401,7 @@ public final class HighwayMod implements ModInitializer {
         var json = JsonParser.parseString("""
                 {"description":"enchantment.example.test","supported_items":"example:chip",
                  "rarity":"rare","difficulty":10,"max_level":3,"slots":["mainhand"],
-                 "effects":{"example:sample":[{"effect":{"type":"fish:linear","base":1,"per_level_above_first":2}}]}}
+                 "effects":{"example:sample":[{"effect":{"type":"minecraft:linear","base":1,"per_level_above_first":2}}]}}
                 """);
         var codec = EnchantmentDefinition.CODEC;
         var ops = HolderLookup.Provider.create(net.minecraft.core.registries.BuiltInRegistries.ITEM).jsonOps();

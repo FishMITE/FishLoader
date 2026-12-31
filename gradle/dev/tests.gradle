@@ -147,7 +147,7 @@ worldgenMod.configure {
     from(pack) {
         include 'data/example/loot_modifiers/**/*.json',
                 'data/example/neoforge/biome_modifier/**/*.json', 'data/example/neoforge/structure_modifier/**/*.json',
-                'data/example/data_maps/**/*.json', 'data/example/dimension*/*.json', 'data/example/worldgen/**/*.json'
+                'data/example/data_maps/**/*.json', 'data/example/dimension*/*.json', 'data/example/worldgen/**/*.json', 'data/example/fish/worldgen/**/*.json'
     }
 }
 

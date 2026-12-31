@@ -277,10 +277,10 @@ final class ModelResolver {
     }
 
     private Model variant(JsonObject obj) {
-        fields(obj,"model","x","y","weight","uvlock");
+        fields(obj,"model","x","y","z","weight","uvlock");
         if (obj.has("weight") && obj.get("weight").getAsBigDecimal().intValueExact() <= 0)
             throw new IllegalArgumentException("Non-positive weight");
-        return Meshes.rotate(faces(obj),Meshes.turns(obj,"x"),Meshes.turns(obj,"y"),
+        return Meshes.rotate(faces(obj),Meshes.turns(obj,"x"),Meshes.turns(obj,"y"),Meshes.turns(obj,"z"),
                 obj.has("uvlock") && obj.get("uvlock").getAsBoolean());
     }
 }

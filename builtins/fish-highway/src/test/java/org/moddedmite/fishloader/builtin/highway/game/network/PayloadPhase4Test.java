@@ -233,4 +233,48 @@ class PayloadPhase4Test {
             playField.set(null, previous);
         }
     }
+
+    @Test void reloadSnapshotUsesExtendedSendQueueCapacity() throws Exception {
+        var id = Identifier.parse(org.moddedmite.fishloader.builtin.highway.game.reload.ReloadSync.DATA);
+        var type = new net.minecraft.network.protocol.common.custom.CustomPacketPayload.Type<BuiltinPayload>(id);
+        net.minecraft.network.codec.StreamCodec<net.minecraft.network.codec.StreamCodec.IO, BuiltinPayload> codec =
+                net.minecraft.network.codec.StreamCodec.ofIO((out, payload) -> {
+                    out.writeInt(payload.bytes().length);
+                    out.write(payload.bytes());
+                }, in -> {
+                    byte[] bytes = new byte[in.readInt()];
+                    in.readFully(bytes);
+                    return new BuiltinPayload(type, bytes);
+                });
+        var entry = new net.neoforged.neoforge.network.registration.NetworkRegistry.Registration<>(
+                "fish-highway", type, codec, "1", true,
+                net.neoforged.neoforge.network.registration.NetworkRegistry.Direction.CLIENTBOUND,
+                net.neoforged.neoforge.network.registration.HandlerThread.MAIN, null,
+                net.neoforged.neoforge.network.registration.HandlerThread.MAIN, (p, c) -> {}, true);
+        var playField = net.neoforged.neoforge.network.registration.NetworkRegistry.class.getDeclaredField("play");
+        playField.setAccessible(true);
+        var previous = playField.get(null);
+        playField.set(null, java.util.Map.of(id, entry));
+        try {
+            var network = (net.minecraft.INetworkManager) java.lang.reflect.Proxy.newProxyInstance(
+                    net.minecraft.INetworkManager.class.getClassLoader(),
+                    new Class<?>[]{net.minecraft.INetworkManager.class},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "toString" -> "ProxyNetwork";
+                        case "hashCode" -> System.identityHashCode(proxy);
+                        case "equals" -> proxy == (args == null ? null : args[0]);
+                        default -> null;
+                    });
+            var session = new PayloadSession(network);
+            session.installTestPlay(java.util.Set.of(id), ConnectionType.NEOFORGE);
+            // Push queued bytes past 2 MiB while still <= 2 MiB before the final frame, exercising snapshot=true.
+            session.send(net.minecraft.network.protocol.PacketFlow.CLIENTBOUND, new BuiltinPayload(type, new byte[700_000]));
+            session.send(net.minecraft.network.protocol.PacketFlow.CLIENTBOUND, new BuiltinPayload(type, new byte[700_000]));
+            session.send(net.minecraft.network.protocol.PacketFlow.CLIENTBOUND, new BuiltinPayload(type, new byte[750_000]));
+            assertTrue(session.hasPendingOutbound());
+            session.close();
+        } finally {
+            playField.set(null, previous);
+        }
+    }
 }

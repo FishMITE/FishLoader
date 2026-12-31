@@ -15,7 +15,7 @@ import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.WalkTarget;
 import net.minecraft.world.entity.ai.village.poi.PoiManager;
 import net.minecraft.world.entity.ai.village.poi.PoiType;
-import net.minecraft.world.entity.ai.village.poi.PoiTypeIds;
+import net.minecraft.world.entity.ai.village.poi.PoiTypes;
 import net.minecraft.world.level.pathfinder.Path;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -39,7 +39,7 @@ public class SetClosestHomeAsWalkTarget {
                         }
 
                         PoiManager poiManager = PoiManager.of(level);
-                        Optional<BlockPos> closest = poiManager.findClosest(p -> p.is(PoiTypeIds.HOME), body.blockPosition(), 48, PoiManager.Occupancy.ANY);
+                        Optional<BlockPos> closest = poiManager.findClosest(p -> p.is(PoiTypes.HOME), body.blockPosition(), 48, PoiManager.Occupancy.ANY);
                         if (!closest.isEmpty() && !(closest.get().distSqr(body.blockPosition()) <= 4.0)) {
                             AtomicInteger triedCount = new AtomicInteger(0);
                             lastUpdate.set(level.getTotalWorldTime() + body.getRNG().nextInt(20));
@@ -57,7 +57,7 @@ public class SetClosestHomeAsWalkTarget {
                                 return true;
                             };
                             Set<Pair<Holder<PoiType>, BlockPos>> pois = poiManager.findAllWithType(
-                                    p -> p.is(PoiTypeIds.HOME), cacheTest, body.blockPosition(), 48, PoiManager.Occupancy.ANY
+                                    p -> p.is(PoiTypes.HOME), cacheTest, body.blockPosition(), 48, PoiManager.Occupancy.ANY
                                 )
                                 .collect(Collectors.toSet());
                             Path path = AcquirePoi.findPathToPois(body, pois);

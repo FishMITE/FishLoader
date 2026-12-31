@@ -158,7 +158,7 @@ event.addProvider((output, lookup) -> new RecipePrioritiesProvider(output, looku
 
 物品原料实现 `ICustomIngredient`，向 `NeoForgeRegistries.INGREDIENT_TYPES` 注册 `IngredientType`。流体原料继承 `FluidIngredient`，向 `FLUID_INGREDIENT_TYPES` 注册 `FluidIngredientType`。候选枚举必须覆盖所有可能通过谓词的类型。依赖数量、组件等栈状态时，`isSimple()` 必须为 false。
 
-流体可以直接写 `"minecraft:water"`、`"#example:etchants"` 或 ID 数组。组合原料与物品共用类型名称。组件过滤的字段用 `fluids`。例如 `{"ingredient":"#example:etchants","amount":250}` 表示 250 mB，`SizedFluidIngredient.extract` 按事务提取。
+流体可以直接写 `"minecraft:water"`、`"#example:etchants"` 或 ID 数组。自定义流体原料使用 `"neoforge:fluid_ingredient_type"` 分派字段，组合原料与物品共用类型名称。组件过滤的字段用 `fluids`。例如 `{"ingredient":"#example:etchants","amount":250}` 表示 250 mB，`SizedFluidIngredient.extract` 按事务提取。
 
 `RecipeManager.current()` 返回已发布的配方。重载监听器用待发布资源的 `getRecipeManager()`。可按 `byKey` 查询，或用 `getRecipeFor` 搭配 `RecipeType.CRAFTING` 和 `CraftingInput`、`RecipeType.SMELTING` 和 `SingleRecipeInput`。索引包括原生、代码和数据配方。注册期可调用 `RecipeManager.register(id, factory)`，每次重载由工厂构建新配方，数据包中的同名定义优先。自定义机器需先向 `RECIPE_TYPE` 和 `RECIPE_SERIALIZER` 注册，完整定义只在服务端使用。
 

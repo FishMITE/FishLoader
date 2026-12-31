@@ -42,6 +42,8 @@ public final class SerializableSuggestionTypes {
         Registry.register(REGISTRY, "summonable_entities", SummonableEntities.TYPE);
         Registry.register(REGISTRY, "post_effects", PostEffects.TYPE);
         Registry.register(REGISTRY, "literal", SuggestLiteralString.TYPE);
+        Registry.register(REGISTRY, net.minecraft.resources.Identifier.fromNamespaceAndPath("fish", "clock_time_markers"),
+                ClockTimeMarkerSuggestions.TYPE);
     }
 
     public static void bootstrap() {}

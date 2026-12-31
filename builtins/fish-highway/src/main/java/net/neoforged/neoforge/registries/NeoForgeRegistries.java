@@ -41,7 +41,7 @@ public final class NeoForgeRegistries {
         public static final ResourceKey<Registry<HolderSetType>> HOLDER_SET_TYPES =
                 SharedRegistries.HOLDER_SET_TYPES_KEY;
         public static final ResourceKey<Registry<IngredientType<?>>> INGREDIENT_TYPES =
-                ResourceKey.createRegistryKey(Identifier.parse("neoforge:ingredient_serializer"));
+                ResourceKey.createRegistryKey(Identifier.parse("neoforge:ingredient_type"));
         public static final ResourceKey<Registry<AttachmentType<?>>> ATTACHMENT_TYPES =
                 SharedRegistries.ATTACHMENT_TYPES_KEY;
         public static final ResourceKey<Registry<MapCodec<? extends ICondition>>> CONDITION_CODECS =

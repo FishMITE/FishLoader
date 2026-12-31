@@ -114,53 +114,20 @@ public final class HighwayResourceManager implements ResourceManager {
                 "jungle jungle_hills mite:desert_river mite:jungle_river mite:swamp_river").split(" "));
 
     private void defaults() throws IOException {
+        var extra = OverworldBiomes.registered();
+        if (extra.isEmpty()) return;
         var biomes = new com.google.gson.JsonArray();
-        var names = new ArrayList<>(OVERWORLD_BIOMES);
-        OverworldBiomes.registered().keySet().forEach(id -> names.add(id.toString()));
-        for (var name : names) {
-            biomes.add(name);
-            var id = Identifier.parse(name);
+        for (var id : extra.keySet()) {
+            biomes.add(id.toString());
             var value = new JsonObject();
             value.addProperty("fish:legacy_biome", id.toString());
             add("fish-highway", id.getNamespace() + "/worldgen/biome/" + id.getPath() + ".json",
                     value.toString().getBytes(StandardCharsets.UTF_8));
         }
-        add("fish-highway", "minecraft/worldgen/structure/swamp_hut.json",
-                "{\"fish:legacy_structure\":\"swamp_hut\"}".getBytes(StandardCharsets.UTF_8));
         var overworld = new JsonObject();
         overworld.add("values", biomes);
         add("fish-highway", "minecraft/tags/worldgen/biome/is_overworld.json",
                 overworld.toString().getBytes(StandardCharsets.UTF_8));
-
-        for (var name : List.of("water","lava","swimmable")) {
-            var json = new JsonObject();
-            var values = new com.google.gson.JsonArray();
-            values.add(name.equals("swimmable") ? "minecraft:water" : "minecraft:" + name);
-            json.add("values",values);
-            add("fish-highway","minecraft/tags/fluid/" + name + ".json",json.toString().getBytes(StandardCharsets.UTF_8));
-        }
-        for (var entry : net.minecraft.world.damagesource.DamageTypes.builtins().entrySet()) {
-            var id = entry.getKey().identifier();
-            var json = new JsonObject();
-            json.addProperty("message_id", entry.getValue());
-            add("fish-highway", id.getNamespace() + "/damage_type/" + id.getPath() + ".json",
-                    json.toString().getBytes(StandardCharsets.UTF_8));
-        }
-        damageTag("is_fire", "in_fire", "on_fire", "lava", "fireball", "unattributed_fireball");
-        damageTag("is_projectile", "arrow", "thrown", "fireball", "unattributed_fireball");
-        damageTag("is_explosion", "explosion", "player_explosion");
-        damageTag("bypasses_armor", "in_fire", "on_fire", "fireball", "unattributed_fireball", "lava",
-                "in_wall", "drown", "mite:reverse_drown", "mite:water", "starve", "fall", "out_of_world",
-                "generic", "magic", "indirect_magic", "wither", "mite:poison", "mite:divine_lightning", "mite:absolute");
-    }
-
-    private void damageTag(String name, String... values) throws IOException {
-        var body = new JsonObject();
-        var array = new com.google.gson.JsonArray();
-        for (var id : values) array.add(Identifier.parse(id).toString());
-        body.add("values", array);
-        add("fish-highway", "minecraft/tags/damage_type/" + name + ".json",
-                body.toString().getBytes(StandardCharsets.UTF_8));
     }
 
     public static HighwayResourceManager reopen(List<Root> selection) throws IOException {

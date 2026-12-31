@@ -10,10 +10,10 @@ import net.minecraft.world.attribute.*;
 import net.minecraft.world.clock.ClockInstance;
 import net.minecraft.world.clock.ClockManager;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.timeline.Timeline;
 import org.moddedmite.fishloader.builtin.highway.game.dimensions.DimensionClockManager;
 import org.moddedmite.fishloader.builtin.highway.game.dimensions.Dimensions;
-import org.moddedmite.fishloader.builtin.highway.game.dimensions.NativeEnvironment;
 import org.moddedmite.fishloader.builtin.highway.game.worldgen.modifier.BiomeRules;
 
 /** Per-world binding. Never retain a holder from a previous registry in a new sampler. */
@@ -22,11 +22,14 @@ public final class TimelineReload {
 
     private final World level;
     private final DimensionClockManager clocks;
+    private final Identifier nativeDimensionType;
     private List<Identifier> keys = List.of();
     private TagKey<Timeline> tag;
+    private boolean customTimelineBinding;
     private EnvironmentAttributeMap baseAttributes = EnvironmentAttributeMap.EMPTY;
     private Registry<Timeline> registry;
     private Registry<Biome> biomeRegistry;
+    private Registry<DimensionType> dimensionTypeRegistry;
     private BiomeRules biomes;
     private boolean weather;
     private long tick;
@@ -40,6 +43,7 @@ public final class TimelineReload {
         this.level = level;
         clocks = new DimensionClockManager(level);
         if (level.provider instanceof Dimensions.Provider custom) {
+            nativeDimensionType = null;
             var type = custom.dimensionType();
             if (type != null) {
                 baseAttributes = type.attributes();
@@ -49,18 +53,16 @@ public final class TimelineReload {
                 weather = type.hasSkyLight() && !type.hasCeiling();
             }
         } else if (level.isOverworld()) {
-            nativeLayers(NativeEnvironment.OVERWORLD, "in_overworld");
-            weather = true;
+            nativeDimensionType = Identifier.withDefaultNamespace("overworld");
         } else if (level.isTheNether()) {
-            nativeLayers(NativeEnvironment.NETHER, "in_nether");
+            nativeDimensionType = Identifier.withDefaultNamespace("the_nether");
         } else if (level.isTheEnd()) {
-            nativeLayers(NativeEnvironment.END, "in_end");
+            nativeDimensionType = Identifier.withDefaultNamespace("the_end");
+        } else if (level.isUnderworld()) {
+            nativeDimensionType = Identifier.fromNamespaceAndPath("mite", "underworld");
+        } else {
+            nativeDimensionType = null;
         }
-    }
-
-    private void nativeLayers(EnvironmentAttributeMap map, String name) {
-        baseAttributes = map;
-        tag = TagKey.create(Registries.TIMELINE, Identifier.withDefaultNamespace(name));
     }
 
     public boolean configured(EnvironmentAttribute<?> key) {
@@ -74,6 +76,7 @@ public final class TimelineReload {
         for (var id : replacement) {
             if (snapshot.get(id).isEmpty()) throw new IllegalArgumentException("Unknown timeline " + id);
         }
+        customTimelineBinding = true;
         tag = null;
         keys = replacement;
         system = null;
@@ -107,7 +110,29 @@ public final class TimelineReload {
                         (int)Math.floor(pos.zCoord)).applyModifier(key, base));
     }
 
-    private void rebuild(Registry<Timeline> snapshot, Registry<Biome> biomeSnapshot, BiomeRules rules) {
+    private void rebuild(Registry<Timeline> snapshot, Registry<Biome> biomeSnapshot,
+                         Registry<DimensionType> dimTypeSnapshot, BiomeRules rules) {
+        if (!level.isRemote && nativeDimensionType != null && dimTypeSnapshot != null) {
+            var holder = dimTypeSnapshot.get(nativeDimensionType);
+            if (holder.isPresent()) {
+                var type = holder.get().value();
+                baseAttributes = type.attributes();
+                weather = type.hasSkyLight() && !type.hasCeiling();
+                type.defaultClock().ifPresentOrElse(clocks::setDefaultClock, clocks::clearDefaultClock);
+                if (!customTimelineBinding) {
+                    tag = type.timelines().left().orElse(null);
+                    keys = type.timelines().right().orElse(List.of());
+                }
+            } else {
+                baseAttributes = EnvironmentAttributeMap.EMPTY;
+                weather = false;
+                clocks.clearDefaultClock();
+                if (!customTimelineBinding) {
+                    tag = null;
+                    keys = List.of();
+                }
+            }
+        }
         configured.clear();
         configured.addAll(baseAttributes.keySet());
         var builder = EnvironmentAttributeSystem.builder();
@@ -138,6 +163,7 @@ public final class TimelineReload {
         system = builder.build();
         registry = snapshot;
         biomeRegistry = biomeSnapshot;
+        dimensionTypeRegistry = dimTypeSnapshot;
         biomes = rules;
         revision++;
     }
@@ -149,14 +175,59 @@ public final class TimelineReload {
         revision++;
     }
 
+    public Optional<Identifier> defaultClock() {
+        ensureInitialized();
+        return clocks.defaultClock();
+    }
+
+    public boolean hasCustomClock(Identifier id) {
+        return clocks.hasOverride(id);
+    }
+
+    public long setClockTime(Identifier id, long ticks) {
+        if (level.isRemote) throw new IllegalStateException("Server controls world clocks");
+        long result = clocks.setTime(id, ticks);
+        if (system != null) system.invalidateTickCache();
+        revision++;
+        return result;
+    }
+
+    public long addClockTime(Identifier id, long delta) {
+        if (level.isRemote) throw new IllegalStateException("Server controls world clocks");
+        long result = clocks.addTime(id, delta);
+        if (system != null) system.invalidateTickCache();
+        revision++;
+        return result;
+    }
+
+    public void setClockPaused(Identifier id, boolean paused) {
+        if (level.isRemote) throw new IllegalStateException("Server controls world clocks");
+        clocks.setPaused(id, paused);
+        if (system != null) system.invalidateTickCache();
+        revision++;
+    }
+
+    public void setClockRate(Identifier id, float rate) {
+        if (level.isRemote) throw new IllegalStateException("Server controls world clocks");
+        clocks.setRate(id, rate);
+        if (system != null) system.invalidateTickCache();
+        revision++;
+    }
+
+    private void ensureInitialized() {
+        if (!level.isRemote && system == null) get();
+    }
+
     public EnvironmentAttributeSystem get() {
         var lookup = HighwayResourceReload.currentRegistries();
         var snapshot = lookup.lookupRegistry(Registries.TIMELINE).orElse(null);
         var biomeSnapshot = lookup.lookupRegistry(Registries.BIOME).orElse(null);
+        var dimTypeSnapshot = level.isRemote ? null : lookup.lookupRegistry(Registries.DIMENSION_TYPE).orElse(null);
         var game = level.isRemote ? null : HighwayResourceReload.game();
         var rules = game == null ? null : game.biomes();
-        if (system == null || biomes != rules || snapshot != registry || biomeSnapshot != biomeRegistry)
-            rebuild(snapshot, biomeSnapshot, rules);
+        if (system == null || biomes != rules || snapshot != registry || biomeSnapshot != biomeRegistry
+                || dimTypeSnapshot != dimensionTypeRegistry)
+            rebuild(snapshot, biomeSnapshot, dimTypeSnapshot, rules);
         advanceTick();
         return system;
     }
@@ -166,17 +237,18 @@ public final class TimelineReload {
         long now = level.getTotalWorldTime();
         if (tick != now) {
             tick = now;
+            clocks.tick(now);
             system.invalidateTickCache();
         }
     }
 
     public ClockManager clockManager() { return clocks; }
     public long revision() { get(); return revision; }
-    public EnvironmentAttributeMap baseAttributes() { return baseAttributes; }
-    public boolean weather() { return weather; }
-    public List<Identifier> timelines() { return keys; }
-    public Set<Identifier> activeClocks() { return activeClocks; }
-    public ClockInstance clock(Identifier key) { return clocks.getInstance(key); }
+    public EnvironmentAttributeMap baseAttributes() { ensureInitialized(); return baseAttributes; }
+    public boolean weather() { ensureInitialized(); return weather; }
+    public List<Identifier> timelines() { ensureInitialized(); return keys; }
+    public Set<Identifier> activeClocks() { ensureInitialized(); return activeClocks; }
+    public ClockInstance clock(Identifier key) { ensureInitialized(); return clocks.getInstance(key); }
 
     public void receive(EnvironmentAttributeMap base, List<Identifier> ids, boolean weather, Map<Identifier, ClockInstance> updates) {
         if (!level.isRemote) throw new IllegalStateException("Cannot install remote environment on server");

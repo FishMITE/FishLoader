@@ -38,6 +38,7 @@ public interface DataProvider {
         // Neo: conditions go first
         m.put(ConditionalOps.DEFAULT_CONDITIONS_KEY, -1);
         m.put("neoforge:definition_type", 0);
+        m.put("neoforge:fluid_ingredient_type", 0);
         m.put("neoforge:ingredient_type", 0);
         m.put("type", 0);
         m.put("parent", 1);

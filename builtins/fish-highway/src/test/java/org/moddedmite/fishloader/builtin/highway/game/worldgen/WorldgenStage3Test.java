@@ -91,7 +91,7 @@ class WorldgenStage3Test {
                  "final_density":{"type":"gradient","axis":"y","from_coordinate":10,"to_coordinate":11,"from_value":1,"to_value":-1},
                  "ridges":0,"temperature":0,"vegetation":0}}
                 """);
-        f.put("test/worldgen/fish_template/hut", "{\"blocks\":[{\"x\":0,\"y\":0,\"z\":0,\"state\":\"gem\"}]}");
+        f.put("test/fish/worldgen/template/hut", "{\"blocks\":[{\"x\":0,\"y\":0,\"z\":0,\"state\":\"gem\"}]}");
         f.put("test/worldgen/processor_list/empty", "{\"processors\":[{\"processor_type\":\"minecraft:nop\"}]}");
         f.put("test/worldgen/feature/leaf", "{\"type\":\"minecraft:simple_block\",\"state\":\"moss\"}");
         f.put("test/worldgen/placed_feature/leaf", """
@@ -196,7 +196,7 @@ class WorldgenStage3Test {
                  "noise_router":{"chunk_surface_level":6,"continents":0,"depth":0,"erosion":0,
                  "final_density":1,"ridges":0,"temperature":0,"vegetation":0}}
                 """);
-        f.put("test/worldgen/fish_template/room", "{\"blocks\":[{\"x\":0,\"y\":0,\"z\":0,\"state\":\"brick\"}]}");
+        f.put("test/fish/worldgen/template/room", "{\"blocks\":[{\"x\":0,\"y\":0,\"z\":0,\"state\":\"brick\"}]}");
         f.put("test/worldgen/processor_list/local", """
                 {"processors":[
                   {"processor_type":"minecraft:rule","rules":[{"input_predicate":{"predicate_type":"minecraft:block_match","block":"brick"},"output_state":"cracked"}]},

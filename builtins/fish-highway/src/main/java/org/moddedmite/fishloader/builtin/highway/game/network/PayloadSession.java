@@ -395,7 +395,7 @@ public final class PayloadSession {
             throw new IllegalStateException("Sending " + id + " from " + entry.owner(), ex);
         }
         boolean immediate = payload instanceof MenuSync.Open || payload instanceof WorldgenSync.Switch;
-        boolean snapshot = payload instanceof BuiltinPayload && id.toString().equals("fish:datamaps");
+        boolean snapshot = payload instanceof BuiltinPayload && id.toString().equals(org.moddedmite.fishloader.builtin.highway.game.reload.ReloadSync.DATA);
         return new Prepared(id, entry.owner(), encoded, immediate, snapshot);
     }
 
@@ -422,7 +422,7 @@ public final class PayloadSession {
         try {
             byte[] encoded = encode(entry, payload, flow, DATA, connectionType, registries(flow, true));
             if (payload instanceof MenuSync.Open || payload instanceof WorldgenSync.Switch) transmit(encoded);
-            else submit(encoded, payload instanceof BuiltinPayload && id.toString().equals("fish:datamaps"));
+            else submit(encoded, payload instanceof BuiltinPayload && id.toString().equals(org.moddedmite.fishloader.builtin.highway.game.reload.ReloadSync.DATA));
             traffic.count("PLAY " + id + " sent", 1);
         } catch (IOException ex) {
             PayloadReport.failures.count("encode", 1);

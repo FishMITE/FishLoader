@@ -39,7 +39,7 @@ public final class DatapackRegistries {
 
     public void collect(List<Registry<?>> registries) {
         for (var path : List.of("tags", "data_maps", "recipe", "advancement", "loot_table", "predicate", "item_modifier",
-                "loot_modifiers", "worldgen", "dimension", "dimension_type"))
+                "loot_modifiers", "worldgen", "dimension"))
             directories.put(path, "built-in loader");
         for (var registry : registries)
             directories.put(DataMapLoader.getFolderLocation(registry.key().identifier()), registry.key().toString());
@@ -70,6 +70,9 @@ public final class DatapackRegistries {
             add("fish-highway", Registries.PLACED_FEATURE, net.minecraft.world.level.levelgen.placement.PlacedFeature.DIRECT_CODEC,
                     null, true, (r, errors) -> {}, builder -> {});
             add("fish-highway", Registries.CARVER, net.minecraft.world.level.levelgen.carver.WorldCarver.DIRECT_CODEC,
+                    null, true, (r, errors) -> {}, builder -> {});
+            add("fish-highway", Registries.DIMENSION_TYPE,
+                    net.minecraft.world.level.dimension.DimensionType.DIRECT_CODEC,
                     null, true, (r, errors) -> {}, builder -> {});
             add("fish-highway", Registries.BIOME, biome, net.minecraft.world.level.biome.Biome.NETWORK_CODEC, true, (r, errors) -> {}, builder -> {});
             add("fish-highway", Registries.STRUCTURE, structure, null, true, (r, errors) -> {}, builder -> {});

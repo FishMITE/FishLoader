@@ -1,0 +1,100 @@
+package org.moddedmite.fishloader.builtin.highway.game.reload;
+
+import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import net.minecraft.core.DefaultedRegistry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.attribute.BedRule;
+import net.minecraft.world.attribute.EnvironmentAttributes;
+import net.minecraft.world.damagesource.DamageType;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.level.dimension.DimensionType;
+import net.neoforged.neoforge.registries.datamaps.builtin.NeoForgeDataMaps;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class BuiltinDataAlignmentTest {
+    private static Path dataRoot() {
+        for (Path candidate : List.of(
+                Path.of("builtins/fish-highway/src/main/data"),
+                Path.of("src/main/data"),
+                Path.of("../../../../builtins/fish-highway/src/main/data"))) {
+            if (Files.isDirectory(candidate)) return candidate;
+        }
+        throw new IllegalStateException("Cannot locate builtins/fish-highway/src/main/data from " + Path.of("").toAbsolutePath());
+    }
+
+    private static com.google.gson.JsonObject readJson(String relative) throws IOException {
+        Path path = dataRoot().resolve(relative);
+        assertTrue(Files.isRegularFile(path), "Missing built-in data file: " + path.toAbsolutePath());
+        return JsonParser.parseString(Files.readString(path)).getAsJsonObject();
+    }
+
+    @Test
+    void builtinDimensionTypesDecodeCleanly() throws IOException {
+        var overworld = DimensionType.DIRECT_CODEC.parse(JsonOps.INSTANCE, readJson("minecraft/dimension_type/overworld.json"))
+                .getOrThrow();
+        assertEquals(DimensionType.Skybox.OVERWORLD, overworld.skybox());
+        assertEquals(Identifier.withDefaultNamespace("overworld"), overworld.defaultClock().orElseThrow());
+        assertEquals(BedRule.CAN_SLEEP_WHEN_DARK,
+                overworld.attributes().applyModifier(EnvironmentAttributes.BED_RULE, BedRule.DESTROY_ON_USE));
+        assertTrue(overworld.attributes().applyModifier(EnvironmentAttributes.NETHER_PORTAL_SPAWNS_PIGLINS, false));
+
+        var netherJson = readJson("minecraft/dimension_type/the_nether.json");
+        var netherAttrs = netherJson.getAsJsonObject("attributes");
+        assertEquals("minecraft:dripping_dripstone_lava",
+                netherAttrs.remove("minecraft:visual/default_dripstone_particle").getAsJsonObject().get("type").getAsString());
+        var nether = DimensionType.DIRECT_CODEC.parse(JsonOps.INSTANCE, netherJson).getOrThrow();
+        assertEquals(DimensionType.Skybox.NONE, nether.skybox());
+        assertTrue(nether.attributes().applyModifier(EnvironmentAttributes.WATER_EVAPORATES, false));
+        assertTrue(nether.attributes().applyModifier(EnvironmentAttributes.RESPAWN_ANCHOR_WORKS, false));
+
+        var end = DimensionType.DIRECT_CODEC.parse(JsonOps.INSTANCE, readJson("minecraft/dimension_type/the_end.json"))
+                .getOrThrow();
+        assertEquals(DimensionType.Skybox.END, end.skybox());
+        assertEquals(Identifier.withDefaultNamespace("the_end"), end.defaultClock().orElseThrow());
+
+        var underworld = DimensionType.DIRECT_CODEC.parse(JsonOps.INSTANCE, readJson("mite/dimension_type/underworld.json"))
+                .getOrThrow();
+        assertEquals(DimensionType.Skybox.NONE, underworld.skybox());
+        assertEquals(Identifier.withDefaultNamespace("universal"), underworld.timelines().left().orElseThrow().location());
+    }
+
+    @Test
+    void builtinDamageTypesAndTagsExistAndDecode() throws IOException {
+        for (var entry : DamageTypes.builtins().entrySet()) {
+            var id = entry.getKey().identifier();
+            var json = readJson(id.getNamespace() + "/damage_type/" + id.getPath() + ".json");
+            var decoded = DamageType.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
+            assertEquals(entry.getValue(), decoded.messageId(), "Mismatch for " + id);
+        }
+        for (String tag : List.of(
+                "minecraft/tags/damage_type/is_fire.json",
+                "minecraft/tags/damage_type/is_projectile.json",
+                "minecraft/tags/damage_type/is_explosion.json",
+                "minecraft/tags/damage_type/bypasses_armor.json",
+                "minecraft/tags/fluid/water.json",
+                "minecraft/tags/fluid/lava.json",
+                "minecraft/tags/fluid/swimmable.json",
+                "minecraft/tags/worldgen/biome/is_overworld.json",
+                "minecraft/tags/point_of_interest_type/village.json")) {
+            var json = readJson(tag);
+            assertTrue(json.has("values") && json.getAsJsonArray("values").size() > 0, "Invalid tag " + tag);
+        }
+        assertTrue(readJson("minecraft/tags/point_of_interest_type/village.json")
+                .getAsJsonArray("values").toString().contains("minecraft:home"));
+    }
+
+    @Test
+    void registriesAndDataMapsMatch264Alignment() throws NoSuchFieldException {
+        assertEquals(DefaultedRegistry.class, BuiltInRegistries.class.getField("FLUID").getType());
+        assertEquals(DefaultedRegistry.class, BuiltInRegistries.class.getField("ENTITY_TYPE").getType());
+        assertNull(NeoForgeDataMaps.MONSTER_ROOM_MOBS.networkCodec());
+    }
+}

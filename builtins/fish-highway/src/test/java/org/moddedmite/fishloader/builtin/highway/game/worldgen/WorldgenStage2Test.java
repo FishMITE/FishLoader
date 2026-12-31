@@ -136,7 +136,7 @@ class WorldgenStage2Test {
                 """;
         f.put("test/worldgen/placed_feature/demo", "{\"feature\":\"test:demo\",\"placement\":[]}");
         f.put("test/worldgen/processor_list/demo", "{\"processors\":[{\"processor_type\":\"test:proc\"}]}");
-        f.put("test/worldgen/fish_template/demo", "{\"blocks\":[{\"x\":0,\"y\":0,\"z\":0,\"state\":\"rock\"}]}");
+        f.put("test/fish/worldgen/template/demo", "{\"blocks\":[{\"x\":0,\"y\":0,\"z\":0,\"state\":\"rock\"}]}");
         f.put("test/worldgen/template_pool/demo", "{\"templates\":[\"test:demo\"]}");
         f.put("test/worldgen/structure/demo", "{\"start_pool\":\"test:demo\",\"processors\":\"test:demo\",\"size\":0,\"step\":0}");
         f.put("test/worldgen/structure_set/demo", "{\"structures\":[{\"structure\":\"test:demo\",\"weight\":1}],\"placement\":{\"type\":\"test:place\"}}");
@@ -228,7 +228,7 @@ class WorldgenStage2Test {
                 {"type":"minecraft:ore","target":{"type":"minecraft:true"},"state":{"id":"ore","properties":{"facing":"north"}},
                  "size":3,"air":{"type":"minecraft:matching_blocks","blocks":"air"}}
                 """);
-        f.put("test/worldgen/fish_template/tpl_prop", """
+        f.put("test/fish/worldgen/template/tpl_prop", """
                 {"blocks":[{"x":0,"y":0,"z":0,"state":{"id":"log","properties":{"axis":"z"}}}]}
                 """);
         f.put("test/tags/worldgen/feature/ores", """

@@ -12,11 +12,11 @@ public final class CapabilityHooks {
         initialized = true;
         var event = new RegisterCapabilitiesEvent();
         try {
-            event.forMod("fish-highway").setProxyable(Capabilities.Item.BLOCK);
+            event.forMod("neoforge").setProxyable(Capabilities.Item.BLOCK);
             event.setProxyable(Capabilities.Energy.BLOCK);
             event.setProxyable(Capabilities.Fluid.BLOCK);
             ModEvents.broadcastWithOwner(event::forMod);
-            org.moddedmite.fishloader.builtin.highway.game.transfer.InventoryTransfers.register(event.forMod("fish-highway"));
+            org.moddedmite.fishloader.builtin.highway.game.transfer.InventoryTransfers.register(event.forMod("neoforge"));
             net.neoforged.neoforge.transfer.fluid.BucketResourceHandler.register(event);
             event.report.install();
         } finally {

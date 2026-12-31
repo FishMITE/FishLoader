@@ -36,7 +36,7 @@ public final class EntitySpawn {
     }
 
     public static Entity create(Packet23VehicleSpawn packet, World world, IntFunction<Entity> lookup) {
-        var type = BuiltInRegistries.ENTITY_TYPE.byId(packet.throwerEntityId);
+        var type = BuiltInRegistries.ENTITY_TYPE.get(packet.throwerEntityId).map(net.minecraft.core.Holder::value).orElse(null);
         if (packet.type != CATEGORY || packet.position_set_using_unscaled_integers || type == null
                 || type.implementation() == null || EntityLivingBase.class.isAssignableFrom(type.implementation())
                 || EntityBindings.factory(type.implementation()) != type) {

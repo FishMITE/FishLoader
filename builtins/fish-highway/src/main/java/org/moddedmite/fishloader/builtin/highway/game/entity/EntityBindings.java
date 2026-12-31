@@ -59,7 +59,7 @@ public final class EntityBindings {
         }
         // Start after the last R196 type, skipping both registry-only entries and legacy slots.
         for (int id = 541; id <= Short.MAX_VALUE; id++) {
-            if (!EntitySlots.reserved(id) && ENTITY_TYPE.byId(id) == null && EntityList.getClassFromID(id) == null) return id;
+            if (!EntitySlots.reserved(id) && ENTITY_TYPE.get(id).isEmpty() && EntityList.getClassFromID(id) == null) return id;
         }
         throw new IllegalStateException("No free MITE entity type ID");
     }

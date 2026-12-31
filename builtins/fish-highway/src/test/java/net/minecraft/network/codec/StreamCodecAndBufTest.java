@@ -384,6 +384,10 @@ class StreamCodecAndBufTest {
 
         var gpos = new GlobalPos(Identifier.parse("minecraft:overworld"), pos);
         assertEquals(gpos, roundTrip(GlobalPos.STREAM_CODEC, gpos));
+        var gposJson = GlobalPos.CODEC.encodeStart(com.mojang.serialization.JsonOps.INSTANCE, gpos).getOrThrow().getAsJsonObject();
+        assertTrue(gposJson.get("pos").isJsonArray());
+        assertEquals(3, gposJson.getAsJsonArray("pos").size());
+        assertEquals(gpos, GlobalPos.CODEC.parse(com.mojang.serialization.JsonOps.INSTANCE, gposJson).getOrThrow());
 
         for (Direction dir : Direction.values()) {
             assertEquals(dir, roundTrip(Direction.STREAM_CODEC, dir));

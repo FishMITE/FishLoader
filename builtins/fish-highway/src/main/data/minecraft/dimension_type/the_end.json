@@ -1,0 +1,47 @@
+{
+  "min_y": 0,
+  "height": 256,
+  "logical_height": 256,
+  "has_skylight": true,
+  "has_ceiling": false,
+  "coordinate_scale": 1.0,
+  "ambient_light": 0.25,
+  "skybox": "end",
+  "has_fixed_time": true,
+  "timelines": "#minecraft:in_end",
+  "default_clock": "minecraft:the_end",
+  "attributes": {
+    "minecraft:visual/fog_color": "#181318",
+    "minecraft:visual/sky_light_color": "#ac60cd",
+    "minecraft:visual/sky_color": "#000000",
+    "minecraft:visual/sky_light_factor": 0.0,
+    "minecraft:visual/ambient_light_color": "#3f473f",
+    "minecraft:audio/background_music": {
+      "default": {
+        "sound": "minecraft:music.end",
+        "min_delay": 6000,
+        "max_delay": 24000,
+        "replace_current_music": true
+      }
+    },
+    "minecraft:audio/ambient_sounds": {
+      "mood": {
+        "sound": "minecraft:ambient.cave",
+        "tick_delay": 6000,
+        "block_search_extent": 8,
+        "offset": 2.0
+      }
+    },
+    "minecraft:gameplay/bed_rule": {
+      "can_sleep": "never",
+      "can_set_spawn": "never",
+      "destroy_on_use": true
+    },
+    "minecraft:gameplay/straw_bed_rule": {
+      "can_sleep": "never",
+      "can_set_spawn": "never",
+      "destroy_on_use": true
+    },
+    "minecraft:gameplay/respawn_anchor_works": false
+  }
+}

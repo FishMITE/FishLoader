@@ -32,6 +32,7 @@ import net.minecraft.core.*;
 import net.minecraft.core.BlockPos;
 import net.neoforged.neoforge.common.world.BiomeGenerationSettingsBuilder;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.neoforged.neoforge.registries.RegistryBuilder;
 import net.neoforged.neoforge.registries.datamaps.DataMapType;
 import org.moddedmite.fishloader.builtin.highway.api.DataMapLayers;
@@ -496,17 +497,18 @@ public final class WorldgenPacks<S> {
                     if (relative.getNameCount() < 3 || !relative.toString().endsWith(".json")) continue;
                     if (relative.getName(1).toString().equals("tags")) {
                         String name = relative.subpath(1, relative.getNameCount()).toString().replace('\\', '/');
-                        if (TYPES.stream().anyMatch(type -> name.startsWith("tags/" + type.key().identifier().getPath() + "/"))) {
+                        if (TYPES.stream().anyMatch(type -> name.startsWith(Registries.tagsDirPath(type.key()) + "/"))) {
                             var id = Identifier.fromNamespaceAndPath(relative.getName(0).toString(), name);
                             tags.computeIfAbsent(id, ignored -> new ArrayList<>()).add(Files.readString(file));
                         }
                         continue;
                     }
-                    int start = relative.getName(1).toString().equals("worldgen") ? 3 : 2;
-                    if (relative.getNameCount() <= start) continue;
-                    String dir = relative.subpath(1,start).toString().replace('\\','/');
-                    for (var type : TYPES) if (type.key().identifier().getPath().equals(dir)) {
-                        String name = relative.subpath(start,relative.getNameCount()).toString().replace('\\','/');
+                    String pathInNamespace = relative.subpath(1, relative.getNameCount()).toString().replace('\\', '/');
+                    for (var type : TYPES) {
+                        String dir = Registries.elementsDirPath(type.key());
+                        String prefix = dir + "/";
+                        if (!pathInNamespace.startsWith(prefix)) continue;
+                        String name = pathInNamespace.substring(prefix.length());
                         var id = Identifier.parse(relative.getName(0)+":"+name.substring(0,name.length()-5));
                         // Decide eligibility before recording history or replacing a lower-priority JSON/NBT entry.
                         JsonElement body;
@@ -1135,7 +1137,9 @@ public final class WorldgenPacks<S> {
                     var json = entry.getValue().body();
                     if (type == DIMENSION_TYPE) checkKeys(json.getAsJsonObject(),"min_y","height","logical_height",
                             "has_skylight","has_ceiling","coordinate_scale","ambient_light","skybox","attributes",
-                            "has_fixed_time","timelines","default_clock");
+                            "has_fixed_time","timelines","default_clock",
+                            "infiniburn","monster_spawn_light_level","monster_spawn_block_light_limit",
+                            "cardinal_light","has_ender_dragon_fight");
                     if (type == LEVEL_STEM) {
                         var stem = json.getAsJsonObject();
                         checkKeys(stem,"type","generator","structure_sets","fish:seed_override");

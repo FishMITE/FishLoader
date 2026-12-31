@@ -117,7 +117,8 @@ public final class WorldgenRegistries {
     public record SetDefinition(List<Weighted> structures, StructurePlacementData placement) {
         public SetDefinition { structures = List.copyOf(structures); }
     }
-    public static final Type<FishTemplateData> TEMPLATE = new Type<>("fish_template",FishTemplateData.CODEC);
+    public static final Type<FishTemplateData> TEMPLATE = new Type<>(
+            ResourceKey.createRegistryKey(Identifier.fromNamespaceAndPath("fish", "worldgen/template")), FishTemplateData.CODEC);
     private static final Codec<Pool> LEGACY_POOL = RecordCodecBuilder.create(i -> i.group(
             Identifier.CODEC.listOf().fieldOf("templates").forGetter(Pool::templates),
             Identifier.CODEC.optionalFieldOf("fallback").forGetter(Pool::fallback)).apply(i,Pool::new));
@@ -205,7 +206,7 @@ public final class WorldgenRegistries {
             WEIGHTED.listOf().fieldOf("structures").forGetter(SetDefinition::structures),
             StructurePlacementData.CODEC.fieldOf("placement").forGetter(SetDefinition::placement)).apply(i,SetDefinition::new)));
     public static final Type<DimensionType> DIMENSION_TYPE = new Type<>(
-            ResourceKey.createRegistryKey(Identifier.parse("minecraft:dimension_type")),DimensionType.DIRECT_CODEC);
+            net.minecraft.core.registries.Registries.DIMENSION_TYPE,DimensionType.DIRECT_CODEC);
     public static final Type<LevelStem> LEVEL_STEM = new Type<>(
             ResourceKey.createRegistryKey(Identifier.parse("minecraft:dimension")),LevelStem.CODEC);
     public static final List<Type<?>> TYPES = List.of(NOISE,DENSITY,PARAMETERS,BLOCK_STATE_PROVIDER,FEATURE,PLACED,CARVER,BIOME,MATERIAL_RULE,MATERIAL_CONDITION,SETTINGS,TEMPLATE,POOL,PROCESSORS,STRUCTURE,SET,DIMENSION_TYPE,LEVEL_STEM);

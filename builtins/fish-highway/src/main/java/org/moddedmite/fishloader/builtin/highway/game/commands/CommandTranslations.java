@@ -34,6 +34,13 @@ public final class CommandTranslations implements LanguageReloadListener {
         translations.put("commands.summon.success", zh ? "已召唤新的 %s" : "Summoned new %s");
         translations.put("commands.time.no_world", zh ? "没有可用的世界" : "No world available");
         translations.put("commands.time.query", zh ? "当前时间为 %s" : "The time is %s");
+        translations.put("commands.time.set.clock", zh ? "已将时钟 %s 设置为 %s" : "Set %s clock to %s");
+        translations.put("commands.time.added.clock", zh ? "已增加 %s 刻至时钟 %s" : "Added %s ticks to %s");
+        translations.put("commands.time.paused", zh ? "已暂停时钟 %s" : "Paused %s clock");
+        translations.put("commands.time.resumed", zh ? "已恢复时钟 %s" : "Resumed %s clock");
+        translations.put("commands.time.rate", zh ? "已将时钟 %s 的速率设置为 %s" : "Set %s clock rate to %s");
+        translations.put("commands.time.unknown_clock", zh ? "未知时钟“%s”" : "Unknown clock '%s'");
+        translations.put("commands.time.unknown_marker", zh ? "未知时间标记“%s”（时钟“%s”）" : "Unknown time marker '%s' for clock '%s'");
         translations.put("commands.kill.success.single", zh ? "已杀死 %s" : "Killed %s");
         translations.put("commands.kill.success.multiple", zh ? "已杀死 %s 个实体" : "Killed %s entities");
         translations.put("commands.effect.give.failed",

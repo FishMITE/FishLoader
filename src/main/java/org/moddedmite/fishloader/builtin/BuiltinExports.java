@@ -234,6 +234,7 @@ public record BuiltinExports(String module, boolean parent) {
                 "net.minecraft.commands.suggestions.SummonableEntities",
                 "net.minecraft.commands.suggestions.PostEffects",
                 "net.minecraft.commands.suggestions.SuggestLiteralString",
+                "net.minecraft.commands.suggestions.ClockTimeMarkerSuggestions",
                 "net.minecraft.commands.suggestions.SuggestionProviders",
                 "net.minecraft.commands.suggestions.SerializableSuggestionTypes",
                 "net.minecraft.nbt.TagParser",

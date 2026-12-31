@@ -23,7 +23,6 @@ import net.minecraft.WorldServer;
 import net.minecraft.Vec3;
 import net.minecraft.world.attribute.EnvironmentAttribute;
 import net.minecraft.world.attribute.EnvironmentAttributeSystem;
-import org.moddedmite.fishloader.builtin.highway.game.entity.ai.LegacySchedule;
 import net.minecraft.world.entity.ai.behavior.Behavior;
 import net.minecraft.world.entity.ai.behavior.BehaviorControl;
 import net.minecraft.world.entity.ai.memory.ExpirableValue;
@@ -34,7 +33,6 @@ import net.minecraft.world.entity.ai.memory.MemoryStatus;
 import net.minecraft.world.entity.ai.sensing.Sensor;
 import net.minecraft.world.entity.ai.sensing.SensorType;
 import net.minecraft.world.entity.schedule.Activity;
-import net.minecraft.world.entity.schedule.Schedule;
 
 public class Brain<E extends EntityLivingBase> {
     public static Brain<?> of(EntityLivingBase body) {
@@ -328,34 +326,13 @@ public class Brain<E extends EntityLivingBase> {
         }
     }
 
-    private LegacySchedule legacy;
     private EnvironmentAttribute<Activity> schedule;
     private EnvironmentAttributeSystem lastEnvironment;
     private long lastScheduleUpdate;
 
-    @Deprecated
-    public void setSchedule(Schedule schedule) {
-        if (legacy == null || legacy.schedule() != schedule) legacy = new LegacySchedule(schedule);
-        this.schedule = null;
-        lastEnvironment = null;
-    }
-
-    @Deprecated
-    public void updateActivityFromSchedule(WorldServer world) {
-        updateActivityFromSchedule(world.getTimeOfDay(), world.getTotalWorldTime());
-    }
-
-    @Deprecated
-    public void updateActivityFromSchedule(long dayTime, long gameTime) {
-        if (schedule != null) throw new IllegalStateException("Environment schedules require a position");
-        if (legacy == null) legacy = new LegacySchedule(null);
-        legacy.sample(dayTime, gameTime).ifPresent(this::setActiveActivityIfPossible);
-    }
-
     public void setEnvironmentSchedule(EnvironmentAttribute<Activity> schedule) {
         if (this.schedule != schedule) lastEnvironment = null;
         this.schedule = schedule;
-        legacy = null;
     }
 
     public void updateActivityFromSchedule(EnvironmentAttributeSystem environment, long gameTime, Vec3 position) {

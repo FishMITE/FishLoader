@@ -7,7 +7,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.*;
 import net.minecraft.resources.Identifier;
 
-/** Strongly-typed bidirectional Codec data model for {@code worldgen/fish_template}. */
+/** Strongly-typed bidirectional Codec data model for {@code fish/worldgen/template}. */
 public record FishTemplateData(List<BlockEntry> blocks, List<ConnectorEntry> connectors) {
     public record BlockEntry(int x, int y, int z, BlockStateData state) {
         public BlockEntry { Objects.requireNonNull(state, "state"); }

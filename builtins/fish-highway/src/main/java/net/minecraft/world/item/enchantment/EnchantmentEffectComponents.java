@@ -69,15 +69,14 @@ public final class EnchantmentEffectComponents {
 
     public static void bootstrap() {
         var effects = BuiltInRegistries.ENCHANTMENT_EFFECT_COMPONENT_TYPE;
-        Registry.register(effects, "fish:damage", DAMAGE);
+        Registry.register(effects, "minecraft:damage", DAMAGE);
         Registry.register(effects, "fish:incoming_damage", INCOMING_DAMAGE);
-        Registry.register(effects, "fish:post_attack", POST_ATTACK);
+        Registry.register(effects, "minecraft:post_attack", POST_ATTACK);
         Registry.register(effects, "fish:post_hurt", POST_HURT);
-        Registry.register(effects, "fish:tick", TICK);
-        Registry.register(effects, "fish:location_changed", LOCATION_CHANGED);
+        Registry.register(effects, "minecraft:tick", TICK);
+        Registry.register(effects, "minecraft:location_changed", LOCATION_CHANGED);
         var levels = BuiltInRegistries.ENCHANTMENT_LEVEL_BASED_VALUE_TYPE;
-        Registry.register(levels, "fish:constant", LevelBasedValue.Constant.TYPE);
-        Registry.register(levels, "fish:linear", LevelBasedValue.Linear.TYPE);
-        Registry.register(levels, "fish:lookup", LevelBasedValue.Lookup.TYPE);
+        Registry.register(levels, "minecraft:linear", LevelBasedValue.Linear.TYPE);
+        Registry.register(levels, "minecraft:lookup", LevelBasedValue.Lookup.TYPE);
     }
 }

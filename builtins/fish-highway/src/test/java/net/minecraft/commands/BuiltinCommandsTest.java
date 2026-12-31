@@ -25,14 +25,57 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class BuiltinCommandsTest {
     private static SuggestionContext suggestionContext(PermissionLevel level) {
+        return suggestionContext(level, HolderLookup.Provider.EMPTY);
+    }
+
+    private static SuggestionContext suggestionContext(PermissionLevel level, HolderLookup.Provider registries) {
         return new SuggestionContext() {
             @Override public Collection<String> onlinePlayerNames() { return List.of("Steve", "Alex"); }
             @Override @Nullable public MinecraftServer server() { return null; }
             @Override @Nullable public World level() { return null; }
             @Override @Nullable public Entity entity() { return null; }
-            @Override public HolderLookup.Provider registries() { return HolderLookup.Provider.EMPTY; }
+            @Override public HolderLookup.Provider registries() { return registries; }
             @Override public PermissionSet permissions() { return PermissionSet.of(level); }
         };
+    }
+
+    private static HolderLookup.Provider timeRegistries() {
+        var clocks = new net.minecraft.core.MappedRegistry<>(net.minecraft.core.registries.Registries.WORLD_CLOCK);
+        var overworld = clocks.register(
+                net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.WORLD_CLOCK,
+                        net.minecraft.resources.Identifier.withDefaultNamespace("overworld")),
+                new net.minecraft.world.clock.WorldClock(),
+                net.minecraft.core.RegistrationInfo.BUILT_IN);
+        var customClock = clocks.register(
+                net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.WORLD_CLOCK,
+                        net.minecraft.resources.Identifier.parse("demo:clock")),
+                new net.minecraft.world.clock.WorldClock(),
+                net.minecraft.core.RegistrationInfo.BUILT_IN);
+        clocks.freeze();
+        var timelines = new net.minecraft.core.MappedRegistry<>(net.minecraft.core.registries.Registries.TIMELINE);
+        timelines.register(
+                net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.TIMELINE,
+                        net.minecraft.resources.Identifier.withDefaultNamespace("day")),
+                net.minecraft.world.timeline.Timeline.builder(overworld)
+                        .setPeriodTicks(24000)
+                        .addTimeMarker(net.minecraft.world.clock.ClockTimeMarkers.DAY, 1000, true)
+                        .addTimeMarker(net.minecraft.world.clock.ClockTimeMarkers.NOON, 6000, true)
+                        .addTimeMarker(net.minecraft.world.clock.ClockTimeMarkers.NIGHT, 13000, true)
+                        .addTimeMarker(net.minecraft.world.clock.ClockTimeMarkers.MIDNIGHT, 18000, true)
+                        .build(),
+                net.minecraft.core.RegistrationInfo.BUILT_IN);
+        timelines.register(
+                net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.TIMELINE,
+                        net.minecraft.resources.Identifier.parse("demo:cycle")),
+                net.minecraft.world.timeline.Timeline.builder(customClock)
+                        .setPeriodTicks(12000)
+                        .addTimeMarker(net.minecraft.resources.ResourceKey.create(
+                                net.minecraft.world.clock.ClockTimeMarkers.ROOT_ID,
+                                net.minecraft.resources.Identifier.parse("demo:dusk")), 9000, true)
+                        .build(),
+                net.minecraft.core.RegistrationInfo.BUILT_IN);
+        timelines.freeze();
+        return HolderLookup.Provider.create(clocks, timelines);
     }
 
     private static CommandSourceStack testSource(PermissionLevel level, List<String> messages) {
@@ -103,11 +146,32 @@ class BuiltinCommandsTest {
     @Test
     void builtinCommandsProvideModernSuggestionsAndHelpExecution() {
         Commands commands = new Commands(Commands.CommandSelection.ALL, CommandBuildContext.simple(HolderLookup.Provider.EMPTY));
-        SuggestionContext opCtx = suggestionContext(PermissionLevel.DEV);
+        SuggestionContext opCtx = suggestionContext(PermissionLevel.DEV, timeRegistries());
 
         Suggestions timeSet = commands.suggestionBox().parse("time set ", opCtx).computeSuggestions().join();
-        assertEquals(List.of("day", "midnight", "night", "noon"),
+        assertEquals(List.of("day", "demo:dusk", "midnight", "night", "noon"),
                 timeSet.getList().stream().map(Suggestion::getText).toList());
+
+        Suggestions clockSet = commands.suggestionBox().parse("time of minecraft:overworld set ", opCtx).computeSuggestions().join();
+        assertEquals(List.of("day", "midnight", "night", "noon"),
+                clockSet.getList().stream().map(Suggestion::getText).toList());
+
+        Suggestions customClockSet = commands.suggestionBox().parse("time of demo:clock set ", opCtx).computeSuggestions().join();
+        assertEquals(List.of("demo:dusk"),
+                customClockSet.getList().stream().map(Suggestion::getText).toList());
+
+        // TimeArgument supports d/s/t suffixes in /time set and /time add
+        var dispatcher = commands.getDispatcher();
+        var src = testSource(PermissionLevel.DEV, new ArrayList<>());
+        assertEquals(24000, net.minecraft.commands.arguments.TimeArgument.getTime(
+                dispatcher.parse("time set 1d", src).getContext().build("time set 1d"), "time"));
+        assertEquals(400, net.minecraft.commands.arguments.TimeArgument.getTime(
+                dispatcher.parse("time add 20s", src).getContext().build("time add 20s"), "time"));
+        assertEquals(5, net.minecraft.commands.arguments.TimeArgument.getTime(
+                dispatcher.parse("time add 5t", src).getContext().build("time add 5t"), "time"));
+        assertNotNull(dispatcher.getRoot().getChild("time").getChild("of").getChild("clock").getChild("pause"));
+        assertNotNull(dispatcher.getRoot().getChild("time").getChild("of").getChild("clock").getChild("resume"));
+        assertNotNull(dispatcher.getRoot().getChild("time").getChild("of").getChild("clock").getChild("rate"));
 
         Suggestions gm = commands.suggestionBox().parse("gamemode ", opCtx).computeSuggestions().join();
         assertEquals(List.of("adventure", "creative", "survival"),
@@ -135,7 +199,7 @@ class BuiltinCommandsTest {
 
         List<String> timeHelpOut = new ArrayList<>();
         OptionalInt timeHelp = commands.tryPerformPrefixedCommand(testSource(PermissionLevel.DEV, timeHelpOut), "/help time");
-        assertEquals(OptionalInt.of(3), timeHelp);
+        assertEquals(OptionalInt.of(7), timeHelp);
         assertTrue(timeHelpOut.stream().anyMatch(s -> s.contains("/time set")));
 
         // /? routes through Brigadier for both bare and subcommand queries
@@ -146,12 +210,12 @@ class BuiltinCommandsTest {
 
         List<String> aliasTimeHelpOut = new ArrayList<>();
         OptionalInt aliasTimeHelp = commands.tryPerformPrefixedCommand(testSource(PermissionLevel.DEV, aliasTimeHelpOut), "/? time");
-        assertEquals(OptionalInt.of(3), aliasTimeHelp);
+        assertEquals(OptionalInt.of(7), aliasTimeHelp);
         assertTrue(aliasTimeHelpOut.stream().anyMatch(s -> s.contains("/time set")));
 
         // ConsoleCommandCompleter works with and without leading slash
         List<String> consoleWithoutSlash = ConsoleCommandCompleter.complete(commands.suggestionBox(), opCtx, "time ");
-        assertEquals(List.of("add", "query", "set"), consoleWithoutSlash);
+        assertEquals(List.of("add", "of", "pause", "query", "rate", "resume", "set"), consoleWithoutSlash);
 
         List<String> consoleWithSlash = ConsoleCommandCompleter.complete(commands.suggestionBox(), opCtx, "/gamemode c");
         assertEquals(List.of("creative"), consoleWithSlash);

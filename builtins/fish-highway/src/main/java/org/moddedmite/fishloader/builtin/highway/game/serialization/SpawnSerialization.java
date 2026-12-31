@@ -16,7 +16,7 @@ public final class SpawnSerialization {
     private SpawnSerialization() {}
 
     private static EntityType<?> bound(int slot) {
-        var type = ENTITY_TYPE.byId(slot);
+        var type = ENTITY_TYPE.get(slot).map(net.minecraft.core.Holder::value).orElse(null);
         Class<?> clazz = EntityList.getClassFromID(slot);
         if (slot <= 0 || slot > Short.MAX_VALUE || type == null || clazz == null
                 || EntityList.getEntityID(clazz) != slot

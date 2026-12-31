@@ -189,6 +189,42 @@ public final class CraftingPacks {
         Registry.register(INGREDIENT_TYPES, "neoforge:intersection", IntersectionIngredient.TYPE);
     }
 
+    private static JsonObject stripRecipeMetadata(String type, JsonObject json) {
+        var copy = new JsonObject();
+        json.entrySet().forEach(entry -> copy.add(entry.getKey(), entry.getValue()));
+        if ("minecraft:smelting".equals(type)) {
+            if (copy.has("experience")) {
+                var value = copy.remove("experience");
+                if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber())
+                    throw new IllegalArgumentException("Expected numeric experience");
+            }
+            if (copy.has("cookingtime")) {
+                var value = copy.remove("cookingtime");
+                if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()
+                        || value.getAsBigDecimal().intValueExact() <= 0)
+                    throw new IllegalArgumentException("Expected positive integer cookingtime");
+            }
+            stripStringField(copy, "group");
+            stripStringField(copy, "category");
+        } else if ("minecraft:crafting_shaped".equals(type) || "minecraft:crafting_shapeless".equals(type)) {
+            stripStringField(copy, "group");
+            stripStringField(copy, "category");
+            if (copy.has("show_notification")) {
+                var value = copy.remove("show_notification");
+                if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean())
+                    throw new IllegalArgumentException("Expected boolean show_notification");
+            }
+        }
+        return copy;
+    }
+
+    private static void stripStringField(JsonObject json, String field) {
+        if (!json.has(field)) return;
+        var value = json.remove(field);
+        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString())
+            throw new IllegalArgumentException("Expected string " + field);
+    }
+
     private static boolean deferred(JsonObject json) {
         return json.has("type") && !"fish:remove".equals(json.get("type").getAsString()) && json.get("type").isJsonPrimitive()
                 && !NATIVE.contains(json.get("type").getAsString());
@@ -269,13 +305,11 @@ public final class CraftingPacks {
             }
             details.put(id.toString(), origin + " native " + type +
                     (type.equals("minecraft:smelting") ? " minecraft:smelting" : " minecraft:crafting"));
-            for (String field : List.of("experience", "cookingtime", "cooking_time")) {
-                if (json.has(field)) throw new IllegalArgumentException("R196 does not support " + field);
-            }
-            var value = Recipe.DIRECT_CODEC.parse(ops, json).getOrThrow();
+            var stripped = stripRecipeMetadata(type, json);
+            var value = Recipe.DIRECT_CODEC.parse(ops, stripped).getOrThrow();
             entries.put(id, value);
             var canonical = Recipe.DIRECT_CODEC.encodeStart(ops, value).getOrThrow();
-            if (!canonical.equals(json)) throw new IllegalArgumentException("Unsupported fields or noncanonical recipe");
+            if (!canonical.equals(stripped)) throw new IllegalArgumentException("Unsupported fields or noncanonical recipe");
             recipes.put(id, origin);
         });
         // Factories resolve tags against this generation. Explicit pack entries take precedence.

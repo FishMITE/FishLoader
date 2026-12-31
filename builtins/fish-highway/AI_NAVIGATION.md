@@ -102,7 +102,7 @@ protected void registerGoals() {
 
 ## AI6 POI
 
-通过 `DeferredRegister.create(Registries.POINT_OF_INTEREST_TYPE, modId)` 注册 `PoiType(matchingStates, maxTickets, validRange)`。匹配精确的 BlockState，同一状态不能重复注册。仅提供 `PoiTypeIds` 键，Mod 自行注册所需站点。床传感器和最近住处行为查找 `minecraft:home`，未引入原版现代村民内容。
+通过 `DeferredRegister.create(Registries.POINT_OF_INTEREST_TYPE, modId)` 注册 `PoiType(matchingStates, maxTickets, validRange)`。匹配精确的 BlockState，同一状态不能重复注册。`PoiTypes` 提供全部站点键并内置注册 `HOME`（床头 `meta 8..15`）和 `NETHER_PORTAL`（传送门 `meta 0..15`），内置 `data/minecraft/tags/point_of_interest_type/village.json` 包含 `minecraft:home`。床传感器和最近住处行为查找 `PoiTypes.HOME`，未引入原版现代村民内容。
 
 `AcquirePoi` 按距离筛选 48 格内有空位的候选点，每批最多 5 个，使用多目标寻路并对失败点退避。取得票据后写入 GlobalPos 记忆。可选事件使用 R196 的 `EnumEntityState`。`SetWalkTargetFromBlockMemory` 产生行走请求，`ValidateNearbyPoi` 在同维度 16 格内检查站点是否仍匹配。没有移植村民专用的床占用判定。
 

@@ -17,6 +17,5 @@ public final class NeoForgeDataMaps {
             Identifier.parse("neoforge:fluid_temperatures"), Registries.FLUID, FluidTemperature.CODEC)
             .synced(FluidTemperature.KELVIN_CODEC, false).clientDefaults(FluidTemperature::buildClientDefaults).build();
     public static final DataMapType<EntityType<?>, MonsterRoomMob> MONSTER_ROOM_MOBS = DataMapType.builder(
-            Identifier.parse("neoforge:monster_room_mobs"), Registries.ENTITY_TYPE, MonsterRoomMob.CODEC)
-            .synced(MonsterRoomMob.WEIGHT_CODEC, false).build();
+            Identifier.parse("neoforge:monster_room_mobs"), Registries.ENTITY_TYPE, MonsterRoomMob.CODEC).build();
 }

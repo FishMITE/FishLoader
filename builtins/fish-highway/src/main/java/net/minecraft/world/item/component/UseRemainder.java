@@ -18,7 +18,7 @@ import static net.minecraft.core.registries.BuiltInRegistries.ITEM;
 public record UseRemainder(Identifier id, int count, int subtype, DataComponentPatch components) {
     public static final Codec<UseRemainder> CODEC = RecordCodecBuilder.create(i -> i.group(
             Identifier.CODEC.fieldOf("id").forGetter(UseRemainder::id),
-            Codec.intRange(1, 127).optionalFieldOf("count", 1).forGetter(UseRemainder::count),
+            Codec.intRange(1, 99).optionalFieldOf("count", 1).forGetter(UseRemainder::count),
             Codec.either(Codec.intRange(0, 32767), Identifier.CODEC)
                     .optionalFieldOf("subtype", Either.left(0)).forGetter(UseRemainder::savedSubtype),
             IngredientComponents.CODEC.optionalFieldOf("components", DataComponentPatch.EMPTY).forGetter(UseRemainder::persistentComponents)
@@ -72,7 +72,7 @@ public record UseRemainder(Identifier id, int count, int subtype, DataComponentP
 
     public UseRemainder {
         ItemStackSerialization.validateHeader(subtype, components);
-        if (count < 1 || count > 127)
+        if (count < 1 || count > 99)
             throw new IllegalArgumentException("Invalid use remainder");
     }
     public UseRemainder(Identifier id) { this(id, 1, 0, DataComponentPatch.EMPTY); }

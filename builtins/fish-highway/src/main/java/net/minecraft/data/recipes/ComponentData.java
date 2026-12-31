@@ -83,13 +83,13 @@ public final class ComponentData {
     }
 
     public JsonObject fluidIngredient(PredicateTargets fluids, DataComponentMatchers matchers, boolean strict) {
-        return ingredientFields("fluids", fluids, matchers, strict);
+        return ingredientFields("neoforge:fluid_ingredient_type", "fluids", fluids, matchers, strict);
     }
 
-    private JsonObject ingredientFields(String key, PredicateTargets targets, DataComponentMatchers matchers, boolean strict) {
+    private JsonObject ingredientFields(String dispatchKey, String key, PredicateTargets targets, DataComponentMatchers matchers, boolean strict) {
         if (targets.isEmpty()) throw new IllegalArgumentException("Expected ids or a tag for " + key);
         var object = fields(matchers, true);
-        object.addProperty("neoforge:ingredient_type", "neoforge:components");
+        object.addProperty(dispatchKey, "neoforge:components");
         object.add(key, PredicateTargets.CODEC.encodeStart(ops, targets).getOrThrow());
         if (strict) object.addProperty("strict", true);
         return object;

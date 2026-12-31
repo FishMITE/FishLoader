@@ -1,7 +1,6 @@
 package org.moddedmite.fishloader.builtin.highway.game.mixin;
 
 import net.minecraft.*;
-import net.minecraft.world.attribute.BedRule;
 import org.moddedmite.fishloader.builtin.highway.game.reload.TimelineReload;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.*;
@@ -33,8 +32,7 @@ abstract class EnvironmentSleep {
     private boolean highway$sleep(WorldProvider provider, int x, int y, int z) {
         var world = ((ServerPlayer)(Object)this).worldObj;
         var rule = ((TimelineReload.Access)world).highway$timelines().overrideAt(BED_RULE,x,y,z,null);
-        // R196 allows getting into bed during the day. Keep that for the native default.
-        if (rule == null || world.isOverworld() && rule == BedRule.CAN_SLEEP_WHEN_DARK) return provider.isSurfaceWorld();
+        if (rule == null) return provider.isSurfaceWorld();
         return !rule.destroyOnUse() && rule.canSleep(world);
     }
 }
