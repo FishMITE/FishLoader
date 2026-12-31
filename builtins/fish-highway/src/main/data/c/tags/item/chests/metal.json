@@ -1,0 +1,11 @@
+{
+  "values": [
+    "mite:copper_chest",
+    "mite:silver_chest",
+    "mite:gold_chest",
+    "mite:iron_chest",
+    "mite:mithril_chest",
+    "mite:adamantium_chest",
+    "mite:ancient_metal_chest"
+  ]
+}

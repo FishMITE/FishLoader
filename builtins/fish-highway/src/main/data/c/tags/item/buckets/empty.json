@@ -1,0 +1,11 @@
+{
+  "values": [
+    "minecraft:bucket",
+    "mite:copper_bucket",
+    "mite:silver_bucket",
+    "mite:gold_bucket",
+    "mite:mithril_bucket",
+    "mite:adamantium_bucket",
+    "mite:ancient_metal_bucket"
+  ]
+}

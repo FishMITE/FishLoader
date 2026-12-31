@@ -1,0 +1,21 @@
+{
+  "values": [
+    "minecraft:leather_leggings",
+    "minecraft:chainmail_leggings",
+    "minecraft:iron_leggings",
+    "minecraft:golden_leggings",
+    "mite:copper_leggings",
+    "mite:silver_leggings",
+    "mite:mithril_leggings",
+    "mite:adamantium_leggings",
+    "mite:rusted_iron_leggings",
+    "mite:ancient_metal_leggings",
+    "mite:copper_chainmail_leggings",
+    "mite:silver_chainmail_leggings",
+    "mite:gold_chainmail_leggings",
+    "mite:mithril_chainmail_leggings",
+    "mite:adamantium_chainmail_leggings",
+    "mite:rusted_iron_chainmail_leggings",
+    "mite:ancient_metal_chainmail_leggings"
+  ]
+}

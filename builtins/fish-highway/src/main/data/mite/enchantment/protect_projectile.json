@@ -2,29 +2,8 @@
   "description": {
     "translate": "enchantment.protect.projectile"
   },
-  "supported_items": [
-    "minecraft:iron_chestplate",
-    "minecraft:iron_leggings",
-    "minecraft:golden_chestplate",
-    "minecraft:golden_leggings",
-    "mite:copper_chestplate",
-    "mite:silver_chestplate",
-    "mite:mithril_chestplate",
-    "mite:adamantium_chestplate",
-    "mite:rusted_iron_chestplate",
-    "mite:copper_leggings",
-    "mite:silver_leggings",
-    "mite:mithril_leggings",
-    "mite:adamantium_leggings",
-    "mite:rusted_iron_leggings",
-    "mite:ancient_metal_chestplate",
-    "mite:ancient_metal_leggings"
-  ],
-  "exclusive_set": [
-    "mite:protect_all",
-    "mite:protect_fire",
-    "mite:protect_explosion"
-  ],
+  "supported_items": "#mite:enchantable/plate_torso",
+  "exclusive_set": "#mite:exclusive_set/armor",
   "weight": 25,
   "max_level": 4,
   "min_cost": {

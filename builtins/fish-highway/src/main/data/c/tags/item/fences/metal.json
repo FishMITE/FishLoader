@@ -1,0 +1,10 @@
+{
+  "values": [
+    "mite:copper_fence",
+    "mite:silver_fence",
+    "mite:gold_fence",
+    "mite:mithril_fence",
+    "mite:adamantium_fence",
+    "mite:ancient_metal_fence"
+  ]
+}

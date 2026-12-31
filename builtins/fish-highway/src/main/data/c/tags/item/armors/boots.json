@@ -1,0 +1,21 @@
+{
+  "values": [
+    "minecraft:leather_boots",
+    "minecraft:chainmail_boots",
+    "minecraft:iron_boots",
+    "minecraft:golden_boots",
+    "mite:copper_boots",
+    "mite:silver_boots",
+    "mite:mithril_boots",
+    "mite:adamantium_boots",
+    "mite:rusted_iron_boots",
+    "mite:ancient_metal_boots",
+    "mite:copper_chainmail_boots",
+    "mite:silver_chainmail_boots",
+    "mite:gold_chainmail_boots",
+    "mite:mithril_chainmail_boots",
+    "mite:adamantium_chainmail_boots",
+    "mite:rusted_iron_chainmail_boots",
+    "mite:ancient_metal_chainmail_boots"
+  ]
+}

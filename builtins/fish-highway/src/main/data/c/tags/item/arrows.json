@@ -1,0 +1,14 @@
+{
+  "values": [
+    "mite:flint_arrow",
+    "mite:copper_arrow",
+    "mite:silver_arrow",
+    "mite:gold_arrow",
+    "mite:iron_arrow",
+    "mite:mithril_arrow",
+    "mite:adamantium_arrow",
+    "mite:rusted_iron_arrow",
+    "mite:obsidian_arrow",
+    "mite:ancient_metal_arrow"
+  ]
+}

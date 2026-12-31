@@ -2,26 +2,7 @@
   "description": {
     "translate": "enchantment.tree_felling"
   },
-  "supported_items": [
-    "minecraft:iron_axe",
-    "minecraft:golden_axe",
-    "mite:flint_axe",
-    "mite:copper_axe",
-    "mite:silver_axe",
-    "mite:mithril_axe",
-    "mite:adamantium_axe",
-    "mite:rusted_iron_axe",
-    "mite:copper_battle_axe",
-    "mite:silver_battle_axe",
-    "mite:gold_battle_axe",
-    "mite:iron_battle_axe",
-    "mite:mithril_battle_axe",
-    "mite:adamantium_battle_axe",
-    "mite:rusted_iron_battle_axe",
-    "mite:obsidian_axe",
-    "mite:ancient_metal_axe",
-    "mite:ancient_metal_battle_axe"
-  ],
+  "supported_items": "#mite:enchantable/tree_felling",
   "weight": 25,
   "max_level": 5,
   "min_cost": {

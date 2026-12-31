@@ -2,11 +2,7 @@
   "description": {
     "translate": "enchantment.arrow_recovery"
   },
-  "supported_items": [
-    "minecraft:bow",
-    "mite:mithril_bow",
-    "mite:ancient_metal_bow"
-  ],
+  "supported_items": "#minecraft:enchantable/bow",
   "weight": 25,
   "max_level": 5,
   "min_cost": {

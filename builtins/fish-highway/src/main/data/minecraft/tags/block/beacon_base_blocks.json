@@ -1,0 +1,12 @@
+{
+  "values": [
+    "minecraft:emerald_block",
+    "minecraft:diamond_block",
+    "mite:copper_block",
+    "mite:silver_block",
+    "minecraft:gold_block",
+    "minecraft:iron_block",
+    "mite:mithril_block",
+    "mite:adamantium_block"
+  ]
+}

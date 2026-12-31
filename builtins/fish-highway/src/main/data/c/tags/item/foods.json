@@ -1,0 +1,15 @@
+{
+  "values": [
+    "#c:foods/raw_meat",
+    "#c:foods/cooked_meat",
+    "#c:foods/raw_fish",
+    "#c:foods/cooked_fish",
+    "#c:foods/fruit",
+    "#c:foods/vegetable",
+    "#c:foods/bread",
+    "#c:foods/soup",
+    "#c:foods/golden",
+    "#c:foods/sweet",
+    "#c:foods/dairy"
+  ]
+}

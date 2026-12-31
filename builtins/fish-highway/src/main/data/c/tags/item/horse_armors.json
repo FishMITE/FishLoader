@@ -1,0 +1,11 @@
+{
+  "values": [
+    "minecraft:iron_horse_armor",
+    "minecraft:golden_horse_armor",
+    "mite:copper_horse_armor",
+    "mite:silver_horse_armor",
+    "mite:mithril_horse_armor",
+    "mite:adamantium_horse_armor",
+    "mite:ancient_metal_horse_armor"
+  ]
+}

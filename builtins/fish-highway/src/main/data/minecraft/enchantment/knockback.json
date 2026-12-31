@@ -2,18 +2,7 @@
   "description": {
     "translate": "enchantment.knockback"
   },
-  "supported_items": [
-    "mite:copper_war_hammer",
-    "mite:silver_war_hammer",
-    "mite:gold_war_hammer",
-    "mite:iron_war_hammer",
-    "mite:mithril_war_hammer",
-    "mite:adamantium_war_hammer",
-    "mite:rusted_iron_war_hammer",
-    "mite:wood_cudgel",
-    "mite:wood_club",
-    "mite:ancient_metal_war_hammer"
-  ],
+  "supported_items": "#minecraft:enchantable/blunt_weapon",
   "weight": 25,
   "max_level": 2,
   "min_cost": {

@@ -2,16 +2,7 @@
   "description": {
     "translate": "enchantment.disarming"
   },
-  "supported_items": [
-    "minecraft:iron_sword",
-    "minecraft:golden_sword",
-    "mite:copper_sword",
-    "mite:silver_sword",
-    "mite:mithril_sword",
-    "mite:adamantium_sword",
-    "mite:rusted_iron_sword",
-    "mite:ancient_metal_sword"
-  ],
+  "supported_items": "#mite:enchantable/disarming",
   "weight": 5,
   "max_level": 5,
   "min_cost": {

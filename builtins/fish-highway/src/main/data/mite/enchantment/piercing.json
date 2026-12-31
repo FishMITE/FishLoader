@@ -2,24 +2,7 @@
   "description": {
     "translate": "enchantment.piercing"
   },
-  "supported_items": [
-    "minecraft:iron_pickaxe",
-    "minecraft:golden_pickaxe",
-    "mite:copper_pickaxe",
-    "mite:silver_pickaxe",
-    "mite:mithril_pickaxe",
-    "mite:adamantium_pickaxe",
-    "mite:rusted_iron_pickaxe",
-    "mite:copper_battle_axe",
-    "mite:silver_battle_axe",
-    "mite:gold_battle_axe",
-    "mite:iron_battle_axe",
-    "mite:mithril_battle_axe",
-    "mite:adamantium_battle_axe",
-    "mite:rusted_iron_battle_axe",
-    "mite:ancient_metal_pickaxe",
-    "mite:ancient_metal_battle_axe"
-  ],
+  "supported_items": "#mite:enchantable/piercing",
   "weight": 5,
   "max_level": 5,
   "min_cost": {

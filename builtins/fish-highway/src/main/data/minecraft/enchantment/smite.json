@@ -2,20 +2,8 @@
   "description": {
     "translate": "enchantment.damage.undead"
   },
-  "supported_items": [
-    "mite:copper_war_hammer",
-    "mite:silver_war_hammer",
-    "mite:gold_war_hammer",
-    "mite:iron_war_hammer",
-    "mite:mithril_war_hammer",
-    "mite:adamantium_war_hammer",
-    "mite:rusted_iron_war_hammer",
-    "mite:ancient_metal_war_hammer"
-  ],
-  "exclusive_set": [
-    "minecraft:sharpness",
-    "minecraft:bane_of_arthropods"
-  ],
+  "supported_items": "#minecraft:enchantable/smite",
+  "exclusive_set": "#minecraft:exclusive_set/damage",
   "weight": 25,
   "max_level": 5,
   "min_cost": {

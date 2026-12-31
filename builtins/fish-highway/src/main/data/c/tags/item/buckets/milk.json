@@ -1,0 +1,11 @@
+{
+  "values": [
+    "minecraft:milk_bucket",
+    "mite:copper_milk_bucket",
+    "mite:silver_milk_bucket",
+    "mite:gold_milk_bucket",
+    "mite:mithril_milk_bucket",
+    "mite:adamantium_milk_bucket",
+    "mite:ancient_metal_milk_bucket"
+  ]
+}

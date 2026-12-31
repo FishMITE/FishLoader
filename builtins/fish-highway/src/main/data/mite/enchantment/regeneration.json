@@ -2,25 +2,7 @@
   "description": {
     "translate": "enchantment.regeneration"
   },
-  "supported_items": [
-    "minecraft:leather_chestplate",
-    "minecraft:chainmail_chestplate",
-    "minecraft:iron_chestplate",
-    "minecraft:golden_chestplate",
-    "mite:copper_chestplate",
-    "mite:silver_chestplate",
-    "mite:mithril_chestplate",
-    "mite:adamantium_chestplate",
-    "mite:copper_chainmail_chestplate",
-    "mite:silver_chainmail_chestplate",
-    "mite:gold_chainmail_chestplate",
-    "mite:mithril_chainmail_chestplate",
-    "mite:adamantium_chainmail_chestplate",
-    "mite:rusted_iron_chestplate",
-    "mite:rusted_iron_chainmail_chestplate",
-    "mite:ancient_metal_chestplate",
-    "mite:ancient_metal_chainmail_chestplate"
-  ],
+  "supported_items": "#minecraft:enchantable/chest_armor",
   "weight": 5,
   "max_level": 5,
   "min_cost": {

@@ -1,0 +1,11 @@
+{
+  "values": [
+    "minecraft:lava_bucket",
+    "mite:copper_lava_bucket",
+    "mite:silver_lava_bucket",
+    "mite:gold_lava_bucket",
+    "mite:mithril_lava_bucket",
+    "mite:adamantium_lava_bucket",
+    "mite:ancient_metal_lava_bucket"
+  ]
+}

@@ -2,11 +2,7 @@
   "description": {
     "translate": "enchantment.arrowDamage"
   },
-  "supported_items": [
-    "minecraft:bow",
-    "mite:mithril_bow",
-    "mite:ancient_metal_bow"
-  ],
+  "supported_items": "#minecraft:enchantable/bow",
   "weight": 100,
   "max_level": 5,
   "min_cost": {

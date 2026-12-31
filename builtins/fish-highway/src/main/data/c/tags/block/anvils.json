@@ -1,0 +1,11 @@
+{
+  "values": [
+    "minecraft:anvil",
+    "mite:copper_anvil",
+    "mite:silver_anvil",
+    "mite:gold_anvil",
+    "mite:mithril_anvil",
+    "mite:adamantium_anvil",
+    "mite:ancient_metal_anvil"
+  ]
+}

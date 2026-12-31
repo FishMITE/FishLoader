@@ -1,0 +1,10 @@
+{
+  "values": [
+    "#c:tools/mining_tool",
+    "#c:tools/shovels",
+    "#c:tools/axes",
+    "#c:tools/hatchets",
+    "#c:tools/battle_axes",
+    "#c:tools/hoes"
+  ]
+}

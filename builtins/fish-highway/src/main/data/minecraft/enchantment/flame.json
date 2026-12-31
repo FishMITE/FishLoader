@@ -2,11 +2,7 @@
   "description": {
     "translate": "enchantment.arrowFire"
   },
-  "supported_items": [
-    "minecraft:bow",
-    "mite:mithril_bow",
-    "mite:ancient_metal_bow"
-  ],
+  "supported_items": "#minecraft:enchantable/bow",
   "weight": 5,
   "max_level": 1,
   "min_cost": {

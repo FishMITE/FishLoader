@@ -2,17 +2,7 @@
   "description": {
     "translate": "enchantment.fishing_fortune"
   },
-  "supported_items": [
-    "minecraft:fishing_rod",
-    "mite:copper_fishing_rod",
-    "mite:silver_fishing_rod",
-    "mite:gold_fishing_rod",
-    "mite:mithril_fishing_rod",
-    "mite:adamantium_fishing_rod",
-    "mite:flint_fishing_rod",
-    "mite:obsidian_fishing_rod",
-    "mite:ancient_metal_fishing_rod"
-  ],
+  "supported_items": "#minecraft:enchantable/fishing",
   "weight": 100,
   "max_level": 5,
   "min_cost": {

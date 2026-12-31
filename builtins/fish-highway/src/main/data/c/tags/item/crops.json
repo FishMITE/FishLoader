@@ -1,0 +1,12 @@
+{
+  "values": [
+    "#c:crops/wheat",
+    "#c:crops/carrot",
+    "#c:crops/potato",
+    "#c:crops/onion",
+    "#c:crops/nether_wart",
+    "#c:crops/sugar_cane",
+    "#c:crops/pumpkin",
+    "#c:crops/melon"
+  ]
+}

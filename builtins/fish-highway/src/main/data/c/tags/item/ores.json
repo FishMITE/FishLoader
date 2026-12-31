@@ -1,16 +1,16 @@
 {
   "values": [
+    "#c:ores/coal",
     "#c:ores/copper",
-    "minecraft:gold_ore",
-    "minecraft:iron_ore",
-    "minecraft:coal_ore",
-    "minecraft:lapis_ore",
-    "minecraft:diamond_ore",
-    "minecraft:redstone_ore",
-    "minecraft:emerald_ore",
-    "minecraft:nether_quartz_ore",
-    "mite:silver_ore",
-    "mite:mithril_ore",
-    "mite:adamantium_ore"
+    "#c:ores/diamond",
+    "#c:ores/emerald",
+    "#c:ores/gold",
+    "#c:ores/iron",
+    "#c:ores/lapis",
+    "#c:ores/quartz",
+    "#c:ores/redstone",
+    "#c:ores/silver",
+    "#c:ores/mithril",
+    "#c:ores/adamantium"
   ]
 }

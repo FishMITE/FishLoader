@@ -1,0 +1,12 @@
+{
+  "values": [
+    "mite:copper_chain",
+    "mite:silver_chain",
+    "mite:gold_chain",
+    "mite:iron_chain",
+    "mite:mithril_chain",
+    "mite:adamantium_chain",
+    "mite:rusted_iron_chain",
+    "mite:ancient_metal_chain"
+  ]
+}

@@ -1,11 +1,11 @@
 {
   "values": [
     "#c:ingots/copper",
-    "minecraft:iron_ingot",
-    "minecraft:gold_ingot",
-    "mite:silver_ingot",
-    "mite:mithril_ingot",
-    "mite:adamantium_ingot",
-    "mite:ancient_metal_ingot"
+    "#c:ingots/iron",
+    "#c:ingots/gold",
+    "#c:ingots/silver",
+    "#c:ingots/mithril",
+    "#c:ingots/adamantium",
+    "#c:ingots/ancient_metal"
   ]
 }

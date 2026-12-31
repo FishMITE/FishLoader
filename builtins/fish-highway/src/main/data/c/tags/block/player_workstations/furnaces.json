@@ -1,0 +1,16 @@
+{
+  "values": [
+    "minecraft:furnace",
+    "minecraft:lit_furnace",
+    "mite:clay_furnace",
+    "mite:lit_clay_furnace",
+    "mite:hardened_clay_furnace",
+    "mite:lit_hardened_clay_furnace",
+    "mite:sandstone_furnace",
+    "mite:lit_sandstone_furnace",
+    "mite:obsidian_furnace",
+    "mite:lit_obsidian_furnace",
+    "mite:netherrack_furnace",
+    "mite:lit_netherrack_furnace"
+  ]
+}

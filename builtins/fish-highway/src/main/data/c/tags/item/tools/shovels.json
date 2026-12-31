@@ -1,0 +1,15 @@
+{
+  "values": [
+    "minecraft:wooden_shovel",
+    "minecraft:iron_shovel",
+    "minecraft:golden_shovel",
+    "mite:flint_shovel",
+    "mite:copper_shovel",
+    "mite:silver_shovel",
+    "mite:mithril_shovel",
+    "mite:adamantium_shovel",
+    "mite:rusted_iron_shovel",
+    "mite:obsidian_shovel",
+    "mite:ancient_metal_shovel"
+  ]
+}

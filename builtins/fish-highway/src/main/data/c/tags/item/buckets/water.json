@@ -1,0 +1,11 @@
+{
+  "values": [
+    "minecraft:water_bucket",
+    "mite:copper_water_bucket",
+    "mite:silver_water_bucket",
+    "mite:gold_water_bucket",
+    "mite:mithril_water_bucket",
+    "mite:adamantium_water_bucket",
+    "mite:ancient_metal_water_bucket"
+  ]
+}

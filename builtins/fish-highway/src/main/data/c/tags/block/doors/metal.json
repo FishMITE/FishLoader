@@ -1,0 +1,11 @@
+{
+  "values": [
+    "minecraft:iron_door",
+    "mite:copper_door",
+    "mite:silver_door",
+    "mite:gold_door",
+    "mite:mithril_door",
+    "mite:adamantium_door",
+    "mite:ancient_metal_door"
+  ]
+}

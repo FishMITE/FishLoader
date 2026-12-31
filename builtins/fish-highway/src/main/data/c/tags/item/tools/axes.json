@@ -1,0 +1,14 @@
+{
+  "values": [
+    "minecraft:iron_axe",
+    "minecraft:golden_axe",
+    "mite:flint_axe",
+    "mite:copper_axe",
+    "mite:silver_axe",
+    "mite:mithril_axe",
+    "mite:adamantium_axe",
+    "mite:rusted_iron_axe",
+    "mite:obsidian_axe",
+    "mite:ancient_metal_axe"
+  ]
+}

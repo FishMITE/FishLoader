@@ -2,32 +2,7 @@
   "description": {
     "translate": "enchantment.fertility"
   },
-  "supported_items": [
-    "minecraft:iron_hoe",
-    "minecraft:golden_hoe",
-    "mite:copper_hoe",
-    "mite:silver_hoe",
-    "mite:mithril_hoe",
-    "mite:adamantium_hoe",
-    "mite:rusted_iron_hoe",
-    "mite:copper_mattock",
-    "mite:silver_mattock",
-    "mite:gold_mattock",
-    "mite:iron_mattock",
-    "mite:mithril_mattock",
-    "mite:adamantium_mattock",
-    "mite:rusted_iron_mattock",
-    "mite:copper_scythe",
-    "mite:silver_scythe",
-    "mite:gold_scythe",
-    "mite:iron_scythe",
-    "mite:mithril_scythe",
-    "mite:adamantium_scythe",
-    "mite:rusted_iron_scythe",
-    "mite:ancient_metal_hoe",
-    "mite:ancient_metal_mattock",
-    "mite:ancient_metal_scythe"
-  ],
+  "supported_items": "#mite:enchantable/farming",
   "weight": 25,
   "max_level": 5,
   "min_cost": {

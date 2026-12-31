@@ -1,0 +1,10 @@
+{
+  "values": [
+    "#c:coins/copper",
+    "#c:coins/silver",
+    "#c:coins/gold",
+    "#c:coins/mithril",
+    "#c:coins/adamantium",
+    "#c:coins/ancient_metal"
+  ]
+}

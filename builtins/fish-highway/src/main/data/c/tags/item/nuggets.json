@@ -1,0 +1,11 @@
+{
+  "values": [
+    "#c:nuggets/copper",
+    "#c:nuggets/iron",
+    "#c:nuggets/gold",
+    "#c:nuggets/silver",
+    "#c:nuggets/mithril",
+    "#c:nuggets/adamantium",
+    "#c:nuggets/ancient_metal"
+  ]
+}
