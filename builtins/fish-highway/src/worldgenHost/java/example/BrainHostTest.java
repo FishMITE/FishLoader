@@ -111,7 +111,7 @@ final class BrainHostTest {
         }
     }
 
-    private static final class Fighter extends EntityCreature implements Brain.Owner<Fighter> {
+    private static final class Fighter extends net.minecraft.world.entity.PathfinderMob implements Brain.Owner<Fighter> {
         private static final Brain.Provider<Fighter> PROVIDER = Brain.<Fighter>provider(
                 List.of(SensorType.HURT_BY, SensorType.NEAREST_LIVING_ENTITIES), mob -> List.of(
                         ActivityData.create(Activity.CORE, 0, ImmutableList.of(new MoveToTargetSink())),
@@ -165,41 +165,52 @@ final class BrainHostTest {
         for (int x = -477; x <= -466; x++) for (int z = 661; z <= 665; z++)
             world.setBlock(x, 142, z, Block.stone.blockID, 0, 0);
         try {
-            var legacy = new Fighter(world);
-            legacy.setPosition(-475.5, 143, 663.5);
-            legacy.onGround = true;
-            var nav = legacy.getNavigator();
-            check(nav.tryMoveToXYZ(-470, 143, 663, 1), "legacy route");
+            NavigationHostTest.verify(world);
+            ModAiHostTest.verify(world);
+            var controlled = new Fighter(world);
+            controlled.setPosition(-475.5, 143, 663.5);
+            controlled.onGround = true;
+            var nav = controlled.getNavigation();
+            check(nav.moveTo(-470, 143, 663, 0, 1), "controlled route");
             var original = nav.getPath();
-            Brain.of(legacy).setMemory(WALK_TARGET, new WalkTarget(new BlockPos(-4000,143,663), 1, 0));
-            legacy.step();
-            check(nav.getPath() == original && !Brain.of(legacy).hasMemoryValue(PATH), "leave legacy path alone");
-            nav.clearPathEntity();
-            Brain.of(legacy).setMemory(WALK_TARGET, new WalkTarget(new BlockPos(-470,143,663), 1, 0));
-            legacy.step();
+            Brain.of(controlled).setMemory(WALK_TARGET, new WalkTarget(new BlockPos(-4000,143,663), 1, 0));
+            controlled.step();
+            check(nav.getPath() == original && !Brain.of(controlled).hasMemoryValue(PATH), "leave controlled path alone");
+            nav.stop();
+            Brain.of(controlled).setMemory(WALK_TARGET, new WalkTarget(new BlockPos(-470,143,663), 1, 0));
+            controlled.step();
             var owned = nav.getPath();
             check(owned != null, "owner route");
-            nav.setPath(owned, 0.8);
-            legacy.step();
-            check(nav.getPath() == owned && !Brain.of(legacy).hasMemoryValue(PATH), "same path taken over");
-            check(Brain.of(legacy).hasMemoryValue(WALK_TARGET), "preserve request after handover");
-            nav.clearPathEntity();
+            nav.moveTo(owned, 0.8);
+            controlled.step();
+            check(nav.getPath() == owned && !Brain.of(controlled).hasMemoryValue(PATH), "same path taken over");
+            check(Brain.of(controlled).hasMemoryValue(WALK_TARGET), "preserve request after handover");
+            nav.stop();
 
-            legacy.step();
-            check(Brain.of(legacy).hasMemoryValue(PATH), "resume after external release");
-            var savedLegacy = new NBTTagCompound();
-            legacy.writeEntityToNBT(savedLegacy);
-            var previousBrain = Brain.of(legacy);
-            legacy.readEntityFromNBT(savedLegacy);
-            check(Brain.of(legacy) != previousBrain && previousBrain.getRunningBehaviors().isEmpty()
-                    && nav.noPath(), "restore releases active navigation");
+            controlled.step();
+            check(Brain.of(controlled).hasMemoryValue(PATH), "resume after external release");
+            var savedControlled = new NBTTagCompound();
+            controlled.writeEntityToNBT(savedControlled);
+            var previousBrain = Brain.of(controlled);
+            controlled.readEntityFromNBT(savedControlled);
+            check(Brain.of(controlled) != previousBrain && previousBrain.getRunningBehaviors().isEmpty()
+                    && nav.isDone(), "restore releases active navigation");
+            var stalled = new Fighter(world);
+            stalled.setPosition(-475.5, 143, 663.5);
+            stalled.onGround = true;
+            Brain.of(stalled).setMemory(WALK_TARGET, new WalkTarget(new BlockPos(-470, 143, 663), 1, 0));
+            // Run AI only. No physics step advances the mob toward the next node.
+            for (int n = 0; n < 104; n++) stalled.step();
+            check(stalled.getNavigation().isStuck() && !Brain.of(stalled).hasMemoryValue(PATH)
+                    && !Brain.of(stalled).hasMemoryValue(WALK_TARGET), "stuck path releases walking request");
+
             var mob = new Fighter(world);
             mob.setPosition(-475.5, 143, 663.5);
             mob.onGround = true;
             var brain = Brain.of(mob);
             brain.setMemory(WALK_TARGET, new WalkTarget(new BlockPos(-470,143,663), 1, 0));
             mob.step();
-            check(brain.hasMemoryValue(PATH) && !mob.getNavigator().noPath(), "MITE path installed");
+            check(brain.hasMemoryValue(PATH) && mob.getNavigator().noPath() && brain.getMemory(PATH).orElseThrow() == mob.getNavigation().getPath(), "modern path installed");
             for (int n = 0; n < 60 && brain.hasMemoryValue(WALK_TARGET); n++) mob.onLivingUpdate();
             check(mob.posX > -472 && !brain.hasMemoryValue(PATH), "walk completion " + mob.posX);
 

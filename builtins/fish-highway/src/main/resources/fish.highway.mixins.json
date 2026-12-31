@@ -100,7 +100,7 @@
     "EquipmentTooltip",
     "ItemTooltipMixin",
     "LivingEquipment",
-    "MobBrain", "NavigationWrites",
+    "MobBrain",
     "ToolInteraction", "ShearTarget", "ShearTool", "RiderSelection",
     "MenuPlayer",
     "MenuLogout",

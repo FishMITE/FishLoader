@@ -27,6 +27,26 @@ public enum Direction implements net.minecraft.util.StringRepresentable, Directi
     public int getStepX() { return legacy.getNeighborX(0); }
     public int getStepY() { return legacy.getNeighborY(0); }
     public int getStepZ() { return legacy.getNeighborZ(0); }
+    public int get2DDataValue() {
+        return switch (this) {
+            case SOUTH -> 0;
+            case WEST -> 1;
+            case NORTH -> 2;
+            case EAST -> 3;
+            default -> -1;
+        };
+    }
+
+    public Direction getClockWise() {
+        return switch (this) {
+            case NORTH -> EAST;
+            case EAST -> SOUTH;
+            case SOUTH -> WEST;
+            case WEST -> NORTH;
+            default -> throw new IllegalStateException("Not horizontal: " + this);
+        };
+    }
+
     public int get3DDataValue() { return ordinal(); }
     public static Direction getRandom(net.minecraft.util.RandomSource random) {
         return ORDER[random.nextInt(ORDER.length)];

@@ -163,6 +163,7 @@ public final class WorldServerRoundTripTest implements ModInitializer {
                 net.minecraft.world.level.block.entity.BlockEntityType.Builder.of(CargoTile::new, cargo));
         var sites = net.neoforged.neoforge.registries.DeferredRegister.create(
                 net.minecraft.core.registries.Registries.POINT_OF_INTEREST_TYPE, "worldgen_probe");
+        sites.register("station", () -> new PoiType(Set.of(BlockState.of(Block.blockGold, 0)), 1, 1));
         sites.register("marker", () -> new PoiType(Set.of(((BlockStateAccess)(Object)marker)
                 .defaultBlockState().setValue(Marker.ACTIVE, true)), 2, 1));
         sites.register(org.moddedmite.fishloader.api.event.ModEvents.container("worldgen_probe").getEventBus());

@@ -391,7 +391,6 @@ fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.ToolSt
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.BeaconScreenMixin	net.minecraft.GuiBeacon	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.runtime.CompostReferenceMixin	net.minecraft.ReferenceFileWriter	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.MobBrain	net.minecraft.EntityLiving	applied
-fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.NavigationWrites	net.minecraft.PathNavigate	applied
 fish-highway	org.moddedmite.fishloader.builtin.highway.game.mixin.dimensions.ChunkWatchMixin	net.minecraft.PlayerInstance	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.dimensions.ClientChunkCacheMixin	net.minecraft.ChunkProviderClient	applied
 fish-highway-client	org.moddedmite.fishloader.builtin.highway.game.mixin.dimensions.ClientDigMixin	net.minecraft.PlayerControllerMP	applied

@@ -12,11 +12,16 @@ import net.minecraft.world.entity.ai.behavior.PositionTracker;
 
 public class MemoryModuleType<U> {
     public static final MemoryModuleType<WalkTarget> WALK_TARGET = register("walk_target");
-    public static final MemoryModuleType<net.minecraft.PathEntity> PATH = register("path");
+    public static final MemoryModuleType<net.minecraft.world.level.pathfinder.Path> PATH = register("path");
     public static final MemoryModuleType<net.minecraft.DamageSource> HURT_BY = register("hurt_by");
     public static final MemoryModuleType<net.minecraft.core.GlobalPos> HOME = register("home", net.minecraft.core.GlobalPos.CODEC);
     public static final MemoryModuleType<net.minecraft.core.GlobalPos> JOB_SITE = register("job_site", net.minecraft.core.GlobalPos.CODEC);
     public static final MemoryModuleType<net.minecraft.core.GlobalPos> MEETING_POINT = register("meeting_point", net.minecraft.core.GlobalPos.CODEC);
+    public static final MemoryModuleType<net.minecraft.core.GlobalPos> POTENTIAL_JOB_SITE =
+            register("potential_job_site", net.minecraft.core.GlobalPos.CODEC);
+    public static final MemoryModuleType<net.minecraft.core.BlockPos> NEAREST_BED = register("nearest_bed");
+    public static final MemoryModuleType<net.minecraft.EntityItem> NEAREST_VISIBLE_WANTED_ITEM = register("nearest_visible_wanted_item");
+    public static final MemoryModuleType<net.minecraft.util.Unit> IS_IN_WATER = register("is_in_water", net.minecraft.util.Unit.CODEC);
     public static final MemoryModuleType<Void> DUMMY = register("dummy");
     public static final MemoryModuleType<List<EntityLivingBase>> NEAREST_LIVING_ENTITIES = register("mobs");
     public static final MemoryModuleType<NearestVisibleLivingEntities> NEAREST_VISIBLE_LIVING_ENTITIES = register("visible_mobs");

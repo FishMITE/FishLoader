@@ -5,6 +5,7 @@ import net.minecraft.NBTTagCompound;
 import net.minecraft.WorldServer;
 import org.moddedmite.fishloader.builtin.highway.game.entity.ai.*;
 import net.minecraft.world.entity.ai.Brain;
+import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -37,6 +38,13 @@ abstract class MobBrain implements BrainAccess {
         var mob = (EntityLiving)(Object)this;
         if (mob instanceof Brain.Owner<?> && mob.worldObj instanceof WorldServer level)
             highway$brainRuntime().tick(level, mob);
+    }
+
+    @Inject(method = "updateAITasks", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/EntityMoveHelper;onUpdateMoveHelper()V"))
+    private void fish$tickNavigation(CallbackInfo ci) {
+        if ((Object)this instanceof PathNavigation.Owner owner && ((EntityLiving)(Object)this).worldObj instanceof WorldServer)
+            owner.getNavigation().tick();
     }
 
     @Inject(method = "writeEntityToNBT", at = @At("RETURN"))

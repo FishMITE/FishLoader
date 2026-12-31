@@ -438,6 +438,7 @@ public final class Dimensions {
         public Identifier biomeAt(int x, int y, int z) { return factory.biomeAt(worldObj, x, y, z); }
         public BiomeGenBase nativeBiome(Identifier id) { return factory.nativeBiome(id); }
         public boolean acceptsBiome(Identifier id) { return factory != null && factory.acceptsBiome(id); }
+        public int getSeaLevel() { return factory == null ? 63 : factory.getSeaLevel(); }
         public DimensionEnvironment environment() { return environment; }
         public net.minecraft.world.level.dimension.DimensionType dimensionType() {
             return factory == null ? null : factory.dimensionType();

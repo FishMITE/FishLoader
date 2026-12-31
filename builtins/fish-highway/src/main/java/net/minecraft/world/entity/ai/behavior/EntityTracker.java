@@ -2,7 +2,7 @@ package net.minecraft.world.entity.ai.behavior;
 
 import net.minecraft.Entity;
 import net.minecraft.EntityLivingBase;
-import net.minecraft.Vec3;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.core.BlockPos;
 
 public class EntityTracker implements PositionTracker {
@@ -22,7 +22,7 @@ public class EntityTracker implements PositionTracker {
 
     @Override
     public Vec3 currentPosition() {
-        return Vec3.createVectorHelper(entity.posX, entity.posY + (trackEyeHeight ? entity.getEyeHeight() : 0), entity.posZ);
+        return new Vec3(entity.posX, entity.posY + (trackEyeHeight ? entity.getEyeHeight() : 0), entity.posZ);
     }
 
     @Override

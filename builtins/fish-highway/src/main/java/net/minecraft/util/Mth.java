@@ -61,4 +61,27 @@ public final class Mth {
     public static boolean isMultipleOf(int dividend, int divisor) {
         return dividend % divisor == 0;
     }
+
+    public static float wrapDegrees(float angle) {
+        float normalizedAngle = angle % 360.0F;
+        if (normalizedAngle >= 180.0F) {
+            normalizedAngle -= 360.0F;
+        }
+
+        if (normalizedAngle < -180.0F) {
+            normalizedAngle += 360.0F;
+        }
+
+        return normalizedAngle;
+    }
+
+    public static float degreesDifference(float fromAngle, float toAngle) {
+        return wrapDegrees(toAngle - fromAngle);
+    }
+
+    public static float rotateIfNecessary(float baseAngle, float targetAngle, float maxAngleDiff) {
+        float deltaAngle = degreesDifference(baseAngle, targetAngle);
+        float deltaAngleClamped = Math.clamp(deltaAngle, -maxAngleDiff, maxAngleDiff);
+        return targetAngle - deltaAngleClamped;
+    }
 }

@@ -14,6 +14,19 @@ public final class BlockPos extends Vec3i {
     public static final Codec<BlockPos> CODEC = Codec.INT_STREAM.<BlockPos>comapFlatMap(
             input -> Util.fixedSize(input.limit(4).boxed().toList(), 3).map(coords -> new BlockPos(coords.get(0), coords.get(1), coords.get(2))),
             pos -> IntStream.of(pos.getX(), pos.getY(), pos.getZ())).stable();
+    public static BlockPos containing(double x, double y, double z) {
+        return new BlockPos((int)Math.floor(x), (int)Math.floor(y), (int)Math.floor(z));
+    }
+
+    public static BlockPos containing(net.minecraft.world.phys.Vec3 pos) {
+        return containing(pos.x, pos.y, pos.z);
+    }
+
+    public boolean closerToCenterThan(net.minecraft.world.phys.Vec3 pos, double distance) {
+        double dx = x + 0.5 - pos.x, dy = y + 0.5 - pos.y, dz = z + 0.5 - pos.z;
+        return dx * dx + dy * dy + dz * dz < distance * distance;
+    }
+
     public BlockPos atY(int y) { return new BlockPos(x, y, z); }
     public static final StreamCodec<StreamCodec.IO, BlockPos> STREAM_CODEC =
             ByteBufCodecs.LONG.map(BlockPos::of, BlockPos::asLong);
@@ -35,7 +48,8 @@ public final class BlockPos extends Vec3i {
         Objects.requireNonNull(direction);
         return offset(direction.getNeighborX(0)*distance, direction.getNeighborY(0)*distance, direction.getNeighborZ(0)*distance);
     }
-    public long asLong() { return ((long)x & X_MASK) << 38 | ((long)z & Z_MASK) << 12 | ((long)y & Y_MASK); }
+    public long asLong() { return asLong(x, y, z); }
+    public static long asLong(int x, int y, int z) { return ((long)x & X_MASK) << 38 | ((long)z & Z_MASK) << 12 | ((long)y & Y_MASK); }
     public static BlockPos of(long packed) { return new BlockPos((int)(packed >> 38), (int)(packed << 52 >> 52), (int)(packed << 26 >> 38)); }
     @Override public String toString() { return "BlockPos{" + x + ", " + y + ", " + z + "}"; }
 }

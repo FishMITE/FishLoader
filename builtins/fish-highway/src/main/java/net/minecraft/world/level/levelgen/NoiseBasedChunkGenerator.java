@@ -40,6 +40,9 @@ public final class NoiseBasedChunkGenerator<S,T> implements ChunkGenerator<S,Ide
     private final Set<Identifier> biomes;
     private final TerrainCache<S> cache = new TerrainCache<>();
     private final boolean disableMobGeneration;
+    private final int seaLevel;
+
+    @Override public int getSeaLevel() { return seaLevel; }
 
     @Override
     public void spawnOriginalMobs(int chunkX, int chunkZ, java.util.function.LongConsumer schedule) {
@@ -72,6 +75,7 @@ public final class NoiseBasedChunkGenerator<S,T> implements ChunkGenerator<S,Ide
         this.lavaLevel = lavaLevel;
         var settings = snapshot.settings(generator.settings());
         generation = settings.heights();
+        seaLevel = settings.settings().seaLevel();
         disableMobGeneration = settings.settings().disableMobGeneration();
         biomeSource = snapshot.biomes().decode(generator.biomeSource().toJson());
         biomes = biomeSource.possibleBiomes();

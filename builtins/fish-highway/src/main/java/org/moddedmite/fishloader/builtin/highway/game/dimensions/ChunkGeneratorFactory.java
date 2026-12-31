@@ -119,6 +119,7 @@ public final class ChunkGeneratorFactory {
     }
 
     DimensionEnvironment environment() { return source.environment(); }
+    int getSeaLevel() { return source.getSeaLevel(); }
     double coordinateScale() { return source.coordinateScale(); }
 
     Identifier biomeAt(World world, int x, int y, int z) {

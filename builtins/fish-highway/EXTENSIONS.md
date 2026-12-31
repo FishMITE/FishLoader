@@ -19,6 +19,8 @@
 
 ### 寻路、采掘和交互
 
+第三方生物启用现代导航和设置寻路代价的示例见 [AI_NAVIGATION.md](AI_NAVIGATION.md)。
+
 | 方块方法 | R196 中的行为 |
 | --- | --- |
 | `getBlockPathType` | 对实体占用区域的每一格判断。返回 null 沿用原版规则，`PathType.OPEN` 放行当前格，`BLOCKED` 拦截。水、岩浆、栅栏、活板门和仙人掌沿用 R196 的通行结果。 |

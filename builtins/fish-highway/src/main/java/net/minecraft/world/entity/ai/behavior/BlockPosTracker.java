@@ -1,29 +1,40 @@
 package net.minecraft.world.entity.ai.behavior;
 
-import net.minecraft.EntityLivingBase;
-import net.minecraft.Vec3;
 import net.minecraft.core.BlockPos;
+import net.minecraft.EntityLivingBase;
+import net.minecraft.world.phys.Vec3;
 
-public final class BlockPosTracker implements PositionTracker {
-    private final BlockPos pos;
-    private final double x, y, z;
+public class BlockPosTracker implements PositionTracker {
+    private final BlockPos blockPos;
+    private final Vec3 centerPosition;
 
-    public BlockPosTracker(BlockPos pos) {
-        this.pos = pos;
-        x = pos.getX() + 0.5;
-        y = pos.getY() + 0.5;
-        z = pos.getZ() + 0.5;
+    public BlockPosTracker(BlockPos blockPos) {
+        this.blockPos = blockPos;
+        this.centerPosition = Vec3.atCenterOf(blockPos);
     }
 
-    public BlockPosTracker(Vec3 vector) {
-        x = vector.xCoord;
-        y = vector.yCoord;
-        z = vector.zCoord;
-        pos = new BlockPos((int)Math.floor(x), (int)Math.floor(y), (int)Math.floor(z));
+    public BlockPosTracker(Vec3 vec) {
+        this.blockPos = BlockPos.containing(vec);
+        this.centerPosition = vec;
     }
 
-    public BlockPos currentBlockPosition() { return pos; }
-    public Vec3 currentPosition() { return Vec3.createVectorHelper(x, y, z); }
+    @Override
+    public Vec3 currentPosition() {
+        return this.centerPosition;
+    }
 
-    public boolean isVisibleBy(EntityLivingBase body) { return true; }
+    @Override
+    public BlockPos currentBlockPosition() {
+        return this.blockPos;
+    }
+
+    @Override
+    public boolean isVisibleBy(EntityLivingBase body) {
+        return true;
+    }
+
+    @Override
+    public String toString() {
+        return "BlockPosTracker{blockPos=" + this.blockPos + ", centerPosition=" + this.centerPosition + "}";
+    }
 }

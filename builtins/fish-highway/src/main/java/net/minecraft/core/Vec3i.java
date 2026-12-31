@@ -51,6 +51,15 @@ public class Vec3i implements Comparable<Vec3i> {
         }
     }
 
+    public double distSqr(Vec3i pos) {
+        double dx = (double)x - pos.x, dy = (double)y - pos.y, dz = (double)z - pos.z;
+        return dx * dx + dy * dy + dz * dz;
+    }
+
+    public int distManhattan(Vec3i pos) {
+        return Math.abs(x - pos.x) + Math.abs(y - pos.y) + Math.abs(z - pos.z);
+    }
+
     public int getX() {
         return this.x;
     }

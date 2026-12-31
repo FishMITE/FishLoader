@@ -1,139 +1,159 @@
 package net.minecraft.world.entity.ai.behavior;
 
-import java.util.Map;
-import net.minecraft.EntityLiving;
-import net.minecraft.PathEntity;
-import net.minecraft.WorldServer;
+import com.google.common.collect.ImmutableMap;
+import java.util.Optional;
 import net.minecraft.core.BlockPos;
+import net.minecraft.WorldServer;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.Brain;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.ai.memory.MemoryStatus;
 import net.minecraft.world.entity.ai.memory.WalkTarget;
-import static net.minecraft.world.entity.ai.memory.MemoryModuleType.*;
-import static net.minecraft.world.entity.ai.memory.MemoryStatus.*;
-import static org.moddedmite.fishloader.builtin.highway.game.entity.ai.NavigationBridge.revision;
+import net.minecraft.world.entity.ai.navigation.PathNavigation;
+import net.minecraft.world.entity.ai.util.DefaultRandomPos;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.Vec3;
 
-/** Owns only the path installed by this behavior. A different goal may replace it. */
-public class MoveToTargetSink extends Behavior<EntityLiving> {
-    private PathEntity path;
-    private WalkTarget walk;
-    private BlockPos destination;
-    private int retry;
+public class MoveToTargetSink extends Behavior<Mob> {
+    private static final int MAX_COOLDOWN_BEFORE_RETRYING = 40;
+    private int remainingCooldown;
+    private Path path;
+    private BlockPos lastTargetPos;
+    private float speedModifier;
     private long installed;
-    private boolean yielded;
 
-    public MoveToTargetSink() { this(150, 250); }
-    public MoveToTargetSink(int min, int max) {
-        super(Map.of(WALK_TARGET, VALUE_PRESENT, PATH, VALUE_ABSENT, CANT_REACH_WALK_TARGET_SINCE, REGISTERED), min, max);
+    public MoveToTargetSink() {
+        this(150, 250);
     }
 
-    private boolean finished(EntityLiving mob) {
-        if (walk.getTarget() instanceof EntityTracker tracker) {
-            var target = tracker.getEntity();
-            if (target.worldObj != mob.worldObj || !target.isEntityAlive()) return true;
+    public MoveToTargetSink(int minTimeout, int maxTimeout) {
+        super(
+            ImmutableMap.of(
+                MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE,
+                MemoryStatus.REGISTERED,
+                MemoryModuleType.PATH,
+                MemoryStatus.VALUE_ABSENT,
+                MemoryModuleType.WALK_TARGET,
+                MemoryStatus.VALUE_PRESENT
+            ),
+            minTimeout,
+            maxTimeout
+        );
+    }
+
+    protected boolean checkExtraStartConditions(WorldServer level, Mob body) {
+        if (!body.getNavigation().isDone()) return false;
+        if (this.remainingCooldown > 0) {
+            this.remainingCooldown--;
+            return false;
         }
-        var p = walk.getTarget().currentBlockPosition();
-        return Math.abs(Math.floor(mob.posX) - p.getX()) + Math.abs(Math.floor(mob.posY) - p.getY())
-                + Math.abs(Math.floor(mob.posZ) - p.getZ()) <= walk.getCloseEnoughDist();
+
+        Brain<?> brain = Brain.of(body);
+        WalkTarget walkTarget = brain.getMemory(MemoryModuleType.WALK_TARGET).get();
+        boolean reachedTarget = this.reachedTarget(body, walkTarget);
+        if (!reachedTarget && !isInvalidTarget(body, walkTarget) && this.tryComputePath(body, walkTarget, level.getTotalWorldTime())) {
+            this.lastTargetPos = walkTarget.getTarget().currentBlockPosition();
+            return true;
+        }
+
+        brain.eraseMemory(MemoryModuleType.WALK_TARGET);
+        if (reachedTarget) {
+            brain.eraseMemory(MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE);
+        }
+
+        return false;
     }
 
-    private boolean route(EntityLiving mob, long now) {
-        var brain = Brain.of(mob);
-        var nav = mob.getNavigator();
-        destination = walk.getTarget().currentBlockPosition();
-        long before = revision(nav);
-        if (mob.worldObj.blockExists(destination.getX(), destination.getY(), destination.getZ())) {
-            var candidate = nav.getPathToXYZ(destination.getX() + 0.5, destination.getY(), destination.getZ() + 0.5);
-            if (revision(nav) != before || !brain.isMemoryValue(WALK_TARGET, walk)) {
-                yielded = true;
-                return false;
+    protected boolean canStillUse(WorldServer level, Mob body, long timestamp) {
+        if (this.path != null && this.lastTargetPos != null) {
+            Optional<WalkTarget> walkTarget = Brain.of(body).getMemory(MemoryModuleType.WALK_TARGET);
+            boolean invalid = walkTarget.map(target -> isInvalidTarget(body, target)).orElse(false);
+            PathNavigation navigation = body.getNavigation();
+            return navigation.revision() == installed && !navigation.isDone() && walkTarget.isPresent() && !this.reachedTarget(body, walkTarget.get()) && !invalid;
+        } else {
+            return false;
+        }
+    }
+
+    protected void stop(WorldServer level, Mob body, long timestamp) {
+        // A stuck or timed-out path also calls stop(). Only a live replacement owns the request.
+        if (body.getNavigation().revision() != installed && body.getNavigation().isInProgress()) {
+            Brain.of(body).eraseMemory(MemoryModuleType.PATH);
+            this.path = null;
+            return;
+        }
+        if (Brain.of(body).hasMemoryValue(MemoryModuleType.WALK_TARGET)
+            && !this.reachedTarget(body, Brain.of(body).getMemory(MemoryModuleType.WALK_TARGET).get())
+            && body.getNavigation().isStuck()) {
+            this.remainingCooldown = body.getRNG().nextInt(MAX_COOLDOWN_BEFORE_RETRYING);
+        }
+
+        body.getNavigation().stop();
+        Brain.of(body).eraseMemory(MemoryModuleType.WALK_TARGET);
+        Brain.of(body).eraseMemory(MemoryModuleType.PATH);
+        this.path = null;
+    }
+
+    protected void start(WorldServer level, Mob body, long timestamp) {
+        Brain.of(body).setMemory(MemoryModuleType.PATH, this.path);
+        body.getNavigation().moveTo(this.path, this.speedModifier);
+        this.installed = body.getNavigation().revision();
+    }
+
+    protected void tick(WorldServer level, Mob body, long timestamp) {
+        Path newPath = body.getNavigation().getPath();
+        Brain<?> brain = Brain.of(body);
+        if (this.path != newPath) {
+            this.path = newPath;
+            brain.setMemory(MemoryModuleType.PATH, Optional.ofNullable(newPath));
+        }
+
+        if (newPath != null && this.lastTargetPos != null) {
+            WalkTarget walkTarget = brain.getMemory(MemoryModuleType.WALK_TARGET).get();
+            if (walkTarget.getTarget().currentBlockPosition().distSqr(this.lastTargetPos) > 4.0 && this.tryComputePath(body, walkTarget, level.getTotalWorldTime())) {
+                this.lastTargetPos = walkTarget.getTarget().currentBlockPosition();
+                this.start(level, body, timestamp);
             }
-            if (candidate != null && candidate.getCurrentPathLength() > 0 && !candidate.isFinished()
-                    && nav.setPath(candidate, walk.getSpeedModifier())) {
-                if (revision(nav) != before + 1) {
-                    yielded = true;
-                    return false;
-                }
-                installed = revision(nav);
-                path = nav.getPath();
-                brain.setMemory(PATH, path);
-                var end = path.getFinalPathPoint();
-                if (end != null && Math.abs(end.xCoord - destination.getX()) + Math.abs(end.yCoord - destination.getY())
-                        + Math.abs(end.zCoord - destination.getZ()) <= walk.getCloseEnoughDist())
-                    brain.eraseMemory(CANT_REACH_WALK_TARGET_SINCE);
-                else if (!brain.hasMemoryValue(CANT_REACH_WALK_TARGET_SINCE))
-                    brain.setMemory(CANT_REACH_WALK_TARGET_SINCE, now);
+        }
+    }
+
+    private boolean tryComputePath(Mob body, WalkTarget walkTarget, long timestamp) {
+        BlockPos targetPos = walkTarget.getTarget().currentBlockPosition();
+        this.path = body.getNavigation().createPath(targetPos, walkTarget.getCloseEnoughDist());
+        this.speedModifier = walkTarget.getSpeedModifier();
+        Brain<?> brain = Brain.of(body);
+        if (this.reachedTarget(body, walkTarget)) {
+            brain.eraseMemory(MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE);
+        } else {
+            boolean canReach = this.path != null && this.path.canReach();
+            if (canReach) {
+                brain.eraseMemory(MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE);
+            } else if (!brain.hasMemoryValue(MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE)) {
+                brain.setMemory(MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE, timestamp);
+            }
+
+            if (this.path != null) {
                 return true;
             }
+
+            if (!(body instanceof PathfinderMob pathfinder)) return false;
+            Vec3 partialStep = DefaultRandomPos.getPosTowards(pathfinder, 10, 7, Vec3.atBottomCenterOf(targetPos), (float) (Math.PI / 2));
+            if (partialStep != null) {
+                this.path = body.getNavigation().createPath(partialStep.x, partialStep.y, partialStep.z, 0);
+                return this.path != null;
+            }
         }
-        failed(brain, now);
+
         return false;
     }
 
-    private void failed(Brain<?> brain, long now) {
-        if (!brain.hasMemoryValue(CANT_REACH_WALK_TARGET_SINCE)) brain.setMemory(CANT_REACH_WALK_TARGET_SINCE, now);
-        retry = 20;
-        brain.eraseMemory(WALK_TARGET);
+    private boolean reachedTarget(Mob body, WalkTarget walkTarget) {
+        return walkTarget.getTarget().currentBlockPosition().distManhattan(body.blockPosition()) <= walkTarget.getCloseEnoughDist();
     }
 
-    protected boolean checkExtraStartConditions(WorldServer world, EntityLiving mob) {
-        // Knockback temporarily disables land navigation. Keep the intent until landing.
-        if (!mob.onGround && !mob.isInWater()) return false;
-        var brain = Brain.of(mob);
-        if (!mob.getNavigator().noPath()) return false;
-        yielded = false;
-        walk = brain.getMemory(WALK_TARGET).orElseThrow();
-        if (retry > 0 && destination.equals(walk.getTarget().currentBlockPosition())) {
-            retry--;
-            walk = null;
-            return false;
-        }
-        retry = 0;
-        if (finished(mob)) {
-            brain.eraseMemory(WALK_TARGET);
-            brain.eraseMemory(CANT_REACH_WALK_TARGET_SINCE);
-        } else if (route(mob, world.getTotalWorldTime())) return true;
-        walk = null;
-        return false;
-    }
-
-    protected boolean canStillUse(WorldServer level, EntityLiving mob, long now) {
-        var brain = Brain.of(mob);
-        if (revision(mob.getNavigator()) != installed) {
-            yielded = true;
-            return false;
-        }
-        var request = brain.getMemory(WALK_TARGET).orElse(null);
-        if (request != walk) {
-            if (request == null || !(request.getTarget() instanceof EntityTracker next)
-                    || !(walk.getTarget() instanceof EntityTracker old) || next.getEntity() != old.getEntity()
-                    || mob.getNavigator().getPath() != path) return false;
-            mob.getNavigator().setSpeed(request.getSpeedModifier());
-            installed = revision(mob.getNavigator());
-            walk = request;
-        }
-        if (finished(mob)) {
-            brain.eraseMemory(CANT_REACH_WALK_TARGET_SINCE);
-            return false;
-        }
-        var nav = mob.getNavigator();
-        if (nav.getPath() != null && nav.getPath() != path) {
-            yielded = true;
-            return false;
-        }
-        var p = walk.getTarget().currentBlockPosition();
-        int moved = Math.abs(p.getX() - destination.getX()) + Math.abs(p.getY() - destination.getY())
-                + Math.abs(p.getZ() - destination.getZ());
-        if (moved > 2 || (moved > 0 && nav.noPath())) return route(mob, now);
-        if (!nav.noPath()) return true;
-        failed(brain, now);
-        return false;
-    }
-
-    protected void stop(WorldServer level, EntityLiving mob, long now) {
-        var brain = Brain.of(mob);
-        if (revision(mob.getNavigator()) == installed && mob.getNavigator().getPath() == path) mob.getNavigator().clearPathEntity();
-        if (brain.isMemoryValue(PATH, path)) brain.eraseMemory(PATH);
-        if (!yielded && brain.isMemoryValue(WALK_TARGET, walk)) brain.eraseMemory(WALK_TARGET);
-        path = null;
-        walk = null;
+    private static boolean isInvalidTarget(Mob body, WalkTarget walkTarget) {
+        return walkTarget.getTarget() instanceof EntityTracker tracker
+                && (tracker.getEntity().worldObj != body.worldObj || !tracker.getEntity().isEntityAlive());
     }
 }

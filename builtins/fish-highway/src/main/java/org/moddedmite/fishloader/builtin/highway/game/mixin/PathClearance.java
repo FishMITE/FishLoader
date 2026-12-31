@@ -14,6 +14,18 @@ import org.spongepowered.asm.mixin.injection.callback.*;
 
 @Mixin(PathFinder.class)
 abstract class PathClearance {
+    @Unique
+    private static int clearance(PathType type, boolean avoidWater) {
+        return switch (type) {
+            case WATER -> avoidWater ? -1 : 2;
+            case LAVA -> -2;
+            case FENCE -> -3;
+            case DROP_DOWN -> -4;
+            case DAMAGING -> 3;
+            default -> type.getMalus() < 0 ? 0 : 1;
+        };
+    }
+
     @Inject(method="func_82565_a", at=@At(value="INVOKE_ASSIGN",
             target="Lnet/minecraft/World;getBlockId(III)I"), cancellable=true)
     private static void highway$clearance(Entity entity, int x, int y, int z, PathPoint size,
@@ -24,7 +36,7 @@ abstract class PathClearance {
         var world = entity.worldObj;
         var type = Highway.getBlockState(world,bx,by,bz).getBlockPathType(world,new BlockPos(bx,by,bz),entity);
         if (type == null) return;
-        int code = type.clearance(avoidWater);
+        int code = clearance(type, avoidWater);
         if (code != 1 && code != 2) result.setReturnValue(code);
         else {
             if (code == 2) water.set(true);
@@ -49,7 +61,7 @@ abstract class PathClearance {
                 var type = Highway.getBlockState(world,bx,by,bz)
                         .getAdjacentBlockPathType(world,new BlockPos(bx,by,bz),entity,original);
                 if (type != null && type != original) {
-                    result.setReturnValue(type.clearance(avoidWater));
+                    result.setReturnValue(clearance(type, avoidWater));
                     return;
                 }
             }

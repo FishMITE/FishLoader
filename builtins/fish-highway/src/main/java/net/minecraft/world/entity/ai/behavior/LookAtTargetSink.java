@@ -33,7 +33,9 @@ public class LookAtTargetSink extends Behavior<EntityLiving> {
         Brain.of(body).getMemory(MemoryModuleType.LOOK_TARGET).ifPresent(target -> {
             tracked = target;
             var pos = target.currentPosition();
-            body.getLookHelper().setLookPosition(pos.xCoord, pos.yCoord, pos.zCoord, 30, 30);
+            if (body instanceof net.minecraft.world.entity.Mob mob)
+                mob.getLookControl().setLookAt(pos.x, pos.y, pos.z);
+            else body.getLookHelper().setLookPosition(pos.x, pos.y, pos.z, 30, 30);
         });
     }
 }

@@ -1,5 +1,8 @@
 package net.minecraft.world.entity.ai.village.poi;
 
+import com.mojang.datafixers.util.Pair;
+import net.minecraft.tags.PoiTypeTags;
+import net.minecraft.world.level.ChunkPos;
 import java.util.*;
 import java.util.function.*;
 import java.util.stream.Stream;
@@ -14,6 +17,9 @@ import org.moddedmite.fishloader.builtin.highway.game.serialization.PoiSectionSt
 
 /** Server-thread queries over resident chunks. Queries never generate terrain. */
 public final class PoiManager {
+    public static final int MAX_VILLAGE_DISTANCE = 6;
+    public static final int VILLAGE_SECTION_SIZE = 1;
+
     public interface Access { PoiManager highway$sites(boolean create); }
     private final World world;
     private final LegacyPoiClaims claims = new LegacyPoiClaims();
@@ -50,33 +56,57 @@ public final class PoiManager {
 
     public boolean exists(BlockPos pos, Predicate<Holder<PoiType>> test) { return getType(pos).filter(test).isPresent(); }
 
+    public Stream<PoiRecord> getInChunk(Predicate<Holder<PoiType>> type, ChunkPos pos, Occupancy occupancy) {
+        var chunk = loaded(pos.x(), pos.z());
+        if (chunk == null || PoiTypes.isEmpty()) return Stream.empty();
+        return Arrays.stream(chunk.getBlockStorageArray())
+                .filter(array -> array != null && !array.isEmpty())
+                .flatMap(array -> PoiSectionStorage.of(chunk).section(chunk, array.getYLocation() >> 4)
+                        .getRecords(type, occupancy));
+    }
+
     public Stream<PoiRecord> getInSquare(Predicate<Holder<PoiType>> type, BlockPos center, int radius, Occupancy occupancy) {
         if (radius < 0) throw new IllegalArgumentException("Negative radius");
         if (PoiTypes.isEmpty()) return Stream.empty();
-        var records = new ArrayList<PoiRecord>();
-        for (int x = Math.subtractExact(center.getX(), radius) >> 4; x <= Math.addExact(center.getX(), radius) >> 4; x++) {
-            for (int z = Math.subtractExact(center.getZ(), radius) >> 4; z <= Math.addExact(center.getZ(), radius) >> 4; z++) {
-                var chunk = loaded(x, z);
+        int minX = Math.subtractExact(center.getX(), radius) >> 4;
+        int minZ = Math.subtractExact(center.getZ(), radius) >> 4;
+        int maxX = Math.addExact(center.getX(), radius) >> 4;
+        int maxZ = Math.addExact(center.getZ(), radius) >> 4;
+        return java.util.stream.IntStream.rangeClosed(minX, maxX).boxed().flatMap(x ->
+                java.util.stream.IntStream.rangeClosed(minZ, maxZ).boxed().flatMap(z ->
+                        getInChunk(type, new ChunkPos(x, z), occupancy)))
+                .filter(r -> Math.abs((long)r.getPos().getX() - center.getX()) <= radius
+                        && Math.abs((long)r.getPos().getZ() - center.getZ()) <= radius);
+    }
+
+    /** Chebyshev distance to occupied village sections, saturated at seven. No terrain loads. */
+    public int sectionsToVillage(SectionPos center) {
+        int best = MAX_VILLAGE_DISTANCE + 1;
+        if (PoiTypes.isEmpty()) return best;
+        for (int ring = 0; ring < best; ring++) {
+            for (int dx = -ring; dx <= ring; dx++) for (int dz = -ring; dz <= ring; dz++) {
+                if (Math.max(Math.abs(dx), Math.abs(dz)) != ring) continue;
+                var chunk = loaded(center.x() + dx, center.z() + dz);
                 if (chunk == null) continue;
                 for (var array : chunk.getBlockStorageArray()) {
                     if (array == null || array.isEmpty()) continue;
-                    var section = PoiSectionStorage.of(chunk).section(chunk, array.getYLocation() >> 4);
-                    section.getRecords(t -> true, Occupancy.ANY).forEach(records::add);
+                    int y = array.getYLocation() >> 4;
+                    int distance = Math.max(ring, Math.abs(y - center.y()));
+                    if (distance >= best) continue;
+                    var section = PoiSectionStorage.of(chunk).section(chunk, y);
+                    if (section.getRecords(type -> type.is(PoiTypeTags.VILLAGE), Occupancy.IS_OCCUPIED).findAny().isPresent()) {
+                        best = distance;
+                        if (best == ring) return best;
+                    }
                 }
             }
         }
-        return records.stream().filter(r -> Math.abs((long)r.getPos().getX() - center.getX()) <= radius
-                && Math.abs((long)r.getPos().getZ() - center.getZ()) <= radius)
-                .filter(r -> type.test(r.getPoiType())).filter(occupancy.getTest());
+        return best;
     }
 
-    private static double distance(BlockPos a, BlockPos b) {
-        double x = (double)a.getX() - b.getX(), y = (double)a.getY() - b.getY(), z = (double)a.getZ() - b.getZ();
-        return x*x + y*y + z*z;
-    }
 
     public Stream<PoiRecord> getInRange(Predicate<Holder<PoiType>> type, BlockPos center, int radius, Occupancy occupancy) {
-        return getInSquare(type, center, radius, occupancy).filter(r -> distance(center, r.getPos()) <= (double)radius * radius);
+        return getInSquare(type, center, radius, occupancy).filter(r -> center.distSqr(r.getPos()) <= (double)radius * radius);
     }
 
     public long getCountInRange(Predicate<Holder<PoiType>> type, BlockPos center, int radius, Occupancy occupancy) {
@@ -88,13 +118,47 @@ public final class PoiManager {
         return getInRange(type, center, radius, occupancy).map(PoiRecord::getPos).filter(filter);
     }
 
+    public Stream<Pair<Holder<PoiType>, BlockPos>> findAllWithType(Predicate<Holder<PoiType>> type,
+            Predicate<BlockPos> filter, BlockPos center, int radius, Occupancy occupancy) {
+        return getInRange(type, center, radius, occupancy).filter(record -> filter.test(record.getPos()))
+                .map(record -> Pair.of(record.getPoiType(), record.getPos()));
+    }
+
+    public Stream<Pair<Holder<PoiType>, BlockPos>> findAllClosestFirstWithType(Predicate<Holder<PoiType>> type,
+            Predicate<BlockPos> filter, BlockPos center, int radius, Occupancy occupancy) {
+        return findAllWithType(type, filter, center, radius, occupancy)
+                .sorted(Comparator.comparingDouble(pair -> pair.getSecond().distSqr(center)));
+    }
+
+    public Optional<BlockPos> find(Predicate<Holder<PoiType>> type, Predicate<BlockPos> filter,
+            BlockPos center, int radius, Occupancy occupancy) {
+        return findAll(type, filter, center, radius, occupancy).findFirst();
+    }
+
+    public Optional<Pair<Holder<PoiType>, BlockPos>> findClosestWithType(Predicate<Holder<PoiType>> type,
+            BlockPos center, int radius, Occupancy occupancy) {
+        return findAllWithType(type, p -> true, center, radius, occupancy)
+                .min(Comparator.comparingDouble(pair -> pair.getSecond().distSqr(center)));
+    }
+
+    public Optional<BlockPos> getRandom(Predicate<Holder<PoiType>> type, Predicate<BlockPos> filter,
+            Occupancy occupancy, BlockPos center, int radius, net.minecraft.util.RandomSource random) {
+        var candidates = new ArrayList<>(getInRange(type, center, radius, occupancy).toList());
+        for (int n = candidates.size(); n > 0; n--) {
+            Collections.swap(candidates, random.nextInt(n), n - 1);
+            var pos = candidates.get(n - 1).getPos();
+            if (filter.test(pos)) return Optional.of(pos);
+        }
+        return Optional.empty();
+    }
+
     public Optional<BlockPos> findClosest(Predicate<Holder<PoiType>> type, BlockPos center, int radius, Occupancy occupancy) {
         return findClosest(type, p -> true, center, radius, occupancy);
     }
 
     public Optional<BlockPos> findClosest(Predicate<Holder<PoiType>> type, Predicate<BlockPos> filter,
             BlockPos center, int radius, Occupancy occupancy) {
-        return findAll(type, filter, center, radius, occupancy).min(Comparator.comparingDouble(p -> distance(center, p)));
+        return findAll(type, filter, center, radius, occupancy).min(Comparator.comparingDouble(p -> center.distSqr(p)));
     }
 
     public Optional<BlockPos> take(Predicate<Holder<PoiType>> type, BiPredicate<Holder<PoiType>, BlockPos> filter,

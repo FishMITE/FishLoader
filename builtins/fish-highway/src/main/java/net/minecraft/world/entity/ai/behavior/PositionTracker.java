@@ -1,7 +1,7 @@
 package net.minecraft.world.entity.ai.behavior;
 
 import net.minecraft.EntityLivingBase;
-import net.minecraft.Vec3;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.core.BlockPos;
 
 public interface PositionTracker {

@@ -13,6 +13,7 @@ public interface ChunkGenerator<S,B,T> {
     default double coordinateScale() { return 1.0; }
     HeightRange getHeightAccessor();
     HeightRange getHeightAccessorForGeneration();
+    default int getSeaLevel() { return 63; }
     default int getMinY() { return getHeightAccessorForGeneration().minY(); }
     default int getGenDepth() { return getHeightAccessorForGeneration().height(); }
     Set<B> possibleBiomes();

@@ -5,7 +5,7 @@ import net.minecraft.Entity;
 import net.minecraft.world.entity.ai.behavior.BlockPosTracker;
 import net.minecraft.world.entity.ai.behavior.EntityTracker;
 import net.minecraft.world.entity.ai.behavior.PositionTracker;
-import net.minecraft.Vec3;
+import net.minecraft.world.phys.Vec3;
 
 public class WalkTarget {
     private final PositionTracker target;
@@ -17,7 +17,7 @@ public class WalkTarget {
     }
 
     public WalkTarget(Vec3 target, float speedModifier, int closeEnoughDist) {
-        this(new BlockPosTracker(new BlockPos((int)Math.floor(target.xCoord), (int)Math.floor(target.yCoord), (int)Math.floor(target.zCoord))), speedModifier, closeEnoughDist);
+        this(BlockPos.containing(target), speedModifier, closeEnoughDist);
     }
 
     public WalkTarget(Entity target, float speedModifier, int closeEnoughDist) {
